@@ -1,5 +1,6 @@
 import type { AffaireDossierState } from "@/lib/affaires/intake";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS, type TakeoffAnalysisOutcome } from "@/lib/takeoff/completion-outcome";
+import { sayTakeoffReason } from "@/lib/takeoff/launch-reason-copy";
 import {
   describeTakeoffLaunchReason,
   describeTakeoffLaunchReasonWithKey,
@@ -238,7 +239,7 @@ export function formatAffaireTakeoffZoneDate(timestamp: string, now = new Date()
 
 export function describeAffaireTakeoffPlanProgress(units: Pick<AffaireTakeoffZoneRequest["units"], "expected" | "succeeded">) {
   return units.expected && units.expected > 1
-    ? `${plural(units.succeeded, "plan lu", "plans lus")} sur ${units.expected}` : null;
+    ? sayTakeoffReason(units.succeeded > 1 ? "plansReadMany" : "plansReadOne", { count: units.succeeded, expected: units.expected }) : null;
 }
 
 export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRequest,
@@ -248,7 +249,7 @@ export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRe
   const reasonText = request.reason ? describeTakeoffLaunchReason(request.reason, request.pieces, request.readingBounds ?? null) : null;
   switch (request.state) {
     case "evaluating":
-      facts.push(`Demande enregistrée le ${formatAffaireTakeoffZoneDate(request.createdAt)}`);
+      facts.push(sayTakeoffReason("requestRecordedOn", { date: formatAffaireTakeoffZoneDate(request.createdAt) }));
       return { tone: "progress", status: "En préparation", facts, message: request.hasPayer
         ? "Dossier confirmé : le Mac connecté vérifie les plans avant de lancer l’analyse détaillée."
         : "Dossier confirmé : le métré attend sa prise en charge." };
@@ -262,7 +263,7 @@ export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRe
     case "superseded":
       return { tone: "neutral", status: "Remplacé", message: describeTakeoffLaunchReason("SUPERSEDED"), facts };
     case "admitted": {
-      if (request.admittedAt) facts.push(`Démarrée le ${formatAffaireTakeoffZoneDate(request.admittedAt)}`);
+      if (request.admittedAt) facts.push(sayTakeoffReason("requestStartedOn", { date: formatAffaireTakeoffZoneDate(request.admittedAt) }));
       const progress = describeAffaireTakeoffPlanProgress(request.units);
       if (progress) facts.push(progress);
       const running = request.jobs.find((entry) => isTakeoffVisibleJobInFlight(entry.status));
@@ -279,8 +280,7 @@ export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRe
       }
       if (request.outcome === "success") {
         return { tone: "success", status: "Terminé", message: request.jobs.some((entry) => entry.status === "review_required")
-          ? "Des écarts sont à revoir avant l’envoi au devis."
-          : "Vérifiez les quantités proposées avant de les envoyer au devis.", facts };
+          ? sayTakeoffReason("readingGapsToReview") : sayTakeoffReason("readingQuantitiesToCheck"), facts };
       }
       if (request.outcome === "partial") {
         return { tone: "warning", status: "Partiel", facts, message:

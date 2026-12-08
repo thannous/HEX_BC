@@ -264,7 +264,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   // One muted line of short facts (« 11 plans · 7 déc., 23:53 »): the badge says the state, the sentence what to do.
   const factLine = [
     ...(coverage ? [<UiText key="plans" value={coverage.plansRetained > 1 ? "{count} plans" : "{count} plan"} values={{ count: coverage.plansRetained }} />] : []),
-    ...model.facts,
+    ...model.facts.map((fact) => <TakeoffReasonText key={fact} message={fact} />),
   ].map((fact, index) => <Fragment key={index}>{index > 0 ? " · " : null}{fact}</Fragment>);
   const facts: DefinitionItem[] = [
     ...(model.pieces.length > 0 ? [{ term: "Pièces concernées", mono: false, value: <ul aria-label="Pièces concernées" className="grid">

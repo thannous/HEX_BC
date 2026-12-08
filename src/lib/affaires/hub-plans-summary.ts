@@ -21,9 +21,10 @@ export type AffaireHubPlansSummaryData = {
     jobId: string;
     status: TakeoffVisibleJobStatus;
     label: string;
-    reviewVersionId: string;
+    /** The version its review opens on; null for an analysis read outside any version and not carried over to one. */
+    reviewVersionId: string | null;
     planSetId?: string | null;
-    estimateVersionId?: string;
+    estimateVersionId?: string | null;
     createdAt?: string;
   } | null;
   coveragePercent: number | null;

@@ -7,6 +7,7 @@ import {
   describePlansWithoutCopy, describeTakeoffLaunchReason, describeTakeoffLaunchReasonWithKey, describeTakeoffRelaunchChoice,
   describeTakeoffRelaunchWithoutPlans, TAKEOFF_KEY_LIMIT_REACHED_NOTE, type TakeoffLaunchReason,
 } from "@/lib/takeoff/launch-request";
+import { describeAffaireTakeoffPlanProgress, formatAffaireTakeoffZoneDate } from "@/lib/takeoff/affaire-takeoff-zone";
 import { describePosteReadingBounds, type PosteReadingBoundsFacts } from "@/lib/takeoff/poste-reading-bounds-text";
 
 const catalog = (locale: string) => {
@@ -89,6 +90,15 @@ const SENTENCES_IN_ENGLISH: Array<[string, string]> = [
   [sayTakeoffReason("relaunchRefreshPlans", { withoutCopy: describePlansWithoutCopy([{ name: "A.pdf", reason: "removed" },
     { name: "B.pdf", reason: "removed" }]) }),
   "« A.pdf », « B.pdf » are no longer among the project’s plans. Refresh the plans to relaunch."],
+  // The affaire's takeoff card: a finished reading's next step and the request's facts.
+  [sayTakeoffReason("readingGapsToReview"), "Some gaps need reviewing before sending to the estimate."],
+  [sayTakeoffReason("readingQuantitiesToCheck"), "Check the proposed quantities before sending them to the estimate."],
+  [describeAffaireTakeoffPlanProgress({ expected: 4, succeeded: 1 })!, "1 plan read out of 4"],
+  [describeAffaireTakeoffPlanProgress({ expected: 1_200, succeeded: 3 })!, "3 plans read out of 1200"],
+  [sayTakeoffReason("requestRecordedOn", { date: formatAffaireTakeoffZoneDate("2026-12-07T22:53:00Z", new Date("2026-12-08T00:00:00Z")) }),
+    "Request recorded on 7 déc., 23:53"],
+  [sayTakeoffReason("requestStartedOn", { date: formatAffaireTakeoffZoneDate("2025-08-15T08:05:00Z", new Date("2026-12-08T00:00:00Z")) }),
+    "Started on 15 août 2025, 10:05"],
 ];
 
 // Every sentence a reason is written in reaches a member reading another language in that language: the servers keep

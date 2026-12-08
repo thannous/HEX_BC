@@ -326,9 +326,9 @@ export type AffaireHubPlansSummaryResult = {
     jobId: string;
     status: TakeoffVisibleJobStatus;
     label: string;
-    reviewVersionId: string;
+    reviewVersionId: string | null;
     planSetId: string | null;
-    estimateVersionId: string;
+    estimateVersionId: string | null;
     createdAt: string;
   } | null;
   coveragePercent: number | null;
@@ -1282,7 +1282,7 @@ const fetchAffaireHubDpgfSourceWithContext = requestCache(async (
 async function resolveTakeoffReviewVersionId(input: {
   context: AffaireContext;
   projectId: string;
-  sourceVersionId: string;
+  sourceVersionId: string | null;
   jobId: string;
   currentVersionId?: string | null;
 }) {
@@ -1350,10 +1350,12 @@ async function fetchAffaireHubPlansSummaryWithContext(
     context.supabase
       .from("takeoff_jobs")
       .select(
-        "id, status, level, processing_strategy, provider_batch_state, source_file_name, created_at, error_code, error_message, estimate_version_id, plan_set_id, estimate_versions!inner(project_id)" as never
+        "id, status, level, processing_strategy, provider_batch_state, source_file_name, created_at, error_code, error_message, estimate_version_id, plan_set_id" as never
       )
       .eq("tenant_id" as never, context.tenantId as never)
-      .eq("estimate_versions.project_id" as never, project.id as never)
+      // The affaire's own column: an analysis read outside any estimate version (the brief's automatic takeoff) is the
+      // affaire's latest as much as one bound to a version.
+      .eq("project_id" as never, project.id as never)
       .order("created_at" as never, { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -1492,7 +1494,7 @@ async function fetchAffaireHubPlansSummaryWithContext(
     created_at: string;
     error_code: string | null;
     error_message: string | null;
-    estimate_version_id: string;
+    estimate_version_id: string | null;
     plan_set_id: string | null;
   } | null;
 
@@ -1601,7 +1603,9 @@ async function fetchAffaireHubPlansSummaryWithContext(
       currentVersionId,
     });
 
-    if (isCompletedOrApplied) {
+    // The DPGF comparison is a version's: an analysis read outside any version (and not carried over to the current one)
+    // has none to read, nor to miss.
+    if (isCompletedOrApplied && reviewVersionId) {
       try {
         const summary = await fetchTakeoffDpgfSummaryForHub({
           supabase: context.supabase,
@@ -1656,7 +1660,7 @@ async function fetchAffaireHubPlansSummaryWithContext(
           : null,
       exceptionCount,
       compareSummaryUnavailable:
-        isCompletedOrApplied &&
+        isCompletedOrApplied && reviewVersionId !== null &&
         (coveragePercent === null || exceptionCount === null),
     });
     latestJob = {

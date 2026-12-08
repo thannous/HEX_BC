@@ -92,6 +92,14 @@ export const TAKEOFF_REASON_COPY = {
   relaunchWaitsOne: { label: "{withoutCopy} : l’analyse se relance quand ce plan a de nouveau sa copie." },
   relaunchWaitsMany: { label: "{withoutCopy} : l’analyse se relance quand ces plans ont de nouveau leur copie." },
   relaunchRefreshPlans: { label: "{withoutCopy}. Actualisez les plans à relancer." },
+  // What the affaire's takeoff card says beside its state (affaire-takeoff-zone.ts): a finished reading's next step, and
+  // the request's facts.
+  readingGapsToReview: { label: "Des écarts sont à revoir avant l’envoi au devis." },
+  readingQuantitiesToCheck: { label: "Vérifiez les quantités proposées avant de les envoyer au devis." },
+  requestRecordedOn: { label: "Demande enregistrée le {date}" },
+  requestStartedOn: { label: "Démarrée le {date}" },
+  plansReadOne: { label: "{count} plan lu sur {expected}" },
+  plansReadMany: { label: "{count} plans lus sur {expected}" },
 } as const;
 export type TakeoffReasonCopyKey = keyof typeof TAKEOFF_REASON_COPY;
 
@@ -123,7 +131,7 @@ const NESTED: Readonly<Record<string, readonly TakeoffReasonCopyKey[]>> = {
 };
 /**
  * The other values, each in the only form it is written in: names quoted « … » and joined by commas (a name never takes
- * the text around it), a number as French writes it, a duration on the Mac. No value is free text.
+ * the text around it), a number as French writes it, a duration on the Mac, a date. No value is free text.
  */
 const NUMBER = "\\d[\\d \\u00a0\\u202f.,]*";
 const VALUE: Readonly<Record<string, string>> = {
@@ -133,6 +141,9 @@ const VALUE: Readonly<Record<string, string>> = {
   planCalls: NUMBER,
   planPages: NUMBER,
   duration: "\\d+ (?:min|h(?: \\d{2})?)",
+  expected: NUMBER,
+  // A date and time as the browser writes it in French (« 7 déc., 23:53 », « 7 déc. 2026 à 23:53 »): kept as written.
+  date: "[\\p{L}\\d .,:\\u00a0\\u202f]{1,40}",
 };
 /** Counts and the parts of a list are said only inside a sentence: a whole message is never one of them. */
 const FRAGMENTS = new Set<TakeoffReasonCopyKey>([...ITEMS, ...PLANS, ...READING_CALLS, "readingCallsWithClassifier", ...REMOVED,

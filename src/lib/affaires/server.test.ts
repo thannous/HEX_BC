@@ -1168,6 +1168,81 @@ describe("affaires hub server", () => {
     expect(summary.itemDecisions).toEqual({ listed: 45, pending: 28, retained: 12 });
   });
 
+  // The brief's automatic takeoff reads the plans outside any estimate version: it is the affaire's latest reading all
+  // the same, read by the affaire's own column, and its list's decisions are counted once it finished. It has no DPGF
+  // comparison to read, nor one said missing.
+  it("reads an analysis made outside any estimate version as the affaire's latest, and counts its list's decisions", async () => {
+    const context = createHubContext({
+      tableScenarios: {
+        estimate_projects: [
+          {
+            maybeSingle: {
+              data: {
+                id: PROJECT_ID,
+                tenant_id: TENANT_ID,
+                user_id: USER_ID,
+                name: "Affaire Brief",
+                reference: null,
+                client_name: null,
+                is_archived: false,
+              },
+              error: null,
+            },
+          },
+        ],
+        plan_sets: [
+          {
+            limit: { data: null, count: 1, error: null },
+          },
+        ],
+        takeoff_jobs: [
+          {
+            maybeSingle: {
+              data: {
+                id: "job-brief",
+                status: "completed",
+                level: "B",
+                source_file_name: null,
+                created_at: "2026-12-07T11:00:00+00:00",
+                error_code: null,
+                error_message: null,
+                estimate_version_id: null,
+                plan_set_id: "set-brief",
+              },
+              error: null,
+            },
+          },
+        ],
+        plan_files: [
+          { limit: { data: null, count: 1, error: null } },
+          { limit: { data: [{ file_size_bytes: 100 }], error: null } },
+        ],
+      },
+    });
+    const eq = vi.fn().mockResolvedValue({ data: [
+      { facet: "decision", value: "pending", label: null, items: 7 },
+      { facet: "decision", value: "accepted", label: null, items: 3 },
+    ], error: null });
+    const tableRpc = context.supabase.rpc.getMockImplementation()!;
+    context.supabase.rpc.mockImplementation(((name: string) =>
+      name === "count_takeoff_item_table" ? { eq } : tableRpc(name)) as never);
+    vi.mocked(fetchTakeoffDpgfSummaryForHub).mockClear();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+
+    const summary = await fetchAffaireHubPlansSummaryWithItemDecisions(PROJECT_ID);
+
+    expect(summary.latestJob).toMatchObject({ jobId: "job-brief", status: "completed", reviewVersionId: null,
+      estimateVersionId: null, planSetId: "set-brief" });
+    expect(summary.itemDecisions).toEqual({ listed: 10, pending: 7, retained: 3 });
+    expect(summary.coveragePercent).toBeNull();
+    expect(summary.exceptionCount).toBeNull();
+    expect(fetchTakeoffDpgfSummaryForHub).not.toHaveBeenCalled();
+    // Scoped to the tenant and the affaire by the job's own columns.
+    const jobsRead = vi.mocked(context.supabase.from).mock.calls.findIndex(([table]) => table === "takeoff_jobs");
+    const builder = vi.mocked(context.supabase.from).mock.results[jobsRead].value as { eq: ReturnType<typeof vi.fn> };
+    expect(builder.eq.mock.calls).toEqual(expect.arrayContaining([["tenant_id", TENANT_ID], ["project_id", PROJECT_ID]]));
+  });
+
   it("leaves the count out when the takeoff table cannot count it, so that the page keeps the one it knows", async () => {
     const context = createHubContext({
       tableScenarios: {

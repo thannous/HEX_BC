@@ -459,6 +459,26 @@ describe("the plan reading, as the takeoff zone says it", () => {
       expect(currentStep()).not.toHaveTextContent("Revue des quantités");
     });
 
+    // The brief's automatic takeoff reads the plans outside any estimate version: its summary has no DPGF comparison and
+    // no version to review on, and its list's decisions are counted all the same.
+    it("counts the list's decisions of a reading made outside any estimate version", () => {
+      const summary = { ...PLANS, itemDecisions: { listed: 40, pending: 28, retained: 12 },
+        latestJob: { ...PLANS.latestJob, jobId: "job-read", status: "completed" as const, reviewVersionId: null, estimateVersionId: null } };
+      const done = { ...READ, jobs: [job("completed", { id: "job-read", finishedAt: "2026-12-07T10:00:00.000Z", reviewHref: "/review-read" })] };
+      const { unmount } = renderReading(zoneWith(done), { plansSummary: summary });
+      expect(currentStep()).toHaveTextContent("Revue des quantités");
+      expect(steps()[4]).toHaveTextContent("12 postes retenus sur 40");
+      const tasks = within(currentStep()!).getByRole("list", { name: "À faire" });
+      expect(within(tasks).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+        ["28 postes à valider", `${HUB}/takeoff?posteDecision=pending`],
+      ]);
+      unmount();
+
+      renderReading(zoneWith(done), { plansSummary: { ...summary, itemDecisions: { listed: 40, pending: 0, retained: 40 } } });
+      expect(steps()[4]).toHaveTextContent("40 postes retenus sur 40");
+      expect(currentStep()).not.toHaveTextContent("Revue des quantités");
+    });
+
     // Items waiting never hold the work back once it went on: the estimate has lines, a later step is current; the review
     // stays not done, its row saying what waits.
     it("lets the work go on once the estimate has lines, the review not done and saying what waits", () => {
