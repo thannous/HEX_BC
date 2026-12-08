@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect } from "react";
 
 import type { ItemTemplateEditorRequest, ItemTemplateWorkflow } from "@/lib/assistant/item-template-contract";
+import type { RoomOutlineSheetRequest, RoomOutlineWorkflow } from "@/lib/assistant/room-outline-contract";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { WorkbookSnapshot } from "@/lib/assistant/session-context";
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
@@ -44,6 +45,12 @@ export type ItemTemplatePage = {
   run(workflow: ItemTemplateWorkflow): boolean;
 };
 export type RegisteredItemTemplatePage = ItemTemplatePage & { pathname: string };
+/** What the open vector viewer exposes to the integrated assistant to propose editable room outline drafts. */
+export type RoomOutlinePage = {
+  sheet(): RoomOutlineSheetRequest | undefined;
+  run(workflow: RoomOutlineWorkflow): boolean;
+};
+export type RegisteredRoomOutlinePage = RoomOutlinePage & { pathname: string };
 export type WorkbookStatus = {
   running: boolean;
   result: boolean;
@@ -64,6 +71,8 @@ type DockContext = {
   registerPricingRound?(value: RegisteredPricingRound): () => void;
   /** Declares what the page does with the item templates; the returned function withdraws it. */
   registerItemTemplatePage?(value: RegisteredItemTemplatePage): () => void;
+  /** Declares the editable vector sheet shown on the takeoff/review screen; the returned function withdraws it. */
+  registerRoomOutlinePage?(value: RegisteredRoomOutlinePage): () => void;
   workbookControls: HTMLDivElement | null;
   workbookActive: boolean;
   /** Where the shell's rail lays the assistant's entry, at its foot from 64rem and in the bottom bar under it. */

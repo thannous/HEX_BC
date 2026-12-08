@@ -527,12 +527,14 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     if (from !== "selection" && from !== "screen") return {};
     const blocked = interaction?.materialDraftOnPage ? interaction.materialDraftBlocked?.() : undefined;
     const open = blocked === "open" ? interaction?.materialDraftView?.() : undefined;
+    const roomOutlineSheet = context.kind === "project" ? interaction?.roomOutlineSheet?.() : undefined;
     return {
       page: routePage,
       ...(contextVersion ? { selectedLineId: from === "selection" ? label.selection?.lineId ?? null : null } : {}),
       ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
       ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(open ? { materialDraft: open } : {}),
       ...(cards.takeoff ? { takeoffItemId: cards.takeoffItemId } : {}),
+      ...(roomOutlineSheet ? { roomOutlineSheet } : {}),
       ...(templateEditor ? { itemTemplateEditor: templateEditor } : {}),
     };
   };

@@ -181,7 +181,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   // A takeoff of an affaire draws the plans it attested, before its send and after (lot 2 M2): its marks were measured
   // on those bytes, and a reader who cannot open the plan centre (a director) still sees them.
   const attestedPlans = await hasAttestedPlanScope(context.supabase, context.tenantId, jobId, job);
-  const surfaceSources = (surfacePages.size === 0 && networkPages.size === 0) || !attestedPlans ? null : await readSurfaceDeductionSources(context, job);
+  const surfaceSources = pageRows.length === 0 || !attestedPlans ? null : await readSurfaceDeductionSources(context, job);
   const preparation = networkPages.size > 0 && surfaceSources?.size ? await readPreparationRecord(context, job.project_id) : undefined;
   const draft = takeoffPreparationSchema.safeParse(preparation?.draft);
   const currentSources = new Map(draft.success ? draft.data.sources.map(s => [s.document_id,s]) : []);
@@ -222,15 +222,15 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
         ? pipeTraceSheet(networkSource, currentSources.get(networkSource.document_id), page.id, page.source_page,
           reading, revisionSelection(networkSource).length === 0, permissions?.canValidatePipeTrace === true, rows)
         : null;
-      const scale = source ? reading.scale : null;
-      const scaleUsable = Boolean(scale?.denominator && scale.status !== "unverified");
+      const scale = sheetSource ? reading.scale : null;
+      const scaleUsable = Boolean(scale?.denominator && scale.status !== "unverified" && scale.status !== "zoned");
       return {
         id: page.id, plan_file_id: page.plan_file_id, source_file_name: page.source_file_name, source_page: page.source_page, reading,
         ...(sheetSource?.content_hash && /^[0-9a-f]{64}$/.test(sheetSource.content_hash) && { source_sha256: sheetSource.content_hash }),
         ...(traceSheet && { pipe_trace_sheet: { ...traceSheet, requires_reread: ambiguous.size > 0 } }),
-        ...(source && revisionSelection && { surface_sheet: {
-          name: source.document_name, index: source.revision,
-          retained: revisionSelection(source).length === 0, can_edit: permissions?.canEditSurface === true && scaleUsable, scale_usable: scaleUsable,
+        ...(sheetSource && revisionSelection && { surface_sheet: {
+          name: sheetSource.document_name, index: sheetSource.revision,
+          retained: revisionSelection(sheetSource).length === 0, can_edit: permissions?.canEditSurface === true && scaleUsable, scale_usable: scaleUsable,
         } }),
         items: rows.map((row) => {
           const saved = savedReports.get(row.takeoff_item_id);
