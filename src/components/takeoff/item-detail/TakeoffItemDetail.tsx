@@ -40,7 +40,7 @@ import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
   ItemDetailKeys, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailStrip, ItemDetailTrail, ItemDetailWindowsRail,
-  PLAN_REGION, type ItemDetailWindow,
+  PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey, type ItemDetailWindow,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { ReviewFindingsWindowContext } from "@/components/takeoff/item-detail/reviewFindingsWindow";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
@@ -66,7 +66,7 @@ import {
 import { useWorkspaceFreeArea } from "@/components/takeoff/workshop/useWorkspaceFreeArea";
 import { cn } from "@/lib/utils";
 import {
-  itemDetailHref, itemDetailPerimeterParams, ITEM_TABLE_PARAM_PREFIX, itemTablePageOffset, itemTableReturnHref, type ItemDetailAddress,
+  itemDetailHref, itemDetailPerimeterParams, ITEM_TABLE_PARAM_PREFIX, type ItemDetailPerimeter, itemTablePageOffset, itemTableReturnHref, type ItemDetailAddress,
 } from "@/lib/takeoff/item-detail-address";
 import { ItemDetailPlanError, isPassingPlanFailure, type ItemDetailReader } from "@/lib/takeoff/item-detail-client";
 import type { ItemDetailPlanRequest } from "@/lib/takeoff/item-detail-contracts";
@@ -107,7 +107,9 @@ import styles from "./item-detail.module.css";
  * way back gives the table's address with the item shown in focus (`onBack`). The keyboard of the list may ask for a
  * review gesture (`onGesture`); its confirmation and its command are the table's, and the server decides them again.
  *
- * Everything the detail shows belongs to its reader, one per member and affaire: a new reader starts from nothing.
+ * Everything the detail shows belongs to its member (`viewerKey`) and affaire: another one starts from nothing. Its list
+ * belongs to its reader, the perimeter's: another reader (another perimeter) reads its list afresh, in place, the item,
+ * its plan and the panels kept.
  */
 
 const NO_OBSERVATIONS: readonly ItemDetailObservation[] = [];
@@ -135,6 +137,13 @@ export type ItemDetailGestureRequest = {
  */
 export type ItemDetailShown = { key: string; line: ItemDetailLine; offered: readonly ItemDetailOfferedGesture[]; countScope: ItemCountScope;
   unmeasuredSurvey: boolean };
+
+/**
+ * How the page opens another address of the item, pushed to the history so that the browser's way back returns to the
+ * one left: another perimeter (« Périmètre ») or another plan (« Changer de plan »), the analysis it names (`analysis`)
+ * loaded first. The screen stays: the same item, the same plan where it is the same, only the list read again.
+ */
+export type ItemDetailOpenAddress = (href: string, analysis?: { planKey: string; jobId: string }) => void;
 
 const OFFERED_GESTURES = ["accept_measured", "set_aside", "enter_quantity", "include_entry"] as const satisfies readonly ItemDetailOfferedGesture[];
 
@@ -181,13 +190,18 @@ type Props = {
   onScopeApplied?: (done: string) => void;
   /**
    * A review's way to the item's other plans (« Changer de plan »): the item's line over the whole affaire, which the
-   * review's list (read on its one plan) does not hold, and how the page opens another address.
+   * review's list (read on its one plan) does not hold.
    */
-  otherPlans?: { read: (itemId: string) => Promise<ItemDetailLineRead | null>; open: (href: string) => void };
+  otherPlans?: { read: (itemId: string) => Promise<ItemDetailLineRead | null> };
+  /** How the page opens another perimeter or plan of the item; « Périmètre » and « Changer de plan » are offered with it. */
+  openAddress?: ItemDetailOpenAddress;
+  /** What the page says of an address it is opening (the analysis loading, or why it could not). */
+  openingNotice?: string | null;
 };
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "missing" } | { state: "error" };
-type Outside = ItemDetailLineRead & { line: ItemDetailLine };
+/** An item read outside the list's pages; `carried`, the line the previous list showed, kept while this list is read. */
+type Outside = ItemDetailLineRead & { line: ItemDetailLine; carried?: boolean };
 
 /** The pause before the plan is read once more on its own, after a failure that may pass. */
 const PLAN_READ_AGAIN_AFTER_MS = 1_000;
@@ -216,10 +230,10 @@ function readerIdentity(reader: ItemDetailReader) {
 }
 
 export function TakeoffItemDetail(props: Props) {
-  const { projectId, viewerKey, address, reader } = props;
+  const { projectId, viewerKey, address } = props;
   return (
     <CountSymbolReviewProvider key={JSON.stringify([projectId, viewerKey])} itemId={address.itemId}>
-      <ItemDetailView key={readerIdentity(reader)} {...props} />
+      <ItemDetailView {...props} />
     </CountSymbolReviewProvider>
   );
 }
@@ -239,7 +253,11 @@ function planRequest(choice: ItemDetailPlanChoice, itemId: string): ItemDetailPl
 }
 
 const neverRefused = () => false;
-/** The detail's screen: one per member and scope (a new reader remounts it), so its own completions name it alone. */
+/**
+ * The detail's screen. Its list belongs to its reader (the perimeter's): what the list reads (its pages, an item read
+ * again, the journal) names the reader, so that a reply for another perimeter's list is never kept. Its plan belongs to
+ * the item and the reading shown alone, whatever the list: another perimeter keeps it.
+ */
 const DETAIL_SCREEN = "detail";
 const COUNT_CONFIRMATION_TARGET = "poste-detail-preuve";
 
@@ -252,15 +270,26 @@ function tableQueryForPlan(tableQuery: string, planKey: string | null) {
   return withItemTableParams(tableQuery, itemDetailPerimeterParams(planKey ? { kind: "plan", planKey } : { kind: "affaire" }));
 }
 
+/** The plan the centre shows for the item: a reading's or the dossier's plan, a dossier piece; none otherwise. */
+function shownPlanOf(choice: ItemDetailPlanChoice) {
+  return choice.kind === "reading" || choice.kind === "dossier" ? choice.planKey : choice.kind === "source" ? choice.documentId : null;
+}
+
+function analysisQueue(analysis: AnalysisReview | undefined) {
+  const initial = new ItemDetailQueue();
+  if (analysis) initial.add(analysis.initial);
+  return initial;
+}
+
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
   refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
-  onScopeApplied, otherPlans }: Props) {
+  onScopeApplied, otherPlans, openAddress, openingNotice = null }: Props) {
   const version = refresh?.version ?? 0;
-  const queue = useMemo(() => {
-    const initial = new ItemDetailQueue();
-    if (analysis) initial.add(analysis.initial);
-    return initial;
-  }, [analysis]);
+  // The list of the perimeter's reader: another reader (another perimeter, analysis or member) starts its list afresh,
+  // in place (see the reset below), so that the plan, the panels and the windows stay.
+  const [listOf, setListOf] = useState(() => ({ reader, queue: analysisQueue(analysis) }));
+  const queue = listOf.reader === reader ? listOf.queue : analysisQueue(analysis);
+  const listScreen = `${DETAIL_SCREEN}:${readerIdentity(reader)}`;
   const [revision, setRevision] = useState(0);
   const [load, setLoad] = useState<Load>({ state: analysis ? "ready" : "loading" });
   const [outside, setOutside] = useState<Outside | null>(null);
@@ -286,6 +315,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const evidence = useRef<HTMLHeadingElement>(null);
   /** Changes with each navigation the member asks for: a move still waiting for a page does not act after another. */
   const navigation = useRef(0);
+  /** The list read again for another perimeter: its read leaves the focus where the member has it (the selector). */
+  const keepFocus = useRef(false);
   /** The member's right to decide, as the latest read of the table answered it (a page, an item read alone or again). */
   const [rights, setRights] = useState<boolean | null>(analysis?.initial.canReview ?? null);
 
@@ -294,8 +325,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const itemId = address.itemId;
   const found = queue.find(itemId);
   useEffect(() => {
-    if (queue.find(itemId) || outside?.line.itemId === itemId) return;
-    const done = begin({ screen: DETAIL_SCREEN, item: itemId });
+    if (queue.find(itemId) || (outside?.line.itemId === itemId && !outside.carried)) return;
+    const done = beginList({ screen: listScreen, item: itemId });
     setLoad({ state: "loading" });
     void reader.readQueue({ kind: "focus", itemId }).then(async (page) => {
       if (!done.ownScreen()) return;
@@ -325,7 +356,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       if (!done.current()) return;
       if (!onRefused(caught)) setLoad({ state: "error" });
     });
-    // `outside` is read, not followed: an item shown outside the filter is not read again.
+    // `outside` is read, not followed: an item shown outside the filter is not read again. The list's screen follows the
+    // reader, which is followed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemId, queue, reader]);
 
@@ -338,6 +370,28 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const [fresh, setFresh] = useState<Record<string, ItemDetailLineRead | null>>({});
   const [unconfirmed, setUnconfirmed] = useState<Record<string, "reading" | "failed">>({});
   const rereads = useRef<Record<string, number>>({});
+  // Another reader: its list is read afresh, in place. The item stays shown as the previous list read it (`carried`), its
+  // plan, reading and page with it, until this list reads it; what the previous list read of other items is dropped.
+  if (listOf.reader !== reader) {
+    const before = listOf.queue.find(itemId);
+    const beforePage = before?.page ?? (anchor !== null ? listOf.queue.page(anchor) : null);
+    const beforeLine = fresh[itemId]?.line ?? before?.page.page.lines[before.index] ?? (outside?.line.itemId === itemId ? outside.line : null);
+    setListOf({ reader, queue });
+    setLoad({ state: analysis ? "ready" : "loading" });
+    setOutside(beforeLine && !queue.find(itemId) ? { line: beforeLine, carried: true, canReview: rights ?? false,
+      names: { ...(beforePage?.names ?? {}), ...(outside?.names ?? {}) },
+      plans: fresh[itemId]?.plans ?? (outside?.line.itemId === itemId ? outside.plans : beforePage?.plans) ?? [],
+      listRevisionId: fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : beforePage?.listRevisionId),
+      listOrigin: fresh[itemId]?.listOrigin ?? (outside?.line.itemId === itemId ? outside.listOrigin : beforePage?.listOrigin),
+      evidence: beforePage?.evidence } : null);
+    setAnchor(analysis?.initial.page.offset ?? null);
+    setFresh({});
+    setRights(analysis?.initial.canReview ?? rights);
+    setShowNonFound(openNonFound);
+    setNotice("");
+    setRevision((value) => value + 1);
+    keepFocus.current = !analysis;
+  }
   const read = found?.page.page.lines[found.index] ?? (outside?.line.itemId === itemId ? outside.line : null);
   const gone = itemId in fresh && !fresh[itemId]?.line;
   const storedLine = unconfirmed[itemId] ? null : itemId in fresh ? fresh[itemId]?.line ?? null : read;
@@ -374,6 +428,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const key = `${itemId}|${choiceKey(chosen)}|${current?.revision ?? 0}`;
   // What is shown, to which every completion is addressed (the screen: this member and scope, remounted otherwise).
   const begin = useCompletions({ screen: DETAIL_SCREEN, item: itemId, reading: key });
+  const beginList = useCompletions({ screen: listScreen, item: itemId, reading: key });
   const measureRefused = useMemo(() => {
     const completion = begin({ screen: DETAIL_SCREEN, item: itemId });
     return (error: unknown) => completion.ownScreen() && onRefused(error);
@@ -382,7 +437,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (uncertain) setUnconfirmed(current => ({ ...current, [target]: "reading" }));
     const asked = (rereads.current[target] ?? 0) + 1;
     rereads.current[target] = asked;
-    const done = begin({ screen: DETAIL_SCREEN, item: target });
+    const done = beginList({ screen: listScreen, item: target });
     const latest = () => done.ownScreen() && rereads.current[target] === asked;
     void reader.readLine(target).then((read) => {
       if (!latest()) return;
@@ -396,7 +451,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       if (latest()) setUnconfirmed(current => target in current ? { ...current, [target]: "failed" } : current);
       if (isRightRefusal(caught) ? done.ownScreen() : latest() && done.current()) onRefused(caught);
     });
-  }, [begin, onRefused, reader]);
+  }, [beginList, listScreen, onRefused, reader]);
+  // An item whose outcome is unknown stays so in another perimeter: this list reads it again.
+  const rereadUnconfirmed = useEffectEvent(() => {
+    for (const target of Object.keys(unconfirmed)) rereadItem(target, true);
+  });
+  useEffect(() => {
+    if (listOf.reader === reader) rereadUnconfirmed();
+  }, [listOf.reader, reader]);
   useEffect(() => {
     if (!refresh) return;
     rereadItem(refresh.itemId, refresh.uncertain);
@@ -464,8 +526,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       open = false;
       clearTimeout(wait);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `begin` is stable; `itemId` is part of `key`
-  }, [key, reader]);
+    // `begin` is stable; `itemId` is part of `key`. Not the reader: a plan resolves on the affaire alone, whatever the list
+    // (another perimeter keeps the plan shown).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
   const resolution: ItemDetailPlanResolution = resolved.key === key ? resolved.resolution
     : request.current ? { state: "loading" } : { state: "none" };
   const view = resolution.state === "ready" ? resolution.view : null;
@@ -579,7 +643,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       if (first) next = { itemId: first };
     }
     if (next && "offset" in next) {
-      const done = begin({ screen: DETAIL_SCREEN, item: itemId });
+      const done = beginList({ screen: listScreen, item: itemId });
       try {
         const page = await reader.readQueue({ kind: "page", offset: next.offset });
         if (!done.ownScreen()) return;
@@ -601,7 +665,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     }
     if (next && "itemId" in next) openItem(next.itemId);
     else setNotice(step > 0 ? "Dernier poste de la sélection." : "Premier poste de la sélection.");
-  }, [analysis, begin, context, itemId, navigationTotal, onRefused, openItem, position, queue, reader]);
+  }, [analysis, beginList, context, itemId, listScreen, navigationTotal, onRefused, openItem, position, queue, reader]);
 
   const back = useCallback(() => {
     navigation.current += 1;
@@ -649,9 +713,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // refusal of the member's right, while this screen is the one that read it, whatever item is shown now.
   const historyRefused = useMemo(() => {
     if (!line) return onRefused;
-    const done = begin({ screen: DETAIL_SCREEN, item: line.itemId });
+    // The journal is the list reader's (`historyScope`): another perimeter's reader reads its own.
+    const done = beginList({ screen: listScreen, item: line.itemId });
     return (caught: unknown) => ((isRightRefusal(caught) ? done.ownScreen() : done.current()) ? onRefused(caught) : true);
-  }, [begin, line, onRefused]);
+  }, [beginList, line, listScreen, onRefused]);
 
   // The page is told what is shown and what it offers, so that a confirmation never outlives what opened it.
   const offeredNow = line && !gone && choice.kind !== "mismatch" && load.state === "ready"
@@ -732,7 +797,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     else screen.current?.querySelector<HTMLElement>(PLAN_REGION)?.focus({ preventScroll: true });
   });
   useEffect(() => {
-    if (!analysis && load.state === "ready") focusPostes();
+    if (load.state !== "ready") return;
+    const keep = keepFocus.current;
+    keepFocus.current = false;
+    if (!analysis && !keep) focusPostes();
   }, [analysis, load.state]);
   useEffect(() => {
     if (!focusList || panels.open.postes !== true) return;
@@ -904,26 +972,50 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       hasVectorReference: roomProof.some(({ vectorItemId }) => vectorItemId) },
     itemTableReturnHref(projectId, tableQuery, { itemId, offset: itemTablePageOffset(position.index, context?.page.limit ?? 0) }).split("?")[1] ?? "")
     : null;
-  const onPlan = (planKey: string, jobId: string | null) => go({ planKey, jobId, receipt: planKey === view?.plan.key ? address.receipt : undefined,
-    page: null, source: null, answerId: null, observationId: null });
+  /**
+   * Another address of the item in `perimeter`, pushed (`openAddress`), so that the browser's way back returns to the
+   * perimeter or plan left. The screen stays, the item with it; only the list is read again.
+   */
+  const pushAddress = (target: ItemDetailAddress, perimeter: ItemDetailPerimeter) => {
+    if (!openAddress) return;
+    navigation.current += 1;
+    openAddress(itemDetailHref(projectId, target, withItemTableParams(tableQuery, itemDetailPerimeterParams(perimeter))),
+      perimeter.kind === "analysis" ? { planKey: perimeter.planKey, jobId: perimeter.jobId } : undefined);
+  };
+  /**
+   * Another plan of the item, the perimeter following it: a plan-scoped list to that plan where the item is read there (a
+   * plan-scoped list holds the items with a reading there), the analysis of the reading opened (`jobId`) in the analysis
+   * perimeter; the whole affaire otherwise, where the item has every plan.
+   */
+  const perimeterOnPlan = (planKey: string, jobId: string | null): ItemDetailPerimeter => {
+    if (analysis) return jobId ? { kind: "analysis", planKey, jobId } : { kind: "affaire" };
+    if (tableScope.kind === "plan" && line?.readings.some((entry) => entry.planKey === planKey)) return { kind: "plan", planKey };
+    return { kind: "affaire" };
+  };
+  const onPlan = (planKey: string, jobId: string | null) => {
+    const at = { planKey, jobId, receipt: planKey === view?.plan.key ? address.receipt : undefined,
+      page: null, source: null, answerId: null, observationId: null };
+    if (!openAddress) {
+      go(at);
+      return;
+    }
+    const target: ItemDetailAddress = { ...address, ...at };
+    delete target.marksRevision;
+    pushAddress(target, perimeterOnPlan(planKey, jobId));
+  };
   // « Changer de plan » in a review: the item over the whole affaire, read again after each command of the page (the last
   // read kept meanwhile, and shown only for the item it is about).
   const poste = useSWR(analysis && otherPlans ? ["poste-plans", viewerKey, projectId, readerIdentity(reader), itemId, version] : null,
     () => otherPlans!.read(itemId), { revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: true });
   const postePlanNames = useMemo(() => Object.fromEntries((poste.data?.plans ?? []).map(({ key, name }) => [key, name])), [poste.data]);
   /**
-   * Another plan of the item, from a review: the review of its reading (the item kept, the list scoped to that plan, and
-   * nothing of this reading's page, answer or mark), or the item's detail on a plan nothing read yet, as its tabs open
-   * it. The page leaves as « Revenir aux postes » does: a move still waiting for a page is dropped.
+   * Another plan of the item, from the analysis perimeter (« Changer de plan »): the analysis of its reading, or the
+   * whole affaire for a plan nothing read yet; the item kept, nothing of this reading's page, answer or mark.
    */
   const openPlan = (planKey: string, jobId: string | null) => {
-    if (!analysis || !otherPlans || planKey === analysis.planKey) return;
-    const target: ItemDetailAddress = { itemId, planKey, jobId, page: null, source: null, answerId: null, observationId: null,
-      versionId: address.versionId };
-    // A plan nothing read yet is in no plan-scoped list: the list reads the whole affaire, where the item has that plan.
-    const detail = itemDetailHref(projectId, target, tableQueryForPlan(tableQuery, jobId ? planKey : null));
-    navigation.current += 1;
-    otherPlans.open(jobId ? `${takeoffReviewHref({ projectId, jobId })}${detail.slice(detail.indexOf("?"))}` : detail);
+    if (!analysis || planKey === analysis.planKey) return;
+    pushAddress({ itemId, planKey, jobId, page: null, source: null, answerId: null, observationId: null, versionId: address.versionId },
+      perimeterOnPlan(planKey, jobId));
   };
   const rows: ItemDetailPosteRow[] = visibleLines.map((entry) => {
     const earlier = analysis && !entry.readings.some(({ answer }) => answer?.jobId === analysis.jobId);
@@ -933,7 +1025,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     const state = earlier ? (historicalEntry ? ITEM_DETAIL_OUTCOME_LABELS[historicalEntry.outcome] : "Lecture antérieure")
       : analysis && entry.decision !== "none" ? ITEM_DECISION_LABELS[entry.decision] : ITEM_STATE_LABELS[entry.state];
     return { itemId: entry.itemId, label: entry.label, quantity: quantity ? formatItemQuantity(quantity.quantity, quantity.unit) : null,
-      state: `${state}${!found && entry.itemId === outside?.line.itemId ? " · hors du filtre" : ""}`,
+      state: `${state}${!found && !outside?.carried && entry.itemId === outside?.line.itemId ? " · hors du filtre" : ""}`,
       // An earlier reading's quantity is that one plan's; the item's own is its total over the plans it adds up.
       plans: earlier ? 0 : itemTotalPlanCount(entry),
       sign: earlier ? null : itemDetailPosteSign(entry, Boolean(analysis) || showPosteDecision) };
@@ -955,6 +1047,36 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   useEffect(() => {
     if (reviewItemShown) onReviewItemShown?.(reviewItemShown);
   }, [onReviewItemShown, reviewItemShown]);
+
+  /**
+   * « Périmètre »: the list over the whole affaire, scoped to the plan shown, or the analysis of the reading shown there
+   * (the analysis perimeter's own). The address stays the same (item, plan, reading, page shown): only the list changes.
+   * Marked only where the screen is: a list scoped to a plan other than the one shown is none of the three. « Ce plan »
+   * needs the item read on the plan shown (a plan-scoped list holds the items with a reading there), « Cette analyse » a
+   * reading shown there. Every job that answered an item read the affaire's sealed list (the answers' writer refuses an
+   * item outside it), so its analysis lists the postes of its plan.
+   */
+  const shownPlan = analysis ? analysis.planKey : shownPlanOf(choice);
+  const perimeterJob = analysis ? analysis.jobId : choice.kind === "reading" ? choice.jobId : null;
+  const readOnShownPlan = Boolean(shownPlan && line?.readings.some(({ planKey }) => planKey === shownPlan));
+  const currentPerimeter: ItemDetailPerimeterKey | null = analysis ? "analyse" : tableScope.kind === "affaire" ? "affaire"
+    : tableScope.planKey === shownPlan ? "plan" : null;
+  const openPerimeter = (next: ItemDetailPerimeterKey) => {
+    if (next === currentPerimeter) return;
+    const here: ItemDetailAddress = { ...address, ...itemDetailChoiceAddress(choice), page: opening.page };
+    if (next === "affaire") pushAddress(here, { kind: "affaire" });
+    else if (next === "plan" && shownPlan && readOnShownPlan) pushAddress(here, { kind: "plan", planKey: shownPlan });
+    else if (next === "analyse" && shownPlan && perimeterJob) pushAddress(here, { kind: "analysis", planKey: shownPlan, jobId: perimeterJob });
+  };
+  const perimeterChoice: ItemDetailPerimeterChoice | null = openAddress && showItem && line ? {
+    current: currentPerimeter,
+    elsewhere: tableScope.kind === "plan" ? `Plan « ${planNames[tableScope.planKey] ?? "choisi"} »` : undefined,
+    refused: {
+      ...(shownPlan ? readOnShownPlan ? {} : { plan: "Aucune lecture du poste sur ce plan" } : { plan: "Aucun plan affiché" }),
+      ...(perimeterJob ? {} : { analyse: shownPlan ? "Aucune analyse lue sur ce plan" : "Aucun plan affiché" }),
+    },
+    onChoose: openPerimeter,
+  } : null;
 
   // The screen's panels, each one made once and laid out by the width: from 64rem every one is a window against the end
   // rail, in the rail's order; under it, the list and the tools' panels in the start column, the post in the end one.
@@ -1040,7 +1162,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             : <><p role="alert">{decisionMessage}</p>
               <Button size="xs" variant="outline" onClick={() => void measure.mutate()}>Relire la mesure</Button></>)}
           analysisReview={analysis ? { evidence: historical, detailsHref: itemDetailHref(projectId, address, tableQuery) } : undefined}
-          documentState={documentState} names={names} outsideFilter={!found && outside !== null}
+          documentState={documentState} names={names} outsideFilter={!found && outside !== null && !outside.carried}
           listOrigin={fresh[itemId]?.listOrigin ?? (outside?.line.itemId === itemId ? outside.listOrigin : context?.listOrigin) ?? null}
           wholeAffaire={!analysis && tableScope.kind === "affaire"}
           historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}
@@ -1125,7 +1247,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 sheet. The marks' scope around it is keyed by the estimate shown: another estimate mounts the frame again,
                 and its hook (`plan`, held by this view) follows the elements it is given, drawing the page on the new
                 canvas from the fitted view. */}
-            <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1" sizesKey={analysis ? "revue-metre" : "detail-poste"}
+            <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1" sizesKey="detail-poste"
               canvas={<div ref={freeArea} className="absolute inset-0">
                 <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
                   <>
@@ -1145,6 +1267,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
                   {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
+                  {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
                   {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
                     <Spinner aria-label="Chargement" />Chargement du plan…
                   </WorkspaceNote> : null}
@@ -1174,10 +1297,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 {showItem ? <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
                   review={analysis ? { planKey: analysis.planKey, planName: analysis.planName,
                     poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
-                    onOpenPlan: otherPlans ? openPlan : undefined } : null} onPlan={onPlan} /> : null}
+                    onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} /> : null}
               </> : null}
-              topEnd={<ItemDetailStrip title={analysis ? "Revue du métré" : "Détail du poste"} onBack={back} backLabel={backLabel}
-                position={position && !hideItem ? position : null} action={analysis ? reviewAction : null}
+              topEnd={<ItemDetailStrip title="Détail du poste" onBack={back} backLabel={backLabel}
+                position={position && !hideItem ? position : null} action={analysis ? reviewAction : null} perimeter={perimeterChoice}
                 steps={blocked ? null : { previous: Boolean(position && position.index > 0),
                   next: Boolean(position && position.index + 1 < (analysis ? navigationTotal : position.total)),
                   onStep: (step) => void move(step) }}

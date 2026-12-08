@@ -1,12 +1,12 @@
 "use client";
 
-import { loadAnalysisReviewPageAction } from "@/app/dashboard/affaires/_actions/takeoff-analysis-review";
+import { loadAnalysisReviewPageAction, openAnalysisPerimeterAction } from "@/app/dashboard/affaires/_actions/takeoff-analysis-review";
 import { AnalysisReviewFindings } from "./AnalysisReviewFindings";
 import { useAssistantScreen } from "@/components/assistant/dock-context";
 import { AnalysisReviewSendButton } from "./AnalysisReviewSendButton";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { itemDpgfProposal, sameItemDpgfProposal, type ItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
-import { itemDetailPerimeterParams } from "@/lib/takeoff/item-detail-address";
+import { itemDetailPerimeterParams, readItemDetailPerimeter } from "@/lib/takeoff/item-detail-address";
 import { TAKEOFF_ITEM_DETAIL_PARAMS } from "@/lib/takeoff/review-href";
 import { PLAN_REVIEW_RESUME_ITEM, rememberPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
 import { withItemTableParams } from "@/lib/takeoff/item-table-query";
@@ -15,7 +15,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailShown } from "@/components/takeoff/item-detail/TakeoffItemDetail";
+import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailOpenAddress, type ItemDetailShown } from "@/components/takeoff/item-detail/TakeoffItemDetail";
 import { forgetItemDetailOpener, readItemDetailOpener, rememberItemDetailOpener } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import { AcceptMeasuredDialog, SetAsideDialog } from "@/components/takeoff/item-table/ItemTableGestureDialogs";
@@ -226,18 +226,82 @@ type Props = {
   trail?: BreadcrumbItem[];
 };
 
+const analysisKey = ({ jobId, planKey }: { jobId: string; planKey: string }) => `${jobId}|${planKey}`;
+
+/**
+ * The poste's screen, on the takeoff page's one address (`?poste=…`), in the perimeter that address names: the whole
+ * affaire, a plan, or an analysis (`posteAnalyse`, with its plan). Another perimeter or plan is another address pushed in
+ * place (`history.pushState`, which the router's search parameters follow): no navigation, no server render, the same
+ * screen with the same plan; only the list is read again. The analysis an address names is loaded before the address is
+ * written (the server's for the first one), and kept for the visit, so that the browser's way back finds it.
+ */
 export function TakeoffItemDetailScreen(props: Props) {
-  const { analysis, projectId, viewerKey } = props;
-  if (!analysis) return <TakeoffItemDetailContent {...props} />;
+  const { projectId, viewerKey } = props;
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const perimeter = readItemDetailPerimeter(searchParams);
+  const [analyses, setAnalyses] = useState<ReadonlyMap<string, AnalysisReview>>(
+    () => new Map(props.analysis ? [[analysisKey(props.analysis), props.analysis]] : []));
+  // The server's opening of a later render (a refresh) joins the analyses known.
+  if (props.analysis && analyses.get(analysisKey(props.analysis)) !== props.analysis) {
+    setAnalyses(new Map(analyses).set(analysisKey(props.analysis), props.analysis));
+  }
+  const analysis = perimeter.kind === "analysis" ? analyses.get(analysisKey(perimeter)) : undefined;
+  const unknown = perimeter.kind === "analysis" && !analysis;
+  // An analysis this visit did not load (a way back across a reload): the server opens it again, as for a link.
+  useEffect(() => {
+    if (unknown) router.refresh();
+  }, [router, unknown]);
+  // Where the visit came from: the suivi's way back and its resumption stay for the whole visit, whatever perimeter.
+  const [reviewNavigation] = useState(props.reviewNavigation ?? null);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [openFailure, setOpenFailure] = useState<string | null>(null);
+  const latestOpen = useRef<string | null>(null);
+  const openAddress: ItemDetailOpenAddress = (href, target) => {
+    const push = () => window.history.pushState(null, "", href);
+    setOpenFailure(null);
+    if (!target || analyses.has(analysisKey(target))) {
+      latestOpen.current = href;
+      setOpening(null);
+      push();
+      return;
+    }
+    const asked = href;
+    latestOpen.current = asked;
+    setOpening(asked);
+    const address = new URL(href, window.location.origin).searchParams;
+    void openAnalysisPerimeterAction(projectId, target.jobId, target.planKey, address.get(TAKEOFF_ITEM_DETAIL_PARAMS.versionId),
+      address.get(TAKEOFF_ITEM_DETAIL_PARAMS.itemId) ?? "").then((result) => {
+      setOpening((current) => (current === asked ? null : current));
+      if (!result.ok) {
+        if (asked === latestOpen.current) setOpenFailure(result.message);
+        return;
+      }
+      setAnalyses((current) => new Map(current).set(analysisKey(result.data), result.data));
+      // Only the member's latest choice is opened: an earlier one answered late is kept, never shown.
+      if (asked === latestOpen.current) push();
+    }, () => {
+      setOpening((current) => (current === asked ? null : current));
+      if (asked === latestOpen.current) setOpenFailure("L’analyse n’a pas pu être ouverte.");
+    });
+  };
+  if (perimeter.kind === "invalid") {
+    return <Alert variant="danger">Ce lien ne désigne pas un poste de cette affaire.</Alert>;
+  }
+  if (unknown) return <p role="status">Chargement de l’analyse…</p>;
+  // One tree in every perimeter: the analysis's ouvrages repérés are a window of the same screen, none elsewhere.
   return (
-    <AnalysisReviewFindings projectId={projectId} viewerKey={viewerKey} jobId={analysis.jobId} planKey={analysis.planKey}>
-      {(findings, count) => <TakeoffItemDetailContent {...props} reviewFindings={findings} reviewFindingsCount={count} />}
+    <AnalysisReviewFindings projectId={projectId} viewerKey={viewerKey} jobId={analysis?.jobId ?? null} planKey={analysis?.planKey ?? null}>
+      {(findings, count) => <TakeoffItemDetailContent {...props} analysis={analysis} reviewNavigation={reviewNavigation}
+        reviewFindings={findings} reviewFindingsCount={count} openAddress={openAddress}
+        openingNotice={opening ? "Ouverture de l’analyse…" : openFailure} />}
     </AnalysisReviewFindings>
   );
 }
 
-function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, reviewFindingsCount, sentCountProofKey, trail }: Props & {
-  reviewFindings?: ReactNode; reviewFindingsCount?: number;
+function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, reviewFindingsCount, sentCountProofKey, trail,
+  openAddress, openingNotice }: Props & {
+  reviewFindings?: ReactNode; reviewFindingsCount?: number; openAddress: ItemDetailOpenAddress; openingNotice: string | null;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -288,12 +352,10 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     } });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the table view and viewer identify the reader
   }, [analysis, projectId, viewerKey, tableView]);
-  // A review's « Changer de plan »: the item read over the whole affaire (its every plan), and another page pushed, so
-  // that the browser's way back returns to the plan left.
+  // A review's « Changer de plan »: the item read over the whole affaire (its every plan).
   const otherPlans = useMemo(() => analysis ? {
     read: itemTableDetailSource(projectId, readItemTableAddress(new URLSearchParams(), ITEM_TABLE_PARAM_PREFIX)).readLine,
-    open: (href: string) => router.push(href),
-  } : undefined, [analysis, projectId, router]);
+  } : undefined, [analysis, projectId]);
 
   const [refusal, setRefusal] = useState<unknown>(null);
   const withdrawOnRefusal = useCallback((caught: unknown) => {
@@ -352,7 +414,10 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     router.replace(href, { scroll: false });
   }, [projectId, reviewNavigation, router, viewerKey]);
   const backLabel = reviewNavigation ? "Retour au suivi" : "Revenir aux postes";
-  const reviewJobId = analysis?.jobId;
+  // The suivi remembers where its own analysis was left: never a poste shown in another perimeter or analysis.
+  const ownReview = Boolean(analysis && reviewNavigation && (reviewNavigation.selectionKey === `request:${analysis.requestId}`
+    || reviewNavigation.selectionKey === `job:${analysis.jobId}`));
+  const reviewJobId = ownReview ? analysis?.jobId : undefined;
   const reviewSelectionKey = reviewNavigation?.selectionKey;
   const rememberReviewItem = useCallback((itemId: string) => {
     if (reviewJobId && reviewSelectionKey) rememberPlanReviewProgress(viewerKey, projectId, reviewSelectionKey, { jobId: reviewJobId, itemId });
@@ -511,12 +576,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
-        backLabel={backLabel} trail={trail} onReviewItemShown={reviewNavigation ? rememberReviewItem : undefined}
+        backLabel={backLabel} trail={trail} onReviewItemShown={ownReview ? rememberReviewItem : undefined}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
         analysis={analysis} reviewFindings={reviewFindings} reviewFindingsCount={reviewFindingsCount}
-        openNonFound={openNonFound} otherPlans={otherPlans}
+        openNonFound={openNonFound} otherPlans={otherPlans} openAddress={openAddress} openingNotice={openingNotice}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (
