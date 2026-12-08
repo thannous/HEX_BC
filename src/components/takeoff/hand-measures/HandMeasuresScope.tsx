@@ -437,7 +437,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   if ((tool !== null || scaleFirst !== null) && (status !== "ready" || !canEdit || !offered(tool) || !offered(scaleFirst))) {
     setToolState(null);
     setScaleFirst(null);
+    // Left as by hand (applyTool): its stroke and its zone go with it, its tap waiting too (dropped with its tool below).
+    setDraft({ page, points: [] });
+    setFill(null);
   }
+  // The tool off, by hand or not: its stroke's or its zone's command lost to the network is not sent again (applyTool).
+  useEffect(() => {
+    if (tool === null) abandonFailed(["trace", "fill"], status === "ready");
+  }, [abandonFailed, status, tool]);
 
   /** Where a point is caught on the printed strokes within 6 screen pixels (an end, a junction, a turn, the stroke). */
   const catchAt = useCallback((point: PlanTracePoint) => {

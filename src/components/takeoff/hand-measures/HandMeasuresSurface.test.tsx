@@ -1017,6 +1017,39 @@ describe("filling a zone", () => {
     expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
   });
 
+  // A failed read turns the tool off without the member (no tool where the tracés are not read): the zone goes with it,
+  // as when the member leaves the tool. Nothing is then said of a zone no longer shown, and the tool reopens without it.
+  it("lets the zone go with its tool turned off by a failed read: unsaid once read again, the tool reopened with no zone", async () => {
+    const traced = trace(1, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], { kind: "surface", origin: "hand" });
+    const { state, client } = double({ pages: [page({ traces: [traced] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await openPanel();
+    await startFill();
+    tap(600, 150);
+    expect(card()).toHaveTextContent(SAY.fillInside);
+    vi.mocked(client.read).mockRejectedValueOnce(new TakeoffApiError("Impossible de lire les tracés du plan.", 0, null, null));
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(SAY.readFailed));
+    expect(zone()).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    await act(async () => {});
+    expect(state.pages[0]!.traces).toHaveLength(0);
+    expect(toolbar().getByRole("button", { name: "Remplir une zone" })).toHaveAttribute("aria-pressed", "false");
+    expect(zone()).not.toBeInTheDocument();
+    expect(announced()).not.toHaveTextContent(SAY.fillFree);
+    // Reopened: no zone until a tap, nothing to save.
+    await startFill();
+    await act(async () => {});
+    expect(zone()).not.toBeInTheDocument();
+    expect(within(card()).queryByRole("button", { name: "Enregistrer la zone" })).not.toBeInTheDocument();
+    expect(announced()).not.toHaveTextContent(SAY.fillFree);
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
+    await act(async () => {});
+    expect(state.commands).toHaveLength(1);
+  });
+
   it("says once when a surface removed, then restored, under the zone shown frees it, then blocks it again, after what the command said", async () => {
     const traced = trace(1, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], { kind: "surface", origin: "hand" });
     const { state, client } = double({ pages: [page({ traces: [traced] })] });
