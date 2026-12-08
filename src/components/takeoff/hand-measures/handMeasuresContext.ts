@@ -7,9 +7,12 @@ import type { ReadShownPageStrokes } from "@/components/plan-traces/readShownPag
 import type { WorkspacePanelState } from "@/components/workspace";
 import type { PlanTracesPageView, PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
-import type { DrawnRunIndex } from "@/lib/takeoff/plan-traces/drawn-run";
+import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
+import type { DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import type { HandMeasurePointer, HandScaleOffer } from "@/lib/takeoff/plan-traces/hand-measures";
+
+import type { FollowShown } from "./useHandFollow";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
 
@@ -62,14 +65,16 @@ export type HandMeasuresFrame = {
 export type HandStrokes =
   | { status: "idle" }
   | { status: "reading" }
-  | { status: "read"; index: DrawnRunIndex }
+  | { status: "read"; index: DrawnSelectionIndex }
   | { status: "refused"; sentence: string; retry?: boolean };
 
 export type HandNotice = {
   text: string;
   tone: "neutral" | "success" | "warning" | "danger";
-  /** « Annuler » the run just added. */
-  undo?: string;
+  /** « Annuler » the runs just added (removes them). */
+  undo?: string[];
+  /** « Rétablir » a tracé just removed (lays it again). */
+  restore?: { origin: "hand" | "drawing"; points: PlanTracePoint[] };
   /** « Réessayer » the command that met a network failure, with the same intention key. */
   retry?: boolean;
 };
@@ -103,8 +108,25 @@ export type HandMeasuresContextValue = {
   /** The vertices laid so far (the hovering tip is not one). */
   laid: number;
   draftValue: PlanTraceValue | null;
-  /** The run under a mouse, before the click. */
+  /** The run under a hovering mouse or pen, before the tap. */
   preview: { points: PlanTracePoint[]; value: PlanTraceValue | null } | null;
+  /** What the tip is caught on (the snap's kind), for its marker and its word: an end, a junction, a turn, the stroke. */
+  caught: { point: PlanTracePoint; kind: DrawnSnapKind } | null;
+  /** « Suivre un trait » : what is selected before it is taken, and how to change it. */
+  follow: {
+    shown: FollowShown | null;
+    value: PlanTraceValue | null;
+    take: () => void;
+    nextCandidate: () => void;
+    toggleAxis: () => void;
+    nextPath: () => void;
+    sameStyle: () => void;
+    back: () => void;
+    clear: () => void;
+  };
+  /** A tool asked on a page without a usable scale: the scale is posed first, unless the member declines. */
+  scaleFirst: HandTool | null;
+  declineScale: () => void;
   /** The keyboard's pointer on the plan, once a key moved it. */
   pointer: PlanTracePoint | null;
   movePointer: (point: PlanTracePoint) => void;
@@ -135,6 +157,10 @@ export type HandMeasuresContextValue = {
   selectedId: string | null;
   select: (id: string | null) => void;
   remove: (id: string) => void;
+  /** Asks to remove a tracé (the confirmation, from the panel or the plan). */
+  askRemove: (id: string) => void;
+  /** Lays again what was just removed, or removes what was just added. */
+  undoNotice: () => void;
   notice: HandNotice | null;
   dismissNotice: () => void;
   retry: () => void;
@@ -155,6 +181,7 @@ export function useHandMeasures() {
 /** The panel « Mesures à la main » the tool opens. */
 export const HAND_MEASURES_PANEL_ID = "poste-detail-mesures-main";
 
-/** The keys of the plan while a hand tool is on, said by the layer and the panel. */
-export const HAND_MEASURES_PLAN_KEYS_HELP = "Tracé : flèches 1 point · Maj + flèche 10 points · Espace poser un point ou prendre le trait · "
-  + "Entrée terminer · Retour arrière retirer le dernier point · Échap annuler le tracé, puis quitter l’outil";
+/** The keys of the plan while a hand tool is on, said to assistive tech by the layer (the « Raccourcis » dialog lists them). */
+export const HAND_MEASURES_PLAN_KEYS_HELP = "Flèches : déplacer le pointeur (Maj : 10 points) · Espace : poser un point ou sélectionner le trait · "
+  + "Entrée : terminer ou prendre la sélection · Tab : trait suivant · Ctrl ou ⌘ + Z : annuler le dernier point · "
+  + "Échap : annuler le tracé, puis quitter l’outil";

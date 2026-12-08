@@ -51,6 +51,45 @@ async function tapSheet(ui: NativeUi, x: number, y: number) {
   await ui.mouse.up();
 }
 
+type SheetPointer = { type: "pointerdown" | "pointermove" | "pointerup"; x: number; y: number; pointerType: "pen" | "touch";
+  pointerId: number; buttons: number; width?: number };
+
+/**
+ * Pointer events of a pen or a finger on the sheet (points in PDF points, y up), dispatched in the page as a tablet sends
+ * them: the runner's own input is a mouse, so a pen's and a finger's pointer events are made in the page, where the
+ * plan's listeners and the frame's receive them; only their trust differs from an iPad's.
+ */
+async function onSheet(ui: NativeUi, events: SheetPointer[]) {
+  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
+  if (!box) throw new Error("Le plan n’est pas affiché.");
+  const sent = events.map((event) => ({ ...event, x: box.x + (event.x / SHEET.width) * box.width,
+    y: box.y + (1 - event.y / SHEET.height) * box.height }));
+  await ui.browser.evaluate((list) => {
+    for (const event of list) {
+      const target = document.elementFromPoint(event.x, event.y);
+      if (!target) throw new Error("Rien sous ce point.");
+      target.dispatchEvent(new PointerEvent(event.type, { bubbles: true, cancelable: true, composed: true, pointerId: event.pointerId,
+        pointerType: event.pointerType, isPrimary: true, button: 0, buttons: event.buttons, clientX: event.x, clientY: event.y,
+        pressure: event.buttons ? 0.5 : 0, width: event.width ?? 1, height: event.width ?? 1 }));
+    }
+    return true;
+  }, sent);
+}
+
+/** An Apple Pencil pressed at one point, slid and lifted at another. */
+function penOnSheet(ui: NativeUi, from: { x: number; y: number }, to: { x: number; y: number }) {
+  return onSheet(ui, [
+    { type: "pointerdown", ...from, pointerType: "pen", pointerId: 7, buttons: 1 },
+    { type: "pointermove", x: (from.x + to.x) / 2, y: (from.y + to.y) / 2, pointerType: "pen", pointerId: 7, buttons: 1 },
+    { type: "pointermove", ...to, pointerType: "pen", pointerId: 7, buttons: 1 },
+    { type: "pointerup", ...to, pointerType: "pen", pointerId: 7, buttons: 0 },
+  ]);
+}
+
+/** Where the sheet sits in the plan's frame (the page's pan), to see that the plan does not move. */
+const sheetPlace = (ui: NativeUi) => ui.browser.evaluate(() =>
+  document.querySelector<HTMLElement>("[data-testid='poste-detail-plan'] canvas[role='img']")?.parentElement?.style.transform ?? "");
+
 const exact = { exact: true } as const;
 const figure = (text: string) => Number(text.replace(/\s/g, "").replace(",", "."));
 
@@ -86,20 +125,23 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
       const scaled = await app.screenshot("mesure-main-echelle");
 
-      // A run traced by two taps, ended by « Terminer ».
+      // A run traced with the pen: it presses beside each end, slides onto it and lifts there; a tap of the pen on the last
+      // point ends the stroke.
       await tools.getByRole("button", "Tracer une longueur", exact).click();
-      await tapSheet(ui, RUN.from, RUN.y);
-      await tapSheet(ui, RUN.to, RUN.y);
       const stroke = detail.getByTestId("mesures-main-trait");
-      // Two vertices laid; the value follows the mouse resting on the second end.
+      await penOnSheet(ui, { x: RUN.from - 30, y: RUN.y + 20 }, { x: RUN.from, y: RUN.y });
+      await expect(stroke).toContainText("1 point");
+      await penOnSheet(ui, { x: RUN.to + 25, y: RUN.y - 15 }, { x: RUN.to, y: RUN.y });
       await expect(stroke).toContainText(/2 points · [67],\d\d m/);
-      await stroke.getByRole("button", "Terminer", exact).click();
+      await penOnSheet(ui, { x: RUN.to, y: RUN.y }, { x: RUN.to, y: RUN.y });
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(1);
 
-      // A printed pipe followed by one tap.
+      // A printed pipe followed with the mouse: a tap selects its run, a second tap on it takes it.
       await tools.getByRole("button", "Suivre un trait du plan", exact).click();
-      await expect(stroke).toContainText("Touchez un trait du plan pour prendre son parcours.", { timeout: 30_000 });
+      await expect(stroke).toContainText("Touchez un trait du plan pour le sélectionner.", { timeout: 30_000 });
       await tapSheet(ui, (PIPE.from + PIPE.corner) / 2, PIPE.y);
+      await expect(stroke).toContainText(/Trait sélectionné · [67],\d\d m/);
+      await tapSheet(ui, (PIPE.from + PIPE.corner) / 2 + 20, PIPE.y);
       await expect(detail.getByTestId("mesures-main-avis")).toContainText(/Parcours ajouté · [67],\d\d m/);
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(2);
       const traced = await app.screenshot("mesure-main-traces");
@@ -109,6 +151,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
         document.querySelector("[data-testid='mesures-main-panneau'] [data-slot='key-figure']")?.textContent ?? "");
       const before = await totalShown();
       await tapSheet(ui, PIPE.corner, (PIPE.y + PIPE.down) / 2);
+      await stroke.getByRole("button", "Prendre ce parcours", exact).click();
       await expect(detail.getByTestId("mesures-main-avis")).toContainText("Ce parcours est déjà mesuré pour ce poste.");
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(2);
       await expect(panel.getByTestId("mesures-main-trace").nth(1)).toHaveAttribute("aria-current", "true");
@@ -150,5 +193,74 @@ describe("Mesure à la main d’un poste en longueur", () => {
       expect(stored.map((row) => JSON.parse(row))).toEqual([["hand", "length"], ["drawing", "length"]]);
       await recordEvidence(army, "MAIN01", { projectId: seeded.projectId, itemId, plan: plan.fileId, total, entries,
         screenshots: [scaled, traced, entryDialog] });
+    });
+
+  test("MAIN02 sur une tablette au stylet : le plan ne bouge pas, le stylet pose, la paume et le doigt ne posent rien",
+    { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
+      const { app, army } = ui;
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "MAINTAB" });
+      const label = "Réseau eau froide";
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-MAINTAB`, labels: [label], unit: "m",
+        plans: [{ name: "plan-reseau-ef.pdf", pdf: await handMeasurePlanPdf(),
+          measures: { [label]: { quantity: null, page: null, outcome: "uncertain" } } }] });
+      const plan = seeded.plans[0];
+      const itemId = seeded.items[label];
+      const detailUrl = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${itemId}`
+        + `&plan=${plan.fileId}&lecture=${plan.jobId}`;
+      // An iPad held upright.
+      await ui.browser.setViewport({ width: 820, height: 1180 });
+      await app.open(detailUrl);
+      await waitForHydration(ui.browser);
+      const detail = ui.locator('[data-testid="poste-detail"]');
+      await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
+      const portrait = await app.screenshot("tablette-portrait-poste");
+
+      // The tool turned on from the toolbar, worded: the plan stays where it is under the hand.
+      const before = await sheetPlace(ui);
+      await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Tracer une longueur", exact).click();
+      const stroke = detail.getByTestId("mesures-main-trait");
+      await expect(stroke).toContainText("Touchez le plan pour poser chaque point");
+      expect(await sheetPlace(ui)).toBe(before);
+
+      // The pen lays where it lifts; a palm landing wide beside it while it is down lays nothing, nor a finger after it.
+      await onSheet(ui, [
+        { type: "pointerdown", x: RUN.from - 30, y: RUN.y + 20, pointerType: "pen", pointerId: 7, buttons: 1 },
+        { type: "pointerdown", x: RUN.from + 60, y: RUN.y - 80, pointerType: "touch", pointerId: 20, buttons: 1, width: 60 },
+        { type: "pointermove", x: RUN.from, y: RUN.y, pointerType: "pen", pointerId: 7, buttons: 1 },
+        { type: "pointerup", x: RUN.from + 70, y: RUN.y - 90, pointerType: "touch", pointerId: 20, buttons: 0, width: 60 },
+        { type: "pointerup", x: RUN.from, y: RUN.y, pointerType: "pen", pointerId: 7, buttons: 0 },
+      ]);
+      await expect(stroke).toContainText("1 point");
+      await onSheet(ui, [
+        { type: "pointerdown", x: RUN.from + 100, y: RUN.y - 200, pointerType: "touch", pointerId: 21, buttons: 1 },
+        { type: "pointerup", x: RUN.from + 100, y: RUN.y - 200, pointerType: "touch", pointerId: 21, buttons: 0 },
+      ]);
+      await expect(stroke).toContainText("1 point");
+      await penOnSheet(ui, { x: RUN.to + 20, y: RUN.y + 20 }, { x: RUN.to, y: RUN.y });
+      await expect(stroke).toContainText("2 points");
+      const aiming = await app.screenshot("tablette-portrait-trace");
+      expect(await sheetPlace(ui)).toBe(before);
+      // A pen tap on the last point ends the stroke.
+      await penOnSheet(ui, { x: RUN.to, y: RUN.y }, { x: RUN.to, y: RUN.y });
+      await expect(detail.getByRole("list", /^Tracés du poste sur le plan : 1$/)).toBeAttached();
+
+      // Held sideways: the tools and the stroke's controls still at hand.
+      await ui.browser.setViewport({ width: 1180, height: 820 });
+      await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Suivre un trait du plan", exact).click();
+      // The first tracé told the page has no usable scale: the scale is asked first, and may be declined.
+      await expect(stroke).toContainText("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
+      await stroke.getByRole("button", "Suivre sans échelle", exact).click();
+      await expect(stroke).toContainText("Touchez un trait du plan pour le sélectionner.", { timeout: 30_000 });
+      // The pen's hover shows what a tap would take.
+      await onSheet(ui, [{ type: "pointermove", x: (PIPE.from + PIPE.corner) / 2, y: PIPE.y, pointerType: "pen", pointerId: 7, buttons: 0 }]);
+      await penOnSheet(ui, { x: (PIPE.from + PIPE.corner) / 2, y: PIPE.y }, { x: (PIPE.from + PIPE.corner) / 2, y: PIPE.y });
+      await expect(stroke).toContainText(/Trait sélectionné/);
+      const landscape = await app.screenshot("tablette-paysage-selection");
+      await stroke.getByRole("button", "Prendre ce parcours", exact).click();
+      await expect(detail.getByTestId("mesures-main-avis")).toContainText("Parcours ajouté");
+      const stored = await querySql(`select jsonb_build_array(origin, kind) from public.takeoff_plan_traces
+        where project_id = '${seeded.projectId}' and item_id = '${itemId}' and removed_at is null order by created_at;`);
+      expect(stored.map((row) => JSON.parse(row))).toEqual([["hand", "length"], ["drawing", "length"]]);
+      await recordEvidence(army, "MAIN02", { projectId: seeded.projectId, itemId, screenshots: [portrait, aiming, landscape] });
     });
 });

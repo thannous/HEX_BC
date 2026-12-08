@@ -1476,7 +1476,17 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
-  it("opens the entry as on main when no measure starts it", async () => {
+  it("names the two gestures in the poste's panel of a poste without a retained quantity, each starting its tool", async () => {
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    const way = within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }).closest("[data-testid='poste-detail-evidence-panel']")
+      ?? document.body).getByRole("region", { name: "Mesurer à la main" });
+    fireEvent.click(within(way).getByRole("button", { name: "Tracer une longueur" }));
+    expect(within(screen.getByRole("toolbar", { name: "Outils du plan" })).getByRole("button", { name: "Tracer une longueur" }))
+      .toHaveAttribute("aria-pressed", "true");
+  });
+
+    it("opens the entry as on main when no measure starts it", async () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
     await settle();
     fireEvent.click(evidence().getByRole("button", { name: "Saisir une quantité" }));

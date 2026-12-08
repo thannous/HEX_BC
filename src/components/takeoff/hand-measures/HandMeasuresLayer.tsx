@@ -1,45 +1,59 @@
 "use client";
 
-import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { PlanTracesLayer, type PlanTraceDraft } from "@/components/plan-traces/PlanTracesLayer";
+import { usePlanPointers } from "@/components/plan-traces/usePlanPointers";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { Button } from "@/components/ui/button";
 import { nudgeCountPoint, visibleCountRegion } from "@/lib/takeoff/count-marks-view";
+import type { PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
-import { isSecondTap, type HandMeasurePointer } from "@/lib/takeoff/plan-traces/hand-measures";
+import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
+import { halfwayAlong } from "@/lib/takeoff/plan-traces/geometry";
+import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
 
 import { HAND_MEASURES_PLAN_KEYS_HELP, useHandMeasures } from "./handMeasuresContext";
+import { HAND_TRACE_ORIGINS } from "./HandMeasuresRemoveDialog";
 
 /**
- * The poste's tracés over its plan's page, and the surface a hand tool takes the pointer on. Without a tool on, it takes
- * no pointer at all: a click reaches the counted marks under it, a drag pans the plan. With one, a click (a press and a
- * release within a few pixels; the frame keeps a drag for its pan, a pinch for its zoom) lays a vertex, takes a run or
- * points a dimension's end; a second tap at the same place ends the stroke. A pen or a finger tap is a click. With the
- * focus on it, the arrows move a pointer, Space acts at it, Enter ends, Backspace takes the last vertex back, Escape
- * cancels the stroke, then leaves the tool.
+ * The poste's tracés over its plan's page, and the surface a hand tool takes the pointer on, through the shared
+ * arbitration of pointers (usePlanPointers, tool « point »): a pen presses, slides to aim and lays the point where it
+ * lifts, its hover previewing; a mouse clicks to lay, moves to preview, drags to pan; a finger taps to lay until a pen
+ * has been seen, then only navigates; a palm beside the pen does nothing (the plan's frame ignores it). The frame keeps
+ * the pan and the pinch. Without a tool on, the layer takes no pointer but on the poste's tracés: a tap on one selects
+ * it, « Retirer » at hand. With the focus on the surface, the arrows move a pointer, Space acts at it, Enter ends or
+ * takes, Tab steps to the next run, Ctrl/⌘ + Z or Backspace takes the last point back, Escape cancels, then leaves.
  */
-
-/** A press that moved more than this, in pixels, was a pan, not a click. */
-const CLICK_SLOP = 4;
 
 const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
-function pointerKind(type: string | undefined): HandMeasurePointer {
-  if (type === "pen") return "pen";
-  if (type === "touch") return "touch";
-  if (type === "mouse") return "mouse";
-  return coarse() ? "touch" : "mouse";
+const CAUGHT_WORDS: Record<DrawnSnapKind, string> = {
+  end: "Accroché à une extrémité", junction: "Accroché à un embranchement", turn: "Accroché à un angle", "on-stroke": "Accroché au trait",
+};
+/** How what the tip is caught on is said, beside its marker (its shape alone is never the only sign). */
+export const caughtWords = (kind: DrawnSnapKind) => CAUGHT_WORDS[kind];
+
+function CaughtMarker({ kind, x, y }: { kind: DrawnSnapKind; x: number; y: number }) {
+  const common = { fill: "var(--trace-halo)", stroke: "var(--trace-selection)", strokeWidth: 2 };
+  // Told apart by shape, not by colour: a square on an end, a ring on a junction, a diamond on a turn, a dot on the stroke.
+  if (kind === "end") return <rect x={x - 6} y={y - 6} width={12} height={12} {...common} />;
+  if (kind === "junction") return <g><circle cx={x} cy={y} r={8} {...common} /><circle cx={x} cy={y} r={2.5} fill="var(--trace-selection)" /></g>;
+  if (kind === "turn") return <path d={`M ${x} ${y - 8} L ${x + 8} ${y} L ${x} ${y + 8} L ${x - 8} ${y} Z`} {...common} />;
+  return <circle cx={x} cy={y} r={5} {...common} />;
 }
+
+const polylineOf = (points: readonly PlanTracePoint[], width: number, height: number) =>
+  points.map((point) => `${point.x * width},${point.y * height}`).join(" ");
 
 export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const hand = useHandMeasures();
   const helpId = useId();
+  const root = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
-  const press = useRef<{ x: number; y: number; kind: HandMeasurePointer } | null>(null);
-  const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const hoverFrame = useRef<number | null>(null);
+  const touchSince = useRef(-Infinity);
   const setFrame = hand?.setFrame;
 
   // The scope knows the page drawn: its size and geometry, the screen's scale, the part shown, the strokes' reader.
@@ -52,8 +66,14 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   }, [frame.centre, frame.drawnStrokes, frame.geometry, frame.page, frame.scale, frame.size, hasRegion, rx0, rx1, ry0, ry1, setFrame]);
   useEffect(() => () => setFrame?.(null), [setFrame]);
 
-  // A tool takes the keyboard on the plan, wherever it was turned on from (the toolbar, a key).
   const tool = hand?.tool ?? null;
+  // The plan stays where it is when a tool turns on or a card appears: a folding panel no longer re-fits it under the hand.
+  const cardShown = tool !== null || Boolean(hand?.notice);
+  const hold = frame.hold;
+  useEffect(() => {
+    if (cardShown) hold?.();
+  }, [cardShown, hold]);
+  // A tool takes the keyboard on the plan, wherever it was turned on from (the toolbar, a key).
   useEffect(() => {
     if (tool) surface.current?.focus({ preventScroll: true });
     // A hover frame requested while the tool was on is dropped with it.
@@ -66,59 +86,91 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
     if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current);
   }, []);
 
-  if (!hand || hand.status !== "ready") return null;
   const width = frame.size.width * frame.scale;
   const height = frame.size.height * frame.scale;
-
-  const pointAt = (event: ReactMouseEvent | ReactPointerEvent): PlanTracePoint | null => {
-    const box = surface.current?.getBoundingClientRect();
-    if (!box || !(box.width > 0) || !(box.height > 0)) return null;
-    const x = (event.clientX - box.left) / box.width;
-    const y = (event.clientY - box.top) / box.height;
-    return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+  const toPoint = (at: { x: number; y: number }): PlanTracePoint | null => {
+    if (!(width > 0) || !(height > 0)) return null;
+    const point = { x: at.x / width, y: at.y / height };
+    return point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 ? point : null;
   };
+  const onIntent = (intent: PlanPointerIntent) => {
+    if (!hand?.tool) return;
+    switch (intent.type) {
+      case "tap": {
+        // A finger that ended a pinch lays nothing.
+        if (intent.pointer === "touch" && frame.pinchedSince?.(touchSince.current)) return;
+        const point = toPoint(intent.at);
+        if (point) hand.act(point, intent.pointer);
+        return;
+      }
+      case "hover": case "stroke-start": hand.hover(toPoint(intent.at)); return;
+      case "stroke-move": {
+        const last = intent.samples.at(-1);
+        if (last) hand.hover(toPoint(last));
+        return;
+      }
+      case "stroke-end": {
+        // A pen lays its point where it lifts.
+        const point = toPoint(intent.at);
+        if (point) hand.act(point, "pen");
+        return;
+      }
+      case "stroke-cancel": hand.hover(null); return;
+      default: return;
+    }
+  };
+  usePlanPointers(root, { tool: "point", onIntent, disabled: !tool });
 
+  if (!hand || hand.status !== "ready") return null;
+
+  // A pen aims on the plan: the frame does not pan under it. A finger's press is remembered (a pinch after it lays nothing).
   const onPointerDown = (event: ReactPointerEvent) => {
-    press.current = { x: event.clientX, y: event.clientY, kind: pointerKind(event.pointerType) };
+    if (event.pointerType === "pen") event.stopPropagation();
+    if (event.pointerType === "touch") touchSince.current = event.timeStamp;
   };
   // A mouse previews: the stroke's next segment follows it, the run under it shows before the click.
   const onPointerMove = (event: ReactPointerEvent) => {
     if (event.pointerType !== "mouse" || event.buttons !== 0) return;
-    const point = pointAt(event);
+    const box = surface.current?.getBoundingClientRect();
+    const point = box && box.width > 0 ? toPoint({ x: (event.clientX - box.left) * (width / box.width),
+      y: (event.clientY - box.top) * (height / box.height) }) : null;
     if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current);
     hoverFrame.current = requestAnimationFrame(() => {
       hoverFrame.current = null;
       hand.hover(point);
     });
   };
-  const onClick = (event: ReactMouseEvent) => {
-    const start = press.current;
-    press.current = null;
-    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_SLOP) return;
-    const point = pointAt(event);
-    if (!point) return;
-    const tap = { at: event.timeStamp, x: event.clientX, y: event.clientY };
-    // The second tap of a double tap (or click) ends the stroke; it lays nothing, nor takes a run twice.
-    if (isSecondTap(lastTap.current, tap)) {
-      lastTap.current = null;
-      if (hand.tool === "trace") hand.finish();
-      return;
-    }
-    lastTap.current = tap;
-    hand.act(point, start?.kind ?? pointerKind((event.nativeEvent as PointerEvent).pointerType));
-  };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.nativeEvent.isComposing || event.altKey) return;
     const handled = () => {
       event.preventDefault();
       event.stopPropagation();
     };
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+      if (!hand.laid) return;
+      handled();
+      hand.undoVertex();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) return;
     switch (event.key) {
       case "Escape": handled(); hand.escape(); return;
-      case "Enter": handled(); if (hand.tool === "trace") hand.finish(); else hand.act(null, "pen"); return;
+      case "Enter":
+        handled();
+        if (hand.tool === "trace") hand.finish();
+        else if (hand.tool === "follow" && hand.follow.shown) hand.follow.take();
+        else hand.act(null, "pen");
+        return;
       case " ": handled(); hand.act(null, "pen"); return;
       case "Backspace": case "Delete": handled(); hand.undoVertex(); return;
+      case "Tab":
+        // The next run under the first tap; otherwise Tab leaves the plan as anywhere.
+        if (hand.tool === "follow" && (hand.follow.shown?.candidates ?? 0) > 1 && !event.shiftKey) {
+          handled();
+          hand.follow.nextCandidate();
+        }
+        return;
     }
     const from = hand.pointer ?? (region ? { x: (region.x0 + region.x1) / 2, y: (region.y0 + region.y1) / 2 } : null);
     const next = from ? nudgeCountPoint(from, event, frame.size) : null;
@@ -129,25 +181,58 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
     frame.centre(next);
   };
 
-  const { scaleDraft } = hand;
+  const { scaleDraft, follow } = hand;
   const dimension = scaleDraft.from ? [scaleDraft.from, ...(scaleDraft.to ? [scaleDraft.to] : [])] : [];
   const draft: PlanTraceDraft | null = tool === "follow" ? (hand.preview ? { kind: "length", ...hand.preview } : null)
     : dimension.length ? { kind: "length", points: dimension, value: null }
       : hand.draft.length ? { kind: "length", points: hand.draft, value: hand.draftValue } : null;
   const label = tool === "trace" ? `Tracé d’une longueur, page ${frame.page} : ${hand.laid} points posés`
     : tool === "follow" ? `Suivre un trait du plan, page ${frame.page}` : `Pose de l’échelle, page ${frame.page}`;
+  const selected = !tool && hand.selectedId ? hand.traces.find((trace) => trace.id === hand.selectedId) ?? null : null;
+  const selectedAt = selected && selected.shape.kind === "length" ? halfwayAlong(selected.shape.points, frame.size).point : null;
+  const hitWidth = coarse() ? 28 : 14;
+  const caught = hand.caught;
 
   return (
-    <div className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="mesures-main-calque"
+    <div ref={root} className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="mesures-main-calque"
       data-tool={tool ?? "aucun"}>
       <PlanTracesLayer sheet={{ width, height }} page={frame.size} traces={hand.traces} draft={draft}
         selected={hand.selectedId ? [hand.selectedId] : []} label="Tracés du poste sur le plan" />
+      <svg className="absolute inset-0 overflow-visible" width={width} height={height} aria-hidden="true">
+        {/* What « Suivre un trait » has selected, not taken yet: dashed, in the selection's ink. */}
+        {(follow.shown?.polylines ?? []).map((points, index) => (
+          <polyline key={index} data-testid="mesures-main-selection" points={polylineOf(points, width, height)} fill="none"
+            stroke="var(--trace-selection)" strokeWidth={5} strokeDasharray="8 5" strokeLinecap="round" strokeLinejoin="round" />
+        ))}
+        {/* The poste's tracés take a tap where no tool is on: a wide invisible line, a finger's width on a touch screen. */}
+        {!tool ? hand.traces.map((trace) => (trace.shape.kind === "length" ? (
+          <polyline key={trace.id} data-testid="mesures-main-cible" data-trace={trace.id} className="cursor-pointer"
+            points={polylineOf(trace.shape.points, width, height)} fill="none" stroke="transparent" strokeWidth={hitWidth}
+            strokeLinecap="round" pointerEvents="stroke"
+            onClick={(event) => { event.stopPropagation(); hand.select(trace.id === hand.selectedId ? null : trace.id); }} />
+        ) : null)) : null}
+        {caught ? (
+          <g data-testid="mesures-main-accroche" data-kind={caught.kind}>
+            <CaughtMarker kind={caught.kind} x={caught.point.x * width} y={caught.point.y * height} />
+          </g>
+        ) : null}
+      </svg>
+      {selected && selectedAt ? (
+        <div role="group" aria-label={`Tracé ${hand.traces.indexOf(selected) + 1} sélectionné`} data-testid="mesures-main-trace-choisi"
+          className="pointer-events-auto absolute flex -translate-x-1/2 translate-y-3 items-center gap-1 rounded-control border border-border bg-surface p-1 text-xs shadow-md"
+          style={{ left: selectedAt.x * width, top: selectedAt.y * height }}>
+          <span className="whitespace-nowrap px-1 font-mono">
+            {selected.value && !("refused" in selected.value) ? formatPlanTraceValue(selected.value) : "Sans échelle"} · {HAND_TRACE_ORIGINS[selected.origin]}
+          </span>
+          {hand.canEdit ? <Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => hand.askRemove(selected.id)}>Retirer</Button> : null}
+          <Button size="xs" variant="ghost" className="pointer-coarse:h-11" onClick={() => hand.select(null)}>Fermer</Button>
+        </div>
+      ) : null}
       {tool ? (
         <div ref={surface} role="group" tabIndex={0} aria-label={label} aria-describedby={helpId} data-testid="mesures-main-surface"
           className={cn("pointer-events-auto absolute inset-0 cursor-crosshair focus-visible:outline-2 focus-visible:outline-offset-2",
             "focus-visible:outline-ring")}
-          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerLeave={() => hand.hover(null)} onClick={onClick}
-          onKeyDown={onKeyDown}>
+          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerLeave={() => hand.hover(null)} onKeyDown={onKeyDown}>
           <p id={helpId} className="sr-only">{HAND_MEASURES_PLAN_KEYS_HELP}</p>
           {hand.pointer ? (
             <span data-testid="mesures-main-reticule" aria-hidden="true"

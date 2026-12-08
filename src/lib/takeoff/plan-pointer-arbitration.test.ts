@@ -233,3 +233,38 @@ describe("a stroke or a navigation interrupted never leaves half a tracé or a s
     expect(kinds.slice(-3)).toEqual(["capture", "navigate-start", "pan"]);
   });
 });
+
+describe("a point tool (a length's vertices, a run taken, a dimension's ends)", () => {
+  it("lets a pen press, slide to aim and lay the point where it lifts", () => {
+    const { kinds, intents } = play([down(PEN, "pen", 100, 100, 0), move(PEN, "pen", [[104, 101, 10], [112, 103, 20]]),
+      up(PEN, "pen", 112, 103, 30)], { tool: "point" });
+    expect(kinds).toEqual(["capture", "stroke-start", "stroke-move", "stroke-end"]);
+    expect(intents.at(-1)).toEqual({ type: "stroke-end", at: sample(112, 103, 30) });
+  });
+
+  it("shows where a hovering pen would lay its point", () => {
+    expect(play([move(PEN, "pen", [[40, 40, 0]], 0)], { tool: "point" }).kinds).toEqual(["hover"]);
+  });
+
+  it("lays a mouse's click, pans a mouse's drag past 4 px", () => {
+    expect(play([down(MOUSE, "mouse", 100, 100, 0), move(MOUSE, "mouse", [[103, 100, 5]]), up(MOUSE, "mouse", 103, 100, 9)], { tool: "point" }).kinds)
+      .toEqual(["capture", "tap"]);
+    const drag = play([down(MOUSE, "mouse", 100, 100, 0), move(MOUSE, "mouse", [[110, 100, 5]]), up(MOUSE, "mouse", 110, 100, 9)], { tool: "point" });
+    expect(drag.kinds).toEqual(["capture", "navigate-start", "pan", "navigate-end"]);
+  });
+
+  it("lays a finger's tap before a pen is seen, never a drag under 8 px read as a pan nor a longer one as a tap", () => {
+    expect(play([down(FINGER, "touch", 100, 100, 0), move(FINGER, "touch", [[106, 103, 20]]), up(FINGER, "touch", 106, 103, 40)], { tool: "point" }).kinds)
+      .toEqual(["capture", "tap"]);
+    expect(play([down(FINGER, "touch", 100, 100, 0), move(FINGER, "touch", [[109, 100, 20]]), up(FINGER, "touch", 109, 100, 40)], { tool: "point" }).kinds)
+      .toEqual(["capture", "navigate-start", "pan", "navigate-end"]);
+  });
+
+  it("lets fingers only navigate once a pen is seen, and ignores a palm beside the pen", () => {
+    expect(play([down(FINGER, "touch", 100, 100, 0), up(FINGER, "touch", 100, 100, 40)], { tool: "point", penSeen: true }).kinds)
+      .toEqual(["capture"]);
+    const withPalm = play([down(PEN, "pen", 100, 100, 0), down(PALM, "touch", 140, 160, 10, { contact: PALM_CONTACT_PX + 5 }),
+      move(PALM, "touch", [[170, 190, 20]]), up(PEN, "pen", 100, 100, 30), up(PALM, "touch", 170, 190, 40)], { tool: "point" });
+    expect(withPalm.kinds).toEqual(["capture", "stroke-start", "stroke-end"]);
+  });
+});

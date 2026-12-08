@@ -210,3 +210,10 @@
   inline-size: 0.875rem;
   block-size: 1lh;
 }
+
+/* « Mesurer à la main » at the top of the poste's panel: the panel's inset, a rule under it. */
+.handStart.handStart {
+  flex: none;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  border-block-end: var(--border-width-thin) solid var(--border-subtle);
+}

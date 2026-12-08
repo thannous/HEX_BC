@@ -9,7 +9,6 @@ import {
   handMeasureRetain,
   handScaleOffer,
   HAND_MEASURE_SENTENCES,
-  isSecondTap,
   handMeasuresOffered,
   isHandMeasureUnit,
   pageScaleFrozen,
@@ -81,15 +80,6 @@ describe("what « retenir » writes", () => {
     expect(entryAgrees({ quantity: 2050, unit: "cm" }, 20.5, "m")).toBe(true);
     expect(entryAgrees({ quantity: 18, unit: "m" }, 20.5, "m")).toBe(false);
     expect(entryAgrees({ quantity: 20.5, unit: "u" }, 20.5, "m")).toBe(false);
-  });
-});
-
-describe("a tap", () => {
-  it("ends the stroke when it follows the previous one soon and close by", () => {
-    expect(isSecondTap(null, { at: 10, x: 0, y: 0 })).toBe(false);
-    expect(isSecondTap({ at: 0, x: 100, y: 100 }, { at: 300, x: 105, y: 104 })).toBe(true);
-    expect(isSecondTap({ at: 0, x: 100, y: 100 }, { at: 900, x: 100, y: 100 })).toBe(false);
-    expect(isSecondTap({ at: 0, x: 100, y: 100 }, { at: 200, x: 160, y: 100 })).toBe(false);
   });
 });
 

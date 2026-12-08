@@ -29,6 +29,12 @@ function notePen() {
   for (const listener of penListeners) listener();
 }
 
+/** Forgets the pen seen in this session (a test starts from a page that never saw one). */
+export function resetPlanPenSession() {
+  penSeenInSession = false;
+  for (const listener of penListeners) listener();
+}
+
 const kindOf = (event: PointerEvent): PlanPointerKind => (event.pointerType === "pen" ? "pen" : event.pointerType === "touch" ? "touch" : "mouse");
 
 /** Keys typed in a field or on a control are theirs: Space presses a button, types a space. */

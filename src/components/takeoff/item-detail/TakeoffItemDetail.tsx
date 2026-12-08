@@ -23,6 +23,7 @@ import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRe
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
+import { HandMeasuresStart } from "@/components/takeoff/hand-measures/HandMeasuresStart";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { handMeasureRetain, handMeasuresOffered } from "@/lib/takeoff/plan-traces/hand-measures";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
@@ -922,6 +923,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 <WorkspacePanel title="Poste" control={panels.control("poste")} bodyClassName={styles.ownBody}
                   actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
                   <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
+                    {/* A poste without a retained quantity, where the hand measure is offered: its two gestures, each started here. */}
+                    {handTarget && !line.retained ? <HandMeasuresStart heading="Mesurer à la main" className={styles.handStart} /> : null}
                     <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
                       entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
                         line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}

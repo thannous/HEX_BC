@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { Toolbar, ToolbarButton, ToolbarLink, ToolbarSeparator } from "@ui-sdk/react/toolbar";
+import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarLink, ToolbarSeparator } from "@ui-sdk/react/toolbar";
 import { TooltipShortcut } from "@ui-sdk/react/tooltip";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -67,15 +67,16 @@ type ToolContentProps = {
   disabled?: boolean;
 };
 
-function ToolTooltip({ label, shortcut, trigger, icon }: Readonly<{
+function ToolTooltip({ label, shortcut, trigger, icon, text }: Readonly<{
   label: string;
   shortcut?: string;
   trigger: React.ReactElement;
   icon: React.ReactNode;
+  text?: string;
 }>) {
   return (
     <Tooltip type="label" shortcut={shortcut}>
-      <TooltipTrigger render={trigger}>{icon}</TooltipTrigger>
+      <TooltipTrigger render={trigger}>{icon}{text ? <span className={styles.toolText} aria-hidden="true">{text}</span> : null}</TooltipTrigger>
       <TooltipContent>
         {label}
         {shortcut ? <TooltipShortcut /> : null}
@@ -99,12 +100,15 @@ export function WorkspaceTool({ value, label, icon, shortcut, disabled }: Readon
 /** A one-off action of the toolbar: fit to view, undo… With `pressed`, a toggle the screen keeps (the assistant
  *  shown or hidden): announced as pressed and drawn in ink while it is on. With `expanded`, the tool opens a panel
  *  (`controls` names it): announced as a disclosure, expanded or not, never as pressed, and drawn in ink while open. */
-export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, onClick }: Readonly<
+export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, text, onClick }: Readonly<
   ToolContentProps & {
     pressed?: boolean;
     expanded?: boolean;
     /** The id of the panel an `expanded` tool opens. */
     controls?: string;
+    /** A short word shown beside the icon where the frame is 40rem wide or more (« Tracer »): the start of `label`,
+     *  which stays the tool's name. Under 40rem the icon alone shows, as for any tool. */
+    text?: string;
     onClick: () => void;
   }>) {
   const disclosure = expanded !== undefined;
@@ -113,10 +117,20 @@ export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, 
       label={label}
       shortcut={shortcut}
       icon={icon}
+      text={text}
       trigger={<ToolbarButton disabled={disabled} onClick={onClick} aria-pressed={disclosure ? undefined : pressed}
-        aria-expanded={expanded} aria-controls={disclosure ? controls : undefined} className={styles.tool} />}
+        aria-label={text ? label : undefined} aria-expanded={expanded} aria-controls={disclosure ? controls : undefined}
+        className={styles.tool} data-worded={text ? "" : undefined} />}
     />
   );
+}
+
+/**
+ * A named set of tools of the toolbar that reads as one instrument, apart from the others (the measures beside the
+ * zoom): its tools on one ground, named for assistive tech. Arrow keys go on through it as through the toolbar.
+ */
+export function WorkspaceToolSet({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) {
+  return <ToolbarGroup aria-label={label} className={styles.toolSet}>{children}</ToolbarGroup>;
 }
 
 /** A tool that opens a page, like the document in a new tab: a link in the toolbar's arrow order. */

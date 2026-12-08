@@ -25,7 +25,9 @@ import { describePlanTraceValue, formatPlanTraceValue } from "@/lib/takeoff/plan
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
-import { HAND_MEASURES_PANEL_ID, HAND_MEASURES_PLAN_KEYS_HELP, useHandMeasures, type HandMeasuresContextValue,
+import { HandMeasuresStart } from "./HandMeasuresStart";
+import { HAND_TRACE_ORIGINS as ORIGINS } from "./HandMeasuresRemoveDialog";
+import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue,
   type HandTraceShown } from "./handMeasuresContext";
 
 /**
@@ -35,7 +37,6 @@ import { HAND_MEASURES_PANEL_ID, HAND_MEASURES_PLAN_KEYS_HELP, useHandMeasures, 
  */
 
 const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
-const ORIGINS = { hand: "à la main", drawing: "accroché au trait" } as const;
 
 export function HandMeasuresPanel({ className }: { className?: string }) {
   const hand = useHandMeasures();
@@ -55,7 +56,6 @@ export function HandMeasuresPanel({ className }: { className?: string }) {
 const NO_PANEL = { open: false, asks: 0, set: () => undefined, usedAt: () => 0, use: () => undefined };
 
 function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
-  const [removing, setRemoving] = useState<{ trace: HandTraceShown; number: number } | null>(null);
   if (hand.status === "refused") return <p className="text-sm text-muted-foreground">Les tracés de ce plan ne vous sont pas accessibles.</p>;
   if (hand.status === "error") {
     return (
@@ -72,7 +72,9 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
       {hand.readOnly ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-lecture-seule">{hand.readOnly}</p> : null}
       {hand.pointingBlocked ? <p className="text-sm text-warning">{hand.pointingBlocked}</p> : null}
       <ScaleSection hand={hand} />
-      <TracesSection hand={hand} onRemove={(trace, number) => setRemoving({ trace, number })} />
+      {/* Where nothing is measured yet on the page, how to: the two gestures, each started from here. */}
+      {hand.traces.length === 0 && hand.canEdit && !hand.tool ? <HandMeasuresStart heading="Mesurer à la main" /> : null}
+      <TracesSection hand={hand} onRemove={(trace) => hand.askRemove(trace.id)} />
       {hand.otherPages.length ? (
         <section className={workspaceContent.section} aria-labelledby="mesures-main-autres-pages">
           <h3 id="mesures-main-autres-pages" className={workspaceContent.sectionTitle}>Autres pages de ce plan</h3>
@@ -91,26 +93,6 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
           <input type="checkbox" className="pointer-coarse:size-5" checked={hand.snap} onChange={(event) => hand.setSnap(event.target.checked)} />
           Accrocher aux traits du plan
         </label>
-      ) : null}
-      {hand.canEdit ? <p className="font-mono text-micro text-muted-foreground" data-testid="mesures-main-touches">
-        L tracer une longueur · S suivre un trait · {HAND_MEASURES_PLAN_KEYS_HELP}
-      </p> : null}
-      {removing ? (
-        <Dialog open onOpenChange={(open) => { if (!open) setRemoving(null); }}>
-          <DialogContent size="sm">
-            <DialogHeader>
-              <DialogTitle>Retirer le tracé {removing.number}</DialogTitle>
-              <DialogDescription>
-                {removing.trace.value ? describePlanTraceValue(removing.trace.value) : "Sans valeur"}, {ORIGINS[removing.trace.origin]}.
-                Le retrait est enregistré dans le journal des tracés ; le total du poste sur ce plan change.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <DialogClose render={<Button variant="outline" className={touch} />}>Annuler</DialogClose>
-              <Button variant="danger" className={touch} onClick={() => { hand.remove(removing.trace.id); setRemoving(null); }}>Retirer le tracé</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
       ) : null}
     </>
   );
@@ -228,7 +210,7 @@ function TracesSection({ hand, onRemove }: { hand: HandMeasuresContextValue; onR
                   </th>
                   <td data-figure="" className="typo-data">{trace.value && !("refused" in trace.value) ? formatPlanTraceValue(trace.value) : "Sans échelle"}</td>
                   <td className="whitespace-normal">{ORIGINS[trace.origin]}{trace.author ? ` · ${trace.author}` : ""}</td>
-                  <td>{hand.canEdit ? <Button size="xs" variant="ghost" className={touch} disabled={hand.busy}
+                  <td>{hand.canEdit ? <Button size="xs" variant="outline" className={touch} disabled={hand.busy}
                     onClick={() => onRemove(trace, index + 1)} aria-label={`Retirer le tracé ${index + 1}`}>Retirer</Button> : null}</td>
                 </tr>
               );

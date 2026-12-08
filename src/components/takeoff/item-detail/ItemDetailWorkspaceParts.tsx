@@ -95,9 +95,9 @@ export function ItemDetailStrip({ title, onBack, position, reading, action }: {
 }
 
 /**
- * The plan's toolbar: the zoom (« Ajuster » fits the page in what the panels leave free), then the marks' and the
- * symbol search's commands, the hand measures' tools, the surface deductions when the plan has one, and the page being
- * drawn. The symbol search's own commands and messages, and the stroke in progress's controls, sit on cards above it
+ * The plan's toolbar: the zoom (« Ajuster » fits the page in what the panels leave free), then the hand measures' set
+ * (worded where it fits), the marks' and the symbol search's commands, the surface deductions when the plan has one, and
+ * the page being drawn. The symbol search's own commands and messages, and the stroke in progress's controls, sit on cards above it
  * (kept in « Plan seul » with the toolbar).
  */
 export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailPlan; surfaceHref: string | null }) {
@@ -112,8 +112,8 @@ export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailP
           <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
           <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
         </ToolbarGroup>
-        <CountMarksToolbarTools />
         <HandMeasuresToolbarTools />
+        <CountMarksToolbarTools />
         {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
         <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
       </WorkspaceToolbar>

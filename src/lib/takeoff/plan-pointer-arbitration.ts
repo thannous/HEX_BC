@@ -18,11 +18,15 @@
  *   a lost capture, the window losing focus or the tool changing: ending it would keep a tracé its author did not finish.
  *   A pan or a pinch so interrupted simply ends where it is: a view has no half state.
  * - A press that moved less than its slop (4 px for a pen or a mouse, 8 px for a finger) is a tap, not a pan.
+ * - A point tool (it lays points one by one: a length traced by its vertices, a run taken, a dimension's ends): a pen
+ *   presses, slides to aim and lays the point where it lifts (a stroke); a mouse clicks to lay and drags to pan; a finger
+ *   taps to lay and drags to pan until a pen has been seen, then only navigates.
  */
 
 export type PlanPointerKind = "pen" | "touch" | "mouse";
-/** What the active tool does with the pointer: the selection tool selects and pans; any other draws or places. */
-export type PlanPointerTool = "select" | "draw";
+/** What the active tool does with the pointer: the selection tool selects and pans; « draw » draws freehand; « point »
+ *  lays points one by one (a pen aims and lays on lift, a click or a finger's tap lays, a drag pans). */
+export type PlanPointerTool = "select" | "draw" | "point";
 export type PlanPointerSample = { x: number; y: number; t: number };
 type Position = { x: number; y: number };
 
@@ -153,13 +157,14 @@ function down(state: PlanPointerState, event: Extract<PlanPointerEvent, { type: 
     const released = owner === "touch" ? gestureIds(gesture) : [];
     const next = { ...current, penSeen: true, gesture: IDLE, ignored: [...current.ignored, ...released] };
     const erase = erases(event.button, event.buttons);
-    const step = startGesture(next, event, erase || current.tool === "draw", !erase, erase);
+    // A pen draws, or aims a point it lays on lift, with the active tool; with the selection tool it selects and pans.
+    const step = startGesture(next, event, erase || current.tool === "draw" || current.tool === "point", !erase, erase);
     return { state: step.state, intents: [...intents, ...step.intents] };
   }
 
   if (event.pointer === "mouse") {
     if (gesture.kind !== "idle") return ignore(current, event.id);
-    const pans = event.button === 1 || (event.button === 0 && (current.space || current.tool === "select"));
+    const pans = event.button === 1 || (event.button === 0 && (current.space || current.tool === "select" || current.tool === "point"));
     if (pans) return startGesture(current, event, false, event.button === 0 && !current.space);
     if (event.button === 0) return startGesture(current, event, true, false);
     return ignore(current, event.id);
@@ -179,7 +184,8 @@ function down(state: PlanPointerState, event: Extract<PlanPointerEvent, { type: 
     return { state: { ...current, gesture: { kind: "pinch", a: { id: gesture.id, ...gesture.last }, b: second,
       startedAt: gesture.start.t, navigating: gesture.navigating } }, intents: [{ type: "capture", id: event.id }] };
   }
-  return startGesture(current, event, !current.penSeen && current.tool === "draw", true);
+  // A point tool: a finger taps to lay a point until a pen is seen, then only navigates.
+  return startGesture(current, event, !current.penSeen && current.tool === "draw", current.tool !== "point" || !current.penSeen);
 }
 
 function move(state: PlanPointerState, event: Extract<PlanPointerEvent, { type: "move" }>): Step {

@@ -22,8 +22,11 @@ import { plural } from "@/lib/text/plural";
  *  run under it within a pen's or a mouse's precision, or half a 44 px finger target on a coarse pointer. */
 export const HAND_MEASURE_TOLERANCE_PX = { snap: 6, pick: { mouse: 6, pen: 8, touch: 22 } } as const;
 
-/** A second tap this soon and this close to the first is a double tap (it ends the stroke; it lays no vertex). */
-export const HAND_MEASURE_DOUBLE_TAP = { ms: 450, px: 12 } as const;
+/**
+ * A tap this close to the last point laid (CSS pixels) is a tap on it: it ends the stroke (a double tap is such a tap),
+ * and lays nothing. A finger is wide: half its 44 px target; a mouse and a pen are precise.
+ */
+export const HAND_MEASURE_LAST_POINT_PX = { mouse: 8, pen: 10, touch: 22 } as const;
 
 export type HandMeasurePointer = "mouse" | "pen" | "touch";
 
@@ -32,11 +35,6 @@ export function handPickTolerancePx(pointer: HandMeasurePointer) {
   return HAND_MEASURE_TOLERANCE_PX.pick[pointer];
 }
 
-/** Whether a tap ends a stroke: it follows the previous one within the double tap's time and distance. */
-export function isSecondTap(previous: { at: number; x: number; y: number } | null, next: { at: number; x: number; y: number }) {
-  return previous !== null && next.at >= previous.at && next.at - previous.at <= HAND_MEASURE_DOUBLE_TAP.ms
-    && Math.hypot(next.x - previous.x, next.y - previous.y) <= HAND_MEASURE_DOUBLE_TAP.px;
-}
 
 /** What the member reads, word for word. */
 export const HAND_MEASURE_SENTENCES = {
@@ -46,8 +44,11 @@ export const HAND_MEASURE_SENTENCES = {
   strokesFailed: "Les traits de cette page n’ont pas pu être lus : tracez par-dessus.",
   noStrokeHere: "Aucun trait sous ce point.",
   alreadyTaken: "Ce parcours est déjà mesuré pour ce poste.",
-  traceHelp: "Touchez le plan pour poser chaque point, puis « Terminer ».",
-  followHelp: "Touchez un trait du plan pour prendre son parcours.",
+  traceHelp: "Touchez le plan pour poser chaque point ; touchez le dernier point, ou « Terminer », pour finir.",
+  followHelp: "Touchez un trait du plan pour le sélectionner.",
+  followSelected: "Touchez-le de nouveau pour le prendre, ou plus loin sur le réseau pour prendre le chemin entre les deux points.",
+  scaleFirst: "Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.",
+  scaleUnknownTool: "L’échelle de cette page se lira avec son premier tracé.",
   scaleHelp: "Pointez les deux extrémités d’une cote imprimée sur le plan.",
   scaleSecondPoint: "Pointez l’autre extrémité de la cote.",
   scaleLength: "Saisissez la longueur réelle de la cote pointée.",

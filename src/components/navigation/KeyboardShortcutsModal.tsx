@@ -91,6 +91,21 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
         { keys: ["F6"], label: "Volet suivant (Maj pour le précédent)" },
       ],
     }, {
+      // The hand measures of a length poste (src/components/takeoff/hand-measures): every one also has a visible control.
+      id: "hand-measures",
+      title: "Métré · mesure à la main",
+      icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
+      shortcuts: [
+        { keys: ["L"], label: "Tracer une longueur" },
+        { keys: ["S"], label: "Suivre un trait du plan" },
+        { keys: ["Espace"], label: "Poser un point au pointeur, ou sélectionner le trait" },
+        { keys: ["←", "↑", "→", "↓"], label: "Déplacer le pointeur sur le plan (Maj : 10 points)" },
+        { keys: ["Entrée"], label: "Terminer le tracé, ou prendre la sélection" },
+        { keys: [mod, "Z"], label: "Annuler le dernier point" },
+        { keys: ["Tab"], label: "Trait suivant sous le point" },
+        { keys: ["Échap"], label: "Annuler le tracé, puis quitter l’outil" },
+      ],
+    }, {
       id: "takeoff",
       title: "Métré · revue des symboles",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
