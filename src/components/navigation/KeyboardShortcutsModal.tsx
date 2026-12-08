@@ -91,6 +91,8 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
         { keys: ["M"], label: "Plan seul : masquer ou afficher l’interface" },
         { keys: ["F6"], label: "Volet suivant (Maj pour le précédent)" },
         { keys: ["S"], label: uiString("Symboles identiques : touchez un symbole pour voir ses semblables (S de nouveau pour quitter)") },
+        { keys: [uiString("Clic molette")], label: uiString("Maintenir et glisser : déplacer le plan, même avec un outil actif") },
+        { keys: [mod, uiString("Molette")], label: uiString("Zoomer sur le plan") },
       ],
     }, {
       // The hand measures of a length poste (src/components/takeoff/hand-measures): every one also has a visible control.

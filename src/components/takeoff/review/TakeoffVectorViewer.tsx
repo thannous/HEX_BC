@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
-import { receiptMatchesPage } from "./validated-pipe-path";
+import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
+import { receiptMatchesPage, resolveValidatedPipePath } from "./validated-pipe-path";
 import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/PipeTracePanel";
 import { MetreDxfDownload } from "./MetreDxfDownload";
 import { MeasuredPlanTools } from "./MeasuredPlanTools";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
+import { usePlanPan } from "@/components/takeoff/usePlanPan";
+import { networkLabel, networkSources, percent, planMessage, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
 import { useSurfaceProposalTools } from "@/components/takeoff/review/useSurfaceProposalTools";
@@ -36,22 +39,8 @@ import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSch
   type CalibrationCheck, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
 import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
+import { COUNT_FORMAT } from "@/lib/format/fr";
 import { buildEditableRoomFromVectorItem, isExcludedVectorSurface } from "./room-outline-viewer-helpers";
-import {
-  networkLabel,
-  networkSources,
-  PALETTE,
-  percent,
-  planMessage,
-  plural,
-  readJson,
-  SCALE_LABELS,
-  SURFACE_COLOR,
-  SURFACES,
-  toggleOf,
-  useConfirmedPath,
-  type VectorItem,
-} from "./vector-viewer-helpers";
 import styles from "../AtelierTypography.module.css";
 import { ATELIER_PANEL_NAMES, type AtelierPanelName, type AtelierPanels } from "../atelier/atelier-layout";
 import { useTakeoffToolView } from "../takeoff-tool-view";
@@ -89,6 +78,12 @@ export type { RoomOutlineReportPayload, RoomOutlineReportTarget };
 // again shows the area left on it, a page never seen opens fitted, and
 // « Ajuster » fits the page shown again.
 
+const PALETTE = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)", "var(--color-chart-5)"];
+const SCALE_LABELS: Record<string, string> = { verified: "vérifiée par une cote", format: "format conforme", calibrated: "calibrée", unverified: "non vérifiée", zoned: "par zone" };
+const SURFACE_COLOR = "var(--color-info)";
+
+type VectorPage = TakeoffVectorReadingResponse["pages"][number];
+type VectorItem = VectorPage["items"][number];
 /**
  * The metering workshop around the viewer: it lays the plan on the canvas of a Workspace frame, under the workshop's
  * own top row (`top`: the sheets of the post, `topEnd`: the affaire and its actions), with its notes (`notice`), the
@@ -128,6 +123,18 @@ type FrameSize = { width: number; height: number };
 const EMPTY_FRAME: FrameSize = { width: 0, height: 0 };
 const EMPTY_AREA: WorkspaceArea = { x: 0, y: 0, width: 0, height: 0 };
 
+const plural = (count: number, word: string) => `${COUNT_FORMAT.format(count)} ${word}${count > 1 ? "s" : ""}`;
+
+async function readJson(url: string) {
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json() as Promise<{ data?: unknown }>;
+}
+
+function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | undefined, pdfHash: string | undefined) {
+  return useMemo(() => page && receipt && pdfHash !== undefined ? resolveValidatedPipePath(page, receipt, pdfHash) : null,
+    [page, receipt, pdfHash]);
+}
 /**
  * In the targeted review, `focusItemIds` turns to the page
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
@@ -413,6 +420,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     userMovedAt.current = performance.now();
     if (pageId !== null) setViews((current) => withView(current, pageId, (view) => change(rebase(view))));
   }, [pageId, rebase, setViews]);
+  // The middle button pans whatever the mode (draw, point, trace, selection): a drag already past its slop, never a point.
+  const pan = usePlanPan((event) => { drag.current = { x: event.clientX - offset.x, y: event.clientY - offset.y, pointerId: event.pointerId, moved: true }; });
   const pageOffset = { x: origin.x + offset.x, y: origin.y + offset.y };
   const scale = fit * zoom;
   const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset: pageOffset });
@@ -942,8 +951,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const planFrame = (
     <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
-      className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
-      onKeyDown={onPointKey} onPointerDownCapture={() => moving.current?.cancel()} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pan.panning ? "cursor-grabbing" : pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
+      {...pan.frame} onKeyDown={onPointKey} onPointerDownCapture={(event) => { moving.current?.cancel(); pan.frame.onPointerDownCapture(event); }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerLeave={releaseDrag} onPointerCancel={releaseDrag}
       onClick={(event) => {
         if (!drawMode) return;
