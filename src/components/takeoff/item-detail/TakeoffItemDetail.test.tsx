@@ -2814,6 +2814,49 @@ describe("TakeoffItemDetail, every tool in the analysis perimeter", () => {
     expect(evidence().queryByRole("button", { name: "Mesurer ce poste" })).toBeNull();
   });
 
+  // Codex review of #1118: the measure's refresh asked for « the current reading » by naming none, and the analysis
+  // perimeter reads « none » as the analysis's own. Once a measure had replaced that reading, the member was left on the
+  // reading just replaced, read-only, without the result nor its decisions.
+  describe("once a measure asked from the analysis ends", () => {
+    const REQUEST = "51111111-1111-4111-8111-111111111111";
+    const answered = { answerId: "52222222-2222-4222-8222-222222222222", jobId: JOB_R1, listRevisionId: REQUEST, planFileId: REQUEST,
+      generation: null, outcome: "measured" as const, quantity: 3, unit: "u", pages: [1], unreadablePages: [], reasons: [],
+      observations: [], comparisonOnly: false };
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    afterEach(() => { vi.useRealTimers(); addressCommitted = null; });
+    /** The address the screen is on once the measure it follows (JOB_R1) has ended with `latest`. */
+    async function addressAfter(latest: typeof answered | null, extra: Partial<ComponentProps<typeof TakeoffItemDetail>>) {
+      let ended = false;
+      const base = globalThis.fetch;
+      vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => (String(input).includes("/items/remeasure?")
+        ? Response.json({ ok: true, data: { jobId: JOB_R1, requestId: REQUEST, state: ended ? "succeeded" : "running", reason: null,
+          previous: null, latest: ended ? latest : null } })
+        : base(input, init))));
+      const committed: ItemDetailAddress[] = [];
+      addressCommitted = (shown) => { committed.push(shown); };
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, receipt: { requestId: REQUEST, jobId: JOB_R1 } }), {}, undefined, null, extra);
+      for (let index = 0; index < 6; index += 1) await tick(0);
+      expect(evidence().getByTestId("poste-mesure-resultat")).toHaveTextContent("Lecture en cours");
+      ended = true;
+      await tick(2500);
+      for (let index = 0; index < 6; index += 1) await tick(0);
+      return committed.at(-1)!;
+    }
+
+    it("names the reading that replaced the analysis's, which the perimeter would else show again", async () => {
+      expect((await addressAfter(answered, await inAnalysis())).jobId).toBe(JOB_R1);
+    });
+
+    it("names none where nothing was replaced (a comparison): the analysis's reading stays the one shown", async () => {
+      expect((await addressAfter({ ...answered, comparisonOnly: true }, await inAnalysis())).jobId).toBeNull();
+    });
+
+    it("names none outside an analysis, where no reading named is the current one", async () => {
+      expect((await addressAfter(answered, {})).jobId).toBeNull();
+    });
+  });
+
   it("opens « Apport au devis » where the plan was sent, as the other perimeters do", async () => {
     const readings = DETAIL_READINGS.map((value) => (value.itemId === ITEMS.basin && value.planKey === PLAN_RDC ? { ...value, sent: true } : value));
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { readings }, undefined, null, await inAnalysis(JOB_RDC, { readings }));

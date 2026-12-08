@@ -1153,7 +1153,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               onOpenComparison={(jobId, page) => go({ planKey: view.plan.key, jobId, page, answerId: null, observationId: null, source: null })}
               receipt={address.receipt} onFollow={(receipt) => go({ receipt })}
               onOpenCurrent={() => setCurrentCopy({ original: originalKey, plan: view.plan.key, revision: (current?.revision ?? 0) + 1 })}
-              onRefused={measureRefused} onRefresh={() => { rereadItem(itemId); go({ planKey: view.plan.key, jobId: null, answerId: null, observationId: null, source: null }); }} />
+              onRefused={measureRefused}
+              // No reading named is the poste's current one, except in an analysis, where it is the analysis's own: the
+              // reading a measure just put in its place is named there, else the perimeter shows the one replaced.
+              onRefresh={(replacement) => { rereadItem(itemId); go({ planKey: view.plan.key, jobId: analysis ? replacement ?? null : null, answerId: null, observationId: null, source: null }); }} />
           ) : null}
           measureRetention={choice.kind === "reading" && review && answer ? <>
             {decisionDisagrees && <p role="status">{decisionMessage}</p>}
