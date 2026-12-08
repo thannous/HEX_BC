@@ -249,7 +249,8 @@ export const HAND_FILL_OVERLAP_MIN_SHARE = 0.1;
  */
 export function handFillTaken(fill: { page: number; points: readonly PlanTracePoint[]; at: PlanTracePoint },
   traces: ReadonlyArray<{ page: number; shape: PlanTraceShape }>, size: PlanPageSize): HandFillTaken | null {
-  const surfaces = traces.filter((trace) => trace.page === fill.page && trace.shape.kind === "surface");
+  const surfaces = traces.flatMap((trace) => (trace.page === fill.page && trace.shape.kind === "surface"
+    ? [{ page: trace.page, shape: trace.shape }] : []));
   if (surfaces.some((trace) => sameSurfaceOutline(fill.points, trace.shape.points, size))) return "zone";
   if (surfaceHolding(surfaces, fill.page, fill.at, size)) return "inside";
   const ring = (points: readonly PlanTracePoint[]) => points.map((point): [number, number] => [point.x * size.width, point.y * size.height]);
