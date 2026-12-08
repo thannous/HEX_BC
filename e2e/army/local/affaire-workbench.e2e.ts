@@ -74,8 +74,10 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier$`));
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await expect(brief).not.toBeVisible();
-  await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
+  await screen.getByRole("button", "Consulter le brief", { exact: true }).click();
   await expect(brief).toBeVisible();
+  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).toContainText("Ce que les pièces permettent d’identifier");
+  await expect(brief.getByRole("region", "Hypothèses", { exact: true })).toContainText("Ce qu’on retient provisoirement pour chiffrer");
   await expect(screen.getByRole("region", "Préparer le métré", { exact: true })).not.toBeVisible();
   // The brief is now an exclusive dossier surface. Its URL and visible state
   // must agree in both directions of the browser history, not only on reload.
@@ -90,14 +92,14 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(brief).toBeVisible();
   await browser.forward();
   await expect(brief).not.toBeVisible();
-  await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
+  await screen.getByRole("button", "Consulter le brief", { exact: true }).click();
   await navigation.getByRole("link", "Chiffrage", { exact: true }).click();
   await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
   await expect(brief).not.toBeVisible();
   await browser.reload();
   await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
   await app.open(`/dashboard/affaires/${projectId}?registerStatus=open&registerSeverity=critical#register`);
-  await expect(screen.getByRole("heading", "Points à traiter", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Points à traiter", { level: 1, exact: true })).toBeVisible();
   await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).not.toBeVisible();
   await app.open(`/dashboard/affaires/${projectId}#finish-line-orders`);
   await expect(screen.getByRole("heading", "Brouillons par fournisseur, sans ressaisie", { exact: true })).toBeVisible();
@@ -106,7 +108,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await browser.setViewport({ width: 390, height: 844 });
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await navigation.getByRole("link", "Dossier", { exact: true }).click();
-  await expect(screen.getByRole("button", "Revoir le brief", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", "Consulter le brief", { exact: true })).toBeVisible();
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect.poll(() => browser.evaluate(() => {
     const rail = document.querySelector(".affaire-workbench-nav");
@@ -171,12 +173,12 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   expect(await sameDocument()).toBe(true);
   // An anchor followed straight to another page, without a section switch in between, comes back to the hub too.
   await app.open(`/dashboard/affaires/${projectId}?view=dossier#register`);
-  await expect(screen.getByRole("heading", "Points à traiter", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Points à traiter", { level: 1, exact: true })).toBeVisible();
   await purchasing.tap();
   await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).toBeVisible();
   await browser.back();
   await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier#register$`));
-  await expect(screen.getByRole("heading", "Points à traiter", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("heading", "Points à traiter", { level: 1, exact: true })).toBeVisible();
   await expect(screen.getByRole("heading", "Demandes de matériel", { exact: true })).not.toBeVisible();
   expect(await sameDocument()).toBe(true);
 });

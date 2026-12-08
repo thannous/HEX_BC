@@ -182,7 +182,7 @@ export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, 
           <p className="break-words text-muted-foreground">{loaded.fileName}</p>
           {loaded.content.omitted > 0 && <p>{uiFill(uiText("{count} feuilles supplémentaires. Scindez le classeur pour les lire."), { count: loaded.content.omitted })}</p>}
           {incomplete && <p role="alert">La feuille est trop grande pour être lue en entier. Scindez-la avant de continuer.</p>}
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor={`${id}-header`}>Ligne d’en-tête</FieldLabel>
               <NativeSelect id={`${id}-header`} name="headingRow" value={data.headerIndex} onChange={event =>

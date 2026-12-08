@@ -11,6 +11,7 @@ import { PLAN_REVIEW_RESUME_ITEM, rememberPlanReviewProgress } from "@/lib/takeo
 import { itemTableAddressParams, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailShown } from "@/components/takeoff/item-detail/TakeoffItemDetail";
@@ -18,6 +19,7 @@ import { forgetItemDetailOpener, readItemDetailOpener, rememberItemDetailOpener 
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import { AcceptMeasuredDialog, SetAsideDialog } from "@/components/takeoff/item-table/ItemTableGestureDialogs";
 import { isTakeoffReadRefusal } from "@/components/takeoff/useTakeoffRequestActivity";
+import type { BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,7 +45,12 @@ import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { parseEnteredQuantity } from "@/lib/takeoff/quantity-entry";
 import { EntryDialog } from "@/components/takeoff/item-table/EntryDialog";
 import { TAKEOFF_ITEM_UNIT_MAX_LENGTH } from "@/lib/takeoff/types";
-import { BimSurveyImport, type BimSurveyEntry } from "./BimSurveyImport";
+import type { BimSurveyEntry } from "./BimSurveyImport";
+
+const BimSurveyImport = dynamic(
+  () => import("./BimSurveyImport").then(module => module.BimSurveyImport),
+  { loading: () => <p role="status">Chargement…</p> },
+);
 
 /**
  * The detail of an item opened from the table of items, on the affaire's takeoff page: its address is the page's, its
@@ -230,6 +237,8 @@ type Props = {
   analysis?: AnalysisReview;
   reviewNavigation?: { selectionKey: string; returnHref: string; resumeItemId: string | null } | null;
   sentCountProofKey?: string | null;
+  /** Where the page stands, shown at the start of the workspace's top row. */
+  trail?: BreadcrumbItem[];
 };
 
 export function TakeoffItemDetailScreen(props: Props) {
@@ -242,7 +251,7 @@ export function TakeoffItemDetailScreen(props: Props) {
   );
 }
 
-function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, sentCountProofKey }: Props & { reviewFindings?: ReactNode }) {
+function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, sentCountProofKey, trail }: Props & { reviewFindings?: ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const initialItemId = analysis?.initial.page.lines[0]?.itemId;
@@ -514,7 +523,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
-        backLabel={backLabel} onReviewItemShown={reviewNavigation ? rememberReviewItem : undefined}
+        backLabel={backLabel} trail={trail} onReviewItemShown={reviewNavigation ? rememberReviewItem : undefined}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         inlineEntry={active?.inline ? { key: active.key, panel: entryPanel } : undefined}

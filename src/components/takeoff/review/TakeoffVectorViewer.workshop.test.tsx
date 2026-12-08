@@ -422,6 +422,111 @@ describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picke
   });
 });
 
+describe("TakeoffVectorViewer in the workshop: direct room tool and grouped finish_tag summary", () => {
+  it("opens settings and starts room find mode from AtelierPlanToolbar, disables pointer tools, restores focus on Escape, and reports grouped m² without auto-saving", async () => {
+    const surfaceGeometry = (areaM2: number, polygonM: number[]) => ({
+      schema_version: 1,
+      kind: "surface",
+      network: null,
+      material: null,
+      dn: null,
+      zone: null,
+      level: null,
+      groups: ["proposal:piece"],
+      segments_m: [],
+      polygon_m: polygonM,
+      length_m: null,
+      area_m2: areaM2,
+      transform: null,
+    });
+    const surfacePage = {
+      ...page(1, 1),
+      surface_sheet: { name: "A9.1-sols.pdf", index: "B", retained: true, can_edit: true, scale_usable: true },
+      items: [
+        {
+          takeoff_item_id: itemOf(1),
+          geometry: surfaceGeometry(12.5, [0, 0, 5, 0, 5, 2.5, 0, 2.5]),
+          dxf_label: "Bureau 101",
+          finish_tag: "LVT-1",
+          can_deduct_surface: true,
+          surface_scale_usable: true,
+        },
+        {
+          takeoff_item_id: itemOf(2),
+          geometry: surfaceGeometry(16, [5, 0, 9, 0, 9, 4, 5, 4]),
+          dxf_label: "Bureau 102",
+          finish_tag: "LVT-1",
+          can_deduct_surface: true,
+          surface_scale_usable: true,
+        },
+      ],
+    };
+    stubReading([surfacePage]);
+
+    const onReport = vi.fn();
+    function RoomWorkshop() {
+      const root = useRef<HTMLElement>(null);
+      const { panels: livePanels } = useAtelierPanels("wide");
+      return (
+        <section ref={root}>
+          <TakeoffVectorViewer
+            jobId={JOB}
+            planSetId={null}
+            workshop={{ root, panels: livePanels, postLabel: "Sol souple PVC", posts: <p>Les postes</p> }}
+            roomReportTarget={{
+              posteLabel: "Sol souple PVC",
+              unit: "m²",
+              canReport: true,
+              onReport,
+            }}
+          />
+        </section>
+      );
+    }
+
+    render(<RoomWorkshop />);
+    await settle();
+
+    const settingsToggle = screen.getByRole("button", { name: "Réglages et preuves" });
+    expect(settingsToggle).toHaveAttribute("aria-expanded", "false");
+
+    const roomButton = screen.getByRole("button", { name: "Mesurer une pièce" });
+    expect(roomButton).toBeEnabled();
+    expect(roomButton).toHaveAttribute("aria-pressed", "false");
+
+    // Start room capture directly from the toolbar
+    fireEvent.click(roomButton);
+    await settle();
+
+    expect(settingsToggle).toHaveAttribute("aria-expanded", "true");
+    expect(roomButton).toHaveAttribute("aria-disabled", "true");
+    expect(roomButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Sélectionner" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Panoramique" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/Cliquez à l’intérieur de la pièce/i)).toBeVisible();
+
+    // Escape cancels room capture and returns focus to the toolbar button
+    fireEvent.keyDown(screen.getByRole("region", { name: "Lecture vectorielle du plan" }), { key: "Escape" });
+    await settle();
+    expect(roomButton).not.toHaveAttribute("aria-disabled", "true");
+    expect(roomButton).toHaveAttribute("aria-pressed", "false");
+    expect(document.activeElement).toBe(roomButton);
+
+    // Grouped summary is shown in settings and prefills the displayed poste via onReport
+    const summaryRegion = screen.getByRole("region", { name: "Synthèse des pièces par finition" });
+    expect(summaryRegion).toHaveTextContent("LVT-1");
+    expect(summaryRegion).toHaveTextContent("28,5 m²");
+    fireEvent.click(within(summaryRegion).getByRole("button", { name: "Reporter dans le poste" }));
+    expect(onReport).toHaveBeenCalledTimes(1);
+    expect(onReport).toHaveBeenCalledWith({
+      groupLabel: "LVT-1",
+      areaM2: 28.5,
+      roomCount: 2,
+      proof: expect.stringContaining("Repère LVT-1 (2 pièces · 28,5 m²)"),
+    });
+  });
+});
+
 describe("TakeoffVectorViewer in a workshop, brought to the post picked", () => {
   it("zooms in on the focused geometry and lays it in the middle of the free area, instead of staying fitted", async () => {
     stubReading([page(1, 1)]);

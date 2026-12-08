@@ -23,6 +23,7 @@ import {
   fetchAffaireHubCoreData,
   fetchAffaireHubMarginCardData,
   fetchAffaireHubPlansSummary,
+  fetchAffaireHubPlansSummaryWithItemDecisions,
   fetchAffaireHubTimeline,
   fetchProjectVersionList,
 } from "@/lib/affaires/server";
@@ -98,7 +99,10 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     (enabled) =>
       enabled
         ? Promise.allSettled([
-            fetchAffaireHubPlansSummary(projectId),
+            // The overview's review step says the list's decisions: read here only when the page opens on the overview;
+            // another section leaves them to the overview's own reload, once it is shown.
+            initialSection === "overview"
+              ? fetchAffaireHubPlansSummaryWithItemDecisions(projectId) : fetchAffaireHubPlansSummary(projectId),
             fetchProjectVersionList(projectId),
           ])
         : null,

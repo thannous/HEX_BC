@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
+import { UiText } from "@/components/i18n/ui-copy";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StateSign } from "@/components/ui/state-sign";
@@ -11,14 +12,7 @@ import type { TakeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
 import { TAKEOFF_REVIEW_TITLE } from "./TakeoffReviewHeader";
 import "./takeoff-review-register.css";
 
-function trail(projectId: string, projectName: string | null) {
-  return [
-    { label: "Affaires", href: "/dashboard/affaires" },
-    ...(projectName ? [{ label: projectName, href: `/dashboard/affaires/${projectId}` }] : []),
-    { label: "Métrés", href: `/dashboard/affaires/${projectId}/takeoff` },
-    { label: "Revue" },
-  ];
-}
+const metres = (projectId: string) => [{ label: <UiText value="Métrés" />, href: `/dashboard/affaires/${projectId}/takeoff` }];
 
 /**
  * The page's header while the job is read. The page renders it in the place of the loaded header, so what follows the
@@ -26,7 +20,7 @@ function trail(projectId: string, projectName: string | null) {
  */
 export function TakeoffReviewLoadingHeader({ projectId, projectName }: { projectId: string; projectName: string | null }) {
   return (
-    <JourneyPageHeader breadcrumbs={trail(projectId, projectName)} meta={projectName ?? undefined}
+    <AffairePageHead projectId={projectId} projectName={projectName} parents={metres(projectId)}
       title={TAKEOFF_REVIEW_TITLE} stage="Étude" context="Chargement de l’extraction…" />
   );
 }
@@ -49,9 +43,7 @@ export function TakeoffReviewErrorHeader({ projectId, projectName, message }: {
   message: string;
 }) {
   return (
-    <JourneyPageHeader
-      breadcrumbs={trail(projectId, projectName)}
-      meta={projectName ?? undefined}
+    <AffairePageHead projectId={projectId} projectName={projectName} parents={metres(projectId)}
       title={TAKEOFF_REVIEW_TITLE}
       stage="Étude"
       context={<span role="alert">{message}</span>}

@@ -126,9 +126,6 @@
 .review-row-button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .review-row-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-tag); }
 
-/* The header's context line: the job's state tag, then what it read. */
-.review-header-context { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-
 /* The other plans of the request: one quiet strip on hairlines between the header and the mode's content. */
 .review-plans-nav {
   display: grid;

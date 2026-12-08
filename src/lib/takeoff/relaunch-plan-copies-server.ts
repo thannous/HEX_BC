@@ -6,6 +6,7 @@ import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { TakeoffError, TakeoffErrorCode } from "./errors";
+import { sayTakeoffReason } from "./launch-reason-copy";
 import { describePlansWithoutCopy } from "./launch-request";
 import type { TakeoffPreparationSnapshot } from "./preparation";
 import { isTakeoffSourceVisible } from "./request-activity";
@@ -183,9 +184,10 @@ export async function checkCurrentCommandCopies(service: Service,
     const visible = await readTakeoffVisibleSources({ supabase: context.supabase, tenantId: context.tenantId,
       projectId: input.projectId, ids: checked.withoutCopy.flatMap(({ id, piece }) => [id, piece]) });
     throw new TakeoffError({ status: 422, code: TakeoffErrorCode.VALIDATION_ERROR, retryable: false,
-      message: `${describePlansWithoutCopy(checked.withoutCopy.map(({ id, piece, removed }, index) => ({
-        name: isTakeoffSourceVisible(visible, id, piece) ? byId.get(id) ?? `Plan ${index + 1}` : `Plan ${index + 1}`,
-        reason: removed ? "removed" : "copy_missing",
-      })))}. Actualisez les plans à relancer.` });
+      message: sayTakeoffReason("relaunchRefreshPlans", { withoutCopy: describePlansWithoutCopy(checked.withoutCopy.map(
+        ({ id, piece, removed }, index) => ({
+          name: isTakeoffSourceVisible(visible, id, piece) ? byId.get(id) ?? `Plan ${index + 1}` : `Plan ${index + 1}`,
+          reason: removed ? "removed" : "copy_missing",
+        }))) }) });
   }
 }

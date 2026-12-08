@@ -1,6 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { registerDesktopReadTools } from "@/lib/webmcp/desktop-tools";
+import { useCountSymbolTools, type VisibleCountSheet } from "@/components/takeoff/count-marks/useCountSymbolTools";
+import { useSurfaceProposalTools, type ShownSurface } from "@/components/takeoff/review/useSurfaceProposalTools";
+import {
+  TakeoffBrowserToolsEnabledContext,
+  TakeoffToolViewContext,
+  type TakeoffToolViewStore,
+} from "@/components/takeoff/takeoff-tool-view";
+import { desktopReadTools, registerDesktopReadTools } from "@/lib/webmcp/desktop-tools";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { DesktopAgentConnection } from "./DesktopAgentConnection";
 import { writeDesktopMessage } from "@/lib/webmcp/desktop-files";
@@ -168,4 +175,65 @@ it("lists read tools and non-persisting draft proposal tools separately while ex
   } finally {
     release();
   }
+});
+
+const shownSurface: ShownSurface = {
+  jobId: "11111111-1111-4111-8111-111111111111",
+  id: "22222222-2222-4222-8222-222222222222",
+  pageId: "33333333-3333-4333-8333-333333333333",
+  sourcePage: 1,
+  name: "A1.2-dalle-fictive.pdf",
+  revision: "A",
+  gross: 40,
+  net: 36,
+  hasDraft: false,
+  blockedBy: null,
+  propose: vi.fn(async () => ({})),
+  applyAssistantProposal: vi.fn(() => false),
+};
+const countSheet: VisibleCountSheet = {
+  projectId: "44444444-4444-4444-8444-444444444444",
+  itemId: "55555555-5555-4555-8555-555555555555",
+  answerId: "66666666-6666-4666-8666-666666666666",
+  page: 1,
+  planName: "E2.1-eclairage-fictif.pdf",
+  example: null,
+  frame: vi.fn(() => true as const),
+};
+
+function TakeoffProposalHooks() {
+  useSurfaceProposalTools(shownSurface);
+  useCountSymbolTools(true, countSheet, true);
+  return null;
+}
+
+it("shares the surface deduction and symbol count tools with the desktop agent when browser WebMCP is disabled", () => {
+  const takeoffNames = ["lire_surface_metre", "proposer_deduction_metre", "lire_feuille_comptage", "proposer_reperes_metre"];
+  const page = (withHooks: boolean) => (
+    <TakeoffToolViewContext.Provider value={{} as TakeoffToolViewStore}>
+      <TakeoffBrowserToolsEnabledContext.Provider value={false}>
+        {withHooks && <TakeoffProposalHooks />}
+        <DesktopAgentConnection scope="tenant/personne" />
+      </TakeoffBrowserToolsEnabledContext.Provider>
+    </TakeoffToolViewContext.Provider>
+  );
+  const view = render(page(true));
+  expect(desktopReadTools().map((t) => t.name)).toEqual(expect.arrayContaining(takeoffNames));
+  fireEvent.click(screen.getByRole("button", { name: "Agent du poste" }));
+  const readLine = screen.getByText(/Outils de lecture partagés pour cet écran ·/);
+  expect(readLine).toBeVisible();
+  expect(readLine).toHaveTextContent(/lire_surface_metre/);
+  expect(readLine).toHaveTextContent(/lire_feuille_comptage/);
+  expect(readLine).not.toHaveTextContent(/proposer_/);
+  const proposals = screen.getByText(/Propositions en brouillon \(validation manuelle à l’écran requise\) ·/);
+  expect(proposals).toBeVisible();
+  expect(proposals).toHaveTextContent(/proposer_deduction_metre/);
+  expect(proposals).toHaveTextContent(/proposer_reperes_metre/);
+  expect(proposals).not.toHaveTextContent(/lire_/);
+  const authorize = screen.getByRole("button", { name: "Autoriser la lecture de cet écran" });
+  expect(authorize).toHaveAttribute("aria-describedby", proposals.id);
+  expect(authorize).toHaveAccessibleDescription(proposals.textContent ?? "");
+
+  view.rerender(page(false));
+  for (const name of takeoffNames) expect(desktopReadTools().map((t) => t.name)).not.toContain(name);
 });

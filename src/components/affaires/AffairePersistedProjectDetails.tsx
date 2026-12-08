@@ -12,7 +12,6 @@ import {
   type AffaireSiteContactDraft,
 } from "@/components/affaires/AffaireProjectDetailsCard";
 import { ProjectIconPicker, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
-import { JourneyPageHeader, type JourneyStageLabel } from "@/components/journey/JourneyPage";
 import { Button } from "@/components/ui/button";
 import type { AffaireSiteContact } from "@/lib/affaires/site-contacts";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -27,20 +26,12 @@ type AffairePersistedProjectDetailsProps = {
   /** Toolbar slot rendered below the project details (e.g. ActionBar) */
   toolbar?: React.ReactNode;
   compact?: boolean;
-  /** The affaire's current stage, the tag beside the compact heading's title. */
-  stage?: JourneyStageLabel;
-  /** One muted line under the compact heading's title: the version and its state. */
-  headingContext?: React.ReactNode;
-  /** The compact heading's meta line leaves the client out (« Affaire · reference »): the affaire's column names it. */
-  metaWithoutClient?: boolean;
-  /** The page's own actions, after « Modifier la fiche », which then stays quiet (a ghost button). */
-  headingActions?: React.ReactNode;
+  /**
+   * The compact form's page head, drawn from the saved values (a rename shows at once). `edit` is « Modifier la fiche »:
+   * the head places it, or leaves it out where the fiche is not the page's subject.
+   */
+  heading?: (values: AffaireProjectDetailsValues, edit: (variant: "ghost" | "outline") => React.ReactNode) => React.ReactNode;
 };
-
-/** « Affaire · reference · client »: the meta line of an affaire's pages, with what the fiche holds. */
-export function affaireMetaLine(values: Pick<AffaireProjectDetailsValues, "reference" | "clientName">) {
-  return ["Affaire", values.reference.trim(), values.clientName.trim()].filter(Boolean).join(" · ");
-}
 
 function validateProjectName(value: string) {
   const trimmed = value.trim();
@@ -106,10 +97,7 @@ export function AffairePersistedProjectDetails({
   editPortalTarget,
   toolbar,
   compact = false,
-  stage,
-  headingContext,
-  metaWithoutClient = false,
-  headingActions,
+  heading,
 }: Readonly<AffairePersistedProjectDetailsProps>) {
   const toast = useToast();
   const [isPending, startTransition] = useTransition();
@@ -275,20 +263,15 @@ export function AffairePersistedProjectDetails({
 
   if (!compact) return card;
 
+  const edit = (variant: "ghost" | "outline") => (
+    <Button className={mode === "edit" ? "invisible" : undefined} variant={variant} size="lg" onClick={startEditing}>
+      <Pencil aria-hidden="true" />Modifier la fiche
+    </Button>
+  );
+
   return (
     <>
-      <JourneyPageHeader
-        meta={affaireMetaLine(metaWithoutClient ? { ...savedValues, clientName: "" } : savedValues)}
-        title={savedValues.projectName}
-        stage={stage}
-        context={headingContext}
-        actions={<>
-          <Button className={mode === "edit" ? "invisible" : undefined} variant={headingActions ? "ghost" : "outline"} size="lg" onClick={startEditing}>
-            <Pencil aria-hidden="true" />Modifier la fiche
-          </Button>
-          {headingActions}
-        </>}
-      />
+      {heading?.(savedValues, edit)}
       {mode === "edit" && (editPortalTarget ? createPortal(card, editPortalTarget) : card)}
     </>
   );

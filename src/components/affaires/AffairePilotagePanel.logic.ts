@@ -283,10 +283,6 @@ export function buildPilotageExceptions(input: {
 }) {
   const exceptions: PilotageException[] = [];
   const reviewDocumentsCount = countDocumentsNeedingReview(input.intakeWorkspace);
-  const criticalMissingPiecesCount =
-    input.intakeWorkspace?.missingPieces.filter((piece) => piece.severity === "critical")
-      .length ?? 0;
-  const missingPiecesCount = input.intakeWorkspace?.missingPieces.length ?? 0;
   const allowSurfaceActions = input.allowSurfaceActions ?? true;
 
   if (reviewDocumentsCount > 0) {
@@ -300,23 +296,6 @@ export function buildPilotageExceptions(input: {
         kind: "href",
         label: "Ouvrir les pièces à revoir",
         href: `/dashboard/affaires/${input.projectId}?intakeFilter=a_revoir#intake`,
-      },
-    });
-  }
-
-  if (missingPiecesCount > 0 && allowSurfaceActions) {
-    exceptions.push({
-      id: "missing-pieces",
-      title: `Ajouter ${missingPiecesCount} pièce${missingPiecesCount > 1 ? "s" : ""} manquante${missingPiecesCount > 1 ? "s" : ""}`,
-      summary:
-        criticalMissingPiecesCount > 0
-          ? "Le dossier reste incomplet sur des pièces critiques."
-          : "Le dossier peut avancer, mais certaines pièces restent utiles pour fiabiliser la suite.",
-      severity: criticalMissingPiecesCount > 0 ? "critical" : "info",
-      action: {
-        kind: "surface",
-        label: "Ajouter des pièces",
-        surfaceId: "intake-upload",
       },
     });
   }

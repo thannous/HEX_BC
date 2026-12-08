@@ -24,6 +24,7 @@ import type { RelaunchPlanChoice, RelaunchPlanState } from "@/lib/takeoff/relaun
 import { describeTakeoffRequestUnitState } from "@/lib/takeoff/request-activity";
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "./TakeoffPaymentFields";
+import { TakeoffReasonText } from "./TakeoffReasonText";
 import { describeTakeoffPageLaunch, TakeoffPreparationPage, type TakeoffAssistancePlace, type TakeoffPageMissing } from "./TakeoffPreparationPage";
 import { useTakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
 
@@ -407,7 +408,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     : asPage ? "Lancer le métré" : "Confirmer et lancer le métré";
   const launchButton = <Button type="button" disabled={!canLaunch} onClick={() => void launch()}>{launchLabel}</Button>;
   const relaunchWithoutCopy = relaunchPlans?.withoutCopy.length ? <Alert variant="warning"><AlertDescription>
-    {describeTakeoffRelaunchChoice({ withoutCopy: relaunchPlans.withoutCopy, remaining: [] })}
+    <TakeoffReasonText message={describeTakeoffRelaunchChoice({ withoutCopy: relaunchPlans.withoutCopy, remaining: [] })} />
   </AlertDescription></Alert> : null;
   const changedSources = record && record.changedSourceIds.length > 0 && <Alert variant="warning"><AlertDescription>Des documents ont changé depuis la dernière préparation. Vérifiez les sources concernées{asPage ? "" : " et les confirmations rouvertes"} ; les analyses précédentes sont conservées.</AlertDescription></Alert>;
   const legacyNotice = draft.provenance?.converted_from_legacy && <p className="text-sm text-muted-foreground">Préparation précédente adaptée à l’analyse détaillée. Vérifiez les sources et le périmètre avant le lancement.</p>;

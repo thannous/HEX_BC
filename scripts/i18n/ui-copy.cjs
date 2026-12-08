@@ -23,6 +23,8 @@ const displayProps = {
   EmptyTableRow: ["title", "description"],
   LoadingState: ["label"],
   StatCard: ["label", "value", "hint"],
+  // The affaire pages' frame (AffairePageHead): a page's title and its line under the head.
+  AffairePageHead: ["title", "facts"],
 };
 // JSX collapses indentation between lines but retains an intentional space on a single line.
 function jsxText(text) {

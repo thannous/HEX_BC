@@ -1,16 +1,18 @@
-import { Calculator, Folder, House, Ruler, Send, ShoppingCart, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Calculator, Files, LayoutDashboard, Package, Ruler, Send, TriangleAlert, type LucideIcon } from "lucide-react";
 
 import { parseAffaireRoute } from "@/lib/affaires/affaire-route";
 import { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
 // The affaire's sections, as its navigation names them: the in-page rail, the shell's sidebar (from the hub's
-// registration, or from the address alone before it) and the compact menu all read this one list.
+// registration, or from the address alone before it) and the compact menu all read this one list. Their icons are
+// never the rail's (build-nav-groups.tsx): the affaire's column stands beside the rail, and a shared icon would read
+// as the same place.
 
 export type AffaireSection = { id: AffaireWorkbenchSection; label: string; icon: LucideIcon };
 
 export const AFFAIRE_SECTIONS: readonly AffaireSection[] = [
-  { id: "overview", label: "Vue d’ensemble", icon: House },
-  { id: "dossier", label: "Dossier", icon: Folder },
+  { id: "overview", label: "Vue d’ensemble", icon: LayoutDashboard },
+  { id: "dossier", label: "Dossier", icon: Files },
   { id: "takeoff", label: "Métrés", icon: Ruler },
   { id: "estimate", label: "Chiffrage", icon: Calculator },
   { id: "register", label: "Points à traiter", icon: TriangleAlert },
@@ -26,7 +28,7 @@ export const AFFAIRE_PURCHASING = {
   id: "purchasing",
   label: "Achats",
   description: "Demandes de matériel, coût des fournitures",
-  icon: ShoppingCart,
+  icon: Package,
 } as const;
 
 export const AFFAIRE_NAVIGATION_LABEL = "Navigation de l'affaire";

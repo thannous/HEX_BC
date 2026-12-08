@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { fetchAffaireHubPlansSummary } from "@/lib/affaires/server";
+import { fetchAffaireHubPlansSummary, fetchAffaireHubPlansSummaryWithItemDecisions } from "@/lib/affaires/server";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { ok, toErrorResponse } from "@/lib/http/api-response";
@@ -15,14 +15,17 @@ export async function GET(
 ) {
   try {
     const { projectId } = z.object({ projectId: z.string().uuid("projectId invalide.") }).parse(await params);
-    const withPlans = new URL(request.url).searchParams.get("plans") === "1";
+    const search = new URL(request.url).searchParams;
+    const withPlans = search.get("plans") === "1";
+    // The list's decisions only for the overview's own reload (`items=1`), never for the dossier's poll.
+    const readPlans = withPlans && search.get("items") === "1" ? fetchAffaireHubPlansSummaryWithItemDecisions : fetchAffaireHubPlansSummary;
     const [workspace, plansSummary] = await Promise.all([
       fetchAffaireIntakeWorkspace(projectId),
       withPlans
         ? requireAffaireAccess(projectId, "read")
           .then(({ context }) => isTakeoffEnabled(context.tenantId))
           // The plans complete the read: when they cannot be read, the page keeps those it shows.
-          .then((enabled) => enabled ? fetchAffaireHubPlansSummary(projectId) : null)
+          .then((enabled) => enabled ? readPlans(projectId) : null)
           .catch(() => undefined)
         : undefined,
     ]);

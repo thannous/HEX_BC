@@ -5,8 +5,8 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 /**
  * The facts of the document on screen, handed to the shell as data: its status bar says them after the organisation,
  * as the atelier's board does (« P-201 · 1/50 · A3 · p. 2/2 »). Short strings, in reading order, each optional; the
- * screen gives only what it already knows. As for a page's trail (page-trail.tsx), they travel through a setter that
- * never changes, so the page's own tree never re-renders, nor rehydrates, when they do.
+ * screen gives only what it already knows. They travel through a setter that never changes, so the page's own tree
+ * never re-renders, nor rehydrates, when they do.
  */
 export type PageStatus = {
   /** The sheet or plan, as the screen names it: a reference (« P-201 ») or a plan's name. Shortened first when the

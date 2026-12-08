@@ -188,3 +188,50 @@ it.each([undefined, "local_quota", "local_access", "local_model_unavailable"] as
     expect(pages[0].items).toEqual([{ takeoff_item_id: M3_ITEM_ID, geometry }]);
   },
 );
+
+it("exposes trimmed finish_tag from item metadata only for included room outline items", async () => {
+  const pageId = "cccccccc-3333-4333-8333-cccccccccccc";
+  const excludedItem = "ffffffff-6666-4666-8666-ffffffffffff";
+  const scope = { tenant_id: M3_TENANT_ID, job_id: JOB_ID };
+  const reading = {
+    schema_version: 1, reading_version: 19, mode: "layers", size_pt: [1190, 842], rotate: 0,
+    location: { zone: null, level: null, source: null },
+    scale: { status: "format", reason: null, denominator: 50, cartouche: null, format: { cartouche: "Format A3", page_mm: [420, 297], matches: true }, cotes: [], calibration: null },
+    legend: [], detection: 1, groups: [], groups_total: 0, labels: null, surfaces: [],
+  };
+  const surfaceGeometry = {
+    schema_version: 1, kind: "surface", network: null, material: null, dn: null,
+    zone: null, level: null, groups: ["proposal:piece"], segments_m: [],
+    polygon_m: [0, 0, 4, 0, 4, 3, 0, 3], length_m: null, area_m2: 12, transform: null,
+  };
+  const session = createSupabaseFake({
+    tables: {
+      takeoff_vector_pages: query => servedRows([{ ...scope, id: pageId, plan_file_id: null, source_page: 1,
+        source_file_name: "plan-sols.pdf", reading }], query),
+      takeoff_item_geometries: query => servedRows([
+        {
+          ...scope,
+          vector_page_id: pageId,
+          takeoff_item_id: M3_ITEM_ID,
+          geometry: surfaceGeometry,
+          item: { designation: "Bureau 101", exclusion_reason: null, is_excluded: false, metadata: { finish_tag: " LVT-1 " } },
+        },
+        {
+          ...scope,
+          vector_page_id: pageId,
+          takeoff_item_id: excludedItem,
+          geometry: surfaceGeometry,
+          item: { designation: "Doublon", exclusion_reason: "Doublon", is_excluded: true, metadata: { finish_tag: "LVT-1" } },
+        },
+      ], query),
+    },
+  });
+  vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue({ supabase: session.client, tenantId: M3_TENANT_ID } as never);
+  vi.mocked(getTakeoffJobDetailByIdOrThrow).mockResolvedValue({ id: JOB_ID, plan_set_id: null, estimate_version_id: null } as never);
+
+  const { pages } = await getTakeoffVectorReading(JOB_ID);
+  expect(pages[0].items).toEqual([
+    { takeoff_item_id: M3_ITEM_ID, geometry: surfaceGeometry, dxf_label: "Bureau 101", finish_tag: "LVT-1" },
+    { takeoff_item_id: excludedItem, geometry: surfaceGeometry },
+  ]);
+});

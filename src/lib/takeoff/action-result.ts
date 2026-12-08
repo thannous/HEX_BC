@@ -1,3 +1,6 @@
+import { uiString } from "@/components/i18n/ui-copy";
+import { translateTakeoffReason } from "@/lib/takeoff/launch-reason-copy";
+
 export type TakeoffActionFailure = {
   status: number;
   code: string;
@@ -26,8 +29,11 @@ export class TakeoffActionError extends Error {
   }
 }
 
-/** Throw locally after transport, so production Server Actions preserve safe text. */
+/**
+ * Throw locally after transport, so production Server Actions preserve safe text. A takeoff reason the server wrote in
+ * French (launch-reason-copy.ts) is said in the member's language; any other text as written.
+ */
 export function unwrapTakeoffActionResult<T>(result: SafeTakeoffActionResult<T>): T {
-  if (!result.ok) throw new TakeoffActionError(result.error);
+  if (!result.ok) throw new TakeoffActionError({ ...result.error, message: translateTakeoffReason(result.error.message, uiString) });
   return result.data;
 }

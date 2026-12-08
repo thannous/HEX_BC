@@ -219,7 +219,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     open(ITEMS.notFound, null, null, "");
     await settle();
     fireEvent.click(evidence().getByRole("button", { name: "Importer un relevé BIM" }));
-    fireEvent.change(dialog().getByLabelText("Coller les cellules du tableur"), {
+    fireEvent.change(await dialog().findByLabelText("Coller les cellules du tableur"), {
       target: { value: "Désignation\tNiveau\tQuantité\tUnité\nSiphon\tRDC\t3\tu\nSiphon\tR+1\t8\tu" },
     });
     fireEvent.click(dialog().getByRole("button", { name: "Lire les cellules" }));
@@ -696,8 +696,8 @@ describe("TakeoffItemDetailScreen, a command that ends after the member moved", 
     await act(async () => { release(); });
     await settle();
     expect(client.fetchItemLine.mock.calls.map(([, itemId]) => itemId)).toContain(ITEMS.basin);
-    // The basin (5 u in all), not its homonym of the caretaker's flat (1 u).
-    fireEvent.click(options().find((option) => option.textContent?.startsWith("Lavabo céramique") && option.textContent.endsWith("5 u"))!);
+    // The basin (5 u in all, over 2 plans), not its homonym of the caretaker’s flat (1 u).
+    fireEvent.click(options().find((option) => option.textContent?.startsWith("Lavabo céramique") && option.textContent.includes("5 u"))!);
     await settle();
     expect(evidence().getByRole("heading", { name: "Lavabo céramique" })).toBeTruthy();
     expect(evidence().queryByText(/hypothèse non incluse/)).toBeNull();
@@ -759,7 +759,7 @@ describe("TakeoffItemDetailScreen, reads of two items that overlap", () => {
     expect(evidence().queryByText(/hypothèse non incluse/)).toBeNull();
     await act(async () => heldA.resolve());
     await settle();
-    fireEvent.click(options().find((option) => option.textContent?.startsWith("Lavabo céramique") && option.textContent.endsWith("5 u"))!);
+    fireEvent.click(options().find((option) => option.textContent?.startsWith("Lavabo céramique") && option.textContent.includes("5 u"))!);
     await settle();
     expect(evidence().getByRole("heading", { name: "Lavabo céramique" })).toBeTruthy();
     expect(evidence().queryByText(/hypothèse non incluse/)).toBeNull();

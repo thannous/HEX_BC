@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { SquarePenIcon, CheckIcon, ChevronDownIcon, FileTextIcon } from "lucide-react";
 
+import { UiText } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -111,10 +112,12 @@ export function BriefReviewPanel({
 }) {
   const receivedPieceCounts = countReceivedPieces(briefDraft.receivedPieces);
   const reviewGroups = [
-    { key: "scope", label: "Périmètre", items: briefDraft.scope, empty: "Périmètre à préciser." },
-    { key: "assumptions", label: "Hypothèses", items: briefDraft.assumptions, empty: "Aucune hypothèse formulée." },
-    { key: "vigilance_points", label: "Points de vigilance", items: briefDraft.vigilancePoints, empty: "Aucun point de vigilance signalé." },
-    { key: "missing_elements", label: "Réserves", items: briefDraft.missingElements, empty: "Aucune réserve signalée." },
+    { key: "scope", label: "Périmètre", items: briefDraft.scope, empty: "Périmètre à préciser.",
+      help: <UiText value="Ce que les pièces permettent d’identifier, par exemple les zones, les niveaux ou les lots." /> },
+    { key: "assumptions", label: "Hypothèses", items: briefDraft.assumptions, empty: "Aucune hypothèse formulée.",
+      help: <UiText value="Ce qu’on retient provisoirement pour chiffrer, en attendant confirmation." /> },
+    { key: "vigilance_points", label: "Points de vigilance", items: briefDraft.vigilancePoints, empty: "Aucun point de vigilance signalé.", help: null },
+    { key: "missing_elements", label: "Réserves", items: briefDraft.missingElements, empty: "Aucune réserve signalée.", help: null },
   ] as const;
 
   function editButton(section: BriefReviewSection | "summary", label: string) {
@@ -175,8 +178,9 @@ export function BriefReviewPanel({
                   {confirmed ? "Brief confirmé" : validated ? "Validée" : "À valider"}
                 </span>
               </header>
+              {group.help && <p className="brief-section-explanation">{group.help}</p>}
               {editingSection !== group.key && group.key === "scope" && group.items.length > 1 && (
-                <p className="brief-scope-explanation">Les pièces sont regroupées par constat. Plusieurs plans peuvent ainsi documenter une même observation.</p>
+                <p className="brief-section-explanation">Les pièces sont regroupées par constat. Plusieurs plans peuvent ainsi documenter une même observation.</p>
               )}
               {editingSection === group.key ? editor : group.items.length > 0 ? renderEntries(group.key, group.items) : <p className="brief-empty-text">{group.empty}</p>}
               {editingSection !== group.key && (onEdit || onToggleReview) && (

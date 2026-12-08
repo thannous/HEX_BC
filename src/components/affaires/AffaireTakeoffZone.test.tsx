@@ -11,11 +11,12 @@ import { AffaireTakeoffZone } from "@/components/affaires/AffaireTakeoffZone";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
 import { takeoffActivityPace } from "@/lib/takeoff/activity-pace";
-import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
+import { formatAffaireTakeoffZoneDate, type AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
-const { assume, read, dialog, payment, save, saveRegistration } = vi.hoisted(() => ({
+const { assume, read, dialog, payment, save, saveRegistration, toast } = vi.hoisted(() => ({
   assume: vi.fn(), read: vi.fn(), dialog: vi.fn(), payment: vi.fn(), save: vi.fn(), saveRegistration: vi.fn(),
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   assumeTakeoffLaunchRequestAction: assume, readAffaireTakeoffZoneAction: read,
@@ -34,7 +35,7 @@ vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
   },
 }));
 vi.mock("@/components/affaires/BriefTakeoffPreparation", () => ({ BriefTakeoffPreparation: () => null }));
-vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }) }));
+vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => toast }));
 vi.mock("@/components/navigation/NavigationFeedback", () => ({
   NavigationLink: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) =>
     <a href={href} className={className}>{children}</a>,
@@ -100,8 +101,8 @@ describe("AffaireTakeoffZone", () => {
   // The reason of a request whose plan is not connected tells the member to resume with it. Beside a gesture that reads
   // « Reprendre avec ma clé API » it names no plan to resume with; with the plan it reads as before.
   it.each([
-    ["the key", "personal_api_key", "Reprendre avec ma clé API", "Métré non démarré — forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie."],
-    ["the plan", "chatgpt_plan", "Reprendre avec mon forfait", "Métré non démarré — forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait."],
+    ["the key", "personal_api_key", "Reprendre avec ma clé API", "Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie."],
+    ["the plan", "chatgpt_plan", "Reprendre avec mon forfait", "Forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait."],
   ] as const)("words the reason of a disconnected plan for a member who resumes with %s", async (_label, source, button, message) => {
     payment.mockResolvedValue(fixtureTakeoffPaymentOptions(source));
     const data = blocked({ reason: "CHATGPT_NOT_CONNECTED", action: "resume", hasPayer: true, payerIsViewer: true });
@@ -109,7 +110,33 @@ describe("AffaireTakeoffZone", () => {
     show(data);
     expect(await screen.findByRole("button", { name: button })).toBeInTheDocument();
     expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.queryAllByText(/Métré non démarré/)).toHaveLength(1);
+    expect(screen.queryAllByText(/ChatGPT non connecté/)).toHaveLength(1);
+  });
+
+  // A gesture answered by a request still held is no success: its title says it did not start, its reason under it.
+  it("says a request taken on but still held did not start, never that it was taken on", async () => {
+    const message = "La confirmation du dossier n’a engagé aucun forfait ChatGPT. Un métreur peut le prendre en charge.";
+    assume.mockResolvedValue({ ok: true, data: { requestId, state: "blocked", reason: "MANDATE_REQUIRED", message, action: "none", actionLabel: null } });
+    show(blocked());
+    await userEvent.setup().click(screen.getByRole("button", { name: "Prendre en charge avec mon forfait" }));
+    expect(toast.warning).toHaveBeenCalledWith({ title: "Métré non démarré", description: message, durationMs: 6000 });
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  // Taken on is said only of a request that started (checked or admitted); a request replaced, or waiting for its
+  // dossier, says it did not start or waits, as the activity's next step does.
+  it.each([
+    ["evaluating", null, "success", "Métré pris en charge avec votre forfait"],
+    ["admitted", null, "success", "Métré pris en charge avec votre forfait"],
+    ["blocked", "ANOTHER_ANALYSIS_RUNNING", "warning", "Métré en attente"],
+    ["superseded", null, "warning", "Métré non démarré"],
+    ["not_eligible", "DOSSIER_PROCESSING", "warning", "Métré non démarré"],
+  ] as const)("titles a take-on answered « %s » by where the request stands", async (state, reason, kind, title) => {
+    assume.mockResolvedValue({ ok: true, data: { requestId, state, reason, message: null, action: "none", actionLabel: null } });
+    show(blocked());
+    await userEvent.setup().click(screen.getByRole("button", { name: "Prendre en charge avec mon forfait" }));
+    expect(toast[kind]).toHaveBeenCalledWith(expect.objectContaining({ title }));
+    expect(toast[kind === "success" ? "warning" : "success"]).not.toHaveBeenCalled();
   });
 
   it("takes the request on with the revision and the action the zone showed, then reads the affaire again", async () => {
@@ -135,7 +162,7 @@ describe("AffaireTakeoffZone", () => {
     expect(launch.getByRole("heading", { name: "Reprendre la demande existante" })).toBeVisible();
     expect(launch.getByText(/Si son périmètre a déjà été fixé/)).toBeVisible();
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: { kind: "save_only", reason:
-      "Métré non démarré — la clé API OpenAI du payeur a été remplacée ou retirée. Reprenez avec votre propre connexion." } }));
+      "La clé API OpenAI du payeur a été remplacée ou retirée. Reprenez avec votre propre connexion." } }));
     expect(save).not.toHaveBeenCalled();
     expect(assume).not.toHaveBeenCalled();
     await user.click(resume);
@@ -184,7 +211,7 @@ describe("AffaireTakeoffZone", () => {
     cleanup();
     const director = { ...blocked({ reason: "OPERATOR_REQUIRED", action: "none" }), canOperate: false, viewer: DIRECTOR };
     showAs(DIRECTOR, director, cache);
-    expect(screen.getByText("Métré non démarré — prise en charge par un métreur requise")).toBeInTheDocument();
+    expect(screen.getByText("Prise en charge par un métreur requise.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Prendre en charge|Options du métré/ })).not.toBeInTheDocument();
   });
 
@@ -219,12 +246,39 @@ describe("AffaireTakeoffZone", () => {
     show(blocked({ coverage: { plansRetained: 1, plansOmitted: [],
       referencesOmitted: [{ name: "CCTP scanné.pdf", reason: "no_text" }],
       referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }, { name: "CCTP lot 11.pdf", passages: 0, unreadPages: 4 }] } }));
-    expect(screen.getByText("Plans retenus")).toBeInTheDocument();
+    expect(screen.getByText("1 plan")).toBeInTheDocument();
     // Named in the zone, readable without a press (round 4 of the redesign's review: it hid behind « 1 pièce »).
     expect(within(screen.getByRole("list", { name: "Pièces non lues" })).getByText(/CCTP scanné\.pdf \(sans texte lisible/)).toBeVisible();
     // Each line names only the pieces it counts something of.
     expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur de plans.* : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
     expect(screen.getByText(/Pages du CCTP dont le texte n’a pas été lu en entier.* : CCTP lot 11\.pdf \(4\)\./)).toBeInTheDocument();
+  });
+
+  // A reading of eleven plans: its state once (the badge), what to do once, one muted line of facts, one review in ink
+  // and each plan's under one disclosure, by name.
+  it("says an ended reading of several plans once, and offers each plan's review under one disclosure", async () => {
+    const jobs = Array.from({ length: 11 }, (_, index) => ({ id: `job-${index + 1}`, name: index === 0 ? "Plan RDC.pdf" : null,
+      status: "completed" as const, statusLabel: "Analyse terminée", failure: null, reviewHref: `/review/job-${index + 1}`,
+      createdAt: "2026-12-07T20:00:00.000Z", finishedAt: `2026-12-07T22:${String(10 + index).padStart(2, "0")}:00.000Z` }));
+    const data = { ...blocked({ state: "closed", reason: null, outcome: "success", action: "none", closedAt: "2026-12-07T22:53:00.000Z",
+      units: { expected: 11, succeeded: 11, failed: 0, canceled: 0 }, jobs, completionEventId: "event-1",
+      coverage: { plansRetained: 11, plansOmitted: [], referencesOmitted: [] } }),
+    latestEnd: { eventId: "event-1", outcome: "success" as const, finishedAt: "2026-12-07T22:53:00.000Z", reason: null } };
+    read.mockImplementation(async () => ({ ok: true, data }));
+    show(data);
+    const zone = screen.getByRole("region", { name: "Métré de l’affaire" });
+    expect(zone.textContent?.match(/termin/gi)).toHaveLength(1);
+    expect(within(zone).getByText("Vérifiez les quantités proposées avant de les envoyer au devis.")).toBeVisible();
+    expect(within(zone).getByText(`11 plans · ${formatAffaireTakeoffZoneDate("2026-12-07T22:53:00.000Z")}`)).toBeVisible();
+    expect(within(zone).getAllByRole("link", { name: /^Revoir/ }).map((link) => [link.textContent, link.getAttribute("href")]))
+      .toEqual([["Revoir le dernier plan lu", "/review/job-11"]]);
+    const disclosure = within(zone).getByText("Revoir un plan").closest("summary")!;
+    expect(disclosure).toHaveTextContent("Revoir un plan (11)");
+    await userEvent.setup().click(disclosure);
+    const plans = within(zone).getByRole("list", { name: "Plans de l’analyse" });
+    expect(within(plans).getAllByRole("link").map((link) => link.textContent)).toEqual(["Plan RDC.pdf",
+      ...Array.from({ length: 10 }, (_, index) => `Plan ${index + 2}`)]);
+    expect(within(plans).getByRole("link", { name: "Plan 5" })).toHaveAttribute("href", "/review/job-5");
   });
 
   it("opens the options in the mode the zone decided, and offers a reader neither gesture nor options", async () => {
@@ -235,7 +289,7 @@ describe("AffaireTakeoffZone", () => {
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, asPage: true, launchMode: expect.objectContaining({ kind: "save_only" }) }));
     cleanup();
     show(blocked({ reason: "OPERATOR_REQUIRED", action: "none" }), false);
-    expect(screen.getByText("Métré non démarré — prise en charge par un métreur requise")).toBeInTheDocument();
+    expect(screen.getByText("Prise en charge par un métreur requise.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Prendre en charge|Options du métré/ })).not.toBeInTheDocument();
   });
 });

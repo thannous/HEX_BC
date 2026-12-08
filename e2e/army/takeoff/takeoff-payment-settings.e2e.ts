@@ -391,7 +391,7 @@ describe("Paid takeoff request settings", () => {
       const resume = zone.getByRole("button", "Reprendre avec ma clé API", { exact: true });
       await resume.scrollIntoView();
       // Beside a gesture that names the key, the reason does not tell the member to resume with a plan.
-      await expect(zone.getByText("Métré non démarré — forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie.", { exact: true })).toBeVisible();
+      await expect(zone.getByText("Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie.", { exact: true })).toBeVisible();
       // The button, its wrapper and the row of the zone's actions share one width, and the page does not scroll sideways.
       const widths = await ui.browser.evaluate(() => {
         const button = [...document.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === "Reprendre avec ma clé API");

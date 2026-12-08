@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { PricesManager } from "@/components/catalogue/PricesManager";
-import { PageHeader } from "@/components/layout/page-header";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { getUserContext } from "@/lib/auth/server";
 import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { notFoundOrRethrow } from "../_lib/not-found";
@@ -31,15 +31,8 @@ export default async function AffairePricesPage({ params }: Props) {
 
   return (
     <>
-      <PageHeader
-        title="Prix fournisseurs"
-        description="Importez un bordereau CSV fournisseur dans le pipeline canonique de cette affaire, puis réutilisez ces prix dans le chiffrage."
-        breadcrumbs={[
-          { label: "Affaires", href: "/dashboard/affaires" },
-          { label: project.name, href: `/dashboard/affaires/${projectId}` },
-          { label: "Prix fournisseurs" },
-        ]}
-      />
+      <AffairePageHead projectId={projectId} projectName={project.name} title="Prix fournisseurs"
+        facts="Importez un bordereau CSV fournisseur dans le pipeline canonique de cette affaire, puis réutilisez ces prix dans le chiffrage." />
 
       <PricesManager embedded />
     </>

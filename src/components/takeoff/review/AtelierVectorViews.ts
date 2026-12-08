@@ -1,5 +1,5 @@
 import type { WorkspaceArea } from "@/components/workspace";
-import { zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
+import { PLAN_MAX_ZOOM, zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
 import { broughtScale, type PlanBox } from "@/lib/takeoff/plan-bring";
 
 // What each page of the vector viewer shows (TI-721), and how that view lives through a change of the free area (the
@@ -17,7 +17,8 @@ export type TakeoffVectorViews = ReadonlyMap<string, View>;
 type Size = { width: number; height: number };
 
 export const FITTED: View = { zoom: 1, offset: { x: 0, y: 0 } };
-export const zoomed = (view: View, factor: number): View => ({ ...view, zoom: zoomedBy(view.zoom, factor) });
+/** The member's own zoom (buttons, Ctrl/⌘ + wheel), up to PLAN_MAX_ZOOM over the fitted size. */
+export const zoomed = (view: View, factor: number): View => ({ ...view, zoom: zoomedBy(view.zoom, factor, PLAN_MAX_ZOOM) });
 
 /** The views with one page's changed, a page never seen starting fitted. */
 export function withView(views: TakeoffVectorViews, pageId: string, change: (view: View) => View): TakeoffVectorViews {
@@ -73,8 +74,8 @@ export function viewIn(view: View, base: Size | null, area: WorkspaceArea): View
   };
 }
 
-/** The viewer's largest zoom over the fitted size (zoomedBy's ceiling). */
-const MAX_ZOOM = 8;
+/** How far the viewer brings a box into view, over the fitted size: lower than the member's own zoom (PLAN_MAX_ZOOM). */
+const BRING_MAX_ZOOM = 8;
 
 /**
  * The view that brings a box of the page (normalised) into the middle of the free area, at the scale of the shared rule
@@ -83,7 +84,7 @@ const MAX_ZOOM = 8;
 export function broughtView({ box, base, fit, area, broughtFor }: {
   box: PlanBox; base: Size; fit: number; area: WorkspaceArea; broughtFor: string;
 }): View {
-  const zoom = zoomedBy(1, broughtScale({ box, page: base, area, fitted: fit, ceiling: fit * MAX_ZOOM }) / fit, MAX_ZOOM);
+  const zoom = zoomedBy(1, broughtScale({ box, page: base, area, fitted: fit, ceiling: fit * BRING_MAX_ZOOM }) / fit, BRING_MAX_ZOOM);
   const scale = fit * zoom;
   const origin = fittedOrigin(base, area, fit, true);
   const centre = { x: (box.x0 + box.x1) / 2 * base.width * scale, y: (box.y0 + box.y1) / 2 * base.height * scale };

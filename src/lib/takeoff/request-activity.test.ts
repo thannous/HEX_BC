@@ -451,12 +451,12 @@ describe("buildTakeoffRequestActivity: public codes only", () => {
         memberJob("b", { status: "failed", analysis_outcome: "failure", error_code: "TAKEOFF_REQUEST_BUDGET_EXHAUSTED", error_message: message }),
       ], operator, closed);
       expect(view.reason).toEqual({ code: "BUDGET_EXHAUSTED",
-        message: "Métré arrêté — une limite de cette demande payée avec la clé API OpenAI est atteinte. Le motif est indiqué sur chaque plan." });
+        message: "Une limite de cette demande payée avec la clé API OpenAI est atteinte. Le motif est indiqué sur chaque plan." });
       expect(view.jobs[1].failureMessage).toBe(message);
     });
   it("keeps the budget's note for a request paid by a ChatGPT plan, and for one whose shown plans carry no key stop", () => {
     const closed = { state: "closed", outcome: "failure", reason_code: "BUDGET_EXHAUSTED", closed_at: "2026-11-21T09:30:00.000Z" };
-    const budget = "Métré arrêté — le budget de cette analyse est épuisé. Une nouvelle analyse se lance depuis les options du métré.";
+    const budget = "Le budget de cette analyse est épuisé. Une nouvelle analyse se lance depuis les options du métré.";
     const failure = { status: "failed" as const, analysis_outcome: "failure", error_code: "TAKEOFF_REQUEST_BUDGET_EXHAUSTED" };
     const planText = activity([unit("a", 1, { state: "failed" })], [
       memberJob("a", { ...failure, error_message: "Le budget de cette analyse était épuisé avant la lecture de ce plan." }),

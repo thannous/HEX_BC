@@ -1,12 +1,14 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AffaireDossierOverview } from "@/components/affaires/AffaireDossierOverview";
-import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
+import { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
 import { affaireOverviewTabFromParam, affaireSectionShowsPanel } from "@/lib/affaires/hub-panels";
-import { affairePageNavigation } from "@/components/affaires/affaire-page-navigation";
+import { affairePageNavigation, AffaireSectionsUnderHead } from "@/components/affaires/affaire-page-navigation";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
+import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 
 const { reclassify, refresh, followed } = vi.hoisted(() => ({ reclassify: vi.fn(), refresh: vi.fn(), followed: vi.fn() }));
@@ -36,15 +38,39 @@ function document(id: string, overrides: Partial<DossierDocument> = {}): Dossier
   };
 }
 
-function show(documents: DossierDocument[], isReadOnly = false) {
+function show(documents: DossierDocument[], isReadOnly = false, briefDraft: AffaireIntakeBriefDraft | null = null, onReviewBrief = vi.fn(), briefPreparation?: ReactNode) {
   const workspace: AffaireIntakeWorkspace = {
     projectId: "project", uploadId: null, canManageDocuments: true,
-    documents, missingPieces: [], briefDraft: null,
+    documents, missingPieces: [], briefDraft,
   };
   return render(<AffaireDossierOverview workspace={workspace} clientName={null} registerSummary={null}
-    registerEntries={[]} isReadOnly={isReadOnly} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()}
-    onOpenDocument={vi.fn()} onReviewBrief={vi.fn()} onOpenRegister={vi.fn()} />);
+    registerEntries={[]} isReadOnly={isReadOnly} briefPreparation={briefPreparation} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()}
+    onOpenDocument={vi.fn()} onReviewBrief={onReviewBrief} onOpenRegister={vi.fn()} />);
 }
+
+it("keeps the actual preparation action as the only brief action when there is no draft", async () => {
+  const prepareBrief = vi.fn();
+  const reviewBrief = vi.fn();
+  show([document("plan")], false, null, reviewBrief, <button type="button" onClick={prepareBrief}>Préparer le brief</button>);
+  await userEvent.click(screen.getByRole("button", { name: "Préparer le brief" }));
+  expect(prepareBrief).toHaveBeenCalledOnce();
+  expect(reviewBrief).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["a_confirmer", "Vérifier le brief"],
+  ["confirme", "Consulter le brief"],
+] as const)("shows the dossier action for brief status %s", async (status, label) => {
+  const onReviewBrief = vi.fn();
+  const briefDraft: AffaireIntakeBriefDraft = {
+    status, summary: "Dossier fictif", projectObject: "Réseaux fictifs", scope: [], lots: [], receivedPieces: [],
+    assumptions: [], vigilancePoints: [], missingElements: [], sources: [], uploadId: null, lastGeneratedAt: null,
+    updatedAt: "2026-12-03T09:00:00.000Z", confirmedAt: status === "confirme" ? "2026-12-03T09:00:00.000Z" : null,
+  };
+  show([document("plan")], false, briefDraft, onReviewBrief);
+  await userEvent.click(screen.getByRole("button", { name: label }));
+  expect(onReviewBrief).toHaveBeenCalledOnce();
+});
 
 describe("dossier selection validation", () => {
   beforeEach(() => { vi.clearAllMocks(); reclassify.mockReset().mockResolvedValue(undefined); });
@@ -98,13 +124,14 @@ describe("dossier selection validation", () => {
 });
 
 function navigation(active: AffaireWorkbenchSection, onSelect: (section: AffaireWorkbenchSection) => void, { criticalCount = 0, showTakeoff = false } = {}) {
-  return affairePageNavigation({ route: { projectId: PROJECT, onHub: true, current: active, currentIsPage: true }, showTakeoff, title: "Affaire fictive", criticalCount, onSelect });
+  return affairePageNavigation({ route: { projectId: PROJECT, onHub: true, current: active, currentIsPage: true }, showTakeoff, criticalCount, onSelect });
 }
 
+// The hub's sections, as its head stands them under itself.
 describe("affaire navigation", () => {
   it("selects Métrés between Dossier and Chiffrage in place of following its link", async () => {
     const onSelect = vi.fn();
-    render(<AffaireWorkbench navigation={navigation("overview", onSelect, { showTakeoff: true })}>{null}</AffaireWorkbench>);
+    render(<AffaireSectionsUnderHead navigation={navigation("overview", onSelect, { showTakeoff: true })} />);
 
     const rail = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
     const dossier = rail.getByRole("link", { name: "Dossier" });
@@ -119,7 +146,7 @@ describe("affaire navigation", () => {
   });
 
   it("omits the takeoff section when it is unavailable and ends with the purchasing link", () => {
-    render(<AffaireWorkbench navigation={navigation("overview", vi.fn())}>{null}</AffaireWorkbench>);
+    render(<AffaireSectionsUnderHead navigation={navigation("overview", vi.fn())} />);
 
     const rail = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
     expect(rail.queryByRole("link", { name: "Métrés" })).not.toBeInTheDocument();
@@ -129,7 +156,7 @@ describe("affaire navigation", () => {
   });
 
   it("announces the critical points on « Points à traiter »", () => {
-    render(<AffaireWorkbench navigation={navigation("register", vi.fn(), { criticalCount: 2 })}>{null}</AffaireWorkbench>);
+    render(<AffaireSectionsUnderHead navigation={navigation("register", vi.fn(), { criticalCount: 2 })} />);
 
     const register = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" })).getByRole("link", { name: /^Points à traiter/ });
     expect(register).toHaveAttribute("aria-current", "page");
@@ -139,7 +166,7 @@ describe("affaire navigation", () => {
   it("keeps the focused control visible when the count and available destinations change in the same section", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    const { rerender } = render(<AffaireWorkbench navigation={navigation("dossier", onSelect)}>{null}</AffaireWorkbench>);
+    const { rerender } = render(<AffaireSectionsUnderHead navigation={navigation("dossier", onSelect)} />);
     const rail = screen.getByRole("navigation", { name: "Navigation de l'affaire" });
     const dossier = within(rail).getByRole("link", { name: "Dossier" });
     const submission = within(rail).getByRole("link", { name: "Remise" });
@@ -153,7 +180,7 @@ describe("affaire navigation", () => {
     }
     expect(rail.scrollLeft).toBe(330);
 
-    rerender(<AffaireWorkbench navigation={navigation("dossier", onSelect, { criticalCount: 1, showTakeoff: true })}>{null}</AffaireWorkbench>);
+    rerender(<AffaireSectionsUnderHead navigation={navigation("dossier", onSelect, { criticalCount: 1, showTakeoff: true })} />);
 
     expect(dossier).toHaveAttribute("aria-current", "page");
     expect(within(rail).getByRole("link", { name: "Métrés" })).toBeVisible();

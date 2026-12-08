@@ -6,6 +6,7 @@ import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
 import { TAKEOFF_NANO_USD_PER_CENT } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "../TakeoffPaymentFields";
+import { TakeoffReasonText } from "../TakeoffReasonText";
 import type { TakeoffPaymentSettings } from "../useTakeoffPaymentSettings";
 import { ITEM_SET_ASIDE_REASONS, type ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import { ITEM_SET_ASIDE_NOTE, type ItemRemeasurePreview } from "@/lib/takeoff/item-table-contracts";
@@ -209,13 +210,13 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
             {reading ? (
               <p data-testid="poste-remeasure-reading">
                 {/* A key's request is bounded by its dollar ceiling alone: no token budget is announced for it. */}
-                {reading.summary} {keyCeilingCents ? `Plafond de cette demande : ${formatUsdCeiling(keyCeilingCents * TAKEOFF_NANO_USD_PER_CENT)}`
+                <TakeoffReasonText message={reading.summary} /> {keyCeilingCents ? `Plafond de cette demande : ${formatUsdCeiling(keyCeilingCents * TAKEOFF_NANO_USD_PER_CENT)}`
                   : viaKey ? "Plafond de cette demande : celui de votre clé API OpenAI"
                   : `Budget réservé sur votre forfait : ${formatItemCount(reading.budgetTokens, "jeton", "jetons")} au plus`}
                 {" "}({formatItemCount(reading.calls, "appel payant", "appels payants")}).
               </p>
             ) : preview.reading.state === "refused" ? (
-              <p className="text-danger" role="alert">{preview.reading.reason}</p>
+              <p className="text-danger" role="alert"><TakeoffReasonText message={preview.reading.reason} /></p>
             ) : null}
             {preview.skipped.length ? (
               <p>

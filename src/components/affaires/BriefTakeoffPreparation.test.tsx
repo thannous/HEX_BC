@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { BRIEF_REVIEW_SECTIONS, type AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 
-const { confirmBrief, readChoices, panel, save } = vi.hoisted(() => ({ confirmBrief: vi.fn(), readChoices: vi.fn(), panel: vi.fn(), save: vi.fn() }));
+const { confirmBrief, readChoices, panel, save, toastSuccess } = vi.hoisted(() => ({ confirmBrief: vi.fn(), readChoices: vi.fn(), panel: vi.fn(),
+  save: vi.fn(), toastSuccess: vi.fn() }));
 vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ confirmAffaireBrief: confirmBrief, readAffaireBriefChoices: readChoices }));
-vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: vi.fn() }) }));
+vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: toastSuccess }) }));
 vi.mock("@/lib/affaires/analysis-progress-wake", () => ({ wakeAnalysisProgress: vi.fn() }));
 vi.mock("@/components/takeoff/LazyTakeoffPreparationPanel", () => ({
   LazyTakeoffPreparationPanel: (props: { launchDisabled?: boolean; onRegisterSave?: (save: () => Promise<number | null>) => void }) => {
@@ -34,7 +35,7 @@ function show(reviewed: readonly string[], onReviewBrief = vi.fn(), onConfirmed 
 }
 
 beforeEach(() => {
-  for (const mock of [confirmBrief, readChoices, panel, save]) mock.mockReset();
+  for (const mock of [confirmBrief, readChoices, panel, save, toastSuccess]) mock.mockReset();
   confirmBrief.mockResolvedValue({ ok: true });
   save.mockResolvedValue(6);
   readChoices.mockResolvedValue({ notice: null, plans: [{ id: "44444444-4444-4444-8444-444444444444", version: "a".repeat(64), name: "Plan fictif.pdf", state: "not_analysed", planSetId: PLAN_SET_ID }] });
@@ -56,6 +57,22 @@ describe("BriefTakeoffPreparation", () => {
       expectedUpdatedAt: brief.updatedAt, plans: [], payerNotice: null }));
     expect(save).toHaveBeenCalled();
     expect(onConfirmed).toHaveBeenCalledWith(false);
+  });
+
+  // The reason says why and what to do; the title says once that the takeoff did not start.
+  it("says once that the takeoff did not start, beside the reason the request gives", async () => {
+    const message = "La confirmation du dossier n’a engagé aucun forfait ChatGPT. Un métreur peut le prendre en charge.";
+    confirmBrief.mockResolvedValue({ ok: true, takeoff: { requestId: "r", state: "blocked", reason: "MANDATE_REQUIRED", message, action: "none", actionLabel: null } });
+    show(BRIEF_REVIEW_SECTIONS);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Confirmer le brief sans lancer" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith({ title: "Brief confirmé, métré non démarré.", description: message }));
+  });
+
+  it("says the brief confirmed alone when its takeoff is being checked", async () => {
+    confirmBrief.mockResolvedValue({ ok: true, takeoff: { requestId: "r", state: "evaluating", reason: null, message: null, action: "none", actionLabel: null } });
+    show(BRIEF_REVIEW_SECTIONS);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Confirmer le brief sans lancer" }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith({ title: "Brief confirmé." }));
   });
 
   it("asks to validate the brief's sections first and offers only to review it", async () => {

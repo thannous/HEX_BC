@@ -183,6 +183,29 @@ async function symbolProofs(access: AffaireAccess, marks: TakeoffCountMarksPage[
  * number loaded), the answer's server-side count, and whether this member may correct them now (and why not). A page out
  * of the answer's scope, or an answer the member may not read, is not found.
  */
+/**
+ * The reading on which the integrated assistant may frame an example symbol (no search, no write): its item, whether the
+ * member may still correct its marks (operator right, plan not sent, reading neither compared nor replaced) and the
+ * pages its count covers. Null when the member may not read it in this affaire.
+ */
+export async function readCountAnswerForAssistant(projectId: string, answerId: string) {
+  const access = await requireAffaireAccess(projectId, "read");
+  const id = answerId.toLowerCase();
+  const [facts, scope] = await Promise.all([
+    answerFacts(access, [id]),
+    clientOf(access).from("takeoff_item_answers").select("searched_pages, unreadable_pages")
+      .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).eq("id", id).maybeSingle(),
+  ]);
+  if (scope.error) throw mapSupabaseError(scope.error, READ_FAILURE);
+  const fact = facts.get(id);
+  if (!fact || !scope.data) return null;
+  return {
+    itemId: fact.itemId,
+    editable: mayOperate(access) && !fact.sent && !fact.comparison && !fact.replaced,
+    pages: [...new Set([...(scope.data.searched_pages ?? []), ...(scope.data.unreadable_pages ?? [])])].sort((a, b) => a - b),
+  };
+}
+
 export async function readCountMarksView(projectId: string, query: { answerId: string; page: number;
   states?: readonly TakeoffCountMarkState[]; afterMarkId?: string | null; limit?: number }): Promise<CountMarksView> {
   const access = await requireAffaireAccess(projectId, "read");

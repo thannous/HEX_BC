@@ -263,7 +263,7 @@ describe("TakeoffRequestActivity", () => {
   it("offers the gesture the database allows on a request that waits for it, and only then", async () => {
     assume.mockResolvedValue({ ok: true, data: {} });
     const blocked = fixtureRequest(null, [], {
-      reason: { code: "MANDATE_REQUIRED", message: "Métré non démarré — la confirmation du dossier n’a engagé aucun forfait ChatGPT." },
+      reason: { code: "MANDATE_REQUIRED", message: "La confirmation du dossier n’a engagé aucun forfait ChatGPT." },
       action: { kind: "take_on", label: "Prendre en charge avec mon forfait", mandateRevision: 2 },
     });
     const { onChanged } = renderActivity(fixtureActivityResponse(blocked, { live: false }));
@@ -295,18 +295,18 @@ describe("TakeoffRequestActivity", () => {
   // The reason of a request whose plan is not connected tells the member to resume with it. Beside a gesture that reads
   // « Reprendre avec ma clé API » it names no plan; with the plan it reads as before.
   it.each([
-    ["the key", "personal_api_key", "Reprendre avec ma clé API", "Métré non démarré — forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie."],
-    ["the plan", "chatgpt_plan", "Reprendre avec mon forfait", "Métré non démarré — forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait."],
+    ["the key", "personal_api_key", "Reprendre avec ma clé API", "Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie."],
+    ["the plan", "chatgpt_plan", "Reprendre avec mon forfait", "Forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait."],
   ] as const)("words the reason of a disconnected plan for a member who resumes with %s", async (_label, source, button, message) => {
     readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions(source));
     const request = fixtureRequest(null, [], {
-      reason: { code: "CHATGPT_NOT_CONNECTED", message: "Métré non démarré — forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait." },
+      reason: { code: "CHATGPT_NOT_CONNECTED", message: "Forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait." },
       action: { kind: "resume", label: "Reprendre avec mon forfait", mandateRevision: 7 } });
     renderActivity(fixtureActivityResponse(request, { live: false }));
     expect(await screen.findByLabelText("Source IA")).toHaveValue(source);
     expect(await screen.findByRole("button", { name: button })).toBeVisible();
     expect(await screen.findByText(message)).toBeVisible();
-    expect(screen.queryAllByText(/Métré non démarré/)).toHaveLength(1);
+    expect(screen.queryAllByText(/ChatGPT non connecté/)).toHaveLength(1);
   });
 
   it("names the plans added since the analysis, which nothing reads by itself", () => {
