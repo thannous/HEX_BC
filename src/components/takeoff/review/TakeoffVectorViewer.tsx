@@ -10,6 +10,7 @@ import { MetreDxfDownload } from "./MetreDxfDownload";
 import { MeasuredPlanTools } from "./MeasuredPlanTools";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
 import { usePlanPan } from "@/components/takeoff/usePlanPan";
+import { networkLabel, networkSources, percent, planMessage, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
 import { useSurfaceProposalTools } from "@/components/takeoff/review/useSurfaceProposalTools";
@@ -21,7 +22,7 @@ import { useRoomOutlineEditor } from "@/components/takeoff/review/useRoomOutline
 import { useRoomOutlineTools } from "@/components/takeoff/review/useRoomOutlineTools";
 import { useRoomAskOnArrival } from "@/components/takeoff/review/useRoomAskOnArrival";
 import { captureLabels, TakeoffScaleCheck, type ScaleCapture } from "@/components/takeoff/review/TakeoffScaleCheck";
-import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
+import { usePdfPage, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Badge } from "@/components/ui/badge";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,7 @@ import { screenPointToVisible } from "@/lib/takeoff/pdf-page-geometry";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
-import { CLASS_SOURCE_LABELS, isLocalModelPromptVersion, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
+import { isLocalModelPromptVersion } from "@/lib/takeoff/vectors/classify";
 import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSchema,
   type CalibrationCheck, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
@@ -87,7 +88,6 @@ export type { RoomOutlineReportPayload, RoomOutlineReportTarget };
 
 const PALETTE = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)", "var(--color-chart-5)"];
 const SCALE_LABELS: Record<string, string> = { verified: "vérifiée par une cote", format: "format conforme", calibrated: "calibrée", unverified: "non vérifiée", zoned: "par zone" };
-const SURFACES = "Surfaces";
 const SURFACE_COLOR = "var(--color-info)";
 
 type VectorPage = TakeoffVectorReadingResponse["pages"][number];
@@ -131,55 +131,7 @@ type FrameSize = { width: number; height: number };
 const EMPTY_FRAME: FrameSize = { width: 0, height: 0 };
 const EMPTY_AREA: WorkspaceArea = { x: 0, y: 0, width: 0, height: 0 };
 
-const percent = (value: number) => `${Math.round(value * 100)} %`;
 const plural = (count: number, word: string) => `${COUNT_FORMAT.format(count)} ${word}${count > 1 ? "s" : ""}`;
-
-/**
- * How each network's class was read, from the groups its items measure: sources in order, a model's (Decisions, the
- * local plan's) at its lowest confidence.
- */
-function networkSources(page: VectorPage | null) {
-  const groups = new Map((page?.reading.groups ?? []).map((group) => [group.id, group]));
-  const found = new Map<string, { sources: Set<ClassSource>; lowest: Map<ClassSource, number> }>();
-  for (const item of page?.items ?? []) {
-    if (item.geometry.kind !== "network") continue;
-    const entry = found.get(networkLabel(item)) ?? { sources: new Set<ClassSource>(), lowest: new Map<ClassSource, number>() };
-    found.set(networkLabel(item), entry);
-    for (const id of item.geometry.groups) {
-      const group = groups.get(id);
-      // A shared legend colour decided per run by the labels has no class of its own.
-      const source = (group?.source ?? (group && group.candidates.length > 0 ? "label" : null)) as ClassSource | null;
-      if (!source || !(source in CLASS_SOURCE_LABELS)) continue;
-      entry.sources.add(source);
-      if (isModelSource(source) && group?.confidence != null) entry.lowest.set(source, Math.min(entry.lowest.get(source) ?? 1, group.confidence));
-    }
-  }
-  // In one order (keywords, legend, labels, document, user, Decisions, ChatGPT local), whatever the order of the item's groups.
-  const order = Object.keys(CLASS_SOURCE_LABELS) as ClassSource[];
-  return new Map([...found].map(([name, { sources, lowest }]) => [name, order.filter((source) => sources.has(source))
-    .map((source) => (lowest.has(source) ? `${CLASS_SOURCE_LABELS[source]} ${percent(lowest.get(source) as number)}` : CLASS_SOURCE_LABELS[source]))
-    .join(", ")]));
-}
-
-function networkLabel(item: VectorPage["items"][number]) {
-  return item.geometry.network ?? "à revoir";
-}
-
-/** The toggle an item follows: its network (an insulation with its pipe), « Surfaces » for a room polygon. */
-function toggleOf(item: VectorPage["items"][number]) {
-  return item.geometry.kind === "surface" ? SURFACES : networkLabel(item);
-}
-
-/** Why the page's plan is not drawn under its geometry, in the viewer's words. */
-function planMessage(failure: PdfPageFailure | null, unavailable: string | null) {
-  switch (failure) {
-    case "unavailable": return unavailable ?? "Le plan source de cette page n’est pas disponible ; la géométrie reste visible.";
-    case "load_failed": return unavailable ?? "Le plan de cette page n’a pas pu être affiché ; la géométrie reste visible.";
-    case "page_missing":
-    case "render_failed": return "Le plan de cette page n’a pas pu être affiché ; la géométrie reste visible.";
-    default: return "";
-  }
-}
 
 async function readJson(url: string) {
   const response = await fetch(url, { cache: "no-store" });
