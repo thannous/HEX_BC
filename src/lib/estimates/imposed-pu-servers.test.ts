@@ -7,7 +7,9 @@ vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture")
 vi.mock("@/lib/feature-flags", () => ({ isFeatureEnabled: vi.fn(async () => false) }));
 
 import { readImposedPuLines } from "@/lib/estimates/imposed-pu-review-server";
+import { planReusedPriceInputs } from "@/lib/estimates/price-reuse-plan";
 import { computeReusedPus } from "@/lib/estimates/price-reuse-sold-pu-server";
+import { calculateEstimateV3SnapshotForItems } from "@/lib/estimates/version-totals";
 
 const R1 = "20000000-0000-4000-8000-000000000001";
 const R2 = "20000000-0000-4000-8000-000000000002";
@@ -96,5 +98,68 @@ describe("readImposedPuLines", () => {
     });
     expect(lines.size).toBe(0);
     expect(supabase.from).not.toHaveBeenCalled();
+  });
+});
+
+// Revue Codex (P2, PR #1054) : chaque article repris est calculé seul, sans pied. Même PU qu'avant sur un ensemble
+// ordinaire ; une comparaison de mille articles ne déborde plus d'un total ; un PU qui déborde seul donne null.
+describe("computeReusedPus, line by line", () => {
+  const ROLES = { targetRoles: [{ id: "role-target", name: "Tuyauteur" }], referenceRoles: [{ id: "role-reference", name: "Tuyauteur" }] };
+  const target = {
+    version: { id: "version-1", calc_engine_version: 3, status: "draft", ...VERSION },
+    project: { user_id: "owner" },
+  } as never;
+  const reusedPus = (references: ReturnType<typeof line>[]) => computeReusedPus({
+    context: { supabase: fakeSupabase(), tenantId: "tenant", userId: "owner" } as never, target,
+    references: references as never, ...ROLES,
+  });
+  const id = (n: number) => `30000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+
+  /** The computation before the review: every reused line at Q 1 in one synthetic version, through the full snapshot. */
+  async function previousReusedPus(references: ReturnType<typeof line>[]) {
+    const byId = new Map(references.map((reference) => [reference.id, reference]));
+    const lineItems = planReusedPriceInputs({ references: references as never, ...ROLES }).map(({ referenceId, data }) => ({
+      ...byId.get(referenceId)!, ...data, parent_id: null, quantity: 1, fo_provision: 1, tax_rate_bp: 2000,
+    }));
+    const { breakdown } = await calculateEstimateV3SnapshotForItems({
+      supabase: fakeSupabase() as never, tenantId: "tenant", projectUserId: "owner",
+      version: { id: "version-1", calc_engine_version: 3, ...VERSION, margin_multiplier: 1, margin_mode: "fixed", discount_bp: 0,
+        discount_amount_cents: null, discount_mode: "simple", discount_steps: [], global_coefficient: 1, rounding_mode: "none",
+        rounding_step_cents: 1, contractor_role: "principal" } as never,
+      lineItems: lineItems as never,
+    });
+    return new Map(breakdown.lines.map((entry) => [entry.id, entry.computed_pu_ht_cents]));
+  }
+
+  it("gives the same PU as the whole-version computation on an ordinary set", async () => {
+    const references = [
+      line(id(1), { unit_price_ht_cents: 1250, fo_provision: 1.02, h_mo_per_unit: 0.35, labor_role_id: "role-reference" }),
+      line(id(2), { unit_price_ht_cents: 5708, k_fo: 1.25, quantity: 12.5 }),
+      line(id(3), { unit_price_ht_cents: 999, k_fo: 1.13625, fo_provision: 1.03, h_mo_per_unit: 0.3755, h_mo_majoration: 1.15,
+        k_mo: 1.1, labor_role_id: "role-reference" }),
+      line(id(4), { h_mo_per_unit: 2.5, labor_role_id: "role-reference", quantity: 0.125 }),
+      line(id(5), { unit_price_ht_cents: 1, k_fo: 1.005 }),
+      line(id(6), { unit_price_ht_cents: 0 }),
+    ];
+    const now = await reusedPus(references);
+    expect([...now]).toEqual([...(await previousReusedPus(references))]);
+    expect(now.get(id(1))).toBe(3338);
+  });
+
+  it("computes a thousand articles whose quote total is valid, where one synthetic version overflowed", async () => {
+    // 1 000 × Q 0,001 × 30 000 € = 30 000 € in the reference; at Q 1 in one version, 39 000 000 € > the PostgreSQL integer.
+    const references = Array.from({ length: 1000 }, (_, n) => line(id(n + 1), { quantity: 0.001, unit_price_ht_cents: 3_000_000 }));
+    await expect(previousReusedPus(references)).rejects.toThrow();
+    const now = await reusedPus(references);
+    expect(now.size).toBe(1000);
+    expect(new Set(now.values())).toEqual(new Set([3_900_000]));
+  });
+
+  it("gives null to an article whose own PU overflows, and leaves the others alone", async () => {
+    const now = await reusedPus([
+      line(id(1), { unit_price_ht_cents: 2_000_000_000 }),
+      line(id(2), { unit_price_ht_cents: 1000 }),
+    ]);
+    expect([...now]).toEqual([[id(1), null], [id(2), 1300]]);
   });
 });

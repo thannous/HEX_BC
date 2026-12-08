@@ -10,8 +10,9 @@ const mocks = vi.hoisted(() => ({
   items: new Map<string, unknown[]>(),
 }));
 
-vi.mock("@/lib/ai/decisions", () => ({ getOpenAiDecisionsCapability: vi.fn() }));
-vi.mock("@/lib/ai/request-settings-server", () => ({ readAiRequestOptions: vi.fn() }));
+vi.mock("@/lib/ai/decisions", () => ({ getOpenAiDecisionsCapability: vi.fn(() => ({ status: "unavailable", message: "Indisponible." })) }));
+vi.mock("@/lib/ai/request-settings-server", () => ({ readAiRequestOptions: vi.fn(async () => ({ defaultSource: null, options: {} })) }));
+vi.mock("@/lib/feature-flags", () => ({ isFeatureEnabled: vi.fn(async () => false) }));
 vi.mock("@/lib/estimates/price-reuse-arbitration", () => ({ arbitratePriceReuseLines: vi.fn() }));
 vi.mock("@/lib/estimates/batch", () => ({ executeEstimateBatch: mocks.executeEstimateBatch }));
 vi.mock("@/lib/estimates/price-reuse-sold-pu-server", async (importOriginal) => ({
@@ -23,18 +24,22 @@ vi.mock("@/lib/estimates/section-copy-read-server", () => ({
 }));
 vi.mock("@/lib/estimates/server-context", () => {
   const rows = { data: [], error: null };
-  const query = { select: () => query, eq: () => query, then: (resolve: (value: typeof rows) => unknown) => resolve(rows) };
+  const query = {
+    select: () => query, eq: () => query, in: () => query, maybeSingle: async () => ({ data: null, error: null }),
+    then: (resolve: (value: typeof rows) => unknown) => resolve(rows),
+  };
   return {
     getAuthenticatedContext: vi.fn(async () => ({ supabase: { from: () => query }, tenantId: "tenant", userId: "owner" })),
     getVersionAccessOrThrow: vi.fn(async (_supabase: unknown, id: string) => ({
-      version: { id, updated_at: "2026-12-08T10:00:00Z", status: "draft", calc_engine_version: 3, tax_rate_bp: 2000 },
+      version: { id, updated_at: "2026-12-08T10:00:00Z", status: "draft", calc_engine_version: 3, tax_rate_bp: 2000,
+        sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2 },
       project: { id: `project-${id}`, user_id: "owner", name: "Affaire fictive" },
     })),
     assertDraftStatus: vi.fn(),
   };
 });
 
-import { applyPriceReuse } from "@/lib/estimates/price-reuse-server";
+import { applyPriceReuse, previewPriceReuse } from "@/lib/estimates/price-reuse-server";
 
 const TARGET = "10000000-0000-4000-8000-000000000001";
 const REFERENCE = "20000000-0000-4000-8000-000000000001";
@@ -85,5 +90,33 @@ describe("price reuse apply, sold unit prices", () => {
     mocks.items.set(REFERENCE, [line(SOURCE, REFERENCE, { unit_price_ht_cents: 2955, pu_ht_cents: 2800, imposed_pu_ht_cents: 2800 })]);
     await apply();
     expect(mocks.executeEstimateBatch.mock.calls[0][1][0].data).toMatchObject({ imposed_pu_ht_cents: 2800 });
+  });
+});
+
+// Revue Codex (P2, PR #1054) : la comparaison et la reprise calculent le PU de chaque article seul, par le vrai calcul.
+// Mille articles à Q 0,001 et 30 000 € de PR (30 000 € au total dans la référence) se comparent et se reprennent.
+describe("price reuse of a thousand articles, sold unit prices computed line by line", () => {
+  const id = (prefix: string, n: number) => `${prefix}-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import("@/lib/estimates/price-reuse-sold-pu-server")>(
+      "@/lib/estimates/price-reuse-sold-pu-server");
+    mocks.computeReusedPus.mockImplementation(actual.computeReusedPus);
+    const titles = Array.from({ length: 1000 }, (_, n) => `Tube acier DN${n + 1}`);
+    mocks.items.set(TARGET, titles.map((title, n) => line(id("10000000", n + 1), TARGET, { title })));
+    mocks.items.set(REFERENCE, titles.map((title, n) => line(id("20000000", n + 1), REFERENCE, {
+      title, quantity: 0.001, unit_price_ht_cents: 3_000_000, pu_ht_cents: 3_000_000 })));
+  });
+
+  it("compares them, marks the sold PUs, and imposes them on apply", async () => {
+    const preview = await previewPriceReuse(TARGET, { reference_version_id: REFERENCE });
+    expect(preview.references).toHaveLength(1000);
+    expect(new Set(preview.references.map((reference) => reference.reused_pu_ht_cents))).toEqual(new Set([3_900_000]));
+
+    await apply({ reuse_sold_pu: true,
+      selections: Array.from({ length: 1000 }, (_, n) => ({ line_id: id("10000000", n + 1), reference_line_id: id("20000000", n + 1) })) });
+    const operations = mocks.executeEstimateBatch.mock.calls[0][1] as Array<{ data: { imposed_pu_ht_cents: number | null } }>;
+    expect(operations).toHaveLength(1000);
+    expect(new Set(operations.map((operation) => operation.data.imposed_pu_ht_cents))).toEqual(new Set([3_000_000]));
   });
 });
