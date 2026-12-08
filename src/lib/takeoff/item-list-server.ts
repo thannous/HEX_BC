@@ -767,6 +767,9 @@ async function inheritedDossierApproval(service: Client, scope: PosteListScope, 
   return source?.kind === "dossier" ? source : null;
 }
 
+/** Gives each plan without a hash the one its launch's sealing would read (the plans unchanged otherwise). */
+export type SealablePlanHasher = (plans: readonly TakeoffPreparationSource[]) => Promise<readonly TakeoffPreparationSource[]>;
+
 /**
  * The list sealed at admission. A plan-derived list covers the approved plan pages and file versions. `readOnly`: only
  * says whether a launch would find one (the preparation's « Postes à mesurer »): a first list a usable DPGF would give
@@ -775,6 +778,11 @@ async function inheritedDossierApproval(service: Client, scope: PosteListScope, 
 export async function resolveSealableItemList(service: Client, input: {
   tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[];
   limitToApprovedPlans?: boolean; readOnly?: boolean;
+  /**
+   * The plans with the hashes their launch's sealing reads, for plans the caller holds without one (a preparation not
+   * launched yet): called only when an approval from the plans is compared. A launch passes its sealed plans instead.
+   */
+  hashPlans?: SealablePlanHasher;
 }) {
   const scope = { tenantId: input.tenantId, projectId: input.projectId };
   const blocked = { blocked: "ITEM_LIST_TO_PREPARE" as const, order: null };
@@ -795,7 +803,9 @@ export async function resolveSealableItemList(service: Client, input: {
   const dossierApproval = recordedSource?.kind === "dossier" ? recordedSource
     : explicitCopy ? await inheritedDossierApproval(service, scope, stored.history) : null;
   if (dossierApproval) {
-    approvedPlanIds = approvedDossierPlans(dossierApproval, input.plans, input.limitToApprovedPlans === true);
+    const unhashed = input.plans.some(({ kind, active, content_hash }) => kind === "plan" && active && !content_hash);
+    const plans = unhashed && input.hashPlans ? await input.hashPlans(input.plans) : input.plans;
+    approvedPlanIds = approvedDossierPlans(dossierApproval, plans, input.limitToApprovedPlans === true);
     if (!approvedPlanIds) return blocked;
   }
   if (recordedSource?.fallback === false) return blocked;
@@ -823,7 +833,7 @@ export async function resolveSealableItemList(service: Client, input: {
 
 /** Whether a launch of these plans would find a list to seal, by the very rule of the seal, without recording anything. */
 export async function isItemListSealable(service: Client, input: {
-  tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[];
+  tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[]; hashPlans?: SealablePlanHasher;
 }) {
   const sealed = await resolveSealableItemList(service, { ...input, readOnly: true });
   return sealed.order !== null || "fromDpgf" in sealed;

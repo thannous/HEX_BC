@@ -89,10 +89,12 @@ export type TakeoffPreparationPanelProps = {
 
 export function TakeoffPreparationPanel(props: TakeoffPreparationPanelProps) {
   const user = useOptionalUserContext();
-  return <TakeoffPreparationPanelContent key={`${user?.tenantId ?? "unknown"}:${user?.profile?.id ?? "unknown"}:${props.projectId}`} {...props} />;
+  // The member reading: their session's answers (personal templates, rights) are never shown to another member.
+  const viewerKey = `${user?.tenantId ?? "unknown"}:${user?.profile?.id ?? "unknown"}`;
+  return <TakeoffPreparationPanelContent key={`${viewerKey}:${props.projectId}`} {...props} viewerKey={viewerKey} />;
 }
 
-function TakeoffPreparationPanelContent({ projectId, asPage = false, destinationSummary = null, itemListOrder = false, launchWaiting = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, launchRecovery, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps) {
+function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, destinationSummary = null, itemListOrder = false, launchWaiting = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, launchRecovery, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps & { viewerKey: string }) {
   const stepsId = useId();
   const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
   const [planChoices, setPlanChoices] = useState<Record<string, boolean>>({});
@@ -193,12 +195,13 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     .map(({ document_id, plan_set_id, content_hash, pages }) => ({ document_id, plan_set_id: plan_set_id ?? null, content_hash, pages })) ?? []),
   [launchSources]);
   // Read again whenever a list is applied or accepted from the page (useRefreshItemList: its key's third entry is the affaire).
-  // Keyed on the plans the launch reads, with no previous answer kept: a list read for other plans or pages says nothing
-  // of these.
+  // Keyed on the member reading, as the item table is: the answer carries their personal templates and their right to
+  // write, and the app's cache outlives a sign-in as another member in this browser. Keyed on the plans the launch reads,
+  // with no previous answer kept: a list read for other plans or pages says nothing of these.
   const itemListRead = asPage && itemListOrder && Boolean(launchSources);
   const { data: itemList, error: itemListError, isValidating: itemListReading, mutate: rereadItemList } = useSWR(
-    itemListRead ? ["preparation-item-list", planSetId ?? "", projectId, launchPlans] : null,
-    async ([, , project, plans]) => unwrapTakeoffActionResult(await readPreparationItemListAction(project, JSON.parse(plans))),
+    itemListRead ? ["preparation-item-list", viewerKey, projectId, planSetId ?? "", launchPlans] : null,
+    async ([, , project, , plans]) => unwrapTakeoffActionResult(await readPreparationItemListAction(project, JSON.parse(plans))),
     { revalidateOnFocus: false, shouldRetryOnError: false });
   // A list that the launch would not find holds it, and so does a list not read yet for these plans, being read again, or
   // that could not be read: only a list read for the plans shown and found lets the launch go.

@@ -12,7 +12,9 @@ import { isTakeoffPlanDispatchActive } from "./local-dispatcher";
 import { isItemListSealable, loadAffaireItemList, type AffaireItemListView } from "./item-list-server";
 import type { ItemListPrepareReason } from "./item-list-sources-server";
 import { fetchPlanSetsForProject } from "./plans";
-import { takeoffPreparationSourceSchema } from "./preparation";
+import { createEmptyTakeoffPreparation, takeoffPreparationSourceSchema, type TakeoffPreparationSource } from "./preparation";
+import { readPreparationSourceRows } from "./preparation-repository";
+import { PreparationPlanSealError, sealPreparationSources } from "./preparation-server";
 
 /** What the preparation's « Postes à mesurer » shows: the list a launch would read, and the three ways to set one. */
 export type PreparationItemList = {
@@ -71,6 +73,34 @@ async function hasRequestWaitingOnItemList(context: AuthenticatedTenantContext, 
 }
 
 /**
+ * The plans with the hashes their launch would seal. A preparation's plans hold none until their first sealing (the
+ * launch's confirmation), while a list proposed from the plans recorded the hashes its own sealing read: each plan
+ * without one is read as the launch's sealing reads it (`sealPreparationSources`), through the member's own session and
+ * only for a plan of this affaire and plan set. A plan that holds a hash keeps it, nothing read; one the sealing cannot
+ * read keeps none, as its launch would stop on it.
+ */
+async function withSealedPlanHashes(context: AuthenticatedTenantContext, projectId: string,
+  plans: readonly TakeoffPreparationSource[]): Promise<readonly TakeoffPreparationSource[]> {
+  const rows = await readPreparationSourceRows(context, projectId);
+  const affairePlans = new Map(rows.sources.filter(({ kind }) => kind === "plan").map((source) => [source.document_id, source]));
+  const draft = createEmptyTakeoffPreparation();
+  draft.sources = plans.flatMap((plan) => {
+    const source = plan.kind === "plan" && plan.active && !plan.content_hash ? affairePlans.get(plan.document_id) : undefined;
+    return source && source.plan_set_id === plan.plan_set_id ? [{ ...source, active: true, pages: [...plan.pages] }] : [];
+  });
+  if (!draft.sources.length) return plans;
+  try {
+    await sealPreparationSources(draft, { supabase: context.supabase, affaire: { tenantId: context.tenantId, projectId },
+      sources: rows.sources, documents: rows.documents, onReferenceIssue: "omit" });
+  } catch (error) {
+    // The plans read before it keep their hash.
+    if (!(error instanceof PreparationPlanSealError)) throw error;
+  }
+  const hashes = new Map(draft.sources.flatMap(({ document_id, content_hash }) => content_hash ? [[document_id, content_hash]] : []));
+  return plans.map((plan) => !plan.content_hash && hashes.has(plan.document_id) ? { ...plan, content_hash: hashes.get(plan.document_id)! } : plan);
+}
+
+/**
  * The item list of an affaire as its preparation needs it, or null when no launch from the page reads one: the measuring
  * order applies to a launch request read plan by plan, once the owner activated it (item-list-seal-server.ts). A request
  * already waiting on its list reads one whatever the flags say now (analysis-preparation-server.ts): its list is shown.
@@ -92,6 +122,7 @@ export async function loadPreparationItemList(projectId: string, plans: Preparat
     plans: plans.map((plan) => takeoffPreparationSourceSchema.parse({ document_id: plan.document_id, document_name: plan.document_id,
       kind: "plan", revision: null, source_version: "", pages: plan.pages, active: true, confirmed: false,
       plan_set_id: plan.plan_set_id, content_hash: plan.content_hash })),
+    hashPlans: (unhashed) => withSealedPlanHashes(context, list.projectId, unhashed),
   });
   const usable = list.sources.kind === "dpgf" && !list.canProposeFromPlans;
   const proposed = usable ? list.proposal?.items.length ?? null : null;

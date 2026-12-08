@@ -4,7 +4,9 @@ import type { ReactElement } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useRefreshItemList } from "@/components/takeoff/TakeoffItemListActions";
 import { TakeoffPreparationPanel } from "@/components/takeoff/TakeoffPreparationPanel";
+import { UserProvider, useUserContext, type UserProfile } from "@/lib/auth/user-context";
 import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation, takeoffPreparationSourceSchema, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import type { TakeoffPreparationAssistance } from "@/lib/takeoff/preparation-assistance";
@@ -36,6 +38,11 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({
 const readItemList = vi.hoisted(() => vi.fn());
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-dossier-item-list", () => ({
   readPreparationItemListAction: readItemList, prepareDossierItemListAction: vi.fn(),
+}));
+// A list applied from the page reads the step again and refreshes the server-rendered parts of the page.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...await importOriginal<typeof import("next/navigation")>(),
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock("@/lib/takeoff/page-contributions-client", () => ({
   fetchTakeoffJobPageContributions: vi.fn(),
@@ -913,6 +920,58 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     await user.click(within(summary()).getByRole("button", { name: "Relire la liste des postes" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled());
     expect(screen.queryByText("La liste des postes n’a pas pu être lue.")).not.toBeInTheDocument();
+  });
+
+  it("reads the step again when a list is applied from the page", async () => {
+    readItemList.mockReset().mockResolvedValue(success(LIST));
+    function ApplyList() {
+      const refresh = useRefreshItemList(PROJECT_ID);
+      return <button type="button" onClick={() => void refresh()}>Appliquer une liste</button>;
+    }
+    const user = userEvent.setup();
+    renderFresh(<><ApplyList /><TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} /></>);
+    await steps();
+    await waitFor(() => expect(step("Postes à mesurer")).toHaveAccessibleDescription(expect.stringContaining("À compléter")));
+    readItemList.mockResolvedValue(success({ ...LIST, ready: true, current: { origin: "Saisie à la main", revision: 1, itemCount: 3 } }));
+    await user.click(screen.getByRole("button", { name: "Appliquer une liste" }));
+    await waitFor(() => expect(step("Postes à mesurer")).toHaveAccessibleDescription(expect.stringContaining("Prêt")));
+  });
+
+  it("never shows a member the list answer read for another member signed in before them in this browser", async () => {
+    const camille: UserProfile = { id: "member-a", full_name: "Camille", phone: null, job_title: null, work_email: null, role: "admin",
+      ui_mode: "simplified", tenant_id: "tenant-a", tenant_role: "admin" };
+    const ownList = { ...LIST, ready: true, canWrite: true, current: { origin: "Gabarit personnel Réseaux de Camille", revision: 1, itemCount: 3 },
+      templateOptions: [] };
+    const nextRead = hold<typeof LIST>();
+    readItemList.mockReset().mockResolvedValueOnce(success(ownList)).mockImplementation(async () => success(await nextRead.held));
+    function SignInAsAnotherMember() {
+      const { setProfile } = useUserContext();
+      return <button type="button" onClick={() => setProfile({ ...camille, id: "member-b", full_name: "Dominique", role: "site_manager",
+        tenant_role: "viewer" })}>Se connecter comme Dominique</button>;
+    }
+    const user = userEvent.setup();
+    // One cache for the whole browser, as the app's: a sign-in through the same tab does not clear it.
+    renderFresh(<UserProvider initialUserEmail="camille@example.test" initialProfile={camille}>
+      <SignInAsAnotherMember /><TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} />
+    </UserProvider>);
+    await steps();
+    await waitFor(() => expect(step("Postes à mesurer")).toHaveAccessibleDescription(expect.stringContaining("Prêt")));
+    await user.click(step("Postes à mesurer"));
+    expect(within(openStep()).getByText(/Gabarit personnel Réseaux de Camille/)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Se connecter comme Dominique" }));
+    await steps();
+    await waitFor(() => expect(readItemList).toHaveBeenCalledTimes(2));
+    // Their own list is being read: nothing of Camille's answer stands in for it, and the step waits for it.
+    expect(screen.queryByText(/Réseaux de Camille/)).not.toBeInTheDocument();
+    expect(within(await steps()).queryByRole("button", { name: /Postes à mesurer$/ })).not.toBeInTheDocument();
+
+    nextRead.release({ ...LIST, canWrite: false });
+    await waitFor(() => expect(step("Postes à mesurer")).toHaveAccessibleDescription(expect.stringContaining("À compléter")));
+    await user.click(step("Postes à mesurer"));
+    expect(within(openStep()).getByText("Liste retenue : à choisir")).toBeVisible();
+    expect(screen.queryByText(/Réseaux de Camille/)).not.toBeInTheDocument();
+    expect(within(openStep()).getAllByText("Réservé à qui peut modifier la liste des postes de l’affaire.")).not.toHaveLength(0);
   });
 
   it("keeps four steps where no launch reads a list", async () => {
