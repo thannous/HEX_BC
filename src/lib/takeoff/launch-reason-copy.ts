@@ -109,7 +109,7 @@ const MISSING = ["missingOne", "missingMany"] as const;
 
 /**
  * The values that are themselves texts of this table, and which: such a value must be one of them, so that a sentence is
- * recognised only as it was written. Any other value (a name, a number, a duration) is free.
+ * recognised only as it was written.
  */
 const NESTED: Readonly<Record<string, readonly TakeoffReasonCopyKey[]>> = {
   bounds: BOUNDS,
@@ -121,24 +121,59 @@ const NESTED: Readonly<Record<string, readonly TakeoffReasonCopyKey[]>> = {
   missing: MISSING,
   withoutCopy: [...REMOVED, ...MISSING, "removedAndMissing"],
 };
+/**
+ * The other values, each in the only form it is written in: names quoted « … » and joined by commas (a name never takes
+ * the text around it), a number as French writes it, a duration on the Mac. No value is free text.
+ */
+const NUMBER = "\\d[\\d \\u00a0\\u202f.,]*";
+const VALUE: Readonly<Record<string, string>> = {
+  names: "«[^«»]*»(?:, «[^«»]*»)*",
+  count: NUMBER,
+  requestCalls: NUMBER,
+  planCalls: NUMBER,
+  planPages: NUMBER,
+  duration: "\\d+ (?:min|h(?: \\d{2})?)",
+};
 /** Counts and the parts of a list are said only inside a sentence: a whole message is never one of them. */
 const FRAGMENTS = new Set<TakeoffReasonCopyKey>([...ITEMS, ...PLANS, ...READING_CALLS, "readingCallsWithClassifier", ...REMOVED,
   ...MISSING, "removedAndMissing"]);
-const SENTENCES = (Object.keys(TAKEOFF_REASON_COPY) as TakeoffReasonCopyKey[]).filter((key) => !FRAGMENTS.has(key));
+
+const parts = (key: TakeoffReasonCopyKey) => TAKEOFF_REASON_COPY[key].label.split(/(\{\w+\})/u)
+  .map((part) => ({ text: part, slot: /^\{(\w+)\}$/u.exec(part)?.[1] ?? null }));
+/** The most specific text first: fewer values, then more written words. */
+function bySpecificity(keys: readonly TakeoffReasonCopyKey[]) {
+  const weight = (key: TakeoffReasonCopyKey) => {
+    const all = parts(key);
+    return { values: all.filter(({ slot }) => slot !== null).length,
+      written: all.reduce((length, { text, slot }) => length + (slot ? 0 : text.length), 0) };
+  };
+  return [...keys].sort((left, right) => {
+    const [a, b] = [weight(left), weight(right)];
+    return a.values - b.values || b.written - a.written;
+  });
+}
+const SENTENCES = bySpecificity((Object.keys(TAKEOFF_REASON_COPY) as TakeoffReasonCopyKey[]).filter((key) => !FRAGMENTS.has(key)));
+const NESTED_ORDER: Readonly<Record<string, readonly TakeoffReasonCopyKey[]>> = Object.fromEntries(
+  Object.entries(NESTED).map(([slot, keys]) => [slot, bySpecificity(keys)]));
+
+/** A text's pattern, without groups: each value in its own form, a nested text as one of its own patterns. */
+function source(key: TakeoffReasonCopyKey, capture: boolean): string {
+  return parts(key).map(({ text, slot }) => {
+    if (slot === null) return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    const nested = NESTED_ORDER[slot];
+    const value = nested ? nested.map((entry) => source(entry, false)).join("|") : VALUE[slot];
+    if (value === undefined) throw new Error(`The value {${slot}} of ${key} has no form.`);
+    return capture ? `(${value})` : `(?:${value})`;
+  }).join("");
+}
 
 type Template = { pattern: RegExp; slots: string[] };
 const templates = new Map<TakeoffReasonCopyKey, Template>();
 function template(key: TakeoffReasonCopyKey): Template {
   const known = templates.get(key);
   if (known) return known;
-  const slots: string[] = [];
-  const source = TAKEOFF_REASON_COPY[key].label.split(/(\{\w+\})/u).map((part) => {
-    const slot = /^\{(\w+)\}$/u.exec(part)?.[1];
-    if (!slot) return part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-    slots.push(slot);
-    return "(.+?)";
-  }).join("");
-  const compiled = { pattern: new RegExp(`^${source}$`, "u"), slots };
+  const compiled = { pattern: new RegExp(`^${source(key, true)}$`, "u"),
+    slots: parts(key).flatMap(({ slot }) => slot === null ? [] : [slot]) };
   templates.set(key, compiled);
   return compiled;
 }
@@ -151,7 +186,7 @@ function recognise(message: string, keys: readonly TakeoffReasonCopyKey[], trans
     const values: Record<string, string> = {};
     const filled = slots.every((slot, index) => {
       const value = match[index + 1];
-      const nested = NESTED[slot];
+      const nested = NESTED_ORDER[slot];
       const said = nested ? recognise(value, nested, translate) : value;
       if (said === null) return false;
       values[slot] = said;
@@ -162,10 +197,14 @@ function recognise(message: string, keys: readonly TakeoffReasonCopyKey[], trans
   return null;
 }
 
+/** Longer than any reason: not one, and not matched at all. */
+const LONGEST_REASON = 2_000;
+
 /**
  * A takeoff reason written in French by `describeTakeoffLaunchReason` and its kin, in the language `translate` gives
  * (the interface's dictionary lookup); any other text is returned as written.
  */
 export function translateTakeoffReason(message: string, translate: (key: string) => string): string {
+  if (message.length > LONGEST_REASON) return message;
   return recognise(message, SENTENCES, translate) ?? message;
 }
