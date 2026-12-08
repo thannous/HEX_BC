@@ -3,37 +3,47 @@
 import { ChevronDown, X } from "lucide-react";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { CellInput } from "@/components/ui/cell-input";
+import { CellTextarea } from "@/components/ui/cell-textarea";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
 import { StateSign } from "@/components/ui/state-sign";
 import { cn } from "@/lib/utils";
-import type { ItemTemplateDefinition, ItemTemplateLine } from "@/lib/takeoff/item-template";
+import { ITEM_TEMPLATE_REFERENCE_MAX, type ItemTemplateDefinition, type ItemTemplateLine } from "@/lib/takeoff/item-template";
+import { freshItemTemplateId } from "@/lib/takeoff/item-template-ids";
 
-function slug(text: string) {
-  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "").slice(0, 56) || "poste";
-}
-
-function freshId(base: string, taken: Set<string>) {
-  let id = slug(base);
-  for (let n = 2; taken.has(id); n += 1) id = `${slug(base)}-${n}`;
-  return id;
-}
-
-// Card width from which a designation holds its column at rest. Below it (a phone) the field truncates as a cell.
-const FIT_FROM = "hidden @min-[44rem]/family:block";
 // Width of the families' container from which two cards side by side still hold their designations whole.
 const TWO_COLUMNS_FROM = "@min-[90rem]/families:grid-cols-2";
 
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
+const synonymCount = (count: number) => count === 0 ? "Aucun synonyme" : `${count} synonyme${count > 1 ? "s" : ""}`;
 
 type Qualifiers = ItemTemplateLine["qualifiers"];
 const QUALIFIERS: ReadonlyArray<[keyof Qualifiers, string]> = [
-  ["network", "Réseau"], ["material", "Matière"], ["diameter", "Diamètre"], ["convention", "Convention"], ["scope", "Périmètre"],
+  ["network", "Réseau"], ["material", "Matériau"], ["diameter", "Diamètre"], ["convention", "Convention"], ["scope", "Périmètre"],
 ];
+/** How a discriminant reads as a chip: its name and value, the DN by its value alone (« DN20 »). */
+const CHIPS: ReadonlyArray<[keyof Qualifiers, string | null]> = [
+  ["network", "Réseau"], ["material", "Matériau"], ["diameter", null], ["convention", "Convention"], ["scope", "Périmètre"],
+];
+
+/**
+ * The discriminants of a line under its designation, read-only: what tells apart three « Réducteur de pression » that
+ * differ only by their DN. Read with the row as « Discriminants : Réseau EF, DN20 »; edited in the line's detail.
+ */
+function DiscriminantChips({ id, qualifiers }: { id: string; qualifiers: Qualifiers }) {
+  const chips = CHIPS.flatMap(([key, label]) => qualifiers[key] ? [label ? `${label} ${qualifiers[key]}` : qualifiers[key]!] : []);
+  if (!chips.length) return null;
+  // One sentence for assistive technologies (and the field's description); the chips are its picture.
+  return <p className="mt-1 mb-1 flex flex-wrap gap-1 whitespace-normal">
+    <span id={id} className="sr-only">{`Discriminants : ${chips.join(", ")}`}</span>
+    {chips.map((chip, index) => <Badge key={index} aria-hidden="true" variant="outline" size="sm"
+      className="h-auto min-h-5 max-w-full whitespace-normal break-words font-normal">{chip}</Badge>)}
+  </p>;
+}
 
 /** The synonyms as the member types them, separated by commas: the line keeps the names, the field keeps the text. */
 function SynonymsInput({ line, onChange }: { line: ItemTemplateLine; onChange: (synonyms: string[]) => void }) {
@@ -59,18 +69,29 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(prepared);
-  const named = QUALIFIERS.filter(([key]) => line.qualifiers[key]).length;
   const detailId = `detail-${line.id}`;
+  const chipsId = `discriminants-${line.id}`;
+  const hasChips = CHIPS.some(([key]) => line.qualifiers[key]);
   return <>
     <tr aria-label={`Poste ${line.id}`}>
       <td data-sticky="start">
-        {/* The designation is what tells two lines apart: whole at rest wherever the card can give it its width. */}
-        <CellInput id={`designation-${line.id}`} aria-label={`Désignation du poste ${line.id}`} value={line.label}
-          fit fitClassName={FIT_FROM} onChange={event => onChange({ label: event.target.value })} />
+        {/* The designation is what tells two lines apart: whole at rest, on several lines when it is long, so that the
+            columns beside it keep their width. One line of text: a new line typed or pasted becomes a space. */}
+        {/* The chips describe the field: focused, three « Réducteur de pression » are told apart by their DN. */}
+        <CellTextarea id={`designation-${line.id}`} className="min-w-48" aria-label={`Désignation du poste ${line.id}`} value={line.label}
+          aria-describedby={hasChips ? chipsId : undefined} onValueChange={label => onChange({ label })} />
+        <DiscriminantChips id={chipsId} qualifiers={line.qualifiers} />
         {/* On the line itself, so that it is read folded too: a prepared line is checked before it is saved. */}
         {prepared && <p className="mb-1 flex items-center gap-2 text-xs font-medium whitespace-normal text-foreground">
           <StateSign kind="proposed" />Préparé par l’assistant · à vérifier
         </p>}
+      </td>
+      <td>
+        {/* The line's code in the costing bible: its kit's, else its article's, as the company writes it. */}
+        <CellInput id={`reference-${line.id}`} className="typo-data min-w-[17ch]" aria-label={`Référence du poste ${line.id}`}
+          title={line.reference ? `Référence : ${line.reference}` : undefined}
+          value={line.reference ?? ""} maxLength={ITEM_TEMPLATE_REFERENCE_MAX} autoCapitalize="off" autoCorrect="off" spellCheck={false}
+          onChange={event => onChange({ reference: event.target.value || undefined })} />
       </td>
       <td>
         <CellInput id={`unite-${line.id}`} className="typo-data" aria-label={`Unité du poste ${line.id}`} value={line.expectedUnit ?? ""}
@@ -81,11 +102,11 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
           onChange={event => onChange({ measurementBasis: event.target.value || null })} />
       </td>
       <td>
-        <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-controls={detailId}
-          aria-label={`Discriminants et synonymes du poste ${line.id}`}
-          title={`${plural(named, "discriminant")}, ${plural(line.synonyms.length, "synonyme")}`} onClick={() => setOpen(!open)}
-          className="gap-1 rounded-tag px-2 font-normal">
-          <span className="typo-data">{named} · {line.synonyms.length}</span>
+        {/* Named for what it opens, its visible count included: « Discriminants et synonymes du poste … : 2 synonymes ». */}
+        <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-controls={detailId} onClick={() => setOpen(!open)}
+          aria-label={`Discriminants et synonymes du poste ${line.id} : ${synonymCount(line.synonyms.length).toLocaleLowerCase("fr")}`}
+          className="gap-1 rounded-tag px-2 font-normal whitespace-nowrap pointer-coarse:h-11">
+          <span>{synonymCount(line.synonyms.length)}</span>
           <ChevronDown aria-hidden="true" className={cn("motion-safe:transition-transform motion-safe:duration-180", open && "rotate-180")} />
         </Button>
       </td>
@@ -96,7 +117,7 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
       </td>
     </tr>
     <tr id={detailId} hidden={!open} aria-label={`Détail du poste ${line.id}`}>
-      <td colSpan={5} className="whitespace-normal py-4">
+      <td colSpan={6} className="whitespace-normal py-4">
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
           {QUALIFIERS.map(([key, label]) => <Field key={key}>
             <FieldLabel htmlFor={`${key}-${line.id}`}>{label}</FieldLabel>
@@ -157,7 +178,7 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
   const addLine = (familyIndex: number, label: string) => setDefinition((current) => {
     // Never an identifier the template ever used: an item made from a retired line would follow it.
     const taken = new Set([...(usedLineIds ?? []), ...current.families.flatMap((family) => family.lines.map(({ id }) => id))]);
-    const line: ItemTemplateLine = { id: usedLineIds ? freshId(label, taken) : `poste-${crypto.randomUUID()}`, label, expectedUnit: null, measurementBasis: null,
+    const line: ItemTemplateLine = { id: usedLineIds ? freshItemTemplateId(label, taken) : `poste-${crypto.randomUUID()}`, label, expectedUnit: null, measurementBasis: null,
       qualifiers: {}, synonyms: [] };
     return { ...current, families: current.families.map((family, index) => index !== familyIndex ? family
       : { ...family, lines: [...family.lines, line] }) };
@@ -175,11 +196,13 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
       </form>}>
       {family.lines.length === 0 ? <RegisterCardNote>Aucun poste : ajoutez le premier ci-dessous.</RegisterCardNote> : (
         <RegisterTableScroll label={`Postes de ${family.title}`}>
-          {/* Auto layout: Poste and Base de mesure share the width, Base de mesure giving way first (its field has
-              no width of its own); Unité, the counts and the removal keep their content's width. */}
-          <table className="register-table min-w-[34rem]" data-register="synthese">
+          {/* Auto layout: Poste and Base de mesure share the width; a long designation wraps rather than squeezing its
+              neighbours. Référence keeps the width of a typical bible code, Unité, the synonyms and the removal theirs. */}
+          <table className="register-table min-w-[48rem]" data-register="synthese">
             <colgroup>
               <col />
+              {/* A typical bible code (« K_TuyI6LseDi_20 ») reads whole; a longer one shows whole in its tooltip and on focus. */}
+              <col className="w-48" />
               <col className="w-14" />
               <col />
               <col className="w-px" />
@@ -188,11 +211,10 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
             <thead>
               <tr>
                 <th scope="col" data-sticky="start">Poste</th>
+                <th scope="col" title="Code du kit ou de l’article dans la bible de chiffrage">Référence</th>
                 <th scope="col">Unité</th>
                 <th scope="col">Base de mesure</th>
-                <th scope="col" title="Discriminants et synonymes">
-                  <span aria-hidden="true">Discr./syn.</span><span className="sr-only">Discriminants et synonymes</span>
-                </th>
+                <th scope="col">Synonymes</th>
                 <th scope="col"><span className="sr-only">Retirer</span></th>
               </tr>
             </thead>

@@ -97,6 +97,15 @@ describe("items prepared in the editor", () => {
     expect("added" in result && result.added).toHaveLength(2);
   });
 
+  it("reads and prepares an item's reference in the costing bible, as written", () => {
+    const referenced = definition([{ title: "Réseaux", lines: [line("pvc-100", "Tube PVC 100", { reference: "K_TuyPVCDi_100" })] }]);
+    expect(itemTemplateAgentPage({ kind: "personal", id: OWN }, 1, referenced).postes[0]).toEqual(expect.objectContaining({
+      designation: "Tube PVC 100", reference: "K_TuyPVCDi_100" }));
+    const result = prepareItemTemplateLines(referenced, [{ designation: "Raccord bride 250", unite: "u", reference: "Car.bri.250" }], id);
+    expect("definition" in result && result.definition.families[0]!.lines[1]).toEqual(expect.objectContaining({
+      label: "Raccord bride 250", reference: "Car.bri.250" }));
+  });
+
   it("takes the only family when none is named, and asks for one when the template has several", () => {
     const single = definition([{ title: "Postes", lines: [] }]);
     expect("definition" in prepareItemTemplateLines(single, [{ designation: "Lavabo" }], id)).toBe(true);

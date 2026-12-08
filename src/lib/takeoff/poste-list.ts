@@ -45,6 +45,11 @@ export type PosteOrigin = DpgfPosteOrigin | Readonly<{
   publicationId?: string;
   familyId: string;
   lineId: string;
+  /**
+   * The line's code in the company's costing bible (its kit, else its article), as the template gave it: provenance
+   * only, absent when the line had none. Never part of the item's identity (its origin key).
+   */
+  reference?: string;
 }> | Readonly<{
   kind: "dossier";
   key: string;

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 import type { ItemTemplateDefinition } from "@/lib/takeoff/item-template";
@@ -29,9 +29,9 @@ describe("ItemTemplateFamilies", () => {
     const reseaux = screen.getByRole("region", { name: "Réseaux" });
     expect(within(reseaux).getByText("1 poste")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Désignation du poste cu-22" })).toHaveValue("Tube cuivre Ø 22");
-    const details = screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22" });
+    const details = screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22 : 1 synonyme" });
     expect(details).toHaveAttribute("aria-expanded", "false");
-    expect(details).toHaveAttribute("title", "2 discriminants, 1 synonyme");
+    expect(details).toHaveTextContent("1 synonyme");
     expect(screen.queryByRole("textbox", { name: "Synonymes du poste cu-22" })).not.toBeInTheDocument();
 
     fireEvent.click(details);
@@ -39,6 +39,69 @@ describe("ItemTemplateFamilies", () => {
     expect(screen.getByRole("textbox", { name: "Synonymes du poste cu-22" })).toHaveValue("Cuivre 22");
     expect(screen.getByRole("textbox", { name: "Réseau du poste cu-22" })).toHaveValue("EF");
     expect(within(screen.getByRole("region", { name: "Appareils" })).getByText("Aucun poste : ajoutez le premier ci-dessous.")).toBeVisible();
+  });
+
+  it("shows a line's discriminants as chips under its designation, read with the row, and none when it has none", () => {
+    const three = {
+      title: "Réducteurs d’essai",
+      families: [{ id: "robinetterie", title: "Robinetterie", lines: [
+        { id: "red-20", label: "Réducteur de pression", expectedUnit: "u", measurementBasis: null,
+          qualifiers: { network: "EF", material: "Inox 316L serti", diameter: "DN20" }, synonyms: ["Détendeur", "Régulateur"] },
+        { id: "red-25", label: "Réducteur de pression", expectedUnit: "u", measurementBasis: null,
+          qualifiers: { diameter: "DN25", scope: "Logements" }, synonyms: [] },
+        { id: "vanne", label: "Vanne", expectedUnit: "u", measurementBasis: null, qualifiers: {}, synonyms: [] },
+      ] }],
+    } as unknown as ItemTemplateDefinition;
+    function Three() {
+      const [current, setCurrent] = useState(three);
+      return <ItemTemplateFamilies definition={current} setDefinition={setCurrent} />;
+    }
+    render(<Three />);
+    const first = screen.getByRole("row", { name: "Poste red-20" });
+    expect(within(first).getByText("Réseau EF")).toBeVisible();
+    expect(within(first).getByText("Matériau Inox 316L serti")).toBeVisible();
+    expect(within(first).getByText("DN20")).toBeVisible();
+    expect(within(first).getByText("Réseau EF").closest("p")).toHaveTextContent("Discriminants : Réseau EF, Matériau Inox 316L serti, DN20");
+    // Focused, the designation is described by its chips: the lines are told apart by more than their identifier.
+    expect(screen.getByRole("textbox", { name: "Désignation du poste red-20" }))
+      .toHaveAccessibleDescription("Discriminants : Réseau EF, Matériau Inox 316L serti, DN20");
+    expect(screen.getByRole("textbox", { name: "Désignation du poste vanne" })).not.toHaveAttribute("aria-describedby");
+    const second = screen.getByRole("row", { name: "Poste red-25" });
+    expect(within(second).getByText("DN25").closest("p")).toHaveTextContent("Discriminants : DN25, Périmètre Logements");
+    expect(within(second).queryByText("Réseau EF")).toBeNull();
+    expect(within(screen.getByRole("row", { name: "Poste vanne" })).queryByText(/^Discriminants :/)).toBeNull();
+  });
+
+  it("names the synonyms in their column, and opens the line's discriminants and synonyms from it", () => {
+    const two = { ...definition, families: [{ ...definition.families[0]!, lines: [{ ...definition.families[0]!.lines[0]!, synonyms: ["Cuivre 22", "Cu 22"] }] }] };
+    function Two() {
+      const [current, setCurrent] = useState(two);
+      return <ItemTemplateFamilies definition={current} setDefinition={setCurrent} usedLineIds={["cu-22"]} />;
+    }
+    render(<Two />);
+    expect(screen.getByRole("columnheader", { name: "Synonymes" })).toBeVisible();
+    const details = screen.getByRole("button", { name: /^Discriminants et synonymes du poste cu-22/ });
+    expect(details).toHaveTextContent("2 synonymes");
+    fireEvent.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("textbox", { name: "Synonymes du poste cu-22" })).toHaveValue("Cuivre 22, Cu 22");
+    expect(screen.getByRole("textbox", { name: "Réseau du poste cu-22" })).toHaveValue("EF");
+    // One word for the material, in the detail as on the chips.
+    expect(screen.getByRole("textbox", { name: "Matériau du poste cu-22" })).toHaveValue("Cuivre");
+    expect(screen.queryByText("Matière")).toBeNull();
+  });
+
+  it("keeps a designation on one line: Enter adds none, and a pasted line break becomes a space", () => {
+    render(<Editor />);
+    const designation = screen.getByRole("textbox", { name: "Désignation du poste cu-22" });
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    designation.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    const composing = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true });
+    designation.dispatchEvent(composing);
+    expect(composing.defaultPrevented).toBe(false);
+    fireEvent.change(designation, { target: { value: "Tube cuivre\nØ 22" } });
+    expect(screen.getByRole("textbox", { name: "Désignation du poste cu-22" })).toHaveValue("Tube cuivre Ø 22");
   });
 
   it("adds a line to its family under a fresh identifier and removes a line by its name", () => {
@@ -54,15 +117,33 @@ describe("ItemTemplateFamilies", () => {
     expect(within(screen.getByRole("region", { name: "Réseaux" })).getByText("0 poste")).toBeVisible();
   });
 
+  it("shows each line's reference in the costing bible in its row, editable, and drops it when cleared", () => {
+    const seen: ItemTemplateDefinition[] = [];
+    const latest = () => seen.at(-1)!;
+    function Watched() {
+      const [current, setCurrent] = useState(definition);
+      useEffect(() => { seen.push(current); }, [current]);
+      return <ItemTemplateFamilies definition={current} setDefinition={setCurrent} usedLineIds={["cu-22"]} />;
+    }
+    render(<Watched />);
+    const line = screen.getByRole("row", { name: "Poste cu-22" });
+    const reference = within(line).getByRole("textbox", { name: "Référence du poste cu-22" });
+    expect(reference).toHaveValue("");
+    fireEvent.change(reference, { target: { value: "K_TuyCuDi_22" } });
+    expect(latest().families[0]!.lines[0]!.reference).toBe("K_TuyCuDi_22");
+    fireEvent.change(reference, { target: { value: "" } });
+    expect(JSON.stringify(latest().families[0]!.lines[0])).not.toContain("reference");
+  });
+
   it("opens a line the assistant prepared, marked to be checked", () => {
     render(<Editor prepared={new Set(["cu-22"])} />);
-    expect(screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22 : 1 synonyme" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Préparé par l’assistant · à vérifier")).toBeVisible();
   });
 
   it("keeps the mark of a prepared line when its details are folded", () => {
     render(<Editor prepared={new Set(["cu-22"])} />);
-    fireEvent.click(screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discriminants et synonymes du poste cu-22 : 1 synonyme" }));
     const line = screen.getByRole("row", { name: "Poste cu-22" });
     expect(within(line).getByText("Préparé par l’assistant · à vérifier")).toBeVisible();
   });

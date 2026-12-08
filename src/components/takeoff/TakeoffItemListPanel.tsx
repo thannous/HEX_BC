@@ -88,7 +88,8 @@ function originText(item: Poste, list: AffaireItemListView, sourceFormat: string
   const { origin } = item;
   if (origin.kind === "dpgf") return sourceLocation(origin, sourceFormat);
   if (origin.kind === "dossier") return origin.evidence.map(({ name, page, indication }) => `${name} · page ${page} · ${indication}`).join(" / ");
-  if (origin.kind === "template") return `Gabarit, version ${origin.version}`;
+  // A template line's code in the costing bible follows its version, as a DPGF row's reference follows its row.
+  if (origin.kind === "template") return [`Gabarit, version ${origin.version}`, origin.reference].filter(Boolean).join(" · ");
   const author = list.names[origin.addedBy];
   return `Ajouté${author ? ` par ${author}` : ""} le ${dateFormat.format(new Date(origin.addedAt))}`;
 }
