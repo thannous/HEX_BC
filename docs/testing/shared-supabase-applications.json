@@ -1751,6 +1751,25 @@
         "Les deux fonctions sont SECURITY INVOKER, avec search_path vide. EXECUTE est accordé à service_role et refusé à PUBLIC, anon et authenticated. Les catégories d’avis de sécurité concordent avec le précontrôle.",
         "Le scénario HTTP TesterArmy a vérifié la détection, l’enregistrement, deux éditions concurrentes (200/409), le rejeu et l’exclusion sur une pile locale jetable. Les vérifications après application sur la base partagée ont été menées en lecture seule."
       ]
+    },
+    {
+      "date": "2026-12-08",
+      "title": "Métré et devis · ventilation des tracés, fiche client, PU imposé, référence de gabarit et tracés à la main",
+      "migrations": [
+        "20261206201400_takeoff_geometry_price_allocations",
+        "20261207173715_customer_records",
+        "20261208025932_estimate_imposed_pu",
+        "20261208025954_takeoff_item_template_line_reference",
+        "20261208032108_takeoff_plan_traces"
+      ],
+      "checks": [
+        "Les cinq PR ont été fusionnées dans main avant l’application : #1004 au commit 63c98b5ef, #1032 au commit 115d0ae09, #1054 au commit 32eda541d, #1058 au commit 0334f5c0e et #1062 au commit 3171717e1. https://github.com/thannous/HEX_BC/pull/1004 https://github.com/thannous/HEX_BC/pull/1032 https://github.com/thannous/HEX_BC/pull/1054 https://github.com/thannous/HEX_BC/pull/1058 https://github.com/thannous/HEX_BC/pull/1062",
+        "Le registre partagé est passé de 527 à 532 entrées, une migration à la fois, dans l’ordre des horodatages. Après chaque application, l’empreinte des entrées antérieures est restée a607dff466902f112e1a7e0070d69cbe55505d3395e0b1cbb72ecb78aa46b499.",
+        "Chaque nouvelle version contient un seul bloc SQL dont la longueur et le SHA-256 égalent le fichier fusionné et le manifeste : 20261208143020, 25 643 octets, 104eccdaef8d7fa06fb4e2cd838911e256417009042180ca7899980d62b7b491 ; 20261208143202, 24 413 octets, 2f8e067dc8c4ee0b379d98150f252a8a5ef6d8f33f97748ba5b26613ecb3c4c7 ; 20261208143429, 28 215 octets, d21ca2c8ea548c0563ba6c4db0048b862797572e87ab4c073fec2b85402383be ; 20261208143457, 2 881 octets, b50eb7f3293a49dca3785c1d55c0fa4d153d7c75a124122de9d588fe0283db26 ; 20261208143732, 50 102 octets, 59c349a8e3cdf8461a85814796dd79a6444b9f2478f959106aa365e8c81eb31d.",
+        "Le prévol a vérifié l’absence des objets créés, la présence des fonctions et tables citées et une occurrence attendue de chaque ancre de remplacement. Le md5 de chaque fonction remplacée par CREATE OR REPLACE correspondait à sa dernière définition dans le dépôt. Pour private.estimate_v3_read_item, cette définition inclut la précision de K FO de 20261112093830.",
+        "Après application, les tables takeoff_internal.geometry_price_allocations et geometry_price_permits, public.customers et customer_contacts et les cinq tables takeoff_plan_trace* ont RLS actif, avec les politiques et droits du SQL. Les colonnes customer_id, customer_contact_id et imposed_pu_ht_cents existent, la contrainte du PU imposé est validée et aucune ligne n’en porte. Les fonctions remplacées ont le corps du SQL fusionné et gardent leurs droits EXECUTE. Les fonctions privées ne sont exécutables ni par anon ni par authenticated ; seules edit_takeoff_plan_traces et read_takeoff_plan_traces sont accordées à authenticated, comme le prévoit le SQL.",
+        "Les conseillers de sécurité sont passés de 183 à 188 avis, dans les mêmes 4 catégories. Les cinq nouveaux avis découlent de choix du SQL : RLS sans politique sur takeoff_plan_trace_commands et les deux tables takeoff_internal, et fonctions SECURITY DEFINER exécutables par authenticated pour edit_takeoff_plan_traces et read_takeoff_plan_traces. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
     }
   ]
 }
