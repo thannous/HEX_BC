@@ -366,7 +366,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
         {result && loaded && <>
           <fieldset className="space-y-2">
             <legend className="text-xs font-semibold text-foreground">Effet de l’import sur le gabarit</legend>
-            <dl className="grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
+            <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
               <dt className="font-medium">Fichier source</dt>
               <dd className="wrap-anywhere text-muted-foreground">{loaded.name}</dd>
               {loaded.content.kind === "sheets" && loaded.content.names.length > 1 && sheet && <>

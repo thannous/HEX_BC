@@ -37,14 +37,14 @@ export function ItemTemplateImportSelect<Value extends string>({ id, label, valu
       <SelectList className="min-h-0 overflow-y-auto overscroll-contain p-1">
         {choices.map((choice, index) => <SelectItem key={choice.value} value={choice.value} label={choice.label}
           aria-label={choice.label} aria-describedby={`${descriptionId}-${index}`}
-          className="flex cursor-pointer items-start justify-between gap-3 rounded-tag px-3 py-1.5 text-sm outline-none data-highlighted:bg-muted pointer-coarse:min-h-11 pointer-coarse:py-2">
+          className="flex cursor-pointer items-start justify-between gap-2 rounded-tag px-4 py-2 text-sm outline-none data-highlighted:bg-muted pointer-coarse:min-h-11 pointer-coarse:py-2">
           <span className="min-w-0">
             <span className="block wrap-anywhere">{choice.label}</span>
-            <span id={`${descriptionId}-${index}`} className="sr-only text-xs text-muted-foreground pointer-coarse:not-sr-only pointer-coarse:mt-0.5 pointer-coarse:block pointer-coarse:wrap-anywhere">
+            <span id={`${descriptionId}-${index}`} className="sr-only text-xs text-muted-foreground pointer-coarse:not-sr-only pointer-coarse:mt-1 pointer-coarse:block pointer-coarse:wrap-anywhere">
               {choice.help}
             </span>
           </span>
-          <SelectItemIndicator className="mt-0.5 shrink-0">
+          <SelectItemIndicator className="mt-1 shrink-0">
             <Check aria-hidden="true" className="size-4" />
           </SelectItemIndicator>
         </SelectItem>)}
