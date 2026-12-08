@@ -18,7 +18,7 @@ import { formatPlanTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-tr
  * 3. Else the engine is asked, once (synchronous and bounded, about 50 ms at worst: on a tap or a key, never on a hover
  *    nor on a pointer's move). Its refusal is said as it is, and nothing stays selected.
  * 4. A zone found whose outline is one of the poste's surfaces of the page (samePlanZone, within SAME_ZONE_TOLERANCE_PT)
- *    is « déjà mesurée » too: a room traced by hand a little inside its walls, tapped in the band between.
+ *    is « déjà mesurée » too: a room traced by hand a hair inside its walls, tapped in the band between.
  *
  * Beyond these two cases, surfaces that overlap are not looked for: a zone that holds a smaller surface of the poste, or
  * that a hand-traced surface covers in part, is shown and may be taken (the preview shows both).
@@ -65,9 +65,11 @@ export type FillZone = { points: PlanTracePoint[]; areaPt2: number };
  * and their areas agree within what a band that wide along the longer outline holds. 2 pt is 0.7 mm of paper, 7 cm on
  * site at 1/100. A zone found again on the same strokes is the same outline to the rounding of a command, far under it;
  * a room traced by hand with its corners caught on the printed strokes is too; traced without the catch at a working
- * zoom (2 to 3 screen pixels a point), its corners lie within a few pixels, about this. It never joins two rooms: their
- * far walls are a room apart. What it joins besides is a ring a band of 2 pt inside or outside the outline (the two
- * faces of a wall drawn thinner than that), which holds the same floor: taking both would count it twice.
+ * zoom (2 to 3 screen pixels a point), its corners lie within a few pixels of the walls' corners, about this. It is
+ * measured from vertex to outline: an outline parallel to another passes up to 1.4 pt inside or outside it (a right
+ * corner then lies 2 pt from the other's corner), not at 1.5. It never joins two rooms: their far walls are a room
+ * apart. What it joins besides is such a ring just inside or outside the outline (the two faces of a wall drawn thinner
+ * than 1.4 pt), which holds the same floor: taking both would count it twice.
  */
 export const SAME_ZONE_TOLERANCE_PT = 2;
 
