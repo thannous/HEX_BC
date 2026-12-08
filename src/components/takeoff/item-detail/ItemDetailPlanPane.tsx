@@ -164,12 +164,17 @@ type PlanOptions = {
   scopedPages?: boolean;
   atelierProof?: { query: string; answerRevision: string; visitId: number };
   workshopZoom?: { value: number; set: (zoom: number) => void };
+  /**
+   * The reading whose attested copy is shown, when the view names none: the Atelier's source PDF opened from an analysis
+   * point knows its reading, not the answer the view would carry. The plan's tools that read the attested copy follow it.
+   */
+  attestedJobId?: string;
 };
 
 const NO_INSETS: ItemDetailPlanInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, onDocumentState, emptyMessage, toolQuery,
-  toolIdentity, fitFrame = false, insets, scopedPages = false, atelierProof, workshopZoom }: PlanOptions) {
+  toolIdentity, fitFrame = false, insets, scopedPages = false, atelierProof, workshopZoom, attestedJobId: knownJobId }: PlanOptions) {
   const view = resolution.state === "ready" ? resolution.view : null;
   const bytes = itemDetailPlanPdfSource(view);
   // The latest address of these bytes, read when they are loaded: a new resolution of the same copy loads nothing again.
@@ -432,7 +437,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const { painted } = reader;
   const attestedAnswerId = view?.document.kind === "attested" ? view.reading?.answer?.answerId : undefined;
   const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId, canvas]);
-  const attestedJobId = view?.document.kind === "attested" ? view.reading?.jobId : undefined;
+  const attestedJobId = view?.document.kind === "attested" ? view.reading?.jobId ?? knownJobId : undefined;
   const attestedFileId = view?.document.kind === "attested" ? view.plan.planFileId : null;
   const attested = useMemo(() => attestedJobId && attestedFileId ? { jobId: attestedJobId, planFileId: attestedFileId } : undefined,
     [attestedJobId, attestedFileId]);

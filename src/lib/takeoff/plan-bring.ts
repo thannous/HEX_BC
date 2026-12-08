@@ -66,14 +66,18 @@ export function unionBoxes(boxes: readonly (PlanBox | null | undefined)[]): Plan
 
 /**
  * A count mark's box: its own (a symbol found), else a small box around its point. `box` is [x0, y0, x1, y1]; `boxAt`, the
- * point the mark had when its box was read: a mark moved since (not saved yet) carries its box with it.
+ * point of the source the box came from (the mark as read, or its proposal): a mark moved since carries its box with it.
+ * Whatever its source, a box that does not hold the mark's point is centred on it, at its size.
  */
 export function countMarkBox(mark: { x: number; y: number; box?: readonly number[] | null; boxAt?: { x: number; y: number } },
   page: Size): PlanBox {
   const [x0, y0, x1, y1] = mark.box ?? [];
   if (!mark.box || !(x1 > x0) || !(y1 > y0)) return boxAround(mark, page);
   const dx = mark.boxAt ? mark.x - mark.boxAt.x : 0, dy = mark.boxAt ? mark.y - mark.boxAt.y : 0;
-  return { x0: x0 + dx, y0: y0 + dy, x1: x1 + dx, y1: y1 + dy };
+  const box = { x0: x0 + dx, y0: y0 + dy, x1: x1 + dx, y1: y1 + dy };
+  if (mark.x >= box.x0 && mark.x <= box.x1 && mark.y >= box.y0 && mark.y <= box.y1) return box;
+  const half = { x: (x1 - x0) / 2, y: (y1 - y0) / 2 };
+  return { x0: mark.x - half.x, y0: mark.y - half.y, x1: mark.x + half.x, y1: mark.y + half.y };
 }
 
 /**

@@ -53,8 +53,10 @@ function useWorkshopProofPlan(projectId: string, viewerKey: string,
   return { state: "ready", view };
 }
 
-function WorkshopSourcePdf({ projectId, resolution, page, evidence, vectorState, atelierProof, workshopZoom }: {
+function WorkshopSourcePdf({ projectId, resolution, page, evidence, vectorState, atelierProof, workshopZoom, attestedJobId }: {
   projectId: string;
+  /** The reading whose attested copy is shown, when the resolution names none (opened from an analysis point). */
+  attestedJobId?: string;
   atelierProof?: { query: string; answerRevision: string; visitId: number }; workshopZoom?: { value: number; set: (zoom: number) => void };
   resolution: ItemDetailPlanResolution; page: number; evidence?: string | null; vectorState: "missing" | "unavailable";
 }) {
@@ -65,7 +67,8 @@ function WorkshopSourcePdf({ projectId, resolution, page, evidence, vectorState,
       {vectorState === "missing" && <span className="block">{ATELIER_NO_LOCATION}</span>}
     </p>
     <ItemDetailPlanPane resolution={resolution} page={page} pagesOfInterest={[page]} requestedMissing={false} fitFrame
-      atelierProof={atelierProof} workshopZoom={workshopZoom} layer={(frame) => <IdenticalSymbolsLayer frame={frame} projectId={projectId} />}
+      atelierProof={atelierProof} workshopZoom={workshopZoom} attestedJobId={attestedJobId}
+      layer={(frame) => <IdenticalSymbolsLayer frame={frame} projectId={projectId} />}
       emptyMessage="Aucune référence de plan pour cette preuve." />
   </section>;
 }
@@ -363,7 +366,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           {fromAnalysis ? (analysisProof && proofPage
             ? <TakeoffVectorViewer key={params.get(TAKEOFF_ANALYSIS_POINT_PARAM)} jobId={proofPage.jobId} planSetId={null} sourcePage={page}
               sourcePlanFileId={proofPage.fileId} focusItemIds={proofPage.vectorItemIds} attestedPlan fill readOnly
-              renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} page={page} vectorState={vectorState} resolution={{ state: "ready", view: {
+              renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} page={page} vectorState={vectorState}
+                attestedJobId={proofPage.jobId} resolution={{ state: "ready", view: {
                 plan: { key: proofPage.fileId, name: proofPage.name, planFileId: proofPage.fileId, generation: null,
                   contentSha256: null, pageCount: null, pagesRead: [page] },
                 reading: null, document: { kind: "attested", href: attestedTakeoffPlanHref(proofPage.jobId, proofPage.fileId) },

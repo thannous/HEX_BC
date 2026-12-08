@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { itemListChangedFacts } from "./item-list-change-facts";
+import { itemListChangedFacts, itemListTemplateReferenceChange } from "./item-list-change-facts";
 import type { ItemListViewPoste } from "./item-list-server";
 
 /** Two title rows of the DPGF: a section is identified by its row. */
@@ -72,5 +72,22 @@ describe("what a proposal tells of a changed item", () => {
     expect(facts(row({ qualifiers: { network: "EF" } }), row())).toEqual(["Réseau : EF → aucun"]);
     expect(facts(row({ expectedUnit: "m" }), row(), { notesChanged: true, moved: true }))
       .toEqual(["Unité : m → u", "Notes de la ligne de la DPGF modifiées", "Place dans la liste modifiée"]);
+  });
+});
+
+describe("a template line's reference in the costing bible", () => {
+  const templateRow = (reference?: string) => row({ origin: { kind: "template", templateId: "plomberie", version: 2, familyId: "sanitaires",
+    lineId: "lavabo", ...(reference ? { reference } : {}) } as ItemListViewPoste["origin"] });
+
+  it("is told before and after when it changes, added or removed, and never for a DPGF row", () => {
+    expect(itemListTemplateReferenceChange({ previous: templateRow("Car.bri.250"), current: templateRow("K_LavCer_60") }))
+      .toEqual({ before: "Car.bri.250", after: "K_LavCer_60" });
+    expect(itemListTemplateReferenceChange({ previous: templateRow(), current: templateRow("K_Vasque") })).toEqual({ before: null, after: "K_Vasque" });
+    expect(itemListTemplateReferenceChange({ previous: templateRow("Bid.01"), current: templateRow() })).toEqual({ before: "Bid.01", after: null });
+    expect(itemListTemplateReferenceChange({ previous: templateRow("K1"), current: templateRow("K1") })).toBeNull();
+    expect(itemListTemplateReferenceChange({ previous: row(), current: row({ origin: { ...row().origin, reference: "3.2" } as ItemListViewPoste["origin"] }) }))
+      .toBeNull();
+    // The facts never repeat it in French: the panel says it in the member's language.
+    expect(facts(templateRow("Car.bri.250"), templateRow("K_LavCer_60"))).toEqual([]);
   });
 });

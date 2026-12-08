@@ -263,6 +263,21 @@ export function inReadingOrder(occurrences: readonly Occurrence[], example: Box 
 }
 
 export type IdenticalSymbolsReading = { status: IdenticalSymbolsStatus; example: Box | null; occurrences: Occurrence[] };
+
+/**
+ * The copies as answered: the symbol tapped or framed always among them, added from its own box when the matcher stopped
+ * (at its cap of matches, its time) before it reached it, else another copy would be shown as the one tapped; then
+ * ordered from it, and only then cut to the answer's limit, so it stays first in a partial answer.
+ */
+function withTheExample(occurrences: readonly Occurrence[], example: Box | null, exampleLegend: boolean) {
+  const holdsExample = (box: Box) => {
+    const x = (box.x0 + box.x1) / 2, y = (box.y0 + box.y1) / 2;
+    return example !== null && x >= example.x0 && x <= example.x1 && y >= example.y0 && y <= example.y1;
+  };
+  const all = example && !occurrences.some(({ box }) => holdsExample(box)) ? [...occurrences, { box: example, legend: exampleLegend }]
+    : occurrences;
+  return inReadingOrder(all, example).slice(0, IDENTICAL_SYMBOLS_LIMITS.occurrences);
+}
 export type VectorReading = { page: VectorPageExtraction; index: SymbolIndex; area: SymbolNeighbourhood;
   /** Whether a point (in points) lies on the installation; null when the legend's regions could not be read in their
    *  time: then no copy is said to be a legend's. */
@@ -281,14 +296,8 @@ async function vectorReading({ page, index, onInstallation }: VectorReading, pat
   const legendAt = (x: number, y: number) => onInstallation ? !onInstallation({ x, y }) : false;
   const occurrences = found.hits.map(({ x, y, box }) => ({ box: normalised(box, width, height), legend: legendAt(x, y) }));
   const shown = example ? normalised(example, width, height) : null;
-  // The symbol tapped or framed is always one of the copies, even when the matcher stopped (at its cap of matches, its
-  // time) before it reached it in its traversal: else another copy would be shown as the one tapped.
-  if (example && shown && !occurrences.some(({ box }) => overlap(box, shown) >= 0.5)) {
-    occurrences.push({ box: shown, legend: legendAt((example.x0 + example.x1) / 2, (example.y0 + example.y1) / 2) });
-  }
-  // Ordered before the cut: the tapped copy stays first in a partial answer.
-  return { status: limited ? "limited" : "vector", example: shown,
-    occurrences: inReadingOrder(occurrences, shown).slice(0, IDENTICAL_SYMBOLS_LIMITS.occurrences) };
+  const exampleLegend = example ? legendAt((example.x0 + example.x1) / 2, (example.y0 + example.y1) / 2) : false;
+  return { status: limited ? "limited" : "vector", example: shown, occurrences: withTheExample(occurrences, shown, exampleLegend) };
 }
 
 /**
@@ -337,7 +346,7 @@ export function identicalRasterSymbols(raster: Parameters<typeof cropRasterSymbo
     box: normalised(hit.box, raster.width, raster.height),
     legend: !onInstallation({ x: hit.x / raster.width, y: hit.y / raster.height }),
   }));
-  const framed = inReadingOrder(occurrences, box);
+  const framed = withTheExample(occurrences, box, !onInstallation({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }));
   const example = framed.length && overlap(framed[0].box, box) > 0 ? framed[0].box : box;
   return { status: result.limited ? "limited" : "raster", example, occurrences: framed };
 }

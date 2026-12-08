@@ -10,6 +10,9 @@ import { RegisterPageHeader } from "@/components/ui/register-page-header";
 import { StateSign } from "@/components/ui/state-sign";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
+import { ItemTemplateFileActions } from "./ItemTemplateFileActions";
+import { itemTemplateImportedNotice } from "./ItemTemplateImportDialog";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import {
   diffItemTemplateDefinitions,
   itemTemplateDefinitionSchema,
@@ -38,6 +41,7 @@ async function send(method: string, url: string, body: unknown) {
  */
 export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
   const router = useRouter();
+  const { text: uiText } = useUiLanguage();
   const [definition, setDefinition] = useState<ItemTemplateDefinition>(draft?.definition ?? published.definition);
   const [revision, setRevision] = useState(draft?.revision ?? 0);
   const [token, setToken] = useState<string | null>(draft?.token ?? null);
@@ -45,6 +49,11 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [formReset, setFormReset] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  // A file's lines never take an identifier the template used; those of the version published now stay theirs.
+  const companyIds = useMemo(() => ({ usedLineIds: published.usedLineIds,
+    publishedLineIds: published.definition.families.flatMap((family) => family.lines.map((line) => line.id)) }),
+  [published.usedLineIds, published.definition]);
   const intent = useRef<string>(crypto.randomUUID());
   const dirty = JSON.stringify(definition) !== saved;
   const diff = useMemo(() => diffItemTemplateDefinitions(published.definition, definition), [definition, published.definition]);
@@ -67,6 +76,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     setRevision(result.revision ?? revision + 1);
     setToken(result.token ?? null);
     setSaved(JSON.stringify(definition));
+    setNotice(null);
   });
   const publish = () => run(async () => {
     await send("POST", `${base}/publish`, { expected_token: token, intent_key: intent.current });
@@ -79,6 +89,7 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     // the same key when the draft discarded was saved here: it was not there when the page was read).
     setDefinition(published.definition);
     setFormReset((reset) => reset + 1);
+    setNotice(null);
     setSaved(JSON.stringify(published.definition));
     setRevision(0);
     setToken(null);
@@ -99,6 +110,15 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
         </span>}
         description="Les postes proposés aux affaires sans DPGF. Une nouvelle version vaut pour les prochaines affaires ; une affaire existante se voit proposer l’écart."
       />
+      <div className="space-y-2">
+        <ItemTemplateFileActions definition={definition} company={companyIds} disabled={pending} onImport={(file) => {
+          const imported = file.definition;
+          setDefinition(imported);
+          setFormReset((reset) => reset + 1);
+          setNotice(itemTemplateImportedNotice(file, "company", uiText));
+        }} />
+        {notice && <p role="status" className="text-sm">{notice}</p>}
+      </div>
       <ItemTemplateFamilies key={formReset} definition={definition} setDefinition={setDefinition} usedLineIds={published.usedLineIds} />
       <RegisterCard title="Aperçu de la publication" fact={`Version ${published.version + 1}`}>
         <p className="text-sm">

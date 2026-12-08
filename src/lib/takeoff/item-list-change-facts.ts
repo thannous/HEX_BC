@@ -73,3 +73,15 @@ export function itemListChangedFacts(change: { previous: Poste; current: Poste; 
   if (change.moved) facts.push("Place dans la liste modifiée");
   return facts;
 }
+
+/**
+ * A template line's code in the costing bible, before and after, when the change changes it (null for none): kept out
+ * of the facts so that the panel says it in the member's language. A publication that only changes a line's reference
+ * is a change the operator sees before accepting it.
+ */
+export function itemListTemplateReferenceChange(change: { previous: Poste; current: Poste }) {
+  const { previous, current } = change;
+  if (previous.origin.kind !== "template" || current.origin.kind !== "template") return null;
+  const [before, after] = [previous.origin.reference ?? null, current.origin.reference ?? null];
+  return before === after ? null : { before, after };
+}

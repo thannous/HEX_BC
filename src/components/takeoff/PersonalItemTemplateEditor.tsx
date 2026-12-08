@@ -13,6 +13,9 @@ import { itemTemplateEditorFamilies, prepareItemTemplateLines, type ItemTemplate
 import { type ItemTemplateDefinition, itemTemplateDefinitionSchema } from "@/lib/takeoff/item-template";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
+import { ItemTemplateFileActions } from "./ItemTemplateFileActions";
+import { itemTemplateImportedNotice } from "./ItemTemplateImportDialog";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { itemTemplatePrepareWebMcpTool, itemTemplateReadWebMcpTools } from "./item-template-webmcp";
 
 const path = "/dashboard/takeoff/gabarits";
@@ -26,6 +29,7 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
   webMcp?: boolean;
 }) {
   const router = useRouter();
+  const { text: uiText } = useUiLanguage();
   const pathname = usePathname();
   const [definition, setDefinition] = useState(initialDefinition);
   /** The items the assistant or the browser's agent added (TI-741): marked until the member saves. */
@@ -33,6 +37,8 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
   const [notice, setNotice] = useState<string | null>(null);
   const creationIntent = useRef<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** Remounts the families after an import: a line updated in place shows the file's values, not its fields' own. */
+  const [formReset, setFormReset] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const validation = itemTemplateDefinitionSchema.safeParse(definition);
@@ -113,7 +119,14 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
           <Input id="personal-template-title" value={definition.title} maxLength={120} required
             onChange={event => setDefinition({ ...definition, title: event.target.value })} />
         </Field>
-        <ItemTemplateFamilies definition={definition} setDefinition={setDefinition} prepared={prepared} />
+        <ItemTemplateFileActions definition={definition} disabled={pending || confirmDelete} onImport={(file) => {
+          const imported = file.definition;
+          latest.current = imported;
+          setDefinition(imported);
+          setFormReset(reset => reset + 1);
+          setNotice(itemTemplateImportedNotice(file, "personal", uiText));
+        }} />
+        <ItemTemplateFamilies key={formReset} definition={definition} setDefinition={setDefinition} prepared={prepared} />
       </fieldset>
       {!validation.success && definition.title.trim() && <p className="text-sm text-muted-foreground" role="status">
         {validation.error.issues[0]?.message}
