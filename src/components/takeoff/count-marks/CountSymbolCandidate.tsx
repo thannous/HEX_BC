@@ -68,6 +68,29 @@ export function CountSymbolCandidate({ markId, proposal, name, large = false }: 
   );
 }
 
+/**
+ * A symbol search's proposal drawn small, as a row of the marks' list shows it: the excerpt of the sheet around it, not a
+ * control (the row itself selects the mark and brings it into view; a row holds no button).
+ */
+export function CountSymbolThumbnail({ proposal }: { proposal: Proposal }) {
+  const marks = useCountMarks();
+  const preview = useRef<HTMLCanvasElement>(null);
+  const frame = marks?.planFrame;
+  const drawing = frame?.drawing;
+  const sheet = drawing && drawing.answerId === marks?.answer?.answerId && !marks.pointingBlocked ? drawing.canvas : null;
+  const painted = frame?.painted;
+  const box = proposal.box;
+  useLayoutEffect(() => {
+    if (sheet?.current && preview.current && painted && box) paintExcerpt(sheet.current, preview.current, box);
+  }, [box, painted, sheet]);
+  if (!marks || !sheet || !box) return null;
+  return (
+    <span className="shrink-0 rounded-tag border border-border bg-paper p-0.5" data-testid="symbol-review-candidate" aria-hidden="true">
+      <canvas ref={preview} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} className="block h-8 w-12 rounded-tag bg-paper" />
+    </span>
+  );
+}
+
 export function CountSymbolEvidence({ proposal }: { proposal: Proposal }) {
   const marks = useCountMarks();
   const search = useCountSymbolSearch();

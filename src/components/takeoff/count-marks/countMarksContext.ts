@@ -157,6 +157,11 @@ export type CountMarksContextValue = {
   decide: (op: "retain" | "restore", markId?: string | null) => void;
   reattribute: (markId: string, target: CountMarksTarget) => Promise<void>;
   verifyPage: () => void;
+  /**
+   * How many marks of the page shown the session leaves to decide, as the command judges it (the server's facts of the
+   * page, then the session's gestures); null when it cannot be told yet (lots of the page still unread).
+   */
+  pageLeft: number | null;
   withoutEntry: (id: string) => boolean;
   giveDistinct: (id: string) => void;
   save: () => Promise<void>;

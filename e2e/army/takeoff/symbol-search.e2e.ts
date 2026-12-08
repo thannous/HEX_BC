@@ -85,6 +85,8 @@ describe("Recherche de symboles par exemple", () => {
       const api = `/api/affaires/${fixture.projectId}/takeoff`;
       const report = ui.locator('[data-testid="symbol-search-report"]');
       const candidateProof = ui.locator('[data-testid="symbol-proof"]');
+      const proofFold = ui.locator('[data-testid="reperes-preuve"]');
+      const proofSummary = ui.locator('[data-testid="reperes-preuve"] > summary');
       const row = (id: string) => ui.locator(`[data-testid="repere-ligne"][data-mark="${id}"]`);
       await app.open(`${root}?revue=affaire`);
       if (mode === "vector") {
@@ -165,14 +167,17 @@ describe("Recherche de symboles par exemple", () => {
         for (const mark of marks) {
           const keep = equipment.some((point) => distance(mark, point) < 8);
           expect(keep || lookalikes.some((point) => distance(mark, point) < 8)).toBe(true);
-          await row(mark.markId).getByRole("button", /Voir sur le plan/).click();
+          // The row selects its mark and brings it into view; the window's foot holds its proof (folded) and its gestures.
+          await row(mark.markId).click();
+          if (await proofFold.getAttribute("open") === null) await proofSummary.click();
           await expect(candidateProof).toContainText(`${name}, page ${page} · indice B`);
           await expect(candidateProof).toContainText("Entrée de légende");
           await expect(candidateProof).toContainText(label);
+          const gestures = screen.getByRole("group", "Gestes sur le repère", { exact: true });
           if (keep) {
-            await row(mark.markId).getByRole("button", /^Retenir/).click();
+            await gestures.getByRole("button", "Retenir", { exact: true }).click();
           } else {
-            await row(mark.markId).getByRole("button", /^Retirer/).click();
+            await gestures.getByRole("button", "Retirer", { exact: true }).click();
             const dialog = screen.getByRole("dialog");
             await dialog.getByRole("radio", "Pas ce poste").click();
             await dialog.getByRole("button", "Retirer le repère", { exact: true }).click();
@@ -273,7 +278,8 @@ describe("Recherche de symboles par exemple", () => {
       await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible();
       const first = decisions.find(({ page, retained }) => page === 2 && retained)!;
       await expect(row(first.id)).toContainText("Retenu");
-      await row(first.id).getByRole("button", /Voir sur le plan/).click();
+      await row(first.id).click();
+      await proofSummary.click();
       await expect(candidateProof).toContainText("Entrée de légende");
       const removed = await Promise.all([2, 7].map((page) => readPage(page, "&etats=removed")));
       expect(removed.flatMap(({ marks }) => marks.map(({ markId, reasonCode }) => [markId, reasonCode])).sort())
@@ -336,7 +342,7 @@ describe("Recherche de symboles par exemple", () => {
       const detail = `/dashboard/affaires/${fixture.projectId}/takeoff?poste=${itemId}&plan=${mainPlan.fileId}&page=2`;
       const base = `/api/affaires/${fixture.projectId}/takeoff/count-marks`;
       const report = ui.locator('[data-testid="symbol-search-report"]');
-      const grid = screen.getByRole("grid", "Repères du poste sur la page");
+      const grid = screen.getByRole("listbox", "Repères du poste sur la page");
       const summary = ui.locator('[data-testid="reperes-quantite"]');
       await app.open(detail);
       const frame = '[data-testid="poste-detail-plan"]';
@@ -395,6 +401,7 @@ describe("Recherche de symboles par exemple", () => {
       expect(measured.filter((mark) => mark.page === 2 && distance(mark, EXAMPLE) <= 8)).toHaveLength(0);
       if (!digital) {
         const nearby = { x: LEGEND_COPY.x + 10, y: LEGEND_COPY.y + 10 };
+        // The plan's own tool: the open window repeats it in « Outils des repères ».
         await screen.getByRole("toolbar", "Outils du plan", { exact: true }).getByRole("button", "Ajouter un repère", { exact: true }).click();
         const location = await screenPoint(nearby);
         await browser.mouse.move(location.x, location.y);
@@ -473,13 +480,14 @@ describe("Recherche de symboles par exemple", () => {
       await screen.getByRole("button", "Ajuster", { exact: true }).click();
       const marksPanel = screen.getByRole("button", "Repères du poste", { exact: true });
       await marksPanel.click();
+      // The plan's own « Ajouter un repère » (the window repeats it when open).
       await screen.getByRole("toolbar", "Outils du plan", { exact: true }).getByRole("button", "Ajouter un repère", { exact: true }).click();
       const missingPoint = await screenPoint(MANUAL);
       await browser.mouse.move(missingPoint.x, missingPoint.y);
       await browser.mouse.down();
       await browser.mouse.up();
       if (await marksPanel.getAttribute("aria-expanded") !== "true") await marksPanel.click();
-      await expect(grid).toContainText("Ajouté par vous");
+      await expect(grid).toContainText("ajouté par vous");
       await expect(report.getByRole("button", "Vérifier cette page", { exact: true })).toBeEnabled();
       await grid.press("p");
       await screen.getByRole("button", "Enregistrer (5)", { exact: true }).click();
@@ -546,7 +554,7 @@ describe("Recherche de symboles par exemple", () => {
         await browser.mouse.move(location.x, location.y);
         await browser.mouse.down();
         await browser.mouse.up();
-        await expect(grid).toContainText("Ajouté par vous");
+        await expect(grid).toContainText("ajouté par vous");
         await expect(report.getByRole("button", "Vérifier cette page", { exact: true })).toBeEnabled();
         await grid.press("p");
         await screen.getByRole("button", "Enregistrer (2)", { exact: true }).click();
@@ -583,8 +591,9 @@ describe("Recherche de symboles par exemple", () => {
           await showSavedSearch(screen);
           await expect(ui.locator('[data-testid="symbol-search-stale"]')).toBeVisible();
           await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveCount(0);
-          await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText("Quantité de l’ancien périmètre");
-          await expect(ui.locator('[data-testid="reperes-etat"]')).toContainText("Repères vérifiés sur l’ancien périmètre");
+          // The eyebrow is set in capitals by CSS: its words are matched whatever their case.
+          await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText(/Quantité de l’ancien périmètre/i);
+          await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText(/Repères vérifiés sur l’ancien périmètre/i);
           await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toContainText("Comptage de l’ancien périmètre");
           const historic = await readSearch();
           expect(historic).toMatchObject({ stale: true, verifiedTotal: null });
@@ -688,7 +697,7 @@ describe("Recherche de symboles par exemple", () => {
     const frame = '[data-testid="poste-detail-plan"]';
     const report = ui.locator('[data-testid="symbol-search-report"]');
     const total = ui.locator('[data-testid="reperes-quantite"]');
-    const retained = ui.locator('[data-testid="symbol-review-retained"]');
+    const afterSave = ui.locator('[data-testid="reperes-apres"]');
     const row = (id: string) => ui.locator(`[data-testid="repere-ligne"][data-mark="${id}"]`);
 
     await app.open(detail);
@@ -743,10 +752,10 @@ describe("Recherche de symboles par exemple", () => {
     expect((await previewInk(browser, equipment[0].markId)).red).toBe(0);
     await expect.poll(async () => (await previewInk(browser, lookalike.markId)).red).toBeGreaterThan(8);
     const pixels = await previewInk(browser, lookalike.markId);
-    await row(lookalike.markId).getByRole("button", /Voir sur le plan/).click();
+    await row(lookalike.markId).click();
     await expect(row(lookalike.markId)).toHaveAttribute("aria-selected", "true");
     const alignment = (markId = lookalike.markId, oracle: Point = REVIEW_LOOKALIKE) => browser.evaluate(({ frame, id, point, size }) => {
-      // « Voir sur le plan » brings the mark to the middle of what the member sees: the area no floating panel covers.
+      // A row chosen brings its mark to the middle of what the member sees: the area no floating panel covers.
       const viewport = document.querySelector(`${frame} [data-workshop-fit-area]`)!.getBoundingClientRect();
       const sheet = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
       const outline = document.querySelector(`[data-testid="symbol-review-outline"][data-mark="${id}"]`)?.getBoundingClientRect();
@@ -856,7 +865,8 @@ describe("Recherche de symboles par exemple", () => {
     await expect(current).toHaveText("Revue des candidats terminée");
     expect(seen).toEqual(new Set(proposals.map(({ markId }) => markId)));
     expect((await readMarks(2)).summary.retained).toBe(0);
-    await expect(retained).toHaveText("10");
+    // Not saved yet: the save bar says what the decisions leave.
+    await expect(afterSave).toContainText("après enregistrement : 10 retenus");
     const guidedReview = await app.screenshot("symbole-revue-guidee-terminee");
     for (const page of [2, 7]) {
       await report.getByRole("button", new RegExp(`Page ${page} ·`)).click();
@@ -891,10 +901,11 @@ describe("Recherche de symboles par exemple", () => {
     await showSavedSearch(screen);
     await expect(total).toHaveText("10 u");
     await expect(countingExample).toBeChecked();
-    await screen.getByRole("checkbox", /Afficher les repères retirés de la page/).click();
+    await screen.getByRole("radio", "Retirés (1)", { exact: true }).click();
     const removed = await readMarks(2, "&etats=removed");
     expect(removed.marks.map(({ markId, state }) => [markId, state])).toEqual([[lookalike.markId, "removed"]]);
-    await screen.getByRole("button", /Voir sur le plan · repère retiré/).click();
+    // A removed row selects its mark and brings the plan to it (its proposal outlined).
+    await screen.getByRole("button", /^Repère retiré 1 · /).click();
     await expect.poll(async () => (await alignment()).drawing).toBeLessThan(8);
     await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
     await expect(report).toContainText("0 nouveaux repères proposés", { timeout: 60_000 });

@@ -111,6 +111,25 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
         { keys: ["Échap"], label: "Annuler le tracé, puis quitter l’outil" },
       ],
     }, {
+      // The marks of a counted poste (src/components/takeoff/count-marks), from their list or the plan: every one also has
+      // a labelled button in « Repères du poste ».
+      id: "count-marks",
+      title: "Métré · repères du poste",
+      icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
+      shortcuts: [
+        { keys: ["↑", "↓"], label: "Repère précédent ou suivant (Début, Fin : premier ou dernier)" },
+        { keys: ["R"], label: "Retenir le repère" },
+        { keys: ["Suppr"], label: "Retirer le repère, avec son motif" },
+        { keys: ["T"], label: "Rétablir un repère retiré" },
+        { keys: ["D"], label: "Déplacer le repère sur le plan" },
+        { keys: ["A"], label: "Affecter le repère à un autre poste" },
+        { keys: ["N"], label: "Ajouter un repère" },
+        { keys: ["P"], label: "Déclarer la page vérifiée" },
+        { keys: ["←", "↑", "→", "↓"], label: "Pendant un pointage : déplacer le réticule d’un point (Maj : 10 points)" },
+        { keys: ["Entrée"], label: "Pendant un pointage : poser le repère" },
+        { keys: ["Échap"], label: "Pendant un pointage : quitter sans poser" },
+      ],
+    }, {
       id: "takeoff",
       title: "Métré · revue des symboles",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
