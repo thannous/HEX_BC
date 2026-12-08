@@ -283,7 +283,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     }));
     expect(await screen.findByText("Poste saisi.")).toBeVisible();
     // The figure is the quantity retained; what the reading found on this plan stays beside it, on its own line.
-    expect(await evidence().findByText("u retenus")).toBeVisible();
+    expect(await evidence().findByText("u retenues")).toBeVisible();
     const lecture = evidence().getAllByRole("term").find((term) => term.textContent === "Lecture")!;
     expect(lecture.nextElementSibling).toHaveTextContent("Aucun siphon de sol dessiné sur les pages lues.");
   });
@@ -308,7 +308,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
-  it("labels an existing total apart from the selected plan, and an entry over it says it replaces it", async () => {
+  it("labels an existing total apart from the selected plan and defaults its replacement to the affaire", async () => {
     const saved: ItemEntryView = { itemId: ITEMS.notFound, scope: "affaire", planKey: null, quantity: 4, unit: "u", category: "site_survey",
       actorId: JOB_RDC, revision: 1, at: "2026-11-22T08:00:00Z", previous: null, note: null, included: true };
     scenario.entries = [saved];
@@ -327,8 +327,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     fireEvent.click(evidence().getByRole("button", { name: "Saisir une quantité" }));
     fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "5" } });
     fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
-    const scope = await dialog().findByLabelText("Portée de la saisie");
-    fireEvent.change(scope, { target: { value: "affaire" } });
+    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue("affaire"));
     expect(dialog().getByText(/La saisie en place sera remplacée.+4 u/)).toBeVisible();
     expect(dialog().getByRole("button", { name: "Remplacer la saisie" })).toBeDisabled();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();

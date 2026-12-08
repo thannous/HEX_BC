@@ -2136,8 +2136,8 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
   const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound || item.id === ITEMS.basin ? { ...item, expectedUnit: "ml" } : item));
   const readings = DETAIL_READINGS.map((reading) => (reading.itemId === ITEMS.basin && reading.planKey === PLAN_RDC
     ? { ...reading, decision: null, decisionRevision: 0 } : reading));
-  async function review(itemId = ITEMS.notFound) {
-    const page = await fixtureItemDetailReader({ items, readings }).reader.readQueue({ kind: "focus", itemId });
+  async function review(itemId = ITEMS.notFound, read = readings) {
+    const page = await fixtureItemDetailReader({ items, readings: read }).reader.readQueue({ kind: "focus", itemId });
     return { jobId: JOB_RDC, planKey: PLAN_RDC, planName: "Plan RDC", at: "2026-11-21T09:00:00.000Z", listSource: null,
       listRevision: null, method: null, versionId: null,
       initial: { ...page, evidence: {}, withdrawnCount: 0, notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: ITEMS.basin } } satisfies AnalysisReview;
@@ -2172,7 +2172,7 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     expect(way.getByText("Touchez le plan point par point, ou un trait dessiné.")).toBeVisible();
     // The figure says nothing is measured here; the entry is offered once, with the tools, not again at the foot.
     expect(poste().getByText("ml · rien de mesuré sur ce plan")).toBeVisible();
-    expect(within(poste().getByRole("group", { name: "Décider du poste" })).queryByRole("button", { name: /^Saisir/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Saisir une quantité" })).toHaveLength(1);
     fireEvent.click(way.getByRole("button", { name: "Tracer une longueur" }));
     expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true");
   });
@@ -2195,6 +2195,22 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     await waitFor(() => expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toBeVisible());
     expect(poste().queryByRole("region", { name: "Obtenir la quantité" })).toBeNull();
     expect(within(poste().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Valider/ })).toBeVisible();
+  });
+
+  it.each([
+    ["on a plan sent to the estimate", (reading: (typeof readings)[number]) => ({ ...reading, sent: true })],
+    ["once the poste is set aside", (reading: (typeof readings)[number]) => ({ ...reading, decisionRevision: 1,
+      decision: { kind: "set_aside" as const, revision: 1, reason: "duplicate" as const, note: null, actorId: MEMBER, at: "2026-12-08T09:00:00Z" } })],
+  ])("offers no way to get a quantity %s", async (_, change) => {
+    serve(true);
+    const changed = readings.map((reading) => (reading.itemId === ITEMS.notFound ? change(reading) : reading));
+    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings: changed }, undefined, null,
+      { analysis: await review(ITEMS.notFound, changed) });
+    await settle();
+    await waitFor(() => expect(traceReads.length).toBeGreaterThan(0));
+    await settle();
+    expect(poste().queryByRole("region", { name: "Obtenir la quantité" })).toBeNull();
+    expect(poste().queryByRole("button", { name: /^Retenir/ })).toBeNull();
   });
 
   it("offers no hand tool to a member who may only read the tracés, the entry still", async () => {

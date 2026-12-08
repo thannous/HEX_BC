@@ -1,7 +1,7 @@
 "use client";
 
 import { Keyboard, MapPinPlus, PenLine, Spline } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
@@ -62,7 +62,10 @@ export function usePosteObtain(unit: string | null | undefined): PosteObtain {
  * Saisir (F2) wherever an entry is offered, each a labelled button of the same width, with one line of how.
  */
 export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onEnter: (() => void) | null }) {
-  const { hand, marks } = obtain;
+  const headingId = useId();
+  const { marks } = obtain;
+  // While the measures' panel is open, its own way in names the hand gestures: they are not said twice.
+  const hand = obtain.hand?.panel.open ? null : obtain.hand;
   const adding = marks?.mode.kind === "add";
   // Each says its whole gesture (« Tracer une longueur »), its short visible label included, as the toolbar names it.
   const tools: Array<{ key: string; label: string; name: string; shortcut: string; icon: ReactNode; pressed?: boolean; disabled?: boolean;
@@ -81,8 +84,8 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
   const how = hand ? "Touchez le plan point par point, ou un trait dessiné."
     : marks ? marks.pointingBlocked ?? "Touchez le plan à chaque élément à compter ; chaque repère compte une unité." : null;
   return (
-    <section aria-labelledby="poste-obtenir" className="flex flex-col gap-2" data-testid="poste-obtenir">
-      <h3 id="poste-obtenir" className="typo-meta">Obtenir la quantité</h3>
+    <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="poste-obtenir">
+      <h3 id={headingId} className="typo-meta">Obtenir la quantité</h3>
       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tools.length}, minmax(0, 1fr))` }}>
         {tools.map((tool) => (
           <Button key={tool.key} size="sm" variant="outline" className={cn("min-w-0 px-2", touch)} aria-label={tool.name} aria-keyshortcuts={tool.shortcut}
@@ -101,10 +104,11 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
 /** The poste's tracés on this plan, like the board's runs: number, page and length; a touch shows it on the plan. */
 export function PosteTraces({ obtain }: { obtain: PosteObtain }) {
   const hand = useHandMeasures();
+  const headingId = useId();
   if (!hand || !obtain.traces.length) return null;
   return (
-    <section aria-labelledby="poste-traces" className="flex flex-col gap-1" data-testid="poste-traces">
-      <h3 id="poste-traces" className="typo-meta">Tracés · {obtain.traces.length}</h3>
+    <section aria-labelledby={headingId} className="flex flex-col gap-1" data-testid="poste-traces">
+      <h3 id={headingId} className="typo-meta">Tracés · {obtain.traces.length}</h3>
       <ul className="flex flex-col">
         {obtain.traces.map((trace) => (
           <li key={trace.id}>

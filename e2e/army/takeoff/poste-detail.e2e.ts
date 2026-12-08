@@ -94,6 +94,8 @@ describe("Détail du poste", () => {
     expect(await query()).toMatchObject({ posteFocus: seeded.items[unlocated], posteSection: "Plomberie" });
     await expect(post(unlocated)).toBeFocused();
     await post(notFound).click();
+    // The reading's own words for what it did not find sit in the proof's fold, closed at first.
+    await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Pourquoi la lecture n’a rien trouvé")').click();
     await expect(screen.getByTestId("poste-detail-not-found")).toHaveText("Non trouvé sur les pages cherchées : 2, 7. Aucun repère n’est proposé.");
     await expect(screen.getByRole("img", `${firstPlan}, page 2`, { exact: true })).toBeVisible();
     const withoutObservation = await app.screenshot("poste-sans-observation");
@@ -154,6 +156,8 @@ describe("Détail du poste", () => {
       expect((await search()).get("poste")).toBe(item(0));
       expect((await search()).get("posteLimit")).toBe("25");
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
+      // The proof of the measure sits in its fold, closed at first.
+      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Preuve complète")').click();
       await expect(evidence).toContainText("Mesuré · 1 u");
       await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
       // What is known of the bytes shown sits in the panel's « Source » disclosure, folded at first.
@@ -229,10 +233,12 @@ describe("Détail du poste", () => {
       // The reading's outcome names the plan's tab; the panel leads with what is provisional.
       await expect(screen.getByRole("tablist", "Plans du poste", { exact: true }).getByRole("tab", /· Incertain$/))
         .toHaveAttribute("aria-selected", "true");
+      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Pourquoi la lecture n’a rien trouvé")').click();
       await expect(evidence).toContainText("Quantité provisoire partielle · 1 u");
       await expect(evidence).toContainText("Pages illisibles : 7");
       shots.uncertain = await app.screenshot("poste-detail-uncertain");
       await option(LABELS[2]).click();
+      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Pourquoi la lecture n’a rien trouvé")').click();
       await expect(ui.locator('[data-testid="poste-detail-not-found"]')).toContainText("Non trouvé sur les pages cherchées : 2, 7.");
       await expect(evidence.getByRole("table", "Observations", { exact: true })).toHaveCount(0);
       shots.notFound = await app.screenshot("poste-detail-not-found");
@@ -253,6 +259,8 @@ describe("Détail du poste", () => {
       await expect(confirm).toHaveCount(0);
       expect(await ui.browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null))
         .toBe("Plan du poste");
+      // Who decided is said with the proof, in its fold.
+      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Preuve complète")').click();
       await expect(evidence).toContainText(/Accepté\s+par .+, le /);
       expect((await readOwnedDecisions(seeded.projectId)).map(({ item_id, kind, actor_id }) => [item_id, kind, actor_id]))
         .toEqual([[item(3), "accepted", owner.userId]]);
@@ -313,7 +321,7 @@ describe("Détail du poste", () => {
       await expect(screen.getByRole("dialog")).toHaveCount(0);
       await expect(ui.locator('[data-testid="poste-detail-decision"]')).toHaveText("Poste saisi.");
       // The figure is the quantity retained; what the reading found stays on its own line.
-      await expect(evidence.getByText("u retenus", { exact: true })).toBeVisible();
+      await expect(evidence.getByText("u retenues", { exact: true })).toBeVisible();
       await expect(posteFigure(ui.browser, "Lecture")).not.toHaveText("");
       expect(await readOwnedEntries(seeded.projectId)).toEqual([
         expect.objectContaining({ item_id: item(2), quantity: 2.5, unit: "u", category: "site_survey" }),

@@ -20,15 +20,15 @@ const OTHER = "a0000000-0000-4000-8000-000000000002";
 const TOTAL: PlanTraceSum = { measure: "length", total: 12.4, counted: 2, leftOut: 0, provenances: ["page vérifiée · 1/50"], mixed: false, note: null };
 const length = (metres: number) => ({ measure: "length", metres, scale: { kind: "own" } });
 
-type HandState = { status?: string; canEdit?: boolean; traces?: Array<{ page: number; itemId: string; metres?: number }>;
+type HandState = { status?: string; canEdit?: boolean; panelOpen?: boolean; traces?: Array<{ page: number; itemId: string; metres?: number }>;
   total?: PlanTraceSum | null; retain?: Partial<NonNullable<HandMeasuresContextValue["retain"]>> | null; settling?: boolean; page?: number };
 
-function handValue({ status = "ready", canEdit = true, traces = [], total = null, retain = {}, settling = false, page = 1 }: HandState) {
+function handValue({ status = "ready", canEdit = true, panelOpen = false, traces = [], total = null, retain = {}, settling = false, page = 1 }: HandState) {
   const pages = [...new Set(traces.map((trace) => trace.page))].map((number) => ({ page: number,
     traces: traces.filter((trace) => trace.page === number).map(({ itemId, metres = 6.2 }, index) => ({ id: `t${number}-${index}`, itemId,
       value: length(metres) })) }));
   return { status, canEdit, itemId: ITEM, unit: "ml", page, frozen: false, settling, total, view: { pages }, tool: null, selectedId: null,
-    setTool: vi.fn(), select: vi.fn(), showPage: vi.fn(), panel: { open: false, set: vi.fn() },
+    setTool: vi.fn(), select: vi.fn(), showPage: vi.fn(), panel: { open: panelOpen, set: vi.fn() },
     retain: retain === null ? null : { refusal: null, entry: null, affaireEntry: false, onRetain: vi.fn(), ...retain } } as unknown as HandMeasuresContextValue;
 }
 
@@ -87,6 +87,12 @@ describe("getting the quantity of a length poste", () => {
     ["when they could not be read", { status: "error" }],
   ])("offers the entry alone %s", (_, state) => {
     show("ml", { hand: handValue(state) });
+    expect(within(tools()!).queryByRole("button", { name: "Tracer une longueur" })).toBeNull();
+    expect(within(tools()!).getByRole("button", { name: "Saisir une quantité" })).toBeVisible();
+  });
+
+  it("leaves the hand gestures to the measures' panel while it is open, which names them itself", () => {
+    show("ml", { hand: handValue({ panelOpen: true }) });
     expect(within(tools()!).queryByRole("button", { name: "Tracer une longueur" })).toBeNull();
     expect(within(tools()!).getByRole("button", { name: "Saisir une quantité" })).toBeVisible();
   });

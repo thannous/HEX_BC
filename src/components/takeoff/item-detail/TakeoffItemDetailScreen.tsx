@@ -400,6 +400,9 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     }
     const dpgf = request.gesture === "enter_quantity" ? request.prefill?.dpgf : undefined;
     if (dpgf && !sameItemDpgfProposal(dpgf, itemDpgfProposal(shown.line))) return;
+    // A poste whose quantity retained is its whole-affaire entry: a new entry starts on replacing it, at the affaire.
+    const wholeEntry = shown.line.wholeEntry ?? (shown.line.entry?.scope === "affaire" ? shown.line.entry : null);
+    const replacesWhole = request.gesture === "enter_quantity" && shown.line.retained?.source === "entered" && wholeEntry?.included === true;
     // The member's own hand measures: their total as typed, never an agent's proposal.
     const measure = request.gesture === "enter_quantity" && !dpgf && request.measure ? request.measure : undefined;
     const initial = dpgf ? String(dpgf.quantity) : measure ? measure.quantity
@@ -407,6 +410,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     // A quantity a browser agent gave (the DPGF proposal included), kept by the field: never one the member typed or said.
     const agentQuantity = request.gesture === "enter_quantity" && request.prefill?.fromAgent && initial ? Number(initial) : null;
     setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value: null, dpgf, initial,
+      ...(replacesWhole ? { preferWholeEntry: true } : {}),
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
       ...(agentQuantity === null ? {} : { agent: agentQuantity }),
       ...(measure ? { measure: { unit: measure.unit, note: measure.note, planKey: measure.planKey } } : {}),

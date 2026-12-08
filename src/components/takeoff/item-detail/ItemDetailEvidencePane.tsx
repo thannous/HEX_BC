@@ -60,6 +60,7 @@ import {
   itemProofPage,
   type ItemListOrigin,
 } from "@/lib/takeoff/item-comparison";
+import { toUnitToken } from "@/lib/takeoff/units";
 import { cn } from "@/lib/utils";
 
 /**
@@ -278,6 +279,15 @@ function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
     .join(" · ");
 }
 
+/**
+ * What the figure is, in a word agreeing with its unit and its quantity: « mesuré » under 2, « mesurés » from 2, and
+ * the feminine for the units (« u », « pce ») that stand for « unités » and « pièces ».
+ */
+function stateWord(base: "mesuré" | "retenu" | "tracé", unit: string | null | undefined, quantity: number) {
+  const feminine = ["u", "pce", "pc"].includes(toUnitToken(unit ?? ""));
+  return `${base}${feminine ? "e" : ""}${Math.abs(quantity) >= 2 ? "s" : ""}`;
+}
+
 /** The first sentence of a reading's words: what the window's « Lecture » row says on one line. */
 function firstSentence(text: string | null | undefined) {
   const trimmed = text?.trim();
@@ -337,7 +347,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   // and once tracés of the poste lie here, their total is its figure and « Retenir » its next step.
   const obtain = usePosteObtain(line.expectedUnit);
   const measuredHere = answer?.outcome === "measured" || Boolean(reading?.verifiedMarks?.verified);
-  const toObtain = !earlier && !line.retained && !measuredHere && !reading?.sent && choice.kind !== "none" && choice.kind !== "mismatch";
+  const toObtain = !earlier && !line.retained && !measuredHere && !reading?.sent && reading?.decision?.kind !== "set_aside"
+    && choice.kind !== "none" && choice.kind !== "mismatch";
   const enterHere = toObtain && canEnter.offered ? () => decide.onGesture("enter_quantity") : null;
   const showTools = toObtain && Boolean(obtain.hand || obtain.marks || enterHere);
   const traced = toObtain ? obtain.traced : null;
@@ -348,14 +359,15 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const retainedShown = !earlier && showPosteDecision && retainedScope !== "unconfirmed" ? line.retained : null;
   const retainedLabel = retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained;
   const shown: { value: number | string | null; unit: string | null; state: string; label?: string; partial?: boolean } = earlier
-    ? historical?.quantity ? { value: historical.quantity.value, unit: historical.quantity.unit, state: "mesurés" }
+    ? historical?.quantity ? { value: historical.quantity.value, unit: historical.quantity.unit,
+      state: stateWord("mesuré", historical.quantity.unit, historical.quantity.value) }
       : { value: null, unit: line.expectedUnit, state: (historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure").toLocaleLowerCase("fr") }
     : retainedShown ? { value: retainedShown.quantity, unit: retainedShown.unit, partial: retainedShown.partial,
-      state: retainedScope === "historical" ? "retenus pour l’ancien périmètre" : "retenus",
+      state: `${stateWord("retenu", retainedShown.unit, retainedShown.quantity)}${retainedScope === "historical" ? " pour l’ancien périmètre" : ""}`,
       label: retainedPlans > 1 ? overPlans(retainedLabel, retainedPlans) : undefined }
       : comparison.measured.kind === "value" ? { value: comparison.measured.quantity, unit: comparison.measured.unit, partial: comparison.measured.partial,
-        state: "mesurés", label: observedPlans > 1 ? overPlans(COMPARED.measured, observedPlans) : undefined }
-        : traced ? { value: traced.value, unit: traced.unit, state: "tracés" }
+        state: stateWord("mesuré", comparison.measured.unit, comparison.measured.quantity), label: observedPlans > 1 ? overPlans(COMPARED.measured, observedPlans) : undefined }
+        : traced ? { value: traced.value, unit: traced.unit, state: stateWord("tracé", traced.unit, Number(traced.value.replace(",", "."))) }
           : { value: null, unit: line.expectedUnit, state: comparison.measured.kind === "to_verify" ? "à vérifier"
             : answer || unavailable ? "rien de mesuré sur ce plan" : ITEM_STATE_LABELS[line.state].toLocaleLowerCase("fr") };
   const figureValue = shown.value === null ? null : typeof shown.value === "number" ? QUANTITY_FORMAT.format(shown.value) : shown.value;
@@ -369,13 +381,14 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const shownPlanName = plan?.plan.name ?? (choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null);
   const meta = itemDetailMeta(line, shown.unit);
   // What the reading found, on one line: its own words, else its first clue, else its outcome.
-  const lecture = earlier ? firstSentence(historical?.reason)
+  const lecture = earlier ? historical ? firstSentence(historical.reason)
+    : proof === "pending" ? "Vérification de cette lecture pour ce poste…" : proof !== "proven" ? "Cette lecture n’a pas pu être vérifiée pour ce poste." : null
     : unavailable ? UNAVAILABLE_ITEM_REASON
       : answer ? firstSentence(answer.reasonText) ?? firstSentence(answer.observations.find(({ evidence }) => evidence)?.evidence)
         ?? firstSentence(uncertainty?.reasons[0] ?? uncertainty?.obstacle) ?? ITEM_DETAIL_OUTCOME_LABELS[answer.outcome]
         : reading ? ITEM_UNIT_STATE_LABELS[reading.unit] : null;
   // The fold of the proof: why nothing was found where the reading answered without a quantity, the whole proof otherwise.
-  const proofTitle = answer?.outcome === "measured" || (earlier && historical?.quantity) ? "Preuve complète"
+  const proofTitle = measuredHere || (earlier && historical?.quantity) ? "Preuve complète"
     : answer || unavailable ? "Pourquoi la lecture n’a rien trouvé" : "Preuve";
   const deadEnd = answer && answer.outcome !== "measured" && !reading?.sent && !reading?.decision && !reading?.entry && !line.entry
     && !line.wholeEntry && !showTools;
