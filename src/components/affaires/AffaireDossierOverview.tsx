@@ -1,8 +1,8 @@
 "use client";
 
-import { UiText } from "@/components/i18n/ui-copy";
+import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowRight, Check, Plus } from "lucide-react";
 
 import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
@@ -42,7 +42,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count >
  * The dossier section of the hub: the pieces received as a register table, their classification and state, and
  * beside them the affaire's brief with what remains to decide before the send.
  */
-export function AffaireDossierOverview({ workspace, clientName, customerLinked = false, customerContact = null, registerSummary, registerEntries, isReadOnly, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
+export function AffaireDossierOverview({ workspace, clientName, customerLinked = false, customerContact = null, registerSummary, registerEntries, isReadOnly, briefPreparation, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
   workspace: AffaireIntakeWorkspace | null | undefined;
   clientName: string | null;
   /** TI-768: the client is a fiche client, whose interlocutor (or none) the brief names under it. */
@@ -51,6 +51,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   registerSummary: AffaireRegisterSummary | null | undefined;
   registerEntries: AffaireRegisterEntry[];
   isReadOnly: boolean;
+  briefPreparation?: ReactNode;
   onOpenDocuments: () => void;
   onAddDocuments: () => void;
   onOpenDocument: (documentId: string) => void;
@@ -65,6 +66,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const running = useRef(false);
+  const { text: uiText } = useUiLanguage();
   const documents = workspace?.documents ?? [];
   const visibleDocuments = documents.slice(0, VISIBLE_PIECES);
   const canManage = !isReadOnly && Boolean(workspace?.canManageDocuments);
@@ -76,6 +78,7 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
   const critical = registerEntries.filter((entry) => entry.severity === "critical" && ["open", "clarify_with_client"].includes(entry.status));
   const criticalCount = registerSummary?.criticalOpenCount ?? 0;
   const briefLabel = brief?.status === "confirme" ? "Confirmé" : brief ? "À confirmer" : "À préparer";
+  const briefAction = isReadOnly || brief?.status === "confirme" ? uiText("Consulter le brief") : uiText("Vérifier le brief");
   const scope = brief?.lots.length ? brief.lots.join(", ") : brief?.scope[0] || "À préciser à partir des pièces reçues";
   function classify(items: DossierDocument[]) {
     if (!workspace || !canManage || pending || running.current || items.length === 0 || items.some((document) =>
@@ -267,8 +270,9 @@ export function AffaireDossierOverview({ workspace, clientName, customerLinked =
             }))} />
             <p className="affaire-dossier-note"><UiText value={criticalCount === 1 ? "{count} point critique à traiter avant la remise." : "{count} points critiques à traiter avant la remise."} values={{ count: criticalCount }} /></p>
           </div> : null}
+          {!brief && briefPreparation}
           <div className="affaire-dossier-brief-actions">
-            <Button className="affaire-review-brief" size="lg" onClick={onReviewBrief}>{isReadOnly ? "Consulter le brief" : "Revoir le brief"}<ArrowRight aria-hidden="true" /></Button>
+            {brief && <Button className="affaire-review-brief" size="lg" onClick={onReviewBrief}>{briefAction}<ArrowRight aria-hidden="true" /></Button>}
             <Button variant="link" size="sm" type="button" onClick={onOpenRegister}>
               Ouvrir le registre <ArrowRight aria-hidden="true" />
             </Button>

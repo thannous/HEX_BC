@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +8,7 @@ import { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/comp
 import { affaireOverviewTabFromParam, affaireSectionShowsPanel } from "@/lib/affaires/hub-panels";
 import { affairePageNavigation, AffaireSectionsUnderHead } from "@/components/affaires/affaire-page-navigation";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
+import type { AffaireIntakeBriefDraft } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 
 const { reclassify, refresh, followed } = vi.hoisted(() => ({ reclassify: vi.fn(), refresh: vi.fn(), followed: vi.fn() }));
@@ -36,15 +38,39 @@ function document(id: string, overrides: Partial<DossierDocument> = {}): Dossier
   };
 }
 
-function show(documents: DossierDocument[], isReadOnly = false) {
+function show(documents: DossierDocument[], isReadOnly = false, briefDraft: AffaireIntakeBriefDraft | null = null, onReviewBrief = vi.fn(), briefPreparation?: ReactNode) {
   const workspace: AffaireIntakeWorkspace = {
     projectId: "project", uploadId: null, canManageDocuments: true,
-    documents, missingPieces: [], briefDraft: null,
+    documents, missingPieces: [], briefDraft,
   };
   return render(<AffaireDossierOverview workspace={workspace} clientName={null} registerSummary={null}
-    registerEntries={[]} isReadOnly={isReadOnly} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()}
-    onOpenDocument={vi.fn()} onReviewBrief={vi.fn()} onOpenRegister={vi.fn()} />);
+    registerEntries={[]} isReadOnly={isReadOnly} briefPreparation={briefPreparation} onOpenDocuments={vi.fn()} onAddDocuments={vi.fn()}
+    onOpenDocument={vi.fn()} onReviewBrief={onReviewBrief} onOpenRegister={vi.fn()} />);
 }
+
+it("keeps the actual preparation action as the only brief action when there is no draft", async () => {
+  const prepareBrief = vi.fn();
+  const reviewBrief = vi.fn();
+  show([document("plan")], false, null, reviewBrief, <button type="button" onClick={prepareBrief}>Préparer le brief</button>);
+  await userEvent.click(screen.getByRole("button", { name: "Préparer le brief" }));
+  expect(prepareBrief).toHaveBeenCalledOnce();
+  expect(reviewBrief).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["a_confirmer", "Vérifier le brief"],
+  ["confirme", "Consulter le brief"],
+] as const)("shows the dossier action for brief status %s", async (status, label) => {
+  const onReviewBrief = vi.fn();
+  const briefDraft: AffaireIntakeBriefDraft = {
+    status, summary: "Dossier fictif", projectObject: "Réseaux fictifs", scope: [], lots: [], receivedPieces: [],
+    assumptions: [], vigilancePoints: [], missingElements: [], sources: [], uploadId: null, lastGeneratedAt: null,
+    updatedAt: "2026-12-03T09:00:00.000Z", confirmedAt: status === "confirme" ? "2026-12-03T09:00:00.000Z" : null,
+  };
+  show([document("plan")], false, briefDraft, onReviewBrief);
+  await userEvent.click(screen.getByRole("button", { name: label }));
+  expect(onReviewBrief).toHaveBeenCalledOnce();
+});
 
 describe("dossier selection validation", () => {
   beforeEach(() => { vi.clearAllMocks(); reclassify.mockReset().mockResolvedValue(undefined); });

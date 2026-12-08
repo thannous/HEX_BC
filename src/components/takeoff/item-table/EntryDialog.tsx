@@ -28,11 +28,12 @@ type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
  * « Calcul documenté », their note), every one still the member's to change; a plan that cannot receive the entry is not
  * chosen.
  */
-export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, initial: start, onClose, onRefused, onFinished }: {
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, initial: start, onLockChange, onClose, onRefused, onFinished }: {
   projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; proposedBy?: string; onClose: () => void;
   preferWholeEntry?: boolean;
   inline?: boolean;
   initial?: { planKey?: string; category?: QuantityEntryCategory; note?: string };
+  onLockChange?: (locked: boolean) => void;
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
 }) {
@@ -47,6 +48,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const [items, setItems] = useState<EntryChoiceItem[]>(needsRead ? [] : initial);
   const [loadError, setLoadError] = useState("");
   const report = useEffectEvent(onRefused);
+  const notifyLock = useEffectEvent((locked: boolean) => { onLockChange?.(locked); });
   useEffect(() => {
     if (!needsRead) return;
     let active = true;
@@ -99,6 +101,11 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const running = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const locked = busy || pending !== null;
+  useEffect(() => {
+    notifyLock(locked);
+  }, [locked]);
+  useEffect(() => () => { notifyLock(false); }, []);
   useEffect(() => {
     if (embedded) categorySelect.current?.focus();
   }, [embedded]);
