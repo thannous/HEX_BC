@@ -168,12 +168,16 @@ const toolsOutOfView = (ui: NativeUi) => ui.browser.evaluate(() => {
 
 /**
  * The parts of the « Poste » window, by test id or slot, that are not wholly in view without scrolling: off the screen,
- * cut by the window's own scroll, or covered (their middle and their foot not on top where they are drawn).
+ * cut by the window's own scroll, or covered (their middle and their foot not on top where they are drawn); and the
+ * tools whose word is cut short (« Tr… »).
  */
 const posteOutOfView = (ui: NativeUi) => ui.browser.evaluate(() => {
   const posteWindow = document.querySelector("[aria-label='Preuve et décisions du poste']");
-  const parts = { chiffre: posteWindow?.querySelector("[data-slot='key-figure']"), outils: posteWindow?.querySelector("[data-testid='poste-obtenir']") };
-  return Object.entries(parts).filter(([, part]) => {
+  const tools = posteWindow?.querySelector("[data-testid='poste-obtenir']");
+  const cut = [...(tools?.querySelectorAll<HTMLElement>("button, button *") ?? [])]
+    .filter((element) => element.scrollWidth > element.clientWidth + 1).map((element) => `coupé : ${element.textContent ?? ""}`);
+  const parts = { chiffre: posteWindow?.querySelector("[data-slot='key-figure']"), outils: tools };
+  return [...cut, ...Object.entries(parts).filter(([, part]) => {
     if (!part) return true;
     const box = part.getBoundingClientRect();
     if (box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) return true;
@@ -181,7 +185,7 @@ const posteOutOfView = (ui: NativeUi) => ui.browser.evaluate(() => {
       const hit = document.elementFromPoint(box.x + box.width / 2, y);
       return !(hit && part.contains(hit));
     });
-  }).map(([name]) => name);
+  }).map(([name]) => name)];
 });
 
 /** Every tool in view, with the « Poste sélectionné » panel (a window from 64rem) as it is and once closed or opened, then as it was. */
