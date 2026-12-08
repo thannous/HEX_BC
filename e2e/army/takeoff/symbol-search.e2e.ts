@@ -395,7 +395,7 @@ describe("Recherche de symboles par exemple", () => {
       expect(measured.filter((mark) => mark.page === 2 && distance(mark, EXAMPLE) <= 8)).toHaveLength(0);
       if (!digital) {
         const nearby = { x: LEGEND_COPY.x + 10, y: LEGEND_COPY.y + 10 };
-        await screen.getByRole("button", "Ajouter un repère", { exact: true }).click();
+        await screen.getByRole("toolbar", "Outils du plan", { exact: true }).getByRole("button", "Ajouter un repère", { exact: true }).click();
         const location = await screenPoint(nearby);
         await browser.mouse.move(location.x, location.y);
         await browser.mouse.down();
@@ -473,7 +473,7 @@ describe("Recherche de symboles par exemple", () => {
       await screen.getByRole("button", "Ajuster", { exact: true }).click();
       const marksPanel = screen.getByRole("button", "Repères du poste", { exact: true });
       await marksPanel.click();
-      await screen.getByRole("button", "Ajouter un repère", { exact: true }).click();
+      await screen.getByRole("toolbar", "Outils du plan", { exact: true }).getByRole("button", "Ajouter un repère", { exact: true }).click();
       const missingPoint = await screenPoint(MANUAL);
       await browser.mouse.move(missingPoint.x, missingPoint.y);
       await browser.mouse.down();

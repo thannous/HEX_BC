@@ -24,7 +24,7 @@ Facultatifs : un écran qui n'en donne pas ne change pas. Dès 64rem, les rails 
 
 - Rail gauche : les outils de la barre du bas, réunis par `WorkspaceRailGroup` ; `foot` tient le bas (zoom, « Ajuster »). Le premier outil est le mode neutre de l'écran (« Déplacer le plan »), enfoncé quand rien n'est armé ; y revenir quitte l'outil armé comme son propre bouton. Un lien n'est jamais enfoncé.
 - Rail droit : un `WorkspaceRailWindow` par fenêtre, dans l'ordre où elles s'empilent. `badge` compte, `dot` signale ; `detail` le dit en mots. `locked` retient la fenêtre comme elle est tant qu'une tâche en a besoin (un geste attendu sur le plan) : le bouton reste atteignable, annoncé désactivé, la raison en description.
-- Avec un `endRail`, chaque `WorkspacePanel` de `end` est une fenêtre : une seule colonne contre le rail, dans l'ordre donné, plusieurs ouvertes à la fois. Elle se ferme par son bouton ou par la croix de son titre, et le focus revient au bouton ; sans fenêtre, la colonne part. L'écran pilote chacune par `control` et donne son `id` au bouton ; hors `WorkspacePanel`, `useWorkspaceWindowed()` et `WorkspaceWindowClose` font la même fenêtre.
+- Avec un `endRail`, chaque `WorkspacePanel` de `end` est une fenêtre : une seule colonne contre le rail, dans l'ordre donné, plusieurs ouvertes à la fois, la colonne et chaque fenêtre redimensionnables (« Largeurs »). Elle se ferme par son bouton ou par la croix de son titre, et le focus revient au bouton ; sans fenêtre, la colonne part. L'écran pilote chacune par `control` et donne son `id` au bouton ; hors `WorkspacePanel`, `useWorkspaceWindowed()` et `WorkspaceWindowClose` font la même fenêtre.
 - En bas ne restent que les cartes posées sur le plan et l'entrée de l'assistant, centrées dans la zone libre.
 
 ## Coquille
@@ -53,6 +53,15 @@ Le titre nomme la région et la replie. `landmark="complementary"` en fait un as
 Dès 80rem, colonnes de 18rem et 20rem ; de 64rem à 80rem, 16rem et 18rem (`--workspace-panel-width-*-compact`). Sous 64rem, les panneaux deviennent des feuilles au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem, repliées sauf choix fait, une ouverte à la fois : la dernière utilisée (geste ou demande, pas montage) reste. L'écran pilote un panneau par `control` (`useWorkspacePanels`, `useWorkspacePanelState`) : le repli du cadre, hors des choix, finit avec lui, focus au titre. La racine porte alors `data-workspace-narrow`. Un panneau d'outil hors `WorkspacePanel` suit la règle par `useWorkspaceToolSheet(open, close, held)` (`held` vaut `locked`). La note y est pleine largeur, le plan dessous. Le bandeau du haut passe sous les onglets, à droite.
 
 Avec `endResize`, la colonne de droite prend dès 64rem la largeur gardée par l'écran (`value`, `min`, `max`), laissant un tiers au canvas. Son séparateur se glisse ou suit les flèches, Début et Fin. La colonne a la hauteur de ses panneaux : dessous, le plan garde le pointeur.
+
+Une colonne de fenêtres (`endRail`) se redimensionne sans `endResize` : le cadre garde sa largeur. Dès 64rem :
+
+- Le séparateur « Largeur des fenêtres » longe son bord intérieur : de la largeur du jeton (le minimum) jusqu'à laisser un tiers au canvas.
+- Chaque fenêtre a sous elle une poignée nommée `Hauteur de la fenêtre « titre »`, sans plafond propre : `WorkspacePanel` la pose, une fenêtre hors `WorkspacePanel` rend `WorkspaceWindowGrip` en enfant direct. Une fenêtre dimensionnée garde sa hauteur et défile dedans, jamais plus haute que la place sous son haut ; les autres se partagent le reste et cèdent les premières, puis elle cède à son tour : la colonne ne dépasse jamais.
+- Gestes : souris, stylet ou doigt, un pointeur à la fois ; un appui donne le focus. Au stylet ou au doigt, la cible s'élargit hors du travail : 12 px sur le plan près de la colonne, 44 px sous le pied d'une fenêtre, à peine sur son bord. Flèches d'un pas, Début, Fin ; Entrée, double-clic ou double appui pour revenir à la taille d'origine. Un geste que le système annule rend la taille d'avant.
+- Pendant un glissement, la racine porte `data-workspace-resizing` : la zone libre attend la fin pour se mesurer une fois.
+- Mémoire : dans ce navigateur, la largeur par écran (`sizesKey`) et la hauteur par `id` de fenêtre. La première page rendue est celle du serveur, la taille gardée vient juste après.
+- Sous 64rem, rien ne change : les feuilles gardent leur règle.
 
 Une aide de lecture posée sur le plan (« Symboles identiques ») dit son état dans un `WorkspaceCanvasBar` : dans la pile de la barre d'outils quand elle lui prête sa place (la carte de recherche se replie pendant ce temps), sinon flottant en bas au centre de la zone libre (`area`).
 

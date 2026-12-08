@@ -3,7 +3,8 @@ import type { ItemDetailGesture } from "@/lib/takeoff/item-detail";
 /**
  * The keyboard of the list of items in the detail (lot 5, first row of its specification's table): ↑/↓ the previous or
  * next item in the frozen filtered order, Enter the evidence, Escape back to the table; V accepts, E asks for the reason
- * to set aside, I asks for the individual inclusion, F2 or a digit opens the entry (the digit as its first character).
+ * to set aside, I asks for the individual inclusion, Q (« quantité ») or F2 or a digit opens the entry (the digit as its
+ * first character): Q where a keyboard has no F2 (an iPad's, a Mac's whose F2 sets the brightness).
  * No key forces, sends or spends: a new measure, a send or a forced acceptance has no shortcut.
  *
  * A key typed in a field, during a composition, or with Ctrl, ⌘, Alt or Shift (but a digit) belongs to the browser or to
@@ -40,6 +41,7 @@ export function itemDetailKeyAction(event: ItemDetailKeyEvent, inField: boolean)
     case "v": return { kind: "gesture", gesture: "accept_measured", initial: null };
     case "e": return { kind: "gesture", gesture: "set_aside", initial: null };
     case "i": return { kind: "gesture", gesture: "include_entry", initial: null };
+    case "q": return { kind: "gesture", gesture: "enter_quantity", initial: null };
     default: return null;
   }
 }

@@ -4,23 +4,21 @@ import Link from "next/link";
 import type { AnalysisReviewEvidence } from "@/lib/takeoff/analysis-review";
 import { ItemQuantityChoiceButtons, type ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
-import { forwardRef, useId, useState, type ReactNode } from "react";
+import { forwardRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import type { ItemDetailDocumentState } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { BimSurveyEvidenceLink } from "@/components/takeoff/item-table/BimSurveyEvidenceLink";
+import { PosteObtainTools, PosteRetainAction, PosteTraces, posteRetains, usePosteObtain } from "@/components/takeoff/item-detail/ItemDetailObtainQuantity";
 import { ItemTableHistory } from "@/components/takeoff/item-table/ItemTableHistory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DefinitionList } from "@/components/ui/definition-list";
-import { FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { OneLine } from "@/components/ui/one-line";
 import { workspaceContent } from "@/components/workspace";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
-import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import type { ItemDetailPlanView } from "@/lib/takeoff/item-detail-contracts";
 import { describeItemUncertainty, UNAVAILABLE_ITEM_REASON } from "@/lib/takeoff/item-uncertainty";
 import {
@@ -53,7 +51,6 @@ import {
   itemLineReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
-import { parseEnteredQuantity } from "@/lib/takeoff/quantity-entry";
 import {
   describeItemGap,
   describeItemGapPercent,
@@ -63,17 +60,23 @@ import {
   itemProofPage,
   type ItemListOrigin,
 } from "@/lib/takeoff/item-comparison";
+import { toUnitToken } from "@/lib/takeoff/units";
 import { cn } from "@/lib/utils";
 
 /**
- * The « Poste sélectionné » panel of the detail of an item: what is decided (the quantity retained, else the one measured, at the
- * size of a key figure), how it compares (measured, planned in the DPGF, the gap, retained, the source on the plan), then
- * what its plan's reading says of it (the observations and their pages, or the pages searched without a clue, never a
- * point), the decisions and entries with who took them, its state on the affaire, the source of what is shown and the
- * table's journal of the item. The gestures that decide it stay pinned at the panel's foot.
+ * The « Poste sélectionné » panel of the detail of an item, as the validated workshop board lays it (layout A,
+ * 2026-12-08): the poste's meta line and name, its key figure with what it is (« 48,60 ml mesurés », « 12,40 ml
+ * tracés », « — m · rien de mesuré sur ce plan »); while nothing is retained nor measured here, how to obtain it (trace,
+ * follow a stroke, count, enter) and the tracés already laid; the terms between hairlines (measured, planned in the
+ * DPGF, the gap, retained, the plan and its page, what the reading found); then folds closed at first: the proof (or why
+ * the reading found nothing), the state, the source and the journal. The gestures that decide it stay pinned at the
+ * panel's foot, the next one first.
  * An earlier reading (an old bookmark) shows nothing of the current one: neither its evidence, nor its decisions, nor
  * what was entered or journaled since.
  */
+
+/** What a plan without a measure to retain says when the window offers no way to get one here. */
+export const NO_MEASURE_SENTENCE = "Ce plan ne donne pas de mesure à retenir. Relisez le plan ou renseignez une saisie justifiée pour ce poste.";
 
 type Props = {
   projectId: string;
@@ -111,7 +114,6 @@ type Props = {
    * table's command.
    */
   decide: ItemDetailDecide;
-  inlineEntry?: ReactNode;
   /**
    * For an earlier reading: whether the server proved that this analysis answered the item on this plan (`proven`), is
    * checking it (`pending`) or could not (`unproven`). Nothing calls it an earlier reading of the item before it is proven.
@@ -122,22 +124,23 @@ type Props = {
 export type ItemDetailDecide = {
   offer: (gesture: ItemDetailOfferedGesture) => ItemDetailGestureOffer;
   onGesture: (gesture: ItemDetailOfferedGesture, quantityChoice?: ItemQuantityChoice) => void;
-  onEnterQuantity?: (text: string, context: { unit: string | null; whole: boolean }) => void;
   onImportBimSurvey?: () => void;
   inlineDisabled?: boolean;
 };
 
-/** The gestures offered as buttons, in the order of the list's keys (V, E, F2, I), each with the key of the list. */
+/** The gestures offered as buttons, in the order of the list's keys (V, E, Q, I), each with the key of the list. */
 const PANE_GESTURES = [
-  ["accept_measured", "V"], ["set_aside", "E"], ["enter_quantity", "F2"], ["include_entry", "I"],
+  ["accept_measured", "V"], ["set_aside", "E"], ["enter_quantity", "Q"], ["include_entry", "I"],
 ] as const satisfies ReadonlyArray<readonly [ItemDetailOfferedGesture, string]>;
 
 /**
- * The gestures that decide the item, pinned at the foot of its panel. `primaryAccept`: accepting the measured quantity is
- * the screen's next step (the ink button), unless the screen has its own (a review's send).
+ * The gestures that decide the item, pinned at the foot of its panel. `primaryAccept`: the next step is the screen's ink
+ * button, unless the screen has its own (a review's send). `lead`: the next step the window gives itself (« Retenir » the
+ * tracés), first; `accepted`: the quantity « Valider » accepts; `enterAbove`: the entry is offered above, with the tools.
  */
-function ItemDetailDecisionGroup({ line, decide, countScope = "current", primaryAccept }: {
-  line: ItemDetailLine; decide: ItemDetailDecide; countScope?: ItemCountScope; primaryAccept: boolean;
+function ItemDetailDecisionGroup({ line, decide, countScope = "current", primaryAccept, lead = null, accepted = null, enterAbove = false }: {
+  line: ItemDetailLine; decide: ItemDetailDecide; countScope?: ItemCountScope; primaryAccept: boolean; lead?: ReactNode;
+  accepted?: string | null; enterAbove?: boolean;
 }) {
   const offers = PANE_GESTURES.map(([gesture, key]) => ({ gesture, key, offer: decide.offer(gesture) }));
   if (offers.some(({ offer }) => !offer.offered && offer.reason === "reader")) {
@@ -147,22 +150,26 @@ function ItemDetailDecisionGroup({ line, decide, countScope = "current", primary
       </p>
     );
   }
-  const open = offers.filter(({ offer }) => offer.offered);
-  if (!open.length) {
+  const open = offers.filter(({ gesture, offer }) => offer.offered && !(enterAbove && gesture === "enter_quantity"));
+  if (!open.length && !lead) {
     if (decide.onImportBimSurvey) return <Button type="button" size="sm" variant="outline" disabled={decide.inlineDisabled}
       onClick={decide.onImportBimSurvey}>Importer un relevé BIM</Button>;
+    if (enterAbove) return null;
     const reason = line.eligibility.accept_measured.reason ?? line.eligibility.set_aside.reason;
     return <p className="text-xs text-muted-foreground">Aucune décision ne s’applique à ce poste : {itemDetailIneligibilityLabel(reason)}.</p>;
   }
+  const label = (gesture: ItemDetailOfferedGesture) => (gesture === "accept_measured" ? accepted ? `Valider ${accepted}` : "Valider"
+    : ITEM_DETAIL_GESTURE_LABELS[gesture]);
   return (
-    <div role="group" aria-label="Décider du poste" className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Décider du poste" className="flex flex-wrap items-start gap-2">
+      {lead}
       {open.some(({ gesture }) => gesture === "accept_measured") && line.quantityOptions ? <ItemQuantityChoiceButtons
         options={line.quantityOptions} countScope={countScope} onChoose={(choice) => decide.onGesture("accept_measured", choice)} /> : null}
       {open.filter(({ gesture }) => gesture !== "accept_measured" || !line.quantityOptions).map(({ gesture, key }) => (
         <Button key={gesture} size="sm" variant={gesture === "accept_measured" && primaryAccept ? "primary" : "outline"}
-          className={gesture === "accept_measured" ? "flex-1" : undefined}
-          title={`${ITEM_DETAIL_GESTURE_LABELS[gesture]} · touche ${key} dans la liste des postes`} onClick={() => decide.onGesture(gesture)}>
-          {ITEM_DETAIL_GESTURE_LABELS[gesture]}
+          className={cn("pointer-coarse:h-11", gesture === "accept_measured" ? "flex-1" : undefined)}
+          title={`${label(gesture)} · touche ${key} dans la liste des postes`} onClick={() => decide.onGesture(gesture)}>
+          {label(gesture)}
           <kbd aria-hidden="true" className="font-mono text-micro font-normal opacity-70">{key}</kbd>
         </Button>
       ))}
@@ -241,16 +248,6 @@ function EntryText({ entry, names, projectId }: { entry: ItemDetailEntry; names:
   );
 }
 
-/** A section of the panel that stays open: what the member reads to believe the figure. */
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className={cn(workspaceContent.section, "space-y-2 text-sm")}>
-      <h3 className={workspaceContent.sectionTitle}>{title}</h3>
-      {children}
-    </section>
-  );
-}
-
 /**
  * A quiet disclosure of the panel. `lazy`: its content is mounted once opened (the journal is read then); otherwise it
  * stays in the page, closed.
@@ -283,49 +280,25 @@ function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
     .join(" · ");
 }
 
-function ItemDetailInlineQuantities({ measured, onThisPlan, retained, unit, whole, disabled, onContinue }: {
-  measured: string;
-  /** The item's totals add up several plans: what is measured here is said to be this plan's own. */
-  onThisPlan: boolean;
-  retained: number | null;
-  unit: string | null;
-  whole: boolean;
-  disabled?: boolean;
-  onContinue: (text: string) => void;
-}) {
-  const inputId = useId();
-  const [text, setText] = useState(() => formatDecimalInput(retained));
-  const [invalid, setInvalid] = useState(false);
-  return (
-    <form aria-label={whole ? "Quantités du poste" : "Quantités du poste sur ce plan"}
-      className="grid grid-cols-2 gap-2 rounded-control border border-border-subtle p-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (disabled) return;
-        if (parseEnteredQuantity(text) === null) setInvalid(true);
-        else onContinue(text);
-      }}>
-      <div className="min-w-0 space-y-1">
-        <p className="text-xs font-medium text-muted-foreground">{onThisPlan ? "Mesuré sur ce plan" : COMPARED.measured}</p>
-        <p className="text-sm font-semibold [overflow-wrap:anywhere]">{measured}</p>
-      </div>
-      <div className="min-w-0 space-y-1">
-        <FieldLabel htmlFor={inputId} className="text-xs">{whole ? "Total retenu pour toute l’affaire" : "Quantité retenue"}</FieldLabel>
-        <Input id={inputId} size="sm" inputMode="decimal" value={text} required autoComplete="off" disabled={disabled}
-          aria-invalid={invalid || undefined}
-          aria-describedby={[unit && `${inputId}-unit`, invalid && `${inputId}-error`].filter(Boolean).join(" ") || undefined}
-          onChange={(event) => { setText(event.target.value); setInvalid(false); }} />
-        {unit ? <p id={`${inputId}-unit`} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{unit}</p> : null}
-        <Button type="submit" size="xs" variant="outline" disabled={disabled}>Continuer</Button>
-      </div>
-      {invalid ? <p id={`${inputId}-error`} role="alert" className="col-span-2 text-xs text-danger">Saisissez une quantité positive.</p> : null}
-    </form>
-  );
+/**
+ * What the figure is, in a word agreeing with its unit and its quantity: « mesuré » under 2, « mesurés » from 2, and
+ * the feminine for the units (« u », « pce ») that stand for « unités » and « pièces ».
+ */
+function stateWord(base: "mesuré" | "retenu" | "tracé", unit: string | null | undefined, quantity: number) {
+  const feminine = ["u", "pce", "pc"].includes(toUnitToken(unit ?? ""));
+  return `${base}${feminine ? "e" : ""}${Math.abs(quantity) >= 2 ? "s" : ""}`;
+}
+
+/** The first sentence of a reading's words: what the window's « Lecture » row says on one line. */
+function firstSentence(text: string | null | undefined) {
+  const trimmed = text?.trim();
+  if (!trimmed) return null;
+  return trimmed.split(/(?<=[.!?…])\s+/)[0] ?? trimmed;
 }
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, inlineEntry, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -364,15 +337,6 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
   const wholeEntry = line.wholeEntry ?? (line.entry?.scope === "affaire" ? line.entry : null);
   const canEnter = decide.offer("enter_quantity");
-  const planKey = choice.kind === "reading" || choice.kind === "dossier" ? choice.planKey : null;
-  const readingInFlight = reading?.unit === "queued" || reading?.unit === "running"
-    || reading?.attempt?.unit === "queued" || reading?.attempt?.unit === "running";
-  const enterInline = !wholeAffaire && !earlier && planKey && showPosteDecision && retainedScope === "current"
-    && !reading?.sent && !readingInFlight && canEnter.offered ? decide.onEnterQuantity : undefined;
-  const showInlineQuantities = Boolean(enterInline || inlineEntry);
-  const inlineRetained = showInlineQuantities ? line.retained : null;
-  const inlineUnit = inlineRetained?.unit ?? line.expectedUnit;
-  const inlineWhole = inlineRetained?.source === "entered" && wholeEntry?.included === true;
   const rawMeasuredText = unavailable ? "Indisponible" : answer?.outcome === "uncertain" ? COMPARED.toVerify
     : answer?.outcome === "measured" && answer.quantity ? formatItemQuantity(answer.quantity.quantity, answer.quantity.unit)
       : answer?.outcome === "not_found" ? ITEM_DETAIL_OUTCOME_LABELS.not_found : "—";
@@ -380,14 +344,35 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
     !reading?.sent && reading?.decision?.kind !== "set_aside" && (canEnter.offered || canEnter.reason !== "reader")) : null;
   const selectedObservation = choice.kind === "reading" ? choice.observationId : null;
 
-  // The figure being decided: the quantity retained, else the one measured; an earlier reading shows its own.
+  // Nothing retained and nothing this plan measures: the window offers to get the quantity (measure, count or enter it),
+  // and once tracés of the poste lie here, their total is its figure and « Retenir » its next step.
+  const obtain = usePosteObtain(line.expectedUnit);
+  const measuredHere = answer?.outcome === "measured" || Boolean(reading?.verifiedMarks?.verified);
+  const toObtain = !earlier && !line.retained && !measuredHere && !reading?.sent && reading?.decision?.kind !== "set_aside"
+    && choice.kind !== "none" && choice.kind !== "mismatch";
+  const enterHere = toObtain && canEnter.offered ? () => decide.onGesture("enter_quantity") : null;
+  const showTools = toObtain && Boolean(obtain.hand || obtain.marks || enterHere);
+  const traced = toObtain ? obtain.traced : null;
+  const retainHere = toObtain && posteRetains(obtain);
+
+  // The figure being decided, its unit and in a word what it is: the quantity retained, else the one measured, else the
+  // tracés' total, else a dash and why; an earlier reading shows its own.
   const retainedShown = !earlier && showPosteDecision && retainedScope !== "unconfirmed" ? line.retained : null;
   const retainedLabel = retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained;
-  const figure = earlier ? historical?.quantity ? { quantity: historical.quantity.value, unit: historical.quantity.unit, partial: false, label: COMPARED.measured } : null
-    : retainedShown ? { ...retainedShown, label: overPlans(retainedLabel, retainedPlans) }
-      : comparison.measured.kind === "value" ? { ...comparison.measured, label: overPlans(COMPARED.measured, observedPlans) } : null;
-  const figureReason = earlier ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure"
-    : comparison.measured.kind === "to_verify" ? COMPARED.toVerify : ITEM_STATE_LABELS[line.state];
+  const shown: { value: number | string | null; unit: string | null; state: string; label?: string; partial?: boolean } = earlier
+    ? historical?.quantity ? { value: historical.quantity.value, unit: historical.quantity.unit,
+      state: stateWord("mesuré", historical.quantity.unit, historical.quantity.value) }
+      : { value: null, unit: line.expectedUnit, state: (historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure").toLocaleLowerCase("fr") }
+    : retainedShown ? { value: retainedShown.quantity, unit: retainedShown.unit, partial: retainedShown.partial,
+      state: `${stateWord("retenu", retainedShown.unit, retainedShown.quantity)}${retainedScope === "historical" ? " pour l’ancien périmètre" : ""}`,
+      label: retainedPlans > 1 ? overPlans(retainedLabel, retainedPlans) : undefined }
+      : comparison.measured.kind === "value" ? { value: comparison.measured.quantity, unit: comparison.measured.unit, partial: comparison.measured.partial,
+        state: stateWord("mesuré", comparison.measured.unit, comparison.measured.quantity), label: observedPlans > 1 ? overPlans(COMPARED.measured, observedPlans) : undefined }
+        : traced ? { value: traced.value, unit: traced.unit, state: stateWord("tracé", traced.unit, Number(traced.value.replace(",", "."))) }
+          : { value: null, unit: line.expectedUnit, state: comparison.measured.kind === "to_verify" ? "à vérifier"
+            : answer || unavailable ? "rien de mesuré sur ce plan" : ITEM_STATE_LABELS[line.state].toLocaleLowerCase("fr") };
+  const figureValue = shown.value === null ? null : typeof shown.value === "number" ? QUANTITY_FORMAT.format(shown.value) : shown.value;
+  const figureUnit = [shown.unit, shown.value === null ? "·" : null, shown.state].filter(Boolean).join(" ");
   const reference = earlier ? historical?.reference ?? null
     : comparison.reference.kind === "value" ? { value: comparison.reference.quantity, unit: comparison.reference.unit } : null;
   const retainedText = retainedScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
@@ -395,9 +380,25 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       : retainedScope === "current" && line.decision === "pending" ? COMPARED.toDecide : "—";
   const sourcePage = proofObservation?.page ?? proofPage?.page ?? null;
   const shownPlanName = plan?.plan.name ?? (choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null);
-  // With no figure yet, the dash still carries the unit expected (« — m »).
-  const figureUnit = figure ? figure.unit ?? null : line.expectedUnit;
-  const meta = itemDetailMeta(line, figureUnit);
+  const meta = itemDetailMeta(line, shown.unit);
+  // What the reading found, on one line: its own words, else its first clue, else its outcome.
+  const lecture = earlier ? historical ? firstSentence(historical.reason)
+    : proof === "pending" ? "Vérification de cette lecture pour ce poste…" : proof !== "proven" ? "Cette lecture n’a pas pu être vérifiée pour ce poste." : null
+    : unavailable ? UNAVAILABLE_ITEM_REASON
+      : answer ? firstSentence(answer.reasonText) ?? firstSentence(answer.observations.find(({ evidence }) => evidence)?.evidence)
+        ?? firstSentence(uncertainty?.reasons[0] ?? uncertainty?.obstacle) ?? ITEM_DETAIL_OUTCOME_LABELS[answer.outcome]
+        : reading ? ITEM_UNIT_STATE_LABELS[reading.unit] : null;
+  // The fold of the proof: why nothing was found where the reading answered without a quantity, the whole proof otherwise.
+  const proofTitle = measuredHere || (earlier && historical?.quantity) ? "Preuve complète"
+    : answer || unavailable ? "Pourquoi la lecture n’a rien trouvé" : "Preuve";
+  // « Valider » accepts every answer of the poste in the table's scope (its targets, maybe several plans): it names a
+  // quantity only when it accepts the answer shown alone, never this plan's figure for a command over several.
+  const acceptsShown = Boolean(answer && line.targets.answers.length === 1
+    && line.targets.answers[0]!.answerId.toLowerCase() === answer.answerId.toLowerCase());
+  const acceptedText = acceptsShown && answer?.outcome === "measured" && answer.quantity
+    ? formatItemQuantity(answer.quantity.quantity, answer.quantity.unit) : null;
+  const deadEnd = answer && answer.outcome !== "measured" && !reading?.sent && !reading?.decision && !reading?.entry && !line.entry
+    && !line.wholeEntry && !showTools;
 
   return (
     <aside aria-label="Preuve et décisions du poste" className="flex min-h-0 flex-1 flex-col">
@@ -408,37 +409,30 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           {line.label}
         </h2>
         {outsideFilter ? <Badge size="sm" variant="outline">Hors du filtre</Badge> : null}
-        {!showInlineQuantities ? <KeyFigure size="atelier" className="pt-1" label={figure?.label} value={figure ? QUANTITY_FORMAT.format(figure.quantity) : null}
-          unit={figureUnit ?? undefined} note={figure ? figure.partial ? "Quantité partielle" : undefined : figureReason} /> : null}
+        <KeyFigure size="atelier" className="pt-1" label={shown.label} value={figureValue} unit={figureUnit || undefined}
+          note={shown.partial ? "Quantité partielle" : retainedScope === "unconfirmed" && !earlier ? "Périmètre du comptage à confirmer" : undefined} />
       </header>
 
-      {showInlineQuantities ? (
-        <ItemDetailInlineQuantities
-          key={JSON.stringify([projectId, line.itemId, planKey, answer?.answerId, inlineRetained?.quantity, inlineUnit, inlineWhole])}
-          measured={rawMeasuredText} onThisPlan={!inlineWhole && severalPlans} retained={inlineRetained?.quantity ?? null}
-          unit={inlineUnit} whole={inlineWhole} disabled={decide.inlineDisabled || !enterInline}
-          onContinue={(text) => enterInline?.(text, { unit: inlineUnit, whole: inlineWhole })} />
-      ) : null}
-      {inlineEntry}
       {reading?.sent ? (
         <p role="status" className="rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="poste-detail-sent">
           Ce plan est envoyé au devis : sa lecture se consulte ici, aucune décision ne s’y prend plus.
         </p>
       ) : null}
+      {showTools ? <PosteObtainTools obtain={obtain} onEnter={enterHere} /> : null}
+      {traced ? <PosteTraces obtain={obtain} /> : null}
 
       <div className="space-y-2">
-        <DefinitionList items={[
-          ...(!showInlineQuantities ? [{ term: overPlans(COMPARED.measured, observedPlans), value: earlier ? historical?.quantity
+        <DefinitionList className="border-y border-border-subtle py-4" items={[
+          { term: overPlans(COMPARED.measured, observedPlans), value: earlier ? historical?.quantity
             ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—" : measuredText,
-          mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" as const : "default" as const }] : []),
+          mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" as const : "default" as const },
           ...(earlier ? reference ? [{ term: COMPARED.reference, value: formatItemQuantity(reference.value, reference.unit), mono: true }] : []
             : referenceText ? [{ term: COMPARED.reference, value: referenceText, mono: true }] : []),
           ...(!earlier && comparison.reference.kind === "value"
             ? [{ term: COMPARED.gap, value: gapText, mono: true, tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
-          ...(!earlier && showPosteDecision && (!showInlineQuantities || retainedScope !== "current")
-            ? [{ term: overPlans(retainedLabel, retainedPlans), value: retainedText, mono: true }] : []),
-          // The plan shown's own figure, when the totals above add up several plans (the inline form says it already).
-          ...(severalPlans && !showInlineQuantities && (choice.kind === "reading" || choice.kind === "dossier")
+          ...(!earlier && showPosteDecision ? [{ term: overPlans(retainedLabel, retainedPlans), value: retainedText, mono: true }] : []),
+          // The plan shown's own figure, when the totals above add up several plans.
+          ...(severalPlans && (choice.kind === "reading" || choice.kind === "dossier")
             ? [{ term: uiText("Mesuré sur ce plan"), value: rawMeasuredText, mono: true }] : []),
           { term: "Plan", value: shownPlanName ? sourcePage !== null ? (
             <Button variant="link" size="xs" className="inline-flex h-auto max-w-36 gap-1 p-0 font-mono text-xs"
@@ -448,6 +442,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
               <span className="min-w-0 truncate">{shownPlanName}</span><span className="shrink-0">· p. {sourcePage}</span>
             </Button>
           ) : <OneLine className="max-w-36">{shownPlanName}</OneLine> : "—", mono: true },
+          ...(lecture ? [{ term: "Lecture", value: <OneLine className="max-w-48 text-start">{lecture}</OneLine>, mono: false }] : []),
         ]} />
         {!showSummary && reading?.verifiedMarks?.verified ? <p className="text-xs">{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
           : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
@@ -462,140 +457,102 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         </p> : null}
       </div>
 
+      {/* What was entered, and what the member may do with it or with the measure, stays in view. */}
+      {!earlier && (reading?.entry || line.entry || entryScopeActions || measureRetention) ? (
+        <div className="space-y-2 text-sm">
+          {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} projectId={projectId} /></p> : null}
+          {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} projectId={projectId} /></p> : null}
+          {entryScopeActions}
+          {measureRetention}
+        </div>
+      ) : null}
       {measure}
 
-      <Section title="Preuve">
-        {showSummary && methods ? <p className="text-xs text-muted-foreground">{methods}</p> : null}
-        {earlier && historical ? (
-          <div className="space-y-2">
-            {historical.reason ? <p>{historical.reason}</p> : null}
-            {historical.observations.slice(0, 3).map((observation) => (
-              <div key={observation.id}>
-                <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onPage(observation.page)}>Page {observation.page}</Button>
-                <p className="text-xs">{observation.evidence}</p>
-              </div>
-            ))}
-            {historical.pages.length ? <p className="text-xs text-muted-foreground">Pages cherchées : {formatItemDetailPages(historical.pages)}</p> : null}
-          </div>
-        ) : earlier && proof === "pending" ? (
-          <p className="text-muted-foreground" role="status">Vérification de cette lecture pour ce poste…</p>
-        ) : earlier && proof !== "proven" ? (
-          <p className="text-muted-foreground">Cette lecture n’a pas pu être vérifiée pour ce poste.</p>
-        ) : earlier ? (
-          <p>Lecture antérieure du poste sur ce plan : sa preuve n’est pas celle de la lecture actuelle, qui est montrée
-            depuis les autres plans du poste.</p>
-        ) : choice.kind === "dossier" || choice.kind === "source" ? (
-          <p>À mesurer : aucune analyse n’a encore lu ce poste sur ce plan. Le plan affiché est celui du dossier.</p>
-        ) : choice.kind === "none" || choice.kind === "mismatch" ? (
-          <p>Aucun plan n’est associé à ce poste pour le moment.</p>
-        ) : unavailable ? (
-          <p>{UNAVAILABLE_ITEM_REASON}</p>
-        ) : !answer ? (
-          <p>{reading ? ITEM_UNIT_STATE_LABELS[reading.unit] : "Pas de lecture"} : aucune réponse de ce plan pour ce poste.</p>
-        ) : answer.outcome === "not_found" ? (
-          <p data-testid="poste-detail-not-found">
-            Non trouvé sur les pages cherchées : {formatItemDetailPages(answer.searchedPages)}. Aucun repère n’est proposé.
-          </p>
-        ) : (
-          <>
-            {uncertainty ? (
-              <div className="space-y-1">
-                {uncertainty.candidate ? <p className="font-medium">{uncertainty.candidate}</p> : null}
-                <p>{uncertainty.reasons.length ? uncertainty.reasons.join(" · ") : uncertainty.obstacle}</p>
-                {uncertainty.action === "enter" && canEnter.offered ? (
-                  <Button size="xs" variant="outline" onClick={() => decide.onGesture("enter_quantity")}>{uncertainty.label}</Button>
-                ) : uncertainty.page !== null ? (
-                  <Button size="xs" variant="link" className="p-0" onClick={() => onPage(uncertainty.page!)}>
-                    {uncertainty.action === "count" ? `Ouvrir la page ${uncertainty.page} pour compter les repères` : uncertainty.label}
-                  </Button>
-                ) : null}
-              </div>
-            ) : (
-              <p>{ITEM_DETAIL_OUTCOME_LABELS[answer.outcome]}{answer.quantity ? ` · ${formatItemQuantity(answer.quantity.quantity,
-                answer.quantity.unit)}` : ""}{answer.reasonText ? ` — ${answer.reasonText}` : ""}</p>
-            )}
-            {!reading?.verifiedMarks?.pages.length && !answer.observations.some(({ page }) => page !== null) &&
-              <p>La lecture n’indique aucun emplacement pour ce poste.</p>}
-            {showSummary && answer.observations.length ? (
-              <ul className="space-y-2">
-                {answer.observations.slice(0, 2).map((observation) => (
-                  <li key={observation.observationId} className="text-xs">
-                    {observation.page !== null ? (
-                      <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={observation.observationId === selectedObservation}
-                        onClick={() => onObservation(observation)}>Voir la preuve · page {observation.page}</Button>
-                    ) : null}
-                    {observation.evidence ? <p>{observation.evidence}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </>
-        )}
-        {answer && answer.outcome !== "not_found" ? <p className="text-xs text-muted-foreground">Pages cherchées : {formatItemDetailPages(answer.searchedPages)}</p> : null}
-        {answer?.unreadablePages.length ? <p className="text-xs text-warning">Pages illisibles : {formatItemDetailPages(answer.unreadablePages)}</p> : null}
-        {answer?.anomalies.length ? <p className="text-xs">À vérifier : {answer.anomalies.map((anomaly) => ITEM_ANOMALY_LABELS[anomaly]).join(" · ")}</p> : null}
-      </Section>
-
-      <Section title="Décisions">
-        {earlier ? <p className="text-muted-foreground">Les décisions portent sur la lecture actuelle de ce plan.</p> : (
-          <>
-            {showPosteDecision && (reading?.decision ? (
-              <p>{reading.decision.kind === "accepted" ? "Accepté"
-                : `Écarté (${ITEM_SET_ASIDE_REASON_LABELS[reading.decision.reason]}${reading.decision.note ? ` — ${reading.decision.note}` : ""})`}
-              {" "}par {who(names, reading.decision.actorId)}, le {formatItemDetailDate(reading.decision.at)}</p>
-            ) : <p className="text-muted-foreground">Aucune décision sur ce plan.</p>)}
-            {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} projectId={projectId} /></p> : null}
-            {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} projectId={projectId} /></p> : null}
-            {entryScopeActions}
-            {answer && answer.outcome !== "measured" && !reading?.sent && !reading?.decision && !reading?.entry && !line.entry && !line.wholeEntry &&
-              <p>Ce plan ne donne pas de mesure à retenir. Relisez le plan ou renseignez une saisie justifiée pour ce poste.</p>}
-            {measureRetention}
-          </>
-        )}
-      </Section>
-
       <div className="flex flex-col">
-        {!earlier && answer?.observations.length ? (
-          <Fold title={`Observations (${answer.observations.length})`}>
-            <div className="overflow-x-auto">
-              <table aria-label="Observations" data-register="atelier" className="register-table w-full text-left text-xs">
-                <thead>
-                  <tr>
-                    <th scope="col">Quantité</th>
-                    <th scope="col">Page</th>
-                    <th scope="col">Rôle</th>
-                    <th scope="col">Source</th>
-                    <th scope="col">Confiance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {answer.observations.map((observation) => (
-                    <tr key={observation.observationId} aria-current={observation.observationId === selectedObservation ? "true" : undefined}
-                      className={observation.observationId === selectedObservation ? "bg-secondary" : undefined}>
-                      <td data-figure="" className="whitespace-nowrap">
-                        {formatItemQuantity(observation.quantity, observation.unit)}
-                        {observation.row && (observation.row.quantity !== observation.quantity || observation.row.unit !== observation.unit)
-                          ? <span className="block text-muted-foreground">revue : {formatItemQuantity(observation.row.quantity, observation.row.unit)}</span>
-                          : null}
-                      </td>
-                      <td>
-                        {observation.page === null ? "—" : (
-                          <Button variant="link" size="xs" className="h-auto p-0 font-mono" aria-pressed={observation.observationId === selectedObservation}
-                            aria-label={`Page ${observation.page} : ${observation.evidence ?? "observation"}`} onClick={() => onObservation(observation)}>
-                            {observation.page}
-                          </Button>
-                        )}
-                      </td>
-                      <td>{ROLE_LABELS[observation.role]}{observation.row?.isExcluded ? " · ligne exclue" : ""}</td>
-                      <td className="whitespace-normal">{observation.evidence ?? "—"}</td>
-                      <td>{observation.confidence === null ? "—" : CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <Fold title={proofTitle} testId="poste-detail-preuve">
+          {showSummary && methods ? <p className="text-xs text-muted-foreground">{methods}</p> : null}
+          {earlier && historical ? (
+            <div className="space-y-2">
+              {historical.reason ? <p>{historical.reason}</p> : null}
+              {historical.observations.slice(0, 3).map((observation) => (
+                <div key={observation.id}>
+                  <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onPage(observation.page)}>Page {observation.page}</Button>
+                  <p className="text-xs">{observation.evidence}</p>
+                </div>
+              ))}
+              {historical.pages.length ? <p className="text-xs text-muted-foreground">Pages cherchées : {formatItemDetailPages(historical.pages)}</p> : null}
             </div>
-          </Fold>
-        ) : null}
+          ) : earlier && proof === "pending" ? (
+            <p className="text-muted-foreground" role="status">Vérification de cette lecture pour ce poste…</p>
+          ) : earlier && proof !== "proven" ? (
+            <p className="text-muted-foreground">Cette lecture n’a pas pu être vérifiée pour ce poste.</p>
+          ) : earlier ? (
+            <p>Lecture antérieure du poste sur ce plan : sa preuve n’est pas celle de la lecture actuelle, qui est montrée
+              depuis les autres plans du poste.</p>
+          ) : choice.kind === "dossier" || choice.kind === "source" ? (
+            <p>À mesurer : aucune analyse n’a encore lu ce poste sur ce plan. Le plan affiché est celui du dossier.</p>
+          ) : choice.kind === "none" || choice.kind === "mismatch" ? (
+            <p>Aucun plan n’est associé à ce poste pour le moment.</p>
+          ) : unavailable ? (
+            <p>{UNAVAILABLE_ITEM_REASON}</p>
+          ) : !answer ? (
+            <p>{reading ? ITEM_UNIT_STATE_LABELS[reading.unit] : "Pas de lecture"} : aucune réponse de ce plan pour ce poste.</p>
+          ) : answer.outcome === "not_found" ? (
+            <p data-testid="poste-detail-not-found">
+              Non trouvé sur les pages cherchées : {formatItemDetailPages(answer.searchedPages)}. Aucun repère n’est proposé.
+            </p>
+          ) : (
+            <>
+              {uncertainty ? (
+                <div className="space-y-1">
+                  {uncertainty.candidate ? <p className="font-medium">{uncertainty.candidate}</p> : null}
+                  <p>{uncertainty.reasons.length ? uncertainty.reasons.join(" · ") : uncertainty.obstacle}</p>
+                  {uncertainty.action === "enter" && canEnter.offered ? (
+                    <Button size="xs" variant="outline" onClick={() => decide.onGesture("enter_quantity")}>{uncertainty.label}</Button>
+                  ) : uncertainty.page !== null ? (
+                    <Button size="xs" variant="link" className="p-0" onClick={() => onPage(uncertainty.page!)}>
+                      {uncertainty.action === "count" ? `Ouvrir la page ${uncertainty.page} pour compter les repères` : uncertainty.label}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                <p>{ITEM_DETAIL_OUTCOME_LABELS[answer.outcome]}{answer.quantity ? ` · ${formatItemQuantity(answer.quantity.quantity,
+                  answer.quantity.unit)}` : ""}{answer.reasonText ? ` — ${answer.reasonText}` : ""}</p>
+              )}
+              {!reading?.verifiedMarks?.pages.length && !answer.observations.some(({ page }) => page !== null) &&
+                <p>La lecture n’indique aucun emplacement pour ce poste.</p>}
+              {showSummary && answer.observations.length ? (
+                <ul className="space-y-2">
+                  {answer.observations.slice(0, 2).map((observation) => (
+                    <li key={observation.observationId} className="text-xs">
+                      {observation.page !== null ? (
+                        <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={observation.observationId === selectedObservation}
+                          onClick={() => onObservation(observation)}>Voir la preuve · page {observation.page}</Button>
+                      ) : null}
+                      {observation.evidence ? <p>{observation.evidence}</p> : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          )}
+          {answer && answer.outcome !== "not_found" ? <p className="text-xs text-muted-foreground">Pages cherchées : {formatItemDetailPages(answer.searchedPages)}</p> : null}
+          {answer?.unreadablePages.length ? <p className="text-xs text-warning">Pages illisibles : {formatItemDetailPages(answer.unreadablePages)}</p> : null}
+          {answer?.anomalies.length ? <p className="text-xs">À vérifier : {answer.anomalies.map((anomaly) => ITEM_ANOMALY_LABELS[anomaly]).join(" · ")}</p> : null}
+          <h4 className="pt-1 typo-meta">Décisions</h4>
+          {earlier ? <p className="text-muted-foreground">Les décisions portent sur la lecture actuelle de ce plan.</p> : (
+            <>
+              {showPosteDecision && (reading?.decision ? (
+                <p>{reading.decision.kind === "accepted" ? "Accepté"
+                  : `Écarté (${ITEM_SET_ASIDE_REASON_LABELS[reading.decision.reason]}${reading.decision.note ? ` — ${reading.decision.note}` : ""})`}
+                {" "}par {who(names, reading.decision.actorId)}, le {formatItemDetailDate(reading.decision.at)}</p>
+              ) : <p className="text-muted-foreground">Aucune décision sur ce plan.</p>)}
+              {deadEnd ? <p>{NO_MEASURE_SENTENCE}</p> : null}
+            </>
+          )}
+          {!earlier && answer?.observations.length ? <ObservationsTable observations={answer.observations} selected={selectedObservation}
+            onObservation={onObservation} /> : null}
+        </Fold>
 
         {!showSummary ? <Fold title="État">
           <p>{ITEM_STATE_LABELS[line.state]}{showPosteDecision && line.decision !== "none" ? ` · ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
@@ -630,19 +587,68 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           )}
         </Fold>
       </div>
-
-      {analysisReview ? (
-        <Link href={analysisReview.detailsHref} className="w-fit text-sm text-primary underline underline-offset-2">Détail complet du poste</Link>
-      ) : null}
       </div>
 
       {/* Pinned at the foot of the panel under what scrolls, inside the evidence: the decision stays in view of what it
           decides, and Échap from it comes back to the table like the rest of the evidence. */}
-      {!earlier ? (
-        <div className="shrink-0 border-t border-border-subtle px-4 py-2">
-          <ItemDetailDecisionGroup line={line} decide={decide} countScope={countScope} primaryAccept={primaryAccept} />
+      {!earlier || analysisReview ? (
+        <div className="flex shrink-0 flex-col gap-2 border-t border-border-subtle px-4 py-2">
+          {!earlier ? <ItemDetailDecisionGroup line={line} decide={decide} countScope={countScope} primaryAccept={primaryAccept}
+            accepted={acceptedText}
+            lead={retainHere ? <PosteRetainAction obtain={obtain} primary={primaryAccept} /> : null}
+            enterAbove={Boolean(enterHere && showTools)} /> : null}
+          {analysisReview ? (
+            <Link href={analysisReview.detailsHref} className="inline-flex w-fit items-center text-sm text-primary underline underline-offset-2 pointer-coarse:min-h-11">Détail complet du poste</Link>
+          ) : null}
         </div>
       ) : null}
     </aside>
   );
 });
+
+/** The reading's observations: quantity, page (a touch shows it on the plan), role, source and confidence. */
+function ObservationsTable({ observations, selected, onObservation }: { observations: readonly ItemDetailObservation[];
+  selected: string | null; onObservation: (observation: ItemDetailObservation) => void }) {
+  return (
+    <div className="space-y-1 pt-1">
+      <h4 className="typo-meta">Observations ({observations.length})</h4>
+      <div className="overflow-x-auto">
+        <table aria-label="Observations" data-register="atelier" className="register-table w-full text-left text-xs">
+          <thead>
+            <tr>
+              <th scope="col">Quantité</th>
+              <th scope="col">Page</th>
+              <th scope="col">Rôle</th>
+              <th scope="col">Source</th>
+              <th scope="col">Confiance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {observations.map((observation) => (
+              <tr key={observation.observationId} aria-current={observation.observationId === selected ? "true" : undefined}
+                className={observation.observationId === selected ? "bg-secondary" : undefined}>
+                <td data-figure="" className="whitespace-nowrap">
+                  {formatItemQuantity(observation.quantity, observation.unit)}
+                  {observation.row && (observation.row.quantity !== observation.quantity || observation.row.unit !== observation.unit)
+                    ? <span className="block text-muted-foreground">revue : {formatItemQuantity(observation.row.quantity, observation.row.unit)}</span>
+                    : null}
+                </td>
+                <td>
+                  {observation.page === null ? "—" : (
+                    <Button variant="link" size="xs" className="h-auto p-0 font-mono" aria-pressed={observation.observationId === selected}
+                      aria-label={`Page ${observation.page} : ${observation.evidence ?? "observation"}`} onClick={() => onObservation(observation)}>
+                      {observation.page}
+                    </Button>
+                  )}
+                </td>
+                <td>{ROLE_LABELS[observation.role]}{observation.row?.isExcluded ? " · ligne exclue" : ""}</td>
+                <td className="whitespace-normal">{observation.evidence ?? "—"}</td>
+                <td>{observation.confidence === null ? "—" : CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

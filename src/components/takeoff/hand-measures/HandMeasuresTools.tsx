@@ -19,7 +19,7 @@ import { useCaughtWords } from "./HandMeasuresLayer";
 import { cardOffersScale, HandScaleChoice, HandScaleLengthForm, scaleEntryAsked } from "./HandScaleParts";
 
 /**
- * Bare keys of the tools: free on the detail of a poste (the list's V E I F2 digits, the marks' R T D A N P, « Plan seul »'s
+ * Bare keys of the tools: free on the detail of a poste (the list's V E I Q F2 digits, the marks' R T D A N P, « Plan seul »'s
  * M, « Symboles identiques »'s S: following a stroke takes the U of « suivre »).
  */
 export const HAND_MEASURES_KEYS = { trace: "l", follow: "u" } as const satisfies Record<HandGesture, string>;

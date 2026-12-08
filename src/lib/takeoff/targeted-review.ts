@@ -89,7 +89,7 @@ export function targetedReviewLines<T extends ReviewItem>(items: readonly T[], t
 export type Acceptance = { enabled: boolean; reason: string | null };
 
 const STALE_REASON = "Règles à recalculer : ce qu’elles disaient peut ne plus tenir, V ne les lève pas. Utilisez « Recalculer les règles ».";
-const TO_ENTER_REASON = "Une quantité à saisir ne s’accepte pas : saisissez-la (F2, puis Entrée).";
+const TO_ENTER_REASON = "Une quantité à saisir ne s’accepte pas : saisissez-la (Q, puis Entrée).";
 const UNLOCATED_SURFACE_REASON = "Situez la surface sur le plan, corrigez le contrôle d’échelle ou écartez la ligne.";
 
 const UNDECIDED_HYPOTHESIS_REASON = "Hypothèse non présélectionnée : V ne l’inclut pas. Saisissez sa quantité ou incluez la ligne.";
@@ -114,7 +114,7 @@ export function acceptanceOf(item: ReviewItem, level: string | null): Acceptance
     return { enabled: false, reason: "Déclarez la base des surfaces imprimées dans l’encadré de la page." };
   }
   if (failures.some(failure => failure.code === "AREA_EQUIPPED_TO_ENTER")) {
-    return { enabled: false, reason: "Saisissez et justifiez la surface réellement équipée (F2, puis Entrée)." };
+    return { enabled: false, reason: "Saisissez et justifiez la surface réellement équipée (Q, puis Entrée)." };
   }
   // TI-686 H17: a failure V never settles (a quantity to enter) refuses V on the whole line, as the database does
   // (TAKEOFF_RULE_NOT_ACCEPTABLE), even beside failures V settles.

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks, type CountMarksContextValue, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -26,7 +26,8 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  focusWindowButton, useWorkspaceToolSheet, useWorkspaceWindowed, WORKSPACE_PANE_ATTRIBUTE, WorkspaceWindowClose, workspaceContent,
+  focusWindowButton, useWorkspaceToolSheet, useWorkspaceWindowed, WORKSPACE_PANE_ATTRIBUTE, WorkspaceWindowClose, WorkspaceWindowGrip,
+  workspaceContent,
 } from "@/components/workspace";
 import {
   TAKEOFF_COUNT_MARK_REASON_LABELS,
@@ -361,7 +362,16 @@ function RefusedQuestionDialog({ marks, numbers }: { marks: CountMarksContextVal
   );
 }
 
-function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers: Record<string, number> }) {
+/** A position that wraps between its two coordinates, never inside one (« 12,3 % » stays whole). */
+function wrappingPlace(place: string) {
+  return place.split(" × ").map((part, index) => (
+    <Fragment key={index}>{index ? " × " : null}<span className="whitespace-nowrap">{part}</span></Fragment>
+  ));
+}
+
+function MarksList({ marks, numbers, windowed }: { marks: CountMarksContextValue; numbers: Record<string, number>;
+  /** In a window the list runs in the window's own scroll, as tall as the member sizes the window. */
+  windowed: boolean }) {
   const grid = useRef<HTMLTableElement>(null);
   const listed = useMemo(() => marks.shown.filter((mark) => mark.state !== "removed" && mark.state !== "withdrawn"), [marks.shown]);
   const activeIndex = listed.findIndex((mark) => mark.markId === marks.activeId);
@@ -404,7 +414,9 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
 
   return (
     <div className="flex flex-col">
-      <div className="max-h-72 overflow-auto">
+      {/* Each row keeps one line, in a window too (it scrolls sideways when narrow): wrapped cells put the « Retirer »
+          button under the middle of a row, where a click, a finger or the Pencil means to select the mark. */}
+      <div className={windowed ? "overflow-x-auto" : "max-h-72 overflow-auto"}>
         <table ref={grid} role="grid" tabIndex={0} aria-label="Repères du poste sur la page" aria-rowcount={listed.length + 1}
           aria-activedescendant={marks.activeId && activeIndex >= 0 ? `repere-${marks.activeId}` : undefined}
           aria-keyshortcuts="ArrowUp ArrowDown Home End R Delete T D A N P" data-testid="reperes-liste"
@@ -435,7 +447,7 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
                   aria-selected={mark.markId === marks.activeId} aria-rowindex={(numbers[mark.markId] ?? 0) + 1}
                   className={cn("cursor-pointer", mark.markId === marks.activeId && "bg-primary/10")}
                   onClick={() => { marks.select(mark.markId); grid.current?.focus({ preventScroll: true }); }}>
-                  <td role="gridcell" className="font-mono tabular-nums">{numbers[mark.markId]}</td>
+                  <td role="gridcell" className="whitespace-nowrap font-mono tabular-nums">{numbers[mark.markId]}</td>
                   {hasSymbols ? <td role="gridcell" className="py-cell-y">
                     {proposal ? (
                       <div className="flex items-center gap-1">
@@ -463,7 +475,7 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
                   <td role="gridcell" data-column="origin" className={proposal ? "min-w-32 whitespace-normal" : undefined}>
                     {mark.mark ? countMarkOriginLabel(mark.mark, names, viewerId) : "Ajouté par vous"}
                   </td>
-                  <td role="gridcell" data-column="place" className="font-mono tabular-nums">{countMarkPlace(mark)}</td>
+                  <td role="gridcell" data-column="place" className="font-mono tabular-nums">{wrappingPlace(countMarkPlace(mark))}</td>
                   <td role="gridcell">{decision}</td>
                   {hasOthers ? <td role="gridcell">{others.map((other) => `${COUNT_MARK_SHOWN_STATE_LABELS[other.state]} pour « ${marks.itemLabels[other.itemId] ?? "un autre poste"} »`).join(" ; ")}</td> : null}
                 </tr>
@@ -517,13 +529,16 @@ function RemovedList({ marks }: { marks: CountMarksContextValue }) {
   );
 }
 
-function DraftBar({ marks, numbers, bar, onSave, compact }: { marks: CountMarksContextValue; numbers: Record<string, number>;
-  bar: RefObject<HTMLDivElement | null>; onSave: () => void; compact: boolean }) {
+function DraftBar({ marks, numbers, bar, onSave, compact, pinned }: { marks: CountMarksContextValue; numbers: Record<string, number>;
+  bar: RefObject<HTMLDivElement | null>; onSave: () => void; compact: boolean;
+  /** Held at the foot of the panel's scroll, its own list of changes scrolling: « Enregistrer » and « Abandonner »
+   *  stay in view however many gestures wait and however low the panel is. */
+  pinned: boolean }) {
   const entries = marks.draft?.entries ?? [];
   if (!entries.length) return null;
   const pending = plural(entries.length, "modification non enregistrée", "modifications non enregistrées");
   const changes = (
-    <ul className={cn("flex flex-col gap-1", compact && "max-h-20 overflow-y-auto")}>
+    <ul className={cn("flex flex-col gap-1", compact ? "max-h-20 overflow-y-auto" : pinned && "max-h-32 overflow-y-auto overscroll-contain")}>
       {entries.map((entry) => (
         <li key={entry.id} className="flex flex-wrap items-center gap-2">
           <span>{entryLabel(entry, numbers)}</span>
@@ -540,7 +555,8 @@ function DraftBar({ marks, numbers, bar, onSave, compact }: { marks: CountMarksC
     </ul>
   );
   return (
-    <div ref={bar} className="flex flex-col gap-1 border-t border-border bg-surface px-4 py-2 text-xs" data-testid="reperes-session">
+    <div ref={bar} className={cn("flex flex-col gap-1 border-t border-border bg-surface px-4 py-2 text-xs", pinned && "sticky bottom-0 z-[1]")}
+      data-testid="reperes-session">
       {compact ? (
         <details>
           <summary className="min-h-6 cursor-pointer py-1 font-medium text-foreground">{pending}</summary>
@@ -643,10 +659,8 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
     ?? marks.removed?.marks.find(({ markId }) => markId === marks.activeId);
   const selectedSymbol = symbolSearchProposal(selected);
 
-  return (
-    <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panel.open}
-      className={cn("flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface", className)} data-testid="reperes-panneau"
-      {...(windowed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1 } : {})}>
+  const head = (
+    <>
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
       {windowed ? (
         <div className={workspaceContent.windowHeader}>
@@ -656,6 +670,10 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
         </div>
       ) : null}
       {windowed && armed ? <p id={holdId} className={workspaceContent.windowLocked}>{COUNT_MARKS_HOLD}</p> : null}
+    </>
+  );
+  const content = (
+    <>
       <CountSymbolSearchInstruction />
       <CountSymbolReview enabled={tab === "list" && marks.panel.open} />
       {marks.status === "refused" ? (
@@ -724,7 +742,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
                 {selectedSymbol ? <div className="border-b border-border px-4 py-2">
                   <CountSymbolEvidence proposal={selectedSymbol} />
                 </div> : null}
-                <MarksList marks={marks} numbers={numbers} />
+                <MarksList marks={marks} numbers={numbers} windowed={windowed} />
                 <label className="flex items-center gap-2 px-4 py-1 text-xs text-muted-foreground">
                   <input type="checkbox" checked={withRemoved} onChange={(event) => {
                     setWithRemoved(event.target.checked);
@@ -737,7 +755,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
             ) : <CountMarksHistory markNumbers={numbers} />}
           </div> : null}
           </div>
-          <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} compact={symbolReview} />
+          <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} compact={symbolReview} pinned={sheet} />
           <p className="shrink-0 border-t border-border px-4 py-2 font-mono text-micro text-muted-foreground" data-testid="reperes-touches">
             {marks.canEdit ? (guiding ? "R retenir · Suppr retirer" : `${COUNT_MARKS_LIST_KEYS_HELP} · ${COUNT_MARKS_PLAN_KEYS_HELP}`)
               : "↑ ↓ repère · Début Fin"}
@@ -745,6 +763,20 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
           </p>
         </>
       )}
+    </>
+  );
+  // As a window it shares its column with the others (no cap of its own), as tall as the member sizes it.
+  return (
+    <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panel.open}
+      className={cn("flex flex-col border-t border-border bg-surface", !windowed && "max-h-[28rem] shrink-0", className)}
+      data-testid="reperes-panneau" {...(windowed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1, "data-workspace-window": "" } : {})}>
+      {/* A panel of its own (a sheet, a window) scrolls under its heading in a box of its own, clipped to its corners: the
+          window's grip stands outside it, in the gap under the window, and the pinned session bar at the foot of that
+          scroll. */}
+      {head}
+      {sheet ? <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain",
+        windowed ? "rounded-b-[inherit]" : "rounded-[inherit]")}>{content}</div> : content}
+      {windowed ? <WorkspaceWindowGrip sizeKey={COUNT_MARKS_PANEL_ID} title="Repères du poste" /> : null}
       {marks.dialog?.kind === "remove" && dialogMark ? (
         <RemoveDialog mark={dialogMark} number={numbers[dialogMark.markId] ?? 0} onClose={marks.closeDialog}
           onConfirm={(reason, note) => { marks.closeDialog(); marks.remove(dialogMark.markId, reason, note); }} />
