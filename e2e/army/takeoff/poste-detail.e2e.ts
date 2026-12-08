@@ -19,6 +19,11 @@ import { fictionalSendPlanPdf, posteFigure, seedItemSendAffaire, seedUnansweredP
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
 const LABELS = ["Lavabo", "Vanne DN32", "Siphon de sol", "Évier"];
 const ANSWERS: SeededAnswer[] = ["measured", "uncertain", "not_found", "measured"];
+/** What the workspace's side slots lay out: their parts, a panel the frame keeps seen through its box, the separator aside. */
+const SIDE_PARTS = ["start", "end"].flatMap((side) => [
+  `[data-workspace-slot="${side}"] > :not([data-workspace-kept], [role="separator"])`,
+  `[data-workspace-slot="${side}"] > [data-workspace-kept] > *`,
+]).join(", ");
 
 /** A fictional plan of nine pages, each saying its number. */
 async function fictionalPlanPdf(label: string) {
@@ -212,6 +217,44 @@ describe("Détail du poste", () => {
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await postesPanel.click();
       await expect(postesPanel).toHaveAttribute("aria-expanded", "true");
+      await expect(list).toBeVisible();
+
+      // 1b. The workspace crosses 64rem and back (the app's side panel opened on a laptop, a tablet turned): its windows
+      // turn into bottom sheets and back, and each panel stays the element it was, with what it holds. Each part of the
+      // side slots is marked from the page first, whatever it says, and « Liste des postes » scrolled (given a short
+      // height here, its four items fitting).
+      const viewport = await ui.browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+      const scrolled = await ui.browser.evaluate((selector) => {
+        document.querySelectorAll<HTMLElement>(selector).forEach((part, index) => { part.dataset.armyKept = String(index); });
+        let scroller = document.querySelector<HTMLElement>('[role="listbox"][aria-label="Liste des postes"]');
+        while (scroller && !scroller.matches("[data-workspace-slot]") && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY)) {
+          scroller = scroller.parentElement;
+        }
+        if (!scroller || scroller.matches("[data-workspace-slot]")) return 0;
+        scroller.dataset.armyScroller = "";
+        scroller.style.maxBlockSize = "3rem";
+        scroller.scrollTop = 24;
+        return scroller.scrollTop;
+      }, SIDE_PARTS);
+      expect(scrolled).toBeGreaterThan(0);
+      const sides = () => ui.browser.evaluate((selector) => {
+        const scroller = document.querySelector<HTMLElement>("[data-army-scroller]");
+        return {
+          narrow: document.querySelector("[data-workspace]")!.hasAttribute("data-workspace-narrow"),
+          parts: [...document.querySelectorAll<HTMLElement>(selector)].map((part) => part.dataset.armyKept ?? "remonté").sort(),
+          scrollTop: scroller?.checkVisibility() ? scroller.scrollTop : null,
+        };
+      }, SIDE_PARTS);
+      const kept = await sides();
+      expect(kept.parts.length).toBeGreaterThan(1);
+      expect(kept.scrollTop).toBe(scrolled);
+      await ui.browser.setViewport({ width: 820, height: 1180 });
+      await expect.poll(async () => { const now = await sides(); return { narrow: now.narrow, parts: now.parts }; })
+        .toEqual({ narrow: true, parts: kept.parts });
+      shots.narrow = await app.screenshot("poste-detail-sous-64rem");
+      await ui.browser.setViewport(viewport);
+      await expect.poll(sides).toEqual(kept);
+      await ui.browser.evaluate(() => document.querySelector<HTMLElement>("[data-army-scroller]")?.style.removeProperty("max-block-size"));
       await expect(list).toBeVisible();
 
       // 2. The keyboard moves between the items of the frozen order in place: the history does not grow per arrow.
