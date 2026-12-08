@@ -16,7 +16,9 @@ type State = { kind: "idle" } | { kind: "done" | "failed"; text: string };
  * correct its marks while it has none; the server proposes, once, a mark on each occurrence of what its observations cite,
  * then the marks shown are read again and the result said in one line. A proposal counts nothing until it is retained.
  */
-export function ItemDetailLocateMarks({ projectId, answerId, locatable }: { projectId: string; answerId: string; locatable: boolean }) {
+export function ItemDetailLocateMarks({ projectId, answerId, locatable, size = "xs" }: { projectId: string; answerId: string; locatable: boolean;
+  /** « md » where it sits among touch-sized actions (the poste highlight's bar). */
+  size?: "xs" | "md" }) {
   const marks = useCountMarks();
   const [state, setState] = useState<State>({ kind: "idle" });
   if (state.kind === "done") return <p role="status" className="text-xs">{state.text}</p>;
@@ -38,7 +40,7 @@ export function ItemDetailLocateMarks({ projectId, answerId, locatable }: { proj
 
   return (
     <div className="space-y-1">
-      <Button size="xs" variant="outline" onClick={locate} pendingAnnouncement="Recherche des éléments sur le plan">
+      <Button size={size} variant="outline" className={size === "md" ? "pointer-coarse:min-h-11" : undefined} onClick={locate} pendingAnnouncement="Recherche des éléments sur le plan">
         Situer sur le plan
       </Button>
       {state.kind === "failed" ? <p role="alert" className="text-xs text-destructive">{state.text}</p> : null}

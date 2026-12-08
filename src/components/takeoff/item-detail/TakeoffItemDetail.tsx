@@ -24,6 +24,7 @@ import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPane
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
+import { PosteHighlightLayer } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
@@ -88,6 +89,7 @@ import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { hasExplicitNetFloorBasis } from "@/lib/takeoff/surface-deduction-contracts";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { atelierRoomToolHref } from "@/lib/takeoff/atelier-proof";
+import { locatableObservations } from "@/lib/takeoff/count-mark-locate-contracts";
 import { fetchRoomToolPages, roomToolOffered } from "@/lib/takeoff/room-tool-offer";
 import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
@@ -949,6 +951,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   ) : load.state === "missing" || gone ? <Alert variant="danger">{TAKEOFF_TOOL_NOT_FOUND}</Alert>
     : load.state === "error" || choice.kind === "mismatch" ? <Alert variant="danger">{toolError}</Alert> : null;
   const showItem = !blocked && !hideItem;
+  // « Surbrillance du poste »: a poste counted in pieces, its answer's marks read in the scope.
+  const highlightAnswer = showItem && marksAnswer && (isTakeoffCountUnit(line?.expectedUnit) || isTakeoffCountUnit(marksMeasure?.unit))
+    ? marksAnswer : null;
   const reviewItemShown = showItem && analysis && choice.kind === "reading" && choice.jobId === analysis.jobId
     && (choice.current || historical) ? line?.itemId : null;
   useEffect(() => {
@@ -1129,6 +1134,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
                   <>
                     <PlanLayersOverlay frame={frame} />
+                    {/* Under the marks, so their signs stay crisp in its windows; kept from one poste to the next (its live region). */}
+                    {highlightAnswer ? <PosteHighlightLayer frame={frame} posteKey={itemId} answerId={highlightAnswer.answerId}
+                      counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
+                      symbolsEngaged={plan.symbolTool.engaged} movedAt={plan.movedAt} aimAt={aim?.at ?? null}
+                      onPage={(next) => go({ page: next, observationId: null })}
+                      locate={answer && line ? { projectId, locatable: locatableObservations(answer, line.expectedUnit).length > 0 } : undefined} /> : null}
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
@@ -1185,11 +1196,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
               end={laid(narrow ? [postePanel, apportPanel]
                 : [postesPanel, postePanel, findingsPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
-              startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem} />}
+              startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem} posteHighlight={Boolean(highlightAnswer)} />}
               endRail={mainWindows.length || contextWindows.length || showItem
                 ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows} /> : null}
               onNarrowChange={setNarrow} keepPanels
-              bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref} /> : null} />
+              bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref} posteHighlight={Boolean(highlightAnswer)} /> : null} />
           </CountSymbolReviewReader>
             </PlanLayersScope>
           </HandMeasuresScope>

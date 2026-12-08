@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
+import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import type { IdenticalSymbolOccurrence } from "@/lib/takeoff/identical-symbols-contracts";
 import { IDENTICAL_SYMBOLS_COLOR_TOKENS, type IdenticalSymbolsDisplay } from "@/lib/takeoff/identical-symbols-display";
 import { identicalSymbolRing } from "@/lib/takeoff/identical-symbols-view";
@@ -12,6 +13,19 @@ import styles from "./IdenticalSymbols.module.css";
 /** Around a copy, at least this many pixels; a ring never smaller than this many, so a small symbol stays findable. */
 const WINDOW_PAD_PX = 4;
 const RING_MIN_PX = 16;
+
+/** What is highlighted: a box of the page; a legend's copy is shown apart (dashed), never counted. */
+type Highlighted = Pick<IdenticalSymbolOccurrence, "box">;
+
+/**
+ * The page drawn by a frame, in its pixels, and the part of it the frame shows: what a highlight is laid on and draws.
+ */
+export function highlightedPage(frame: Pick<ItemDetailPageFrame, "size" | "scale" | "offset" | "frame">) {
+  const width = frame.size.width * frame.scale, height = frame.size.height * frame.scale;
+  const shownX = Math.max(0, -frame.offset.x), shownY = Math.max(0, -frame.offset.y);
+  return { page: { width, height }, visible: { x: shownX, y: shownY, width: Math.min(width, frame.frame.width - frame.offset.x) - shownX,
+    height: Math.min(height, frame.frame.height - frame.offset.y) - shownY } };
+}
 
 /**
  * The copies of a symbol over the page drawn, in its pixels (it pans and zooms with the page): the backdrop, a window
@@ -26,10 +40,14 @@ const RING_MIN_PX = 16;
  * geometry): its layer is therefore laid in the sheet right after the plan's canvases, below every other layer, whatever
  * the viewer (poste detail, Atelier, quantity review). Clipped to the page: past its edge the colour has nothing to blend. The legend's copies
  * keep their strokes: shown, never counted.
+ *
+ * « Surbrillance du poste » (PosteHighlightLayer) draws a poste's located elements with it, the same way: `testId` names
+ * each drawing apart.
  */
-export function IdenticalSymbolsHighlight({ counted, legend, current, page, visible, appearKey, display }: {
-  counted: readonly IdenticalSymbolOccurrence[];
-  legend: readonly IdenticalSymbolOccurrence[];
+export function IdenticalSymbolsHighlight({ counted, legend, current, page, visible, appearKey, display,
+  testId = "symboles-identiques-surlignage" }: {
+  counted: readonly Highlighted[];
+  legend: readonly Highlighted[];
   current: number;
   /** The page drawn, in pixels. */
   page: { width: number; height: number };
@@ -37,6 +55,7 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
   /** Changes with each new answer: its copies appear with one short emphasis. */
   appearKey: string;
   display: IdenticalSymbolsDisplay;
+  testId?: string;
 }) {
   // An id usable in url(#…) as is.
   const mask = `symboles-identiques-${useId().replace(/[^\w-]/g, "")}`;
@@ -54,7 +73,7 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
     setUnderLayers(slot);
     return () => { slot.remove(); setUnderLayers(null); };
   }, [drawn, recolouring]);
-  const ring = (occurrence: IdenticalSymbolOccurrence) => identicalSymbolRing(occurrence.box, page, { pad: WINDOW_PAD_PX, min: RING_MIN_PX });
+  const ring = (occurrence: Highlighted) => identicalSymbolRing(occurrence.box, page, { pad: WINDOW_PAD_PX, min: RING_MIN_PX });
   const seen = (box: ReturnType<typeof ring>) => box.x + box.width >= visible.x && box.x <= visible.x + visible.width
     && box.y + box.height >= visible.y && box.y <= visible.y + visible.height;
   const shown = [
@@ -75,7 +94,7 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
             ? <rect key={key} className={styles.tint} x={x} y={y} width={width} height={height} rx={box.radius} /> : null;
         })}
       </svg>, underLayers) : null}
-    <svg ref={setDrawn} aria-hidden="true" data-testid="symboles-identiques-surlignage" key={appearKey}
+    <svg ref={setDrawn} aria-hidden="true" data-testid={testId} key={appearKey}
       data-backdrop={display.backdrop} data-intensity={display.intensity}
       className={`${styles.highlight} ${styles.appear}`} style={placed}
       width={visible.width} height={visible.height} viewBox={viewBox}>
