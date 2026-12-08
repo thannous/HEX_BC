@@ -717,7 +717,7 @@ describe("Recherche de symboles par exemple", () => {
     await browser.mouse.down();
     await browser.mouse.move(rectangle.x1, rectangle.y1);
     await browser.mouse.up();
-    const countingExample = screen.getByRole("checkbox", "L’exemple est un équipement à compter");
+    const countingExample = screen.getByRole("radio", "Symbole", { exact: true });
     await countingExample.click();
     await screen.getByRole("button", "Rechercher les occurrences", { exact: true }).click();
     await expect(report).toBeVisible({ timeout: 60_000 });
