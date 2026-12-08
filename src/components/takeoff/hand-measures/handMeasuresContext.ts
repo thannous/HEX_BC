@@ -83,6 +83,8 @@ export type HandNotice = {
   retry?: boolean;
   /** Said of the stroke in progress as it stood: let go once a point is laid or taken back. */
   stroke?: boolean;
+  /** Said of a tracé or a take saved without a value: the page's scale is offered beside it (HandScaleChoice). */
+  scale?: boolean;
 };
 
 export type HandMeasuresStatus = "loading" | "ready" | "error" | "refused";
@@ -167,6 +169,20 @@ export type HandMeasuresContextValue = {
   setScale: (length: number, unit: "m" | "cm" | "mm") => Promise<string | null>;
   clearScale: () => void;
   cancelScale: () => void;
+  /**
+   * The title block's ratio, offered as the page's scale in one gesture (cartoucheHandScale), where the page has no
+   * usable scale, a scale may be posed there, and the member may pose it; null otherwise.
+   */
+  cartoucheScale: { ratio: string } | null;
+  /** Poses the title block's ratio as the page's hand scale, through the same command as a dimension pointed. */
+  applyCartoucheScale: () => void;
+  /**
+   * A stroke card is mounted (it registers itself through hostScaleEntry): the real length of the dimension pointed is
+   * typed there, where the member works, and the page's scale it offers (cardOffersScale) is not offered again in the
+   * panel; without one, the panel's own form and offer serve.
+   */
+  scaleEntryInCard: boolean;
+  hostScaleEntry: () => () => void;
   /** The sum of the poste's tracés of its measure on this plan. */
   total: PlanTraceSum | null;
   /** The pages of this plan that carry a tracé of the poste's measure. */

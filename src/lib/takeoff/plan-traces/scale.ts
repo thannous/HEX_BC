@@ -75,6 +75,61 @@ export function handScaleDenominator(hand: PlanTraceHandScale, size: PlanPageSiz
   return { denominator };
 }
 
+/**
+ * Where a scale given as a ratio is posed on a page: its horizontal middle axis, from a quarter to three quarters of its
+ * width (half the sheet, far above HAND_SCALE_MIN_SPAN_PT on any drawing), in page fractions, as a dimension pointed by
+ * hand would be. Exact in binary and at the 9 decimals every command rounds to.
+ */
+export const HAND_SCALE_RATIO_AXIS = { from: { x: 0.25, y: 0.5 }, to: { x: 0.75, y: 0.5 } } as const;
+
+/**
+ * A ratio (1/denominator) as a hand scale of a page, stored as one posed by hand is: the page's middle axis
+ * (HAND_SCALE_RATIO_AXIS) and the real length, in metres, that span measures at that ratio
+ * (span_pt × MM_PER_POINT × denominator / 1000), unrounded (the contract takes any positive length up to 100 km with at
+ * most 30 decimals; a float has 17 digits). Every value of the page is then derived from it as from a dimension pointed
+ * (handScaleDenominator), by the server as by the screen: the denominator comes back within a float's rounding, which
+ * its ratio's words absorb (planTraceRatio). Null where no hand scale could carry it: a page too narrow for the span,
+ * or a ratio outside the plausible drawing scales.
+ */
+export function handScaleForDenominator(denominator: number, size: PlanPageSize): PlanTraceHandScale | null {
+  if (!(Number.isFinite(denominator) && denominator > 0) || !(size.width > 0 && size.height > 0)) return null;
+  const { from, to } = HAND_SCALE_RATIO_AXIS;
+  const length = ((to.x - from.x) * size.width * MM_PER_POINT * denominator) / 1000;
+  const hand = { from: { ...from }, to: { ...to }, length, unit: "m" as const };
+  if (!(length > 0 && length <= 100_000) || !("denominator" in handScaleDenominator(hand, size))) return null;
+  return hand;
+}
+
+/** A ratio this close to a whole number (relatively) is that number: a float's rounding, never a scale's decimal. */
+const WHOLE_RATIO_TOLERANCE = 1e-9;
+
+/**
+ * A scale's ratio as the member reads it: « 1/50 », « 1/52,3 » (one decimal, a comma). A denominator a float's rounding
+ * away from a whole number (49.99999999999999, a ratio carried by a length and a span) reads as that number.
+ */
+export function planTraceRatio(denominator: number) {
+  const whole = Math.round(denominator);
+  const shown = Math.abs(denominator - whole) <= WHOLE_RATIO_TOLERANCE * denominator ? whole : denominator;
+  return `1/${formatDenominator(shown).replace(".", ",")}`;
+}
+
+/**
+ * The title block's ratio offered as the page's hand scale, in one gesture, where the reading left it unchecked: its
+ * denominator, its words and the hand scale that carries it (handScaleForDenominator); null where it must not be offered.
+ * Never on a page known to carry several scales (zoned, ambiguous: one ratio is not the sheet's), nor where a dimension
+ * contradicts it (dimension_mismatch), nor on a calibrated page at all: its calibration is the page's scale, checked
+ * or to be corrected, and a ratio posed for the whole sheet would override it outside its checked zones (a calibration
+ * whose several scales are not said, at another denominator, included). Nor without a cartouche ratio. Whether the
+ * page needs a scale at all is the caller's (handScaleOffer « none »).
+ */
+export function cartoucheHandScale(scale: PageScale | null, size: PlanPageSize):
+  { denominator: number; ratio: string; hand: PlanTraceHandScale } | null {
+  const denominator = scale?.cartouche?.denominator;
+  if (!scale || !denominator || severalScales(scale) || scale.reason === "dimension_mismatch" || scale.calibration) return null;
+  const hand = handScaleForDenominator(denominator, size);
+  return hand ? { denominator, ratio: planTraceRatio(denominator), hand } : null;
+}
+
 /** The frames of a zoned page's detail views, in page points; the main view (zone 0) is outside all of them. */
 const detailFrames = (scale: PageScale): Box[] => (scale.zones ?? []).flatMap((zone) => (zone.bounds_pt ? [zone.bounds_pt] : []));
 
@@ -187,7 +242,7 @@ export function planTraceScale(input: { scale: PageScale | null; hand: PlanTrace
 
 /** A scale's provenance in words, for a value's chip or its line in a list: « page vérifiée · 1/50 », « posée à la main · 1/52,3 ». */
 export function planTraceScaleLabel(scale: Extract<PlanTraceScale, { usable: true }>) {
-  const ratio = `1/${formatDenominator(scale.denominator).replace(".", ",")}`;
+  const ratio = planTraceRatio(scale.denominator);
   const { provenance } = scale;
   if (provenance.kind === "hand") return `échelle posée à la main · ${ratio}`;
   if (provenance.kind === "zone") return `zone « ${provenance.title} » vérifiée · ${ratio}`;

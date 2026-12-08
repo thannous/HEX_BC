@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
+import { sheetScalesAppliedMessage } from "@/lib/takeoff/sheet-scales-message";
+import { cn } from "@/lib/utils";
 
 type Scale = NonNullable<TakeoffPreparationSource["sheet_scales"]>;
 type Row = {
@@ -30,10 +32,12 @@ export function BatchSheetScales({
 }) {
   const [rows, setRows] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
+    [message, setMessage] = useState(""),
+    [warning, setWarning] = useState(false);
   async function inspect() {
     setBusy(true);
     setMessage("");
+    setWarning(false);
     setRows([]);
     try {
       const results: Row[] = [];
@@ -86,13 +90,18 @@ export function BatchSheetScales({
   }
   function apply() {
     const values = new Map<string, Scale>();
+    let blank = 0,
+      several = 0;
     for (const row of rows) {
       const group = values.get(row.id) ?? { sha256: row.hash, pages: [] };
       values.set(row.id, group);
+      if (row.multiple) several += 1;
+      else if (!row.value.trim()) blank += 1;
       if (row.multiple || !row.value.trim()) continue;
       const value = Number(row.value);
       if (!(value > 0 && value <= 100000)) {
         setMessage("Rapport d’échelle invalide sur " + row.name + " p. " + row.page);
+        setWarning(true);
         return;
       }
       group.pages.push({
@@ -101,8 +110,11 @@ export function BatchSheetScales({
         basis: value === row.auto ? "cartouche_format" : "confirmed",
       });
     }
-    onApply(values);
-    setMessage("Échelles intégrées à la préparation. Les feuilles sans rapport restent en revue.");
+    const retained = rows.length - blank - several;
+    // Nothing retained changes nothing: the ratios retained before stay, and no sheet loses its confirmation.
+    if (retained > 0) onApply(values);
+    setMessage(sheetScalesAppliedMessage(retained, blank, several));
+    setWarning(retained === 0);
   }
   return (
     <details className="space-y-2">
@@ -145,7 +157,8 @@ export function BatchSheetScales({
           </Button>
         </>
       )}
-      {message && <p role="status">{message}</p>}
+      {/* Its own element per role: an alert mounted fresh is announced, a status turned alert would not be. */}
+      {message && <p key={warning ? "alert" : "status"} role={warning ? "alert" : "status"} className={cn(warning && "text-warning")}>{message}</p>}
     </details>
   );
 }
