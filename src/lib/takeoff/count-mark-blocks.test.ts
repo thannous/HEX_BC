@@ -134,6 +134,9 @@ describe("the type letter of a schematic image", () => {
     expect(typeWordLetter("Type")).toEqual({ letter: null });
     expect(typeWordLetter("SCHEMA TYPE :")).toEqual({ letter: null });
     expect(typeWordLetter("TYPE: e")).toEqual({ letter: "E" });
+    // A bar carried with the caption reads as I, as a lone recognised letter does; a capital L stays L.
+    for (const bar of ["TYPE: l", "TYPE: 1", "TYPE: |", "TYPE:l"]) expect(typeWordLetter(bar)).toEqual({ letter: "I" });
+    expect(typeWordLetter("TYPE: L")).toEqual({ letter: "L" });
     expect(typeWordLetter("PROTOTYPE")).toBeNull();
     expect(typeWordLetter("WC")).toBeNull();
   });

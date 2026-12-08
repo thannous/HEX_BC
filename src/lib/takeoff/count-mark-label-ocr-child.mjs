@@ -193,10 +193,11 @@ export function imageRgba(image) {
  * @returns {{ letter: string | null } | null}
  */
 export function typeWordLetter(text) {
-  const folded = String(text).trim().toUpperCase();
-  const carried = /(?:^|\s)TYPE\s*:?\s*([A-Z])$/.exec(folded);
-  if (carried) return { letter: carried[1] };
-  return /(?:^|\s)TYPE\s*:?$/.test(folded) ? { letter: null } : null;
+  const kept = String(text).trim();
+  // The glyph after « TYPE: » keeps its case until acceptedLetter reads it: a lone « l », « 1 » or « | » is the letter I.
+  const carried = /(?:^|\s)TYPE\s*:?\s*([A-Za-z1|!])$/i.exec(kept);
+  if (carried) return { letter: acceptedLetter(carried[1]) };
+  return /(?:^|\s)TYPE\s*:?$/i.test(kept) ? { letter: null } : null;
 }
 
 /**
