@@ -40,8 +40,8 @@ const STATES = {
 
 /**
  * What a sheet's ratio asks of the estimator: read with cartouche and format agreeing (« Lue »), already retained
- * (« Retenue »), proposed from a candidate or changed by hand (« À vérifier »), nothing read (« À saisir »), several
- * local scales on the sheet.
+ * (« Retenue »), proposed from the cartouche's only candidate or changed by hand (« À vérifier »), nothing read or
+ * several candidates to choose from (« À saisir »), several local scales on the sheet.
  */
 function stateOf(row: Row): State {
   if (row.multiple) return STATES.several;
@@ -54,8 +54,9 @@ function stateOf(row: Row): State {
 
 /**
  * « Échelles des feuilles »: MergeOne reads the ratio of every active plan sheet; each comes back pre-filled (the
- * ratio retained before, the one read, else the cartouche's first candidate), the estimator checks the column and
- * retains it in one click.
+ * ratio retained before, the one read, else the cartouche's only candidate), the estimator checks the column and
+ * retains it in one click. A cartouche naming several ratios pre-fills nothing — retaining the wrong one as confirmed
+ * would put every length off by their quotient — and offers each as a one-tap choice.
  */
 export function BatchSheetScales({
   projectId,
@@ -102,8 +103,9 @@ export function BatchSheetScales({
               source.sheet_scales?.sha256 === hash
                 ? (source.sheet_scales.pages.find((p) => p.page === page)?.denominator ?? null)
                 : null;
-            // A sheet with dimension texts leaves its ratio unverified; the cartouche's first ratio still saves typing.
-            const proposed = info.multiple ? null : (info.candidates[0] ?? null);
+            // A sheet with dimension texts leaves its ratio unverified; the cartouche's only ratio still saves typing.
+            // Several ratios (1/50 and 1/100) are offered as choices, never pre-filled: one click would confirm a guess.
+            const proposed = !info.multiple && info.candidates.length === 1 ? info.candidates[0] : null;
             results.push({
               id: source.document_id,
               name: source.document_name,
@@ -197,7 +199,9 @@ export function BatchSheetScales({
               <tbody>
                 {rows.map((r, i) => {
                   const state = states[i];
+                  const picks = r.candidates.length > 1 ? r.candidates : [];
                   const others = r.candidates.filter((candidate) => candidate !== Number(r.value));
+                  const fill = (value: string) => setRows(rows.map((p, j) => (i === j ? { ...p, value } : p)));
                   return (
                     <tr key={r.id + "/" + r.page}>
                       <th scope="row" className="takeoff-prep-name">
@@ -219,10 +223,22 @@ export function BatchSheetScales({
                               className="w-24 px-2 pointer-coarse:h-11"
                               aria-label={"Dénominateur " + r.name + " page " + r.page}
                               value={r.value}
-                              onChange={(e) =>
-                                setRows(rows.map((p, j) => (i === j ? { ...p, value: e.target.value } : p)))
-                              }
+                              onChange={(e) => fill(e.target.value)}
                             />
+                            {picks.map((candidate) => (
+                              <Button
+                                key={candidate}
+                                type="button"
+                                size="xs"
+                                variant="outline"
+                                className="pointer-coarse:h-11"
+                                aria-label={`Utiliser 1/${candidate} pour ${r.name} page ${r.page}`}
+                                aria-pressed={Number(r.value) === candidate}
+                                onClick={() => fill(String(candidate))}
+                              >
+                                1/{candidate}
+                              </Button>
+                            ))}
                           </span>
                         )}
                       </td>
@@ -230,7 +246,7 @@ export function BatchSheetScales({
                         <span className="takeoff-prep-state">
                           <StateSign kind={state.sign} />
                           <OneLine>
-                            {state.key === "check" && others.length
+                            {state.key === "check" && others.length && !picks.length
                               ? `${state.label} · aussi ${others.map((s) => "1/" + s).join(", ")}`
                               : state.label}
                           </OneLine>

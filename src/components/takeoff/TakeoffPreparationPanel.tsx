@@ -193,11 +193,18 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     .map(({ document_id, plan_set_id, content_hash, pages }) => ({ document_id, plan_set_id: plan_set_id ?? null, content_hash, pages })) ?? []),
   [launchSources]);
   // Read again whenever a list is applied or accepted from the page (useRefreshItemList: its key's third entry is the affaire).
-  const { data: itemList } = useSWR(asPage && itemListOrder && launchSources ? ["preparation-item-list", planSetId ?? "", projectId, launchPlans] : null,
+  // Keyed on the plans the launch reads, with no previous answer kept: a list read for other plans or pages says nothing
+  // of these.
+  const itemListRead = asPage && itemListOrder && Boolean(launchSources);
+  const { data: itemList, error: itemListError, isValidating: itemListReading, mutate: rereadItemList } = useSWR(
+    itemListRead ? ["preparation-item-list", planSetId ?? "", projectId, launchPlans] : null,
     async ([, , project, plans]) => unwrapTakeoffActionResult(await readPreparationItemListAction(project, JSON.parse(plans))),
-    { revalidateOnFocus: false, keepPreviousData: true, shouldRetryOnError: false });
-  // A list that the launch would not find holds it; a list that could not be read holds nothing (the server still checks).
+    { revalidateOnFocus: false, shouldRetryOnError: false });
+  // A list that the launch would not find holds it, and so does a list not read yet for these plans, being read again, or
+  // that could not be read: only a list read for the plans shown and found lets the launch go.
   const itemListMissing = itemList?.ready === false;
+  const itemListFailed = itemListRead && itemListError !== undefined && !itemListReading;
+  const itemListUnsettled = itemListRead && (itemList === undefined || itemListReading || itemListError !== undefined);
   const readiness = useMemo(() => effective && launchSources
     ? evaluateTakeoffPreparation({ ...effective, sources: launchSources }, { requireExplicitConfirmations: true })
     : null, [effective, launchSources]);
@@ -206,7 +213,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     && Boolean(estimateVersionId) && effective.destination.estimate_version_id !== estimateVersionId;
   const canLaunch = Boolean(readiness?.can_launch && !needsAnalysisDestination && !needsTargetDestination
     && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
-    && saveState !== "error" && !stale && paymentReady && !itemListMissing);
+    && saveState !== "error" && !stale && paymentReady && !itemListMissing && !itemListUnsettled);
   const blockerSteps = new Set<number>(readiness?.blockers.map(({ path }) => {
     const field = path.split(".")[0];
     if (field === "sources") return 0;
@@ -441,7 +448,14 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
       ...(needsAnalysisDestination ? [{ key: "analysis-destination", target: "destination" as const, message: "Cette préparation visait une version de devis : choisissez « Analyser sans devis »." }] : []),
       ...(needsTargetDestination ? [{ key: "target-destination", target: "destination" as const, message: "Associez la destination du métré à la version cible sélectionnée." }] : []),
       ...(itemListMissing ? [{ key: "postes", target: "postes" as const, message: "Choisissez les postes à mesurer." }] : []),
+      ...(itemListFailed ? [{ key: "postes-read", target: "launch" as const, message: "Relisez la liste des postes." }] : []),
     ];
+    const itemListFailure = itemListFailed && <Alert variant="danger"><AlertDescription>
+      {itemListError instanceof TakeoffActionError ? itemListError.message : "La liste des postes n’a pas pu être lue."}
+      <Button type="button" variant="link" size="sm" className="mt-2 block underline" onClick={() => void rereadItemList()}>
+        Relire la liste des postes
+      </Button>
+    </AlertDescription></Alert>;
     const payer = !launchDisabled && (briefConfirmation ? briefPayer : <p>{keyPayment ? "Avec votre clé API OpenAI" : "Avec votre forfait ChatGPT"}</p>);
     const recovery = launchDisabled ? launchRecovery : null;
     // Keep an explicit choice visible while changing the source or model before launch.
@@ -482,7 +496,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         notices: <>{pagesNotice}{launchDisabled ? selectionNotice && <p role="status" className="text-sm text-muted-foreground">{selectionNotice}</p> : statusNotices}{reservations}</>,
         held: launchDisabled ? launchNotice : null,
         waiting: launchWaiting,
-        errors: errorNotice,
+        errors: <>{errorNotice}{itemListFailure}</>,
       }} />;
   }
 

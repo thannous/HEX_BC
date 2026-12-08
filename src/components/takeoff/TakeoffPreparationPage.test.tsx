@@ -49,6 +49,12 @@ const SOURCE = takeoffPreparationSourceSchema.parse({ document_id: "plan-1", doc
 const SECOND_PLAN = { ...SOURCE, document_id: "plan-2", document_name: "Plan plomberie R+2.pdf", source_version: "version-b" };
 
 function success<T>(data: T) { return { ok: true as const, data }; }
+/** A value held until the case lets it go. */
+function hold<T>() {
+  let release!: (value: T) => void;
+  const held = new Promise<T>((resolve) => { release = resolve; });
+  return { held, release };
+}
 
 const ASSISTANCE: TakeoffPreparationAssistance = {
   status: "available", message: "Cadrage proposé.", proposals: [], questions: [],
@@ -866,6 +872,49 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     expect(within(openStep()).getByRole("link", { name: "Voir la liste" })).toHaveAttribute("href", `/dashboard/affaires/${PROJECT_ID}/takeoff?postes=liste#postes-a-mesurer`);
   });
 
+  it("holds the launch while the list is read for other plans, whatever the previous plans' list said", async () => {
+    stored = validatedDraft(buildDeducedTakeoffPreparation({ sources: [SOURCE, SECOND_PLAN], planSetId: PLAN_SET_ID }));
+    availableSources = [SOURCE, SECOND_PLAN];
+    const READY = { ...LIST, ready: true, current: { origin: "Saisie à la main", revision: 1, itemCount: 3 } };
+    const reread = hold<typeof LIST>();
+    readItemList.mockReset().mockImplementation(async (_project: string, plans: unknown[]) =>
+      success(plans.length === 2 ? READY : await reread.held));
+    const user = userEvent.setup();
+    renderFresh(<TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} />);
+    await steps();
+    await waitFor(() => expect(step("Postes à mesurer")).toHaveAccessibleDescription(expect.stringContaining("Prêt")));
+    await validatePreparation(user);
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+
+    // One plan less: the list read for both says nothing of this one, held until its own list is read.
+    await user.click(step("Mes documents"));
+    await user.click(screen.getByRole("checkbox", { name: `Utiliser ${SECOND_PLAN.document_name}` }));
+    await waitFor(() => expect(readItemList).toHaveBeenLastCalledWith(PROJECT_ID, [expect.objectContaining({ document_id: SOURCE.document_id })]));
+    await validatePreparation(user);
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+
+    reread.release(LIST);
+    await waitFor(() => expect(within(missing()).getByRole("button", { name: "Choisissez les postes à mesurer." })).toBeVisible());
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+  });
+
+  it("holds the launch when the list cannot be read, and reads it again on demand", async () => {
+    readItemList.mockReset()
+      .mockResolvedValueOnce({ ok: false, error: { status: 503, code: "TAKEOFF_UNAVAILABLE", message: "La liste des postes n’a pas pu être lue.", retryable: true } })
+      .mockResolvedValue(success({ ...LIST, ready: true, current: { origin: "Saisie à la main", revision: 1, itemCount: 3 } }));
+    const user = userEvent.setup();
+    renderFresh(<TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} />);
+    await steps();
+    await validatePreparation(user);
+    await waitFor(() => expect(within(missing()).getByRole("button", { name: "Relisez la liste des postes." })).toBeVisible());
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+    expect(within(summary()).getByText("La liste des postes n’a pas pu être lue.")).toBeVisible();
+
+    await user.click(within(summary()).getByRole("button", { name: "Relire la liste des postes" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled());
+    expect(screen.queryByText("La liste des postes n’a pas pu être lue.")).not.toBeInTheDocument();
+  });
+
   it("keeps four steps where no launch reads a list", async () => {
     readItemList.mockReset().mockResolvedValue(success(null));
     renderFresh(<TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} />);
@@ -897,5 +946,21 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     await user.click(launch.getByRole("button", { name: "Choisir les postes" }));
     expect(step("Postes à mesurer")).toHaveAttribute("aria-current", "step");
     expect(within(openStep()).getByRole("link", { name: "Ouvrir le dossier" })).toBeVisible();
+  });
+
+  it("shows the step a métré waiting on its list leads to while the list is read", async () => {
+    const read = hold<typeof LIST>();
+    readItemList.mockReset().mockImplementation(async () => success(await read.held));
+    const user = userEvent.setup();
+    renderFresh(<TakeoffPreparationPanel {...props} itemListOrder onLaunch={vi.fn()} launchDisabled
+      launchWaiting={{ label: "Déjà lancé", itemList: true, reason: null }} />);
+    await steps();
+    await user.click(step("Vérifier et lancer"));
+    const launch = within(screen.getByRole("region", { name: "Lancement" }));
+    await user.click(launch.getByRole("button", { name: "Choisir les postes" }));
+    expect(step("Postes à mesurer")).toHaveAttribute("aria-current", "step");
+    expect(within(openStep()).getByRole("status")).toHaveTextContent("Lecture de la liste des postes…");
+    read.release(LIST);
+    expect(await within(openStep()).findByRole("link", { name: "Ouvrir le dossier" })).toBeVisible();
   });
 });

@@ -30,10 +30,12 @@ const plan = (extra: Partial<TakeoffPreparationSource> = {}) => takeoffPreparati
 const reading = (denominator: number | null, candidates: number[], multiple = false) => ({ denominator, candidates, multiple });
 const READINGS: Record<number, ReturnType<typeof reading>> = {
   1: reading(50, [50]),
-  // Dimension texts on the sheet: nothing verified, but the cartouche says 1/50 (or 1/100).
-  2: reading(null, [50, 100]),
+  // Dimension texts on the sheet: nothing verified, but the cartouche says 1/50.
+  2: reading(null, [50]),
   3: reading(null, []),
   4: reading(null, [50, 200], true),
+  // The cartouche names two ratios: MergeOne cannot tell which one the sheet is drawn at.
+  5: reading(null, [50, 100]),
 };
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>) {
@@ -66,9 +68,9 @@ describe("BatchSheetScales", () => {
 
     expect(field(1)).toHaveValue(50);
     expect(within(row(1)).getByText("Lue")).toBeVisible();
-    // Read from a candidate only: pre-filled, never typed again, and left to check with the other candidate named.
+    // Read from the cartouche's only candidate: pre-filled, never typed again, and left to check.
     expect(field(2)).toHaveValue(50);
-    expect(within(row(2)).getByText("À vérifier · aussi 1/100")).toBeVisible();
+    expect(within(row(2)).getByText("À vérifier")).toBeVisible();
     expect(field(3)).toHaveValue(null);
     expect(within(row(3)).getByText("À saisir")).toBeVisible();
     expect(within(row(4)).queryByRole("spinbutton")).not.toBeInTheDocument();
@@ -83,6 +85,32 @@ describe("BatchSheetScales", () => {
     expect(within(row(1)).getByText("À saisir")).toBeVisible();
     await user.type(field(1), "100");
     expect(within(row(1)).getByText("À vérifier · aussi 1/50")).toBeVisible();
+  });
+
+  it("leaves a sheet whose cartouche names several ratios to choose, each one a tap away", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    render(<BatchSheetScales projectId={PROJECT_ID} sources={[plan({ pages: [5], page_count: 5 })]} onApply={onApply} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    expect(await screen.findByRole("spinbutton", { name: `Dénominateur ${NAME} page 5` })).toHaveValue(null);
+    expect(within(row(5)).getByText("À saisir")).toBeVisible();
+
+    // Retaining now confirms nothing for that sheet.
+    await user.click(screen.getByRole("button", { name: "Retenir les échelles" }));
+    expect(onApply).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: `Utiliser 1/100 pour ${NAME} page 5` }));
+    expect(field(5)).toHaveValue(100);
+    expect(within(row(5)).getByText("À vérifier")).toBeVisible();
+    expect(screen.getByRole("button", { name: `Utiliser 1/100 pour ${NAME} page 5` })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: `Utiliser 1/50 pour ${NAME} page 5` })).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(screen.getByRole("button", { name: "Retenir les échelles" }));
+    expect(onApply).toHaveBeenCalledTimes(1);
+    expect((onApply.mock.calls[0][0] as Map<string, unknown>).get("plan-1")).toEqual({
+      sha256: await sha256(BYTES),
+      pages: [{ page: 5, denominator: 100, basis: "confirmed" }],
+    });
   });
 
   it("retains the pre-filled ratios as they stand, read ones as read and the others as confirmed", async () => {

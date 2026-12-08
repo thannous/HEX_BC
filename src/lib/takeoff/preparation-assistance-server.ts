@@ -31,6 +31,7 @@ const PROFILE_POLICY = { allowedSources: ["chatgpt_plan", "personal_api_key"], s
 /** Mon profil, its plan connection and its key are read only in local MergeOne. */
 const NO_AI_HERE = "IA non configurée sur cette instance : la consigne est lue sans IA.";
 const API_FAILED = "L’API OpenAI n’a pas répondu. Vos données sont conservées ; continuez manuellement.";
+const KEY_SPEND_CHECK = "Vérifiez votre consommation OpenAI. Vos données sont conservées ; continuez manuellement.";
 const sourceIds = z.array(z.string().min(1).max(4000)).max(20);
 const generatedSchema = z.object({
   proposals: z.array(z.object({
@@ -114,7 +115,8 @@ async function writeProposals(route: WritingRoute, owner: ChatGptOwner, prompt: 
   const answer = await api.execute<Generated>(owner, prepared, { timeoutMs: KEY_TIMEOUT_MS });
   if (answer.costNanoUsd === null) throw new ApiKeyError("AI_KEY_COST_UNKNOWN");
   if (answer.costNanoUsd > ceiling) {
-    throw new ApiKeyError("AI_KEY_CEILING_EXCEEDED", { detail: { ceiling: formatUsdCeiling(ceiling), cost: formatUsdCeiling(answer.costNanoUsd) } });
+    throw new ApiKeyError("AI_KEY_CEILING_EXCEEDED", { costNanoUsd: answer.costNanoUsd,
+      detail: { ceiling: formatUsdCeiling(ceiling), cost: formatUsdCeiling(answer.costNanoUsd) } });
   }
   if (answer.data === null) throw new StructuredAiError("INVALID_ANSWER", API_FAILED);
   return { data: answer.data, provider: "openai_api", model: answer.model, tokenCount: answer.usage.total };
@@ -124,8 +126,15 @@ function writingFailure(route: WritingRoute, error: unknown) {
   if (route.kind === "chatgpt") return error instanceof Error && error.name === "TimeoutError"
     ? "L’assistance ChatGPT a dépassé son délai. Vous pouvez réduire temporairement l’effort dans Mon profil ou continuer manuellement. Si vous lancez le métré avec ChatGPT, il utilisera aussi le réglage choisi."
     : "L’assistance rédactionnelle a échoué. Vos données sont conservées ; continuez manuellement.";
-  // A key failure carries a fixed message of its own (spend limit, refused key, ceiling); nothing else reaches the page.
-  return isApiKeyError(error) ? error.message : API_FAILED;
+  if (!isApiKeyError(error)) return API_FAILED;
+  // An answer past its ceiling, or of an unknown cost, is not kept: said in this assistance's words, not a bench's.
+  if (error.code === "AI_KEY_CEILING_EXCEEDED") {
+    const cost = error.costNanoUsd === null ? "plus que prévu" : formatUsdCeiling(error.costNanoUsd);
+    return `OpenAI a annoncé ${cost} pour cette assistance, au-delà de son plafond de ${formatUsdCeiling(AI_REQUEST_CEILINGS_NANO_USD.generationOrDocument)} : ses propositions ne sont pas reprises. ${KEY_SPEND_CHECK}`;
+  }
+  if (error.code === "AI_KEY_COST_UNKNOWN") return `Le coût de cet appel à OpenAI n’est pas connu : ses propositions ne sont pas reprises. ${KEY_SPEND_CHECK}`;
+  // Any other key failure carries a fixed message of its own (spend limit, refused key); nothing else reaches the page.
+  return error.message;
 }
 
 function hash(value: unknown) {

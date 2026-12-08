@@ -31,8 +31,9 @@ export type TakeoffPreparationQuestionProposal = {
 export type TakeoffPreparationWritingProvider = "chatgpt" | "openai_api";
 export type TakeoffPreparationAssistanceCapabilities = {
   /**
-   * Who writes the proposals: the choice of Mon profil (the ChatGPT plan, or the member's own OpenAI key with its model
-   * and effort), or, where no profile can be read, the server's OpenAI key. Never another mode on a failure.
+   * Who writes the proposals: the choice of Mon profil only (the ChatGPT plan, or the member's own OpenAI key with its
+   * model and effort). Where no profile can be read, or the instance has no AI, the writing is unavailable: no server key
+   * stands in, and no other mode is tried on a failure.
    */
   writing: {
     status: "available" | "unavailable";
