@@ -34,6 +34,7 @@ export function useViewerRoomOutlines({
   setReading,
   setSelection,
   setPickedItemId,
+  setNewReports,
   setReadRevision,
   onRoomOutlineSaved,
 }: {
@@ -44,6 +45,7 @@ export function useViewerRoomOutlines({
   setReading: Dispatch<SetStateAction<TakeoffVectorReadingResponse | null>>;
   setSelection: Dispatch<SetStateAction<{ pageId: string; itemId: string | null; zoneId: string | null } | null>>;
   setPickedItemId: Dispatch<SetStateAction<string | null>>;
+  setNewReports: Dispatch<SetStateAction<ReadonlyMap<string, SurfaceDeductionReport>>>;
   setReadRevision: Dispatch<SetStateAction<number>>;
   onRoomOutlineSaved?: (itemId: string) => void | Promise<void>;
 }) {
@@ -56,6 +58,18 @@ export function useViewerRoomOutlines({
     setSavedRoomFinishTags(new Map());
     setRemovedRoomIds(new Set());
   }, []);
+
+  const clearCachedReport = useCallback(
+    (itemId: string) => {
+      setNewReports((current) => {
+        if (!current.has(itemId)) return current;
+        const next = new Map(current);
+        next.delete(itemId);
+        return next;
+      });
+    },
+    [setNewReports],
+  );
 
   const surfaceLabelsById = useMemo(
     () => new Map(surfaceLabels.map((line) => [line.id, line])),
@@ -100,7 +114,9 @@ export function useViewerRoomOutlines({
         return next;
       });
       setReading((current) => appendSavedRoomToReading(current, saved));
-      setSelection({ pageId: saved.pageId, itemId: saved.itemId, zoneId: null });
+      if (!meta?.interrupted && saved.pageId === pageId) {
+        setSelection({ pageId: saved.pageId, itemId: saved.itemId, zoneId: null });
+      }
       if (!meta?.batch) refreshHost(saved.itemId);
     },
     existingRoomSurfaces,
@@ -111,6 +127,7 @@ export function useViewerRoomOutlines({
       onUpdated: (updated) => {
         setSavedRoomLabels((current) => new Map(current).set(updated.itemId, updated.designation));
         setSavedRoomFinishTags((current) => new Map(current).set(updated.itemId, updated.finishTag));
+        clearCachedReport(updated.itemId);
         setReading((current) => applyUpdatedRoomToReading(current, updated));
         setSelection({ pageId: updated.pageId, itemId: updated.itemId, zoneId: null });
         refreshHost(updated.itemId);
@@ -128,6 +145,7 @@ export function useViewerRoomOutlines({
           next.delete(removed.itemId);
           return next;
         });
+        clearCachedReport(removed.itemId);
         setRemovedRoomIds((current) => new Set(current).add(removed.itemId));
         setReading((current) => applyRemovedRoomToReading(current, removed));
         setSelection((current) => (current?.itemId === removed.itemId ? null : current));

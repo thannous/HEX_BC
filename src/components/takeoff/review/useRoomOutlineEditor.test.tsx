@@ -24,16 +24,18 @@ function Harness({
   onSaved = () => {},
   onUpdated = () => {},
   onRemoved = () => {},
+  onBatchSettled = () => {},
   reload = () => {},
 }: {
   jobId?: string;
   pageId?: string | null;
-  onSaved?: (saved: SavedRoomOutline) => void;
+  onSaved?: (saved: SavedRoomOutline, meta?: { batch?: boolean; interrupted?: boolean }) => void;
   onUpdated?: (updated: UpdatedRoomOutline) => void;
   onRemoved?: (removed: RemovedRoomOutline) => void;
+  onBatchSettled?: (lastSavedItemId: string, savedCount: number) => void;
   reload?: () => void;
 }) {
-  const editor = useRoomOutlineEditor(jobId, pageId, onSaved, [], { onUpdated, onRemoved });
+  const editor = useRoomOutlineEditor(jobId, pageId, onSaved, [], { onUpdated, onRemoved, onBatchSettled });
   useEffect(() => {
     editorRef.current = editor;
   });
@@ -426,6 +428,150 @@ describe("useRoomOutlineEditor batch detection (propose_batch)", () => {
 
     expect(sentIntents).toHaveLength(2);
     expect(sentIntents[1]).not.toBe(sentIntents[0]);
+  });
+
+  it("detects overlaps between batch candidates and unchecks overlapping peers before validation", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            action: "propose_batch",
+            candidates: [
+              {
+                outline: [[0, 0], [4, 0], [4, 3], [0, 3]],
+                area_m2: 12,
+                designation: "Zone A",
+                finish_tag: "LVT-1",
+                overlaps: [],
+                overlap_m2: 0,
+              },
+              {
+                outline: [[2, 0], [6, 0], [6, 3], [2, 3]],
+                area_m2: 12,
+                designation: "Zone B",
+                finish_tag: "LVT-1",
+                overlaps: [],
+                overlap_m2: 0,
+              },
+            ],
+            total: 2,
+            truncated: false,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Détecter les pièces de la feuille" }));
+    await waitFor(() => expect(screen.getByText(/2 pièces détectées/)).toBeVisible());
+
+    expect(screen.getByRole("button", { name: "Valider la sélection (0)" })).toBeDisabled();
+    expect(screen.getByText(/Chevauchement : 6\s*m² avec Zone B/)).toBeVisible();
+    expect(screen.getByText(/Chevauchement : 6\s*m² avec Zone A/)).toBeVisible();
+  });
+
+  it("reconciles an in-flight batch write and triggers onBatchSettled even if clear() interrupts the batch", async () => {
+    let resolveFirstSave: ((value: Response) => void) | null = null;
+    const sentSaveDesignations: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      if (body.action === "propose_batch") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              ok: true,
+              data: {
+                action: "propose_batch",
+                candidates: [
+                  {
+                    outline: [[0, 0], [4, 0], [4, 3], [0, 3]],
+                    area_m2: 12,
+                    designation: "Pièce A",
+                    finish_tag: "LVT-1",
+                    overlaps: [],
+                    overlap_m2: 0,
+                  },
+                  {
+                    outline: [[10, 0], [14, 0], [14, 3], [10, 3]],
+                    area_m2: 12,
+                    designation: "Pièce B",
+                    finish_tag: "CAR-2",
+                    overlaps: [],
+                    overlap_m2: 0,
+                  },
+                ],
+                total: 2,
+                truncated: false,
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      sentSaveDesignations.push(String(body.designation));
+      return new Promise<Response>((resolve) => {
+        resolveFirstSave = resolve;
+      });
+    });
+
+    const onSaved = vi.fn();
+    const onBatchSettled = vi.fn();
+    render(<Harness onSaved={onSaved} onBatchSettled={onBatchSettled} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Détecter les pièces de la feuille" }));
+    await waitFor(() => expect(screen.getByText(/2 pièces détectées/)).toBeVisible());
+
+    fireEvent.click(screen.getByRole("button", { name: "Valider la sélection (2)" }));
+    await waitFor(() => expect(sentSaveDesignations).toEqual(["Pièce A"]));
+
+    // User clears editor scope while Pièce A's HTTP save is already in flight
+    act(() => {
+      editorRef.current!.clear();
+    });
+
+    // Server commits Pièce A and returns 200
+    await act(async () => {
+      resolveFirstSave!(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              action: "saved",
+              item_id: ITEM_1,
+              page_id: PAGE_1,
+              designation: "Pièce A",
+              finish_tag: "LVT-1",
+              area_m2: 12,
+              geometry: {
+                schema_version: 1,
+                kind: "surface",
+                network: null,
+                material: null,
+                dn: null,
+                zone: null,
+                level: null,
+                groups: ["proposal:piece"],
+                segments_m: [],
+                polygon_m: [0, 0, 4, 0, 4, 3, 0, 3],
+                length_m: null,
+                area_m2: 12,
+                transform: null,
+              },
+              overlaps: [],
+              overlap_m2: 0,
+              replayed: false,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    });
+
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ itemId: ITEM_1 }), { batch: true, interrupted: true });
+    expect(onBatchSettled).toHaveBeenCalledWith(ITEM_1, 1);
+    // Pièce B must NOT be sent after scope interruption
+    expect(sentSaveDesignations).toEqual(["Pièce A"]);
   });
 
   it("shows a clear empty message when propose_batch finds no closed room", async () => {

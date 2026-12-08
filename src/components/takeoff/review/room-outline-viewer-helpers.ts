@@ -30,18 +30,13 @@ export function isExcludedVectorSurface(
   removedRoomIds?: ReadonlySet<string>,
 ): boolean {
   if (removedRoomIds?.has(item.takeoff_item_id)) return true;
-  if (surfaceLabelsById.get(item.takeoff_item_id)?.is_excluded) return true;
-  if (
+  const isRoomOutlineProposal =
     item.geometry.kind === "surface"
     && Array.isArray(item.geometry.groups)
-    && item.geometry.groups.includes(ROOM_OUTLINE_GROUP_ID)
-    && !item.dxf_label
-    && !item.room_outline
-    && !savedRoomLabels.has(item.takeoff_item_id)
-  ) {
-    return true;
-  }
-  return false;
+    && item.geometry.groups.includes(ROOM_OUTLINE_GROUP_ID);
+  if (!isRoomOutlineProposal) return false;
+  if (surfaceLabelsById.get(item.takeoff_item_id)?.is_excluded) return true;
+  return !item.dxf_label && !item.room_outline && !savedRoomLabels.has(item.takeoff_item_id);
 }
 
 export function buildExistingRoomSurfaces(
@@ -109,6 +104,16 @@ export function applyUpdatedRoomToReading(
                 geometry: updated.geometry,
                 dxf_label: updated.designation,
                 room_outline: { updated_at: updated.updatedAt, note: updated.note },
+                ...(item.surface_deductions && item.surface_deductions.zones.length === 0
+                  ? {
+                      surface_deductions: {
+                        ...item.surface_deductions,
+                        gross_m2: updated.areaM2,
+                        net_m2: updated.areaM2,
+                        deducted_m2: 0,
+                      },
+                    }
+                  : {}),
               };
               if (updated.finishTag) {
                 next.finish_tag = updated.finishTag;
@@ -202,6 +207,7 @@ export function buildPageRoomSummary({
     surfaces.flatMap((item) => {
       if (isExcludedVectorSurface(item, labelMap, savedRoomLabels, removedRoomIds)) return [];
       const line = labelMap.get(item.takeoff_item_id);
+      if (line?.is_excluded) return [];
       const scaleUsable =
         item.surface_scale_usable ??
         page.surface_sheet?.scale_usable ??
@@ -211,22 +217,21 @@ export function buildPageRoomSummary({
       if (!includedLabel) return [];
       const label = savedRoomLabels.get(item.takeoff_item_id) ?? includedLabel;
       const report = newReports.get(item.takeoff_item_id) ?? item.surface_deductions ?? null;
-      const areaM2 = report?.net_m2 ?? item.geometry.area_m2;
+      const hasZones = Boolean(report?.zones.length);
+      const areaM2 = hasZones ? report!.net_m2 : (item.geometry.area_m2 ?? report?.net_m2);
       if (!areaM2 || areaM2 <= 0) return [];
       const finishTag = savedRoomFinishTags.has(item.takeoff_item_id)
         ? (savedRoomFinishTags.get(item.takeoff_item_id) ?? null)
         : (item.finish_tag ?? null);
-      const deductionsM = report?.zones.length
-        ? report.zones.map((zone) => zone.outline.flat())
-        : null;
+      const deductionsM = hasZones ? report!.zones.map((zone) => zone.outline.flat()) : null;
       const editableMeta = item.room_outline ?? null;
       return [{
         itemId: item.takeoff_item_id,
         designation: label,
         finishTag,
         areaM2,
-        grossAreaM2: report?.gross_m2 ?? item.geometry.area_m2 ?? areaM2,
-        deductedAreaM2: report?.deducted_m2 ?? 0,
+        grossAreaM2: hasZones ? (report?.gross_m2 ?? item.geometry.area_m2 ?? areaM2) : (item.geometry.area_m2 ?? areaM2),
+        deductedAreaM2: hasZones ? (report?.deducted_m2 ?? 0) : 0,
         pageNumber: page.source_page,
         sheetName,
         sheetRevision,
@@ -236,7 +241,7 @@ export function buildPageRoomSummary({
         canEdit: Boolean(canEditSheet && editableMeta && (item.geometry.polygon_m?.length ?? 0) >= 6),
         updatedAt: editableMeta?.updated_at ?? null,
         note: editableMeta?.note ?? null,
-        hasDeductions: Boolean(report?.zones.length),
+        hasDeductions: hasZones,
       }];
     }),
   );

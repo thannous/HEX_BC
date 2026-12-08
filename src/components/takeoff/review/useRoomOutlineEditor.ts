@@ -175,7 +175,7 @@ export function hasRoomOutlineEditChanges(draft: RoomOutlineDraft | null): boole
 export function useRoomOutlineEditor(
   jobId: string,
   pageId: string | null,
-  onSaved: (saved: SavedRoomOutline, meta?: { batch?: boolean }) => void,
+  onSaved: (saved: SavedRoomOutline, meta?: { batch?: boolean; interrupted?: boolean }) => void,
   existingSurfaces: readonly ExistingRoomSurface[] = [],
   callbacks?: RoomOutlineEditorCallbacks,
 ) {
@@ -327,20 +327,68 @@ export function useRoomOutlineEditor(
         }));
         return;
       }
-      const candidates: RoomOutlineBatchDraft[] = answer.candidates.map((candidate) => ({
+      const baseCandidates = answer.candidates.map((candidate, index) => ({
         id: crypto.randomUUID(),
         intent: crypto.randomUUID(),
         outline: candidate.outline,
         areaM2: candidate.area_m2,
         designation: candidate.designation?.trim() ?? "",
         finishTag: candidate.finish_tag?.trim() ?? lastFinishTag,
-        note: "",
-        selected: candidate.overlaps.length === 0,
-        overlaps: candidate.overlaps,
-        overlapM2: candidate.overlap_m2,
-        status: "pending",
-        error: null,
+        serverOverlaps: candidate.overlaps,
+        serverOverlapM2: candidate.overlap_m2,
+        fallbackLabel: candidate.designation?.trim() || `Pièce détectée ${index + 1}`,
       }));
+      const peerSurfaces: ExistingRoomSurface[] = baseCandidates.map((entry) => ({
+        itemId: entry.id,
+        designation: entry.fallbackLabel,
+        geometry: {
+          schema_version: 1,
+          kind: "surface",
+          network: null,
+          material: null,
+          dn: null,
+          zone: null,
+          level: null,
+          groups: [],
+          segments_m: [],
+          polygon_m: entry.outline.flat(),
+          length_m: null,
+          area_m2: entry.areaM2,
+          transform: null,
+        },
+      }));
+      const candidates: RoomOutlineBatchDraft[] = baseCandidates.map((entry, index) => {
+        let overlaps = entry.serverOverlaps;
+        let overlapM2 = entry.serverOverlapM2;
+        if (peerSurfaces.length > 1) {
+          try {
+            const peers = peerSurfaces.filter((_, peerIndex) => peerIndex !== index);
+            const combined = measureRoomOutlineOverlaps(entry.outline, [...existingSurfaces, ...peers]);
+            const merged = new Map(entry.serverOverlaps.map((item) => [item.item_id, item]));
+            for (const item of combined.overlaps) {
+              if (!merged.has(item.item_id)) merged.set(item.item_id, item);
+            }
+            overlaps = [...merged.values()];
+            overlapM2 = Math.max(entry.serverOverlapM2, combined.overlap_m2);
+          } catch {
+            // Keep server-measured overlaps if peer polygon clipping fails.
+          }
+        }
+        return {
+          id: entry.id,
+          intent: entry.intent,
+          outline: entry.outline,
+          areaM2: entry.areaM2,
+          designation: entry.designation,
+          finishTag: entry.finishTag,
+          note: "",
+          selected: overlaps.length === 0,
+          overlaps,
+          overlapM2,
+          status: "pending",
+          error: null,
+        };
+      });
       update(() => ({
         ...EMPTY,
         batch: {
@@ -524,12 +572,12 @@ export function useRoomOutlineEditor(
             note,
             outline: candidate.outline,
           });
-          if (!isScopeLive()) break;
           if (answer.action !== "saved") throw new Error(SAVE_FAILURE);
           savedIds.add(candidate.id);
           lastSavedItemId = answer.item_id;
           const resolvedTag = answer.finish_tag?.trim() ?? finish_tag ?? "";
           if (resolvedTag) lastTag = resolvedTag;
+          const scopeLive = isScopeLive();
           onSaved(
             {
               itemId: answer.item_id,
@@ -539,8 +587,9 @@ export function useRoomOutlineEditor(
               areaM2: answer.area_m2,
               geometry: answer.geometry,
             },
-            { batch: true },
+            { batch: true, interrupted: !scopeLive },
           );
+          if (!scopeLive) break;
           update((current) => ({
             ...current,
             batch: current.batch
@@ -576,14 +625,14 @@ export function useRoomOutlineEditor(
         }
       }
 
+      if (savedIds.size > 0 && lastSavedItemId) {
+        callbacks?.onBatchSettled?.(lastSavedItemId, savedIds.size);
+      }
+
       if (!isScopeLive()) return;
 
       if (savedIds.size > 0 && lastTag !== lastFinishTag) {
         setStickyFinish((current) => (current.jobId === jobId ? { jobId, tag: lastTag } : current));
-      }
-
-      if (savedIds.size > 0 && lastSavedItemId) {
-        callbacks?.onBatchSettled?.(lastSavedItemId, savedIds.size);
       }
 
       update((current) => {

@@ -267,6 +267,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     setReading,
     setSelection,
     setPickedItemId,
+    setNewReports,
     setReadRevision,
     onRoomOutlineSaved,
   });
@@ -302,8 +303,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       return sheet.items.flatMap((item): MeasuredSurface[] => {
         if (isExcludedVectorSurface(item, surfaceLabelsById, savedRoomLabels, removedRoomIds)) return [];
         const itemId = item.takeoff_item_id;
-        const report = newReports.get(itemId) ?? item.surface_deductions ?? null;
-        if ((!item.can_deduct_surface && !report) || !item.geometry.area_m2) return [];
+        const rawReport = newReports.get(itemId) ?? item.surface_deductions ?? null;
+        if ((!item.can_deduct_surface && !rawReport) || !item.geometry.area_m2) return [];
+        const report = rawReport && rawReport.zones.length === 0
+          ? { ...rawReport, gross_m2: item.geometry.area_m2, net_m2: item.geometry.area_m2, deducted_m2: 0 }
+          : rawReport;
         const usable = item.surface_scale_usable ?? source.scale_usable;
         return [{ pageId: sheet.id, itemId, title: labels.get(itemId) ?? item.dxf_label ?? "Surface mesurée",
           sheetLabel: usable ? sheetLabel : `${sheetLabel} · Échelle à revoir, bilan antérieur`,

@@ -6,6 +6,7 @@ import {
   applyRemovedRoomToReading,
   applyUpdatedRoomToReading,
   buildPageRoomSummary,
+  isExcludedVectorSurface,
 } from "./room-outline-viewer-helpers";
 
 type VectorReadingPage = TakeoffVectorReadingResponse["pages"][number];
@@ -212,5 +213,74 @@ describe("buildPageRoomSummary", () => {
     });
     expect(summary.roomCount).toBe(1);
     expect(summary.groups[0]?.rooms.map((room) => room.itemId)).toEqual(["room-active"]);
+  });
+
+  it("keeps worker-detected surfaces awaiting review visible on the plan while excluding them from the validated summary, and rebases empty-zone deduction reports on contour resize", () => {
+    const workerSurface = makeSurfaceItem({
+      takeoff_item_id: "worker-surface",
+      dxf_label: undefined,
+      finish_tag: undefined,
+      geometry: {
+        ...makeSurfaceItem().geometry,
+        groups: ["fill:mur"],
+      },
+    });
+    const labels = new Map([[workerSurface.takeoff_item_id, { id: workerSurface.takeoff_item_id, designation: "Local A", is_excluded: true }]]);
+    expect(isExcludedVectorSurface(workerSurface, labels, new Map())).toBe(false);
+
+    const page = makePage({ items: [workerSurface] });
+    const summaryForWorker = buildPageRoomSummary({
+      page,
+      surfaces: [workerSurface],
+      surfaceLabels: [...labels.values()],
+      savedRoomLabels: new Map(),
+      savedRoomFinishTags: new Map(),
+      newReports: new Map(),
+      canEditSheet: true,
+    });
+    expect(summaryForWorker.roomCount).toBe(0);
+
+    // Room whose last deduction was removed still holds an empty-zones surface_deductions report with old 12 m²
+    const resizedRoom = makeSurfaceItem({
+      takeoff_item_id: "room-resized",
+      dxf_label: "Bureau 101",
+      finish_tag: "LVT-1",
+      geometry: { ...makeSurfaceItem().geometry, groups: ["proposal:piece"], area_m2: 12 },
+      surface_deductions: { gross_m2: 12, deducted_m2: 0, net_m2: 12, revision: 2, zones: [] },
+      room_outline: { updated_at: "2026-12-08T10:00:00.000000+00:00", note: null },
+    });
+    const reading = {
+      job_id: "job-1",
+      source_download_url: null,
+      attested_plans: true,
+      pages: [makePage({ items: [resizedRoom] })],
+    } as unknown as TakeoffVectorReadingResponse;
+
+    const updatedReading = applyUpdatedRoomToReading(reading, {
+      itemId: "room-resized",
+      pageId: "page-1",
+      designation: "Bureau 101",
+      finishTag: "LVT-1",
+      note: null,
+      areaM2: 18,
+      geometry: { ...resizedRoom.geometry, area_m2: 18, polygon_m: [0, 0, 6, 0, 6, 3, 0, 3] },
+      updatedAt: "2026-12-08T10:05:00.000000+00:00",
+    });
+    const updatedItem = updatedReading!.pages[0]!.items[0]!;
+    expect(updatedItem.surface_deductions).toMatchObject({ gross_m2: 18, net_m2: 18, deducted_m2: 0, zones: [] });
+
+    const staleEmptyCache = new Map([
+      ["room-resized", { gross_m2: 12, deducted_m2: 0, net_m2: 12, revision: 2, zones: [] }],
+    ]);
+    const resizedSummary = buildPageRoomSummary({
+      page: updatedReading!.pages[0]!,
+      surfaces: [updatedItem],
+      surfaceLabels: [],
+      savedRoomLabels: new Map(),
+      savedRoomFinishTags: new Map(),
+      newReports: staleEmptyCache,
+      canEditSheet: true,
+    });
+    expect(resizedSummary.totalAreaM2).toBe(18);
   });
 });
