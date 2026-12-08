@@ -231,6 +231,8 @@ function makeHarness(options?: {
   items?: ItemRow[];
   geometries?: GeometryRow[];
   itemWriteError?: { message: string; code?: string };
+  /** The service role's item writes (1-based, in order) that fail with a database error. */
+  failingServiceItemWrites?: number[];
   /** How many geometry writes fail before they land (the write after the item's). */
   geometryWriteFailures?: number;
   /** The review save's next answers, in order: a stale token (no row) or a database error. */
@@ -274,6 +276,7 @@ function makeHarness(options?: {
   ];
   const writes: RecordedWrite[] = [];
   let geometryWriteFailures = options?.geometryWriteFailures ?? 0;
+  let serviceItemWrites = 0;
   const reviewRefusals = [...(options?.reviewRefusals ?? [])];
   let clock = 0;
   const nextUpdatedAt = () => `2026-12-08T09:00:${String(++clock).padStart(2, "0")}.654321+00:00`;
@@ -299,6 +302,9 @@ function makeHarness(options?: {
         const filters = filtersOf(query);
         writes.push({ client: "service", table: "takeoff_items", payload: query.payload, filters });
         if (options?.itemWriteError) return { data: null, error: options.itemWriteError };
+        if (options?.failingServiceItemWrites?.includes(++serviceItemWrites)) {
+          return { data: null, error: { message: "canceling statement due to statement timeout" } };
+        }
         const target = items.find((item) => query.filters.every((filter) => item[filter.column as keyof ItemRow] === filter.value));
         if (!target) return { data: [], error: null };
         Object.assign(target, query.payload, { updated_at: nextUpdatedAt() });
@@ -736,7 +742,7 @@ describe("room-outline-server update", () => {
     expect(recomputeTakeoffRulesQuietly).toHaveBeenCalledWith(expect.objectContaining({ context: "room_outline_updated" }));
   });
 
-  it("replaces the outline: metadata with the record, then the area through the review's save, then the geometry", async () => {
+  it("replaces the outline: metadata with the measure pending, the area through the review's save, the geometry, then the measure promoted", async () => {
     const harness = roomHarness({ item: { is_verified: true, verified_at: READ_AT, verified_by: M3_USER_ID } });
     const result = await runRoomOutlineCommand(harness.context as never, JOB_ID, updateCommand({ outline: NEW_OUTLINE }));
 
@@ -744,18 +750,29 @@ describe("room-outline-server update", () => {
       "service:takeoff_items",
       "user:takeoff_items",
       "service:takeoff_item_geometries",
+      "service:takeoff_items",
     ]);
-    const [metadataWrite, reviewWrite, geometryWrite] = harness.writes;
+    const [metadataWrite, reviewWrite, geometryWrite, promotionWrite] = harness.writes;
     expect(Object.keys(payloadOf(metadataWrite))).toEqual(["metadata"]);
-    expect(payloadOf(metadataWrite).metadata).toMatchObject({
-      source_hash: CONTENT_HASH,
-      dossier_stamp: "dossier-stamp-1",
+    // Until the quantity and the geometry carry the new area, nothing priced reads it: no rule inputs, old hash and stamp.
+    const opening = payloadOf(metadataWrite).metadata as Record<string, unknown>;
+    expect(opening).not.toHaveProperty("rule_inputs");
+    expect(opening).toMatchObject({
+      source_hash: "previous-hash",
+      dossier_stamp: "previous-stamp",
       finish_tag: "LVT-1",
       note: "Seuil",
-      rule_inputs: { model_quantity: 24, room: "Bureau 102" },
       room_outline_edit_base: BASE_CONTENT,
       room_outline_edit_target: { ...BASE_CONTENT, quantity: 24 },
       room_outline_edit_polygon_m: NEW_OUTLINE.flat(),
+      room_outline_edit_pending: {
+        rule_inputs: { model_quantity: 24, room: "Bureau 102" },
+        source_hash: CONTENT_HASH,
+        dossier_stamp: "dossier-stamp-1",
+        previous_rule_inputs: roomItem().metadata.rule_inputs,
+        previous_source_hash: "previous-hash",
+        previous_dossier_stamp: "previous-stamp",
+      },
     });
     // Only the quantity changes; the database withdraws the acceptance itself, so no verification column is sent.
     expect(reviewWrite!.filters).toMatchObject({ updated_at: tokenAt(1) });
@@ -765,13 +782,22 @@ describe("room-outline-server update", () => {
       filters: { takeoff_item_id: ROOM_ITEM, tenant_id: M3_TENANT_ID, job_id: JOB_ID, vector_page_id: PAGE_ID },
       payload: { geometry: { kind: "surface", groups: [ROOM_OUTLINE_GROUP_ID], polygon_m: NEW_OUTLINE.flat(), area_m2: 24 } },
     });
+    expect(promotionWrite!.filters).toMatchObject({ updated_at: tokenAt(2), is_excluded: false });
+    expect(Object.keys(payloadOf(promotionWrite))).toEqual(["metadata"]);
+    const promoted = payloadOf(promotionWrite).metadata as Record<string, unknown>;
+    expect(promoted).not.toHaveProperty("room_outline_edit_pending");
+    expect(promoted).toMatchObject({
+      rule_inputs: { model_quantity: 24, room: "Bureau 102" },
+      source_hash: CONTENT_HASH,
+      dossier_stamp: "dossier-stamp-1",
+    });
     // Overlaps are measured against the other surfaces only (never the room itself).
     expect(result).toMatchObject({
       action: "updated",
       area_m2: 24,
       overlap_m2: 3,
       overlaps: [{ item_id: EXISTING_ITEM, designation: "Bureau 101", overlap_m2: 3 }],
-      updated_at: tokenAt(2),
+      updated_at: tokenAt(3),
       replayed: false,
     });
     expect(checkAttestedTakeoffPlan).toHaveBeenCalledOnce();
@@ -869,11 +895,14 @@ describe("room-outline-server update", () => {
     expect(harness.writes.slice(2).map((write) => `${write.client}:${write.table}`)).toEqual([
       "user:takeoff_items",
       "service:takeoff_item_geometries",
+      "service:takeoff_items",
     ]);
     expect(harness.writes[2]).toMatchObject({ filters: { updated_at: tokenAt(1) }, payload: { quantity: 24 } });
-    expect(harness.items[0]).toMatchObject({ quantity: 24 });
+    expect(harness.writes[4]).toMatchObject({ filters: { updated_at: tokenAt(2) } });
+    expect(harness.items[0]).toMatchObject({ quantity: 24, metadata: { rule_inputs: { model_quantity: 24 }, source_hash: CONTENT_HASH } });
+    expect(harness.items[0]!.metadata).not.toHaveProperty("room_outline_edit_pending");
     expect(harness.geometries.find((row) => row.takeoff_item_id === ROOM_ITEM)!.geometry).toMatchObject({ polygon_m: NEW_OUTLINE.flat(), area_m2: 24 });
-    expect(result).toMatchObject({ replayed: true, area_m2: 24, updated_at: tokenAt(2), geometry: { polygon_m: NEW_OUTLINE.flat() } });
+    expect(result).toMatchObject({ replayed: true, area_m2: 24, updated_at: tokenAt(3), geometry: { polygon_m: NEW_OUTLINE.flat() } });
     expect(recomputeTakeoffRulesQuietly).toHaveBeenCalledOnce();
   });
 
@@ -919,12 +948,145 @@ describe("room-outline-server update", () => {
     ]);
     expect(harness.items[0]).toMatchObject({ quantity: 24 });
 
+    expect(harness.items[0]!.metadata).not.toHaveProperty("rule_inputs");
+
     const result = await runRoomOutlineCommand(harness.context as never, JOB_ID, command);
     expect(harness.writes.slice(3)).toMatchObject([
       { client: "service", table: "takeoff_item_geometries", payload: { geometry: { polygon_m: NEW_OUTLINE.flat(), area_m2: 24 } } },
+      { client: "service", table: "takeoff_items", filters: { updated_at: tokenAt(2) } },
     ]);
-    expect(result).toMatchObject({ replayed: true, area_m2: 24, updated_at: tokenAt(2), geometry: { polygon_m: NEW_OUTLINE.flat() } });
+    expect(harness.items[0]!.metadata).toMatchObject({ rule_inputs: { model_quantity: 24 }, dossier_stamp: "dossier-stamp-1" });
+    expect(result).toMatchObject({ replayed: true, area_m2: 24, updated_at: tokenAt(3), geometry: { polygon_m: NEW_OUTLINE.flat() } });
     expect(recomputeTakeoffRulesQuietly).toHaveBeenCalledOnce();
+  });
+
+  it("answers 503 when the content save fails, leaves the line without rule inputs, and completes every write on replay", async () => {
+    const harness = roomHarness({ reviewRefusals: [{ message: "canceling statement due to statement timeout" }] });
+    const command = updateCommand({ outline: NEW_OUTLINE });
+    await expect(runRoomOutlineCommand(harness.context as never, JOB_ID, command)).rejects.toMatchObject({
+      status: 503,
+      retryable: true,
+      message: expect.stringContaining("Renvoyez la même demande"),
+    });
+    expect(harness.writes.map((write) => `${write.client}:${write.table}`)).toEqual(["service:takeoff_items", "user:takeoff_items"]);
+    // The priced figure stays the stored quantity: no rule inputs carry the new area.
+    expect(harness.items[0]).toMatchObject({ quantity: 20, metadata: { source_hash: "previous-hash" } });
+    expect(harness.items[0]!.metadata).not.toHaveProperty("rule_inputs");
+
+    const result = await runRoomOutlineCommand(harness.context as never, JOB_ID, command);
+    expect(harness.writes.slice(2).map((write) => `${write.client}:${write.table}`)).toEqual([
+      "user:takeoff_items",
+      "service:takeoff_item_geometries",
+      "service:takeoff_items",
+    ]);
+    expect(harness.items[0]).toMatchObject({
+      quantity: 24,
+      metadata: { rule_inputs: { model_quantity: 24 }, source_hash: CONTENT_HASH, dossier_stamp: "dossier-stamp-1" },
+    });
+    expect(harness.items[0]!.metadata).not.toHaveProperty("room_outline_edit_pending");
+    expect(result).toMatchObject({ replayed: true, area_m2: 24, updated_at: tokenAt(3) });
+  });
+
+  it("restores the previous measure in the write 1 of another gesture when the content save never landed", async () => {
+    const harness = roomHarness({ reviewRefusals: [{ message: "canceling statement due to statement timeout" }] });
+    await expect(
+      runRoomOutlineCommand(harness.context as never, JOB_ID, updateCommand({ outline: NEW_OUTLINE })),
+    ).rejects.toMatchObject({ status: 503 });
+
+    const result = await runRoomOutlineCommand(
+      harness.context as never,
+      JOB_ID,
+      updateCommand({ intent: OTHER_INTENT, expected_updated_at: tokenAt(1), designation: "Bureau 104" }),
+    );
+    expect(harness.writes.slice(2).map((write) => `${write.client}:${write.table}`)).toEqual([
+      "service:takeoff_items",
+      "user:takeoff_items",
+    ]);
+    const metadata = payloadOf(harness.writes[2]).metadata as Record<string, unknown>;
+    expect(metadata).not.toHaveProperty("room_outline_edit_pending");
+    expect(metadata).not.toHaveProperty("room_outline_edit_polygon_m");
+    expect(metadata).toMatchObject({
+      rule_inputs: { model_quantity: 20, room: "Bureau 104" },
+      source_hash: "previous-hash",
+      dossier_stamp: "previous-stamp",
+    });
+    expect(Object.keys(payloadOf(harness.writes[3])).sort()).toEqual(["designation", "updated_at"]);
+    expect(harness.geometries.find((row) => row.takeoff_item_id === ROOM_ITEM)!.geometry).toMatchObject({ polygon_m: ROOM_OUTLINE.flat() });
+    expect(result).toMatchObject({ replayed: false, area_m2: 20, designation: "Bureau 104" });
+  });
+
+  it("answers 503 when the measure's promotion fails after the geometry, and promotes it on replay", async () => {
+    const harness = roomHarness({ failingServiceItemWrites: [2] });
+    const command = updateCommand({ outline: NEW_OUTLINE });
+    await expect(runRoomOutlineCommand(harness.context as never, JOB_ID, command)).rejects.toMatchObject({ status: 503, retryable: true });
+    expect(harness.items[0]).toMatchObject({ quantity: 24, metadata: { room_outline_edit_pending: { source_hash: CONTENT_HASH } } });
+    expect(harness.geometries.find((row) => row.takeoff_item_id === ROOM_ITEM)!.geometry).toMatchObject({ polygon_m: NEW_OUTLINE.flat() });
+
+    const result = await runRoomOutlineCommand(harness.context as never, JOB_ID, command);
+    expect(harness.writes.slice(4)).toMatchObject([{ client: "service", table: "takeoff_items", filters: { updated_at: tokenAt(2) } }]);
+    expect(harness.items[0]!.metadata).toMatchObject({ rule_inputs: { model_quantity: 24 }, source_hash: CONTENT_HASH });
+    expect(harness.items[0]!.metadata).not.toHaveProperty("room_outline_edit_pending");
+    expect(result).toMatchObject({ replayed: true, updated_at: tokenAt(3) });
+    expect(recomputeTakeoffRulesQuietly).toHaveBeenCalledOnce();
+  });
+
+  it("promotes a measure left pending in the write 1 of another gesture", async () => {
+    const harness = roomHarness({ failingServiceItemWrites: [2] });
+    await expect(
+      runRoomOutlineCommand(harness.context as never, JOB_ID, updateCommand({ outline: NEW_OUTLINE })),
+    ).rejects.toMatchObject({ status: 503 });
+
+    await runRoomOutlineCommand(
+      harness.context as never,
+      JOB_ID,
+      updateCommand({ intent: OTHER_INTENT, expected_updated_at: tokenAt(2), designation: "Bureau 104" }),
+    );
+    expect(harness.writes.slice(4).map((write) => `${write.client}:${write.table}`)).toEqual([
+      "service:takeoff_items",
+      "user:takeoff_items",
+    ]);
+    const metadata = payloadOf(harness.writes[4]).metadata as Record<string, unknown>;
+    expect(metadata).not.toHaveProperty("room_outline_edit_pending");
+    expect(metadata).toMatchObject({
+      rule_inputs: { model_quantity: 24, room: "Bureau 104" },
+      source_hash: CONTENT_HASH,
+      dossier_stamp: "dossier-stamp-1",
+    });
+  });
+
+  it("refuses a replay whose changed fields mix the content before and after the edit, writing nothing", async () => {
+    const command = updateCommand({ designation: "Bureau 104", outline: NEW_OUTLINE });
+    const harness = roomHarness({
+      item: {
+        // The name holds the edit's target, the quantity is back at its base: a later edit came in between.
+        designation: "Bureau 104",
+        metadata: recordedEditMetadata(command, {
+          target: { ...BASE_CONTENT, designation: "Bureau 104", quantity: 24 },
+          polygon: NEW_OUTLINE,
+        }),
+      },
+    });
+    await expect(runRoomOutlineCommand(harness.context as never, JOB_ID, command)).rejects.toMatchObject({
+      status: 409,
+      message: "La pièce a changé depuis cette demande. Rechargez le plan.",
+    });
+    expect(harness.writes).toHaveLength(0);
+  });
+
+  it("refuses a replay when a field the edit left alone has changed since", async () => {
+    const command = updateCommand({ designation: "Bureau 104" });
+    const harness = roomHarness({
+      item: {
+        designation: "Bureau 104",
+        evidence: "Relevé contrôlé sur place",
+        metadata: recordedEditMetadata(command, { target: { ...BASE_CONTENT, designation: "Bureau 104" } }),
+      },
+    });
+    await expect(runRoomOutlineCommand(harness.context as never, JOB_ID, command)).rejects.toMatchObject({
+      status: 409,
+      message: "La pièce a changé depuis cette demande. Rechargez le plan.",
+    });
+    expect(harness.writes).toHaveLength(0);
   });
 
   it("completes an unfinished outline before another gesture renames the room", async () => {

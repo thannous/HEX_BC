@@ -48,6 +48,12 @@ const ROOM_OUTLINE_ITEM_SELECT =
   "id,designation,quantity,unit,evidence,metadata,is_excluded,is_verified,updated_at,quantity_entry_category,quantity_reductions";
 /** The columns an edit changes through the review's save, so that the database journals and guards each of them. */
 const ROOM_CONTENT_FIELDS = ["designation", "quantity", "evidence"] as const;
+/**
+ * The metadata key holding a new outline's measure (rule inputs, source hash, dossier stamp) and the one it replaces
+ * while the edit is under way: the comparison prices `rule_inputs.model_quantity` when present, so the new area may
+ * only be published once the quantity and the geometry both carry it.
+ */
+const PENDING_MEASURE_KEY = "room_outline_edit_pending";
 
 type UpdateCommand = Extract<RoomOutlineCommand, { action: "update" }>;
 type RemoveCommand = Extract<RoomOutlineCommand, { action: "remove" }>;
@@ -155,6 +161,47 @@ function recordedContent(value: Json | undefined): RoomContent | null {
   return { designation, quantity, evidence };
 }
 
+type RoomMetadata = { [key: string]: Json };
+
+/** The measure an outline edit left pending, or null when there is none (or it was altered). */
+function pendingMeasure(metadata: RoomMetadata) {
+  const pending = metadata[PENDING_MEASURE_KEY];
+  if (!isRecord(pending)) return null;
+  const value = (key: string) => (pending[key] ?? null) as Json;
+  return {
+    next: { rule_inputs: value("rule_inputs"), source_hash: value("source_hash"), dossier_stamp: value("dossier_stamp") },
+    previous: {
+      rule_inputs: value("previous_rule_inputs"),
+      source_hash: value("previous_source_hash"),
+      dossier_stamp: value("previous_dossier_stamp"),
+    },
+  };
+}
+
+/** Writes one measure (inputs, hash, stamp) into the metadata; a null value removes its key. */
+function withMeasure(metadata: RoomMetadata, measure: Record<"rule_inputs" | "source_hash" | "dossier_stamp", Json>) {
+  const settled: RoomMetadata = { ...metadata };
+  delete settled[PENDING_MEASURE_KEY];
+  for (const [key, value] of Object.entries(measure)) {
+    if (value === null) delete settled[key];
+    else settled[key] = value;
+  }
+  return settled;
+}
+
+/**
+ * The metadata every edit starts from, with a pending measure settled: promoted when the stored geometry draws the
+ * outline the edit recorded (the new measure is in place), restored to the previous one otherwise (the content save
+ * never landed, so the measure never changed). `due` says whether a settlement was made, for the callers that write it.
+ */
+function settledMetadata(metadata: RoomMetadata, geometry: RoomOutlineGeometry) {
+  const pending = pendingMeasure(metadata);
+  if (!pending) return { metadata, due: false };
+  const outline = recordedOutline(metadata.room_outline_edit_polygon_m);
+  const promote = outline !== null && samePolygon(outline, geometry.polygon_m);
+  return { metadata: withMeasure(metadata, promote ? pending.next : pending.previous), due: true };
+}
+
 /** The target outline an earlier edit recorded (flat, in metres), or null when it is missing or not a valid polygon. */
 function recordedOutline(value: Json | undefined): RoomOutlinePoint[] | null {
   if (!Array.isArray(value) || value.length % 2 !== 0) return null;
@@ -188,7 +235,7 @@ async function readRoomOutlineTarget(
   }
 
   // Engine-measured surfaces stay out of reach on purpose: only what the estimator drew and saved is edited here.
-  const metadata = (isRecord(item.metadata) ? item.metadata : {}) as { [key: string]: Json };
+  const metadata = (isRecord(item.metadata) ? item.metadata : {}) as RoomMetadata;
   const parsed = StoredVectorItemGeometrySchema.safeParse(geometryRow.geometry);
   const geometry = parsed.success ? parsed.data : null;
   if (
@@ -217,6 +264,17 @@ function unfinishedRoomOutline(quantity: number, metadata: RoomOutlineTarget["me
   return sameArea(quantity, areaM2) ? { outline, areaM2 } : null;
 }
 
+/** An edit stopped after its first write: the same request, sent again, completes it from what was recorded. */
+function unfinishedEditError(jobId: string) {
+  return new TakeoffError({
+    status: 503,
+    code: TakeoffErrorCode.INTERNAL_ERROR,
+    jobId,
+    message: "Le contour de la pièce n’a pas été enregistré entièrement. Renvoyez la même demande pour le terminer.",
+    retryable: true,
+  });
+}
+
 async function writeRoomOutlineGeometry(
   context: AuthenticatedTakeoffContext,
   jobId: string,
@@ -232,15 +290,7 @@ async function writeRoomOutlineGeometry(
     .eq("job_id", jobId)
     .eq("vector_page_id", loaded.page.id)
     .select("takeoff_item_id");
-  if (error || !data?.length) {
-    throw new TakeoffError({
-      status: 503,
-      code: TakeoffErrorCode.INTERNAL_ERROR,
-      jobId,
-      message: "Le contour de la pièce n’a pas été enregistré entièrement. Renvoyez la même demande pour le terminer.",
-      retryable: true,
-    });
-  }
+  if (error || !data?.length) throw unfinishedEditError(jobId);
 }
 
 /**
@@ -271,9 +321,11 @@ function editMarkers(command: UpdateCommand, digest: string, actorId: string, at
 }
 
 /**
- * Write 1: the service role touches `metadata` only, conditioned by the database on the token the client read
- * (compared by Postgres to the microsecond) and on the line still being included. Nothing it writes is journaled or
- * priced, so it takes no lock on the version and marks no rule stale; the item trigger refuses it on a sent job.
+ * The service role touches `metadata` only, conditioned by the database on a token (compared by Postgres to the
+ * microsecond) and on the line still being included. Nothing it writes is journaled, and while a measure is pending
+ * nothing it writes is priced, so it takes no lock on the version and marks no rule stale; the item trigger refuses
+ * it on a sent job. `opening` is the edit's first write, checked against the client's token: a refusal is a conflict.
+ * Any later one completes an edit already under way: a refusal asks to send the same request again.
  */
 async function writeRoomOutlineMetadata(
   context: AuthenticatedTakeoffContext,
@@ -283,6 +335,7 @@ async function writeRoomOutlineMetadata(
   expectedUpdatedAt: string,
   metadata: Record<string, Json>,
   errors: RoomOutlineErrors,
+  role: "opening" | "completing",
 ) {
   const { data, error } = await loaded.service
     .from("takeoff_items")
@@ -293,9 +346,10 @@ async function writeRoomOutlineMetadata(
     .eq("updated_at", expectedUpdatedAt)
     .eq("is_excluded", false)
     .select("id,updated_at");
+  const row = (data ?? [])[0];
+  if (role === "completing" && (error || !row)) throw unfinishedEditError(jobId);
   if (error?.message === APPLIED_JOB_IMMUTABLE) throw errors.conflict("Ce métré a déjà été envoyé au devis.");
   if (error) throw mapSupabaseError(error, "Impossible d’enregistrer la modification de la pièce.");
-  const row = (data ?? [])[0];
   if (!row) throw errors.conflict(ROOM_CHANGED_SINCE_READ);
   return row.updated_at;
 }
@@ -304,7 +358,9 @@ async function writeRoomOutlineMetadata(
  * A change of what the line states, through the review's save with the caller's client: row-level security, the
  * version lock before the row, the acceptance withdrawn on a content edit, rule peers marked stale, a job that is not
  * `completed` refused, and each change journaled by audit_takeoff_item_decisions. Verification columns are never
- * sent: the database withdraws acceptance itself. Returns the new token.
+ * sent: the database withdraws acceptance itself. Returns the new token. A stale token is always a conflict; any other
+ * refusal is one for a removal (`refusal: "conflict"`), and for an edit under way (`refusal: "retry"`) asks to send the
+ * same request again, since its replay completes it.
  */
 async function saveThroughReview(
   context: AuthenticatedTakeoffContext,
@@ -313,6 +369,7 @@ async function saveThroughReview(
   expectedUpdatedAt: string,
   fields: Omit<TakeoffItemPatchUpdate, "updated_at">,
   errors: RoomOutlineErrors,
+  refusal: "conflict" | "retry",
 ) {
   const saved = await updateTakeoffItemWithExpectedTimestamp({
     supabase: context.supabase,
@@ -323,7 +380,8 @@ async function saveThroughReview(
     updatePayload: { ...fields, updated_at: new Date().toISOString() },
   });
   if (!saved.success) {
-    throw errors.conflict(saved.error === TAKEOFF_ITEM_CONCURRENCY_ERROR ? ROOM_CHANGED_SINCE_READ : saved.error);
+    if (saved.error === TAKEOFF_ITEM_CONCURRENCY_ERROR) throw errors.conflict(ROOM_CHANGED_SINCE_READ);
+    throw refusal === "retry" ? unfinishedEditError(jobId) : errors.conflict(saved.error);
   }
   return saved.item.updated_at;
 }
@@ -398,9 +456,10 @@ function updatedAnswer(
 }
 
 /**
- * The same command sent again: completes from the recorded base and target what the first attempt left undone. Each
- * content field holding the target is done, one still holding the base is saved now; any other value means somebody
- * changed the line since, and nothing is written.
+ * The same command sent again: completes from the recorded base and target what the first attempt left undone. The
+ * content save is one statement, so the fields the edit changes all hold their target (done) or all their base (saved
+ * now), and those it leaves alone still hold their value; anything else means somebody changed the line since, and
+ * nothing is written. Then the geometry, then the pending measure, are completed.
  */
 async function replayRoomOutlineUpdate(
   context: AuthenticatedTakeoffContext,
@@ -418,16 +477,18 @@ async function replayRoomOutlineUpdate(
     quantity: Number(target.item.quantity),
     evidence: target.item.evidence,
   };
-  for (const field of ROOM_CONTENT_FIELDS) {
-    if (!sameContentField(field, current, wanted) && !sameContentField(field, current, base)) {
-      throw errors.conflict(ROOM_CHANGED_SINCE_REQUEST);
-    }
+  const changed = ROOM_CONTENT_FIELDS.filter((field) => !sameContentField(field, base, wanted));
+  const kept = ROOM_CONTENT_FIELDS.filter((field) => sameContentField(field, base, wanted));
+  const atTarget = changed.every((field) => sameContentField(field, current, wanted));
+  const atBase = changed.every((field) => sameContentField(field, current, base));
+  if (!kept.every((field) => sameContentField(field, current, wanted)) || (!atTarget && !atBase)) {
+    throw errors.conflict(ROOM_CHANGED_SINCE_REQUEST);
   }
 
   let wrote = target.completedOutline;
   let updatedAt = target.item.updated_at;
   let content = current;
-  const pending = contentChanges(current, wanted);
+  const pending = atTarget ? null : contentChanges(current, wanted);
   if (pending) {
     if (target.item.is_excluded) throw errors.conflict(ROOM_ALREADY_REMOVED);
     // The area still to write replaces the stored quantity: the line must still carry its outline's area (a unit or a
@@ -435,7 +496,7 @@ async function replayRoomOutlineUpdate(
     if (pending.quantity !== undefined && !storedQuantityIsOutlineArea(target)) {
       throw errors.conflict(ROOM_CHANGED_SINCE_REQUEST);
     }
-    updatedAt = await saveThroughReview(context, jobId, target.itemId, updatedAt, pending, errors);
+    updatedAt = await saveThroughReview(context, jobId, target.itemId, updatedAt, pending, errors, "retry");
     content = { ...current, ...pending };
     wrote = true;
   }
@@ -445,6 +506,14 @@ async function replayRoomOutlineUpdate(
   if (unfinished) {
     geometry = roomOutlineGeometry(loaded, unfinished.outline, unfinished.areaM2);
     await writeRoomOutlineGeometry(context, jobId, loaded, target.itemId, geometry);
+    wrote = true;
+  }
+  // A removed line leaves the takeoff: its pending measure is no longer priced nor read, and stays as recorded.
+  const settled = settledMetadata(target.metadata, geometry);
+  if (settled.due && !target.item.is_excluded) {
+    updatedAt = await writeRoomOutlineMetadata(
+      context, jobId, loaded, target.itemId, updatedAt, settled.metadata, errors, "completing",
+    );
     wrote = true;
   }
   if (wrote) await recomputeAfterEdit(loaded, context.tenantId, jobId, "room_outline_updated");
@@ -460,14 +529,21 @@ async function replayRoomOutlineUpdate(
 }
 
 /*
- * Without a SQL function, a saved room's line and its geometry are never committed together. An edit writes, in order:
- *   1. the service role's metadata (labels, rule inputs, stamp, the intent and a record of the edit: the content before
- *      it, the content it wants, the target outline). If the request stops here, only the metadata is ahead: the
- *      quantity and the geometry still agree, and the same command sent again completes the rest from the record;
- *   2. the content (designation, quantity, evidence) through the review's audited save. If the request stops here,
- *      the quantity is ahead of the geometry; the target outline is recorded, and any later command on the room, the
- *      same one or another, writes that geometry first;
- *   3. the geometry, with the service role.
+ * Without a SQL function, a saved room's line and its geometry are never committed together. A new outline takes four
+ * writes, in order (a rename or a label edit takes the first two only):
+ *   1. the service role's metadata: labels, the intent and a record of the edit (the content before it, the content it
+ *      wants, the target outline). For a new outline it also removes `rule_inputs` and keeps the new measure (inputs,
+ *      source hash, dossier stamp) and the previous one aside as pending. If the request stops here, the line has no
+ *      rule inputs: the priced figure is its stored quantity, which still agrees with the geometry, and the rules do
+ *      not read the line until it is settled;
+ *   2. the content (designation, quantity, evidence) through the review's audited save: the priced figure changes
+ *      once, here. If the request stops here, the quantity is ahead of the geometry;
+ *   3. the geometry, with the service role. If the request stops here, the measure is in place but its inputs, hash
+ *      and stamp are still pending;
+ *   4. the service role's metadata again: the pending measure is promoted.
+ * The same command sent again completes what is missing from the record. Any later command on the room, the same one
+ * or another, first writes a geometry left behind its quantity, then settles a pending measure (promoted when the
+ * geometry draws the recorded outline, restored otherwise); until then the line stays out of the rules' reach.
  * The geometry write is guarded against a sent job only by the status read at load (takeoff_item_geometries has no
  * trigger refusing it), and the sheet's scale and the dossier stamp are read, not locked, for the length of the edit.
  */
@@ -493,8 +569,11 @@ export async function updateRoomOutline(
   }
   if (target.item.is_excluded) throw errors.conflict(ROOM_ALREADY_REMOVED);
 
-  const storedFinishTag = storedText(target.metadata.finish_tag);
-  const storedNote = storedText(target.metadata.note);
+  // The edit starts from the settled measure; a no-op writes the settlement alone, an edit carries it in its write 1.
+  const settled = settledMetadata(target.metadata, target.geometry);
+  const stored = settled.metadata;
+  const storedFinishTag = storedText(stored.finish_tag);
+  const storedNote = storedText(stored.note);
   const designation = command.designation ?? target.item.designation;
   const finishTag = command.finish_tag === undefined ? storedFinishTag : command.finish_tag;
   const note = command.note === undefined ? storedNote : command.note;
@@ -504,9 +583,12 @@ export async function updateRoomOutline(
 
   // Nothing to change (an outline sent back as stored, a name already held): the stored row answers, untouched.
   if (!outline && !designationChanged && !labelsChanged) {
-    if (target.completedOutline) await recomputeAfterEdit(loaded, tenantId, jobId, "room_outline_updated");
+    const updatedAt = settled.due
+      ? await writeRoomOutlineMetadata(context, jobId, loaded, target.itemId, target.item.updated_at, stored, errors, "completing")
+      : target.item.updated_at;
+    if (target.completedOutline || settled.due) await recomputeAfterEdit(loaded, tenantId, jobId, "room_outline_updated");
     return updatedAnswer(command, loaded, target, {
-      designation, finishTag, note, geometry: target.geometry, updatedAt: target.item.updated_at, replayed: false,
+      designation, finishTag, note, geometry: target.geometry, updatedAt, replayed: false,
     });
   }
 
@@ -540,24 +622,31 @@ export async function updateRoomOutline(
     evidence: labelsChanged ? roomOutlineEvidence(finishTag, note) : base.evidence,
   };
 
-  const metadata: Record<string, Json> = { ...target.metadata };
+  const metadata: RoomMetadata = { ...stored };
   delete metadata.finish_tag;
   delete metadata.note;
   if (finishTag) metadata.finish_tag = finishTag;
   if (note) metadata.note = note;
-  if (designationChanged || outline) {
-    // A new outline is a new measure: its inputs are rebuilt as the save builds them. A rename only moves the room's
-    // name and keeps what the stored inputs already hold.
-    const storedInputs = outline ? null : readRuleInputs(target.metadata);
+  if (outline && attested) {
+    // A new outline is a new measure, rebuilt as the save builds it. It stays pending, and the line without rule
+    // inputs, until the quantity and the geometry both carry it: the comparison prices `rule_inputs.model_quantity`.
+    delete metadata.rule_inputs;
+    metadata[PENDING_MEASURE_KEY] = {
+      rule_inputs: (roomOutlineRuleInputs(designation, geometry.area_m2) ?? null) as Json,
+      source_hash: attested.sourceHash,
+      dossier_stamp: attested.stamp,
+      previous_rule_inputs: stored.rule_inputs ?? null,
+      previous_source_hash: stored.source_hash ?? null,
+      previous_dossier_stamp: stored.dossier_stamp ?? null,
+    };
+  } else if (designationChanged) {
+    // A rename only moves the room's name and keeps what the stored inputs already hold: no figure changes.
+    const storedInputs = readRuleInputs(stored);
     const ruleInputs = storedInputs
       ? writableRuleInputs({ ...storedInputs, room: designation.trim() })
       : roomOutlineRuleInputs(designation, geometry.area_m2);
     if (ruleInputs) metadata.rule_inputs = ruleInputs as unknown as Json;
     else delete metadata.rule_inputs;
-  }
-  if (attested) {
-    metadata.source_hash = attested.sourceHash;
-    metadata.dossier_stamp = attested.stamp;
   }
   metadata.room_outline_edit_base = base;
   metadata.room_outline_edit_target = wanted;
@@ -566,11 +655,16 @@ export async function updateRoomOutline(
   Object.assign(metadata, editMarkers(command, digest, userId, now));
 
   let updatedAt = await writeRoomOutlineMetadata(
-    context, jobId, loaded, target.itemId, command.expected_updated_at, metadata, errors,
+    context, jobId, loaded, target.itemId, command.expected_updated_at, metadata, errors, "opening",
   );
   const changes = contentChanges(base, wanted);
-  if (changes) updatedAt = await saveThroughReview(context, jobId, target.itemId, updatedAt, changes, errors);
-  if (outline) await writeRoomOutlineGeometry(context, jobId, loaded, target.itemId, geometry);
+  if (changes) updatedAt = await saveThroughReview(context, jobId, target.itemId, updatedAt, changes, errors, "retry");
+  if (outline) {
+    await writeRoomOutlineGeometry(context, jobId, loaded, target.itemId, geometry);
+    updatedAt = await writeRoomOutlineMetadata(
+      context, jobId, loaded, target.itemId, updatedAt, settledMetadata(metadata, geometry).metadata, errors, "completing",
+    );
+  }
   await recomputeAfterEdit(loaded, tenantId, jobId, "room_outline_updated");
 
   return updatedAnswer(command, loaded, target, { designation, finishTag, note, geometry, updatedAt, replayed: false });
@@ -608,7 +702,7 @@ export async function removeRoomOutline(
   const updatedAt = await saveThroughReview(context, jobId, target.itemId, command.expected_updated_at, {
     is_excluded: true,
     exclusion_reason: command.reason ?? DEFAULT_REMOVAL_REASON,
-  }, errors);
+  }, errors, "conflict");
   await recomputeAfterEdit(loaded, tenantId, jobId, "room_outline_removed");
   return answer(updatedAt, false);
 }
