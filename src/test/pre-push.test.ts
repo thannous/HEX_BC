@@ -355,3 +355,33 @@ it("waits for child checks and reports both failures when ESLint throws during c
     expect(callGit(remote, "show-ref", "--verify", "--quiet", "refs/heads/topic-throw").status).toBe(1);
   });
 });
+
+it("refuses a value outside the design tokens before publishing the branch", { timeout: 25_000 }, () => {
+  withRepository((repo, remote) => {
+    mkdirSync(join(repo, "config"));
+    mkdirSync(join(repo, "src/styles"), { recursive: true });
+    mkdirSync(join(repo, "src/app"), { recursive: true });
+    // The script and the few files it always reads (stylesheets, test and text settings), as in the repository.
+    for (const file of ["scripts/check-conventions.mjs", "scripts/design-token-check.mjs", "src/styles/estimate-frozen.css",
+      "src/app/globals.css", "src/styles/shadcn-bridge.css", "config/vitest-include.json", "config/agent-text-budgets.json"]) {
+      copyFileSync(join(root, file), join(repo, file));
+    }
+    writeFileSync(join(repo, "config/lint-baselines.json"), "{}\n");
+    git(repo, "add", ".");
+    git(repo, "commit", "-m", "Add the conventions check");
+    git(repo, "push", "--no-verify", "origin", "main");
+
+    writeFileSync(join(repo, "src/Bar.tsx"), 'export const Bar = () => <div className="flex gap-2" />;\n');
+    git(repo, "add", "src/Bar.tsx");
+    git(repo, "commit", "-m", "Add a bar");
+    const allowedCommit = git(repo, "rev-parse", "HEAD");
+    expect(git(repo, "push", "origin", "HEAD:refs/heads/topic-tokens")).toContain("conventions");
+
+    writeFileSync(join(repo, "src/Bar.tsx"), 'export const Bar = () => <div className="flex gap-1.5" />;\n');
+    git(repo, "commit", "-am", "Space the bar off the scale");
+    const refused = callGit(repo, "push", "origin", "HEAD:refs/heads/topic-tokens");
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("gap-1.5 is outside the design tokens");
+    expect(git(remote, "rev-parse", "refs/heads/topic-tokens")).toBe(allowedCommit);
+  });
+});
