@@ -1,7 +1,7 @@
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
 import { requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
 import { validNote } from "@/lib/takeoff/rules/acceptance-note";
-import { ruleFailuresReopen } from "@/lib/takeoff/rules/failure-keys";
+import { ruleFailuresAppear, ruleFailuresReopen } from "@/lib/takeoff/rules/failure-keys";
 import { verificationError } from "@/lib/takeoff/rules/verification";
 import type { TakeoffItemPatchField, TakeoffJobItem } from "@/lib/takeoff/types";
 
@@ -50,13 +50,13 @@ function acceptsPlainVerification(item: TakeoffJobItem): boolean {
 
 /**
  * The validation given with an inclusion is sent once the inclusion is saved as the member saw it, when the rules read
- * with the line included accept it and show no failure the member had not seen. The rules of an included line read
- * another context than those of an excluded one (area_printed): that alone withholds nothing when no rule fails.
+ * with the line included accept it and show no failure, or partner of one, the member had not seen. The rules of an
+ * included line read another context than those of an excluded one (area_printed): while that rule passes, its context
+ * withholds nothing; when it fails, its context is part of the failure's key.
  */
 function replaysAfterInclusion(saved: TakeoffJobItem, submitted: ReviewItem): boolean {
   return !Object.keys(difference(submitted, saved)).length && acceptsPlainVerification(saved)
-    && (!saved.rule_results?.some((result) => result.status === "fail")
-      || !ruleFailuresReopen(submitted.rule_results, saved.rule_results));
+    && !ruleFailuresAppear(submitted.rule_results, saved.rule_results);
 }
 
 export function reviewPatch(item: ReviewItem): TakeoffItemPatchField {

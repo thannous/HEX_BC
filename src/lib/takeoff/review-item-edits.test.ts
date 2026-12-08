@@ -119,6 +119,22 @@ describe("a line validated while it is excluded", () => {
       .toMatchObject({ is_verified: false, _error: VALIDATION_AFTER_INCLUSION_HELD });
   });
 
+  // An excluded surface is already read against its included neighbours (roomOverlaps): the overlap the member saw is
+  // the same once the line is included, and the context of the area that passes is no failure of its own.
+  it("is validated when a failure the member saw stays the same and only the context of a rule that passes changed", () => {
+    const rooms = (...ids: string[]) => ({ rule: "room_overlap", status: "fail", code: "ROOM_OVERLAP", reason: "Pièces superposées",
+      acceptable: true, version: 1, details: { overlapping_item_ids: ids, overlap_count: ids.length } });
+    const surface = { ...excluded, unit: "m2", rule_results: [area("excluded"), rooms("other")] } as ReviewItem;
+    const validated = validateReviewItem(surface);
+    expect(validated.is_excluded).toBe(false);
+    const saved = { ...surface, is_excluded: false, exclusion_reason: null, rule_results: [area("line"), rooms("other")] } as ReviewItem;
+    expect(reviewPatch(afterReviewSave(saved, validated, { ...validated, _saving: true }))).toEqual({ is_verified: true });
+    // A partner the member had not seen still withholds it.
+    const another = { ...saved, rule_results: [area("line"), rooms("other", "new")] } as ReviewItem;
+    expect(afterReviewSave(another, validated, { ...validated, _saving: true }))
+      .toMatchObject({ is_verified: false, _error: VALIDATION_AFTER_INCLUSION_HELD });
+  });
+
   it("stays excluded when its validation would be refused: the validation is sent as it is", () => {
     for (const refused of [{ ...excluded, rules_stale: true },
       { ...excluded, rule_results: [{ ...dnMissing, acceptable: false }] }]) {
