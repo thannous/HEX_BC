@@ -300,6 +300,16 @@ describe("« Symboles identiques » as a tool of the plan", () => {
     expect(tool()).toHaveFocus();
   });
 
+  it("runs on an attested copy whose view names no reading, given the reading it belongs to (the Atelier's source PDF)", async () => {
+    const sourcePdf = { state: "ready", view: { ...(ready as { view: object }).view, reading: null } } as unknown as ItemDetailPlanResolution;
+    render(<ItemDetailPlanPane resolution={sourcePdf} page={1} pagesOfInterest={[1]} requestedMissing={false} emptyMessage="Aucun plan."
+      onPage={() => undefined} attestedJobId={JOB} layer={(frame) => <IdenticalSymbolsLayer frame={frame} projectId={PROJECT} />} />);
+    await settle();
+    fireEvent.click(tool());
+    await tap(500, 300);
+    expect(sent()).toEqual([expect.objectContaining({ jobId: JOB, planFileId: FILE })]);
+  });
+
   it("is armed and left with its key, S", async () => {
     render(<Pane />);
     await settle();

@@ -5,7 +5,7 @@ import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { installationOf } from "./count-marks-symbol-reader-server";
 import { symbolPattern, symbolPatternOrNull, vectorSymbolHits, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
 import { denseFictionalSheet, fictionalRingsPage, fictionalStrokesPage } from "./identical-symbols-dense.test-utils";
-import { identicalSymbolsAtPoint, identicalSymbolsInBox, symbolNeighbourhood } from "./identical-symbols-match";
+import { identicalRasterSymbols, identicalSymbolsAtPoint, identicalSymbolsInBox, symbolNeighbourhood } from "./identical-symbols-match";
 import { extractVectorPage, type VectorPageExtraction } from "./vectors/extraction";
 
 type Sheet = Awaited<ReturnType<typeof fictionalSheets>>[number];
@@ -207,5 +207,31 @@ describe("a match in slices that never holds the process long", () => {
     const [first] = answer.occurrences;
     expect(Math.abs((first.box.x0 + first.box.x1) / 2 - at.x)).toBeLessThan(1 / page.width);
     expect(Math.abs((first.box.y0 + first.box.y1) / 2 - at.y)).toBeLessThan(1 / page.height);
+  }, 30_000);
+});
+
+describe("the copy framed on a scan of many", () => {
+  it("keeps the framed copy, first, past the raster matcher's 200 results", () => {
+    // 225 separated L shapes on a fictional scan (15 by 15, 30 px apart), each 12 by 12 px, strokes 2 px thick.
+    const side = 15, pitch = 30, size = side * pitch;
+    const ink = new Uint8Array(size * size);
+    for (let row = 0; row < side; row++) for (let column = 0; column < side; column++) {
+      const x = 8 + column * pitch, y = 8 + row * pitch;
+      for (let k = 0; k < 12; k++) for (let t = 0; t < 2; t++) {
+        ink[(y + k) * size + x + t] = 1;
+        ink[(y + 10 + t) * size + x + k] = 1;
+      }
+    }
+    // The bottom right one, framed with a little room around it.
+    const x = 8 + (side - 1) * pitch, y = 8 + (side - 1) * pitch;
+    const box = { x0: (x - 3) / size, y0: (y - 3) / size, x1: (x + 15) / size, y1: (y + 15) / size };
+    const answer = identicalRasterSymbols({ width: size, height: size, ink }, box, performance.now() + 10_000);
+    expect(answer.occurrences).toHaveLength(200);
+    const [first] = answer.occurrences;
+    const centre = { x: (first.box.x0 + first.box.x1) / 2, y: (first.box.y0 + first.box.y1) / 2 };
+    expect(centre.x).toBeGreaterThan(box.x0);
+    expect(centre.x).toBeLessThan(box.x1);
+    expect(centre.y).toBeGreaterThan(box.y0);
+    expect(centre.y).toBeLessThan(box.y1);
   }, 30_000);
 });
