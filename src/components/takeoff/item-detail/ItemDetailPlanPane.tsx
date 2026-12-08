@@ -49,6 +49,14 @@ type View = { zoom: number; offset: { x: number; y: number }; basis?: Basis };
 type PlanDrag = { pointerId: number; origin: PdfPoint; offset: PdfPoint; moved: boolean };
 type Pinch = { midpoint: PdfPoint; distance: number };
 /** A press that moved less than this is a tap, not a pan: the shared arbitration's slop, per pointer (a finger wider). */
+/** Keeps a pointer on the frame; one already lifted (its up racing this handler) has nothing left to keep. */
+function captureOn(element: Element, pointerId: number) {
+  try {
+    element.setPointerCapture?.(pointerId);
+  } catch {
+    // The pointer is gone: its up or cancel is on its way.
+  }
+}
 const dragSlop = (pointerType: string) => PLAN_POINTER_SLOP[pointerType === "touch" ? "touch" : pointerType === "pen" ? "pen" : "mouse"];
 const WORKSPACE_MAX_ZOOM = 16;
 /** A reading that ran to its end: a failed or stopped job also records when it ended, never when it read the plan. */
@@ -340,7 +348,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
           drag.current = null;
           suppressClick.current = true;
           pinch.current = currentPinch();
-          for (const id of touches.current.keys()) event.currentTarget.setPointerCapture?.(id);
+          for (const id of touches.current.keys()) captureOn(event.currentTarget, id);
         }
       }
     },
@@ -367,7 +375,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         if (Math.hypot(x, y) < dragSlop(event.pointerType)) return;
         start.moved = true;
         suppressClick.current = true;
-        event.currentTarget.setPointerCapture?.(event.pointerId);
+        captureOn(event.currentTarget, event.pointerId);
       }
       change((value) => ({ ...value, offset: { x: start.offset.x + x, y: start.offset.y + y } }));
     },

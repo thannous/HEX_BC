@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 
+import { uiFill, UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -22,11 +23,10 @@ import {
   retainBlocked,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { describePlanTraceValue, formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
-import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
+import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 import { HandMeasuresStart } from "./HandMeasuresStart";
-import { HAND_TRACE_ORIGINS as ORIGINS } from "./HandMeasuresRemoveDialog";
 import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue,
   type HandTraceShown } from "./handMeasuresContext";
 
@@ -73,7 +73,7 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
       {hand.pointingBlocked ? <p className="text-sm text-warning">{hand.pointingBlocked}</p> : null}
       <ScaleSection hand={hand} />
       {/* Where nothing is measured yet on the page, how to: the two gestures, each started from here. */}
-      {hand.traces.length === 0 && hand.canEdit && !hand.tool ? <HandMeasuresStart heading="Mesurer à la main" /> : null}
+      {hand.traces.length === 0 && hand.canEdit && !hand.tool ? <HandMeasuresStart /> : null}
       <TracesSection hand={hand} onRemove={(trace) => hand.askRemove(trace.id)} />
       {hand.otherPages.length ? (
         <section className={workspaceContent.section} aria-labelledby="mesures-main-autres-pages">
@@ -81,7 +81,7 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
           <ul className="flex flex-wrap gap-2">
             {hand.otherPages.map(({ page, count }) => (
               <li key={page}><Button size="xs" variant="outline" className={touch} onClick={() => hand.showPage(page)}>
-                Page {page} · {plural(count, "tracé", "tracés")}
+                <UiText value={count > 1 ? "Page {page} · {count} tracés" : "Page {page} · {count} tracé"} values={{ page, count }} />
               </Button></li>
             ))}
           </ul>
@@ -111,7 +111,9 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
   const mayPose = hand.canEdit && !hand.scaleFrozen;
   return (
     <section className={workspaceContent.section} aria-labelledby="mesures-main-echelle">
-      <h3 id="mesures-main-echelle" className={workspaceContent.sectionTitle}>Échelle de la page {hand.page}</h3>
+      <h3 id="mesures-main-echelle" className={workspaceContent.sectionTitle}>
+        <UiText value="Échelle de la page {page}" values={{ page: hand.page }} />
+      </h3>
       {!offer ? <p className="text-sm text-muted-foreground">Le plan n’est pas encore affiché.</p>
         : offer.kind === "unknown" ? (
           <div className="flex flex-col gap-2">
@@ -120,10 +122,10 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
               <Button size="xs" variant="outline" className={cn("self-start", touch)} onClick={() => hand.setTool("scale")}>Poser l’échelle</Button>
             ) : null}
           </div>
-        ) : offer.kind === "own" ? <p className="text-sm" data-testid="mesures-main-echelle">Échelle : {offer.label}</p>
+        ) : offer.kind === "own" ? <p className="text-sm" data-testid="mesures-main-echelle"><UiText value="Échelle : {scale}" values={{ scale: offer.label }} /></p>
           : offer.kind === "hand" ? (
             <div className="flex flex-col gap-2">
-              <p className="text-sm" data-testid="mesures-main-echelle">Échelle : {offer.label}</p>
+              <p className="text-sm" data-testid="mesures-main-echelle"><UiText value="Échelle : {scale}" values={{ scale: offer.label }} /></p>
               {mayPose && !pointed ? <div className="flex flex-wrap gap-2">
                 <Button size="xs" variant="outline" className={touch} onClick={() => hand.setTool("scale")}>Reposer</Button>
                 <Button size="xs" variant="ghost" className={touch} disabled={hand.busy} onClick={() => setClearing(true)}>Retirer</Button>
@@ -131,7 +133,7 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <p className="text-sm" data-testid="mesures-main-echelle">Sans échelle : {offer.reason}</p>
+              <p className="text-sm" data-testid="mesures-main-echelle"><UiText value="Sans échelle : {reason}" values={{ reason: offer.reason }} /></p>
               {mayPose && offer.canPose && !pointed ? (
                 <Button size="xs" variant="outline" className={cn("self-start", touch)} onClick={() => hand.setTool("scale")}>Poser l’échelle</Button>
               ) : null}
@@ -167,7 +169,9 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
             if (!refusal) setLength("");
           });
         }}>
-          <p className="text-xs text-foreground-secondary">Cote pointée sur la page {hand.scaleDraft.page} : saisissez sa longueur réelle.</p>
+          <p className="text-xs text-foreground-secondary">
+            <UiText value="Cote pointée sur la page {page} : saisissez sa longueur réelle." values={{ page: hand.scaleDraft.page }} />
+          </p>
           <div className="flex items-end gap-2">
             <Field className="flex-1">
               <FieldLabel htmlFor={lengthId}>Longueur réelle de la cote</FieldLabel>
@@ -192,11 +196,15 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
 }
 
 function TracesSection({ hand, onRemove }: { hand: HandMeasuresContextValue; onRemove: (trace: HandTraceShown, number: number) => void }) {
+  const { text: uiText } = useUiLanguage();
+  const origins = useTraceOrigins();
   return (
     <section className={workspaceContent.section} aria-labelledby="mesures-main-traces">
-      <h3 id="mesures-main-traces" className={workspaceContent.sectionTitle}>Tracés du poste, page {hand.page}</h3>
+      <h3 id="mesures-main-traces" className={workspaceContent.sectionTitle}>
+        <UiText value="Tracés du poste, page {page}" values={{ page: hand.page }} />
+      </h3>
       {hand.traces.length === 0 ? <p className="text-sm text-muted-foreground">{SAY.noTraces}</p> : (
-        <table className="register-table" data-register="atelier" aria-label={`Tracés du poste, page ${hand.page}`}>
+        <table className="register-table" data-register="atelier" aria-label={uiFill(uiText("Tracés du poste, page {page}"), { page: hand.page })}>
           <thead><tr><th scope="col">N°</th><th scope="col" data-figure="">Valeur</th><th scope="col">Origine</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {hand.traces.map((trace, index) => {
@@ -205,13 +213,15 @@ function TracesSection({ hand, onRemove }: { hand: HandMeasuresContextValue; onR
                 <tr key={trace.id} aria-current={chosen || undefined} data-testid="mesures-main-trace">
                   <th scope="row">
                     <Button size="xs" variant="ghost" className={touch} aria-pressed={chosen}
-                      aria-label={`Tracé ${index + 1} : ${trace.value ? describePlanTraceValue(trace.value) : "sans valeur"}`}
+                      aria-label={uiFill(uiText("Tracé {number} : {value}"), { number: index + 1,
+                        value: trace.value ? describePlanTraceValue(trace.value) : uiText("sans valeur") })}
                       onClick={() => hand.select(chosen ? null : trace.id)}>{index + 1}</Button>
                   </th>
                   <td data-figure="" className="typo-data">{trace.value && !("refused" in trace.value) ? formatPlanTraceValue(trace.value) : "Sans échelle"}</td>
-                  <td className="whitespace-normal">{ORIGINS[trace.origin]}{trace.author ? ` · ${trace.author}` : ""}</td>
+                  <td className="whitespace-normal">{origins[trace.origin]}{trace.author ? ` · ${trace.author}` : ""}</td>
                   <td>{hand.canEdit ? <Button size="xs" variant="outline" className={touch} disabled={hand.busy}
-                    onClick={() => onRemove(trace, index + 1)} aria-label={`Retirer le tracé ${index + 1}`}>Retirer</Button> : null}</td>
+                    onClick={() => onRemove(trace, index + 1)} aria-label={uiFill(uiText("Retirer le tracé {number}"), { number: index + 1 })}>
+                    Retirer</Button> : null}</td>
                 </tr>
               );
             })}
@@ -231,7 +241,8 @@ function TotalSection({ hand }: { hand: HandMeasuresContextValue }) {
     <section className={workspaceContent.section} aria-labelledby="mesures-main-total">
       <h3 id="mesures-main-total" className={workspaceContent.sectionTitle}>Total du poste sur ce plan</h3>
       <KeyFigure size="atelier" value={valued ? formatHandFigure(valued.total) : null} unit={valued ? "m" : undefined}
-        note={sum && "refused" in sum ? sum.refused : valued?.note ?? (valued ? `${plural(valued.counted, "tracé", "tracés")} compté${valued.counted > 1 ? "s" : ""}` : null)} />
+        note={sum && "refused" in sum ? sum.refused : valued?.note ?? (valued ? <UiText value={valued.counted > 1 ? "{count} tracés comptés"
+          : "{count} tracé compté"} values={{ count: valued.counted }} /> : null)} />
       <Retain hand={hand} quantity={quantity} pages={pages} />
     </section>
   );
@@ -263,7 +274,7 @@ function Retain({ hand, quantity, pages }: { hand: HandMeasuresContextValue; qua
           <>
             {entry ? <p className="text-xs text-foreground-secondary">{SAY.replaceEntry}</p> : null}
             <Button size="sm" className={cn("self-start", touch)} onClick={open}>
-              {entry ? `Remplacer la saisie par ${shown}` : `Retenir ${shown} pour ce poste`}
+              <UiText value={entry ? "Remplacer la saisie par {quantity}" : "Retenir {quantity} pour ce poste"} values={{ quantity: shown }} />
             </Button>
           </>
         )}

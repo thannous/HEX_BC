@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
+import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { PlanTracesLayer, type PlanTraceDraft } from "@/components/plan-traces/PlanTracesLayer";
 import { usePlanPointers } from "@/components/plan-traces/usePlanPointers";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -15,7 +16,7 @@ import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
 
 import { HAND_MEASURES_PLAN_KEYS_HELP, useHandMeasures } from "./handMeasuresContext";
-import { HAND_TRACE_ORIGINS } from "./HandMeasuresRemoveDialog";
+import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 
 /**
  * The poste's tracés over its plan's page, and the surface a hand tool takes the pointer on, through the shared
@@ -29,11 +30,12 @@ import { HAND_TRACE_ORIGINS } from "./HandMeasuresRemoveDialog";
 
 const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
-const CAUGHT_WORDS: Record<DrawnSnapKind, string> = {
-  end: "Accroché à une extrémité", junction: "Accroché à un embranchement", turn: "Accroché à un angle", "on-stroke": "Accroché au trait",
-};
-/** How what the tip is caught on is said, beside its marker (its shape alone is never the only sign). */
-export const caughtWords = (kind: DrawnSnapKind) => CAUGHT_WORDS[kind];
+/** How what the tip is caught on is said, beside its marker (its shape alone is never the only sign), in the interface's language. */
+export function useCaughtWords() {
+  const { text: uiText } = useUiLanguage();
+  return (kind: DrawnSnapKind) => (kind === "end" ? uiText("Accroché à une extrémité") : kind === "junction" ? uiText("Accroché à un embranchement")
+    : kind === "turn" ? uiText("Accroché à un angle") : uiText("Accroché au trait"));
+}
 
 function CaughtMarker({ kind, x, y }: { kind: DrawnSnapKind; x: number; y: number }) {
   const common = { fill: "var(--trace-halo)", stroke: "var(--trace-selection)", strokeWidth: 2 };
@@ -49,6 +51,8 @@ const polylineOf = (points: readonly PlanTracePoint[], width: number, height: nu
 
 export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const hand = useHandMeasures();
+  const { text: uiText } = useUiLanguage();
+  const origins = useTraceOrigins();
   const helpId = useId();
   const root = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -186,8 +190,9 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const draft: PlanTraceDraft | null = tool === "follow" ? (hand.preview ? { kind: "length", ...hand.preview } : null)
     : dimension.length ? { kind: "length", points: dimension, value: null }
       : hand.draft.length ? { kind: "length", points: hand.draft, value: hand.draftValue } : null;
-  const label = tool === "trace" ? `Tracé d’une longueur, page ${frame.page} : ${hand.laid} points posés`
-    : tool === "follow" ? `Suivre un trait du plan, page ${frame.page}` : `Pose de l’échelle, page ${frame.page}`;
+  const label = uiFill(tool === "trace" ? (hand.laid > 1 ? uiText("Tracé d’une longueur, page {page} : {count} points posés")
+    : uiText("Tracé d’une longueur, page {page} : {count} point posé"))
+    : tool === "follow" ? uiText("Suivre un trait du plan, page {page}") : uiText("Pose de l’échelle, page {page}"), { page: frame.page, count: hand.laid });
   const selected = !tool && hand.selectedId ? hand.traces.find((trace) => trace.id === hand.selectedId) ?? null : null;
   const selectedAt = selected && selected.shape.kind === "length" ? halfwayAlong(selected.shape.points, frame.size).point : null;
   const hitWidth = coarse() ? 28 : 14;
@@ -199,10 +204,12 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
       <PlanTracesLayer sheet={{ width, height }} page={frame.size} traces={hand.traces} draft={draft}
         selected={hand.selectedId ? [hand.selectedId] : []} label="Tracés du poste sur le plan" />
       <svg className="absolute inset-0 overflow-visible" width={width} height={height} aria-hidden="true">
-        {/* What « Suivre un trait » has selected, not taken yet: dashed, in the selection's ink. */}
+        {/* What « Suivre un trait » has selected, not taken yet: the tracé's blue at about a tracé's weight, dashed so that it
+            reads as not taken, and without a halo, so the printed line shows between the dashes. */}
         {(follow.shown?.polylines ?? []).map((points, index) => (
           <polyline key={index} data-testid="mesures-main-selection" points={polylineOf(points, width, height)} fill="none"
-            stroke="var(--trace-selection)" strokeWidth={5} strokeDasharray="8 5" strokeLinecap="round" strokeLinejoin="round" />
+            stroke="var(--trace-measure)" strokeWidth={2.5} strokeDasharray="7 6" strokeLinecap="butt" strokeLinejoin="round"
+            strokeOpacity={0.9} />
         ))}
         {/* The poste's tracés take a tap where no tool is on: a wide invisible line, a finger's width on a touch screen. */}
         {!tool ? hand.traces.map((trace) => (trace.shape.kind === "length" ? (
@@ -218,11 +225,12 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         ) : null}
       </svg>
       {selected && selectedAt ? (
-        <div role="group" aria-label={`Tracé ${hand.traces.indexOf(selected) + 1} sélectionné`} data-testid="mesures-main-trace-choisi"
+        <div role="group" aria-label={uiFill(uiText("Tracé {number} sélectionné"), { number: hand.traces.indexOf(selected) + 1 })}
+          data-testid="mesures-main-trace-choisi"
           className="pointer-events-auto absolute flex -translate-x-1/2 translate-y-3 items-center gap-1 rounded-control border border-border bg-surface p-1 text-xs shadow-md"
           style={{ left: selectedAt.x * width, top: selectedAt.y * height }}>
           <span className="whitespace-nowrap px-1 font-mono">
-            {selected.value && !("refused" in selected.value) ? formatPlanTraceValue(selected.value) : "Sans échelle"} · {HAND_TRACE_ORIGINS[selected.origin]}
+            {selected.value && !("refused" in selected.value) ? formatPlanTraceValue(selected.value) : uiText("Sans échelle")} · {origins[selected.origin]}
           </span>
           {hand.canEdit ? <Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => hand.askRemove(selected.id)}>Retirer</Button> : null}
           <Button size="xs" variant="ghost" className="pointer-coarse:h-11" onClick={() => hand.select(null)}>Fermer</Button>

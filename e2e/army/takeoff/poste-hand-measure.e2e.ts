@@ -59,21 +59,23 @@ type SheetPointer = { type: "pointerdown" | "pointermove" | "pointerup"; x: numb
  * them: the runner's own input is a mouse, so a pen's and a finger's pointer events are made in the page, where the
  * plan's listeners and the frame's receive them; only their trust differs from an iPad's.
  */
-async function onSheet(ui: NativeUi, events: SheetPointer[]) {
+async function onSheet(ui: NativeUi, events: SheetPointer[], { captured = false } = {}) {
   const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
   if (!box) throw new Error("Le plan n’est pas affiché.");
   const sent = events.map((event) => ({ ...event, x: box.x + (event.x / SHEET.width) * box.width,
     y: box.y + (1 - event.y / SHEET.height) * box.height }));
-  await ui.browser.evaluate((list) => {
+  await ui.browser.evaluate(({ list, captured }) => {
+    // A captured pointer (a finger panning the plan) keeps sending to where it was pressed, wherever it goes.
+    const first = captured && list[0] ? document.elementFromPoint(list[0].x, list[0].y) : null;
     for (const event of list) {
-      const target = document.elementFromPoint(event.x, event.y);
+      const target = first ?? document.elementFromPoint(event.x, event.y);
       if (!target) throw new Error("Rien sous ce point.");
       target.dispatchEvent(new PointerEvent(event.type, { bubbles: true, cancelable: true, composed: true, pointerId: event.pointerId,
         pointerType: event.pointerType, isPrimary: true, button: 0, buttons: event.buttons, clientX: event.x, clientY: event.y,
         pressure: event.buttons ? 0.5 : 0, width: event.width ?? 1, height: event.width ?? 1 }));
     }
     return true;
-  }, sent);
+  }, { list: sent, captured });
 }
 
 /** An Apple Pencil pressed at one point, slid and lifted at another. */
@@ -89,6 +91,53 @@ function penOnSheet(ui: NativeUi, from: { x: number; y: number }, to: { x: numbe
 /** Where the sheet sits in the plan's frame (the page's pan), to see that the plan does not move. */
 const sheetPlace = (ui: NativeUi) => ui.browser.evaluate(() =>
   document.querySelector<HTMLElement>("[data-testid='poste-detail-plan'] canvas[role='img']")?.parentElement?.style.transform ?? "");
+
+/** What lies on top at a point of the sheet: the plan itself, the tool's card, or something else over it. */
+async function onTopAt(ui: NativeUi, x: number, y: number) {
+  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
+  if (!box) throw new Error("Le plan n’est pas affiché.");
+  const at = { x: box.x + (x / SHEET.width) * box.width, y: box.y + (1 - y / SHEET.height) * box.height };
+  return ui.browser.evaluate(({ x: px, y: py }) => {
+    const hit = document.elementFromPoint(px, py);
+    return hit?.closest("[data-testid='mesures-main-trait']") ? "carte" : hit?.closest("[data-testid='mesures-main-calque']") ? "plan" : "autre";
+  }, at);
+}
+
+/** The tools of the plan's toolbar whose middle is not on top where they are drawn: cut off, scrolled away or covered. */
+const toolsOutOfView = (ui: NativeUi) => ui.browser.evaluate(() => {
+  const bar = document.querySelector("[data-testid='poste-detail'] [role='toolbar'][aria-label='Outils du plan']");
+  return [...(bar?.querySelectorAll<HTMLElement>("button, a") ?? [])].filter((tool) => {
+    const box = tool.getBoundingClientRect();
+    if (!box.width) return false;
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return !(hit && tool.contains(hit));
+  }).map((tool) => tool.getAttribute("aria-label") ?? tool.textContent ?? "");
+});
+
+/** Every tool of the toolbar in view, with the « Poste » panel as it is and once folded or unfolded, then as it was. */
+async function expectToolsInView(ui: NativeUi) {
+  const toggle = ui.locator('[data-testid="poste-detail"]').getByRole("button", "Poste", exact);
+  for (let turn = 0; turn < 3; turn += 1) {
+    await expect.poll(() => toolsOutOfView(ui)).toEqual([]);
+    if (turn < 2) await toggle.click();
+  }
+}
+
+/** A finger pressed at a point of the sheet and slid by (dx, dy) screen pixels: once a pen is in use, it pans the plan. */
+async function panSheet(ui: NativeUi, from: { x: number; y: number }, dx: number, dy: number) {
+  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
+  if (!box) throw new Error("Le plan n’est pas affiché.");
+  // Points of the sheet for screen pixels (y up), the sheet's scale read from its box.
+  const sx = SHEET.width / box.width, sy = SHEET.height / box.height;
+  const step = (part: number) => ({ x: from.x + dx * part * sx, y: from.y - dy * part * sy });
+  // Past the half second after the pen lifted, a finger is a finger, not the palm.
+  await ui.browser.evaluate(() => new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 600)));
+  await onSheet(ui, [
+    { type: "pointerdown", ...from, pointerType: "touch", pointerId: 30, buttons: 1 },
+    ...[0.25, 0.5, 0.75, 1].map((part) => ({ type: "pointermove" as const, ...step(part), pointerType: "touch" as const, pointerId: 30, buttons: 1 })),
+    { type: "pointerup", ...step(1), pointerType: "touch", pointerId: 30, buttons: 0 },
+  ], { captured: true });
+}
 
 const exact = { exact: true } as const;
 const figure = (text: string) => Number(text.replace(/\s/g, "").replace(",", "."));
@@ -112,6 +161,8 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const detail = ui.locator('[data-testid="poste-detail"]');
       const tools = detail.getByRole("toolbar", "Outils du plan", exact);
       await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
+      // On a desktop, every tool of the toolbar in view, the « Poste » panel open or folded.
+      await expectToolsInView(ui);
 
       // The page has no scale of its own: it is posed by hand on the printed dimension.
       await tools.getByRole("button", "Mesures à la main", exact).click();
@@ -243,9 +294,12 @@ describe("Mesure à la main d’un poste en longueur", () => {
       // A pen tap on the last point ends the stroke.
       await penOnSheet(ui, { x: RUN.to, y: RUN.y }, { x: RUN.to, y: RUN.y });
       await expect(detail.getByRole("list", /^Tracés du poste sur le plan : 1$/)).toBeAttached();
+      // Every tool of the toolbar in view, the « Poste » sheet open or folded.
+      await expectToolsInView(ui);
 
       // Held sideways: the tools and the stroke's controls still at hand.
       await ui.browser.setViewport({ width: 1180, height: 820 });
+      await expectToolsInView(ui);
       await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Suivre un trait du plan", exact).click();
       // The first tracé told the page has no usable scale: the scale is asked first, and may be declined.
       await expect(stroke).toContainText("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
@@ -261,6 +315,23 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const stored = await querySql(`select jsonb_build_array(origin, kind) from public.takeoff_plan_traces
         where project_id = '${seeded.projectId}' and item_id = '${itemId}' and removed_at is null order by created_at;`);
       expect(stored.map((row) => JSON.parse(row))).toEqual([["hand", "length"], ["drawing", "length"]]);
-      await recordEvidence(army, "MAIN02", { projectId: seeded.projectId, itemId, screenshots: [portrait, aiming, landscape] });
+
+      // A printed line under the tool's card: the plan never moves by itself, so a finger slides it out from under the card
+      // and the pen selects it there.
+      const cardBox = await stroke.boundingBox();
+      const calque = await detail.getByTestId("mesures-main-calque").boundingBox();
+      if (!cardBox || !calque) throw new Error("La carte ou le plan ne sont pas affichés.");
+      const dimension = { x: (DIMENSION.from + DIMENSION.to) / 2, y: DIMENSION.y };
+      const dimensionOnScreen = { x: calque.x + (dimension.x / SHEET.width) * calque.width,
+        y: calque.y + (1 - dimension.y / SHEET.height) * calque.height };
+      const grip = { x: PIPE.corner, y: PIPE.y };
+      await panSheet(ui, grip, cardBox.x + cardBox.width / 2 - dimensionOnScreen.x, cardBox.y + cardBox.height / 2 - dimensionOnScreen.y);
+      expect(await onTopAt(ui, dimension.x, dimension.y)).toBe("carte");
+      await panSheet(ui, grip, 0, -(cardBox.height / 2 + 160));
+      expect(await onTopAt(ui, dimension.x, dimension.y)).toBe("plan");
+      await penOnSheet(ui, dimension, dimension);
+      await expect(stroke).toContainText(/Trait sélectionné/);
+      const uncovered = await app.screenshot("tablette-paysage-degage");
+      await recordEvidence(army, "MAIN02", { projectId: seeded.projectId, itemId, screenshots: [portrait, aiming, landscape, uncovered] });
     });
 });

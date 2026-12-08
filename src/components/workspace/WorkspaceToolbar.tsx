@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 
 import { WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import { useToolbarWords } from "./useToolbarWords";
 import styles from "./workspace.module.css";
 
 /**
@@ -21,8 +22,12 @@ export function WorkspaceToolbar({ label, className, children }: Readonly<{
   className?: string;
   children: React.ReactNode;
 }>) {
+  // Where the toolbar lacks room, the worded tools show their icon alone (useToolbarWords).
+  const probe = React.useRef<HTMLSpanElement>(null);
+  useToolbarWords(probe);
   return (
     <Toolbar aria-label={label} className={cn(styles.toolbar, className)} {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}>
+      <span ref={probe} hidden />
       {children}
     </Toolbar>
   );
@@ -76,7 +81,7 @@ function ToolTooltip({ label, shortcut, trigger, icon, text }: Readonly<{
 }>) {
   return (
     <Tooltip type="label" shortcut={shortcut}>
-      <TooltipTrigger render={trigger}>{icon}{text ? <span className={styles.toolText} aria-hidden="true">{text}</span> : null}</TooltipTrigger>
+      <TooltipTrigger render={trigger}>{icon}{text ? <span className={styles.toolText} aria-hidden="true" data-tool-text="">{text}</span> : null}</TooltipTrigger>
       <TooltipContent>
         {label}
         {shortcut ? <TooltipShortcut /> : null}

@@ -29,7 +29,8 @@ Les gestes :
   sur une extrémité, un anneau sur un embranchement, un losange sur un angle, un
   point sur le trait ; la carte de l'outil le dit aussi en mots.
 - **Suivre un trait du plan** (touche S) : une tape sur un trait imprimé le
-  sélectionne (en tirets, sa valeur dite) ; une seconde tape dessus le prend. Une
+  sélectionne : en tirets bleus, le trait imprimé visible entre eux, sa valeur
+  dite. Une seconde tape dessus, ou « Prendre ce parcours », le prend. Une
   tape plus loin sur le même réseau sélectionne le chemin entre les deux tapes ;
   « Autre chemin » montre les autres chemins proches. Quand plusieurs traits sont
   sous la tape, « Trait suivant » (ou Tab) passe au suivant. Sur un tuyau dessiné
@@ -59,7 +60,15 @@ message qui suit offre « Rétablir ».
   stylet vu, les doigts ne font plus que naviguer.
 
 Le plan ne bouge pas quand un outil s'allume ou qu'une carte apparaît, même quand
-un panneau se replie. Au clavier, les flèches déplacent un pointeur sur le plan
+un panneau se replie. La carte de l'outil tient sur une ligne quand la place le
+permet : un état court et ses commandes ; la consigne longue ne reste que jusqu'au
+premier point, et « Quitter l'outil » n'y paraît que quand rien n'est en cours
+(comme Échap : d'abord annuler, puis quitter ; l'outil enfoncé de la barre le
+quitte aussi). Ce que la carte ou un panneau couvre se dégage en faisant glisser
+le plan, sans limite. Les mots des outils de la barre s'effacent devant leurs
+icônes quand la barre manque de place. Une tape n'est jamais perdue sans un mot :
+faite pendant la lecture des traits de la page, elle est prise dès la fin de la
+lecture ; faite pendant un enregistrement, la carte dit d'attendre. Au clavier, les flèches déplacent un pointeur sur le plan
 (Maj : 10 points), Espace pose un point ou sélectionne le trait, Entrée termine ou
 prend la sélection ; la boîte « Raccourcis » liste toutes les touches. Au stylet ou
 au doigt, les commandes visibles près de la barre d'outils suffisent ; elles

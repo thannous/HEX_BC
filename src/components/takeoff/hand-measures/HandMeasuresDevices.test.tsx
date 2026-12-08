@@ -185,6 +185,40 @@ describe("following the drawing", () => {
     expect(card()).toHaveTextContent("(2 sur 3)");
   });
 
+  it("keeps a tap made while the page's strokes are read, says so, and selects under it once they are", async () => {
+    let release: (() => void) | null = null;
+    const held = frame({ drawnStrokes: () => new Promise((resolve) => {
+      release = () => resolve({ status: "read", strokes: network() });
+    }) });
+    mount(double({ pages: [page()] }).client, { frame: held });
+    await startTool("Suivre un trait du plan");
+    expect(await within(card()).findByText("Lecture des traits du plan…")).toBeInTheDocument();
+    tap(700, 403, "pen");
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("votre pointage sera pris dès qu’elle se termine");
+    await waitFor(() => expect(release).not.toBeNull());
+    release!();
+    expect(await within(card()).findByText(/^Axe d’un tuyau à deux bords · 7,06 m/)).toBeInTheDocument();
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
+  });
+
+  it("answers a tap made while a command is saved, never dropping it without a word", async () => {
+    const { state, client } = double({ pages: [page()] });
+    let answer: (() => void) | null = null;
+    state.answer = (command) => new Promise((resolve) => {
+      answer = () => resolve({ outcome: "applied", revision: command.seen_revision + 1 });
+    });
+    mount(client, { frame: networkFrame() });
+    await startTool("Tracer une longueur");
+    tap(120, 200);
+    tap(300, 200);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    tap(500, 250);
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Une modification est en cours d’enregistrement");
+    answer!();
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point"));
+  });
+
   it("takes a two-face pipe's axis by default, its face on demand, and says which", async () => {
     const { state, client } = double({ pages: [page()] });
     mount(client, { frame: networkFrame() });
@@ -258,14 +292,17 @@ describe("the scale first", () => {
 });
 
 describe("the way in", () => {
-  it("names the two gestures in the measures' panel of an empty page, each starting its tool, and in a poste's panel", async () => {
+  it("names the two gestures in a poste's panel, and in the measures' panel of an empty page once it is open, said once", async () => {
     mount(double({ pages: [page({ traces: [trace(9, [at(100, 200), at(300, 200)], { itemId: OTHER_ITEM })] })] }).client,
-      { children: <HandMeasuresStart heading="Mesurer à la main" /> });
+      { children: <section aria-label="Poste"><HandMeasuresStart besidePanel /></section> });
+    const poste = await screen.findByRole("region", { name: "Mesurer à la main" });
+    expect(within(poste).getByText(/^Touchez le plan point par point/)).toBeInTheDocument();
     await openPanel();
-    const ways = await screen.findAllByRole("region", { name: "Mesurer à la main" });
-    expect(ways).toHaveLength(2);
-    expect(within(ways[0]!).getByText(/^Touchez le plan point par point/)).toBeInTheDocument();
-    fireEvent.click(within(ways[1]!).getByRole("button", { name: "Suivre un trait du plan" }));
+    // The panel says it now: the poste's copy gives way.
+    const ways = screen.getAllByRole("region", { name: "Mesurer à la main" });
+    expect(ways).toHaveLength(1);
+    expect(within(screen.getByRole("region", { name: "Poste" })).queryByRole("region", { name: "Mesurer à la main" })).not.toBeInTheDocument();
+    fireEvent.click(within(ways[0]!).getByRole("button", { name: "Suivre un trait du plan" }));
     expect(toolbar().getByRole("button", { name: "Suivre un trait du plan" })).toHaveAttribute("aria-pressed", "true");
     void ITEM;
   });

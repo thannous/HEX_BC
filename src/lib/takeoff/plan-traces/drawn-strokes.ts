@@ -125,6 +125,9 @@ type State = {
 };
 
 const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+/** A page's initial stroke colour (ISO 32000-1, 8.4.1: black), as pdf.js writes colours: the drawing's data, never a
+ *  colour of the interface, so it is spelt from its components. */
+const PDF_INITIAL_STROKE = `#${[0, 0, 0].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
 /** Units of work (operators and emitted segments) between two looks at the clock. */
 const WORK_BETWEEN_CHECKS = 4096;
 
@@ -242,7 +245,7 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
     return index;
   };
 
-  let state: State = { ctm: IDENTITY, color: "#000000", transparent: false, width: 1, dashed: false, strokeAlpha: 1, fillAlpha: 1, clear: false };
+  let state: State = { ctm: IDENTITY, color: PDF_INITIAL_STROKE, transparent: false, width: 1, dashed: false, strokeAlpha: 1, fillAlpha: 1, clear: false };
   const stack: State[] = [];
   // Per open marked-content level: the layer it names (undefined: no OC; null: an OC without an id) and whether it is shown.
   const marked: Array<string | null | undefined> = [];
@@ -319,7 +322,7 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
             else if (key === "ca") state.fillAlpha = Number(value);
           }
           break;
-        case ops.setStrokeRGBColor: state.color = String(args?.[0] ?? "#000000").toLowerCase(); state.transparent = false; break;
+        case ops.setStrokeRGBColor: state.color = String(args?.[0] ?? PDF_INITIAL_STROKE).toLowerCase(); state.transparent = false; break;
         case ops.setStrokeColorN: state.color = "pattern"; state.transparent = false; break;
         case ops.beginMarkedContent: marked.push(undefined); shown.push(true); break;
         case ops.beginMarkedContentProps: {

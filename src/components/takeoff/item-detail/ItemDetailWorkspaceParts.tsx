@@ -104,7 +104,7 @@ export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailP
   return (
     <div className={styles.stack}>
       <div className={cn(styles.floating, styles.symbolTools)}><CountSymbolSearchTools /></div>
-      <HandMeasuresStrokeCard className={cn(styles.floating, styles.symbolTools)} />
+      <HandMeasuresStrokeCard className={cn(styles.floating, styles.handCard)} />
       <WorkspaceToolbar label="Outils du plan">
         <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
           <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />

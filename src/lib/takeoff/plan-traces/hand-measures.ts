@@ -39,6 +39,7 @@ export function handPickTolerancePx(pointer: HandMeasurePointer) {
 /** What the member reads, word for word. */
 export const HAND_MEASURE_SENTENCES = {
   readingStrokes: "Lecture des traits du plan…",
+  tapWaits: "Lecture des traits du plan : votre pointage sera pris dès qu’elle se termine.",
   tooDense: DRAWN_STROKES_REFUSALS.tooDense,
   noStrokes: "Cette page n’a aucun trait dessiné à suivre : tracez par-dessus.",
   strokesFailed: "Les traits de cette page n’ont pas pu être lus : tracez par-dessus.",

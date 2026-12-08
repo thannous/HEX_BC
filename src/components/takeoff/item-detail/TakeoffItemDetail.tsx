@@ -924,7 +924,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
                   <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
                     {/* A poste without a retained quantity, where the hand measure is offered: its two gestures, each started here. */}
-                    {handTarget && !line.retained ? <HandMeasuresStart heading="Mesurer à la main" className={styles.handStart} /> : null}
+                    {handTarget && !line.retained ? <HandMeasuresStart className={styles.handStart} besidePanel /> : null}
                     <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
                       entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
                         line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}

@@ -42,6 +42,14 @@
   padding: var(--space-1) var(--space-2);
 }
 
+/* The hand measure's card: one row while the bottom column holds it (a short state, then the actions), wrapped only
+   where it cannot; as wide as the column, not capped like the symbol search's notes. */
+.handCard {
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: var(--space-1) var(--space-2);
+}
+
 .symbolTools:empty {
   display: none;
 }

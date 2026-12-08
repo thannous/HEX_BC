@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions";
 import { useWorkspacePanelState } from "@/components/workspace";
@@ -33,7 +34,6 @@ import {
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue, planTraceValue, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
-import { plural } from "@/lib/text/plural";
 
 import {
   HandMeasuresContext,
@@ -118,10 +118,17 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [announcement, setAnnouncement] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
+  /** A tap of « Suivre un trait » made while the page's strokes are read: taken once they are, or answered by their refusal. */
+  const [waiting, setWaiting] = useState<{ page: number; point: PlanTracePoint; kind: HandMeasurePointer } | null>(null);
   /** Runs just added, drawn until the view read again carries them. */
   const [justSaved, setJustSaved] = useState<Saved[]>([]);
   const panel = useWorkspacePanelState(false);
   const marks = useCountMarks();
+  // What a gesture did is said in the interface's language, read when it is said (a stable function for the callbacks).
+  const language = useUiLanguage().text;
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  const uiText = useCallback((value: string) => languageRef.current(value), []);
 
   // Another poste or copy starts from nothing.
   const [shownIdentity, setShownIdentity] = useState(identity);
@@ -216,14 +223,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const traces = useMemo<HandTraceShown[]>(() => {
     const own = (pageView?.traces ?? []).filter((trace) => trace.itemId === itemId);
     const shown: HandTraceShown[] = own.map((trace) => ({ id: trace.id, shape: { kind: "length", points: trace.points },
-      value: trace.value, author: trace.createdBy === view?.viewerId ? null : view?.names[trace.createdBy] ?? "Un autre membre",
+      value: trace.value, author: trace.createdBy === view?.viewerId ? null : view?.names[trace.createdBy] ?? uiText("Un autre membre"),
       origin: trace.origin }));
     for (const saved of justSaved) {
       if (saved.page !== page || own.some((trace) => trace.id === saved.id)) continue;
       shown.push({ id: saved.id, shape: { kind: "length", points: saved.points }, value: valueOf(saved.points), origin: saved.origin });
     }
     return shown;
-  }, [itemId, justSaved, page, pageView, valueOf, view]);
+  }, [uiText, itemId, justSaved, page, pageView, valueOf, view]);
 
   /** The poste's followed tracé of this page that is the same path as a run, if any (another poste's never counts). */
   const takenBy = useCallback((points: readonly PlanTracePoint[]) => (size ? traces.find((trace) => trace.origin === "drawing"
@@ -322,7 +329,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       if (adds.length) setJustSaved((current) => [...current, ...adds]);
       if (after.kind === "trace") {
         setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
-        setAnnouncement("Tracé enregistré.");
+        setAnnouncement(uiText("Tracé enregistré."));
       } else if (after.kind === "remove") {
         // Undone by « Rétablir », which lays the same line again for the poste.
         await read();
@@ -330,10 +337,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         setAnnouncement(after.said);
         return true;
       } else if (after.kind === "restore") {
-        setAnnouncement("Tracé rétabli.");
+        setAnnouncement(uiText("Tracé rétabli."));
       } else if (after.kind === "scale") {
         setScaleDraft((current) => ({ ...current, from: null, to: null }));
-        setAnnouncement(command.gestures[0]?.type === "clear_scale" ? "Échelle retirée." : "Échelle enregistrée.");
+        setAnnouncement(command.gestures[0]?.type === "clear_scale" ? uiText("Échelle retirée.") : uiText("Échelle enregistrée."));
       }
       if (after.kind !== "take") await read();
       return true;
@@ -354,7 +361,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     } finally {
       if (latest.current.identity === at) setBusy(false);
     }
-  }, [client, identity, read]);
+  }, [uiText, client, identity, read]);
 
   /** Every command goes through here: its coordinates rounded to 9 decimals (HAND_COORDINATE_DECIMALS). */
   const commandOf = useCallback((gestures: PlanTraceGesture[]): PlanTraceCommand | null => {
@@ -396,13 +403,15 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const values = next?.pages.find((entry) => entry.page === page)?.traces.filter((trace) => ids.includes(trace.id))
       .map((trace) => trace.value) ?? fresh.map((points) => valueOf(points)).filter((value): value is PlanTraceValue => value !== null);
     const sum = values.length ? sumPlanTraceValues(values) : null;
-    const total = sum && !("refused" in sum) ? formatHandQuantity(sum.total, "m") : "Sans échelle";
+    const total = sum && !("refused" in sum) ? formatHandQuantity(sum.total, "m") : uiText("Sans échelle");
     const skipped = polylines.length - fresh.length;
-    const text = `${ids.length > 1 ? `${plural(ids.length, "parcours ajouté", "parcours ajoutés")}` : "Parcours ajouté"} · ${total}`
-      + (skipped ? ` · ${plural(skipped, "déjà mesuré, non repris", "déjà mesurés, non repris")}` : "");
+    // Facts joined by « · », each a message of its own.
+    const text = [ids.length > 1 ? uiFill(uiText("{count} parcours ajoutés"), { count: ids.length }) : uiText("Parcours ajouté"), total,
+      skipped ? uiFill(skipped > 1 ? uiText("{count} déjà mesurés, non repris") : uiText("{count} déjà mesuré, non repris"), { count: skipped }) : null]
+      .filter(Boolean).join(" · ");
     setNotice({ text, tone: "success", undo: ids });
     setAnnouncement(text);
-  }, [busy, commandOf, followTool, identity, page, read, run, takenBy, target, valueOf]);
+  }, [uiText, busy, commandOf, followTool, identity, page, read, run, takenBy, target, valueOf]);
 
   const finish = useCallback(() => {
     if (!target || busy) return;
@@ -427,10 +436,17 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const point = given ?? pointer ?? (region ? { x: (region.x0 + region.x1) / 2, y: (region.y0 + region.y1) / 2 } : null);
     if (!point || !shownFrame || !size) return;
     if (!given && !pointer) setPointer(point);
+    // A tap is never lost without a word: while a command is saved, it is said.
+    if (busy) {
+      setNotice({ text: SAY.busy, tone: "neutral" });
+      setAnnouncement(SAY.busy);
+      return;
+    }
     if (tool === "follow") {
-      if (busy) return;
       if (pageStrokes.status === "reading" || pageStrokes.status === "idle") {
-        setNotice({ text: SAY.readingStrokes, tone: "neutral" });
+        setWaiting({ page, point, kind });
+        setNotice({ text: SAY.tapWaits, tone: "neutral" });
+        setAnnouncement(SAY.tapWaits);
         return;
       }
       if (pageStrokes.status === "refused") {
@@ -443,10 +459,12 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       else if (outcome.kind === "said") {
         setNotice({ text: outcome.sentence, tone: "neutral" });
         setAnnouncement(outcome.sentence);
-      } else setNotice(null);
+      } else {
+        setNotice(null);
+        if (outcome.kind === "selected") setAnnouncement(SAY.followSelected);
+      }
       return;
     }
-    if (busy) return;
     const at = snapped(point);
     if (tool === "scale") {
       if (!scaleDraft.from || scaleDraft.page !== page) {
@@ -470,8 +488,22 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
     setFailed(null);
     setDraft((current) => ({ page, points: [...(current.page === page ? current.points : []), at] }));
-    setAnnouncement("Point posé.");
-  }, [busy, canEdit, draft, finish, followTool, page, pageStrokes, panel, pointer, scaleDraft, shownFrame, size, snapped, take, tool]);
+    setAnnouncement(uiText("Point posé."));
+  }, [uiText, busy, canEdit, draft, finish, followTool, page, pageStrokes, panel, pointer, scaleDraft, shownFrame, size, snapped, take, tool]);
+
+  // The tap made while the strokes were read, once they are: taken, or answered by their refusal; dropped with its tool.
+  useEffect(() => {
+    if (!waiting) return;
+    if (waiting.page !== page || tool !== "follow") setWaiting(null);
+    else if (pageStrokes.status === "read") {
+      setWaiting(null);
+      setNotice(null);
+      act(waiting.point, waiting.kind);
+    } else if (pageStrokes.status === "refused") {
+      setWaiting(null);
+      setNotice({ text: pageStrokes.sentence, tone: "warning" });
+    }
+  }, [act, page, pageStrokes, tool, waiting]);
 
   const undoVertex = useCallback(() => {
     if (tool === "scale") {
@@ -480,16 +512,16 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
     setFailed(null);
     setDraft((current) => ({ page, points: current.page === page ? current.points.slice(0, -1) : [] }));
-    setAnnouncement("Dernier point annulé.");
-  }, [page, tool]);
+    setAnnouncement(uiText("Dernier point annulé."));
+  }, [uiText, page, tool]);
 
   const cancelStroke = useCallback(() => {
     setDraft({ page, points: [] });
     setScaleDraft({ page, from: null, to: null });
     setFailed(null);
     followTool.clear();
-    setAnnouncement("Tracé annulé.");
-  }, [followTool, page]);
+    setAnnouncement(uiText("Tracé annulé."));
+  }, [uiText, followTool, page]);
 
   const escape = useCallback(() => {
     if ((tool === "trace" && draft.page === page && draft.points.length) || (tool === "scale" && scaleDraft.from)
@@ -505,10 +537,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (!canEdit) return;
     const trace = traces.find((entry) => entry.id === id);
     setSelectedId((current) => (current === id ? null : current));
-    const said = trace?.value && !("refused" in trace.value) ? `Tracé retiré · ${formatPlanTraceValue(trace.value)}` : "Tracé retiré.";
+    const said = trace?.value && !("refused" in trace.value) ? uiFill(uiText("Tracé retiré · {value}"), { value: formatPlanTraceValue(trace.value) })
+      : uiText("Tracé retiré.");
     send([{ type: "remove", id }], { kind: "remove", restore: trace && trace.shape.kind === "length"
       ? { origin: trace.origin, points: [...trace.shape.points] } : null, said });
-  }, [canEdit, send, traces]);
+  }, [uiText, canEdit, send, traces]);
 
   /** « Annuler » the runs just added (removed in commands of 50), or « Rétablir » the tracé just removed. */
   const undoNotice = useCallback(() => {
@@ -524,11 +557,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     void (async () => {
       for (const batch of inBatches(current.undo!)) {
         const command = commandOf(batch.map((id) => ({ type: "remove" as const, id })));
-        const said = `${plural(current.undo!.length, "parcours retiré", "parcours retirés")}.`;
+        const said = uiFill(current.undo!.length > 1 ? uiText("{count} parcours retirés.") : uiText("{count} parcours retiré."), { count: current.undo!.length });
         if (!command || !(await run(command, { kind: "remove", restore: null, said }))) return;
       }
     })();
-  }, [busy, commandOf, notice, run, send, target]);
+  }, [uiText, busy, commandOf, notice, run, send, target]);
 
   const setScale = useCallback(async (length: number, unit: "m" | "cm" | "mm") => {
     const { from, to } = scaleDraft;

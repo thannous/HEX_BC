@@ -1,12 +1,17 @@
 "use client";
 
+import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { describePlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 
 import type { HandTraceShown } from "./handMeasuresContext";
 
-export const HAND_TRACE_ORIGINS = { hand: "à la main", drawing: "accroché au trait" } as const;
+/** How a tracé was laid, in the interface's language: by hand, or taken from a printed line. */
+export function useTraceOrigins() {
+  const { text: uiText } = useUiLanguage();
+  return { hand: uiText("à la main"), drawing: uiText("accroché au trait") };
+}
 
 const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
 
@@ -14,14 +19,16 @@ const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
 export function HandMeasuresRemoveDialog({ trace, number, onClose, onConfirm }: {
   trace: HandTraceShown; number: number; onClose: () => void; onConfirm: () => void;
 }) {
+  const { text: uiText } = useUiLanguage();
+  const origins = useTraceOrigins();
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>Retirer le tracé {number}</DialogTitle>
+          <DialogTitle><UiText value="Retirer le tracé {number}" values={{ number }} /></DialogTitle>
           <DialogDescription>
-            {trace.value ? describePlanTraceValue(trace.value) : "Sans valeur"}, {HAND_TRACE_ORIGINS[trace.origin]}.
-            Le retrait est enregistré dans le journal des tracés ; le total du poste sur ce plan change.
+            <UiText value="{value}, {origin}. Le retrait est enregistré dans le journal des tracés ; le total du poste sur ce plan change."
+              values={{ value: trace.value ? describePlanTraceValue(trace.value) : uiText("Sans valeur"), origin: origins[trace.origin] }} />
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

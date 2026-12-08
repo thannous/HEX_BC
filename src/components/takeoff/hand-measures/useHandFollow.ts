@@ -49,20 +49,32 @@ export type FollowShown = {
 
 type Outcome = { kind: "selected" } | { kind: "take" } | { kind: "said"; sentence: string };
 
+type Update = FollowSelection | null | ((value: FollowSelection | null) => FollowSelection | null);
+
 export function useHandFollow({ index, size, active }: { index: DrawnSelectionIndex | null; size: PlanPageSize | null; active: boolean }) {
-  const [selection, setSelection] = useState<FollowSelection | null>(null);
+  // A selection belongs to its tool and to the strokes it was made on: kept with them, it is read through them, so a tap
+  // made the instant the strokes arrive is never undone by a late clean-up (an effect would run after the tap).
+  const [held, setHeld] = useState<{ index: DrawnSelectionIndex | null; selection: FollowSelection | null }>({ index: null, selection: null });
+  if (!active && held.selection) setHeld({ index: held.index, selection: null });
+  const selection = active && held.index === index ? held.selection : null;
+  const setSelection = useCallback((next: Update) => setHeld((current) => ({ index,
+    selection: typeof next === "function" ? next(current.index === index ? current.selection : null) : next })), [index]);
   const reading = useRef<AbortController | null>(null);
+  /** The strokes the reading of a same style was asked on. */
+  const readingOn = useRef<DrawnSelectionIndex | null>(null);
 
   const clear = useCallback(() => {
     reading.current?.abort();
     reading.current = null;
     setSelection(null);
-  }, []);
-  // A selection belongs to its tool and its page's strokes.
+  }, [setSelection]);
+  // A reading of the same style stops with its tool or its strokes (its answer, late, would belong to neither).
   useEffect(() => {
-    if (!active) clear();
-  }, [active, clear]);
-  useEffect(() => clear, [index, clear]);
+    if (!active) reading.current?.abort();
+  }, [active]);
+  useEffect(() => () => {
+    if (readingOn.current === index) reading.current?.abort();
+  }, [index]);
 
   const toTrace = useCallback((points: readonly PlanPagePoint[]) => (index ? runToTrace({ points: [...points] }, index.strokes.pageSize).points : []),
     [index]);
@@ -92,7 +104,7 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     if (!candidates.length && !axis) return { kind: "said", sentence: SAY.noStrokeHere };
     setSelection({ kind: "run", anchor: point, candidates, index: 0, axis, useAxis: axis !== null });
     return { kind: "selected" };
-  }, [index]);
+  }, [index, setSelection]);
 
   /** A tap of the tool on the plan, in page points: select, take, or the way between two taps. */
   const tap = useCallback((point: PlanPagePoint, tolerance: number): Outcome => {
@@ -109,7 +121,7 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     if (found.reason === "no_end") return { kind: "said", sentence: found.refusal };
     if (found.reason === "not_connected" || found.reason === "same_point") return selectAt(point, tolerance);
     return { kind: "said", sentence: found.refusal };
-  }, [index, onSelection, selectAt, selection]);
+  }, [index, onSelection, selectAt, selection, setSelection]);
 
   const nextCandidate = useCallback(() => {
     setSelection((value) => {
@@ -118,15 +130,15 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
       const axis = index.axisOf(value.candidates[next]!);
       return { ...value, index: next, axis, useAxis: axis !== null };
     });
-  }, [index]);
+  }, [index, setSelection]);
 
   const toggleAxis = useCallback(() => {
     setSelection((value) => (value?.kind === "run" && value.axis && value.candidates.length ? { ...value, useAxis: !value.useAxis } : value));
-  }, []);
+  }, [setSelection]);
 
   const nextPath = useCallback(() => {
     setSelection((value) => (value?.kind === "path" && value.paths.length > 1 ? { ...value, index: (value.index + 1) % value.paths.length } : value));
-  }, []);
+  }, [setSelection]);
 
   /** Every run of the page drawn with the pen of the selected run; a refusal comes back as its sentence. */
   const sameStyle = useCallback(async (): Promise<string | null> => {
@@ -137,6 +149,7 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     reading.current?.abort();
     const controller = new AbortController();
     reading.current = controller;
+    readingOn.current = index;
     setSelection({ kind: "style", base, status: "reading" });
     try {
       const result = await index.sameStyle(run, { signal: controller.signal });
@@ -152,12 +165,12 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     } finally {
       if (reading.current === controller) reading.current = null;
     }
-  }, [index, selection]);
+  }, [index, selection, setSelection]);
 
   const back = useCallback(() => {
     reading.current?.abort();
     setSelection((value) => (value?.kind === "style" || value?.kind === "path" ? value.base : null));
-  }, []);
+  }, [setSelection]);
 
   const shown = useMemo<FollowShown | null>(() => {
     if (!selection) return null;
