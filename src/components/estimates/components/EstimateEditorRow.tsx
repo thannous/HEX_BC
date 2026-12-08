@@ -57,7 +57,7 @@ import {
 } from "@/lib/money";
 import { useGridRowSignature } from "@/hooks/useGridNavigation";
 import { getEstimateEditorItemClientKey } from "@/lib/estimates/editor-items";
-import { useEstimateV3Line } from "@/components/estimates/v3/V3LineCells";
+import { useEstimateV3IsActive, useEstimateV3Line } from "@/components/estimates/v3/V3LineCells";
 import {
   type TreeConnectorMeta,
 } from "@/lib/estimates/tree-connectors";
@@ -291,6 +291,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
   useGridRowSignature(navigation, getEstimateEditorItemClientKey(item));
   // Lot 2, sous-lot 2.6 : sur une v3, le PT affiché est le brut ⌈Q × PU⌋ du moteur (D7).
   const v3Line = useEstimateV3Line(item.id);
+  const isV3Grid = useEstimateV3IsActive();
   const {
     onInsertOuvrage,
     onResizeOuvrage,
@@ -692,7 +693,9 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.pu,
   };
-  const puCellProps = navigation.getCellProps(puCell, { editable: false });
+  // Moteur 3 : la cellule PU impose un PU de vente (V3PuCell) ; ailleurs elle reste en lecture.
+  const puCellProps = navigation.getCellProps(puCell, { editable: isV3Grid });
+  const puEditorProps = isV3Grid ? navigation.getEditorProps<HTMLInputElement>(puCell) : undefined;
   const totalCell: SpreadsheetCell = {
     rowId: clientKey,
     columnKey: SPREADSHEET_COLUMN_KEYS.total,
@@ -762,6 +765,7 @@ export const EstimateEditorRow = memo(function EstimateEditorRow({
       kMoChantierEditorProps={kMoChantierEditorProps}
       puCell={puCell}
       puCellProps={puCellProps}
+      puEditorProps={puEditorProps}
       totalCell={totalCell}
       totalCellProps={totalCellProps}
       unitValue={unitValue}

@@ -151,4 +151,15 @@ describe("the single-item creation body (undo of a deletion)", () => {
     expect({ status: body.pricing_status, unit: body.unit_code, hours: body.h_mo_per_unit })
       .toEqual({ status: "out_of_scope", unit: "u", hours: 0.5 });
   });
+
+  // PU imposé (revue 1) : la ligne recréée vend au même PU, jamais au PU calculé.
+  it("keeps the imposed PU of a deleted v3 line", async () => {
+    const deleted = { ...item, item_type: "line" as const, pricing_status: "priced" as const, unit_code: "ml",
+      h_mo_per_unit: 0, imposed_pu_ht_cents: 5666 };
+    const fetch = vi.fn().mockResolvedValueOnce(response({ item, version: token }));
+    vi.stubGlobal("fetch", fetch);
+    await createEstimateItem(version.id, buildEstimateV3ItemInsertPayload(version.id, deleted));
+    const body = JSON.parse(String(fetch.mock.calls[0][1].body)) as Record<string, unknown>;
+    expect(body.imposed_pu_ht_cents).toBe(5666);
+  });
 });

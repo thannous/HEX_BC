@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   createEstimateItem: vi.fn(),
   deleteEstimateItem: vi.fn(),
   reorderEstimateItems: vi.fn(),
+  batchEstimateOperations: vi.fn(),
 }));
 
 vi.mock("@/lib/estimates/items-client", () => ({
@@ -34,6 +35,9 @@ vi.mock("@/lib/estimates/items-client", () => ({
   deleteEstimateItem: mocks.deleteEstimateItem,
   reorderEstimateItems: mocks.reorderEstimateItems,
 }));
+
+// A v3 deletion is undone through a receipted batch: its operations are read here, before the request body is built.
+vi.mock("@/lib/estimates/batch-operations-client", () => ({ batchEstimateOperations: mocks.batchEstimateOperations }));
 
 type ControllerInput = Parameters<typeof useEstimateEditorItemsController>[0];
 
@@ -823,5 +827,44 @@ describe("useEstimateEditorItemsController", () => {
     rerender();
 
     expect(result.current.actions).toBe(firstActions);
+  });
+});
+
+// PU imposé (revue 1) : la ligne recréée par l'annulation d'une suppression garde son PU vendu, jusque dans le corps
+// de la requête (toCreateEstimateItemBody), sans repartir au PU calculé.
+describe("useEstimateEditorItemsController undo of a v3 deletion", () => {
+  it("recreates the line with its imposed PU", async () => {
+    const { buildEstimateV3ItemInsertPayload } = await vi.importActual<typeof import("@/lib/estimates/v3-editor")>(
+      "@/lib/estimates/v3-editor");
+    const { toCreateEstimateItemBody } = await vi.importActual<typeof import("@/lib/estimates/items-client")>(
+      "@/lib/estimates/items-client");
+    const v3Writer = {
+      deleteItems: vi.fn().mockResolvedValue({ id: "version-1", updated_at: "token-after-delete" }),
+      updateItems: vi.fn(),
+      buildInsertPayload: buildEstimateV3ItemInsertPayload,
+      buildUpdatePayload: vi.fn(),
+    } as unknown as EstimateV3EditorWriter;
+    const sold = createItem("line-sold", {
+      position: 1, quantity: 12.5, unit_price_ht_cents: 5708, k_fo: 1.25, k_fo_manual: true, unit_code: "ml",
+      pricing_status: "priced", h_mo_per_unit: 0, imposed_pu_ht_cents: 5666, pu_ht_cents: 5666,
+    } as Partial<EditorEstimateItem>);
+    const { result, dependencies } = renderController({ version: createVersion({ calc_engine_version: 3 }), initialItems: [sold], v3Writer });
+
+    await act(async () => {
+      await result.current.actions.deleteItem(sold.id);
+    });
+    const historyCommand = dependencies.pushHistoryCommand.mock.calls[0][0] as EstimateEditorHistoryCommand;
+    const recreated = createItem("line-new", { position: 1, imposed_pu_ht_cents: 5666 } as Partial<EditorEstimateItem>);
+    mocks.createEstimateItem.mockResolvedValue(recreated);
+    mocks.batchEstimateOperations.mockResolvedValue({ committed: true, results: [{ index: 0, op: "create", status: "ok",
+      data: { item: recreated } }], versionToken: { id: "version-1", updated_at: "token-after-undo" },
+      receipt: { operationKey: "undo-key", actorId: "actor", versionId: "version-1", expectedUpdatedAt: "t", committedAt: "t" } });
+    await act(async () => {
+      await historyCommand.undo().catch(() => undefined);
+    });
+
+    const payload = mocks.batchEstimateOperations.mock.calls.at(-1)?.[2]?.[0]?.data ?? mocks.createEstimateItem.mock.calls.at(-1)?.[1];
+    expect(payload).toBeDefined();
+    expect(toCreateEstimateItemBody(payload)).toMatchObject({ imposed_pu_ht_cents: 5666, unit_price_ht_cents: 5708 });
   });
 });

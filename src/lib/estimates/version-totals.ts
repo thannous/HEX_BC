@@ -403,6 +403,21 @@ export type EstimateV3CalculationResult = {
  * l'entreprise, puis la façade `computeVersionBreakdown` (moteur pur 2.4). La projection porte
  * les colonnes et le contexte figé v3 (`labor_roles` par `id` croissant).
  */
+/**
+ * Moteur 3, PU ligne à ligne (reprise des prix) : les taux horaires des rôles des lignes et la ventilation de l'entreprise,
+ * lus comme pour le calcul d'une version, sans calculer de pied ni appliquer ses limites de totaux.
+ */
+export async function resolveEstimateV3LineContext(input: {
+  supabase: Supabase;
+  tenantId: string;
+  projectUserId: string;
+  version: EstimateV3TotalsVersionConfig;
+  lineItems: Array<EstimateItemRecord & EstimateV3LineRecord>;
+}): Promise<{ laborRatesById: Map<string, number>; laborSplitEnabled: boolean }> {
+  const resolved = await resolveEstimateCalculationContext({ ...input, version: { ...input.version, margin_mode: "fixed" } });
+  return { laborRatesById: resolved.laborRatesById, laborSplitEnabled: resolved.isLaborSplitEnabled };
+}
+
 export async function calculateEstimateV3SnapshotForItems(input: {
   supabase: Supabase;
   tenantId: string;

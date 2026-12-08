@@ -77,6 +77,7 @@ const V3_INPUT_ITEM_KEYS = [
   "h_mo_atelier_per_unit",
   "h_mo_chantier_per_unit",
   "status_reason",
+  "imposed_pu_ht_cents",
 ] as const;
 
 /** Libellés de la grille (contrat d'écran §4.2) ; le référentiel garde ses libellés d'import. */

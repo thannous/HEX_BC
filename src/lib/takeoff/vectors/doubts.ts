@@ -19,6 +19,8 @@ import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 //   DOUBT_LENGTH_SHARE of L;
 // - SCALE_NOT_CHECKED: the page scale is neither verified nor calibrated;
 // - DN_FROM_NEIGHBOUR_ONLY: T has a DN, and no run of `mine` carries a label of its own;
+// - DN_INHERITED_AT_BRANCH: T has a DN, and its runs « inherited » (branches given at a tee the DN of the pipe they
+//   leave: measure.ts rule 21) are longer than DOUBT_LENGTH_SHARE of L;
 // - DASHED_STROKE: a measured group of class n is drawn with a dash pattern of the PDF;
 // - LABEL_CONFLICT: a run of the family has labels that disagree at one place;
 // - LABEL_CROSSING_AMBIGUOUS: a run in this total has a size leader on an unjoined crossing;
@@ -104,6 +106,7 @@ export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | 
     SCALE_NOT_CHECKED: reading.scale.status !== "verified" && reading.scale.status !== "calibrated"
       && (total.scale_zone === undefined || reading.scale.zones?.[total.scale_zone]?.status !== "verified"),
     DN_FROM_NEIGHBOUR_ONLY: total.dn !== null && !mine.some((run) => run.attached === "label"),
+    DN_INHERITED_AT_BRANCH: total.dn !== null && over(lengthOf(mine.filter((run) => run.attached === "inherited")), DOUBT_LENGTH_SHARE),
     DASHED_STROKE: measured.some((group) => group.dash !== null && group.dash !== ""),
     LABEL_CONFLICT: family.some((run) => run.attached === "conflict"),
     LABEL_CROSSING_AMBIGUOUS: mine.some((run) => run.reviewDiameterCrossing),

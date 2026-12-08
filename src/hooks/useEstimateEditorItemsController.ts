@@ -84,6 +84,8 @@ export type EstimateEditorItemPatch = Partial<
     | "unit_code" | "pricing_status" | "h_mo_per_unit" | "h_mo_atelier_per_unit" | "h_mo_chantier_per_unit"
     // TI-682, lot C : motif interne d'une exclusion, écrit avec le statut ou après lui.
     | "status_reason"
+    // PU de vente HT imposé (centimes) ; null revient au PU calculé.
+    | "imposed_pu_ht_cents"
   >
 > &
   LaborSplitItemFields;

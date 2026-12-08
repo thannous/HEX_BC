@@ -50,6 +50,11 @@ const ROUNDING_STEP_BOUNDS: DecimalBounds = {
   ...INTEGER_BOUNDS,
   positive: true,
 };
+/** PU imposé : centimes entiers, > 0 (CHECK `estimate_items_imposed_pu_check`). */
+export const IMPOSED_PU_BOUNDS: DecimalBounds = {
+  ...INTEGER_BOUNDS,
+  positive: true,
+};
 
 export const PRICING_STATUSES: ReadonlySet<string> = new Set<EstimateV3PricingStatus>([
   "priced",
@@ -128,6 +133,8 @@ export type NormalizedV3Line = {
   laborRateCents: Decimal | null;
   laborRateAtelierCents: Decimal | null;
   laborRateChantierCents: Decimal | null;
+  /** PU de vente HT imposé (centimes) : remplace le PU calculé d'une ligne chiffrée ; nul = PU calculé. */
+  imposedPuCents: Decimal | null;
 };
 
 export type NormalizedV3Input = { params: NormalizedV3Params; lines: NormalizedV3Line[] };
@@ -304,6 +311,7 @@ export function normalizeV3LineBag(
     laborRateCents: optionalItemDecimal(raw, "labor_rate_cents", itemIndex, INTEGER_BOUNDS, mode),
     laborRateAtelierCents: optionalItemDecimal(raw, "labor_rate_atelier_cents", itemIndex, INTEGER_BOUNDS, mode),
     laborRateChantierCents: optionalItemDecimal(raw, "labor_rate_chantier_cents", itemIndex, INTEGER_BOUNDS, mode),
+    imposedPuCents: optionalItemDecimal(raw, "imposed_pu_ht_cents", itemIndex, IMPOSED_PU_BOUNDS, mode),
   };
 }
 

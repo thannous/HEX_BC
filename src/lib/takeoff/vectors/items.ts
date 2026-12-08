@@ -1,6 +1,8 @@
 import { hasRetainedDoubt, type ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { NETWORKS } from "@/lib/takeoff/trade-keys";
-import { vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
+import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import type { RoomSurface } from "@/lib/takeoff/vectors/surfaces";
 import type { TakeoffItem } from "@/lib/takeoff/types";
@@ -17,10 +19,11 @@ import { supportsPrintedAreaComparison, surfaceBasis } from "@/lib/takeoff/quant
 // an insulation item of the same length (« HW calorifuge DN 35 »). Confidence (TI-749): a length carries the doubts
 // of its total (vectors/doubts.ts), its insulation the same ones; 0.9 when none of them is retained by the confidence
 // rule (confidence-doubts.ts), 0.5 « à revoir » otherwise (among them a length without DN or without material). A
-// room has no doubt: 0.9.
+// room has no doubt: 0.9. A length whose branches inherit their DN at a tee says how much in its evidence (TI-788).
 
 // 3 (TI-749): confidence from the retained doubts of the total, no longer from its DN and material alone.
-export const VECTOR_ITEMS_VERSION = 3;
+// 4 (TI-788): a length and its insulation say in their evidence how much of them is branches whose DN is inherited at a tee.
+export const VECTOR_ITEMS_VERSION = 4;
 export const VECTOR_ITEM_CONFIDENCE = { labelled: 0.9, review: 0.5 } as const;
 
 /** The category of an insulation line, which no other vector line carries. */
@@ -53,6 +56,17 @@ export const UNRESOLVED_EXTENT = "Tracé hors des faces mesurées, à vérifier"
 export function materialLegendEvidence(source?: string) {
   return source ? ` Matière indiquée en légende « ${source} ».` : "";
 }
+/**
+ * The part of a length (the runs it counts) whose branches inherit, at a tee, the DN of the pipe they leave (measure.ts
+ * rule 21), in its evidence: their drawn length at the scale, rounded once, to the centimetre.
+ */
+export function inheritedBranchEvidence(runs: readonly NetworkRun[], denominator: number | null) {
+  const points = runs.reduce((sum, run) => sum + (run.attached === "inherited" ? run.length_pt : 0), 0);
+  const metres = denominator === null ? 0 : pointsToMetres(points, denominator);
+  if (metres < 0.005) return "";
+  const shown = metres.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return ` Dont ${shown} m de dérivations au diamètre de la conduite qu’elles quittent, à vérifier.`;
+}
 export function vectorNetworkDesignation(network: keyof typeof NETWORKS, material: string | null, size: string | null) {
   const label = material ? MATERIAL_LABELS[material] ?? material : null;
   return [NETWORKS[network].aliases[0], label, size].filter(Boolean).join(" ");
@@ -84,18 +98,21 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     const designation = total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT : vectorNetworkDesignation(total.network, total.material, size);
     const totalDoubts = vectorTotalDoubts(reading, total);
     const confidence = vectorLineConfidence(totalDoubts);
+    // The denominator the measure read this total at (pipeline.ts): its zone's, else the page's.
+    const denominator = zone?.denominator ?? reading.scale.denominator ?? reading.scale.calibration?.denominator ?? null;
+    const runs = totalRuns(reading.networks?.runs ?? [], total);
     doubts.push(totalDoubts);
     items.push({
       designation, quantity: round(total.length_m, 2), unit: "ml", category: "réseau (lecture vectorielle)", source_page: reading.page,
       source_file: sourceFile, confidence,
-      evidence: `Lecture vectorielle : ${total.runs} tronçon${total.runs > 1 ? "s" : ""} d’axe, échelle ${scale}.${materialLegendEvidence(total.materialLegend)}`,
+      evidence: `Lecture vectorielle : ${total.runs} tronçon${total.runs > 1 ? "s" : ""} d’axe, échelle ${scale}.${materialLegendEvidence(total.materialLegend)}${inheritedBranchEvidence(runs, denominator)}`,
     });
     if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null) {
       doubts.push([...totalDoubts]);
       items.push({
         designation: `${code} calorifuge ${size}`, quantity: round(total.insulated_m, 2), unit: "ml", category: VECTOR_INSULATION_CATEGORY,
         source_page: reading.page, source_file: sourceFile, confidence,
-        evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge, échelle ${scale}.`,
+        evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge, échelle ${scale}.${inheritedBranchEvidence(runs.filter((run) => run.insulated), denominator)}`,
       });
     }
   }

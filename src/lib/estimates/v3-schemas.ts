@@ -47,6 +47,15 @@ export const v3LineItemFields = {
   h_mo_chantier_per_unit: z.union([hoursPerUnitSchema, z.null()]).optional(),
   // TI-682, lot C: the internal reason of an exclusion, written with the status; null clears it.
   status_reason: estimateStatusReasonInputSchema.nullable().optional(),
+  // Sale unit price imposed on a priced line (cents, ≥ 1); null returns to the computed PU.
+  imposed_pu_ht_cents: z
+    .number()
+    .int("Centimes entiers attendus.")
+    .min(1, "Doit être >= 1 centime.")
+    .max(2_147_483_647, "Valeur trop grande.")
+    .nullable()
+    .optional()
+    .describe("PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé."),
   // Set by the database alone (a line that has been « Non chiffrée »): refused as an input, never silently dropped.
   was_not_priced: z.never({ error: "« was_not_priced » est posé par la base : ce n'est pas une saisie." }).optional(),
   // TI-682, lot C, PR 4: the written reserve is declared by an administrator (…/items/{itemId}/offer-choice), never here.

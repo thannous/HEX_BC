@@ -5,6 +5,11 @@
  * avec la ventilation) ; PU = ⌈FO_u × c_FO + MO_u × c_MO⌋ (un seul arrondi) ; B = ⌈Q × PU⌋ ;
  * FO/MO bruts = répartition exacte de B ; D = ⌈Q × (FO_u + MO_u)⌋ ; h_mo* = arrondi(Q × h/u, 3).
  * Une ligne non chiffrée contribue 0 partout (quantité effective 0, PU nul).
+ *
+ * PU imposé (décision du 08/12/2026) : une ligne chiffrée qui en porte un prend PU = PU imposé, B = ⌈Q × PU⌋ ;
+ * le déboursé D et les heures restent ceux des saisies. FO/MO bruts répartissent B au prorata des parts de vente
+ * calculées ; si les deux sont nulles, B va en MO dès qu'une ligne a des heures par unité, sinon en FO, et la MO
+ * se répartit entre atelier et chantier par leurs heures (chantier sans heures).
  */
 import { allocateExactPairByDecimal } from "@/lib/estimates/engine-v3/allocate";
 import {
@@ -30,6 +35,10 @@ export type V3LineGross = {
   laborSplit: boolean;
   laborRateMissing: boolean;
   pu: bigint | null;
+  /** PU que donnent les saisies de coût (égal à `pu` sans PU imposé), nul hors « Chiffrée ». */
+  computedPu: bigint | null;
+  /** Ligne chiffrée dont le PU est imposé. */
+  imposed: boolean;
   gross: bigint;
   grossFo: bigint;
   grossMo: bigint;
@@ -113,6 +122,8 @@ export function computeV3LineGross(
       laborSplit,
       laborRateMissing: false,
       pu: null,
+      computedPu: null,
+      imposed: false,
       gross: ZERO,
       grossFo: ZERO,
       grossMo: ZERO,
@@ -144,21 +155,38 @@ export function computeV3LineGross(
 
   const foSaleUnit = multiply(foUnit, params.saleCoefficientFo);
   const moSaleUnit = multiply(moUnit, params.saleCoefficientMo);
-  const pu = roundHalfUp(add(foSaleUnit, moSaleUnit));
-  if (pu > INT32_MAX) throw amountOverflow(`items[${itemIndex}].pu_ht_cents`);
+  const computedPu = roundHalfUp(add(foSaleUnit, moSaleUnit));
+  if (computedPu > INT32_MAX) throw amountOverflow(`items[${itemIndex}].pu_ht_cents`);
+  const imposed = line.imposedPuCents !== null;
+  const pu = line.imposedPuCents === null ? computedPu : line.imposedPuCents.units;
   const gross = roundHalfUp(multiply(quantity, decimalFromInteger(pu)));
   if (gross > INT32_MAX) throw amountOverflow(`items[${itemIndex}].gross_ht_cents`);
   const cost = roundHalfUp(multiply(quantity, add(foUnit, moUnit)));
   if (cost > INT32_MAX) throw amountOverflow(`items[${itemIndex}].cost_ht_cents`);
 
+  let foWeight = foSaleUnit;
+  let moWeight = moSaleUnit;
+  let atelierWeight = multiply(multiply(line.majoration, atelierUnit), params.saleCoefficientMo);
+  let chantierWeight = multiply(multiply(line.majoration, chantierUnit), params.saleCoefficientMo);
+  if (imposed && foSaleUnit.units === ZERO && moSaleUnit.units === ZERO) {
+    // PU imposé sans part de vente calculée : la MO s'il y a des heures, sinon la FO.
+    const hasHours =
+      isPositiveDecimal(line.hoursPerUnit) ||
+      isPositiveDecimal(line.hoursAtelierPerUnit) ||
+      isPositiveDecimal(line.hoursChantierPerUnit);
+    foWeight = hasHours ? DECIMAL_ZERO : DECIMAL_ONE;
+    moWeight = hasHours ? DECIMAL_ONE : DECIMAL_ZERO;
+  }
+  if (imposed && atelierWeight.units === ZERO && chantierWeight.units === ZERO) {
+    atelierWeight = line.hoursAtelierPerUnit ?? DECIMAL_ZERO;
+    chantierWeight = line.hoursChantierPerUnit ?? DECIMAL_ZERO;
+    if (atelierWeight.units === ZERO && chantierWeight.units === ZERO) chantierWeight = DECIMAL_ONE;
+  }
+
   // "fo" < "mo" et "atelier" < "chantier" (ordre lexical exact).
-  const [grossFo, grossMo] = allocateExactPairByDecimal(gross, foSaleUnit, moSaleUnit);
+  const [grossFo, grossMo] = allocateExactPairByDecimal(gross, foWeight, moWeight);
   const [grossMoAtelier, grossMoChantier] = laborSplit
-    ? allocateExactPairByDecimal(
-        grossMo,
-        multiply(multiply(line.majoration, atelierUnit), params.saleCoefficientMo),
-        multiply(multiply(line.majoration, chantierUnit), params.saleCoefficientMo)
-      )
+    ? allocateExactPairByDecimal(grossMo, atelierWeight, chantierWeight)
     : // Sans ventilation, toute la MO est « chantier ».
       ([ZERO, grossMo] as const);
 
@@ -167,6 +195,8 @@ export function computeV3LineGross(
     laborSplit,
     laborRateMissing,
     pu,
+    computedPu,
+    imposed,
     gross,
     grossFo,
     grossMo,

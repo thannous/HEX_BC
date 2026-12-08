@@ -132,6 +132,8 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   const printedNetworks = new Map<number, NetworkCode[]>();
   const targets = new Map<LabelBlock, NonNullable<LabelBlock["unlistedTarget"]>>();
   const heldLabels = new Set<LabelBlock>();
+  // Of them, those held only because their leader's tip touches a detached tint, with that tip (TI-788).
+  const tintHeld = new Map<LabelBlock, LeaderHit["tip"]>();
   const heldGroups = heldLegendGroups(model, classes, correspondences);
   const bandOf = (block: LabelBlock) => (at: LeaderHit) => (at.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, at) : null);
   const landings = new Map(labels.map((block) => {
@@ -156,7 +158,10 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     }
     // A leader clearly pointing at held ink cannot supply the dimensions of another pipe. Its network name
     // can still corroborate other compatible strokes of its band through the ordinary voting rules.
-    if (held === "detached_tint" && best.distance <= DIRECT_TINT_LABEL_DISTANCE_PT) heldLabels.add(block);
+    if (held === "detached_tint" && best.distance <= DIRECT_TINT_LABEL_DISTANCE_PT) {
+      heldLabels.add(block);
+      if (network && !unlistedFluid && block.label.dn !== null) tintHeld.set(block, best.tip);
+    }
     const band = bandAt(best);
     if (unlistedFluid) {
       if (!band || block.label.dn === null) return;
@@ -253,5 +258,8 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     const direct = printedNetworks.get(group);
     return direct && entry.class === null && entry.candidates.length === 0 ? { ...entry, labelNetworks: [...direct] } : entry;
   });
-  return { classes: assigned, labels: mappedLabels };
+  // A label held at a detached tint stays out of the votes and the classes. When the tint is drawn inside a pipe of the
+  // label's own network, the measure may still size that pipe from it (run-labels.ts attachLabels, TI-788).
+  const tintHeldLabels = [...tintHeld].map(([block, tip]): LabelBlock => ({ ...block, heldTint: { tip } }));
+  return { classes: assigned, labels: mappedLabels, tintHeldLabels };
 }

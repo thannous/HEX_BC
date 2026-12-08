@@ -26,6 +26,12 @@ export type LabelBlock = {
   superposed: boolean;
   /** Physical end of an unlisted fluid's leader and the page groups it actually touches; `retargeted`: a tie broken (classify.ts strayLeaderLanding). */
   unlistedTarget?: { tip: Point; groups: number[]; retargeted?: true };
+  /**
+   * A label held from the votes because its leader's tip touches a detached tint (label-votes.ts): the tip. Fallback
+   * evidence: it may still size a measured run of the label's own network whose band holds the tip, where no label is
+   * attached to that run directly; it never cuts a run (run-labels.ts splitAtLabelChanges, measure.ts).
+   */
+  heldTint?: { tip: Point };
 };
 
 /** Strokes close enough and parallel to the label to be an inline inscription. */

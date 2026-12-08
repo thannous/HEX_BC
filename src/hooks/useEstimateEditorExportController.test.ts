@@ -39,6 +39,8 @@ const QUALITY_COUNTS: EstimateQualityFlagCounts = {
     labor_split_incomplete: 0,
     price_outlier: 0,
     quantity_outlier: 0,
+    imposed_pu_below_computed: 0,
+    imposed_pu_below_cost: 0,
   },
 };
 

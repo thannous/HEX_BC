@@ -214,11 +214,12 @@ describe("planEstimateGridPaste", () => {
       getItem,
       context,
     );
-    // a·k_mo already holds 1; P.U. and total are computed on both lines; b·k_mo cannot be read.
+    // a·k_mo already holds 1; the totals are computed on both lines; b·k_mo cannot be read; a v3 P.U. is never
+    // pasted (it is imposed by typing it in its cell) and says so.
     expect(plan.writes).toEqual([]);
-    expect(plan.readOnlyCount).toBe(4);
-    expect(plan.rejected.map((entry) => [entry.rowId, entry.columnKey])).toEqual([["b", "k_mo"]]);
-    expect(describeEstimateGridPlanLeftovers(plan)).toContain("4 cellules calculées");
+    expect(plan.readOnlyCount).toBe(2);
+    expect(plan.rejected.map((entry) => [entry.rowId, entry.columnKey])).toEqual([["a", "pu_ht"], ["b", "k_mo"], ["b", "pu_ht"]]);
+    expect(describeEstimateGridPlanLeftovers(plan)).toContain("2 cellules calculées");
     expect(describeEstimateGridPlanLeftovers({ writes: [], rejected: [], readOnlyCount: 0 })).toBeNull();
   });
 
@@ -357,9 +358,9 @@ describe("planEstimateGridFillDown", () => {
 
   it("leaves computed cells alone", () => {
     const { rows, getItem } = grid([line("a"), line("b", { pu_ht_cents: 1 })]);
-    const plan = planEstimateGridFillDown(range(["a", "b"], ["pu_ht"]), rows, getItem, context);
+    const plan = planEstimateGridFillDown(range(["a", "b"], ["pu_ht", "line_total_ht"]), rows, getItem, { ...context, isV3: false });
     expect(plan.writes).toEqual([]);
-    expect(plan.readOnlyCount).toBe(1);
+    expect(plan.readOnlyCount).toBe(2);
   });
 });
 
@@ -401,5 +402,39 @@ describe("groupEstimateGridWrites", () => {
       { itemId: "a", patch: { quantity: 3, unit_code: "ml" } },
       { itemId: "b", patch: { quantity: 4, unit_code: "m2" } },
     ]);
+  });
+});
+
+// PU imposé (décision du 08/12/2026, revue 1) : « Suppr » rend le PU calculé ; un collage ou une recopie ne l'impose
+// jamais, et le dit, au lieu de le compter parmi les cellules calculées.
+describe("v3 P.U. cell and the imposed PU", () => {
+  const PU_REFUSAL = "PU HT : la colonne n'est ni collée ni recopiée. Saisissez le PU à imposer dans sa cellule.";
+
+  it("clears an imposed PU on « Suppr », and leaves a computed PU alone", () => {
+    const { getItem } = grid([line("a", { imposed_pu_ht_cents: 5666, pu_ht_cents: 5666 }), line("b")]);
+    const plan = planEstimateGridClear(range(["a", "b"], ["pu_ht"]), getItem, context);
+    expect(plan.writes.map((write) => [write.itemId, write.patch])).toEqual([["a", { imposed_pu_ht_cents: null }]]);
+    expect(plan.readOnlyCount).toBe(1);
+    expect(plan.rejected).toEqual([]);
+  });
+
+  it("refuses a paste and a fill down into the P.U. column by name", () => {
+    const { rows, getItem } = grid([line("a", { imposed_pu_ht_cents: 5666, pu_ht_cents: 5666 }), line("b")]);
+    const pasted = planEstimateGridPaste(range(["a", "b"], ["pu_ht"]), [["56,66"]], rows, getItem, context);
+    const filled = planEstimateGridFillDown(range(["a", "b"], ["pu_ht"]), rows, getItem, context);
+    for (const plan of [pasted, filled]) {
+      expect(plan.writes).toEqual([]);
+      expect(plan.readOnlyCount).toBe(0);
+      expect(plan.rejected.every((entry) => entry.columnKey === "pu_ht" && entry.message === PU_REFUSAL)).toBe(true);
+    }
+    expect(describeEstimateGridPlanLeftovers(pasted)).toBe(`2 cellules ont gardé leur valeur : ${PU_REFUSAL}`);
+    expect(describeEstimateGridPlanLeftovers(filled)).toBe(PU_REFUSAL);
+  });
+
+  it("keeps the historical engine's P.U. a plain computed cell", () => {
+    const { rows, getItem } = grid([line("a"), line("b")]);
+    const legacy = { ...context, isV3: false };
+    expect(planEstimateGridClear(range(["a"], ["pu_ht"]), getItem, legacy)).toMatchObject({ writes: [], readOnlyCount: 1 });
+    expect(planEstimateGridPaste(single("a", "pu_ht"), [["1"]], rows, getItem, legacy)).toMatchObject({ writes: [], readOnlyCount: 1 });
   });
 });

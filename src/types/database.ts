@@ -150,7 +150,9 @@ type RefineRpc<Rpc, NullableNames> = Rpc extends { Args: infer Args; Returns: in
 
 // Older editor buffers and historical fixtures have no manual-provenance field.
 // Absence is deliberately distinct from a known automatic coefficient.
-type CompatibleRow<K, Row> = K extends "estimate_items" ? Omit<Row, "k_fo_manual"> & { k_fo_manual?: boolean | null } : K extends "estimate_template_items" ? Omit<Row, "k_fo_manual" | "kit_metier"> & { k_fo_manual?: boolean | null; kit_metier?: boolean } : Row;
+// Nor an imposed sale unit price: absent reads as null (the computed PU).
+type CompatibleRow<K, Row> = K extends "estimate_items"
+  ? Omit<Row, "k_fo_manual" | "imposed_pu_ht_cents"> & { k_fo_manual?: boolean | null; imposed_pu_ht_cents?: number | null } : K extends "estimate_template_items" ? Omit<Row, "k_fo_manual" | "kit_metier"> & { k_fo_manual?: boolean | null; kit_metier?: boolean } : Row;
 
 // The job scope trigger derives project_id for clients with a version. The packaging trigger gives a sale packaging
 // its article's tenant and unit, its label key and its position, whatever the client sends. The trigger of a member's

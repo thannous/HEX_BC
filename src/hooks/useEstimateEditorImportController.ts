@@ -37,17 +37,24 @@ import type { PriceReuseApplyInput, PriceReuseApplyResult } from "@/lib/estimate
 import type { EstimateVersionRow } from "@/lib/estimates/editor-items";
 import { describeV3ConvertedLines } from "@/lib/estimates/v3-converted-lines";
 import { formatEUR } from "@/lib/money";
+import { uiString } from "@/components/i18n/ui-copy";
+import { PRICE_REUSE_MANY_IMPOSED_LABEL, PRICE_REUSE_ONE_IMPOSED_LABEL } from "@/lib/estimates/imposed-pu-copy";
 
 /** Résumé de l'éditeur : les PU de vente différents de la référence (coefficients, taux horaires) sont nommés. */
 function describePriceReuseResult(result: PriceReuseApplyResult) {
   const applied = `${result.applied_count} prix repris depuis le devis de référence.`;
   const unchanged = result.unchanged_count > 0 ? ` ${result.unchanged_count} ligne(s) avaient déjà ce prix.` : "";
+  const imposedCount = result.lines.filter((line) => line.pu_imposed).length;
+  const imposed = imposedCount > 0
+    ? ` ${uiString(imposedCount === 1 ? PRICE_REUSE_ONE_IMPOSED_LABEL : PRICE_REUSE_MANY_IMPOSED_LABEL)
+      .replace("{count}", String(imposedCount))}`
+    : "";
   const different = result.lines.filter((line) => line.reference_pu_ht_cents !== null && line.pu_ht_cents !== null &&
     line.reference_pu_ht_cents !== line.pu_ht_cents);
-  if (different.length === 0) return applied + unchanged;
+  if (different.length === 0) return applied + unchanged + imposed;
   const listed = different.slice(0, 5).map((line) =>
     `« ${line.title} » ${formatEUR(line.pu_ht_cents!)} au lieu de ${formatEUR(line.reference_pu_ht_cents!)}`).join(" ; ");
-  return `${applied}${unchanged} PU de vente différent de la référence (coefficients ou taux horaires de ce devis) : ${listed}` +
+  return `${applied}${unchanged}${imposed} PU de vente différent de la référence (coefficients ou taux horaires de ce devis) : ${listed}` +
     `${different.length > 5 ? ` et ${different.length - 5} autre(s)` : ""}.`;
 }
 

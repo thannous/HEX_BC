@@ -9,7 +9,7 @@ import { pointsToGeometryMetres, pointsToMetres } from "@/lib/takeoff/vectors/ge
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
-import { materialLegendEvidence, pricedSurfaceQuantity, surfaceWording, UNRESOLVED_EXTENT, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, vectorLineConfidence } from "@/lib/takeoff/vectors/items";
+import { inheritedBranchEvidence, materialLegendEvidence, pricedSurfaceQuantity, surfaceWording, UNRESOLVED_EXTENT, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, vectorLineConfidence } from "@/lib/takeoff/vectors/items";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { OTHER_CLASSES, printedSize, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
@@ -340,7 +340,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
         item: {
           designation: total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT : [code, material, size].filter(Boolean).join(" "),
           quantity: part.quantity, unit: "ml", category: "réseau (lecture vectorielle)", confidence,
-          evidence: `Lecture vectorielle : ${count} tronçon${count > 1 ? "s" : ""} d’axe${partOf(index, pipes.length)}, échelle ${scale}.${materialLegendEvidence(part.runs.find(run => run.materialLegend)?.materialLegend)}`,
+          evidence: `Lecture vectorielle : ${count} tronçon${count > 1 ? "s" : ""} d’axe${partOf(index, pipes.length)}, échelle ${scale}.${materialLegendEvidence(part.runs.find(run => run.materialLegend)?.materialLegend)}${inheritedBranchEvidence(part.runs, denominator)}`,
         },
         doubts: [...doubts],
         geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "network", ...base, segments_m: part.runs.map(segmentOf), length_m: part.length_m }),
@@ -352,7 +352,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
       insulated.forEach((part, index) => records.push({
         item: {
           designation: `${code} calorifuge ${size}`, quantity: part.quantity, unit: "ml", category: VECTOR_INSULATION_CATEGORY, confidence,
-          evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge${partOf(index, insulated.length)}, échelle ${scale}.`,
+          evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge${partOf(index, insulated.length)}, échelle ${scale}.${inheritedBranchEvidence(part.runs, denominator)}`,
         },
         doubts: [...doubts],
         geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "insulation", ...base, material: "calorifuge",

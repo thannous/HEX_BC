@@ -126,7 +126,7 @@ La revue préserve les lignes que le rapprochement pourrait laisser de côté po
 
 ## Confiance élevée fondée sur les erreurs observées (TI-749)
 
-La présence d’un diamètre et d’un matériau lus a déjà laissé passer des erreurs. Les doutes retenus s’appuient sur des erreurs vérifiées au trait ou sur la vérité d’une planche fictive. Les clés d’un même plan ne constituent pas des observations indépendantes. Les mesures sur plans fictifs ne suffisent pas à établir une borne de fiabilité sur des plans réels.
+La présence d’un diamètre et d’un matériau lus a déjà laissé passer des erreurs. Les doutes retenus s’appuient sur des erreurs vérifiées au trait ou sur la vérité d’une planche fictive. Une dérivation qui reprend au té le diamètre de la conduite quittée en fait partie : une clé relevée au trait qui en porte est hors tolérance. Les clés d’un même plan ne constituent pas des observations indépendantes. Les mesures sur plans fictifs ne suffisent pas à établir une borne de fiabilité sur des plans réels.
 
 ### Passe vision ciblée
 

@@ -4,7 +4,8 @@ import { armyTest, readEstimate, recordEvidence } from "../critical/fixtures";
 import { captureScreen, createV3Version, openPolicy3, seedLegacyAffaire, signUpCreatorOwner, type Ui } from "./engine-v3-creators-support";
 import { eur, lineView, normalized, readConsistent, versionView, waitForDraftLease } from "./engine-v3-editor-support";
 import {
-  openAndCompare, preparePriceReuseFixture, seedSection, supply, readRows, renameReferenceLine, rowCheckbox, verifyAppliedPrices,
+  openAndCompare, preparePriceReuseFixture, seedSection, supply, readImposedMarks, readRows, renameReferenceLine, rowCheckbox,
+  verifyAppliedPrices,
 } from "./engine-v3-price-reuse-support";
 
 // Reprise des prix d'un devis de référence (docs/metier/reprise-des-prix.md), sans IA : l'application ne fait
@@ -39,6 +40,13 @@ armyTest("PRX01 reference prices are reused on identical articles after review, 
         [T8.id]: { status: "new", checked: null, reference: null, origin: "" },
       },
     });
+    // Même client, même prix : la référence vend à c_FO 1, ce devis calcule à 1,30. Par défaut, le PU vendu est imposé
+    // au centime sur chaque ligne reprise, et la comparaison le dit avant l'écriture.
+    await expect(dialog.getByRole("checkbox", "Reprendre les PU vendus à l’identique", { exact: true })).toBeChecked();
+    const marks = await readImposedMarks(ui);
+    await recordEvidence(army, "prx01-imposed-marks", marks);
+    expect(marks[T1.id]).toContain(`${eur(2955)} repris au centime (les saisies reprises donneraient ${eur(3338)} ici)`);
+    expect(marks[T4.id]).toBeNull();
     // Sans activation serveur, les arbitres IA sont présentés mais inaccessibles : aucun appel facturé possible.
     await expect(dialog.getByLabel("Source d’IA", { exact: true })).toHaveValue("");
     await expect(dialog.getByRole("button", "Départager", { exact: true })).toBeDisabled();

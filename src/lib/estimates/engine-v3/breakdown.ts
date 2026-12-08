@@ -74,6 +74,7 @@ const ONE_REALIZED_COEFFICIENT = formatScaled(COEFFICIENT_POW10, COEFFICIENT_SCA
 const HOURS_LIMIT_NUM = 1_000_000_000_000;
 const FLAG_LABOR_SPLIT = 1;
 const FLAG_LABOR_RATE_MISSING = 2;
+const FLAG_PU_IMPOSED = 4;
 
 /** N / Σ D à 6 décimales, demi supérieur ; « 1.000000 » si N = Σ D = 0 ; nul si seul Σ D = 0. */
 function realizedSaleCoefficient(net: bigint, cost: bigint): string | null {
@@ -240,6 +241,8 @@ function finalizeV3Breakdown(
       pricing_status: line.pricingStatus,
       tax_rate_bp: Number(line.taxRateBp),
       labor_split: computed.laborSplit,
+      computed_pu_ht_cents: computed.computedPu === null ? null : Number(computed.computedPu),
+      pu_imposed: computed.imposed,
     };
   }
 
@@ -356,6 +359,8 @@ export function computeEstimateV3BreakdownFromUnknown(
   const costArr = new Int32Array(rawLen);
   const pricedArr = new Uint8Array(rawLen);
   const flagsArr = new Uint8Array(rawLen);
+  /** PU calculé des seules lignes à PU imposé (index de ligne) ; ailleurs, PU calculé = PU. */
+  const computedPuByLine = new Map<number, number>();
   const lineKeys: string[] = [];
   const statusArr: EstimateV3PricingStatus[] = [];
   const hoursMoArr: (string | null)[] = [];
@@ -396,8 +401,10 @@ export function computeEstimateV3BreakdownFromUnknown(
     pricedArr[li] = computed.priced ? 1 : 0;
     flagsArr[li] =
       (computed.laborSplit ? FLAG_LABOR_SPLIT : 0) |
-      (computed.laborRateMissing ? FLAG_LABOR_RATE_MISSING : 0);
+      (computed.laborRateMissing ? FLAG_LABOR_RATE_MISSING : 0) |
+      (computed.imposed ? FLAG_PU_IMPOSED : 0);
     puArr[li] = computed.pu === null ? 0 : Number(computed.pu);
+    if (computed.imposed && computed.computedPu !== null) computedPuByLine.set(li, Number(computed.computedPu));
     const g = Number(computed.gross);
     const c = Number(computed.cost);
     grossArr[li] = g;
@@ -429,6 +436,11 @@ export function computeEstimateV3BreakdownFromUnknown(
     const unitCode = item.unit_code;
     if (unitCode !== null && unitCode !== undefined && typeof unitCode !== "string") {
       throw invalidInput(`items[${index}].unit_code`, "code d'unité attendu");
+    }
+    // Une ligne à PU imposé (rare) passe par le calcul exact : le chemin rapide ignore la clé.
+    if (item.imposed_pu_ht_cents !== null && item.imposed_pu_ht_cents !== undefined) {
+      pushBigIntFallbackLine(item, index, id);
+      continue;
     }
 
     // 1. tax_rate_bp (obligatoire)
@@ -845,6 +857,7 @@ export function computeEstimateV3BreakdownFromUnknown(
   for (let i = 0; i < lineCount; i += 1) {
     const priced = pricedArr[i] === 1;
     const flags = flagsArr[i];
+    const imposed = (flags & FLAG_PU_IMPOSED) !== 0;
     const laborSplit = (flags & FLAG_LABOR_SPLIT) !== 0;
     const id = lineKeys[i];
     const status = statusArr[i];
@@ -921,6 +934,8 @@ export function computeEstimateV3BreakdownFromUnknown(
       pricing_status: status,
       tax_rate_bp: taxRateArr[i],
       labor_split: laborSplit,
+      computed_pu_ht_cents: priced ? (imposed ? (computedPuByLine.get(i) ?? null) : puArr[i]) : null,
+      pu_imposed: imposed,
     };
   }
 
@@ -1002,6 +1017,7 @@ function sameV3LineInputFields(left: EstimateV3ItemInput, right: EstimateV3ItemI
     Object.is(left.labor_rate_cents, right.labor_rate_cents) &&
     Object.is(left.labor_rate_atelier_cents, right.labor_rate_atelier_cents) &&
     Object.is(left.labor_rate_chantier_cents, right.labor_rate_chantier_cents) &&
+    Object.is(left.imposed_pu_ht_cents ?? null, right.imposed_pu_ht_cents ?? null) &&
     left.pricing_status === right.pricing_status &&
     Object.is(left.tax_rate_bp, right.tax_rate_bp) &&
     left.unit_code === right.unit_code
