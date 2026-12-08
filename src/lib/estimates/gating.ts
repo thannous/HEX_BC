@@ -9,6 +9,7 @@ import {
 } from "@/lib/feature-flags";
 import {
   computeEstimateQualityFlagsByItemId,
+  type EstimateImposedPuLine,
   type EstimateQualityFlagKey,
 } from "@/lib/estimate-quality";
 import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
@@ -44,6 +45,8 @@ import { requiresStatusReason } from "@/lib/estimates/status-reason";
 import { readTakeoffProvision } from "@/lib/estimates/takeoff-provision";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { loadCanonicalFixedDiscountEvidence } from "./fixed-discount-evidence-server";
+import { reportError } from "@/lib/observability/error-reporter";
+import { readImposedPuLines } from "./imposed-pu-review-server";
 import { readAllEstimateItems } from "./read-all-items-server";
 import { evaluateRules } from "./rule-evaluation-server";
 import type { EstimateRuleUnavailableSignal, EstimateRuleViolation } from "./approval-types";
@@ -224,7 +227,8 @@ function pushRegisterGatingFlag(input: {
 
 /** Whether a priced line carries anything to price: a supply price, or hours in any of the stored forms. */
 function hasLineAmountInput(item: GatingItem) {
-  return Number(item.unit_price_ht_cents ?? 0) > 0 || hasOfferLineLabourInput(item);
+  // An imposed sale unit price is a price: the line leaves at it, whatever its cost inputs.
+  return Number(item.unit_price_ht_cents ?? 0) > 0 || hasOfferLineLabourInput(item) || item.imposed_pu_ht_cents != null;
 }
 
 function buildItemIdsByFlag(
@@ -388,7 +392,8 @@ async function findStaleSupplierPriceItemIds(input: {
 }
 
 /** The quality flags of each line, and the flagged ids by gating flag, every key present, that they start. */
-function collectLineQualityFlags(items: GatingItem[], staleSupplierPriceItemIds: Set<string>) {
+function collectLineQualityFlags(items: GatingItem[], staleSupplierPriceItemIds: Set<string>,
+  imposedPuLinesById: ReadonlyMap<string, EstimateImposedPuLine>) {
   const hasAtLeastOneSplitLine = items.some(
     (item) => item.item_type === "line" && hasStoredLaborSplit(item)
   );
@@ -396,6 +401,7 @@ function collectLineQualityFlags(items: GatingItem[], staleSupplierPriceItemIds:
   const qualityFlagsByItemId = computeEstimateQualityFlagsByItemId(items, {
     staleSupplierPriceItemIds,
     isLaborSplitEnabled: hasAtLeastOneSplitLine,
+    imposedPuLinesById,
   });
 
   return { qualityFlagsByItemId, itemIdsByFlag: buildItemIdsByFlag(qualityFlagsByItemId) };
@@ -475,7 +481,8 @@ function flagEngine3PricedLines(input: {
     if (item.item_type !== "line") continue;
     const pricingStatus = item.pricing_status ?? "priced";
     if (!isEngine3 || pricingStatus !== "priced") continue;
-    if (item.was_not_priced && Number(item.unit_price_ht_cents ?? 0) < 2 && !hasOfferLineLabourInput(item)) {
+    if (item.was_not_priced && Number(item.unit_price_ht_cents ?? 0) < 2 && !hasOfferLineLabourInput(item) &&
+      item.imposed_pu_ht_cents == null) {
       itemIdsByFlag.priced_line_placeholder_amount.add(item.id);
     }
     // TI-682, lot C, PR 5: a priced line whose quantity rests on a takeoff hypothesis leaves as an ordinary priced line.
@@ -915,9 +922,18 @@ async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, reuseI
   const { items, stalePriceDays } = sources;
 
   const staleSupplierPriceItemIds = await findStaleSupplierPriceItemIds({ supabase, tenantId, items, stalePriceDays });
-  const lineQuality = collectLineQualityFlags(items, staleSupplierPriceItemIds);
-
   const isEngine3 = isEngine3Version(version);
+  // Engine 3: an imposed PU below the computed PU or the cost is a deliberate choice the issuer sees (warnings).
+  const imposedPuLinesById = isEngine3
+    ? await readImposedPuLines({ supabase, tenantId, versionId: version.id, projectUserId: project.user_id, items })
+      // Advisory only: a failure while computing these warnings never blocks nor breaks the send.
+      .catch((error: unknown) => {
+        reportError({ error, source: "estimates.send-gating.imposed-pu", context: { version_id: version.id } });
+        return new Map<string, EstimateImposedPuLine>();
+      })
+    : new Map<string, EstimateImposedPuLine>();
+  const lineQuality = collectLineQualityFlags(items, staleSupplierPriceItemIds, imposedPuLinesById);
+
   const lineStatuses = flagLineStatusesAndOfferChoices({
     items, isEngine3, unreadableOfferChoiceIds: sources.unreadableOfferChoiceIds,
   });

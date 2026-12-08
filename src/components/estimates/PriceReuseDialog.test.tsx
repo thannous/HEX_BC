@@ -25,7 +25,8 @@ function preview(defaultSource: PriceReusePreview["default_billing_source"]): Pr
     target: { version_id: "cible", updated_at: UPDATED_AT }, reference: REFERENCE,
     lines: LINES, summary: { identical: 0, to_review: LINES.length, new: 0 },
     references: [{ reference_line_id: ID, title: "Vanne d’arrêt DN80", unit_code: "u", section_path: [], unit_price_ht_cents: 1250,
-      h_mo_per_unit: null, pu_ht_cents: null, labor_role_name: null, supply_type_name: null }],
+      h_mo_per_unit: null, pu_ht_cents: null, labor_role_name: null, supply_type_name: null, imposed_pu_ht_cents: null,
+      reused_pu_ht_cents: null }],
     default_billing_source: defaultSource,
     arbiters: {
       chatgpt: { available: true, message: "Forfait connecté.", models: [{ ...PLAN_MODELS[0], reasoningEfforts: [...PLAN_MODELS[0].reasoningEfforts] }],
@@ -127,5 +128,41 @@ describe("PriceReuseDialog AI settings", () => {
     expect(source).toHaveAccessibleDescription(/Clé indisponible/);
     expect(screen.getByRole("button", { name: "Départager" })).toBeDisabled();
     expect(arbitrateEstimatePriceReuse).not.toHaveBeenCalled();
+  });
+});
+
+describe("PriceReuseDialog sold unit prices", () => {
+  const soldPreview = (): PriceReusePreview => ({
+    ...preview(null),
+    lines: [{ ...LINES[0], status: "identical", proposed_reference_line_id: ID, preselected: true }],
+    summary: { identical: 1, to_review: 0, new: 0 },
+    references: [{ ...preview(null).references[0], pu_ht_cents: 2955, reused_pu_ht_cents: 3338 }],
+  });
+
+  it("imposes the PU sold to the client by default, says so on the line, and lets the estimator keep the computed PU", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    vi.mocked(previewEstimatePriceReuse).mockResolvedValue(soldPreview());
+    render(<PriceReuseDialog isOpen targetVersionId="cible" onClose={vi.fn()} prepareComparison={async () => true} onConfirm={onConfirm} />);
+    await user.click(await screen.findByRole("button", { name: "Comparer" }));
+    const option = await screen.findByRole("checkbox", { name: "Reprendre les PU vendus à l’identique" });
+    expect(option).toBeChecked();
+    expect(screen.getByTestId("price-reuse-imposed")).toHaveTextContent(/29,55\s€ repris au centime.*33,38\s€ ici/u);
+
+    await user.click(option);
+    expect(screen.queryByTestId("price-reuse-imposed")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Appliquer 1 reprise" }));
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ reuse_sold_pu: false }));
+  });
+
+  it("always shows the imposed PU of the reference, even when the option is off", async () => {
+    const result = soldPreview();
+    result.references[0] = { ...result.references[0], imposed_pu_ht_cents: 2955, reused_pu_ht_cents: 2955 };
+    vi.mocked(previewEstimatePriceReuse).mockResolvedValue(result);
+    const user = userEvent.setup();
+    render(<PriceReuseDialog isOpen targetVersionId="cible" onClose={vi.fn()} prepareComparison={async () => true} onConfirm={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "Comparer" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Reprendre les PU vendus à l’identique" }));
+    expect(screen.getByTestId("price-reuse-imposed")).toHaveTextContent(/29,55\s€ repris au centime$/u);
   });
 });

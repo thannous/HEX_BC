@@ -34,6 +34,10 @@ export function quoteLineDetail(item: EstimateItem, meta: ReadyEstimateEditor, v
       } : null,
     }),
     ...(visible.has("ds") && { debourse: money(cost) }),
+    // Moteur 3 : un PU imposé est le PU de la ligne ; K FO et K MO n'y changent que le déboursé et la marge.
+    ...(grid && item.imposed_pu_ht_cents != null && {
+      pu_impose: money(item.imposed_pu_ht_cents), pu_calcule: money(calculated?.computed_pu_ht_cents),
+    }),
     ...((table.isLaborSplitEnabled || visible.has("k_fo")) && {
       coefficient_fo: grid ? effectiveKfoValue(item.k_fo, item.fo_provision) : item.k_fo ?? 1,
     }),

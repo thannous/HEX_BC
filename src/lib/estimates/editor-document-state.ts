@@ -10,6 +10,7 @@ import {
   type EstimateVersionTotalsPatch,
 } from "@/lib/estimates/editor-items";
 import { reconcileCreatedItemWithLocalDraft } from "@/lib/estimates/editor-optimistic";
+import { applyImposedPuStatusRule } from "@/lib/estimates/imposed-pu-rules";
 import { applyOfferChoiceRules } from "@/lib/estimates/offer-choice";
 import { applyStatusReasonRules } from "@/lib/estimates/status-reason";
 import type { prepareEstimateEditorRead } from "@/lib/estimates/editor-read-snapshot";
@@ -280,7 +281,7 @@ export class EstimateEditorDocument {
   private storedAfter<T extends Partial<EditorEstimateItem>>(item: T, updates: Partial<EditorEstimateItem>): T {
     const merged = { ...item, ...updates } as T;
     if (!("pricing_status" in updates)) return merged;
-    return applyOfferChoiceRules(item, applyStatusReasonRules(item, merged, item));
+    return applyImposedPuStatusRule(applyOfferChoiceRules(item, applyStatusReasonRules(item, merged, item)));
   }
 
   /** The line the next write is compared with: confirmed, then every save in flight, as the database will hold it. */

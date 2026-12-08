@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { SendIcon } from "lucide-react";
 
 import { useToast } from "@/components/feedback/toast-provider";
+import { UiText } from "@/components/i18n/ui-copy";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -401,7 +402,7 @@ export function SendEstimateModal({
                 ) : (
                   [...gating.blockingFlags, ...gating.warningFlags].map((flag) => (
                     <Alert key={flag.key} variant={flag.severity === "blocking" ? "danger" : "warning"}>
-                      <strong>{flag.label}</strong> — {flag.description}
+                      <strong><UiText value={flag.label} /></strong> — <UiText value={flag.description} />
                     </Alert>
                   ))
                 )}

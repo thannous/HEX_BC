@@ -22,6 +22,7 @@ import { createFoPriceResolver } from "@/lib/estimates/fo-price-origin-server";
 import { isTransportSensitiveFoType, sameFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
 import { projectUnifiedKfo, deriveFoProvision, poseOnlyChanged, supplyTypeChanged, type FoProvisionValue } from "@/lib/estimates/fo-provision";
 import { applyStatusReasonRules, isEstimateExcludedPricingStatus, sameStatusReason } from "@/lib/estimates/status-reason";
+import { applyImposedPuStatusRule } from "@/lib/estimates/imposed-pu-rules";
 import {
   clampMaxSectionDepth, getDefaultSectionTitleForLevel,
   isAncestorOrSelf, resolveSectionLevel, type HierarchyIndex,
@@ -755,7 +756,7 @@ export async function prepareEstimateBatch(input: {
           }
           if (perUnitLabor) Object.assign(next, projectUnifiedKfo(next, supplyTypeProvisions, current));
           changedLineIds.add(next.id);
-          Object.assign(next, applyOfferChoiceRules(current, applyStatusReasonRules(current, next)));
+          Object.assign(next, applyImposedPuStatusRule(applyOfferChoiceRules(current, applyStatusReasonRules(current, next))));
           assertStatusReasonMatchesStatus(next, current);
         }
         const placementChanged =

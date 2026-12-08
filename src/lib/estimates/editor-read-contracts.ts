@@ -94,6 +94,8 @@ export const estimateEditorItemSchema = z.object({
   line_nature: z.enum(ESTIMATE_LINE_NATURES).nullable(),
   fo_price_origin: foPriceOriginSchema.nullable().default(null),
   fo_provision: number.nullable().default(1), aid: z.string().nullable(),
+  // Sale unit price imposed on a v3 line (cents); null = computed PU.
+  imposed_pu_ht_cents: integer.nullable().optional(),
   unit_code: z.string().nullable(), pricing_status: z.enum(ESTIMATE_LINE_PRICING_STATUSES),
   // TI-682, lot C: internal; the editor and the send window read them, the client never does.
   status_reason: estimateStatusReasonSchema.nullable().default(null), was_not_priced: z.boolean().default(false),

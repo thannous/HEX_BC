@@ -178,6 +178,8 @@ const DEFAULT_GATING_SEVERITY_BY_FLAG: Record<
   line_nature_mismatch: "blocking",
   price_outlier: "warning",
   quantity_outlier: "warning",
+  imposed_pu_below_computed: "warning",
+  imposed_pu_below_cost: "warning",
   supplier_price_outdated: "warning",
   labor_split_incomplete: "warning",
   margin_not_configured: "blocking",

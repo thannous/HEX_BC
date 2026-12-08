@@ -738,6 +738,7 @@ export function useEstimateEditorState({
     reloadToken: reloadNonce,
     items,
     deferredItems: qualityItems,
+    v3Breakdown,
     categories,
     settings,
     isReadOnly,
