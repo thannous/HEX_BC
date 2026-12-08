@@ -238,10 +238,15 @@ function PlanReviewNavigation({ projectId, viewerKey, analysis, settings, query,
           <dd className="font-mono text-lg font-semibold">{reviewsVisible ? COUNT_FORMAT.format(analysis.reviews.filter((job) => job.sent).length) : "—"}</dd></div>
       </dl>
       {next ? <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Link ref={button} href={href(next, resume ? bookmarkedItem : undefined)} prefetch={false} aria-describedby={destinationId}
-          className={buttonVariants({ variant: leads ? "primary" : "outline", size: "md" })}>
-          {resume ? "Reprendre la revue" : needsReview.length ? "Commencer la revue" : "Consulter la revue"} <ArrowRight aria-hidden="true" />
-        </Link>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+          <Link ref={button} href={href(next, resume ? bookmarkedItem : undefined)} prefetch={false} aria-describedby={destinationId}
+            className={buttonVariants({ variant: leads ? "primary" : "outline", size: "md" })}>
+            {resume ? "Reprendre la revue" : needsReview.length ? "Commencer la revue" : "Consulter la revue"} <ArrowRight aria-hidden="true" />
+          </Link>
+          <p id={destinationId} className="min-w-0 max-w-full wrap-anywhere text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">{next.label}</span>{resumedLabel ? ` · ${resumedLabel}` : null}
+          </p>
+        </div>
         {analysis.reviews.length > 1 ? <Sheet>
           <SheetTrigger render={<Button variant="outline" />}>Choisir un plan</SheetTrigger>
           <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
@@ -266,9 +271,6 @@ function PlanReviewNavigation({ projectId, viewerKey, analysis, settings, query,
             </ul>
           </SheetContent>
         </Sheet> : null}
-        <p id={destinationId} className="min-w-0 wrap-anywhere text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">{next.label}</span>{resumedLabel ? ` · ${resumedLabel}` : null}
-        </p>
       </div> : null}
     </div>
   );
