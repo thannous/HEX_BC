@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 // The hand measures of a length poste on its plan: the tools, the layer, the stroke's controls and the panel over a
@@ -11,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 // - « retenir » sending anything, or prefilled where the entry is not offered; an entry contradicting the tracés unsaid;
 // - a member who may only read, or a poste sent to the estimate, offered a tool.
 
+import { UiLanguageProvider } from "@/components/i18n/ui-copy";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { HandMeasuresScope, useHandMeasures } from "@/components/takeoff/hand-measures/HandMeasuresScope";
@@ -23,7 +26,7 @@ import type { DrawnStrokes, DrawnStrokesReading } from "@/lib/takeoff/plan-trace
 
 import {
   PROJECT, ITEM, OTHER_ITEM, VIEWER, COLLEAGUE, PLAN, target, at, double, strokes, frame, mount, tap, page, trace, card, openPanel,
-  setUpHandMeasuresTests,
+  setUpHandMeasuresTests, tree,
 } from "./HandMeasures.test-utils";
 
 setUpHandMeasuresTests();
@@ -730,5 +733,24 @@ describe("in « Plan seul »", () => {
     expect(screen.getByRole("button", { name: "Afficher l’interface" })).toBeInTheDocument();
     expect(within(card()).getByRole("button", { name: "Annuler le dernier point" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Mesures à la main", hidden: true })).not.toBeVisible();
+  });
+});
+
+describe("in another language", () => {
+  it("says the tool's instruction, a sentence kept outside the screen, in the reader's language", async () => {
+    localStorage.setItem("mergeone.ui.language", "en");
+    vi.stubGlobal("fetch", async (url: string) => new Response(readFileSync(resolve("public", "." + url), "utf8")));
+    try {
+      const { client } = double({ pages: [page()] });
+      render(<UiLanguageProvider>{tree(client, {}, frame())}</UiLanguageProvider>);
+      await waitFor(() => expect(document.documentElement.lang).toBe("en"));
+      fireEvent.click(await screen.findByRole("button", { name: "Trace a length" }));
+      expect(card()).toHaveTextContent("Tap the drawing to lay each point; tap the last point, or “Finish”, to end.");
+      expect(card()).not.toHaveTextContent("Touchez le plan");
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem("mergeone.ui.language");
+      document.documentElement.lang = "fr";
+    }
   });
 });

@@ -14,12 +14,18 @@ import { DRAWN_STROKES_LIMITS, type DrawnStrokeStyle } from "@/lib/takeoff/plan-
  *   from one call to the next.
  * - Past `sameStyle.runs` runs, nothing is kept and a refusal says so: a pen drawing that many separate runs hatches or
  *   letters, it is not one network to measure.
+ * - A run too detailed to be kept within the length budget (DrawnRun.unfit) is left out of the runs and the total, and
+ *   counted in `tooDetailed` for the screen to say: never shortened, never left out silently.
  * - It walks in slices like the stroke reader (DRAWN_STROKES_LIMITS.sliceMs), giving the event loop back between them,
  *   so that a dense page does not freeze the tab; an aborted signal stops it with its reason.
  */
 
 export type DrawnSameStyleResult =
-  | { status: "selected"; styleIndex: number; style: DrawnStrokeStyle; runs: DrawnRun[]; length: number }
+  | {
+    status: "selected"; styleIndex: number; style: DrawnStrokeStyle; runs: DrawnRun[]; length: number;
+    /** Runs of the pen left out, too detailed to be followed (DRAWN_SELECTION_REFUSALS.tooDetailedLeftOutOne / Many). */
+    tooDetailed: number;
+  }
   | { status: "too_many"; refusal: string; limit: number };
 
 export type DrawnSameStyleOptions = {
@@ -106,8 +112,9 @@ export function* walkSameStyle(context: SelectionContext, seed: DrawnRun, maxRun
   }
   const [first, ...others] = runs;
   others.sort((a, b) => b.length - a.length || (a.segments[0] ?? 0) - (b.segments[0] ?? 0));
-  const ordered = [first, ...others];
-  return { status: "selected", styleIndex: style, style: strokes.styles[style], runs: ordered, length: ordered.reduce((sum, run) => sum + run.length, 0) };
+  const ordered = [first, ...others].filter((run) => !run.unfit);
+  return { status: "selected", styleIndex: style, style: strokes.styles[style], runs: ordered, length: ordered.reduce((sum, run) => sum + run.length, 0),
+    tooDetailed: runs.length - ordered.length };
 }
 
 export function sameStyleNow(context: SelectionContext, seed: DrawnRun, options: Pick<DrawnSameStyleOptions, "maxRuns"> = {}): DrawnSameStyleResult {

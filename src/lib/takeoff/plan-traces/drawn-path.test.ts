@@ -121,4 +121,15 @@ describe("the other ways, and points of passage", () => {
     expect(createDrawnSelectionIndex(comb).path(p(100, 300), p(920, 300), 3, { maxJunctions: 20 }))
       .toEqual({ status: "refused", reason: "too_far", refusal: DRAWN_SELECTION_REFUSALS.tooFar });
   });
+
+  it("refuses a way too detailed to be kept within 1 % of its length, and follows a short stretch of it as drawn", () => {
+    // A lead of 60 pt, then a zigzag of 1,500 strokes 0.7 pt along and 4 pt across (4.06 pt each): one run of 1,502 vertices.
+    const zigzag = Array.from({ length: 1501 }, (_, index): readonly [number, number] => [100 + index * 0.7, 400 + (index % 2) * 4]);
+    const index = createDrawnSelectionIndex(strokesOf({ lines: [[[40, 400], ...zigzag]] }));
+    expect(index.path(p(40, 400), p(1150, 400), 3)).toEqual({ status: "refused", reason: "too_detailed", refusal: DRAWN_SELECTION_REFUSALS.tooDetailed });
+    // Twenty strokes of it: its own vertices, its drawn length.
+    const short = found(index.path(p(40, 400), p(114, 400), 3)).path;
+    expect(short.points).toHaveLength(22);
+    expect(short.length).toBeCloseTo(60 + 20 * Math.hypot(0.7, 4), 2);
+  });
 });

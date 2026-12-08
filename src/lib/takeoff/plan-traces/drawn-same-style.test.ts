@@ -51,6 +51,18 @@ describe("every run drawn with the same pen", () => {
     expect(result).toMatchObject({ status: "selected", length: expect.closeTo(400, 3) });
   });
 
+  it("leaves out a run too detailed to be kept within 1 % of its length, and counts it", () => {
+    // Two pipes and a zigzag of 1,500 strokes (0.7 pt along, 4 pt across) in one pen.
+    const zigzag = Array.from({ length: 1501 }, (_, index): Pt => [100 + index * 0.7, 400 + (index % 2) * 4]);
+    const index = createDrawnSelectionIndex(strokesOf({ lines: [[[100, 100], [400, 100]], [[100, 200], [300, 200]], zigzag] }));
+    const result = index.sameStyleNow(index.pick(p(200, 100), 2)!);
+    if (result.status !== "selected") throw new Error(result.refusal);
+    expect(result.runs.map((run) => Math.round(run.length))).toEqual([300, 200]);
+    expect(result.length).toBeCloseTo(500, 3);
+    expect(result.tooDetailed).toBe(1);
+    expect(index.pick(p(100, 400), 2)!.unfit).toBe(true);
+  });
+
   it("refuses past its bound of runs, keeping nothing", () => {
     const hatch = strokesOf({ lines: Array.from({ length: 30 }, (_, index): Pt[] => [[100 + index * 10, 100], [130 + index * 10, 130]]) });
     const index = createDrawnSelectionIndex(hatch);

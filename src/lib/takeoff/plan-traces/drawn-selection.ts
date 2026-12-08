@@ -21,6 +21,8 @@ import type { PlanPagePoint } from "@/lib/takeoff/plan-traces/geometry";
  *
  * Everything reads the strokes of the page in page points (drawn-strokes.ts) and hands back polylines in page points
  * that `runToTrace` turns into a tracé of kind length. Nothing reads a scale, a quantity or a label, nor any server.
+ * A run or an axis marked `unfit` (too detailed for a tracé within the length budget, drawn-run.ts) is handed back so
+ * that the screen can say why, never to be offered; `path` refuses such a way and `sameStyle` leaves such runs out.
  */
 
 export type DrawnSelectionIndex = DrawnRunIndex & {

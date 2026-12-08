@@ -92,12 +92,13 @@ export function HandMeasuresToolbarTools() {
 function instruction(hand: HandMeasuresContextValue, uiText: Translate, caughtWords: (kind: DrawnSnapKind) => string) {
   const { tool, strokes, laid, follow } = hand;
   const facts = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(" · ");
-  if (tool === "scale") return hand.scaleFirst ? SAY.scaleFirst : hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp;
+  // The fixed sentences (the tool's, the strokes' refusal) are kept in French as values: translated here, where shown.
+  if (tool === "scale") return uiText(hand.scaleFirst ? SAY.scaleFirst : hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp);
   if (tool === "follow") {
-    if (strokes.status === "reading" || strokes.status === "idle") return SAY.readingStrokes;
-    if (strokes.status === "refused") return strokes.sentence;
+    if (strokes.status === "reading" || strokes.status === "idle") return uiText(SAY.readingStrokes);
+    if (strokes.status === "refused") return uiText(strokes.sentence);
     const shown = follow.shown;
-    if (!shown) return SAY.followHelp;
+    if (!shown) return uiText(SAY.followHelp);
     if (shown.reading) return uiText("Lecture des traits de ce style…");
     const counted = { index: shown.candidate + 1, count: shown.candidates };
     const what = shown.kind === "style" ? uiFill(shown.polylines.length > 1 ? uiText("{count} traits de ce style") : uiText("{count} trait de ce style"),
@@ -111,9 +112,10 @@ function instruction(hand: HandMeasuresContextValue, uiText: Translate, caughtWo
   }
   if (tool === "trace") {
     const caught = hand.caught ? caughtWords(hand.caught.kind) : null;
-    const reading = hand.snap && (strokes.status === "reading" ? SAY.readingStrokes : strokes.status === "refused" && strokes.retry ? strokes.sentence : null);
+    const reading = hand.snap && (strokes.status === "reading" ? uiText(SAY.readingStrokes)
+      : strokes.status === "refused" && strokes.retry ? uiText(strokes.sentence) : null);
     return laid ? facts(uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid }), valueWords(hand.draftValue, uiText),
-      caught, reading) : facts(SAY.traceHelp, caught, reading);
+      caught, reading) : facts(uiText(SAY.traceHelp), caught, reading);
   }
   return null;
 }
@@ -202,7 +204,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       {notice ? (
         <p className={cn("flex flex-wrap items-center gap-2 px-1 text-xs", notice.tone === "danger" ? "text-danger" : "text-foreground")}
           role={notice.tone === "danger" ? "alert" : "status"} data-testid="mesures-main-avis">
-          <span>{notice.text}</span>
+          <span>{uiText(notice.text)}</span>
           {notice.undo?.length ? <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={hand.undoNotice}>Annuler</Button> : null}
           {notice.restore ? <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={hand.undoNotice}>Rétablir</Button> : null}
           {notice.retry ? <Button size="sm" variant="outline" className={touch} disabled={busy} onClick={hand.retry}>Réessayer</Button> : null}

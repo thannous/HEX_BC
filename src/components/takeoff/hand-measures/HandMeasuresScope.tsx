@@ -82,9 +82,14 @@ const inBatches = <T,>(items: readonly T[]) => Array.from({ length: Math.ceil(it
 type Failed = { command: PlanTraceCommand; after: After };
 type ScaleDraft = { page: number; from: PlanTracePoint | null; to: PlanTracePoint | null };
 type Saved = { id: string; page: number; points: PlanTracePoint[]; origin: "hand" | "drawing" };
-/** What a command does once applied, and what it keeps when it is not. */
-type After = { kind: "trace" } | { kind: "take"; ids: string[] } | { kind: "remove"; restore: HandNotice["restore"] | null; said: string }
-  | { kind: "restore" } | { kind: "scale" };
+/** Runs taken at once (« Prendre »): each laid as a tracé, in batches, on a page; how many were already measured. */
+type Take = { page: number; adds: Array<{ id: string; points: PlanTracePoint[] }>; skipped: number };
+/**
+ * What a command does once applied, and what it keeps when it is not. A batch of a take: its ids, its take, and how many
+ * of the take's runs are written once it is (`through`), for a retried batch to end the take as a first send would.
+ */
+type After = { kind: "trace" } | { kind: "take"; ids: string[]; take: Take; through: number }
+  | { kind: "remove"; restore: HandNotice["restore"] | null; said: string } | { kind: "restore" } | { kind: "scale" };
 
 export function HandMeasuresScope({ projectId, target, page, showPage, retain = null, client: given, onRefused, children }: {
   projectId: string;
@@ -412,6 +417,41 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     return true;
   }, [busy, commandOf, run]);
 
+  /**
+   * The end of a take, sent at once or retried: what it wrote and what it found already measured leave the selection,
+   * the page is read again (the totals with it), and the notice says what was added with its total and « Annuler » for
+   * all the take wrote. A take that stopped early never reads as a success: how many were taken out of how many, why it
+   * stopped when known, and that the rest, still selected, is not measured. Said only on the page and poste it was for.
+   */
+  const endTake = useCallback(async (record: Take, written: number, letGo: readonly PlanTracePoint[][], stoppedBy: string | null) => {
+    const here = () => latest.current.identity === identity && pageRef.current === record.page;
+    if (!here()) return;
+    followTool.letGo(letGo);
+    const ids = record.adds.slice(0, written).map(({ id }) => id);
+    const complete = written === record.adds.length;
+    if (!ids.length) {
+      if (stoppedBy) setNotice((current) => current ?? { text: stoppedBy, tone: "danger" });
+      return;
+    }
+    const next = await read();
+    if (!here()) return;
+    const values = next?.pages.find((entry) => entry.page === record.page)?.traces.filter((trace) => ids.includes(trace.id))
+      .map((trace) => trace.value) ?? record.adds.slice(0, written).map(({ points }) => valueOf(points))
+      .filter((value): value is PlanTraceValue => value !== null);
+    const sum = values.length ? sumPlanTraceValues(values) : null;
+    const total = sum && !("refused" in sum) ? formatHandQuantity(sum.total, "m") : uiText("Sans échelle");
+    const skipped = record.skipped;
+    // Facts joined by « · », each a message of its own.
+    const text = complete ? [ids.length > 1 ? uiFill(uiText("{count} parcours ajoutés"), { count: ids.length }) : uiText("Parcours ajouté"), total,
+      skipped ? uiFill(skipped > 1 ? uiText("{count} déjà mesurés, non repris") : uiText("{count} déjà mesuré, non repris"), { count: skipped }) : null]
+      .filter(Boolean).join(" · ")
+      : [uiFill(uiText("Prise arrêtée : {taken} parcours pris sur {count} · {total} ; le reste n’est pas mesuré."),
+        { taken: ids.length, count: record.adds.length, total }), stoppedBy ? uiText(stoppedBy) : null].filter(Boolean).join(" ");
+    // A batch lost to the network is held (run): « Réessayer » sends it again beside « Annuler » for what was written.
+    setNotice({ text, tone: complete ? "success" : "danger", undo: ids, ...(stoppedBy === SAY.network ? { retry: true } : {}) });
+    setAnnouncement(text);
+  }, [uiText, followTool, identity, read, valueOf]);
+
   /** Runs taken from the printed strokes: one tracé each, in commands of at most 50; their total said with « Annuler ». */
   const take = useCallback(async (polylines: PlanTracePoint[][]) => {
     if (!target || busy || !polylines.length) return;
@@ -425,40 +465,18 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
     const adds = fresh.map((points) => ({ type: "add" as const, id: newKey(), item_id: target.itemId, kind: "length" as const,
       origin: "drawing" as const, points }));
-    const ids: string[] = [];
+    const record: Take = { page, adds: adds.map(({ id, points }) => ({ id, points })), skipped: polylines.length - fresh.length };
+    let written = 0;
     for (const batch of inBatches(adds)) {
       const command = commandOf(batch);
-      if (!command || !(await run(command, { kind: "take", ids: batch.map(({ id }) => id) }))) break;
-      ids.push(...batch.map(({ id }) => id));
+      if (!command || !(await run(command, { kind: "take", ids: batch.map(({ id }) => id), take: record, through: written + batch.length }))) break;
+      written += batch.length;
     }
-    const complete = ids.length === adds.length;
-    const stoppedBy = complete ? null : lastRefusal.current ?? SAY.noPage;
-    // A take that stopped early never reads as a success: the runs not taken stay selected, so the estimator sees what
-    // is missing, and the notice says how many were taken out of how many, why it stopped and that the rest is not measured.
-    if (complete) followTool.clear();
-    else followTool.keepOnly(polylines.flatMap((points, position) => (fresh.indexOf(points) >= ids.length ? [position] : [])));
-    if (!ids.length) {
-      if (stoppedBy && latest.current.identity === identity && pageRef.current === page) {
-        setNotice((current) => current ?? { text: stoppedBy, tone: "danger" });
-      }
-      return;
-    }
-    const next = await read();
-    if (latest.current.identity !== identity || pageRef.current !== page) return;
-    const values = next?.pages.find((entry) => entry.page === page)?.traces.filter((trace) => ids.includes(trace.id))
-      .map((trace) => trace.value) ?? fresh.map((points) => valueOf(points)).filter((value): value is PlanTraceValue => value !== null);
-    const sum = values.length ? sumPlanTraceValues(values) : null;
-    const total = sum && !("refused" in sum) ? formatHandQuantity(sum.total, "m") : uiText("Sans échelle");
-    const skipped = polylines.length - fresh.length;
-    // Facts joined by « · », each a message of its own.
-    const text = complete ? [ids.length > 1 ? uiFill(uiText("{count} parcours ajoutés"), { count: ids.length }) : uiText("Parcours ajouté"), total,
-      skipped ? uiFill(skipped > 1 ? uiText("{count} déjà mesurés, non repris") : uiText("{count} déjà mesuré, non repris"), { count: skipped }) : null]
-      .filter(Boolean).join(" · ")
-      : `${uiFill(uiText("Prise arrêtée : {taken} parcours pris sur {count} · {total} ; le reste n’est pas mesuré."),
-        { taken: ids.length, count: adds.length, total })} ${stoppedBy}`;
-    setNotice({ text, tone: complete ? "success" : "danger", undo: ids });
-    setAnnouncement(text);
-  }, [uiText, busy, commandOf, followTool, identity, page, read, run, takenBy, target, valueOf]);
+    const stoppedBy = written === adds.length ? null : lastRefusal.current ?? SAY.noPage;
+    // The runs not taken stay selected, so the estimator sees what is missing; those written or already measured leave.
+    const rest = new Set(fresh.slice(written));
+    await endTake(record, written, polylines.filter((points) => !rest.has(points)), stoppedBy);
+  }, [busy, commandOf, endTake, page, run, takenBy, target]);
 
   const finish = useCallback(() => {
     if (!target || busy) return;
@@ -655,8 +673,16 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [canEdit, scaleFrozen, send]);
 
   const retry = useCallback(() => {
-    if (failed && !busy) void run(failed.command, failed.after);
-  }, [busy, failed, run]);
+    if (!failed || busy) return;
+    const { command, after } = failed;
+    void run(command, after).then((applied) => {
+      // A batch of a take, retried and written: the take ends as if it had been sent at once up to there (the batches
+      // after it were never sent: they stay selected, not measured). Failing again, it is held as before.
+      if (applied && after.kind === "take") {
+        void endTake(after.take, after.through, after.take.adds.slice(0, after.through).map(({ points }) => points), null);
+      }
+    });
+  }, [busy, endTake, failed, run]);
 
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
@@ -732,7 +758,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     <HandMeasuresContext.Provider value={value}>
       {children}
       {/* One live region, always there: what a gesture did is said with or without a tool on. */}
-      <p role="status" aria-live="polite" className="sr-only" data-testid="mesures-main-annonce">{announcement}</p>
+      <p role="status" aria-live="polite" className="sr-only" data-testid="mesures-main-annonce">{uiText(announcement)}</p>
       {removed ? <HandMeasuresRemoveDialog trace={removed} number={traces.indexOf(removed) + 1} onClose={() => setRemoving(null)}
         onConfirm={() => { setRemoving(null); remove(removed.id); }} /> : null}
     </HandMeasuresContext.Provider>

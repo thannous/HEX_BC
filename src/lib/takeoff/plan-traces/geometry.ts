@@ -138,7 +138,7 @@ export function outlineCrossesItself(points: readonly PlanTracePoint[]) {
   return false;
 }
 
-export const PLAN_TRACE_SHAPE_PROBLEMS = {
+export const PLAN_TRACE_SHAPE_REFUSALS = {
   emptyLength: "Ce tracé ne mesure rien : tracez d’un point à un autre.",
   flatSurface: "Cette surface n’a pas d’aire : tracez un contour fermé autour d’elle.",
   crossingSurface: "Le contour de cette surface se croise : redessinez-le sans le recouper.",
@@ -148,12 +148,12 @@ export const PLAN_TRACE_SHAPE_PROBLEMS = {
 export function planTraceShapeProblem(shape: PlanTraceShape): string | null {
   if (shape.kind === "length") {
     const [first] = shape.points;
-    return shape.points.every((point) => point.x === first.x && point.y === first.y) ? PLAN_TRACE_SHAPE_PROBLEMS.emptyLength : null;
+    return shape.points.every((point) => point.x === first.x && point.y === first.y) ? PLAN_TRACE_SHAPE_REFUSALS.emptyLength : null;
   }
   if (shape.kind === "surface") {
     // A crossing first: a bow tie's two lobes cancel out, it is no flat surface.
-    if (outlineCrossesItself(shape.points)) return PLAN_TRACE_SHAPE_PROBLEMS.crossingSurface;
-    return Math.abs(signedTwiceArea(shape.points)) > 1e-12 ? null : PLAN_TRACE_SHAPE_PROBLEMS.flatSurface;
+    if (outlineCrossesItself(shape.points)) return PLAN_TRACE_SHAPE_REFUSALS.crossingSurface;
+    return Math.abs(signedTwiceArea(shape.points)) > 1e-12 ? null : PLAN_TRACE_SHAPE_REFUSALS.flatSurface;
   }
   return null;
 }

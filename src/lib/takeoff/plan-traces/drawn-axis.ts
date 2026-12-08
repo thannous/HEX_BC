@@ -29,7 +29,8 @@ import type { PlanPagePoint } from "@/lib/takeoff/plan-traces/geometry";
  *   one face went on alone. Otherwise there is no axis, and a click takes the run under it as `pick` does.
  *
  * Length: on a straight stretch and round a mitred elbow, the axis is as long as the mean of the faces; round a bend
- * drawn in chords, within a few tenths of a percent of it; across an opening, as long as the face that goes on.
+ * drawn in chords, within a few tenths of a percent of it; across an opening, as long as the face that goes on. Past
+ * PLAN_TRACE_LIMITS.points, the axis is simplified as a run is, or marked `unfit` and never offered.
  *
  * Not handled: a branch's axis stops at its opening in the main's face, half the main's width short of the main's
  * axis; two parallel single-line pipes of one pen that start and end together read as one pipe's two faces (the click
@@ -59,6 +60,8 @@ export type DrawnAxis = {
   /** The axis point beside the pointer. */
   picked: { point: PlanPagePoint; distance: number };
   simplified: DrawnRun["simplified"];
+  /** As a run's: no simplification within PLAN_STROKE_LENGTH_BUDGET fits the tracé's limit; never offered. */
+  unfit: boolean;
 };
 
 type Vec = { x: number; y: number };
@@ -360,7 +363,7 @@ export function createAxisReader(context: SelectionContext) {
       ends: { start: backward.end as DrawnAxisEnd, end: forward.end as DrawnAxisEnd },
       openings: forward.openings + backward.openings, turns: forward.turns + backward.turns,
       faces: [...new Set([...forward.faces, ...backward.faces])].sort((a, b) => a - b),
-      picked: { point: centre, distance: 0 }, simplified: fitted.simplified,
+      picked: { point: centre, distance: 0 }, simplified: fitted.simplified, unfit: fitted.unfit,
     };
     return axis;
   };

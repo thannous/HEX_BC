@@ -27,7 +27,8 @@ import type { PlanPagePoint } from "@/lib/takeoff/plan-traces/geometry";
  *   ways round a loop, two branches of a ring main. A way through a junction twice is not offered.
  * - The way is one polyline from the first point to the last, the gap across a tee laid as drawn (a fraction of a
  *   point), its collinear vertices dropped and simplified past PLAN_TRACE_LIMITS.points as a run is; its length is the
- *   polyline's.
+ *   polyline's. A way that no simplification brings under the limit within PLAN_STROKE_LENGTH_BUDGET of its printed
+ *   length (the runs' own fitting counted) is refused (`too_detailed`), never shortened; such another way is not listed.
  */
 
 export type DrawnPath = {
@@ -40,7 +41,7 @@ export type DrawnPath = {
   simplified: DrawnRun["simplified"];
 };
 
-export type DrawnPathRefusal = "no_start" | "no_end" | "no_via" | "too_many_via" | "not_connected" | "same_point" | "too_far";
+export type DrawnPathRefusal = "no_start" | "no_end" | "no_via" | "too_many_via" | "not_connected" | "same_point" | "too_far" | "too_detailed";
 
 export type DrawnPathResult =
   | {
@@ -66,8 +67,11 @@ const SOURCE = -1, TARGET = -2;
 /** A run between two junctions of a style's network; its first point at `from`. */
 type RunEdge = { key: string; run: DrawnRun; from: NodeId; to: NodeId };
 
-/** One step of a way: from a node to the next, its drawn length, and its polyline in that order. */
-type Step = { key: string; from: NodeId; to: NodeId; length: number; points: () => PlanPagePoint[] };
+/**
+ * One step of a way: from a node to the next, its drawn length, and its polyline in that order; `lost`, what its run's
+ * own fitting took from the printed length (in proportion, on part of a run).
+ */
+type Step = { key: string; from: NodeId; to: NodeId; length: number; lost: number; points: () => PlanPagePoint[] };
 
 /** One end of a search: a junction, or a point on a run that cuts it in two. */
 type Endpoint = { node: NodeId; point: PlanPagePoint } | { run: DrawnRun; key: string; at: number; point: PlanPagePoint };
@@ -271,7 +275,7 @@ class Leg {
         if (this.excluded.has(edge.key)) continue;
         const forward = edge.from === node;
         steps.push({
-          key: edge.key, from: node, to: forward ? edge.to : edge.from, length: edge.run.length,
+          key: edge.key, from: node, to: forward ? edge.to : edge.from, length: edge.run.length, lost: lostOn(edge.run, edge.run.length),
           points: () => (forward ? edge.run.points : [...edge.run.points].reverse()),
         });
       }
@@ -360,8 +364,12 @@ class Leg {
 
 const wayKey = (way: Way) => way.steps.map((each) => each.key).join(">");
 
+/** What a run's own fitting took from the printed length of a stretch of it this long. */
+const lostOn = (run: DrawnRun, length: number) => (run.simplified && run.length > 0 ? -run.simplified.lengthChange * (length / run.length) : 0);
+
 function step(key: string, from: NodeId, to: NodeId, run: DrawnRun, start: number, end: number): Step {
-  return { key, from, to, length: Math.abs(end - start), points: () => slicePolyline(run.points, start, end) };
+  const length = Math.abs(end - start);
+  return { key, from, to, length, lost: lostOn(run, length), points: () => slicePolyline(run.points, start, end) };
 }
 
 export type PathSnapper = (point: PlanPagePoint, tolerance: number, styleIndex?: number) => DrawnSnapOnRun | null;
@@ -393,9 +401,11 @@ export function createPathFinder(context: SelectionContext, snapOnRun: PathSnapp
     return { run, key: runKey(run), at, point: snap.point };
   };
 
-  const toPath = (way: Way, style: number): DrawnPath => {
-    const fitted = fitPolyline(joinPolylines(way.steps.map((each) => each.points())), strokes);
-    return { points: fitted.points, length: fitted.length, styleIndex: style, style: strokes.styles[style], runs: way.steps.length, simplified: fitted.simplified };
+  const toPath = (way: Way, style: number): { path: DrawnPath; unfit: boolean } => {
+    const lost = way.steps.reduce((sum, each) => sum + each.lost, 0);
+    const fitted = fitPolyline(joinPolylines(way.steps.map((each) => each.points())), strokes, lost);
+    return { path: { points: fitted.points, length: fitted.length, styleIndex: style, style: strokes.styles[style], runs: way.steps.length,
+      simplified: fitted.simplified }, unfit: fitted.unfit };
   };
 
   return (from: PlanPagePoint, to: PlanPagePoint, tolerance: number, options: DrawnPathOptions = {}): DrawnPathResult => {
@@ -434,10 +444,12 @@ export function createPathFinder(context: SelectionContext, snapOnRun: PathSnapp
       throw error;
     }
     const whole: Way = { steps: legs.flatMap((ways) => ways[0].steps), length: legs.reduce((sum, ways) => sum + ways[0].length, 0) };
-    const path = toPath(whole, style);
+    const shortest = toPath(whole, style);
+    if (shortest.unfit) return refused("too_detailed", DRAWN_SELECTION_REFUSALS.tooDetailed);
     const alternatives = legs.length === 1
       ? legs[0].slice(1).filter((way) => way.length <= legs[0][0].length * rules.alternativeRatio + 1e-6).map((way) => toPath(way, style))
+        .flatMap((fitted) => (fitted.unfit ? [] : [fitted.path]))
       : [];
-    return { status: "found", path, alternatives, snaps: placed.map((each) => each.snap) };
+    return { status: "found", path: shortest.path, alternatives, snaps: placed.map((each) => each.snap) };
   };
 }

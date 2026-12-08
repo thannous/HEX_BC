@@ -3,6 +3,7 @@ import { DRAWN_RUN_RULES, fitToLimit, polylineLength, withoutCollinear, type Dra
 import { pointAlong } from "@/lib/takeoff/plan-traces/drawn-polyline";
 import type { DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import type { PlanPagePoint } from "@/lib/takeoff/plan-traces/geometry";
+import { PLAN_STROKE_LENGTH_BUDGET } from "@/lib/takeoff/plan-traces/simplify";
 
 /**
  * The rules and refusals of the selection tools built on the run index (drawn-selection.ts): page points, as the index.
@@ -76,6 +77,11 @@ export const DRAWN_SELECTION_REFUSALS = {
   samePoint: "Les deux points tombent au même endroit du réseau : écartez-les.",
   tooFar: "Le chemin entre ces points est trop long à chercher sur ce plan : ajoutez un point de passage ou tracez par morceaux.",
   tooManyRuns: "Trop de traits de ce style sur la page pour les prendre ensemble : prenez-les un par un.",
+  /** A run, an axis or a way that no simplification within PLAN_STROKE_LENGTH_BUDGET brings under the tracé's limit. */
+  tooDetailed: "Ce trait est trop détaillé pour être suivi d’un clic : tracez par-dessus.",
+  /** Runs of a pen left out of « Tous les traits de ce style » for the same reason; `{count}` filled by the screen. */
+  tooDetailedLeftOutOne: "{count} trait de ce style est trop détaillé pour être suivi d’un clic : il n’est pas sélectionné, tracez-le par-dessus.",
+  tooDetailedLeftOutMany: "{count} traits de ce style sont trop détaillés pour être suivis d’un clic : ils ne sont pas sélectionnés, tracez-les par-dessus.",
 } as const;
 
 /**
@@ -91,19 +97,31 @@ export type FittedPolyline = {
   points: PlanPagePoint[];
   length: number;
   simplified: DrawnRun["simplified"];
+  /** No simplification within PLAN_STROKE_LENGTH_BUDGET of the printed length fits the tracé's limit: never offered. */
+  unfit: boolean;
 };
 
-/** A polyline found by a selection tool, as a run is handed back: collinear vertices dropped, under the tracé's limit. */
-export function fitPolyline(points: readonly PlanPagePoint[], strokes: DrawnStrokes): FittedPolyline {
+/**
+ * A polyline found by a selection tool, as a run is handed back: collinear vertices dropped, under the tracé's limit,
+ * or `unfit`. `lost`: length the runs it is made of already lost to their own fitting; the printed length is the
+ * polyline's plus that, and the whole may lose at most PLAN_STROKE_LENGTH_BUDGET of it (two fittings never add up).
+ */
+export function fitPolyline(points: readonly PlanPagePoint[], strokes: DrawnStrokes, lost = 0): FittedPolyline {
   let kept = withoutCollinear(points, false);
   const length = polylineLength(kept);
   let simplified: DrawnRun["simplified"] = null;
+  let unfit = false;
   if (kept.length > PLAN_TRACE_LIMITS.points) {
     const before = kept.length;
-    kept = fitToLimit(kept, strokes.pageSize);
-    simplified = { pointsBefore: before, lengthBefore: length, lengthChange: polylineLength(kept) - length };
+    const fitted = fitToLimit(kept, strokes.pageSize);
+    if (fitted) {
+      kept = fitted;
+      simplified = { pointsBefore: before, lengthBefore: length, lengthChange: polylineLength(kept) - length };
+      const printed = length + lost;
+      unfit = printed - polylineLength(kept) > PLAN_STROKE_LENGTH_BUDGET * printed;
+    } else unfit = true;
   }
-  return { points: kept, length: polylineLength(kept), simplified };
+  return { points: kept, length: polylineLength(kept), simplified, unfit };
 }
 
 /** Whether a sorted list of segment ids holds one. */

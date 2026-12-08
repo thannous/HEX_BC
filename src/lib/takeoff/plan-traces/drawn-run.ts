@@ -40,7 +40,11 @@ import { PLAN_STROKE_LENGTH_BUDGET, simplifyStroke } from "@/lib/takeoff/plan-tr
  *   The blanks count in the length: a dashed pipe runs from the start of its first dash to the end of its last.
  * - the run is returned as an ordered polyline, its vertices where it turns (collinear intermediate vertices dropped,
  *   to `collinearPt`, in one pass: turningVertices); its length is that polyline's. Past PLAN_TRACE_LIMITS.points (1,000), it is simplified with
- *   simplify.ts (at the smallest tolerance that fits, doubling from 0.05 pt) and says by how much its length changed.
+ *   simplify.ts (at the smallest tolerance that fits, doubling from 0.05 pt), never losing more than
+ *   PLAN_STROKE_LENGTH_BUDGET (1 %) of its length, and says by how much its length changed. When no tolerance brings it
+ *   under the limit within that budget (a line that jagged, a zigzag of short strokes, does not measure a pipe along its
+ *   strokes anyway), the run keeps its own points and is marked `unfit`: it is refused, never shortened nor split, and
+ *   no selection tool offers it (DRAWN_SELECTION_REFUSALS.tooDetailed: the estimator draws over it).
  *
  * Not handled: a pipe drawn as two parallel edges (its run is one edge; drawn-axis.ts reads the axis); a dashed arc of
  * tight radius (consecutive dashes turn more than the angle: the run stops, the next click adds the rest); two collinear
@@ -81,6 +85,12 @@ export type DrawnRun = {
   picked: { segment: number; point: PlanPagePoint; distance: number };
   /** Set when the run held more than PLAN_TRACE_LIMITS.points vertices and was simplified to fit. */
   simplified: null | { pointsBefore: number; lengthBefore: number; lengthChange: number };
+  /**
+   * Set when the run holds more than PLAN_TRACE_LIMITS.points vertices and no simplification within
+   * PLAN_STROKE_LENGTH_BUDGET brings it under: its points are its own, more than a tracé holds. It never becomes a
+   * selection, a path, an axis, a member of a same-style selection or a tracé: the tools refuse it and say why.
+   */
+  unfit: boolean;
 };
 
 export type DrawnStrokePoint = { point: PlanPagePoint; distance: number; segment: number; styleIndex: number };
@@ -510,17 +520,20 @@ export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
     points = withoutCollinear(points, closed);
     const length = polylineLength(points);
     let simplified: DrawnRun["simplified"] = null;
+    let unfit = false;
     if (points.length > PLAN_TRACE_LIMITS.points) {
       const before = points.length;
-      points = fitToLimit(points, strokes.pageSize);
-      const after = polylineLength(points);
-      simplified = { pointsBefore: before, lengthBefore: length, lengthChange: after - length };
+      const fitted = fitToLimit(points, strokes.pageSize);
+      if (fitted) {
+        points = fitted;
+        simplified = { pointsBefore: before, lengthBefore: length, lengthChange: polylineLength(points) - length };
+      } else unfit = true;
     }
     return {
       points, length: polylineLength(points), styleIndex: style, style: styles[style],
       ends: closed ? { start: "loop", end: "loop" } : { start: backward.end ?? "free", end: forward.end ?? "free" },
       closed, bridges, segments: [...new Set(trail)].sort((a, b) => a - b),
-      picked: { segment: hit.segment, point: { x: hit.x, y: hit.y }, distance: hit.distance }, simplified,
+      picked: { segment: hit.segment, point: { x: hit.x, y: hit.y }, distance: hit.distance }, simplified, unfit,
     };
   };
 
@@ -598,19 +611,20 @@ export function withoutCollinear(points: readonly PlanPagePoint[], closed: boole
   return turningVertices([...turned, turned[0]]);
 }
 
-/** A polyline of more than PLAN_TRACE_LIMITS.points vertices brought under it, at the smallest tolerance that fits. */
-export function fitToLimit(points: readonly PlanPagePoint[], size: PlanPageSize): PlanPagePoint[] {
+/**
+ * A polyline of more than PLAN_TRACE_LIMITS.points vertices brought under it, at the smallest tolerance that fits
+ * without losing more than PLAN_STROKE_LENGTH_BUDGET of its length; or null when none does. Such a line is refused by
+ * the tools, never shortened (a looser budget) nor thinned out (evenly spaced vertices): either would be saved and
+ * retained as a quantity it does not measure.
+ */
+export function fitToLimit(points: readonly PlanPagePoint[], size: PlanPageSize): PlanPagePoint[] | null {
   const normalised = points.map((point) => fromPagePoint(point, size));
   // At scale 1 a pixel is a point: the tolerance reads in page points.
-  for (const lengthBudget of [PLAN_STROKE_LENGTH_BUDGET, Infinity]) {
-    for (let tolerancePx = 0.05; tolerancePx <= 64; tolerancePx *= 2) {
-      const kept = simplifyStroke(normalised, { size, scale: 1, tolerancePx, lengthBudget });
-      if (kept.length <= PLAN_TRACE_LIMITS.points) return kept.map((point) => ({ x: point.x * size.width, y: point.y * size.height }));
-    }
+  for (let tolerancePx = 0.05; tolerancePx <= 64; tolerancePx *= 2) {
+    const kept = simplifyStroke(normalised, { size, scale: 1, tolerancePx, lengthBudget: PLAN_STROKE_LENGTH_BUDGET });
+    if (kept.length <= PLAN_TRACE_LIMITS.points) return kept.map((point) => ({ x: point.x * size.width, y: point.y * size.height }));
   }
-  // Unreachable for a run on one page; keep evenly spaced vertices rather than refuse it.
-  const step = Math.ceil(points.length / (PLAN_TRACE_LIMITS.points - 1));
-  return [...points.filter((_, index) => index % step === 0), points[points.length - 1]].slice(0, PLAN_TRACE_LIMITS.points);
+  return null;
 }
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));

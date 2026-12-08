@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { PLAN_TRACE_LIMITS, planTraceShapeSchema } from "@/lib/takeoff/plan-traces/contracts";
-import { DRAWN_RUN_RULES, createDrawnRunIndex, runToTrace, type DrawnRun } from "@/lib/takeoff/plan-traces/drawn-run";
+import { DRAWN_RUN_RULES, createDrawnRunIndex, fitToLimit, polylineLength, runToTrace, type DrawnRun } from "@/lib/takeoff/plan-traces/drawn-run";
+import { fitPolyline } from "@/lib/takeoff/plan-traces/drawn-selection-rules";
 import type { DrawnStrokeStyle, DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import { lengthInPoints } from "@/lib/takeoff/plan-traces/geometry";
 
@@ -179,6 +180,7 @@ describe("the bounds of a run", () => {
     // A wavy pipe of 3,000 chords, each turning by a little: no vertex collinear with its neighbours.
     const line: Pt[] = Array.from({ length: 3001 }, (_, index) => [100 + index * 0.3, 400 + 20 * Math.sin(index / 20)]);
     const run = pick(strokesOf({ lines: [line] }), 100, 400, 1);
+    expect(run.unfit).toBe(false);
     expect(run.simplified).not.toBeNull();
     expect(run.simplified!.pointsBefore).toBeGreaterThan(PLAN_TRACE_LIMITS.points);
     expect(run.points.length).toBeLessThanOrEqual(PLAN_TRACE_LIMITS.points);
@@ -187,6 +189,43 @@ describe("the bounds of a run", () => {
     const shape = runToTrace(run, PAGE);
     expect(planTraceShapeSchema.safeParse(shape).success).toBe(true);
     expect(lengthInPoints(shape.points, PAGE)).toBeCloseTo(run.length, 3);
+  });
+
+  // A zigzag of 1,500 connected strokes, 0.7 pt along and 4 pt across each: 6,091 pt drawn over 1,050 pt of page.
+  const zigzag = (x = 100, y = 400, strokes = 1500): Pt[] => Array.from({ length: strokes + 1 }, (_, index) => [x + index * 0.7, y + (index % 2) * 4]);
+
+  it("refuses a run that no simplification within 1 % of its length brings under the limit: never shortened", () => {
+    const line = zigzag();
+    const run = pick(strokesOf({ lines: [line] }), 100, 400, 1);
+    expect(run.unfit).toBe(true);
+    expect(run.simplified).toBeNull();
+    // Its own points, all of them, and its printed length: nothing to save, nothing lost.
+    expect(run.points).toHaveLength(line.length);
+    expect(run.length).toBeCloseTo(1500 * Math.hypot(0.7, 4), 0);
+    expect(fitToLimit(run.points, PAGE)).toBeNull();
+  });
+
+  it("brings a long smooth curve under the limit within 1 % of its length", () => {
+    // A spiral of 4,000 chords, 3.5 turns: every vertex turns a little, none collinear.
+    const line: Pt[] = Array.from({ length: 4001 }, (_, index) => {
+      const angle = (index / 4000) * 7 * Math.PI, radius = 60 + index * 0.08;
+      return [600 + radius * Math.cos(angle), 420 + radius * Math.sin(angle)];
+    });
+    const run = pick(strokesOf({ lines: [line] }), line[0][0], line[0][1], 1);
+    expect(run.unfit).toBe(false);
+    expect(run.points.length).toBeLessThanOrEqual(PLAN_TRACE_LIMITS.points);
+    expect(Math.abs(run.simplified!.lengthChange) / run.simplified!.lengthBefore).toBeLessThan(0.01);
+  });
+
+  it("never lets two fittings add up past 1 % of the printed length", () => {
+    const line = Array.from({ length: 3001 }, (_, index) => ({ x: 100 + index * 0.3, y: 400 + 20 * Math.sin(index / 20) }));
+    const alone = fitPolyline(line, strokesOf());
+    expect(alone.unfit).toBe(false);
+    // The same polyline made of runs that already lost 1 % of their printed length to their own fitting: whatever the
+    // second fitting takes is too much.
+    const length = polylineLength(line);
+    expect(fitPolyline(line, strokesOf(), (0.01 * length) / 0.99).unfit).toBe(true);
+    expect(fitPolyline(zigzag().map(([x, y]) => ({ x, y })), strokesOf()).unfit).toBe(true);
   });
 
   it("stops a run at its bound of segments and says so", () => {

@@ -39,7 +39,12 @@ Les gestes :
   stylo : leur nombre et leur total sont dits avant de les prendre, chacun comme un
   tracé à lui, et un seul « Annuler » les retire tous. Un parcours déjà pris pour
   ce poste sur la page n'est pas repris : « Ce parcours est déjà mesuré pour ce
-  poste. », et son tracé est montré. Un autre poste peut le prendre.
+  poste. », et son tracé est montré. Un autre poste peut le prendre. Un parcours,
+  un axe ou un chemin de plus de 1 000 sommets est simplifié pour tenir dans un
+  tracé, sans perdre plus de 1 % de sa longueur. Quand aucune simplification n'y
+  parvient (un zigzag de petits traits), il n'est ni sélectionné, ni raccourci, ni
+  coupé : « Ce trait est trop détaillé pour être suivi d’un clic : tracez
+  par-dessus. » « Tous les traits de ce style » le laisse de côté et dit combien.
 - **Mesures à la main** ouvre le panneau : l'échelle de la page, les tracés du
   poste sur la page, les autres pages qui en portent, le total du poste sur ce
   plan et « Retenir ».
@@ -72,8 +77,11 @@ lecture ; faite pendant un enregistrement, la carte dit d'attendre, comme pour
 Retour arrière, Échap et « Retirer ». Une fois le stylet vu, la première tape du
 doigt dit qu'il ne fait que déplacer le plan. Une prise qui s'arrête en route (page
 pleine, refus, réseau) dit combien de parcours sont pris sur combien et pourquoi :
-le reste reste sélectionné, non mesuré. Un outil ne reste jamais allumé après une
-lecture des tracés en échec.
+le reste reste sélectionné, non mesuré. Arrêtée par le réseau, elle offre
+« Réessayer », qui renvoie le lot perdu tel quel ; une fois écrit, la prise finit
+comme si elle était passée d'un coup jusque-là : total relu, « Annuler » pour tout
+ce qu'elle a écrit, et les lots jamais envoyés restent sélectionnés, non mesurés.
+Un outil ne reste jamais allumé après une lecture des tracés en échec.
 
 Au clavier, les flèches déplacent un pointeur sur le plan
 (Maj : 10 points), Espace pose un point ou sélectionne le trait, Entrée termine ou
@@ -164,6 +172,9 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 - Une paume posée avant le stylet déplace le plan tant que le stylet ne s'est pas
   encore levé une fois.
 - Pendant la lecture des traits d'une page, seule la dernière tape est gardée.
+- Un trait trop détaillé pour tenir en 1 000 sommets à 1 % de sa longueur près
+  ne se suit pas d'un clic, ni seul, ni dans un chemin, ni par son style : il se
+  trace à la main. « Autre chemin » ne propose pas un chemin qui passe par lui.
 - Deux murs parallèles d'un même stylo, jusqu'à 36 points d'écart, peuvent se lire
   comme un tuyau à deux bords.
 - La valeur d'un tracé suit l'échelle d'une lecture ultérieure de la page, même

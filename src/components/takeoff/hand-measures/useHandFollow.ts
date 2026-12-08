@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnAxis } from "@/lib/takeoff/plan-traces/drawn-axis";
 import type { DrawnPath } from "@/lib/takeoff/plan-traces/drawn-path";
 import { runToTrace, type DrawnRun } from "@/lib/takeoff/plan-traces/drawn-run";
 import { isDrawnAxis, type DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
+import { DRAWN_SELECTION_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-selection-rules";
 import { distanceToPlanTrace, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { HAND_MEASURE_SENTENCES as SAY } from "@/lib/takeoff/plan-traces/hand-measures";
 
@@ -23,6 +25,10 @@ import { HAND_MEASURE_SENTENCES as SAY } from "@/lib/takeoff/plan-traces/hand-me
  *
  * Every polyline taken goes through runToTrace (normalised to the page). The member can always fall back on the plain
  * run (« Prendre le bord », « Trait suivant ») or on tracing by hand.
+ *
+ * A run, an axis or a way too detailed to be kept within the length budget (`unfit`, drawn-run.ts) is never selected:
+ * what a tap would take first refuses with its sentence (DRAWN_SELECTION_REFUSALS.tooDetailed), another run or axis under
+ * the tap that is unfit is not offered, and the runs of a pen left out are counted in a sentence.
  */
 
 type RunSelection = { kind: "run"; anchor: PlanPagePoint; candidates: DrawnRun[]; index: number; axis: DrawnAxis | null; useAxis: boolean };
@@ -51,6 +57,10 @@ type Outcome = { kind: "selected" } | { kind: "take" } | { kind: "said"; sentenc
 
 type Update = FollowSelection | null | ((value: FollowSelection | null) => FollowSelection | null);
 
+/** Two polylines of a tracé alike within the rounding of a command (9 decimals): a taken one is found in the selection. */
+const sameTrace = (left: readonly PlanTracePoint[], right: readonly PlanTracePoint[]) => left.length === right.length
+  && left.every((point, index) => Math.abs(point.x - right[index]!.x) < 1e-9 && Math.abs(point.y - right[index]!.y) < 1e-9);
+
 export function useHandFollow({ index, size, active }: { index: DrawnSelectionIndex | null; size: PlanPageSize | null; active: boolean }) {
   // A selection belongs to its tool and to the strokes it was made on: kept with them, it is read through them, so a tap
   // made the instant the strokes arrive is never undone by a late clean-up (an effect would run after the tap).
@@ -60,6 +70,10 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
   const setSelection = useCallback((next: Update) => setHeld((current) => ({ index,
     selection: typeof next === "function" ? next(current.index === index ? current.selection : null) : next })), [index]);
   const reading = useRef<AbortController | null>(null);
+  // A sentence with a count is said in the interface's language, read when it is said.
+  const language = useUiLanguage().text;
+  const languageRef = useRef(language);
+  languageRef.current = language;
   /** The strokes the reading of a same style was asked on. */
   const readingOn = useRef<DrawnSelectionIndex | null>(null);
 
@@ -98,9 +112,12 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
 
   const selectAt = useCallback((point: PlanPagePoint, tolerance: number): Outcome => {
     if (!index) return { kind: "said", sentence: SAY.readingStrokes };
-    const candidates = index.candidates(point, tolerance);
+    const listed = index.candidates(point, tolerance);
     const picked = index.pickAxis(point, tolerance);
-    const axis = isDrawnAxis(picked) ? picked : candidates[0] ? index.axisOf(candidates[0]) : null;
+    const axis = isDrawnAxis(picked) ? picked : listed[0] ? index.axisOf(listed[0]) : null;
+    // What the tap takes first, too detailed to be kept within the length budget: refused, never another in its place.
+    if ((axis ?? listed[0])?.unfit) return { kind: "said", sentence: DRAWN_SELECTION_REFUSALS.tooDetailed };
+    const candidates = listed.filter((run) => !run.unfit);
     if (!candidates.length && !axis) return { kind: "said", sentence: SAY.noStrokeHere };
     setSelection({ kind: "run", anchor: point, candidates, index: 0, axis, useAxis: axis !== null });
     return { kind: "selected" };
@@ -127,7 +144,8 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     setSelection((value) => {
       if (value?.kind !== "run" || value.candidates.length < 2 || !index) return value;
       const next = (value.index + 1) % value.candidates.length;
-      const axis = index.axisOf(value.candidates[next]!);
+      const found = index.axisOf(value.candidates[next]!);
+      const axis = found && !found.unfit ? found : null;
       return { ...value, index: next, axis, useAxis: axis !== null };
     });
   }, [index, setSelection]);
@@ -140,7 +158,10 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     setSelection((value) => (value?.kind === "path" && value.paths.length > 1 ? { ...value, index: (value.index + 1) % value.paths.length } : value));
   }, [setSelection]);
 
-  /** Every run of the page drawn with the pen of the selected run; a refusal comes back as its sentence. */
+  /**
+   * Every run of the page drawn with the pen of the selected run; a refusal comes back as its sentence, and so do the runs
+   * left out for being too detailed (their count), the others selected.
+   */
   const sameStyle = useCallback(async (): Promise<string | null> => {
     if (!index || !selection) return null;
     const base = selection.kind === "run" ? selection : selection.kind === "path" ? selection.base : selection.base;
@@ -159,8 +180,14 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
         setSelection(base);
         return result.refusal;
       }
+      if (!result.runs.length) {
+        setSelection(base);
+        return DRAWN_SELECTION_REFUSALS.tooDetailed;
+      }
       setSelection({ kind: "style", base, status: "ready", runs: result.runs, length: result.length });
-      return null;
+      if (!result.tooDetailed) return null;
+      return uiFill(languageRef.current(result.tooDetailed > 1 ? DRAWN_SELECTION_REFUSALS.tooDetailedLeftOutMany
+        : DRAWN_SELECTION_REFUSALS.tooDetailedLeftOutOne), { count: result.tooDetailed });
     } catch {
       return null;
     } finally {
@@ -168,15 +195,28 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     }
   }, [index, selection, setSelection]);
 
-  /** Keeps selected only the polylines at these positions of what is shown (a take that stopped: the rest not measured). */
-  const keepOnly = useCallback((positions: readonly number[]) => {
-    const kept = new Set(positions);
+  /**
+   * Lets go of polylines a take has written or found already measured (normalised, as « Prendre » takes them): each leaves
+   * the selection, which is cleared once nothing is left; the rest of a take that stopped stays selected, not measured.
+   * Found by value, so the selection may have changed since the take (a take retried later): only what was taken leaves.
+   */
+  const letGo = useCallback((taken: readonly PlanTracePoint[][]) => {
+    if (!taken.length) return;
+    const isTaken = (points: readonly PlanPagePoint[]) => {
+      const trace = toTrace(points);
+      return taken.some((other) => sameTrace(trace, other));
+    };
     setSelection((value) => {
-      if (value?.kind !== "style" || value.status !== "ready") return value;
-      const runs = value.runs.filter((_, position) => kept.has(position));
-      return runs.length ? { ...value, runs, length: runs.reduce((sum, run) => sum + run.length, 0) } : null;
+      if (!value || (value.kind === "style" && value.status !== "ready")) return value;
+      if (value.kind === "style" && value.status === "ready") {
+        const runs = value.runs.filter((run) => !isTaken(run.points));
+        if (runs.length === value.runs.length) return value;
+        return runs.length ? { ...value, runs, length: runs.reduce((sum, run) => sum + run.length, 0) } : null;
+      }
+      const lines = polylinesOf(value);
+      return lines.length && lines.every(isTaken) ? null : value;
     });
-  }, [setSelection]);
+  }, [polylinesOf, setSelection, toTrace]);
 
   const back = useCallback(() => {
     reading.current?.abort();
@@ -204,8 +244,8 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
   const previewAt = useCallback((point: PlanPagePoint, tolerance: number): PlanTracePoint[] | null => {
     if (!index || !size) return null;
     const picked = index.pickAxis(point, tolerance);
-    return picked ? toTrace(picked.points) : null;
+    return picked && !picked.unfit ? toTrace(picked.points) : null;
   }, [index, size, toTrace]);
 
-  return { selection, shown, tap, nextCandidate, toggleAxis, nextPath, sameStyle, back, clear, keepOnly, previewAt };
+  return { selection, shown, tap, nextCandidate, toggleAxis, nextPath, sameStyle, back, clear, letGo, previewAt };
 }
