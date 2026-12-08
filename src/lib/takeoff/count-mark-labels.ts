@@ -3,7 +3,7 @@ import { ORGANS } from "./bench/keys";
 import { readItemKey } from "./bench/item-keys";
 import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
 import { readLegend } from "./vectors/legend";
-import { mergeTextLines } from "./vectors/labels";
+import { mergeTextLineRuns, type MergedTextRun } from "./vectors/labels";
 import { buildPageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
 
@@ -101,17 +101,41 @@ const sameToken = (text: string, term: string) => text === term || (term.length 
 
 export type LabelHit = { centre: Point; box: Box; text: string };
 
-/** The box of characters [start, end) of a text line, in the page's points (its glyphs rise from its baseline). */
-function runBox(line: VectorText, start: number, end: number): Box {
-  const length = Math.max(line.str.length, 1);
-  const c = Math.cos(line.angle), s = Math.sin(line.angle);
-  const along = [start / length, end / length].map((share) => share * line.width);
-  const corners = along.flatMap((distance) => {
-    const base = { x: line.x + c * distance, y: line.y + s * distance };
-    return [base, { x: base.x + s * line.height, y: base.y - c * line.height }];
+/** A merged text line and the source runs it was made of (mergeTextLineRuns): where each of its characters comes from. */
+export type LabelLine = { line: VectorText; runs: readonly MergedTextRun[] };
+
+/**
+ * The corners of characters [start, end) of one source run, in the page's points: its glyphs rise from its baseline at its
+ * own angle (textCentre's rule), and a character's place along the run is its share of that run's own width (pdf.js gives a
+ * run's width, not its glyphs'). Never interpolated across runs: their widths and gaps differ.
+ */
+function runCorners(text: VectorText, start: number, end: number): Point[] {
+  const length = Math.max(text.str.length, 1);
+  const c = Math.cos(text.angle), s = Math.sin(text.angle);
+  return [start / length, end / length].flatMap((share) => {
+    const base = { x: text.x + c * share * text.width, y: text.y + s * share * text.width };
+    return [base, { x: base.x + s * text.height, y: base.y - c * text.height }];
   });
+}
+
+/**
+ * The box of characters [start, end) of a merged line: the part of each source run they cover, each placed within its own
+ * run, and the page-aligned box around them all (a turned text's box holds its turned glyphs). The space a merge put
+ * between two runs is no run's and places nothing.
+ */
+export function lineSpanBox(entry: LabelLine, start: number, end: number): Box | null {
+  const corners = entry.runs.flatMap((run) => {
+    const from = Math.max(start, run.start), to = Math.min(end, run.end);
+    return from < to ? runCorners(run.text, from - run.start, to - run.start) : [];
+  });
+  if (!corners.length) return null;
   const xs = corners.map((point) => point.x), ys = corners.map((point) => point.y);
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+/** A page's text runs merged into lines (mergeTextLines' rule), each line with its source runs. */
+export function labelLines(texts: readonly VectorText[]): LabelLine[] {
+  return mergeTextLineRuns(texts);
 }
 
 const area = (box: Box) => Math.max(0, box.x1 - box.x0) * Math.max(0, box.y1 - box.y0);
@@ -122,16 +146,18 @@ function overlapping(left: Box, right: Box) {
 }
 
 /** The occurrences of the terms on merged text lines, whole tokens only, outside the excluded places, each place once. */
-export function findLabelHits(lines: readonly VectorText[], terms: readonly string[], keep: (point: Point) => boolean): LabelHit[] {
+export function findLabelHits(lines: readonly LabelLine[], terms: readonly string[], keep: (point: Point) => boolean): LabelHit[] {
   const hits: LabelHit[] = [];
   const wanted = terms.map((term) => labelTokens(term).map((token) => token.text)).filter((tokens) => tokens.length);
-  for (const line of lines) {
+  for (const entry of lines) {
+    const { line } = entry;
     const tokens = labelTokens(line.str);
     for (const term of wanted) {
       for (let first = 0; first + term.length <= tokens.length; first += 1) {
         if (!term.every((word, offset) => sameToken(tokens[first + offset].text, word))) continue;
         const start = tokens[first].start, end = tokens[first + term.length - 1].end;
-        const box = runBox(line, start, end);
+        const box = lineSpanBox(entry, start, end);
+        if (!box) continue;
         const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
         if (!keep(centre) || hits.some((hit) => overlapping(hit.box, box))) continue;
         hits.push({ centre, box, text: line.str.slice(start, end) });
@@ -181,11 +207,11 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
  * is not readable (labelPageReadable) gives none. `located`: the observations a kept proposal names.
  */
 export function labelPageMarks(input: { extraction: VectorPageExtraction; frame: { width: number; height: number }; page: number;
-  itemId: string; label: string; observations: readonly LabelObservation[]; keep?: (point: Point) => boolean; lines?: readonly VectorText[] }) {
+  itemId: string; label: string; observations: readonly LabelObservation[]; keep?: (point: Point) => boolean; lines?: readonly LabelLine[] }) {
   const { extraction, frame, page } = input;
   if (!labelPageReadable(extraction, frame) || !extraction.texts.length) return { marks: [] as LabelMark[], located: new Set<number>() };
   const keep = input.keep ?? labelKeep(extraction);
-  const lines = input.lines ?? mergeTextLines(extraction.texts);
+  const lines = input.lines ?? labelLines(extraction.texts);
   const marks: Array<LabelMark & { raw: Box }> = [];
   const located = new Set<number>();
   for (const observation of input.observations) {

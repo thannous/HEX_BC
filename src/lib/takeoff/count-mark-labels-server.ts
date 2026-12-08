@@ -1,11 +1,10 @@
 import "server-only";
 
 import { countMarkPageFrames } from "./count-mark-geometry-server";
-import { labelKeep, labelPageMarks, labelPageReadable, locatableObservations, type LabelAnswer, type LabelMark } from "./count-mark-labels";
+import { labelKeep, labelLines, labelPageMarks, labelPageReadable, locatableObservations, type LabelAnswer, type LabelMark } from "./count-mark-labels";
 import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
-import { mergeTextLines } from "./vectors/labels";
 import { extractVectorPage, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE } from "./vectors/extraction";
 
 type Frame = Awaited<ReturnType<typeof countMarkPageFrames>>[number];
@@ -68,7 +67,7 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
       continue;
     }
     const keep = labelKeep(extraction);
-    const lines = mergeTextLines(extraction.texts);
+    const lines = labelLines(extraction.texts);
     let onPage = 0;
     for (const answer of input.answers) {
       const { marks } = labelPageMarks({ extraction, frame: frame.geometry, page: frame.page, itemId: answer.itemId,

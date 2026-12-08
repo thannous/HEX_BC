@@ -10,6 +10,7 @@ import {
   quotedTerms,
 } from "./count-mark-labels";
 import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
+import { textCentre } from "./vectors/geometry";
 
 // A fictional sheet of 800 × 600 points: text runs only, as pdf.js gives them (x, y: baseline start, top-left origin).
 const text = (str: string, x: number, y: number, height = 8, angle = 0): VectorText =>
@@ -134,6 +135,34 @@ describe("the label locator on a vector page", () => {
     expect(locate(sheet(words, 0.95), [observation("« WC »")]).marks).toEqual([]);
     expect(labelPageMarks({ extraction: sheet(words), frame: { width: 600, height: 800 }, page: 1, itemId: "poste-wc", label: "WC",
       observations: [observation("« WC »")] }).marks).toEqual([]);
+  });
+
+  // Merged lines keep their source runs: a cited term is placed within its own run, never by the merged line's average.
+  const run = (str: string, x: number, y: number, width: number, angle = 0): VectorText => ({ str, x, y, width, height: 8, angle });
+  const span = (texts: VectorText[], evidence: string) => {
+    const { marks } = locate(sheet(texts), [observation(evidence)]);
+    expect(marks).toHaveLength(1);
+    return marks[0].box!.map((value, index) => Math.round(value * (index % 2 ? 600 : 800) * 10) / 10);
+  };
+
+  it("places a term on its own run of a merged line whose runs have other widths and gaps", () => {
+    expect(span([run("iiiiiiii", 100, 100, 16), run("WC", 124, 100, 14), run("WWWWWWWW", 146, 100, 64)], "« WC »"))
+      .toEqual([124, 92, 138, 100]);
+  });
+
+  it("spans the runs a term crosses, the space between them placing nothing", () => {
+    expect(span([run("LAVE", 100, 100, 20), run("MAINS", 128, 100, 40)], "« lave-mains »")).toEqual([100, 92, 168, 100]);
+    // Upward runs (a text turned a quarter left): the same, along their own direction.
+    expect(span([run("LAVE", 400, 300, 20, -Math.PI / 2), run("MAINS", 400, 272, 40, -Math.PI / 2)], "« lave-mains »"))
+      .toEqual([392, 232, 400, 300]);
+  });
+
+  it("centres an obliquely turned run on its glyphs, its box the page-aligned box around them", () => {
+    const oblique = run("WC", 200, 200, 16, Math.PI / 6);
+    const [mark] = locate(sheet([oblique]), [observation("« WC »")]).marks;
+    const centre = textCentre(oblique);
+    expect(mark.x * 800).toBeCloseTo(centre.x);
+    expect(mark.y * 600).toBeCloseTo(centre.y);
   });
 
   it("follows a turned text run", () => {
