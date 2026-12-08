@@ -148,6 +148,10 @@ async function cropMain(input, write) {
     const decoded = (image) => typeof image === "string"
       ? new Promise((resolve) => (image.startsWith("g_") ? page.commonObjs : page.objs).get(image, resolve))
       : Promise.resolve(image);
+    // How many selected placements still draw each image: one image painted at several places of the page keeps its
+    // pixels until its last placement is drawn.
+    const remaining = new Map();
+    for (const { image } of placements) remaining.set(image, (remaining.get(image) ?? 0) + 1);
     for (const placement of placements) {
       const scale = ocrRenderScale(placement, input.dpi, input.maxSidePx, input.maxPixels);
       const image = await decoded(placement.image);
@@ -169,8 +173,11 @@ async function cropMain(input, write) {
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "high";
       context.drawImage(source, 0, -image.height, image.width, image.height);
-      // Its pixels are no longer needed (no render follows): they are let go before the next image is drawn.
-      image.data = null;
+      // Once its last placement is drawn its pixels are no longer needed (no render follows): they are let go before the
+      // next image is drawn.
+      const left = (remaining.get(placement.image) ?? 1) - 1;
+      remaining.set(placement.image, left);
+      if (left <= 0) image.data = null;
       write({ kind: "crop", crop: { x0: placement.x0, y0: placement.y0, scale, sourceDpi: placement.sourceDpi,
         png: canvas.toBuffer("image/png").toString("base64") } });
     }

@@ -53,6 +53,22 @@ describe("reading the labels printed in a page's images", () => {
     expect(Math.abs(lavabo.y - 162.5)).toBeLessThan(3);
   }, 60_000);
 
+  it("reads every place one image is painted at, not only the first", async () => {
+    const document = await PDFDocument.create();
+    const page = document.addPage([1000, 700]);
+    const image = await document.embedPng(schematicPng());
+    // The same image object painted twice: left at (100, 100), right at (550, 100) of the visible page.
+    page.drawImage(image, { x: 100, y: 700 - 100 - 250, width: 400, height: 250 });
+    page.drawImage(image, { x: 550, y: 700 - 100 - 250, width: 400, height: 250 });
+    const result = await readPageImageWords(await document.save(), 1, { timeoutMs: 30_000 });
+    expect(result.complete).toBe(true);
+    const wcs = result.texts.filter(({ text }) => text.str.trim().toUpperCase() === "WC")
+      .map(({ text }) => text.x + text.width / 2).sort((a, b) => a - b);
+    expect(wcs).toHaveLength(2);
+    expect(Math.abs(wcs[0] - 300)).toBeLessThan(3);
+    expect(Math.abs(wcs[1] - 750)).toBeLessThan(3);
+  }, 60_000);
+
   it("places the labels of a turned sheet with a crop box in the visible page's frame", async () => {
     const document = await PDFDocument.create();
     const page = document.addPage([1000, 700]);
