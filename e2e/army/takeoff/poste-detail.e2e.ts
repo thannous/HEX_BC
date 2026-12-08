@@ -20,10 +20,10 @@ const options = { session: "army", trace: "off" as const, tags: ["critical", "lo
 const LABELS = ["Lavabo", "Vanne DN32", "Siphon de sol", "Évier"];
 const ANSWERS: SeededAnswer[] = ["measured", "uncertain", "not_found", "measured"];
 /** How « Détail du poste » lays its panels under 64rem, by the ids it gives them (never by what they say): the post and
- *  its contribution in the end column, every other panel in the start one, in this order; "" stands for the one panel
- *  without an id of its own (the marks'). From 64rem every panel is a window of the end column. */
+ *  its contribution in the end column, every other panel in the start one, in this order. From 64rem every panel is a
+ *  window of the end column. */
 const NARROW_END = ["poste-detail-fenetre-poste", "poste-detail-fenetre-apport"];
-const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "", "poste-detail-mesures-main",
+const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "poste-detail-reperes", "poste-detail-mesures-main",
   "poste-detail-fenetre-calques", "poste-detail-fenetre-cadre"];
 
 /** A fictional plan of nine pages, each saying its number. */
@@ -253,7 +253,6 @@ describe("Détail du poste", () => {
         }));
       expect(named.length).toBeGreaterThan(1);
       expect(named.filter((id) => !NARROW_START.includes(id) && !NARROW_END.includes(id))).toEqual([]);
-      expect(named.filter((id) => id === "").length).toBeLessThanOrEqual(1);
       const marks = named.map((id, index) => ({ id, mark: String(index) }));
       const order = (ids: string[]) => marks.filter(({ id }) => ids.includes(id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
         .map(({ mark }) => mark);
