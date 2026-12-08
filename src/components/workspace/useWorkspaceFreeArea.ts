@@ -68,7 +68,8 @@ const same = (left: WorkspaceFreeInsets | null, right: WorkspaceFreeInsets | nul
 
 /**
  * The part of a Workspace's canvas that no floating part covers, as distances from the edges of `ref`'s element
- * (an element filling the canvas): under the top row and its notes, above the toolbar, beside the open columns.
+ * (an element filling the canvas): under the top row and its notes, above the toolbar, beside the rails and the open
+ * columns.
  * A document laid out in it (fitted, centred) stays in view, and still runs under the tools once panned or zoomed.
  * It follows the parts as they open, collapse, appear and resize; null until measured.
  */
@@ -92,12 +93,14 @@ export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): 
     };
     // A part that appears or leaves (a note, a panel) changes the area without resizing anything observed.
     const mutation = new MutationObserver((records) => {
-      if (records.some((record) => record.target instanceof Element && record.target.matches("[data-workspace-slot], [data-workspace-overlay], [data-workspace-overlay] > *"))) {
+      if (records.some((record) => record.target instanceof Element && record.target.matches(
+        "[data-workspace-slot], [data-workspace-overlay], [data-workspace-overlay] > *, [data-workspace-frame]"))) {
         observeParts();
         measure();
       }
     });
-    const overlay = root.querySelector("[data-workspace-overlay]");
+    // The frame around the overlay when the screen has rails (they come and go with the width), else the overlay.
+    const overlay = root.querySelector("[data-workspace-frame]") ?? root.querySelector("[data-workspace-overlay]");
     if (overlay) mutation.observe(overlay, { childList: true, subtree: true });
     // The frame may say its side slots turned into sheets (or back) after the boxes moved: measure again then.
     const layout = new MutationObserver(measure);

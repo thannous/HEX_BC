@@ -53,6 +53,8 @@ type Props = {
   /** Folded by the member; the detail opens it again before it gives the list the focus. Shown at every width until
    *  then: the list holds the keyboard, so a narrow workspace does not fold it into a sheet's heading. */
   control: WorkspacePanelControl;
+  /** The panel's id in the page: what the button of its window names. */
+  id?: string;
 };
 
 /**
@@ -61,13 +63,13 @@ type Props = {
  * and at its foot the review's previous and next, or the keys of the list.
  */
 export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, notFound, steps,
-  control }: Props) {
+  control, id }: Props) {
   const { text: uiText } = useUiLanguage();
   const selected = rows.some((row) => row.itemId === itemId);
   // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
   const keys = ["↑ ↓ poste", "Entrée preuve", "Échap tableau"];
   return (
-    <WorkspacePanel title="Postes" count={count ?? undefined} control={control}
+    <WorkspacePanel title="Postes" id={id} count={count ?? undefined} control={control}
       footer={steps ? (steps.hidden ? null : (
         <>
           <Button variant="ghost" size="xs" disabled={!steps.previous} onClick={() => steps.onStep(-1)}>Précédent</Button>

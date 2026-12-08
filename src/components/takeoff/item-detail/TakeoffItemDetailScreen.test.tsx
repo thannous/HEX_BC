@@ -134,6 +134,13 @@ function open(item: string, plan: string | null, job: string | null, table = TAB
   return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" />, { wrapper: FreshCache });
 }
 
+// From 64rem (the width of these tests) the list is a window, closed at first: its rail button opens it.
+const list = () => {
+  const closed = screen.queryByRole("button", { name: "Postes", expanded: false });
+  if (closed) fireEvent.click(closed);
+  return screen.getByRole("listbox", { name: "Postes" });
+};
+
 async function settle() {
   for (let index = 0; index < 6; index += 1) await act(async () => { await Promise.resolve(); });
 }
@@ -411,7 +418,7 @@ describe("TakeoffItemDetailScreen, the item read again after a decision", () => 
     });
     open(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
-    const options = () => within(screen.getByRole("listbox", { name: "Postes" })).getAllByRole("option");
+    const options = () => within(list()).getAllByRole("option");
     const order = options().map((option) => option.textContent);
     await setAside();
     expect(evidence().getByText(/^Écarté \(Doublon\)/)).toBeTruthy();
@@ -436,7 +443,7 @@ describe("TakeoffItemDetailScreen, the member's rights", () => {
     expect(evidence().getByTestId("poste-detail-read-only").textContent).toContain("un opérateur du métré de l’affaire décide");
     expect(evidence().queryByRole("group", { name: "Décider du poste" })).toBeNull();
     expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Postes" }), { key: "v" });
+    fireEvent.keyDown(list(), { key: "v" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
@@ -508,7 +515,7 @@ describe("TakeoffItemDetailScreen, the way back", () => {
     const { takeItemDetailOpener } = await import("@/components/takeoff/item-detail/ItemDetailOpenerFocus");
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Postes" }), { key: "ArrowDown" });
+    fireEvent.keyDown(list(), { key: "ArrowDown" });
     await settle();
     // The opener is the item first shown, whatever item the member moved to since.
     expect(takeItemDetailOpener(DETAIL_PROJECT, "tenant:member", TABLE)).toEqual({ itemId: ITEMS.notFound, control: "detail" });
@@ -584,9 +591,9 @@ describe("TakeoffItemDetailScreen, review of #483", () => {
     await settle();
     expect(evidence().getByText(/Lecture antérieure du poste/)).toBeTruthy();
     expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "F2" });
+    fireEvent.keyDown(list(), { key: "F2" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "e" });
+    fireEvent.keyDown(list(), { key: "e" });
     const activeDialog = screen.queryByRole("dialog");
     if (activeDialog) {
       fireEvent.click(dialog().getByRole("radio", { name: "Doublon" }));
@@ -686,7 +693,7 @@ describe("TakeoffItemDetailScreen, a command that ends after the member moved", 
     }));
     open(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
-    const options = () => within(screen.getByRole("listbox", { name: "Postes" })).getAllByRole("option");
+    const options = () => within(list()).getAllByRole("option");
     expect(evidence().getByText(/hypothèse non incluse/)).toBeTruthy();
     fireEvent.click(evidence().getByRole("button", { name: "Inclure l’hypothèse" }));
     expect(client.sendItemReviewCommand).toHaveBeenCalledTimes(1);
@@ -749,7 +756,7 @@ describe("TakeoffItemDetailScreen, reads of two items that overlap", () => {
     });
     open(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
-    const options = () => within(screen.getByRole("listbox", { name: "Postes" })).getAllByRole("option");
+    const options = () => within(list()).getAllByRole("option");
     fireEvent.click(evidence().getByRole("button", { name: "Inclure l’hypothèse" }));
     await settle();
     fireEvent.click(options().find((option) => option.textContent?.startsWith("Siphon de sol"))!);
@@ -800,7 +807,7 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
     const sent = await slowDecision();
     await act(async () => sent.resolve()); await settle();
     const ids=client.fetchItemLine.mock.calls.map(([,item])=>item);
-    fireEvent.click(within(screen.getByRole("listbox")).getAllByRole("option")[0]!);
+    fireEvent.click(within(list()).getAllByRole("option")[0]!);
     await settle();
     expect({readA:ids.includes(ITEMS.basin), readB:ids.includes(ITEMS.notFound), staleAside:!!evidence().queryByRole("button",{name:"Écarter"})})
       .toEqual({readA:true,readB:false,staleAside:false});
@@ -823,11 +830,11 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
     const late=Promise.withResolvers<void>();
     client.fetchItemTable.mockImplementationOnce(async (_project,address)=>{await late.promise;return tableOf(address)});
     beginAside(); await settle();
-    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option",{name:/Siphon de sol/})); await settle();
+    fireEvent.click(within(list()).getByRole("option",{name:/Siphon de sol/})); await settle();
     await act(async()=>late.resolve()); await settle();
     expect(evidence().getByRole("heading",{name:"Siphon de sol"})).toBeTruthy();
     const offered=!!evidence().queryByRole("group",{name:"Décider du poste"});
-    fireEvent.keyDown(screen.getByRole("listbox"),{key:"e"});
+    fireEvent.keyDown(list(),{key:"e"});
     expect({offered,dialog:!!screen.queryByRole("dialog")}).toEqual({offered:false,dialog:false});
   });
   it.each(["reading","scope"])("cancels a dialog when its %s changes", async kind=>{
@@ -858,11 +865,11 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
     client.fetchItemTable.mockImplementation(async (_project, req) => fixtureItemTable({items:DETAIL_ITEMS, readings:DETAIL_READINGS, plans:DETAIL_PLANS,
       entries:[{itemId:ITEMS.basin,scope:"affaire",planKey:null,revision:1,quantity:2,unit:"u",category:"hypothesis",note:"a hypothesis",included:false,actorId:JOB_RDC,at:"2026-11-22T09:00:00Z",previous:null}],...req}));
     open(ITEMS.basin, PLAN_RDC,JOB_EARLIER); await settle();
-    fireEvent.keyDown(screen.getByRole("listbox"),{key:"i"});
+    fireEvent.keyDown(list(),{key:"i"});
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
     changeAddress(ITEMS.basin); await settle();
     client.sendItemReviewCommand.mockResolvedValue({applied:[],skipped:[]});
-    fireEvent.keyDown(screen.getByRole("listbox"),{key:"i"}); await settle();
+    fireEvent.keyDown(list(),{key:"i"}); await settle();
     expect(client.sendItemReviewCommand).toHaveBeenCalledWith(DETAIL_PROJECT,expect.objectContaining({gesture:"include_entry"}));
   });
   it("focuses an item after page one and removes a line absent from the plan",async()=>{
@@ -1075,7 +1082,7 @@ it("keeps F2's uncertain entry and retries the identical command before refreshi
     .mockResolvedValue({ outcome: "replayed", applied: [{ itemId: ITEMS.notFound, label: "Poste", answers: 1 }], skipped: [] });
   open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
   await settle();
-  fireEvent.keyDown(screen.getByRole("listbox"), { key: "F2" });
+  fireEvent.keyDown(list(), { key: "F2" });
   expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeVisible();
   fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "2" } });
   fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
@@ -1217,7 +1224,7 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     client.sendItemReviewCommand.mockReturnValue(new Promise(() => undefined));
     const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "i" });
+    fireEvent.keyDown(list(), { key: "i" });
     await settle();
     expect(client.sendItemReviewCommand).toHaveBeenCalledWith(DETAIL_PROJECT, expect.objectContaining({ gesture: "include_entry" }));
     let opened = true;
@@ -1245,7 +1252,7 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "v" });
+    fireEvent.keyDown(list(), { key: "v" });
     await waitFor(() => expect(title()).toBeVisible());
     await waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole("dialog")).getAllByRole("button")
       .find((button) => !button.hasAttribute("disabled"))));
@@ -1254,7 +1261,7 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
   it("keeps the focus of a confirmation the member opened in the detail", async () => {
     openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "e" });
+    fireEvent.keyDown(list(), { key: "e" });
     await waitFor(() => expect(dialog().getByRole("heading", { name: "Écarter la sélection" })).toBeVisible());
     await waitFor(() => expect(document.activeElement).toBe(dialog().getAllByRole("radio")[0]));
   });
@@ -1409,13 +1416,13 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
   it("publishes each item the detail's own keys or list open, so that the card follows them", async () => {
     const views = openWithViews(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
+    fireEvent.keyDown(list(), { key: "ArrowDown" });
     await settle();
     expect(shown(views)).toMatchObject({ line: { itemId: ITEMS.notFound }, queue: { index: 1, total: 3 } });
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowUp" });
+    fireEvent.keyDown(list(), { key: "ArrowUp" });
     await settle();
     expect(shown(views)).toMatchObject({ line: { itemId: ITEMS.basin }, queue: { index: 0, total: 3 } });
-    fireEvent.click(within(screen.getByRole("listbox")).getAllByRole("option")[1]!);
+    fireEvent.click(within(list()).getAllByRole("option")[1]!);
     await settle();
     expect(shown(views)).toMatchObject({ line: { itemId: ITEMS.notFound }, queue: { index: 1 } });
   });
@@ -1502,7 +1509,8 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
   it("prefills this plan, the total in the poste's unit, « Calcul documenté » and the tool's note, and sends nothing", async () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
     await settle();
-    fireEvent.click(within(screen.getByRole("toolbar", { name: "Outils du plan" })).getByRole("button", { name: "Mesures à la main" }));
+    // From 64rem the measures' window opens from the windows' rail.
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Fenêtres" })).getByRole("button", { name: "Mesures à la main" }));
     fireEvent.click(await screen.findByRole("button", { name: "Retenir 3,53 ml pour ce poste" }));
     expect(dialog().getByLabelText("Quantité")).toHaveValue("3,53");
     expect(dialog().getByLabelText("Unité")).toHaveValue("ml");

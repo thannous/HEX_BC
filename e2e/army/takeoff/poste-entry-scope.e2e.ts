@@ -111,7 +111,8 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await f.open("?postePlan=" + f.seeded.plans[0].fileId);
   await ui.screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click();
   await expect(f.button("Saisir une quantité")).toBeEnabled();
-  await ui.screen.getByRole("listbox", "Postes", { exact: true }).press("F2");
+  // The list « Postes » is a closed window from 64rem: its keys answer from the plan.
+  await ui.screen.getByRole("region", "Plan du poste", { exact: true }).press("F2");
   await f.dialog.getByLabel("Quantité", { exact: true }).fill("4");
   await f.dialog.getByRole("button", "Continuer").click();
   await f.dialog.getByLabel("Source de la quantité").selectOption({ value: "site_survey" });
@@ -173,6 +174,9 @@ test("POSTE-PORTEE06 le retrait confirmé du dernier apport libère le rattachem
   await f.send();
   await f.open("?postePlan=" + f.seeded.plans[0].fileId);
   await ui.screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click();
+  // « Apport au devis » is a window of the rail at the right from 64rem, open at first: opened here only if it is closed.
+  const contribution = ui.screen.getByRole("button", "Apport au devis", { exact: true });
+  if (await contribution.getAttribute("aria-expanded") !== "true") await contribution.click();
   await ui.screen.getByText("Retirer cet apport du devis", { exact: true }).click();
   await ui.screen.getByLabel("Motif du retrait").selectOption({ value: "duplicate" });
   await f.button("Préparer le retrait").click();

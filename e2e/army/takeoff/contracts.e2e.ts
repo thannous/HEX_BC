@@ -599,6 +599,9 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     const queue = screen.getByRole("listbox", "Postes", { exact: true });
     await expect(detail.getByRole("heading", "Lavabo", { exact: true })).toBeVisible();
     await expect(detail).toContainText("1 u");
+    // From 64rem the review opens on its « Poste » window alone: the list is a window of the rail at the right.
+    const queueWindow = screen.getByRole("button", "Postes", { exact: true });
+    if (await queueWindow.getAttribute("aria-expanded") !== "true") await queueWindow.click();
     await expect(queue.getByRole("option", /^Lavabo/)).toHaveAttribute("aria-selected", "true");
     await queue.getByRole("option", /^Vanne DN32/).click();
     await expect(detail.getByRole("heading", "Vanne DN32", { exact: true })).toBeVisible();

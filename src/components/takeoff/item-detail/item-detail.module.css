@@ -114,6 +114,30 @@
   color: var(--foreground);
 }
 
+/* In the rail the word stands among 36 px icons: smaller, without padding, a touch target for a coarse pointer. */
+.railZoomReset {
+  min-inline-size: var(--workspace-tool-size);
+  padding-inline: 0;
+  font-size: var(--font-size-micro);
+}
+
+@media (pointer: coarse) {
+  .railZoomReset {
+    min-inline-size: var(--workspace-tool-size-coarse);
+    min-block-size: var(--workspace-tool-size-coarse);
+  }
+}
+
+/* The page being drawn keeps its place above the zoom, so the rail's foot never shifts. */
+.railSpinner {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  block-size: 1.5rem;
+  color: var(--muted-foreground);
+}
+
 .surfaceLink {
   display: inline-flex;
   flex: none;
@@ -186,7 +210,7 @@
   overflow: hidden;
 }
 
-/* « Repères du poste » floats as a panel of the start column when the tool shows it. */
+/* « Repères du poste » floats as a panel of its column when the tool shows it. */
 .marksPanel {
   display: flex;
   flex: 0 1 auto;

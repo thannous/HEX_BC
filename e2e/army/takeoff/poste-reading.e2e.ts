@@ -451,6 +451,9 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       await expect(comparison).toContainText("En attente de lecture");
       await runOwnedPlanDispatch(ui, owner, dossier.projectId);
       await expectPageComparison();
+      // The list « Postes » is a window of the end rail, closed at first.
+      const postesWindow = screen.getByRole("button", "Postes", { exact: true });
+      if (await postesWindow.getAttribute("aria-expanded") !== "true") await postesWindow.click();
       const currentItem = screen.getByRole("option", new RegExp(`^${WC}`));
       await expect(currentItem).toContainText("Mesuré");
       await expect(currentItem).toContainText("2 u");

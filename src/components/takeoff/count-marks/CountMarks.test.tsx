@@ -14,14 +14,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, useCountMarks, type CountMarksAnswer, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
-import { CountMarksToolbarTools } from "@/components/takeoff/count-marks/CountMarksTools";
+import { COUNT_MARKS_HOLD, CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolReviewProvider, useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffCountMark, TakeoffCountMarkSummary } from "@/lib/takeoff/count-marks";
 import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
 import type { CountMarksEditRequest, CountMarksView } from "@/lib/takeoff/count-marks-contracts";
-import { WorkspaceToolbar } from "@/components/workspace";
+import { Workspace, WorkspaceRail, WorkspaceToolbar } from "@/components/workspace";
 
 /** The marks' tools where the detail puts them: in the plan's toolbar. */
 const Tools = () => <WorkspaceToolbar label="Outils du plan"><CountMarksToolbarTools /></WorkspaceToolbar>;
@@ -1460,5 +1460,85 @@ describe("the marks' panel during a guided symbol review", () => {
     rerender(scope("after the review"));
     await screen.findByTestId("reperes-etat");
     expect(tool()).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+// Written with the fix (review of the rails): from 64rem the marks' panel is a window, and its cross or its rail button
+// closed it while a mark was being pointed, the instruction of the gesture gone with it (under 64rem the sheet is held).
+describe("the marks' window against the end rail, from 64rem", () => {
+  function Closer() {
+    const marks = useCountMarks();
+    return <button type="button" onClick={() => marks?.panel.set(false)}>Autre poste</button>;
+  }
+  async function mountWindow() {
+    const { reader } = double(view([mark(1)]));
+    render(
+      <CountMarksScope projectId={PROJECT} answer={answer} page={7} itemLabels={{}} reader={reader}>
+        <Closer />
+        <Workspace canvasLabel="Plan du poste" canvas={<CountMarksLayer frame={frame()} />} end={<CountMarksPanel sheet />}
+          startRail={<WorkspaceRail label="Outils du plan"><CountMarksToolbarTools rail /></WorkspaceRail>}
+          endRail={<WorkspaceRail label="Fenêtres"><CountMarksWindowButton /></WorkspaceRail>} />
+      </CountMarksScope>,
+    );
+    await screen.findByTestId("reperes-etat");
+    return {
+      panel: screen.getByTestId("reperes-panneau"),
+      cross: screen.getByRole("button", { name: "Fermer Repères du poste" }),
+      button: within(screen.getByRole("toolbar", { name: "Fenêtres" })).getByRole("button", { name: "Repères du poste" }),
+      add: within(screen.getByRole("toolbar", { name: "Outils du plan" })).getByRole("button", { name: "Ajouter un repère" }),
+    };
+  }
+
+  it("is held open while a mark is being pointed: its cross and its rail button disabled, the reason said", async () => {
+    const { panel, cross, button, add } = await mountWindow();
+    expect(panel).toBeVisible();
+    expect(cross).not.toHaveAttribute("aria-disabled");
+    expect(button).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByText(COUNT_MARKS_HOLD)).toBeNull();
+    fireEvent.click(add);
+    expect(add).toHaveAttribute("aria-pressed", "true");
+    // Neither way closes the window; each stays reachable and says why, and the window shows the reason.
+    expect(within(panel).getByText(COUNT_MARKS_HOLD)).toBeVisible();
+    for (const control of [cross, button]) {
+      expect(control).toHaveAttribute("aria-disabled", "true");
+      expect(control).not.toBeDisabled();
+      expect(control).toHaveAccessibleDescription(COUNT_MARKS_HOLD);
+      fireEvent.click(control);
+      expect(panel).toBeVisible();
+      expect(button).toHaveAttribute("aria-expanded", "true");
+    }
+    expect(add).toHaveAttribute("aria-pressed", "true");
+    // The gesture left, the window closes again by its cross, the focus on its rail button.
+    key(screen.getByTestId("reperes-calque"), "Escape");
+    expect(add).toHaveAttribute("aria-pressed", "false");
+    expect(cross).not.toHaveAttribute("aria-disabled");
+    expect(button).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByText(COUNT_MARKS_HOLD)).toBeNull();
+    fireEvent.click(cross);
+    expect(panel).not.toBeVisible();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveFocus();
+  });
+
+  it("still opens from its rail button while a mark is being pointed, held from then on", async () => {
+    const { panel, cross, button, add } = await mountWindow();
+    fireEvent.click(cross);
+    expect(panel).not.toBeVisible();
+    fireEvent.click(add);
+    expect(add).toHaveAttribute("aria-pressed", "true");
+    expect(button).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(button);
+    expect(panel).toBeVisible();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("gives the focus to its rail button when the screen closes it under the focus", async () => {
+    const { panel, button } = await mountWindow();
+    const row = list();
+    row.focus();
+    expect(panel).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Autre poste" }));
+    expect(panel).not.toBeVisible();
+    expect(button).toHaveFocus();
   });
 });

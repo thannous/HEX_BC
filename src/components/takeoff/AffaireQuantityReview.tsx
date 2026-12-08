@@ -12,6 +12,7 @@ import { IdenticalSymbolsLayer } from "./identical-symbols/IdenticalSymbolsLayer
 import { EntryDialog } from "./item-table/EntryDialog";
 import { ItemDetailPlanPane, type ItemDetailPlanResolution } from "./item-detail/ItemDetailPlanPane";
 import { rememberItemDetailOpener } from "./item-detail/ItemDetailOpenerFocus";
+import { useAtelierRoomAsk } from "./useAtelierRoomAsk";
 import type { TakeoffAnalysisPointProof } from "@/lib/takeoff/analysis-settings-contract";
 import { ATELIER_NO_LOCATION, atelierAnalysisReturnHref, atelierItemsReturnHref,
   TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
@@ -135,6 +136,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const { guard: blocksNavigation, allowLeave, held: leaveHeld, clear: clearLeaveHeld } = useLeaveGuard();
   const toolViews = useContext(TakeoffToolViewContext);
   const [scope, setScope] = useState<AbortController | null>(null);
+  // « Mesurer une pièce » asked for by the address (the shortcut of the poste's screen), once.
+  const roomAsk = useAtelierRoomAsk(params);
   const [visits] = useState(createAtelierPlanVisits);
   const [visit, setVisit] = useState(() => visits.update(query));
   const navigateReview = useCallback((next: string, replace: boolean) => {
@@ -522,7 +525,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                 })} /> }}
             roomReportTarget={roomReportTarget}
             reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])}
-            onRoomOutlineSaved={() => { void mutate(); }} attestedPlan fill />
+            onRoomOutlineSaved={() => { void mutate(); }} roomAsked={roomAsk.asked} onRoomAskSettled={roomAsk.settle} attestedPlan fill />
           : frame(<WorkspaceNote>{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}
             {returnToItems ? "Revenez aux postes pour choisir une autre lecture." : "Revenez à la revue pour choisir la feuille."}</WorkspaceNote>)}
         </div>

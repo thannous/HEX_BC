@@ -18,6 +18,7 @@ import { RoomOutlinePanel } from "@/components/takeoff/review/RoomOutlinePanel";
 import { RoomOutlineSummary, type RoomOutlineReportPayload, type RoomOutlineReportTarget } from "@/components/takeoff/review/RoomOutlineSummary";
 import { useRoomOutlineEditor } from "@/components/takeoff/review/useRoomOutlineEditor";
 import { useRoomOutlineTools } from "@/components/takeoff/review/useRoomOutlineTools";
+import { useRoomAskOnArrival } from "@/components/takeoff/review/useRoomAskOnArrival";
 import { captureLabels, TakeoffScaleCheck, type ScaleCapture } from "@/components/takeoff/review/TakeoffScaleCheck";
 import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Badge } from "@/components/ui/badge";
@@ -197,7 +198,7 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  */
 export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, readOnly = false, initialSurfaceId = null, surfaceReportTarget, roomReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
-  onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false }: {
+  onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false, roomAsked = false, onRoomAskSettled }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
   workshop?: Workshop; sourcePage?: number; sourceName?: string; sourcePlanFileId?: string;
   renderSourcePdf?: (reason: "missing" | "unavailable") => ReactNode;
@@ -214,6 +215,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   onCalibrationSaved?: () => Promise<void>;
   onRoomOutlineSaved?: (itemId: string) => void | Promise<void>;
   calibrationDisabled?: boolean;
+  /** « Mesurer une pièce » is asked for on arrival (the poste's shortcut): armed once the plan is drawn, or dropped where
+   *  the sheet cannot take a room or another task holds the plan; `onRoomAskSettled` then ends the ask, either way. */
+  roomAsked?: boolean;
+  onRoomAskSettled?: () => void;
 }) {
   const { text: uiText } = useUiLanguage();
   const [reading, setReading] = useState<TakeoffVectorReadingResponse | null>(null);
@@ -551,6 +556,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     && page.surface_sheet.scale_usable && Boolean(geometryDenominator);
   const canProposeRoom = roomSheetEditable && !trace.active && !capture && !editor.draft && !editor.pending
     && Boolean(base) && !planWarning && plan.painted;
+  const startRoom = () => {
+    if (!canProposeRoom || roomEditor.draft || roomEditor.pending || roomEditor.stale) return;
+    setKeyboardPoint(null);
+    setInspectorOpen(false);
+    roomEditor.start("find");
+    workshop?.panels.set("settings", true);
+    if (contextual) frame.current?.focus({ preventScroll: true });
+  };
+  useRoomAskOnArrival(roomAsked, {
+    read: Boolean(reading), failed: Boolean(error), takesRoom: Boolean(page) && roomSheetEditable && !planWarning,
+    drawn: plan.painted && Boolean(base), free: canProposeRoom && !roomEditor.draft && !roomEditor.pending && !roomEditor.stale,
+  }, startRoom, onRoomAskSettled);
   useSurfaceProposalTools(surfaceToolShown && page && selectedSurface && page.surface_sheet ? {
     jobId, id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
     revision: page.surface_sheet.index, gross: selectedSurface.gross, net: selectedSurface.report?.net_m2 ?? selectedSurface.gross,
@@ -726,14 +743,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const cancelTrace = () => {
     returnToTraceControl.current = contextual;
     trace.cancel();
-  };
-  const startRoom = () => {
-    if (!canProposeRoom || roomEditor.draft || roomEditor.pending || roomEditor.stale) return;
-    setKeyboardPoint(null);
-    setInspectorOpen(false);
-    roomEditor.start("find");
-    workshop?.panels.set("settings", true);
-    if (contextual) frame.current?.focus({ preventScroll: true });
   };
   const cancelRoom = () => {
     returnToRoomControl.current = contextual;

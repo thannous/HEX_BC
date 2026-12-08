@@ -246,12 +246,14 @@ export function TakeoffItemDetailScreen(props: Props) {
   if (!analysis) return <TakeoffItemDetailContent {...props} />;
   return (
     <AnalysisReviewFindings projectId={projectId} viewerKey={viewerKey} jobId={analysis.jobId} planKey={analysis.planKey}>
-      {(findings) => <TakeoffItemDetailContent {...props} reviewFindings={findings} />}
+      {(findings, count) => <TakeoffItemDetailContent {...props} reviewFindings={findings} reviewFindingsCount={count} />}
     </AnalysisReviewFindings>
   );
 }
 
-function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, sentCountProofKey, trail }: Props & { reviewFindings?: ReactNode }) {
+function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, reviewFindingsCount, sentCountProofKey, trail }: Props & {
+  reviewFindings?: ReactNode; reviewFindingsCount?: number;
+}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const initialItemId = analysis?.initial.page.lines[0]?.itemId;
@@ -528,7 +530,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         inlineEntry={active?.inline ? { key: active.key, panel: entryPanel } : undefined}
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
-        analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings}
+        analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings} reviewFindingsCount={reviewFindingsCount}
         openNonFound={openNonFound}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />

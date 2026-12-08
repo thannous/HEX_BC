@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks, type CountMarksContextValue, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -10,7 +10,7 @@ import { CountSymbolLegendReview, CountSymbolReview } from "@/components/takeoff
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { CountSymbolSearchInstruction, CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHistory";
-import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/CountMarksTools";
+import { COUNT_MARKS_HOLD, COUNT_MARKS_PANEL_ID, useCountMarksWaiting } from "@/components/takeoff/count-marks/CountMarksTools";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -25,7 +25,9 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { useWorkspaceToolSheet } from "@/components/workspace";
+import {
+  focusWindowButton, useWorkspaceToolSheet, useWorkspaceWindowed, WORKSPACE_PANE_ATTRIBUTE, WorkspaceWindowClose, workspaceContent,
+} from "@/components/workspace";
 import {
   TAKEOFF_COUNT_MARK_REASON_LABELS,
   TAKEOFF_COUNT_MARK_REMOVAL_REASONS,
@@ -571,14 +573,16 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   /** Laid in a Workspace slot of its own, not in a WorkspacePanel (which already is one): under 64rem it is a bottom
    *  sheet and obeys the frame's rule, one sheet at a time: opening it folds the others, another sheet opening folds it.
    *  While one of its tools waits for a gesture on the plan (the search's rectangle, a mark placed or moved), whose
-   *  instruction it shows, it is held: neither folded nor folding, beside the other sheet. */
+   *  instruction it shows, it is held: neither folded nor folding, beside the other sheet. Where the frame shows its end
+   *  column as windows (from 64rem, with rails), it is one of them: a heading with a cross, opened from its rail button;
+   *  held the same way, neither its cross nor its button closes it then, each disabled and the reason said. */
   sheet?: boolean;
   className?: string;
 } = {}) {
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
   const setPanelOpen = marks?.panel.set;
-  const armed = Boolean(search?.selecting) || (marks?.mode.kind ?? "idle") !== "idle";
+  const armed = useCountMarksWaiting();
   useWorkspaceToolSheet(Boolean(sheet) && marks?.panel.open === true, () => setPanelOpen?.(false), armed, marks?.panel);
   const symbolReview = Boolean(search?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
@@ -588,6 +592,14 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   const refusal = useRef<HTMLParagraphElement>(null);
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const windowed = useWorkspaceWindowed() && Boolean(sheet);
+  const holdId = useId();
+  // A window closed under the focus by another way than its cross (the screen, another item): the focus goes to its
+  // button in the rail, never to a part no longer shown. As WorkspacePanel does for its own windows.
+  const closedWindow = windowed && marks?.panel.open === false;
+  useLayoutEffect(() => {
+    if (closedWindow && panel.current?.contains(document.activeElement)) focusWindowButton(panel.current);
+  }, [closedWindow]);
   // « Enregistrer » is disabled while its save runs (a browser takes the focus off it then) and goes with the session bar
   // once its gestures are saved. When the save ends — whichever came first, the focus dropped or the bar unmounted — a
   // keyboard left on the bar or on the document goes where the member continues: the list's current row (the grid holds
@@ -633,8 +645,17 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
 
   return (
     <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panel.open}
-      className={cn("flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface", className)} data-testid="reperes-panneau">
+      className={cn("flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface", className)} data-testid="reperes-panneau"
+      {...(windowed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1 } : {})}>
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
+      {windowed ? (
+        <div className={workspaceContent.windowHeader}>
+          <h2 ref={heading} tabIndex={-1}>Repères du poste</h2>
+          <WorkspaceWindowClose title="Repères du poste" onClose={() => marks.panel.set(false)} disabled={armed}
+            describedBy={armed ? holdId : undefined} />
+        </div>
+      ) : null}
+      {windowed && armed ? <p id={holdId} className={workspaceContent.windowLocked}>{COUNT_MARKS_HOLD}</p> : null}
       <CountSymbolSearchInstruction />
       <CountSymbolReview enabled={tab === "list" && marks.panel.open} />
       {marks.status === "refused" ? (
@@ -667,7 +688,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
       ) : (
         <>
           <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-            <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground">Repères du poste</h2>
+            {windowed ? null : <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground">Repères du poste</h2>}
             <span className="text-xs text-muted-foreground" data-testid="reperes-charges">
               Page {marks.page} : {loaded.marks.length} chargé{loaded.marks.length > 1 ? "s" : ""} sur {loaded.view.total} au total
             </span>

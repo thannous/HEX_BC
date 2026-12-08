@@ -8,6 +8,14 @@ import { readCountAnswers } from "./count-marks-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { acceptOnPlan, fictionalSendPlanPdf, readOwnedLines, seedItemSendAffaire } from "./poste-send-support";
 
+// From 64rem « Apport au devis » is a window of the rail at the right, open at first where the plan has a contribution.
+// The journey reads it whichever state it is in: a closed window is opened first, an open one is left alone.
+type WindowToggle = { getAttribute(name: string): Promise<string | null>; click(): Promise<unknown> };
+const showContribution = async (screen: { getByRole(role: "button", name: string, options: { exact: true }): WindowToggle }) => {
+  const toggle = screen.getByRole("button", "Apport au devis", { exact: true });
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+};
+
 describe("Correction d’un apport de plan au devis", () => {
   test(
     "POSTE-REVISION01 corrige trois repères à deux dans le devis chiffré et bloque le changement d’unité",
@@ -129,8 +137,10 @@ describe("Correction d’un apport de plan au devis", () => {
           if jsonb_array_length(private.takeoff_send_context(t,proj,j,'${line.version_id}')->'peers')<>120 then
             raise exception 'Expected 120 other readings in the context of the preview'; end if;
         end $peers$;`);
-      const openDetail = () =>
-        screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
+      const openDetail = async () => {
+        await screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
+        await showContribution(screen);
+      };
       await openDetail();
       await expect(detail).toContainText("Déjà envoyé");
       await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -266,6 +276,7 @@ describe("Correction d’un apport de plan au devis", () => {
         { jobId: plan.jobId, versionId: copy.body.data.version_id },
       );
       await app.open(upper);
+      await showContribution(screen);
       await expect(detail.getByLabel("Devis à consulter ou corriger")).toHaveValue(copy.body.data.version_id);
       await detail.getByRole("button", "Prévisualiser la correction").click();
       await expect(detail.getByRole("group", "Aperçu de la correction")).toBeVisible();
@@ -341,6 +352,7 @@ describe("Ajout d’un poste à un envoi", () => {
       const showItem = async () => {
         await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}`);
         await ui.screen.getByRole("link", "Détail de « Vanne » sur le plan", { exact: true }).click();
+        await showContribution(ui.screen);
         return ui.locator('[data-testid="revision-detail"]');
       };
       const include = async (amount: string) => {
@@ -358,6 +370,7 @@ describe("Ajout d’un poste à un envoi", () => {
         (await post<{ preview: RevisionPreview }>(route, { action: "preview", ...scope, choices: {} })).preview;
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}`);
       await ui.screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
+      await showContribution(ui.screen);
       const basin = ui.locator('[data-testid="revision-detail"]');
       await basin.getByText("Corriger la saisie du plan", { exact: true }).click();
       await basin.getByLabel("Quantité du plan").fill("3");

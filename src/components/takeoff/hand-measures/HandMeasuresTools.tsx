@@ -6,7 +6,7 @@ import { PenLine, Ruler, Spline } from "lucide-react";
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { bareKeyMayDecide, WorkspaceToolbarSeparator, WorkspaceToolButton, WorkspaceToolSet } from "@/components/workspace";
+import { bareKeyMayDecide, WorkspaceRailWindow, WorkspaceToolbarSeparator, WorkspaceToolButton, WorkspaceToolSet } from "@/components/workspace";
 import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
 import { HAND_MEASURE_SENTENCES as SAY } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
@@ -30,8 +30,10 @@ const valueWords = (value: PlanTraceValue | null, uiText: Translate) => (value ?
  * enough: « Tracer une longueur » and « Suivre un trait du plan » for a member who may draw (pressed while on; L and S from
  * the work, as bareKeyMayDecide allows), and « Mesures à la main », the disclosure of the panel. From the work, Escape
  * cancels the stroke in progress, then leaves the tool; Ctrl/⌘ + Z takes the last point back while one is laid.
+ * `rail`: in the detail's start rail (from 64rem), the two tools alone, as icons; the panel's disclosure is then
+ * HandMeasuresWindowButton, in the end rail. The keys are bound by whichever of the two is shown.
  */
-export function HandMeasuresToolbarTools() {
+export function HandMeasuresToolbarTools({ rail = false }: { rail?: boolean } = {}) {
   const hand = useHandMeasures();
   // Names and words of the tools are props of the kit's parts: translated here, where the catalogue reads them.
   const { text: uiText } = useUiLanguage();
@@ -68,6 +70,21 @@ export function HandMeasuresToolbarTools() {
   const { tool, scaleFirst } = hand;
   const tracing = tool === "trace" || scaleFirst === "trace";
   const following = tool === "follow" || scaleFirst === "follow";
+  if (rail) {
+    return (
+      <>
+        <span ref={anchor} hidden />
+        {hand.canEdit ? (
+          <>
+            <WorkspaceToolButton label={uiText("Tracer une longueur")} shortcut={HAND_MEASURES_KEYS.trace} icon={<PenLine />}
+              pressed={tracing} onClick={() => hand.setTool(tracing ? null : "trace")} />
+            <WorkspaceToolButton label={uiText("Suivre un trait du plan")} shortcut={HAND_MEASURES_KEYS.follow} icon={<Spline />}
+              pressed={following} onClick={() => hand.setTool(following ? null : "follow")} />
+          </>
+        ) : null}
+      </>
+    );
+  }
   return (
     <>
       <span ref={anchor} hidden />
@@ -86,6 +103,15 @@ export function HandMeasuresToolbarTools() {
       </WorkspaceToolSet>
     </>
   );
+}
+
+/** « Mesures à la main » in the detail's end rail: the button of the measures' window, where the toolbar offers it. */
+export function HandMeasuresWindowButton() {
+  const hand = useHandMeasures();
+  const { text: uiText } = useUiLanguage();
+  if (!hand || hand.status === "refused") return null;
+  return <WorkspaceRailWindow label={uiText("Mesures à la main")} icon={<Ruler />} open={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
+    onToggle={() => hand.panel.set(!hand.panel.open)} />;
 }
 
 /**

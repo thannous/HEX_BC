@@ -94,7 +94,8 @@ describe("Symboles identiques sur le plan", () => {
         await browser.mouse.down();
         await browser.mouse.up();
       };
-      // The bar shares the bottom of the plan with its toolbar: never over it, never off the screen.
+      // The bar never covers the plan's tools (the rail at the left from 64rem, the toolbar at the bottom under it)
+      // and never leaves the screen.
       const barClear = () => browser.evaluate(() => {
         const bar = document.querySelector('[role="group"][aria-label="Symboles identiques"]')?.getBoundingClientRect();
         const toolbar = document.querySelector('[role="toolbar"][aria-label="Outils du plan"]')?.getBoundingClientRect();

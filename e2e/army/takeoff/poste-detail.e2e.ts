@@ -163,13 +163,19 @@ describe("Détail du poste", () => {
       const firstSheet = await sheetInRegion();
       expect(firstSheet.painted && firstSheet.inside).toBe(true);
 
-      // « Plan seul » gives the plan the whole screen: the panels and the shell leave, the strip and the toolbar stay.
-      // The way back brings each part as it was, the folded « Postes » folded.
+      // From 64rem the plan's tools stand in a rail at its left and the windows in a rail at its right: « Poste » alone
+      // is open at first, the list « Postes » a window its button opens.
       const planRegion = screen.getByRole("region", "Plan du poste", { exact: true });
-      const postesPanel = screen.getByRole("button", "Postes", { exact: true });
-      const planOnly = screen.getByRole("button", "Plan seul", { exact: true });
-      await postesPanel.click();
+      const planTools = screen.getByRole("toolbar", "Outils du plan", { exact: true });
+      const windows = screen.getByRole("toolbar", "Fenêtres", { exact: true });
+      const postesPanel = windows.getByRole("button", "Postes", { exact: true });
+      const planOnly = planTools.getByRole("button", "Plan seul", { exact: true });
+      await expect(planTools.getByRole("button", "Déplacer le plan", { exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(windows.getByRole("button", "Poste", { exact: true })).toHaveAttribute("aria-expanded", "true");
       await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
+      await expect(list).toHaveCount(0);
+      // « Plan seul » gives the plan the whole screen: the windows, their rail and the shell leave, the strip and the
+      // plan's tools stay. The way back brings each part as it was, the closed « Postes » closed.
       const framed = await planRegion.boundingBox();
       await planOnly.click();
       const showInterface = screen.getByRole("button", "Afficher l’interface", { exact: true });
@@ -181,7 +187,8 @@ describe("Détail du poste", () => {
       // The shell steps aside: its fold (the rail starts folded on the métrés page) and its status band with it.
       await expect(screen.getByRole("button", "Colonnes de gauche", { exact: true })).toHaveCount(0);
       await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toHaveCount(0);
-      await expect(screen.getByRole("toolbar").first()).toBeVisible();
+      await expect(planTools).toBeVisible();
+      await expect(windows).toHaveCount(0);
       await expect.poll(async () => (await planRegion.boundingBox())!.width).toBeGreaterThan(framed!.width);
       await expect.poll(async () => (await planRegion.boundingBox())!.height).toBeGreaterThan(framed!.height);
       shots.planOnly = await app.screenshot("poste-detail-plan-seul");
@@ -191,7 +198,16 @@ describe("Détail du poste", () => {
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await expect(screen.getByRole("button", "Colonnes de gauche", { exact: true })).toBeVisible();
       await expect.poll(async () => (await planRegion.boundingBox())!.width).toBe(framed!.width);
+      // The list closed, its keys still move between the items from the plan, and the strip steps the same way.
+      await planRegion.press("ArrowDown");
+      await expect(detail).toContainText("Poste 2 sur 4");
+      await screen.getByRole("button", "Poste précédent", { exact: true }).click();
+      await expect(detail).toContainText("Poste 1 sur 4");
+      await expect(screen.getByRole("button", "Poste précédent", { exact: true })).toBeDisabled();
+      await expect(screen.getByRole("button", "Poste suivant", { exact: true })).toBeEnabled();
+      await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await postesPanel.click();
+      await expect(postesPanel).toHaveAttribute("aria-expanded", "true");
       await expect(list).toBeVisible();
 
       // 2. The keyboard moves between the items of the frozen order in place: the history does not grow per arrow.
@@ -225,11 +241,18 @@ describe("Détail du poste", () => {
       // 4. A decision through the table's confirmation and its one command, stored in the member's name.
       await option(LABELS[3]).click();
       await expect(evidence.getByRole("heading", LABELS[3], { exact: true })).toBeVisible();
-      await evidence.getByRole("button", "Accepter", { exact: true }).click();
+      // Asked by its key read from the plan, « Poste » open under the member's eyes; Échap there does not leave the screen.
+      await planRegion.press("Escape");
+      await expect(detail).toBeVisible();
+      await planRegion.press("v");
       const confirm = screen.getByRole("dialog");
       await expect(confirm).toContainText("Portée : toute l’affaire");
       await confirm.getByRole("button", "Accepter 1 poste", { exact: true }).click();
       await expect(ui.locator('[data-testid="poste-detail-decision"]')).toContainText("Poste accepté.");
+      // The decision taken, the keyboard is back on the plan, where the next key is read.
+      await expect(confirm).toHaveCount(0);
+      expect(await ui.browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null))
+        .toBe("Plan du poste");
       await expect(evidence).toContainText(/Accepté\s+par .+, le /);
       expect((await readOwnedDecisions(seeded.projectId)).map(({ item_id, kind, actor_id }) => [item_id, kind, actor_id]))
         .toEqual([[item(3), "accepted", owner.userId]]);
@@ -320,7 +343,7 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
         .toContainText("Lecture seule : un opérateur du métré de l’affaire décide de ce poste.");
       await expect(evidence.getByRole("group", "Décider du poste", { exact: true })).toHaveCount(0);
       await expect(evidence.getByRole("textbox", "Quantité retenue", { exact: true })).toHaveCount(0);
-      await list.press("v");
+      await planRegion.press("v");
       await expect(ui.locator('[data-testid="poste-detail-notice"]')).toContainText("Un opérateur du métré de l’affaire peut revoir ce poste.");
       await expect(screen.getByRole("dialog")).toHaveCount(0);
       await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
