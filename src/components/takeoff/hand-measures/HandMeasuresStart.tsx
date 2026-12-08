@@ -1,6 +1,7 @@
 "use client";
 
 import { PenLine, Spline } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { workspaceContent } from "@/components/workspace";
@@ -14,10 +15,12 @@ import { useHandMeasures } from "./handMeasuresContext";
  * toolbar's tools and their keys only go faster.
  */
 
-export function HandMeasuresStart({ className, besidePanel = false }: {
+export function HandMeasuresStart({ className, besidePanel = false, children }: {
   className?: string;
   /** Shown outside the measures' panel (the poste's): it gives way while that panel is open, which says the same. */
   besidePanel?: boolean;
+  /** What follows the two gestures there (the poste's window: the total of its tracés and « Retenir »). */
+  children?: ReactNode;
 }) {
   const hand = useHandMeasures();
   if (!hand || hand.status !== "ready" || !hand.canEdit || (besidePanel && hand.panel.open)) return null;
@@ -40,6 +43,7 @@ export function HandMeasuresStart({ className, besidePanel = false }: {
           </li>
         ))}
       </ul>
+      {children}
     </section>
   );
 }

@@ -328,12 +328,13 @@ export function retainBlocked(sum: { leftOut: number }, quantity: number | null)
 
 /**
  * Whether the detail of a poste offers the hand measures: a metric length poste, on the exact copy a reading sealed
- * (its digest and copy known, its bytes served), never in a review, on an earlier reading, on a sent revision's proof,
+ * (its digest and copy known, its bytes served), from the métré table as in the review of an analysis (the same plan,
+ * the same right, checked again by the database's command), never on an earlier reading, on a sent revision's proof,
  * nor while the poste is withdrawn or hidden.
  */
-export function handMeasuresOffered(input: { analysis: boolean; earlierReading: boolean; sentRevision: boolean; blocked: boolean;
+export function handMeasuresOffered(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
   hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
   planFileId: string | null | undefined }) {
-  return !input.analysis && !input.earlierReading && !input.sentRevision && !input.blocked && !input.hidden
+  return !input.earlierReading && !input.sentRevision && !input.blocked && !input.hidden
     && isHandMeasureUnit(input.unit) && !input.documentUnavailable && Boolean(input.contentSha256 && input.planFileId);
 }

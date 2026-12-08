@@ -75,6 +75,9 @@ import { cn } from "@/lib/utils";
  * what was entered or journaled since.
  */
 
+/** What a plan without a measure to retain says when nothing on the screen offers to measure it. */
+export const NO_MEASURE_SENTENCE = "Ce plan ne donne pas de mesure à retenir. Relisez le plan ou renseignez une saisie justifiée pour ce poste.";
+
 type Props = {
   projectId: string;
   line: ItemDetailLine;
@@ -92,6 +95,11 @@ type Props = {
   historyVersion: number;
   entryScopeActions?: ReactNode;
   measureRetention?: ReactNode;
+  /**
+   * What is said when this plan gives no measure to retain and nothing is decided or entered: by default, to read the plan
+   * again or to enter a justified quantity; the screen may say instead how to measure it on the plan (PosteNoMeasureSentence).
+   */
+  noMeasure?: ReactNode;
   /** « Mesurer ce poste », under the quantities. */
   measure?: ReactNode;
   showPosteDecision: boolean;
@@ -325,7 +333,7 @@ function ItemDetailInlineQuantities({ measured, onThisPlan, retained, unit, whol
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, inlineEntry, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
+    decide, inlineEntry, entryScopeActions, measureRetention, noMeasure, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -548,7 +556,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
             {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} projectId={projectId} /></p> : null}
             {entryScopeActions}
             {answer && answer.outcome !== "measured" && !reading?.sent && !reading?.decision && !reading?.entry && !line.entry && !line.wholeEntry &&
-              <p>Ce plan ne donne pas de mesure à retenir. Relisez le plan ou renseignez une saisie justifiée pour ce poste.</p>}
+              (noMeasure ?? <p>{NO_MEASURE_SENTENCE}</p>)}
             {measureRetention}
           </>
         )}

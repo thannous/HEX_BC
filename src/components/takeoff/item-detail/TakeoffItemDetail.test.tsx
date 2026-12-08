@@ -40,6 +40,7 @@ import {
   PLAN_RDC, PLAN_SCAN, OUTSIDE_ITEM, basinLine, fixtureItemDetailReader, fixtureMeasureReview, notFoundLine, planViews,
 } from "@/lib/takeoff/item-detail.test-fixtures";
 import { fixtureAnswer, fixturePoste, fixtureReading } from "@/lib/takeoff/item-table.test-fixtures";
+import { planTraceValue, sumPlanTraceValues } from "@/lib/takeoff/plan-traces/values";
 
 const rendered: Array<{ url: string; page: number }> = [];
 const failing = new Set<string>();
@@ -2106,6 +2107,67 @@ describe("TakeoffItemDetail, the workshop's room tool from the rail", () => {
     }
     expect(fetches.filter((url) => url.includes("/vector-pages"))).toEqual([`/api/takeoff/jobs/${JOB_RDC}/vector-pages`]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// The review of an analysis offers the hand measures as the detail does (the owner's tablet remark of 2026-12-08): a
+// length poste the analysis did not find is measured where the member reads it, without leaving for the detail.
+describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
+  const SHEET = { width: 1190.55, height: 841.89 };
+  const verifiedScale = { status: "verified" as const, reason: null, denominator: 50,
+    cartouche: { denominator: 50, text: "Échelle 1/50", labelled: true }, format: { cartouche: "A3", page_mm: [420, 297] as [number, number],
+      matches: true }, cotes: [], calibration: null };
+  // 200 points of paper at 1/50: 3,53 m, on page 1 of the plan the analysis searched.
+  const points = [{ x: 100 / SHEET.width, y: 0.5 }, { x: 300 / SHEET.width, y: 0.5 }];
+  const value = planTraceValue({ kind: "length", points }, { scale: verifiedScale, hand: null, size: SHEET })!;
+  const page = { page: 1, revision: 1, planFileId: COPY_RDC, planGeneration: "1",
+    geometry: { version: 1, view_box: [0, 0, SHEET.width, SHEET.height], rotation: 0, user_unit: 1, width: SHEET.width, height: SHEET.height },
+    size: SHEET, scale: verifiedScale, handScale: null, traces: [] as unknown[] };
+  const traces = (laid: boolean) => ({
+    planLogicalId: PLAN_RDC, planContentSha256: "c".repeat(64), itemId: ITEMS.notFound,
+    // The page registered (by another poste's tracé, or one since removed): jsdom draws no page geometry to register it with.
+    pages: [{ ...page, traces: laid ? [{ id: "e0000000-0000-4000-8000-000000000001", itemId: ITEMS.notFound, kind: "length", origin: "hand",
+      points, createdBy: MEMBER, createdAt: "2026-12-08T09:00:00Z", value }] : [] }],
+    totals: laid ? [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }] : [],
+    sentItemIds: [], edit: { allowed: true, reason: null }, viewerId: MEMBER, names: {},
+  });
+  // A length poste (« ml ») the analysis of the ground floor did not find.
+  const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound ? { ...item, expectedUnit: "ml" } : item));
+  async function review() {
+    const page = await fixtureItemDetailReader({ items }).reader.readQueue({ kind: "focus", itemId: ITEMS.notFound });
+    return { jobId: JOB_RDC, planKey: PLAN_RDC, planName: "Plan RDC", at: "2026-11-21T09:00:00.000Z", listSource: null,
+      listRevision: null, method: null, versionId: null,
+      initial: { ...page, evidence: {}, withdrawnCount: 0, notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: ITEMS.basin } } satisfies AnalysisReview;
+  }
+  function serve(laid: boolean) {
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input).includes("/takeoff/plan-traces")
+      ? Response.json({ ok: true, data: traces(laid) }) : others(input))));
+  }
+  const poste = () => within(screen.getByTestId("poste-detail-evidence-panel"));
+
+  it("shows the hand tools in the plan's rail and the poste's window, and says to measure it on the plan", async () => {
+    serve(false);
+    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items }, undefined, null, { analysis: await review() });
+    await settle();
+    const way = within(await poste().findByRole("region", { name: "Mesurer à la main" }));
+    expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toBeVisible();
+    expect(rail("Outils du plan").getByRole("button", { name: "Suivre un trait du plan" })).toBeVisible();
+    expect(rail("Fenêtres").getByRole("button", { name: "Mesures à la main" })).toBeVisible();
+    expect(poste().getByText("Ce plan ne donne pas de mesure à retenir : mesurez-la à la main sur le plan ou renseignez une saisie justifiée."))
+      .toBeInTheDocument();
+    fireEvent.click(way.getByRole("button", { name: "Tracer une longueur" }));
+    expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("retains the total of the poste's tracés from its window through the review's entry, prefilled", async () => {
+    serve(true);
+    const { onGesture } = open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items }, undefined, null,
+      { analysis: await review() });
+    await settle();
+    fireEvent.click(await poste().findByRole("button", { name: "Retenir 3,53 ml" }));
+    expect(onGesture).toHaveBeenCalledWith(expect.objectContaining({ gesture: "enter_quantity", initial: "3,53",
+      measure: { quantity: "3,53", unit: "ml", note: "Mesuré à la main sur le plan : 1 tracé, page 1, page vérifiée (1/50).", planKey: PLAN_RDC } }));
   });
 });
 
