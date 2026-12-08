@@ -378,6 +378,84 @@ describe("the panel", () => {
   });
 });
 
+describe("« Retenir » while the total is about to change", () => {
+  const retain = () => ({ refusal: null, entry: null, affaireEntry: false, onRetain: vi.fn() });
+  const retainButton = () => screen.getByRole("button", { name: /^Retenir .* pour ce poste$/ });
+  /** The double's edits held until released, and its reads held while `hold` is on. */
+  const held = (made: ReturnType<typeof double>) => {
+    const answers: Array<() => void> = [];
+    made.state.answer = (command) => new Promise((resolve) => answers.push(() => resolve(made.apply(command))));
+    let release: () => void = () => undefined;
+    const hold = () => { made.state.holdRead = new Promise<void>((resolve) => { release = resolve; }); };
+    const free = () => { made.state.holdRead = null; release(); };
+    return { answers, hold, free };
+  };
+
+  it("is disabled from a stroke sent until the page is read again, then names the new total", async () => {
+    const made = double({ pages: [page({ traces: [trace(1, [at(100, 200), at(300, 200)]), trace(2, [at(100, 300), at(500, 300)])] })] });
+    const { answers, hold, free } = held(made);
+    mount(made.client, { retain: retain() });
+    await openPanel();
+    expect(await screen.findByRole("button", { name: "Retenir 10,58 m pour ce poste" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 400);
+    tap(300, 400);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(retainButton()).toBeDisabled();
+    // The command applied, the page read again still under way: the old total is not offered.
+    hold();
+    const reads = made.state.reads;
+    await act(async () => answers[0]!());
+    await waitFor(() => expect(made.state.reads).toBe(reads + 1));
+    expect(retainButton()).toBeDisabled();
+    expect(retainButton()).toHaveTextContent("10,58 m");
+    await act(async () => free());
+    // 800 points of paper at 1/50.
+    expect(await screen.findByRole("button", { name: "Retenir 14,11 m pour ce poste" })).toBeEnabled();
+  });
+
+  it("waits for the read a take makes after its command, then names the new total", async () => {
+    const made = double({ pages: [page({ traces: [trace(1, [at(100, 450), at(300, 450)])] })] });
+    const { answers, hold, free } = held(made);
+    mount(made.client, { retain: retain() });
+    await openPanel();
+    expect(await screen.findByRole("button", { name: "Retenir 3,53 m pour ce poste" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan pour le sélectionner."));
+    tap(250, 110, "touch");
+    fireEvent.click(within(card()).getByRole("button", { name: "Prendre ce parcours" }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(retainButton()).toBeDisabled();
+    hold();
+    const reads = made.state.reads;
+    await act(async () => answers[0]!());
+    await waitFor(() => expect(made.state.reads).toBe(reads + 1));
+    expect(retainButton()).toBeDisabled();
+    await act(async () => free());
+    // 200 + 500 points of paper at 1/50.
+    expect(await screen.findByRole("button", { name: "Retenir 12,35 m pour ce poste" })).toBeEnabled();
+  });
+
+  it("comes back after a command lost to the network, on the total as it was", async () => {
+    const { state, client } = double({ pages: [page({ traces: [trace(1, [at(100, 450), at(300, 450)])] })] });
+    let fail: () => void = () => undefined;
+    state.answer = () => new Promise((_, reject) => { fail = () => reject(new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null)); });
+    mount(client, { retain: retain() });
+    await openPanel();
+    await screen.findByRole("button", { name: "Retenir 3,53 m pour ce poste" });
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 400);
+    tap(300, 400);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(retainButton()).toBeDisabled();
+    await act(async () => fail());
+    expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retenir 3,53 m pour ce poste" })).toBeEnabled();
+  });
+});
+
 describe("concurrency and failures", () => {
   it("keeps the stroke on a stale page, reads the page again and says so", async () => {
     const { state, client } = double({ pages: [page()] });

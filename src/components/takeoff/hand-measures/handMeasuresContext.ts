@@ -170,6 +170,11 @@ export type HandMeasuresContextValue = {
   retry: () => void;
   readAgain: () => void;
   busy: boolean;
+  /**
+   * A command of this screen is under way, or the tracés are being read again after it (a take's own read included):
+   * the total may be about to change, so it is not offered to be retained meanwhile.
+   */
+  settling: boolean;
   announcement: string;
   panel: WorkspacePanelState;
   retain: HandMeasuresRetain | null;

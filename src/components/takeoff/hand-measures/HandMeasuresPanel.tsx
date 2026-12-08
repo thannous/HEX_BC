@@ -280,7 +280,7 @@ function Retain({ hand, quantity, pages }: { hand: HandMeasuresContextValue; qua
         : entry && agrees ? null : (
           <>
             {entry ? <p className="text-xs text-foreground-secondary">{uiText(SAY.replaceEntry)}</p> : null}
-            <Button size="sm" className={cn("self-start", touch)} onClick={open}>
+            <Button size="sm" className={cn("self-start", touch)} disabled={hand.settling} onClick={open}>
               <UiText value={entry ? "Remplacer la saisie par {quantity}" : "Retenir {quantity} pour ce poste"} values={{ quantity: shown }} />
             </Button>
           </>

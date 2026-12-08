@@ -125,6 +125,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [notice, setNotice] = useState<HandNotice | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [busy, setBusy] = useState(false);
+  /**
+   * Reads of the tracés in flight, whoever asked them (a command's own, the one after a take or its retry): with `busy`,
+   * the total shown may be about to change (`settling`), and « Retenir » waits for it.
+   */
+  const [reading, setReading] = useState(0);
   const [failed, setFailed] = useState<Failed | null>(null);
   /** A tap of « Suivre un trait » made while the page's strokes are read: taken once they are, or answered by their refusal. */
   const [waiting, setWaiting] = useState<{ page: number; point: PlanTracePoint; kind: HandMeasurePointer } | null>(null);
@@ -191,6 +196,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const asked = targetRef.current;
     if (!asked || !identity) return null;
     const seq = ++reads.current;
+    setReading((count) => count + 1);
     try {
       const next = await client.read({ planLogicalId: asked.plan.logicalId, planContentSha256: asked.plan.contentSha256,
         itemId: asked.itemId });
@@ -208,6 +214,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       }
       setStatus("error");
       return null;
+    } finally {
+      setReading((count) => count - 1);
     }
   }, [client, identity]);
   useEffect(() => {
@@ -753,7 +761,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     dismissNotice: () => setNotice(null), retry,
     inform: (text) => { setNotice({ text, tone: "neutral" }); setAnnouncement(text); },
     readAgain: () => { setStatus((current) => (current === "error" ? "loading" : current)); setAttempt((count) => count + 1); },
-    busy, announcement, panel, retain,
+    busy, settling: busy || reading > 0, announcement, panel, retain,
   };
   const removed = removing ? traces.find((trace) => trace.id === removing) ?? null : null;
   return (
