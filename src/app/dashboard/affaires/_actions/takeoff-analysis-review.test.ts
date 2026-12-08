@@ -41,13 +41,14 @@ describe("openAnalysisPerimeterAction", () => {
     expect(Object.fromEntries(input.search)).toEqual({ poste: ITEM, versionId: VERSION });
   });
 
-  it.each([
+  const invalid: Array<[string, Parameters<typeof openAnalysisPerimeterAction>]> = [
     ["the affaire", ["affaire", JOB, PLAN, null, ITEM]],
     ["the analysis", [PROJECT, "", PLAN, null, ITEM]],
     ["the plan", [PROJECT, JOB, "plan-rdc", null, ITEM]],
     ["the poste", [PROJECT, JOB, PLAN, null, ""]],
     ["the version", [PROJECT, JOB, PLAN, "v2", ITEM]],
-  ] as const)("refuses %s that is not an identifier (400), opening nothing", async (_case, args) => {
+  ];
+  it.each(invalid)("refuses %s that is not an identifier (400), opening nothing", async (_case, args) => {
     expect(await openAnalysisPerimeterAction(...args)).toEqual({ ok: false, status: 400, message: "Analyse invalide." });
     expect(perimeter.openAnalysisPerimeter).not.toHaveBeenCalled();
   });

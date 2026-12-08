@@ -1,13 +1,11 @@
 import { UUID_PATTERN } from "@/lib/value-guards";
 import { atelierAnalysisReturnHref, TAKEOFF_ANALYSIS_PARAM } from "./atelier-proof";
-import { takeoffReviewHref } from "./review-href";
+import { PLAN_REVIEW_CONTEXT_PARAMS, takeoffReviewHref } from "./review-href";
 
-const SELECTION = "suiviLecture";
-const RETURN_QUERY = "suiviFiltres";
-export const PLAN_REVIEW_RESUME_ITEM = "posteRepris";
+const SELECTION = PLAN_REVIEW_CONTEXT_PARAMS.selection;
+const RETURN_QUERY = PLAN_REVIEW_CONTEXT_PARAMS.returnQuery;
+export const PLAN_REVIEW_RESUME_ITEM = PLAN_REVIEW_CONTEXT_PARAMS.resumeItem;
 export const PLAN_REVIEW_RETURN_JOB = "planSuivi";
-/** The parameters of the suivi's way back and resumption, as readPlanReviewContext reads them. */
-export const PLAN_REVIEW_CONTEXT_PARAMS = [SELECTION, RETURN_QUERY, PLAN_REVIEW_RESUME_ITEM] as const;
 
 export const TAKEOFF_ACTIVITY_FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
 const RETURN_FILTERS = ["tab", ...TAKEOFF_ACTIVITY_FILTER_KEYS, "request", "job", "offset", "ends", "postes"] as const;

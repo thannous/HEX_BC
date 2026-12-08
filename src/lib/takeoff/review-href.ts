@@ -39,6 +39,9 @@ export function takeoffReviewHref(input: TakeoffReviewHrefInput): string {
   return search ? `${path}?${search}` : path;
 }
 
+/** The suivi's way back to its list of analyses and the poste it resumes at, on a review's or a poste's address. */
+export const PLAN_REVIEW_CONTEXT_PARAMS = { selection: "suiviLecture", returnQuery: "suiviFiltres", resumeItem: "posteRepris" } as const;
+
 /**
  * The parameters that make a review's address name one of its specialised views (a mode, a view, a comparison, a line):
  * the review renders the postes of its plan only on an address without any of them (the review's page).
