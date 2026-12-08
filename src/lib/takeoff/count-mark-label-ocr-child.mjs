@@ -186,6 +186,148 @@ export function imageRgba(image) {
 }
 
 /**
+ * The letter of a sanitary « TYPE » schematic: the word « TYPE: » is printed in black and its letter follows in a thin
+ * coloured circle that the page's OCR pass misses. A word whose text ends with TYPE (a colon allowed) points at it; a word
+ * that already carries its letter (« TYPE: E ») gives it.
+ * @param {string} text
+ * @returns {{ letter: string | null } | null}
+ */
+export function typeWordLetter(text) {
+  const kept = String(text).trim();
+  // The glyph after « TYPE: » keeps its case until acceptedLetter reads it: a lone « l », « 1 » or « | » is the letter I.
+  const carried = /(?:^|\s)TYPE\s*:?\s*([A-Za-z1|!])$/i.exec(kept);
+  if (carried) return { letter: acceptedLetter(carried[1]) };
+  return /(?:^|\s)TYPE\s*:?$/i.test(kept) ? { letter: null } : null;
+}
+
+/**
+ * Where the circled letter stands in the render, from the box of its « TYPE: » word (render pixels): just right of the
+ * word, three word heights wide and two high around the word's middle, inside the canvas. Null when nothing is left.
+ * @param {{ x: number, y: number, width: number, height: number }} box
+ * @param {{ width: number, height: number }} canvas
+ */
+export function schematicLetterCrop(box, canvas) {
+  const height = box.height;
+  const x0 = Math.max(0, Math.floor(box.x + box.width)), x1 = Math.min(canvas.width, Math.ceil(box.x + box.width + 3 * height));
+  const middle = box.y + height / 2;
+  const y0 = Math.max(0, Math.floor(middle - height)), y1 = Math.min(canvas.height, Math.ceil(middle + height));
+  return x1 - x0 >= 4 && y1 - y0 >= 4 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
+}
+
+/**
+ * Every pixel that is not white turns black, any other white (RGBA, in place): the cyan letter and its circle read as ink.
+ * @param {Uint8ClampedArray | Uint8Array} data
+ * @param {number} [whiteFrom] the smallest channel value a white pixel keeps on every channel
+ */
+export function recolourToBlack(data, whiteFrom = 230) {
+  for (let index = 0; index + 3 < data.length; index += 4) {
+    const white = data[index + 3] < 16 || Math.min(data[index], data[index + 1], data[index + 2]) >= whiteFrom;
+    const value = white ? 255 : 0;
+    data[index] = value;
+    data[index + 1] = value;
+    data[index + 2] = value;
+    data[index + 3] = 255;
+  }
+  return data;
+}
+
+/**
+ * The ink that touches the crop's border is not the letter (its circle cut by the crop, the end of the word « TYPE: »):
+ * it turns white, so that the letter stands alone (RGBA after recolourToBlack, in place).
+ * @param {Uint8ClampedArray | Uint8Array} data
+ * @param {number} width
+ * @param {number} height
+ */
+export function clearBorderInk(data, width, height) {
+  const stack = [];
+  const ink = (x, y) => data[(y * width + x) * 4] === 0;
+  for (let x = 0; x < width; x += 1) stack.push([x, 0], [x, height - 1]);
+  for (let y = 0; y < height; y += 1) stack.push([0, y], [width - 1, y]);
+  while (stack.length) {
+    const [x, y] = stack.pop();
+    if (x < 0 || y < 0 || x >= width || y >= height || !ink(x, y)) continue;
+    const index = (y * width + x) * 4;
+    data[index] = data[index + 1] = data[index + 2] = 255;
+    stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  return data;
+}
+
+/**
+ * The letter « I » when the recognizer sees nothing: its detector finds no text in a lone thin bar. The ink left (after
+ * recolourToBlack and clearBorderInk) is then one upright bar, at least three times as high as wide, filling most of its
+ * box, a fifth of the crop's height (2 word heights) and 8 px at least (measured: an « I » of 18 px in a 75 px crop). Null otherwise (no ink, or any other shape).
+ * @param {Uint8ClampedArray | Uint8Array} data RGBA, black ink on white
+ * @param {number} width
+ * @param {number} height
+ */
+export function loneBarLetter(data, width, height) {
+  let x0 = width, y0 = height, x1 = -1, y1 = -1, ink = 0;
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+    if (data[(y * width + x) * 4] !== 0) continue;
+    ink += 1;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+  }
+  if (!ink) return null;
+  const boxWidth = x1 - x0 + 1, boxHeight = y1 - y0 + 1;
+  return boxHeight >= 3 * boxWidth && boxHeight >= Math.max(8, height / 5) && ink >= 0.6 * boxWidth * boxHeight ? "I" : null;
+}
+
+/**
+ * The one letter A–Z a recognition gave, its circle's traces and punctuation left aside; null otherwise.
+ * @param {string} text
+ */
+export function acceptedLetter(text) {
+  const kept = String(text).replace(/[\s:;.,'"`°()[\]{}\\/_-]/g, "");
+  // A lone bar read as a lowercase « l », a « 1 » or a « | » is the letter « I ».
+  if (/^[l1|!]$/.test(kept)) return "I";
+  // Otherwise bars are its circle's traces (« |D| »).
+  const upper = kept.replace(/[|!]/g, "").toUpperCase();
+  return /^[A-Z]$/.test(upper) ? upper : null;
+}
+
+/**
+ * The letter of one rendered schematic, from its words: every « TYPE » word's letter, by its own text or by recognising the
+ * recoloured area right of it (`recognise` gets a canvas and gives the texts it read). Null when none reads, or when they
+ * name different letters.
+ * @param {Array<{ text: string, box: { x: number, y: number, width: number, height: number } }>} words
+ * @param {{ width: number, height: number, getContext: (kind: "2d") => any }} canvas
+ * @param {(crop: any) => Promise<string[]>} recognise
+ * @param {(width: number, height: number) => any} createCanvas
+ */
+export async function schematicLetter(words, canvas, recognise, createCanvas) {
+  const letters = new Set();
+  for (const word of words) {
+    const found = typeWordLetter(word.text);
+    if (!found) continue;
+    if (found.letter) {
+      letters.add(found.letter);
+      continue;
+    }
+    const crop = schematicLetterCrop(word.box, canvas);
+    if (!crop) continue;
+    const pixels = canvas.getContext("2d").getImageData(crop.x, crop.y, crop.width, crop.height);
+    clearBorderInk(recolourToBlack(pixels.data), crop.width, crop.height);
+    // One big glyph on a white margin: the recognizer reads a lone letter best at about 64 px high.
+    const scale = Math.max(1, 64 / crop.height), margin = 24;
+    const small = createCanvas(crop.width, crop.height);
+    small.getContext("2d").putImageData(pixels, 0, 0);
+    const big = createCanvas(Math.ceil(crop.width * scale) + 2 * margin, Math.ceil(crop.height * scale) + 2 * margin);
+    const context = big.getContext("2d");
+    context.fillStyle = "white";
+    context.fillRect(0, 0, big.width, big.height);
+    context.drawImage(small, margin, margin, crop.width * scale, crop.height * scale);
+    const letter = acceptedLetter((await recognise(big)).join("")) ?? loneBarLetter(pixels.data, crop.width, crop.height);
+    if (letter) letters.add(letter);
+  }
+  // Two « TYPE » words of one image naming different letters: the image is no one block's schematic.
+  return letters.size === 1 ? [...letters][0] : null;
+}
+
+/**
  * First program: the crops of a page's images, drawn from their decoded pixels, as PNG. pdf.js decodes every image of the
  * page with its operator list, so this runs apart from the recognizer, whose memory would add to it.
  */
@@ -256,7 +398,8 @@ async function cropMain(input, write) {
       const left = (remaining.get(placement.image) ?? 1) - 1;
       remaining.set(placement.image, left);
       if (left <= 0) image.data = null;
-      write({ kind: "crop", crop: { x0: placement.x0, y0: placement.y0, scale, sourceDpi: placement.sourceDpi,
+      write({ kind: "crop", crop: { x0: placement.x0, y0: placement.y0, x1: placement.x1, y1: placement.y1,
+        pixels: placement.pixelWidth * placement.pixelHeight, scale, sourceDpi: placement.sourceDpi,
         png: canvas.toBuffer("image/png").toString("base64") } });
     }
     write({ kind: "done", complete: true });
@@ -302,10 +445,16 @@ async function readMain(input, write) {
       const canvas = canvasModule.createCanvas(picture.width, picture.height);
       canvas.getContext("2d").drawImage(picture, 0, 0);
       const result = await service.recognize(canvas, { flatten: true, noCache: true });
-      write({ kind: "image", image: { x0: crop.x0, y0: crop.y0, scale: crop.scale, sourceDpi: crop.sourceDpi,
-        words: (result.results || []).map((entry) => ({ text: String(entry.text).slice(0, 500), confidence: entry.confidence,
-          box: { x: entry.box.x, y: entry.box.y, width: entry.box.width, height: entry.box.height } }))
-          .filter((entry) => entry.text.trim() && [entry.confidence, entry.box.x, entry.box.y, entry.box.width, entry.box.height].every(Number.isFinite)) } });
+      const words = (result.results || []).map((entry) => ({ text: String(entry.text).slice(0, 500), confidence: entry.confidence,
+        box: { x: entry.box.x, y: entry.box.y, width: entry.box.width, height: entry.box.height } }))
+        .filter((entry) => entry.text.trim() && [entry.confidence, entry.box.x, entry.box.y, entry.box.width, entry.box.height].every(Number.isFinite));
+      // The schematic's type letter (count-mark-blocks.ts), read in this crop: a failure leaves the image without one.
+      const letter = await schematicLetter(words, canvas, async (small) => {
+        const read = await service.recognize(small, { flatten: true, noCache: true });
+        return (read.results || []).map((entry) => String(entry.text));
+      }, (width, height) => canvasModule.createCanvas(width, height)).catch(() => null);
+      write({ kind: "image", image: { x0: crop.x0, y0: crop.y0, x1: crop.x1, y1: crop.y1, pixels: crop.pixels, scale: crop.scale, sourceDpi: crop.sourceDpi,
+        letter, words } });
     }
   } finally {
     await service.destroy();

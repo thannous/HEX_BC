@@ -4,6 +4,7 @@ import { combineReaders } from "./bench/count-pins/fusion";
 import { replayTiles, tileLayout } from "./bench/count-pins/replay";
 import type { JudgedPin, PageFrame, Pin } from "./bench/count-pins/types";
 
+import { blockSourceKey } from "./count-mark-blocks";
 import { COUNT_MARK_READER_VERSION, type MarkCoverage } from "./count-mark-schedule";
 export type ReaderTarget = { id: string; organ: Pin["organ"]; requiresDn: boolean };
 
@@ -23,19 +24,27 @@ export const locationResponse = z
   .strict();
 
 type Tile = ReturnType<typeof tileLayout>[number];
+/** The page's grid of tiles (its sealed call slots). */
+export const replayTileLayout = tileLayout;
 type Located = {
   status: "complete";
   pins: Array<z.infer<typeof locationResponse>["pins"][number] & { poste: string }>;
 };
 type Abstention = { status: "truncated" | "failed" | "unknown" | "not_read"; stop?: boolean };
 
+/**
+ * Reads the tiles of a page in order: the page's grid, or the targeted crops of its sanitary blocks (count-mark-blocks.ts),
+ * which take the grid's first slots (the sealed calls of the page are its grid's: a slot left unused is not read).
+ */
 export async function readCountMarkTiles(
   page: PageFrame,
   target: ReaderTarget,
   read: (tile: Tile) => Promise<Located | Abstention>,
+  targeted?: readonly Tile[],
 ) {
-  const layout = tileLayout(page);
-  const tiles: MarkCoverage[number]["tiles"] = layout.map(() => "not_read");
+  const grid = tileLayout(page);
+  const layout = targeted && targeted.length <= grid.length ? targeted : grid;
+  const tiles: MarkCoverage[number]["tiles"] = grid.map(() => "not_read");
   const recordings: unknown[] = [];
   let stopped = false;
   for (const tile of layout) {
@@ -53,9 +62,12 @@ export async function readCountMarkTiles(
       break;
     }
   }
-  const decoded = replayTiles(page, [target], recordings);
+  const decoded = replayTiles(page, [target], recordings, layout);
   return { pins: decoded.pins, tiles, stopped };
 }
+
+/** A targeted tile's blocks (their letters) and the observation whose schematic labels named them, when known. */
+export type TileBlocks = { letters: readonly string[]; observation: number | null };
 
 export function pageProposals(
   vector: JudgedPin[],
@@ -63,13 +75,14 @@ export function pageProposals(
   page: PageFrame,
   itemId: string,
   diameter: string | null,
+  targeted?: { layout: readonly Tile[]; blocks: readonly TileBlocks[] },
 ) {
   const onPage = (p: JudgedPin) => p.x >= 0 && p.x <= page.width && p.y >= 0 && p.y <= page.height;
   const drawing = vector.filter(onPage);
   const all = drawing.concat(tiles.filter(onPage));
   const tagged = all.map((pin, i) => ({ ...pin, evidence: [...pin.evidence, "source:" + i] }));
   const fused = combineReaders(tagged.slice(0, drawing.length), tagged.slice(drawing.length));
-  const layout = tileLayout(page);
+  const layout = targeted?.layout ?? tileLayout(page);
   const marks = fused.slice(0, 5000).map((hit, index) => {
     const sources = hit.evidence.filter((s) => s.startsWith("source:")).map((s) => all[Number(s.slice(7))]);
     const ambiguous = hit.evidence.includes("ambiguous-neighbours");
@@ -89,12 +102,14 @@ export function pageProposals(
       ];
       const validBox = box && box[0] < box[2] && box[1] < box[3];
       const dn = p.dn?.match(/^DN (\d+)$/)?.[1];
+      const block = tile && targeted?.blocks[tile.id];
       return {
         item_id: itemId,
         state: conflict ? "to_attribute" : "proposed",
         method,
         method_version: COUNT_MARK_READER_VERSION,
-        source_key: [ambiguous ? "neighbours" : "pin", method, page.page, index, i].join(":"),
+        source_key: [ambiguous ? "neighbours" : "pin", method, page.page, index, i, ...(block ? [blockSourceKey(block.letters)] : [])].join(":"),
+        ...(block && block.observation !== null && { observation_ordinal: block.observation }),
         source_ref: tile ? "tile:" + (tile.id + 1) : [p.method, ...p.evidence.slice(0, 4)].join(":").slice(0, 200),
         subtype: p.organ,
         x: p.x / page.width,

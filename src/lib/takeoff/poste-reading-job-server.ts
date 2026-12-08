@@ -1,7 +1,11 @@
 import "server-only";
 
-import { LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, locateLabelGeneration, withLabelMarks } from "./count-mark-labels-server";
-import { countMarkExecution, prepareCountMarkReading, produceCountMarkGeneration } from "./count-mark-worker-server";
+import {
+  blockTargetsOf, LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, locateLabelGeneration, withLabelMarks,
+} from "./count-mark-labels-server";
+import {
+  blockReadingWarning, countMarkExecution, prepareCountMarkReading, produceCountMarkGeneration,
+} from "./count-mark-worker-server";
 import type { StructuredCall } from "@/lib/ai/structured-call";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { readSealedItemListItems } from "@/lib/takeoff/item-list-server";
@@ -224,31 +228,41 @@ export async function processItemListLevelC(input: {
   const vectors = storableVectorOutcomes(pages);
   const vectorOutcomes = vectors.outcomes;
   const plan = finishPlanReading(reading, items, posteVectorReadings(vectorOutcomes, planFile.plan_file_id), job.id);
+  const publicationAt = (completedAt: Date) => buildTakeoffItemAnswersPublication({ job, items, reading, plan, planFile,
+    vectorOutcomes, vectorLeftOut: vectors.leftOut, renderWarnings, completedAt,
+    totalDurationMs: Math.max(reading.durationMs, completedAt.getTime() - input.processingStartedAt.getTime()),
+    model: input.model, fileName: sourceFile.fileName, mimeType: sourceFile.mimeType,
+    list: { revisionId: input.order.revisionId, revision: input.order.revision, itemCount: input.order.itemCount },
+    runMetrics: buildLevelCRunMetricRows({ supabase: input.supabase, job, metrics: reading.metrics,
+      hint: { sourceFileName: sourceFile.fileName } }) });
+  let completedAt = input.now();
+  const draft = publicationAt(completedAt);
+  // Where each counted observation's cited text stands on its page: free proposals to verify, linked to their observation,
+  // located before the lease is renewed. Locating never stops a paid reading: a failure, a scan or nothing found publishes
+  // the answers without them. (The vector reading above keeps no page's extraction: each page cited is extracted again.)
+  // Located before the paid marks: the schematics whose labels it found say which sanitary blocks those read.
+  const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes),
+    deadline: performance.now() + LABEL_LOCATE_JOB_BUDGET_MS,
+    answers: labelAnswersOf(draft.p_answers, items) }).catch(() => null) : null;
   // These positions are evidence for human review. Only the independent item reading above supplies observations.
-  const marks = markReading && await produceCountMarkGeneration(markReading, input.call, input.model);
+  const marks = markReading && await produceCountMarkGeneration(markReading, input.call, input.model,
+    labels ? blockTargetsOf(labels, markReading.item.id) : undefined);
   if (marks) {
     for (const key of ["inputTokens", "outputTokens", "reasoningTokens", "totalTokens"] as const) reading.tokenUsage[key] += marks.usage[key];
     reading.costCents += marks.costCents;
     reading.calls += marks.calls;
   }
-  const completedAt = input.now();
+  // The paid marks' calls and usage join the reading's: the publication is built again with them.
+  if (marks) completedAt = input.now();
+  const publication = marks ? publicationAt(completedAt) : draft;
   const totalDurationMs = Math.max(reading.durationMs, completedAt.getTime() - input.processingStartedAt.getTime());
-  const publication = buildTakeoffItemAnswersPublication({ job, items, reading, plan, planFile, vectorOutcomes,
-    vectorLeftOut: vectors.leftOut, renderWarnings, completedAt,
-    totalDurationMs, model: input.model, fileName: sourceFile.fileName, mimeType: sourceFile.mimeType,
-    list: { revisionId: input.order.revisionId, revision: input.order.revision, itemCount: input.order.itemCount },
-    runMetrics: buildLevelCRunMetricRows({ supabase: input.supabase, job, metrics: reading.metrics,
-      hint: { sourceFileName: sourceFile.fileName } }) });
   if (marks) {
     publication.p_result.count_mark_generation = marks.generation;
     publication.p_result.provider_meta.count_marks = marks.coverage;
+    if (marks.blocks.length) publication.p_result.provider_meta.count_mark_blocks = marks.blocks;
+    const byBlock = blockReadingWarning(marks.blocks, marks.coverage);
+    if (byBlock) publication.p_result.warnings.push(byBlock);
   }
-  // Where each counted observation's cited text stands on its page: free proposals to verify, linked to their observation,
-  // located before the lease is renewed. Locating never stops a paid reading: a failure, a scan or nothing found publishes
-  // the answers without them. (The vector reading above keeps no page's extraction: each page cited is extracted again.)
-  const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes),
-    deadline: performance.now() + LABEL_LOCATE_JOB_BUDGET_MS,
-    answers: labelAnswersOf(publication.p_answers, items) }).catch(() => null) : null;
   if (labels?.generation) {
     const paid = publication.p_result.count_mark_generation;
     publication.p_result.count_mark_generation = paid ? withLabelMarks(paid, labels.generation.marks) : labels.generation;

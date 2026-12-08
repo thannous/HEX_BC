@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pageProposals, readCountMarkTiles } from "./count-mark-reading";
 import { tileLayout } from "./bench/count-pins/replay";
 
-import { countMarkSchedule, countMarkReaderStatus, publishedMarkCoverage } from "./count-mark-schedule";
+import { countMarkSchedule, countMarkReaderStatus, describeMarkCoverage, publishedMarkCoverage } from "./count-mark-schedule";
 
 const page = { width: 700, height: 400, sheet: "fiction", generation: "g1", page: 7 };
 const target = { id: "valve-a", organ: "vanne" as const, requiresDn: true, basis: "u", discriminants: [] };
@@ -96,4 +96,23 @@ it("keeps ambiguous neighbours separate, and both source positions when two read
   expect(nearby.marks).toHaveLength(3);
   expect(nearby.marks.every((m) => m.proposals.every((p) => p.state === "to_attribute"))).toBe(true);
   expect(pageProposals([at(-1)], [], page, target.id, null).marks).toEqual([]);
+});
+
+describe("the coverage of a page read by sanitary block", () => {
+  const sheet = { page: 1, vector_state: "read" as const, tiles: ["read", "not_read", "read", "not_read", "not_read", "not_read"] as const,
+    limited: false };
+  const blocks = [{ page: 1, blocks: [{ tile: 1, letters: ["H"], status: "read" }, { tile: 2, letters: ["I"], status: "not_read",
+    render_incomplete: true }, { tile: 3, letters: ["D", "M"], status: "read" }] }];
+
+  it("names the blocks read, the calls made of those confirmed, and why a block was not read", () => {
+    const [page] = publishedMarkCoverage([{ ...sheet, tiles: [...sheet.tiles] }], blocks)!;
+    expect(describeMarkCoverage(page)).toBe(
+      "Page 1 · Dessin lu · Blocs H, D+M lus (2 appels sur 6 confirmés) · Bloc I non lu : image du plan absente du rendu");
+  });
+
+  it("keeps the grid's words for a page read by tiles, and ignores malformed blocks", () => {
+    const [page] = publishedMarkCoverage([{ ...sheet, tiles: [...sheet.tiles] }], [{ page: 1, blocks: [{ tile: 9 }] }])!;
+    expect(page.blocks).toBeUndefined();
+    expect(describeMarkCoverage(page)).toContain("2 tuiles lues sur 6");
+  });
 });

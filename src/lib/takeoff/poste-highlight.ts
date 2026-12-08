@@ -184,4 +184,5 @@ export const POSTE_HIGHLIGHT_WORDS = {
   close: "Fermer la surbrillance",
   goTo: (page: number) => `Aller à la page ${page}`,
   position: (current: number, count: number) => `Élément ${current} sur ${count}`,
+  findInRooms: "Trouver dans les pièces",
 } as const;
