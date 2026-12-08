@@ -287,36 +287,6 @@ describe("POST identical-symbols", () => {
     expect(pictures()).toBe(1);
   }, 30_000);
 
-  // A corner of the drawn sheet that holds no drawing: framed, it is matched on the page's pixels, rendered finer the
-  // smaller the frame (drawnRenderEdge).
-  const blankCorner = (side: number) => ({ jobId: JOB, planFileId: FILE, page: 1, box: { x0: 0.01, y0: 0.01, x1: 0.01 + side, y1: 0.01 + side } });
-  const pictureEdges = () => vi.mocked(renderPdfPages).mock.calls.flatMap(([, options]) => options.image ? [options.image.maxEdgePx] : []);
-  const failedPicture = { status: "complete", timedOut: false, pageCount: 1,
-    pages: [{ page: 1, text: "", textTruncated: false, image: null, imageIssue: "too_large", droppedImages: 0, renderMs: 1, failed: false }] };
-
-  it("renders a drawn page at its usual size when the finer picture cannot be made, and keeps it for the next tap", async () => {
-    vi.mocked(renderPdfPages).mockImplementationOnce(async () => failedPicture as never);
-    expect((await answerOf(await post(PROJECT, blankCorner(0.005)))).status).toBe("no_symbol");
-    expect(pictureEdges()).toEqual([4800, 1600]);
-    expect((await answerOf(await post(PROJECT, blankCorner(0.005)))).status).toBe("no_symbol");
-    expect(pictureEdges()).toHaveLength(2);
-  }, 30_000);
-
-  it("reads a finer picture once for two taps that find the page's picture of another size", async () => {
-    const render = hold();
-    const actual = await vi.importActual<typeof import("@/lib/pdf/page-render-server")>("@/lib/pdf/page-render-server");
-    vi.mocked(renderPdfPages).mockImplementationOnce(async (...args) => { await render.held; return actual.renderPdfPages(...args); });
-    const usual = post(PROJECT, blankCorner(0.04));
-    await vi.waitFor(() => expect(pictureEdges()).toEqual([1600]));
-    // Two taps framing a small symbol arrive while the usual picture is made: both find it, of another size.
-    const finer = [post(PROJECT, blankCorner(0.005)), post(PROJECT, blankCorner(0.005))];
-    await turns(40);
-    render.release();
-    expect(await Promise.all([usual, ...finer].map(async (tap) => (await answerOf(await tap)).status)))
-      .toEqual(["no_symbol", "no_symbol", "no_symbol"]);
-    expect(pictureEdges()).toEqual([1600, 4800]);
-  }, 30_000);
-
   it("reads the page's bytes again with the waiting member's own reading, not the latest arrival's", async () => {
     jobs.push({ id: OTHER_JOB, tenant_id: TENANT, project_id: PROJECT });
     const read = hold();

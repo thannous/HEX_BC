@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
@@ -113,14 +113,19 @@ function collectCommitsToCheck(remote, location, updates) {
 async function checkCommit(tip, plan) {
   const hasLint = plan.lintFiles.size > 0;
   const hasHygiene = treeHasFile(tip, "scripts/check-repository-hygiene.mjs");
+  // The repository's conventions (design tokens, SQL tests, Markdown links…): about a second for the whole tree, so they
+  // fail here rather than in the pull request's « Statique » job.
+  const hasConventions = treeHasFile(tip, "scripts/check-conventions.mjs") && treeHasFile(tip, "config/lint-baselines.json");
   const hasMigrationGuard = plan.migrationChecks.size > 0 && treeHasFile(tip, "scripts/guard-supabase-migrations.ts");
   const hasTypecheck = plan.needsTypecheck && treeHasFile(tip, "scripts/typecheck.mjs") && treeHasFile(tip, "tsconfig.json");
 
-  if (!hasLint && !hasHygiene && !hasMigrationGuard && !hasTypecheck) {
+  if (!hasLint && !hasHygiene && !hasConventions && !hasMigrationGuard && !hasTypecheck) {
     return { linted: 0, checks: [] };
   }
 
-  const temporary = mkdtempSync(join(tmpdir(), "mergeone-pre-push-"));
+  // The real path: on macOS the temporary folder is a link (/var → /private/var), and a script that checks it is run
+  // directly (import.meta.url against argv[1]) would not recognise itself and exit 0 without checking anything.
+  const temporary = mkdtempSync(join(realpathSync(tmpdir()), "mergeone-pre-push-"));
   const snapshot = join(temporary, "tree");
   const indexFile = join(temporary, "index");
   const gitDir = git(["rev-parse", "--absolute-git-dir"]).trim();
@@ -159,6 +164,16 @@ async function checkCommit(tip, plan) {
       completedCheckNames.push("repository hygiene");
       childChecks.push(
         runNodeCheck("check:repository-hygiene", [join(snapshot, "scripts/check-repository-hygiene.mjs")], {
+          cwd: snapshot,
+          env: snapshotGitEnv,
+        }),
+      );
+    }
+
+    if (hasConventions) {
+      completedCheckNames.push("conventions");
+      childChecks.push(
+        runNodeCheck("check:conventions", [join(snapshot, "scripts/check-conventions.mjs")], {
           cwd: snapshot,
           env: snapshotGitEnv,
         }),
