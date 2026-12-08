@@ -89,10 +89,10 @@ const nextConfig: NextConfig = {
       "./node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.js",
       "./node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm",
     ],
-    // The label locator reads the labels printed in a plan's raster images in a separate Node process
-    // (src/lib/takeoff/count-mark-label-ocr-server.ts): the OCR on onnxruntime's WebAssembly backend and its models.
+    // The label locator reads the labels printed in a plan's raster images in separate Node processes
+    // (src/lib/takeoff/count-mark-label-ocr-server.ts): the OCR on onnxruntime's WebAssembly backend and its models. A
+    // reading's job also locates, but only on its creator's Mac (assertLocalTakeoffExecutionHost), never in a function.
     "/api/affaires/*/takeoff/count-marks/locate": LABEL_OCR_RUNTIME_FILES,
-    "/api/internal/takeoff/process-job": LABEL_OCR_RUNTIME_FILES,
     "/api/docs/swagger-ui/*": [
       "./node_modules/swagger-ui-dist/swagger-ui.css",
       "./node_modules/swagger-ui-dist/swagger-ui-bundle.js",

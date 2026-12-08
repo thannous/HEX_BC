@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { GlobalFonts, createCanvas } from "@napi-rs/canvas";
-import { PDFDocument } from "pdf-lib";
+import { degrees, PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -53,12 +53,40 @@ describe("reading the labels printed in a page's images", () => {
     expect(Math.abs(lavabo.y - 162.5)).toBeLessThan(3);
   }, 60_000);
 
+  it("places the labels of a turned sheet with a crop box in the visible page's frame", async () => {
+    const document = await PDFDocument.create();
+    const page = document.addPage([1000, 700]);
+    page.setCropBox(50, 40, 900, 600);
+    page.setRotation(degrees(90));
+    // Drawn a quarter turn counter-clockwise, so that the sheet turned clockwise shows it upright: 400 × 250 pt at 288 dpi.
+    page.drawImage(await document.embedPng(schematicPng()), { x: 600, y: 150, width: 400, height: 250, rotate: degrees(90) });
+    const result = await readPageImageWords(await document.save(), 1, { timeoutMs: 30_000 });
+    expect(result.complete).toBe(true);
+    const centre = (str: string) => result.texts.filter(({ text }) => text.str.trim().toUpperCase() === str)
+      .map(({ text }) => ({ x: text.x + text.width / 2, y: text.y - text.height / 2 }));
+    // A pixel (u, v from the bottom) of the image is the sheet's point (600 − 250 v, 150 + 400 u), seen at (y − 40, x − 50).
+    const [wc] = centre("WC");
+    expect(Math.abs(wc.x - 310)).toBeLessThan(3);
+    expect(Math.abs(wc.y - 425)).toBeLessThan(3);
+    const [lavabo] = centre("LAVABO");
+    expect(Math.abs(lavabo.x - 210)).toBeLessThan(3);
+    expect(Math.abs(lavabo.y - 362.5)).toBeLessThan(3);
+  }, 60_000);
+
+  it("stops a program whose memory passes its budget, and says the page was not all read", async () => {
+    const result = await readPageImageWords(await planWithSchematic(), 1, { timeoutMs: 30_000,
+      memoryBytes: { crop: 16 * 1024 ** 2, read: 16 * 1024 ** 2 } });
+    expect(result.complete).toBe(false);
+    expect(result.texts).toEqual([]);
+    expect(result.failure).toMatch(/^crop: \d+ MB resident$/);
+  }, 30_000);
+
   it("reads nothing, and loads no model, on a page without an image or an empty page", async () => {
     const document = await PDFDocument.create();
     document.addPage([600, 400]).drawText("WC fictif", { x: 100, y: 200, size: 12 });
     document.addPage([600, 400]);
     const bytes = await document.save();
-    await expect(readPageImageWords(bytes, 1, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true });
-    await expect(readPageImageWords(bytes, 2, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true });
+    await expect(readPageImageWords(bytes, 1, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true, failure: null });
+    await expect(readPageImageWords(bytes, 2, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true, failure: null });
   }, 30_000);
 });
