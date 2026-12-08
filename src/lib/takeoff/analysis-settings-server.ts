@@ -10,6 +10,7 @@ import { assertTakeoffEnabled } from "./feature-flags";
 import { itemTemplateDefinitionFromTemplate, itemTemplateDefinitionSchema } from "./item-template";
 import { PLUMBING_TEMPLATE } from "./plumbing-template";
 import { readSealedItemListItems } from "./item-list-server";
+import { readWaitingRequestPreparation } from "./analysis-preparation-server";
 
 type Client = Awaited<ReturnType<typeof requireAffaireAccess>>["context"]["supabase"];
 type Scope = { tenantId: string; projectId: string };
@@ -73,7 +74,7 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
   const { context: { supabase, tenantId } } = await requireAffaireAccess(projectId, "read");
   await assertTakeoffEnabled(tenantId, { supabase });
 
-  const requests = () => supabase.from("takeoff_launch_requests").select("item_list_revision_id")
+  const requests = () => supabase.from("takeoff_launch_requests").select("id, state, reason_code, item_list_revision_id")
     .eq("tenant_id", tenantId).eq("project_id", projectId);
   const jobs = () => supabase.from("takeoff_jobs").select("id, status, level, model, execution_provider, preparation_snapshot, launch_request_id, launch_unit_key")
     .eq("tenant_id", tenantId).eq("project_id", projectId);
@@ -119,14 +120,19 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
   const jobIds = readableJobs.map(({ id }) => id);
   const planJobs = readableJobs.filter((job) => job.launch_unit_key?.startsWith("plan:"))
     .map(({ id, status }) => ({ id, sent: status === "applied" }));
-  const [list, reviewResult, plansResult] = await Promise.allSettled([
+  // A request launched but not started has no analysis yet: its card says what its preparation will read.
+  const waiting = target.kind === "request" && visibleJobs.length === 0 && requestRead?.data ? requestRead.data : null;
+  const [list, reviewResult, plansResult, preparation] = await Promise.allSettled([
     revisionId ? readSealedList(supabase, scope, revisionId) : null,
     readTakeoffAnalysisReview(supabase, { ...scope, jobIds }, revisionId ?? null),
     revisionId && planJobs.length ? readAnalysisPlanReviews(supabase, scope, revisionId, planJobs) : [],
+    waiting ? readWaitingRequestPreparation(supabase, scope, waiting) : null,
   ]);
 
   if (list.status === "rejected") throw list.reason;
   return {
+    // Unreadable, the preparation is left out: the card says what it said before, like a review it cannot read.
+    ...(preparation.status === "fulfilled" && preparation.value ? { preparation: preparation.value } : {}),
     methods: [...methods.values()],
     models: [...models],
     engines: [...engines],

@@ -52,7 +52,32 @@ export const takeoffAnalysisPlanReviewSchema = z.object({
 });
 export type TakeoffAnalysisPlanReview = z.infer<typeof takeoffAnalysisPlanReviewSchema>;
 
+/** The steps of the takeoff's preparation a missing value of a waiting reading leads to (`metreEtape`). */
+export const TAKEOFF_PREPARATION_STEPS = ["plans", "quantities", "postes", "questions"] as const;
+export type TakeoffPreparationStep = (typeof TAKEOFF_PREPARATION_STEPS)[number];
+
+/** The address of one step of the affaire's takeoff preparation. */
+export function takeoffPreparationStepHref(projectId: string, step: TakeoffPreparationStep) {
+  const query = new URLSearchParams({ view: "takeoff", metreOptions: "1", metreEtape: step });
+  return `/dashboard/affaires/${projectId}?${query}#metre`;
+}
+
+const preparedValue = (what: string) => z.string().nullable().describe(`${what} ; null quand la préparation ne le dit pas encore (à choisir).`);
+
+export const takeoffAnalysisPreparationSchema = z.object({
+  plans: preparedValue("Plans retenus, avec les pages quand elles sont restreintes"),
+  measures: preparedValue("Ce que la lecture mesure (comptages, longueurs…)"),
+  method: preparedValue("Base de mesure et traitement d’une quantité incertaine"),
+  scope: z.string().describe("Périmètre, dans les mots de la préparation, ses exclusions comprises."),
+  items: preparedValue("Liste des postes qui sera lue et son nombre de postes").optional()
+    .describe("Liste des postes qui sera lue et son nombre de postes ; null tant qu’elle est à choisir ; absent quand la lecture n’en lit aucune (extraction libre)."),
+  points: z.string().nullable().describe("Points à préciser tranchés (réponses, réserves) ; null tant qu’un point reste ouvert."),
+  waiting: z.string().nullable().describe("Pourquoi la lecture attend, en français ; null sans motif enregistré."),
+}).describe("Demande lancée mais pas démarrée : ce que dit sa préparation. Absent dès qu’une analyse existe.");
+export type TakeoffAnalysisPreparation = z.infer<typeof takeoffAnalysisPreparationSchema>;
+
 export const takeoffAnalysisSettingsSchema = z.object({
+  preparation: takeoffAnalysisPreparationSchema.optional(),
   methods: z.array(takeoffAnalysisMethodSchema),
   models: z.array(z.string()),
   engines: z.array(z.string()),

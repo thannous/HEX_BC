@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { createSupabaseFake, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
 import { sealedMeasuringOrder } from "./item-list-seal-server";
+import { isItemListSealable } from "./item-list-server";
 
 const input = { tenantId: "tenant", projectId: "project", payerId: "payer", perPlan: true, plans: [] };
 const none = () => ({ data: [], error: null, count: 0 });
@@ -76,6 +77,31 @@ describe("the measuring order a launch request seals", () => {
     });
     await expect(selectable([2, 4])).resolves.toMatchObject({ approvedPlanIds: ["plan"] });
     await expect(selectable([1, 2, 4])).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+  });
+
+  // The preparation's « Postes à mesurer » asks the seal's own rule, read only: the same plans, the same answer.
+  it("tells the preparation whether its plans would find the list, by the seal's rule", async () => {
+    const revision = { id: "revision-1", revision: 1, cause: "initial",
+      sources: { kind: "dossier", planSetId: "set", plans: [{ id: "plan", sha256: "version-a", pages: [2], allPages: false }] },
+      item_count: 1, content_sha256: "a".repeat(64), created_by: "payer", created_at: "2026-11-21T00:00:00Z",
+      intent_key: "k", tenant_id: "tenant", project_id: "project" };
+    const entry = { item_id: "poste", revision_id: revision.id, source_key: '["dossier","cta"]', label: "Centrale de traitement d’air",
+      qualifiers: {}, sections: [], origin: { kind: "dossier", key: "cta", evidence: [{ name: "CVC.pdf", documentId: "plan", page: 2, indication: "CTA-01" }] },
+      reference_quantity: null };
+    const fake = createSupabaseFake({ tables: {
+      takeoff_list_revisions: (query: FakeQuery) => servedRows([revision], query),
+      takeoff_list_revision_entries: (query: FakeQuery) => servedRows([entry], query),
+      takeoff_list_item_sources: none,
+    } });
+    const plan = { kind: "plan", active: true, plan_set_id: "set", document_id: "plan", content_hash: "version-a", pages: [2] };
+    const ready = (changes: object) => isItemListSealable(fake.client as never, { ...input, plans: [{ ...plan, ...changes }] as never });
+    await expect(ready({})).resolves.toBe(true);
+    await expect(ready({ content_hash: "version-b" })).resolves.toBe(false);
+    await expect(ready({ pages: [1, 2] })).resolves.toBe(false);
+
+    const toPrepare = createSupabaseFake({ tables: { takeoff_list_revisions: none, dpgf_imports: none,
+      affaire_intake_documents: () => ({ data: [{ id: "doc" }], error: null }) } });
+    await expect(isItemListSealable(toPrepare.client as never, input)).resolves.toBe(false);
   });
 
   // Fix round, point 9: a revision with no item (a DPGF of structural rows only) asks nothing: the free extraction.

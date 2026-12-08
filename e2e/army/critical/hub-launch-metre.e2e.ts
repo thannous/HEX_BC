@@ -12,7 +12,7 @@ import { localClient } from "../takeoff/native-ui";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { confirmPreparationStep, fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
+import { confirmPreparationStep, fillTakeoffPreparation, RECAP_CONFIRMATION, openAdvancedSettings, openPreparationStep, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 type PreparationRow = {
@@ -122,7 +122,7 @@ armyTest("PRE06 long inclusions and exclusions remain readable and survive a rel
     boundary: "Fictional long scope, persisted without launching or applying an estimate." });
 });
 
-armyTest("PRE05 dossier defaults stay unsaved and require confirmation of all four steps before launch", options, async ({ app, screen, browser, army }) => {
+armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confirmation before launch", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { estimate, file, jobs, dialog, client } = await setup(ui, "PRE05");
   const stored = async () => {
@@ -130,7 +130,10 @@ armyTest("PRE05 dossier defaults stay unsaved and require confirmation of all fo
     if (result.error) throw new Error(`Owned preparation read failed: ${result.error.code}`);
     return result.data;
   };
-  await expect(dialog.getByRole("button", /Mes documents$/)).toHaveAttribute("aria-current", "step");
+  // Only the confirmation is left: it is the last step's, so no earlier step waits for it.
+  for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser"]) {
+    await expect(dialog.getByRole("button", new RegExp(`${title}$`))).not.toContainText("À compléter");
+  }
   await openPreparationStep(dialog, "Vérifier et lancer");
   await expect(dialog.getByRole("heading", "Réglages IA", { exact: true })).toBeHidden();
   await expect(dialog.getByText("1 plan · Tout mesurer", { exact: true })).toBeVisible();
@@ -149,11 +152,16 @@ armyTest("PRE05 dossier defaults stay unsaved and require confirmation of all fo
   await openPreparationStep(reopened, "Ce que je veux mesurer");
   await expect(reopened.getByRole("radio", /^Tout mesurer/)).toBeChecked();
   expect(await stored()).toEqual(before);
-  for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser"] as const) {
-    await confirmPreparationStep(reopened, title);
-    await openPreparationStep(reopened, "Vérifier et lancer");
-    await expect(launch).toBeDisabled();
-  }
+  await openPreparationStep(reopened, "Vérifier et lancer");
+  const recap = reopened.getByRole("region", "Ce que vous lancez", { exact: true });
+  await expect(recap).toContainText("Tout mesurer");
+  await expect(recap).toContainText("tous les ouvrages des plans retenus");
+  await expect(launch).toBeDisabled();
+  await confirmPreparationStep(reopened, "Vérifier et lancer");
+  await expect(launch).toBeEnabled();
+  // Unticked, the recap holds the launch again.
+  await reopened.getByLabel(RECAP_CONFIRMATION, { exact: true }).uncheck();
+  await expect(launch).toBeDisabled();
   await confirmPreparationStep(reopened, "Vérifier et lancer");
   await expect(launch).toBeEnabled();
   expect(await jobs.list()).toEqual([]);

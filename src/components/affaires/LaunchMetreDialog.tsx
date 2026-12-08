@@ -73,7 +73,9 @@ function toLaunchPlanSetOption(planSet: PlanSetListItem): LaunchMetrePlanSetOpti
 export type LaunchMetreDialogMode =
   | { kind: "version" }
   | { kind: "request"; predecessorJobId: string | null; planDispatch?: boolean; singlePlan?: boolean }
-  | { kind: "save_only"; reason: string };
+  | { kind: "save_only"; reason: string;
+    /** A métré already launched that has not started: its state and why it waits, said beside the page's launch. */
+    waiting?: { label: string; itemList: boolean; reason: string | null } };
 
 type LaunchMetreDialogProps = {
   open: boolean;
@@ -633,6 +635,9 @@ function LaunchMetreDialogContent({
                   launchNotice={launchMode.kind === "save_only" ? launchMode.reason
                     : asPage && !hasTargetVersion ? "Le métré se lance sur une version de devis : créez-en une première." : null}
                   launchRecovery={launchMode.kind === "save_only" ? launchRecovery : undefined}
+                  launchWaiting={launchMode.kind === "save_only" ? launchMode.waiting ?? null : null}
+                  // A launch request reads the list of items where the order is active: the page offers to choose it.
+                  itemListOrder={asPage && launchMode.kind !== "version"}
                   planChoice={launchMode.kind === "request" && launchMode.planDispatch ? "required" : undefined}
                   relaunchPlans={predecessorJobId ? relaunchPlans : undefined}
                   onRefreshRelaunchPlans={predecessorJobId ? async () => {

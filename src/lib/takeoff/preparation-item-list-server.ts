@@ -1,0 +1,93 @@
+import "server-only";
+
+import { z } from "zod";
+
+import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { mapSupabaseError } from "@/lib/http/api-response";
+import { isTakeoffLaunchActive } from "./launch-request-server";
+import { isTakeoffPlanDispatchActive } from "./local-dispatcher";
+import { isItemListSealable, loadAffaireItemList, type AffaireItemListView } from "./item-list-server";
+import type { ItemListPrepareReason } from "./item-list-sources-server";
+import { fetchPlanSetsForProject } from "./plans";
+import { takeoffPreparationSourceSchema } from "./preparation";
+
+/** What the preparation's « Postes à mesurer » shows: the list a launch would read, and the three ways to set one. */
+export type PreparationItemList = {
+  /** A launch of these plans finds a list to seal (resolveSealableItemList, the seal's own rule). */
+  ready: boolean;
+  /** The list retained: where it comes from, its revision and its count. A usable DPGF not recorded yet counts as one. */
+  current: { origin: string; revision: number | null; itemCount: number } | null;
+  dpgf: { state: "usable"; filename: string } | { state: "prepare"; reason: ItemListPrepareReason }
+    | { state: "choose" } | { state: "none" };
+  canWrite: boolean;
+  /** A proposal from the plans can be asked (no usable DPGF, a right to write, a plan set with files). */
+  canProposeFromPlans: boolean;
+  revision: number;
+  planSets: { id: string; name: string }[];
+  templateOptions?: AffaireItemListView["templateOptions"];
+  templateOptionsUnavailable?: AffaireItemListView["templateOptionsUnavailable"];
+};
+
+/** The plans a launch would read, as the page holds them: what the seal compares with an approval from the plans. */
+export const preparationItemListPlansSchema = z.array(z.object({
+  document_id: z.string().trim().min(1).max(4000),
+  plan_set_id: z.string().trim().min(1).max(4000).nullable(),
+  content_hash: z.string().regex(/^[a-f0-9]{64}$/i).nullable(),
+  pages: z.array(z.number().int().positive()).max(2000),
+}).strict()).max(200);
+export type PreparationItemListPlans = z.infer<typeof preparationItemListPlansSchema>;
+
+function originOf(list: AffaireItemListView): string {
+  const current = list.current;
+  if (current?.templateApplication) {
+    return `${current.templateApplication.kind === "personal" ? "Gabarit personnel" : "Gabarit d’entreprise"} ${current.templateApplication.title}`;
+  }
+  const kinds = new Set((current?.items ?? list.proposal?.items ?? []).map(({ origin }) => origin.kind));
+  if (kinds.has("dossier")) return "Proposée depuis les plans";
+  if (kinds.has("dpgf")) return list.sources.kind === "dpgf" ? `DPGF « ${list.sources.filename} »` : "DPGF";
+  if (kinds.has("template")) return "Gabarit";
+  return "Saisie à la main";
+}
+
+/**
+ * The item list of an affaire as its preparation needs it, or null when no launch from the page reads one: the measuring
+ * order applies to a launch request read plan by plan, once the owner activated it (item-list-seal-server.ts).
+ */
+export async function loadPreparationItemList(projectId: string, plans: PreparationItemListPlans): Promise<PreparationItemList | null> {
+  const service = createServiceRoleClient();
+  const [launch, dispatch] = await Promise.all([isTakeoffLaunchActive(service), isTakeoffPlanDispatchActive(service)]);
+  if (!launch || !dispatch) return null;
+  const { data: active, error } = await service.rpc("takeoff_item_list_order_is_active");
+  if (error) throw mapSupabaseError(error, "Impossible de lire l’activation de la liste des postes.");
+  if (active !== true) return null;
+  // Read first under the member's own access: the seal's rule below reads with the service.
+  const [list, planSets] = await Promise.all([
+    loadAffaireItemList(projectId, { includePersonalTemplates: true }),
+    fetchPlanSetsForProject(projectId).catch(() => []),
+  ]);
+  const { context } = await requireAffaireAccess(projectId, "read");
+  const ready = await isItemListSealable(service, {
+    tenantId: context.tenantId, projectId: list.projectId, payerId: context.userId,
+    plans: plans.map((plan) => takeoffPreparationSourceSchema.parse({ document_id: plan.document_id, document_name: plan.document_id,
+      kind: "plan", revision: null, source_version: "", pages: plan.pages, active: true, confirmed: false,
+      plan_set_id: plan.plan_set_id, content_hash: plan.content_hash })),
+  });
+  const usable = list.sources.kind === "dpgf" && !list.canProposeFromPlans;
+  const proposed = usable ? list.proposal?.items.length ?? null : null;
+  const withFiles = planSets.filter(({ file_count }) => file_count > 0).map(({ id, name }) => ({ id, name }));
+  return {
+    ready,
+    current: list.current ? { origin: originOf(list), revision: list.current.revision, itemCount: list.current.items.length }
+      : proposed !== null ? { origin: originOf(list), revision: null, itemCount: proposed } : null,
+    dpgf: list.sources.kind === "dpgf" ? (usable ? { state: "usable", filename: list.sources.filename } : { state: "none" })
+      : list.sources.kind === "prepare" ? { state: "prepare", reason: list.sources.reason }
+      : list.sources.kind === "choose" ? { state: "choose" } : { state: "none" },
+    canWrite: list.canWrite,
+    canProposeFromPlans: list.canProposeFromPlans && list.canWrite && withFiles.length > 0,
+    revision: list.current?.revision ?? 0,
+    planSets: withFiles,
+    ...(list.templateOptions !== undefined && { templateOptions: list.templateOptions }),
+    ...(list.templateOptionsUnavailable && { templateOptionsUnavailable: list.templateOptionsUnavailable }),
+  };
+}

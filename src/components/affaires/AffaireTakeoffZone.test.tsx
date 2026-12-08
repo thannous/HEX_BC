@@ -162,7 +162,8 @@ describe("AffaireTakeoffZone", () => {
     expect(launch.getByRole("heading", { name: "Reprendre la demande existante" })).toBeVisible();
     expect(launch.getByText(/Si son périmètre a déjà été fixé/)).toBeVisible();
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: { kind: "save_only", reason:
-      "La clé API OpenAI du payeur a été remplacée ou retirée. Reprenez avec votre propre connexion." } }));
+      "La clé API OpenAI du payeur a été remplacée ou retirée. Reprenez avec votre propre connexion.",
+      waiting: { label: "Déjà lancé", itemList: false, reason: null } } }));
     expect(save).not.toHaveBeenCalled();
     expect(assume).not.toHaveBeenCalled();
     await user.click(resume);
@@ -287,6 +288,14 @@ describe("AffaireTakeoffZone", () => {
     expect(screen.getByRole("region", { name: "Préparer le métré" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ open: true, asPage: true, launchMode: expect.objectContaining({ kind: "save_only" }) }));
+    cleanup();
+    // Launched and waiting for its list of items: the options say so, to lead the member to « Postes à mesurer ».
+    const waiting = blocked({ reason: "ITEM_LIST_TO_PREPARE", action: "none" });
+    read.mockResolvedValue({ ok: true, data: waiting });
+    show(waiting);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Options du métré" }));
+    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: expect.objectContaining({ kind: "save_only",
+      waiting: expect.objectContaining({ label: "Déjà lancé", itemList: true }) }) }));
     cleanup();
     show(blocked({ reason: "OPERATOR_REQUIRED", action: "none" }), false);
     expect(screen.getByText("Prise en charge par un métreur requise.")).toBeInTheDocument();
