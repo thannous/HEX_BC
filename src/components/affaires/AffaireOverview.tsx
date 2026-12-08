@@ -6,6 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { useDirectionAlertDecision } from "@/components/direction/DirectionAlertDecision";
 import { UiText } from "@/components/i18n/ui-copy";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
+import { TakeoffReasonText } from "@/components/takeoff/TakeoffReasonText";
 import { buttonVariants } from "@/components/ui/button";
 import { type NumberedItem } from "@/components/ui/numbered-items";
 import { RegisterCard } from "@/components/ui/register-card";
@@ -156,7 +157,7 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
     case "preparation":
       // The row says the reading waits or did not start; the reason says why and what to do.
       if (reading.phase === "waiting" || reading.phase === "held") {
-        return <StageContent sentence={reading.message ?? <UiText value={reading.phase === "held" ? "Ouvrez le métré pour la démarrer." : "Elle démarrera d’elle-même."} />}
+        return <StageContent sentence={reading.message !== null ? <TakeoffReasonText message={reading.message} /> : <UiText value={reading.phase === "held" ? "Ouvrez le métré pour la démarrer." : "Elle démarrera d’elle-même."} />}
           action={zoneLink("Ouvrir le métré", affaireTakeoffZoneHref(props.projectId))} />;
       }
       if (!canPrepareTakeoff) {
@@ -169,7 +170,7 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
           ? <JourneyLink href={estimateHref(props.projectId, props.currentVersion)}>Chiffrer sans métré</JourneyLink> : undefined} />;
     case "lecture":
       return step.state === "blocked"
-        ? <StageContent sentence={reading.message ?? <UiText value="Le métré indique ce qui a arrêté la lecture." />}
+        ? <StageContent sentence={reading.message !== null ? <TakeoffReasonText message={reading.message} /> : <UiText value="Le métré indique ce qui a arrêté la lecture." />}
           action={primary("Ouvrir le métré", affaireSectionHref(props.projectId, "takeoff"))} />
         : <StageContent sentence={<UiText value="L’avancement se met à jour ici ; les quantités proposées seront ensuite à valider." />}
           action={primary("Suivre la lecture", affaireSectionHref(props.projectId, "takeoff"))} />;

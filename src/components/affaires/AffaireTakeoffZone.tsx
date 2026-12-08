@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
 import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
+import { TakeoffReasonText, uiTakeoffReason, useTakeoffReason } from "@/components/takeoff/TakeoffReasonText";
 import { useToast } from "@/components/feedback/toast-provider";
 import { UiText, uiString } from "@/components/i18n/ui-copy";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
@@ -109,6 +110,7 @@ function ZoneLink({ link, onReviewBrief, onOpenDocuments, onAddDocuments }: {
 export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const { projectId, canOperate } = props;
   const toast = useToast();
+  const takeoffReason = useTakeoffReason();
   const optionsOpen = Boolean(props.initialOptionsOpen && canOperate);
   const preparationTitle = useRef<HTMLHeadingElement>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
@@ -167,17 +169,17 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     && model?.gesture?.kind === "resume" ? model.gesture : null;
   const dialogMode: LaunchMetreDialogMode | null = !options ? null : options.mode === "version" ? { kind: "version" }
     : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
-    : { kind: "save_only", reason: keyRecovery ? model?.message ?? options.reason : options.reason };
+    : { kind: "save_only", reason: keyRecovery && model?.message ? takeoffReason(model.message) : options.reason };
   function gestureChanged(result: TakeoffLaunchGestureResult | null, viaKey: boolean) {
     if (!result) { void mutate(); return; }
     // Taken on, said as such only once it started (checked or admitted); otherwise it waits or did not start, its reason
     // under the title, as the brief's confirmation and the activity say it.
     const held = takeoffRequestHold(result.state, result.reason);
     const verb = model?.gesture?.kind === "resume" ? "Métré repris" : "Métré pris en charge";
-    if (held) toast.warning({ title: held === "waiting" ? uiString("Métré en attente") : uiString("Métré non démarré"), description: result.message ?? undefined,
+    if (held) toast.warning({ title: held === "waiting" ? uiString("Métré en attente") : uiString("Métré non démarré"), description: result.message ? uiTakeoffReason(result.message) : undefined,
       durationMs: 6000 });
     else toast.success({ title: `${verb} avec ${viaKey ? "votre clé API" : "votre forfait"}`,
-      description: result.message ?? "Le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.", durationMs: 6000 });
+      description: result.message ? uiTakeoffReason(result.message) : "Le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.", durationMs: 6000 });
     refresh();
   }
   if (optionsOpen) return (
@@ -289,7 +291,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       </div>
       <div aria-live="polite" className="mt-4 space-y-4">
         {model.message ? (
-          <p className="text-sm text-foreground-secondary">{(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message}</p>
+          <p className="text-sm text-foreground-secondary"><TakeoffReasonText message={(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message} /></p>
         ) : null}
         {factLine.length ? <p className="text-xs text-muted-foreground">{factLine}</p> : null}
         {/* Values may be lists of file names: their column shrinks and each name keeps one line. */}
@@ -323,10 +325,10 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             <BellIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
             <span>
               <span className="font-medium text-foreground">{model.notice.title}</span> · {model.notice.at}
-              {model.notice.reason ? <span className="block text-xs text-muted-foreground">{model.notice.reason}</span> : null}
+              {model.notice.reason ? <span className="block text-xs text-muted-foreground"><TakeoffReasonText message={model.notice.reason} /></span> : null}
             </span>
           </p>
-        ) : model.notice?.reason ? <p className="text-xs text-muted-foreground">{model.notice.reason}</p> : null}
+        ) : model.notice?.reason ? <p className="text-xs text-muted-foreground"><TakeoffReasonText message={model.notice.reason} /></p> : null}
         {model.awayFromMac ? (
           <p className="text-sm text-muted-foreground">Pour reprendre avec votre forfait, ouvrez MergeOne sur le Mac connecté.</p>
         ) : null}

@@ -1,6 +1,7 @@
 import { getAffaireDossierState, type AffaireDossierState, type AffaireIntakeReviewableDocument } from "@/lib/affaires/intake";
 import type { TakeoffExecutionSelection, TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { describePosteReadingBounds, type PosteReadingBoundsFacts } from "@/lib/takeoff/poste-reading-bounds-text";
+import { sayTakeoffReason, type TakeoffReasonCopyKey } from "@/lib/takeoff/launch-reason-copy";
 import { isTakeoffKeyStopMessage } from "@/lib/takeoff/visible-status";
 
 /**
@@ -372,17 +373,17 @@ export type TakeoffRelaunchChoice = {
 export function describePlansWithoutCopy(plans: TakeoffRelaunchChoice["withoutCopy"]) {
   const removed = plans.filter(({ reason }) => reason === "removed").map(({ name }) => `« ${name} »`);
   const missing = plans.filter(({ reason }) => reason === "copy_missing").map(({ name }) => `« ${name} »`);
-  return [
-    removed.length ? `${removed.join(", ")} ${removed.length > 1 ? "ne sont plus" : "n’est plus"} dans les plans de l’affaire` : null,
-    missing.length ? `${missing.join(", ")} ${missing.length > 1 ? "n’ont" : "n’a"} pas de copie de travail pour l’instant `
-      + "(manquante ou illisible)" : null,
-  ].filter(Boolean).join(" ; ");
+  const removedText = removed.length
+    ? sayTakeoffReason(removed.length > 1 ? "removedMany" : "removedOne", { names: removed.join(", ") }) : null;
+  const missingText = missing.length
+    ? sayTakeoffReason(missing.length > 1 ? "missingMany" : "missingOne", { names: missing.join(", ") }) : null;
+  return removedText && missingText ? sayTakeoffReason("removedAndMissing", { removed: removedText, missing: missingText })
+    : removedText ?? missingText ?? "";
 }
 
 /** Why the analysis is not relaunched as it was, while other plans of it remain to read, in French. */
 export function describeTakeoffRelaunchChoice(choice: TakeoffRelaunchChoice) {
-  return `${describePlansWithoutCopy(choice.withoutCopy)} : l’analyse ne peut pas être relancée telle quelle. `
-    + "Les autres plans peuvent être relus.";
+  return sayTakeoffReason("relaunchChoice", { withoutCopy: describePlansWithoutCopy(choice.withoutCopy) });
 }
 
 /**
@@ -391,8 +392,8 @@ export function describeTakeoffRelaunchChoice(choice: TakeoffRelaunchChoice) {
  */
 export function describeTakeoffRelaunchWithoutPlans(plans: TakeoffRelaunchChoice["withoutCopy"]) {
   const waiting = plans.filter(({ reason }) => reason === "copy_missing").length;
-  return `${describePlansWithoutCopy(plans)} : ${waiting === 0 ? "cette analyse ne peut plus être relancée."
-    : `l’analyse se relance quand ${waiting > 1 ? "ces plans ont de nouveau leur copie" : "ce plan a de nouveau sa copie"}.`}`;
+  return sayTakeoffReason(waiting === 0 ? "relaunchNever" : waiting > 1 ? "relaunchWaitsMany" : "relaunchWaitsOne",
+    { withoutCopy: describePlansWithoutCopy(plans) });
 }
 
 /**
@@ -405,46 +406,51 @@ export function describeTakeoffLaunchReason(reason: TakeoffLaunchReason, pieces:
   readingBounds: PosteReadingBoundsFacts | null = null): string {
   const names = pieces.map((piece) => `« ${piece.name} »`).join(", ");
   if (reason === "PLAN_SET_TOO_LARGE" && readingBounds) {
-    return `${names ? `Les plans ${names} dépassent` : "Les plans dépassent"} les limites d’une lecture contre `
-      + `la liste des postes. ${describePosteReadingBounds(readingBounds)}`;
+    const bounds = describePosteReadingBounds(readingBounds);
+    return names ? sayTakeoffReason("readingTooLarge", { names, bounds }) : sayTakeoffReason("readingTooLargeUnnamed", { bounds });
   }
-  // A member takes a request on with the plan or with their own key: what they are told to do names neither.
-  switch (reason) {
-    case "DOSSIER_EMPTY": return "Ajoutez le dossier de consultation pour pouvoir choisir les plans à analyser.";
-    case "DOSSIER_PROCESSING": return "Le classement des documents est en cours. Vous pourrez choisir les plans en confirmant le brief.";
-    case "DOSSIER_TO_REVIEW": return "Vérifiez les pièces du dossier avant de confirmer le brief et de choisir les plans.";
-    case "BRIEF_NOT_CONFIRMED": return "Confirmez le brief de l’affaire. Vous pourrez choisir les plans à analyser.";
-    case "NO_EXPLOITABLE_PLAN": return "Dossier confirmé sans plan exploitable : ajoutez un plan PDF pour que le métré démarre.";
-    case "PLAN_COPY_MISSING": return `Copie de travail manquante ou illisible pour ${names || "un plan du dossier"}. Rendez la pièce accessible ou retirez-la du dossier.`;
-    case "PREPARATION_NEEDS_REVIEW": return "Choisissez dans les options du métré la version à retenir des plans concernés.";
-    case "PLAN_SET_TOO_LARGE": return `${names ? `Les plans ${names} dépassent` : "Les plans dépassent"} les limites d’une analyse. Restreignez-les dans les options du métré.`;
-    case "TAKEOFF_DISABLED": return "Le métré n’est pas activé pour cette entreprise.";
-    case "OPERATOR_REQUIRED": return "Prise en charge par un métreur requise.";
-    case "MANDATE_REQUIRED": return "La confirmation du dossier n’a engagé aucun forfait ChatGPT. Un métreur peut le prendre en charge.";
-    case "LOCAL_RUNTIME_REQUIRED": return "Ouvrez MergeOne sur le Mac connecté, puis reprenez la demande.";
-    case "HOST_NOT_AUTHORISED": return "Cette adresse ne peut pas utiliser le forfait ChatGPT. Ouvrez MergeOne sur le Mac connecté.";
-    case "CHATGPT_NOT_CONNECTED": return "Forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait.";
-    case "API_KEY_CONNECTION_CHANGED": return "La clé API OpenAI du payeur a été remplacée ou retirée. Reprenez avec votre propre connexion.";
-    case "CHATGPT_ACCESS_REVOKED": return "Connexion ChatGPT expirée ou partage révoqué. Reconnectez votre forfait dans Mon profil, puis reprenez.";
-    case "CHATGPT_MODEL_MISSING": return "Aucun modèle ChatGPT choisi. Choisissez-en un dans Mon profil, puis reprenez.";
-    case "CHATGPT_SELECTION_CHANGED": return "Le compte, le modèle ou l’effort ChatGPT a changé depuis la confirmation. Reprenez avec votre forfait pour confirmer ces réglages.";
-    case "PAYER_NOT_ELIGIBLE": return "La personne qui devait payer ne peut plus lancer de métré sur cette affaire. Un métreur peut le prendre en charge.";
-    case "ADMISSION_LIMIT": return "Trop d’analyses en cours ou récentes sur ce forfait. Le métré démarrera dès que possible.";
-    case "SOURCE_UNREADABLE": return "Une pièce du dossier n’a pas pu être lue. Nouvelle tentative automatique.";
-    case "ANOTHER_ANALYSIS_RUNNING": return "Une autre analyse de l’affaire est en cours.";
-    case "ITEM_LIST_TO_PREPARE": return "Validez la liste des postes depuis les plans, choisissez le gabarit de repli ou préparez le DPGF dans les détails du métré.";
-    case "EVALUATION_FAILED": return "La vérification du dossier a échoué plusieurs fois. Reprenez la demande pour réessayer.";
-    case "SUPERSEDED": return "Métré automatique remplacé par une relance de l’analyse : une nouvelle analyse se lance depuis les options du métré.";
-    case "BUDGET_EXHAUSTED": return "Le budget de cette analyse est épuisé. Une nouvelle analyse se lance depuis les options du métré.";
-    case "STOPPED_BY_MEMBER": return "Métré arrêté à la demande d’un métreur : les plans déjà lus restent disponibles, les autres n’ont pas été lus.";
-  }
+  if (reason === "PLAN_COPY_MISSING") return names ? sayTakeoffReason("planCopyMissing", { names }) : sayTakeoffReason("planCopyMissingUnnamed");
+  if (reason === "PLAN_SET_TOO_LARGE") return names ? sayTakeoffReason("planSetTooLarge", { names }) : sayTakeoffReason("planSetTooLargeUnnamed");
+  return sayTakeoffReason(REASON_COPY[reason]);
 }
+
+/**
+ * Each reason's text (launch-reason-copy.ts). A member takes a request on with the plan or with their own key: what they
+ * are told to do names neither.
+ */
+const REASON_COPY: Record<Exclude<TakeoffLaunchReason, "PLAN_COPY_MISSING" | "PLAN_SET_TOO_LARGE">, TakeoffReasonCopyKey> = {
+  DOSSIER_EMPTY: "dossierEmpty",
+  DOSSIER_PROCESSING: "dossierProcessing",
+  DOSSIER_TO_REVIEW: "dossierToReview",
+  BRIEF_NOT_CONFIRMED: "briefNotConfirmed",
+  NO_EXPLOITABLE_PLAN: "noExploitablePlan",
+  PREPARATION_NEEDS_REVIEW: "preparationNeedsReview",
+  TAKEOFF_DISABLED: "takeoffDisabled",
+  OPERATOR_REQUIRED: "operatorRequired",
+  MANDATE_REQUIRED: "mandateRequired",
+  LOCAL_RUNTIME_REQUIRED: "localRuntimeRequired",
+  HOST_NOT_AUTHORISED: "hostNotAuthorised",
+  CHATGPT_NOT_CONNECTED: "chatgptNotConnected",
+  API_KEY_CONNECTION_CHANGED: "apiKeyConnectionChanged",
+  CHATGPT_ACCESS_REVOKED: "chatgptAccessRevoked",
+  CHATGPT_MODEL_MISSING: "chatgptModelMissing",
+  CHATGPT_SELECTION_CHANGED: "chatgptSelectionChanged",
+  PAYER_NOT_ELIGIBLE: "payerNotEligible",
+  ADMISSION_LIMIT: "admissionLimit",
+  SOURCE_UNREADABLE: "sourceUnreadable",
+  ANOTHER_ANALYSIS_RUNNING: "anotherAnalysisRunning",
+  ITEM_LIST_TO_PREPARE: "itemListToPrepare",
+  EVALUATION_FAILED: "evaluationFailed",
+  SUPERSEDED: "superseded",
+  BUDGET_EXHAUSTED: "budgetExhausted",
+  STOPPED_BY_MEMBER: "stoppedByMember",
+};
 
 /**
  * The note of a request paid by a personal key and closed at one of its limits (BUDGET_EXHAUSTED): its dollars, its
  * confirmed calls or one call over its bound. Which one is said on each plan, as its worker recorded it.
  */
-export const TAKEOFF_KEY_LIMIT_REACHED_NOTE = "Une limite de cette demande payée avec la clé API OpenAI est atteinte. Le motif est indiqué sur chaque plan.";
+export const TAKEOFF_KEY_LIMIT_REACHED_NOTE = sayTakeoffReason("keyLimitReached");
 
 /**
  * Whether a request closed under BUDGET_EXHAUSTED stopped at a limit of the key that paid it: one of its jobs the member
@@ -467,8 +473,8 @@ export function takeoffRequestStoppedAtKeyLimit(reason: string | null | undefine
  */
 export function describeTakeoffLaunchReasonWithKey(reason: string | null | undefined): string | null {
   switch (reason) {
-    case "CHATGPT_NOT_CONNECTED": return "Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie.";
-    case "CHATGPT_SELECTION_CHANGED": return "Le compte, le modèle ou l’effort ChatGPT a changé depuis la confirmation. Reprenez la demande pour confirmer les réglages affichés.";
+    case "CHATGPT_NOT_CONNECTED": return sayTakeoffReason("chatgptNotConnectedWithKey");
+    case "CHATGPT_SELECTION_CHANGED": return sayTakeoffReason("chatgptSelectionChangedWithKey");
     default: return null;
   }
 }

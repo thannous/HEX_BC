@@ -32,6 +32,7 @@ import {
 } from "@/lib/takeoff/client";
 import { StateSign } from "@/components/ui/state-sign";
 import { LazyTakeoffPreparationPanel } from "@/components/takeoff/LazyTakeoffPreparationPanel";
+import { TakeoffReasonText } from "@/components/takeoff/TakeoffReasonText";
 import { DETAILED_TAKEOFF_PROCESSING } from "@/lib/takeoff/preparation-from-dossier";
 import { isIntakeSyncedPlanSet } from "@/lib/takeoff/default-import-plan-set";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -679,7 +680,7 @@ function LaunchMetreDialogContent({
               ) : <div className="space-y-4 py-4 text-center"><p className="text-sm text-muted-foreground">Aucun jeu de plans exploitable n&apos;est disponible pour cette affaire.</p><Link href={`/dashboard/affaires/${projectId}/plans`} className={buttonVariants({ variant: "outline" })}>Voir les plans</Link>{planSetsLoadError && <button type="button" className={buttonVariants({ variant: "outline" })} onClick={() => void reloadPlanSets()}>Réessayer</button>}</div>}
               {planChoice && (
                 <section aria-label="Plans à relire" className="space-y-4 rounded-control border p-4">
-                  <p className="text-sm">{describeTakeoffRelaunchChoice(planChoice.choice)}</p>
+                  <p className="text-sm"><TakeoffReasonText message={describeTakeoffRelaunchChoice(planChoice.choice)} /></p>
                   <fieldset className="space-y-2">
                     <legend className="text-sm font-medium">Choisissez les plans de l’analyse à relire</legend>
                     {planChoice.choice.remaining.map((plan) => (
