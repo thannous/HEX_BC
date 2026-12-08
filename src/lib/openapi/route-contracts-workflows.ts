@@ -43,6 +43,7 @@ import {
 } from "@/lib/takeoff/count-marks-contracts";
 import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
+import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import {
   planTraceRevisionTransferApplyResultSchema,
@@ -842,6 +843,27 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "404", description: "Copie cible non scellée dans l’affaire ou poste introuvable." },
       { status: "409", description: "Poste déjà envoyé au devis sur la cible, conflit de géométrie, d’identifiant ou de clé d’intention." },
       { status: "422", description: "Charge utile invalide ou géométrie de tracé refusée." },
+    ],
+  },
+  {
+    id: "get-affaire-takeoff-plan-layers",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/plan-layers",
+    summary: "Lire les calques multi-postes d’une page de plan",
+    description: "Lecteurs de l’affaire, module Métré actif. Agrège en lecture seule pour une page d’une copie de plan les tracés à la main (longueurs et surfaces de tous les postes), les repères comptés courants des postes de cette feuille et les contours de pièces enregistrés (proposal:piece) projetés en coordonnées normalisées [0..1]. Borné par page avec indicateurs de troncature explicites. N’écrit rien.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [
+      { name: "plan", schema: uuidSchema, description: "Identité logique du plan.", required: true },
+      { name: "empreinte", schema: z.string().regex(/^[0-9a-fA-F]{64}$/), description: "Empreinte SHA-256 des octets de la copie.", required: true },
+      { name: "page", schema: z.coerce.number().int().min(1).max(100_000), description: "Numéro de page 1-indexé affiché.", required: true },
+      { name: "planFileId", schema: uuidSchema, description: "Identifiant du fichier plan affiché, utilisé pour retrouver les pièces mesurées scellées." },
+    ],
+    success: [{ status: "200", description: "Postes présents sur la feuille, tracés, repères comptés et pièces mesurées en lecture seule.", schema: {
+      schemaName: "ApiTakeoffPlanLayersResponse", schema: z.object({ ok: z.literal(true), data: planLayersResponseSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "422", description: "Paramètres de calques de plan invalides." },
     ],
   },
   {
