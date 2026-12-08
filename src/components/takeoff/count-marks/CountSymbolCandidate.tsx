@@ -7,6 +7,7 @@ import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymb
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import type { TakeoffCountMark } from "@/lib/takeoff/count-marks";
+import { countSymbolSimilarity } from "@/lib/takeoff/count-marks-view";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 
 const PREVIEW_WIDTH = 126;
@@ -144,6 +145,9 @@ export function CountSymbolEvidence({ proposal }: { proposal: Proposal }) {
           {originalSheet ? <a href={originalSheet} target="_blank" rel="noopener noreferrer"
             className={buttonVariants({ variant: "ghost", size: "xs" })}>Ouvrir la feuille d’origine</a> : null}
         </dd>
+      </div> : null}
+      {countSymbolSimilarity(proposal) ? <div>
+        <dt className="inline font-medium">Ressemblance à l’exemple</dt>{" · "}<dd className="inline">{countSymbolSimilarity(proposal)}</dd>
       </div> : null}
       <div>
         <dt className="inline font-medium">Rapprochement</dt>{" · "}
