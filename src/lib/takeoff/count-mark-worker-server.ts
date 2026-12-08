@@ -9,7 +9,7 @@ import { readItemKey } from "./bench/item-keys";
 import { readDeterministic } from "./bench/count-pins/propose";
 import type { JudgedPin, PageFrame } from "./bench/count-pins/types";
 import { replayTileLayout as tileLayout } from "./count-mark-reading";
-import { blockCrops, blockLabels, blockPromptSentence, blockTiles, type PageBlockTargets } from "./count-mark-blocks";
+import { blockCrops, blockLabels, blockPromptSentence, blockTiles, droppedOutside, type Box, type PageBlockTargets } from "./count-mark-blocks";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
 import { labelKeep } from "./count-mark-labels";
 import { locationResponse, pageProposals, readCountMarkTiles } from "./count-mark-reading";
@@ -141,12 +141,14 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
     let vector: JudgedPin[] = [];
     let onInstallation: ((pin: JudgedPin) => boolean) | undefined;
     let targeted: ReturnType<typeof blockTiles> = null;
+    let rasters: readonly Box[] = [];
     try {
       const extraction = await extractVectorPage(input.bytes, page);
       const wanted = blocks?.get(page);
       if (wanted?.targets.size && extraction.width === frame.width && extraction.height === frame.height) {
         const labels = blockLabels(extraction.texts, { exclude: wanted.schematics, keep: labelKeep(extraction) });
         targeted = blockTiles(blockCrops(labels, wanted.targets, frame), tileLayout(frame).length);
+        rasters = wanted.schematics;
       }
       if (!extraction.paths.length && !extraction.texts.length) vectorState = "no_layer";
       else if (extraction.width === frame.width && extraction.height === frame.height) {
@@ -178,7 +180,8 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
         },
       }).catch(() => null);
       const sheet = rendered?.pages[0];
-      if (!sheet?.image || sheet.failed || sheet.droppedImages) return { status: "not_read" };
+      if (!sheet?.image || sheet.failed || (sheet.droppedImages && !(letters && droppedOutside(sheet.droppedImages, crop, rasters))))
+        return { status: "not_read" };
       try {
         const response = await call({
           context: { jobId: input.jobId, model, promptVersion: "count-marks-v1" },

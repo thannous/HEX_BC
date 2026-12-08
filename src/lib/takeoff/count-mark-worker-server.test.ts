@@ -7,12 +7,15 @@ import { TakeoffError, TakeoffErrorCode } from "./errors";
 import type { Poste } from "./poste-list";
 
 vi.mock("server-only", () => ({}));
+// The render: the pictures it left out (the whole page's, wherever the crop is), and the crops it was asked for.
+const page = vi.hoisted(() => ({ extraction: { paths: [], texts: [] } as Record<string, unknown>, dropped: 0,
+  crops: [] as Array<{ x0: number; y0: number; x1: number; y1: number }> }));
 vi.mock("@/lib/pdf/page-render-server", () => ({
-  renderPdfPages: async () => ({
-    pages: [{ image: { data: "ZmljdGlvbg==", mimeType: "image/jpeg" }, droppedImages: 0 }],
-  }),
+  renderPdfPages: async (_bytes: Uint8Array, options: { image: { crop: { x0: number; y0: number; x1: number; y1: number } } }) => {
+    page.crops.push(options.image.crop);
+    return { pages: [{ image: { data: "ZmljdGlvbg==", mimeType: "image/jpeg" }, droppedImages: page.dropped }] };
+  },
 }));
-const page = vi.hoisted(() => ({ extraction: { paths: [], texts: [] } as Record<string, unknown> }));
 vi.mock("./vectors/extraction", async (original) => ({
   ...(await original<typeof import("./vectors/extraction")>()),
   extractVectorPage: async () => page.extraction,
@@ -168,5 +171,50 @@ it("reads one image per sanitary block of a cited schematic's type, in the seale
   expect(call.mock.calls[0][0].prompt).not.toContain("bloc sanitaire");
   expect(grid.byBlock).toEqual([]);
   expect(blockReadingWarning(grid.byBlock)).toBeNull();
+  page.extraction = { paths: [], texts: [] };
+});
+
+it("reads a block's image on a page framed from a negative origin, though the render left out the schematics elsewhere", async () => {
+  const pdf = await PDFDocument.create();
+  // A sheet whose visible box starts left of its origin (a view box [-500, 0, 1500, 1000], as real plans have).
+  const sheet = pdf.addPage([1500, 1000]);
+  sheet.setMediaBox(-500, 0, 2000, 1000);
+  sheet.setCropBox(-500, 0, 2000, 1000);
+  const bytes = await pdf.save();
+  const frames = await countMarkPageFrames(bytes, [1]);
+  expect(frames[0].geometry).toMatchObject({ width: 2000, height: 1000, view_box: [-500, 0, 1500, 1000] });
+  const snapshot = {
+    remeasure_item: item.id, remeasure_count_mark_frames: frames,
+    remeasure_count_marks: { pages: [{ page: 1, width_points: 2000 }], tile_calls: 6, other_calls: 1, total_calls: 7 },
+    remeasure_count_mark_execution: { pdf_calls: 1, classifier_calls: 0,
+      chunking: { thresholdPages: 15, chunkSizePages: 10, overlapPages: 2, maxPdfPages: 200 } },
+  };
+  const prepared = await prepareCountMarkReading({ jobId: "job", snapshot, bytes, items: [item], planFileId: "sheet", pages: [1],
+    pdfCalls: 1, classifierCalls: 0, remainingTokens: Number.POSITIVE_INFINITY });
+  const text = (str: string, x: number, y: number) => ({ str, x, y, width: 60, height: 10, angle: 0 });
+  page.extraction = { width: 2000, height: 1000, paths: [], layers: [], groups: [],
+    texts: [text("TYPE: H", 970, 505), text("TYPE: H", 270, 205)] };
+  // Two schematics of the page, read by OCR, are left out of every render: one far from the first block, one under the second.
+  page.dropped = 2;
+  page.crops = [];
+  const schematics = [{ x0: 1700, y0: 700, x1: 1950, y1: 950 }, { x0: 380, y0: 100, x1: 600, y1: 300 }];
+  const call = vi.fn(async () => ({
+    data: { status: "complete", pins: [{ dn: null, x0: 0.45, x1: 0.55, y0: 0.45, y1: 0.55 }] },
+    tokenUsage: { totalTokens: 5, inputTokens: 3, outputTokens: 2, reasoningTokens: 0 },
+    costCents: 0,
+  }));
+  const result = await produceCountMarkGeneration(prepared!, call as never, "fixture-model",
+    new Map([[1, { schematics, targets: new Map([["H", 1]]) }]]));
+  // Crops in the visible page's points, centred on each label: the render takes them as they are.
+  expect(page.crops).toEqual([{ x0: 150, y0: 50, x1: 450, y1: 350 }, { x0: 850, y0: 350, x1: 1150, y1: 650 }]);
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(result.coverage[0].tiles).toEqual(["not_read", "read", "not_read", "not_read", "not_read", "not_read"]);
+  expect(result.generation.marks.map((mark) => [Math.round(mark.x * 2000), Math.round(mark.y * 1000)])).toEqual([[1000, 500]]);
+  // The grid keeps its rule: a render that left a picture out is not read.
+  call.mockClear();
+  const grid = await produceCountMarkGeneration(prepared!, call as never, "fixture-model");
+  expect(call).not.toHaveBeenCalled();
+  expect(grid.coverage[0].tiles).toEqual(Array(6).fill("not_read"));
+  page.dropped = 0;
   page.extraction = { paths: [], texts: [] };
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  blockCrops, blockLabels, blockPromptSentence, blockSourceKey, blockTiles, centredSquare, schematicTargets,
+  blockCrops, blockLabels, blockPromptSentence, blockSourceKey, blockTiles, centredSquare, droppedOutside, schematicTargets,
 } from "./count-mark-blocks";
 import {
   acceptedLetter, clearBorderInk, loneBarLetter, recolourToBlack, schematicLetterCrop, typeWordLetter,
@@ -44,6 +44,20 @@ describe("the schematics that carry a poste's labels", () => {
       { x: 250, y: 50, observation: 2 }, { x: 450, y: 50, observation: 4 },
     ]);
     expect([...targets]).toEqual([["H", 1], ["I", 2]]);
+  });
+
+  it("keeps no observation when several cite the schematic's labels as often", () => {
+    const tie = [{ x: 10, y: 10, observation: 1 }, { x: 10, y: 10, observation: 2 }, { x: 10, y: 10, observation: 3 }];
+    expect(schematicTargets(schematics, tie).get("H")).toBeNull();
+  });
+
+  it("reads a block's image whose render left out only schematics standing elsewhere", () => {
+    const crop = { x0: 100, y0: 100, x1: 400, y1: 400 };
+    const rasters = [{ x0: 500, y0: 0, x1: 700, y1: 200 }, { x0: 0, y0: 500, x1: 200, y1: 700 }];
+    expect(droppedOutside(2, crop, rasters)).toBe(true);
+    expect(droppedOutside(3, crop, rasters)).toBe(false);
+    expect(droppedOutside(1, crop, [...rasters, { x0: 350, y0: 350, x1: 600, y1: 600 }])).toBe(false);
+    expect(droppedOutside(1, crop, [])).toBe(false);
   });
 
   it("keeps no observation for a letter whose schematics point at different ones", () => {

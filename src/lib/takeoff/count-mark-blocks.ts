@@ -51,8 +51,8 @@ export function blockLabels(texts: readonly VectorText[], options: { exclude?: r
 /**
  * The letters worth a targeted read, each with the observation whose labels its schematic carries: a schematic with a
  * letter holding at least one of the poste's label occurrences read in images (page points). Its observation is the one
- * most of those occurrences belong to (the smallest ordinal on a tie); a letter whose schematics point at different
- * observations keeps none.
+ * most of those occurrences belong to, none on a tie (an occurrence cited by several observations is proposed to each);
+ * a letter whose schematics point at different observations keeps none.
  */
 export function schematicTargets(schematics: readonly Schematic[], labels: ReadonlyArray<{ x: number; y: number; observation: number }>) {
   const targets = new Map<string, number | null>();
@@ -61,7 +61,9 @@ export function schematicTargets(schematics: readonly Schematic[], labels: Reado
     const counts = new Map<number, number>();
     for (const label of labels) if (inside(schematic.box, label.x, label.y)) counts.set(label.observation, (counts.get(label.observation) ?? 0) + 1);
     if (!counts.size) continue;
-    const [observation] = [...counts.entries()].sort(([a, n], [b, m]) => m - n || a - b)[0];
+    const ranked = [...counts.entries()].sort(([a, n], [b, m]) => m - n || a - b);
+    // Observations citing the same labels as often (one occurrence proposed to each): none is the schematic's.
+    const observation = ranked.length > 1 && ranked[1][1] === ranked[0][1] ? null : ranked[0][0];
     const previous = targets.get(schematic.letter);
     targets.set(schematic.letter, previous === undefined || previous === observation ? observation : null);
   }
@@ -121,6 +123,17 @@ export function blockCrops(labels: readonly BlockLabel[], targets: ReadonlyMap<s
 export function blockTiles(crops: readonly BlockCrop[], slots: number) {
   if (!crops.length || crops.length > slots) return null;
   return crops.map((crop, id) => ({ id, core: crop.box, crop: crop.box, letters: crop.letters, observation: crop.observation }));
+}
+
+/**
+ * Whether a block's image may be read although its render left pictures out. The render refuses any picture above its
+ * pixel bound wherever it stands on the page (measured on a real plan: its 5 schematics of 4960 × 3507 px, 17 MP each, are
+ * left out of every crop, the grid's included). A block's image misses nothing when every picture left out can be one of the
+ * page's schematics read by OCR (at most as many) and none of those touches the image.
+ */
+export function droppedOutside(dropped: number, crop: Box, rasters: readonly Box[]) {
+  const touches = (box: Box) => box.x0 < crop.x1 && crop.x0 < box.x1 && box.y0 < crop.y1 && crop.y0 < box.y1;
+  return dropped <= rasters.length && !rasters.some(touches);
 }
 
 /** The sentence a targeted image adds to the reader's prompt. */
