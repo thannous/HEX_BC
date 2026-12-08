@@ -286,9 +286,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   onScopeApplied, otherPlans, openAddress, openingNotice = null }: Props) {
   const version = refresh?.version ?? 0;
   // The list of the perimeter's reader: another reader (another perimeter, analysis or member) starts its list afresh,
-  // in place (see the reset below), so that the plan, the panels and the windows stay.
-  const [listOf, setListOf] = useState(() => ({ reader, queue: analysisQueue(analysis) }));
-  const queue = listOf.reader === reader ? listOf.queue : analysisQueue(analysis);
+  // in place (see the reset below), so that the plan, the panels and the windows stay. An analysis's opening holds its
+  // list as it was opened: it starts the list the first time this view shows it (`seeded`); shown again later in the
+  // visit (the selector or the browser's way back), its list is read anew, decisions taken meanwhile included.
+  const [listOf, setListOf] = useState(() => ({ reader, queue: analysisQueue(analysis),
+    seeded: new Set(analysis ? [analysis] : []) as ReadonlySet<AnalysisReview> }));
+  const seed = analysis && !listOf.seeded.has(analysis) ? analysis : undefined;
+  const queue = listOf.reader === reader ? listOf.queue : analysisQueue(seed);
   const listScreen = `${DETAIL_SCREEN}:${readerIdentity(reader)}`;
   const [revision, setRevision] = useState(0);
   const [load, setLoad] = useState<Load>({ state: analysis ? "ready" : "loading" });
@@ -376,17 +380,17 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     const before = listOf.queue.find(itemId);
     const beforePage = before?.page ?? (anchor !== null ? listOf.queue.page(anchor) : null);
     const beforeLine = fresh[itemId]?.line ?? before?.page.page.lines[before.index] ?? (outside?.line.itemId === itemId ? outside.line : null);
-    setListOf({ reader, queue });
-    setLoad({ state: analysis ? "ready" : "loading" });
+    setListOf({ reader, queue, seeded: seed ? new Set([...listOf.seeded, seed]) : listOf.seeded });
+    setLoad({ state: seed ? "ready" : "loading" });
     setOutside(beforeLine && !queue.find(itemId) ? { line: beforeLine, carried: true, canReview: rights ?? false,
       names: { ...(beforePage?.names ?? {}), ...(outside?.names ?? {}) },
       plans: fresh[itemId]?.plans ?? (outside?.line.itemId === itemId ? outside.plans : beforePage?.plans) ?? [],
       listRevisionId: fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : beforePage?.listRevisionId),
       listOrigin: fresh[itemId]?.listOrigin ?? (outside?.line.itemId === itemId ? outside.listOrigin : beforePage?.listOrigin),
       evidence: beforePage?.evidence } : null);
-    setAnchor(analysis?.initial.page.offset ?? null);
+    setAnchor(seed?.initial.page.offset ?? null);
     setFresh({});
-    setRights(analysis?.initial.canReview ?? rights);
+    setRights(seed?.initial.canReview ?? rights);
     setShowNonFound(openNonFound);
     setNotice("");
     setRevision((value) => value + 1);

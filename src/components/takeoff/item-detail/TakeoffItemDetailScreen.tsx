@@ -242,12 +242,18 @@ export function TakeoffItemDetailScreen(props: Props) {
   const perimeter = readItemDetailPerimeter(searchParams);
   const [analyses, setAnalyses] = useState<ReadonlyMap<string, AnalysisReview>>(
     () => new Map(props.analysis ? [[analysisKey(props.analysis), props.analysis]] : []));
+  // Where the visit came from: the suivi's way back and its resumption stay for the whole visit, whatever perimeter, as
+  // the server's latest opening of an analysis said it (another analysis opened by the router may come from elsewhere).
+  const [reviewNavigation, setReviewNavigation] = useState(props.reviewNavigation ?? null);
   // The server's opening of a later render (a refresh) joins the analyses known, once: an analysis opened again since
   // (its list read anew) is never replaced by the server's earlier one.
   const [served, setServed] = useState(props.analysis);
   if (props.analysis !== served) {
     setServed(props.analysis);
-    if (props.analysis) setAnalyses(new Map(analyses).set(analysisKey(props.analysis), props.analysis));
+    if (props.analysis) {
+      setAnalyses(new Map(analyses).set(analysisKey(props.analysis), props.analysis));
+      setReviewNavigation(props.reviewNavigation ?? null);
+    }
   }
   const analysis = perimeter.kind === "analysis" ? analyses.get(analysisKey(perimeter)) : undefined;
   const unknown = perimeter.kind === "analysis" && !analysis;
@@ -255,21 +261,32 @@ export function TakeoffItemDetailScreen(props: Props) {
   useEffect(() => {
     if (unknown) router.refresh();
   }, [router, unknown]);
-  // Where the visit came from: the suivi's way back and its resumption stay for the whole visit, whatever perimeter.
-  const [reviewNavigation] = useState(props.reviewNavigation ?? null);
   const [opening, setOpening] = useState<string | null>(null);
   const [openFailure, setOpenFailure] = useState<string | null>(null);
+  // An opening under way, and why the last one failed, belong to the address they were asked from: the member moving on
+  // (the browser's way back, another poste) leaves both behind.
+  const here = searchParams.toString();
+  const [askedAt, setAskedAt] = useState(here);
+  if (askedAt !== here) {
+    setAskedAt(here);
+    setOpening(null);
+    setOpenFailure(null);
+  }
   const latestOpen = useRef<string | null>(null);
   const openAddress: ItemDetailOpenAddress = (href, target) => {
-    const push = () => window.history.pushState(null, "", href);
+    const asked = href;
+    const push = () => window.history.pushState(null, "", asked);
+    const from = new URLSearchParams(window.location.search).toString();
+    // The member's latest choice, still on the address it was made from: an opening that answers once the member moved
+    // on (the way back, another poste) is kept for the visit, never shown.
+    const still = () => asked === latestOpen.current && new URLSearchParams(window.location.search).toString() === from;
     setOpenFailure(null);
     if (!target || analyses.has(analysisKey(target))) {
-      latestOpen.current = href;
+      latestOpen.current = asked;
       setOpening(null);
       push();
       return;
     }
-    const asked = href;
     latestOpen.current = asked;
     setOpening(asked);
     const address = new URL(href, window.location.origin).searchParams;
@@ -277,15 +294,14 @@ export function TakeoffItemDetailScreen(props: Props) {
       address.get(TAKEOFF_ITEM_DETAIL_PARAMS.itemId) ?? "").then((result) => {
       setOpening((current) => (current === asked ? null : current));
       if (!result.ok) {
-        if (asked === latestOpen.current) setOpenFailure(result.message);
+        if (still()) setOpenFailure(result.message);
         return;
       }
       setAnalyses((current) => new Map(current).set(analysisKey(result.data), result.data));
-      // Only the member's latest choice is opened: an earlier one answered late is kept, never shown.
-      if (asked === latestOpen.current) push();
+      if (still()) push();
     }, () => {
       setOpening((current) => (current === asked ? null : current));
-      if (asked === latestOpen.current) setOpenFailure("L’analyse n’a pas pu être ouverte.");
+      if (still()) setOpenFailure("L’analyse n’a pas pu être ouverte.");
     });
   };
   /** The analysis opened again on the poste shown, its list read anew (the affaire's list changed meanwhile). */
@@ -420,6 +436,13 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   /** The confirmations whose command is under way: each waits for its own answer. */
   const [inFlight, setInFlight] = useState<readonly Pending[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // A decision's notice belongs to the perimeter it was said in: another perimeter (or analysis) starts without it.
+  const perimeterKey = `${scopeKey}|${analysis?.jobId ?? ""}`;
+  const [noticePerimeter, setNoticePerimeter] = useState(perimeterKey);
+  if (noticePerimeter !== perimeterKey) {
+    setNoticePerimeter(perimeterKey);
+    setNotice(null);
+  }
   const choiceTitle = useRef<HTMLHeadingElement>(null);
   /** Commands under way, an inclusion (no confirmation) included. */
   const [saving, setSaving] = useState(0);
