@@ -6,6 +6,8 @@ import {
   entryAgrees,
   handFillRefusal,
   handFillTaken,
+  HAND_FILL_OVERLAP_MIN_SHARE,
+  HAND_FILL_TAKEN_SENTENCES,
   handMeasureCommandPage,
   handMeasureNote,
   handMeasureOf,
@@ -284,7 +286,8 @@ describe("« Remplir une zone » on a page", () => {
       expect(surfaceHolding([hand], 1, at(300, 150), size)).toBeNull();
       expect(surfaceHolding([hand], 2, at(600, 150), size)).toBeNull();
       expect(handFillTaken(fill(600, 150), [hand], size)).toBe("inside");
-      expect(handFillTaken(fill(502, 150), [hand], size)).toBeNull();
+      // Outside it, the zone still covers it: an overlap, not a free zone.
+      expect(handFillTaken(fill(502, 150), [hand], size)).toBe("overlap");
       expect(handFillTaken(fill(600, 150, 2), [hand], size)).toBeNull();
       expect(HAND_MEASURE_SENTENCES.fillInside).toBe("Ce point est dans une surface déjà mesurée pour ce poste.");
     });
@@ -313,6 +316,69 @@ describe("« Remplir une zone » on a page", () => {
       const drawn = { id: "drawn", page: 1, shape: { kind: "surface" as const, points: [...walls].reverse() } };
       expect(handFillTaken(fill(600, 150), [hand, drawn], size)).toBe("zone");
       expect(handFillTaken(fill(502, 150), [drawn], size)).toBe("zone");
+    });
+  });
+
+  describe("a zone that overlaps a surface the poste already has, the tap outside it", () => {
+    // The zone found: a room of 400 × 200 points, (100, 100)–(500, 300), 80 000 pt².
+    const size = { width: 1000, height: 500 };
+    const at = (x: number, y: number) => ({ x: x / size.width, y: y / size.height });
+    const box = (x0: number, y0: number, x1: number, y1: number) => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+    const surface = (points: ReturnType<typeof at>[], page = 1) => ({ page, shape: { kind: "surface" as const, points } });
+    const zone = { page: 1, points: box(100, 100, 500, 300), at: at(450, 250) };
+
+    it("is the third reason, said in its own sentence, and its share a named value", () => {
+      expect(HAND_FILL_OVERLAP_MIN_SHARE).toBe(0.1);
+      expect(HAND_MEASURE_SENTENCES.fillOverlap).toBe("Cette zone recouvre une surface déjà mesurée pour ce poste.");
+      expect(HAND_FILL_TAKEN_SENTENCES.overlap).toBe(HAND_MEASURE_SENTENCES.fillOverlap);
+    });
+
+    it("blocks a small surface inside the room tapped beside it, and a room half traced by hand", () => {
+      // A cupboard of 40 × 40 in a corner: all of it is shared, 100 % of the smaller.
+      expect(handFillTaken(zone, [surface(box(120, 120, 160, 160))], size)).toBe("overlap");
+      // The left half of the room traced by hand, the tap in the right half.
+      expect(handFillTaken(zone, [surface(box(100, 100, 300, 300))], size)).toBe("overlap");
+    });
+
+    it("blocks a zone leaked through an open door over a room the poste has measured", () => {
+      const leaked = { page: 1, points: box(100, 100, 900, 300), at: at(200, 200) };
+      expect(handFillTaken(leaked, [surface(box(500, 100, 900, 300))], size)).toBe("overlap");
+    });
+
+    it("does not block two rooms side by side: a neighbour traced a few points over the wall shares under the share", () => {
+      // The neighbour (500, 100)–(900, 300) traced from 495: 5 × 200 = 1 000 pt², 1,25 % of either room.
+      expect(handFillTaken(zone, [surface(box(495, 100, 900, 300))], size)).toBeNull();
+      // Either side of the share of the smaller area (the zone's 80 000 pt², under the neighbour's 88 000): 7 800 then 8 200.
+      expect(handFillTaken(zone, [surface(box(461, 100, 900, 300))], size)).toBeNull();
+      expect(handFillTaken(zone, [surface(box(459, 100, 900, 300))], size)).toBe("overlap");
+      // Sharing only a wall, or not touching: nothing shared.
+      expect(handFillTaken(zone, [surface(box(500, 100, 700, 300))], size)).toBeNull();
+      expect(handFillTaken(zone, [surface(box(600, 100, 700, 300))], size)).toBeNull();
+    });
+
+    it("measures concave outlines by their area, not their box: an L whose notch holds the zone shares nothing", () => {
+      // An L round the zone's top-right: its box covers the zone, its area does not.
+      const ell = surface([at(100, 50), at(950, 50), at(950, 450), at(550, 450), at(550, 90), at(100, 90)]);
+      expect(handFillTaken(zone, [ell], size)).toBeNull();
+      // A concave zone (an L) over a surface lying in its notch: nothing shared; one lying in its arm: shared.
+      const ellZone = { page: 1, points: [at(100, 100), at(500, 100), at(500, 150), at(200, 150), at(200, 300), at(100, 300)], at: at(150, 250) };
+      expect(handFillTaken(ellZone, [surface(box(250, 200, 450, 290))], size)).toBeNull();
+      expect(handFillTaken(ellZone, [surface(box(300, 105, 450, 145))], size)).toBe("overlap");
+    });
+
+    it("looks only at surfaces of the zone's page, never at a length", () => {
+      expect(handFillTaken(zone, [surface(box(120, 120, 160, 160), 2)], size)).toBeNull();
+      const run = { page: 1, shape: { kind: "length" as const, points: box(120, 120, 160, 160) } };
+      expect(handFillTaken(zone, [run], size)).toBeNull();
+    });
+
+    it("comes after the same outline and the tap inside a surface", () => {
+      const same = surface([...zone.points].reverse());
+      const holding = surface(box(400, 200, 480, 280));
+      const small = surface(box(120, 120, 160, 160));
+      expect(handFillTaken(zone, [small, holding, same], size)).toBe("zone");
+      expect(handFillTaken(zone, [small, holding], size)).toBe("inside");
+      expect(handFillTaken(zone, [small], size)).toBe("overlap");
     });
   });
 });

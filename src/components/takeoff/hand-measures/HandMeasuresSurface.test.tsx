@@ -649,6 +649,37 @@ describe("filling a zone", () => {
     expect(state.commands).toEqual([]);
   });
 
+  it("does not save a zone that covers a surface of the poste the tap is not in: shown, said, « Enregistrer la zone » and Enter do nothing", async () => {
+    // A cupboard of 40 × 40 points traced by hand in the room's corner; the tap beside it.
+    const cupboard = trace(1, [at(510, 110), at(550, 110), at(550, 150), at(510, 150)], { kind: "surface", origin: "hand" });
+    const { state, client } = double({ pages: [page({ traces: [cupboard] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(650, 180);
+    expect(zone()).toHaveAttribute("points", "500,100 700,100 700,200 500,200");
+    expect(card()).toHaveTextContent("Zone détectée · 6,22 m² · Cette zone recouvre une surface déjà mesurée pour ce poste.");
+    expect(announced()).toHaveTextContent("Zone détectée · 6,22 m² · Cette zone recouvre une surface déjà mesurée pour ce poste.");
+    expect(screen.queryByTestId("mesures-main-zone-verifier")).not.toBeInTheDocument();
+    expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(SAY.fillOverlap);
+    expect(announced()).toHaveTextContent(SAY.fillOverlap);
+    await act(async () => {});
+    expect(state.commands).toEqual([]);
+  });
+
+  it("saves a zone beside a room the poste traced by hand a few points over their shared wall", async () => {
+    // The neighbour traced from 300 to 503: 3 points over the wall into ROOM, 1,5 % of it.
+    const neighbour = trace(1, [at(300, 100), at(503, 100), at(503, 200), at(300, 200)], { kind: "surface", origin: "hand" });
+    const { state, client } = double({ pages: [page({ traces: [neighbour] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    expect(card()).not.toHaveTextContent("déjà mesurée");
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+  });
+
   it("saves a zone tapped in a room the poste has not measured: its surface elsewhere, another poste's here, hold nothing", async () => {
     const elsewhere = trace(1, [at(100, 300), at(300, 300), at(300, 400), at(100, 400)], { kind: "surface", origin: "hand" });
     const another = trace(2, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)],
