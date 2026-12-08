@@ -1088,6 +1088,82 @@ describe("filling a zone", () => {
     expect(card()).toHaveTextContent(SAY.fillInside);
   });
 
+  it("keeps a command's words before the zone's new reason even when they repeat the last announcement", async () => {
+    // Two surfaces of the same area: one elsewhere on the page, one holding the tap. Each removal says the same words.
+    const elsewhere = trace(1, [at(100, 300), at(290, 300), at(290, 390), at(100, 390)], { kind: "surface", origin: "hand" });
+    const traced = trace(2, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], { kind: "surface", origin: "hand" });
+    const { client } = double({ pages: [page({ traces: [elsewhere, traced] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+    await act(async () => {});
+    const said = announced().textContent!;
+    expect(said).toMatch(/^Tracé retiré · \d+,\d\d m²$/);
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeEnabled());
+    await act(async () => {});
+    expect(announced()).toHaveTextContent(`${said} · ${SAY.fillFree}`);
+  });
+
+  it("keeps « Rétablir »'s words before the zone's reason when a tap met the wait during the read after them", async () => {
+    const traced = trace(1, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], { kind: "surface", origin: "hand" });
+    const { client } = double({ pages: [page({ traces: [traced] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rétablir" })).toBeEnabled());
+    // The read after « Rétablir » held until a tap has met the wait.
+    const real = vi.mocked(client.read).getMockImplementation()!;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(client.read).mockImplementationOnce(async (...args) => {
+      await held;
+      return real(...args);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Rétablir" }));
+    await waitFor(() => expect(announced()).toHaveTextContent("Tracé rétabli."));
+    tap(600, 150);
+    expect(announced()).toHaveTextContent(SAY.busy);
+    await act(async () => release());
+    await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled());
+    await act(async () => {});
+    expect(announced().textContent).toBe(`Tracé rétabli · ${SAY.fillInside}`);
+  });
+
+  it("joins to the zone's new reason nothing a refused command did not say, not the wait a tap met meanwhile", async () => {
+    const traced = trace(1, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], { kind: "surface", origin: "hand" });
+    const { state, client } = double({ pages: [page({ traces: [traced] })] });
+    let refuse: () => void = () => undefined;
+    state.answer = () => new Promise((_, reject) => {
+      refuse = () => reject(new TakeoffApiError("Ce tracé n’existe pas sur cette page.", 404, null, "TAKEOFF_TRACES_TRACE_NOT_FOUND"));
+    });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    // A tap while the removal is under way: its wait is said.
+    tap(600, 150);
+    expect(announced()).toHaveTextContent(SAY.busy);
+    // Removed meanwhile by Camille: the removal is refused (nothing said), the page read again frees the zone.
+    state.pages[0]!.traces = [];
+    state.pages[0]!.revision += 1;
+    await act(async () => refuse());
+    await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeEnabled());
+    await act(async () => {});
+    expect(announced().textContent).toBe(SAY.fillFree);
+  });
+
   it("says nothing more when the zone's reason does not change, nor for a zone replaced by a tap or a page turned", async () => {
     // A surface elsewhere on the page: removing it leaves the zone as free as it was.
     const elsewhere = trace(1, [at(100, 300), at(300, 300), at(300, 400), at(100, 400)], { kind: "surface", origin: "hand" });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -158,7 +158,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [notice, setNotice] = useState<HandNotice | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  // Each announcement counted, a gesture's wait (« modification en cours ») aside: what a command said is told by its count,
+  // never by its words, which may repeat the last (fillSaid).
+  const [{ text: announcement, spoken }, setAnnouncement] = useReducer((current: { text: string; spoken: { text: string; count: number } },
+    text: string) => ({ text, spoken: text === SAY.busy ? current.spoken : { text, count: current.spoken.count + 1 } }),
+  { text: "", spoken: { text: "", count: 0 } });
   const [busy, setBusy] = useState(false);
   /**
    * Reads of the tracés in flight, whoever asked them (a command's own, the one after a take or its retry): with `busy`,
@@ -679,16 +683,16 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const fillTaken = useMemo(() => (fillHere ? fillTakenOf(fillHere) : null), [fillHere, fillTakenOf]);
   /**
    * That reason said once it changes under the same zone (a surface removed, restored, or read again), never at the tap,
-   * which says it: once a command under way is answered, after what it said (`before`: the announcement when it began);
+   * which says it: once a command under way is answered, after what it said (`before`: the count when it began);
    * after « stale » (a save made under another member's surface), in its notice too.
    */
-  const fillSaid = useRef<{ fill: typeof fillHere; taken: typeof fillTaken; before: string | null }>({ fill: null, taken: null, before: null });
-  const announced = useRef(announcement);
-  announced.current = announcement;
+  const fillSaid = useRef<{ fill: typeof fillHere; taken: typeof fillTaken; before: number | null }>({ fill: null, taken: null, before: null });
+  const announced = useRef(spoken);
+  announced.current = spoken;
   useEffect(() => {
     const said = fillSaid.current;
     if (busy) {
-      said.before ??= announced.current;
+      said.before ??= announced.current.count;
       return;
     }
     const before = said.before;
@@ -705,7 +709,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setAnnouncement(`${SAY.stale} ${sentence}`);
       return;
     }
-    const own = before !== null && announced.current !== before ? announced.current : null;
+    const own = before !== null && announced.current.count !== before ? announced.current.text : null;
     setAnnouncement(own ? `${own.replace(/\.$/, "")} · ${sentence}` : sentence);
   }, [busy, fillHere, fillTaken, notice]);
 
