@@ -146,6 +146,23 @@ describe("importing a file into the member's own template", () => {
     expect(within(dialog).getByRole("button", { name: "Reprendre 1 poste" })).toBeEnabled();
   });
 
+  it("names the row of a repeated ID poste with another definition, and refuses a CSV with an open quote", async () => {
+    render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
+    const dialog = await importFile(csvFile("conflit.csv", [
+      "Famille;ID poste;Désignation;Unité;Base de mesure",
+      "Réseaux;tube;Tube cuivre;m;Longueur suivant axe",
+      "Réseaux;tube;Tube cuivre;m;Longueur hors raccords",
+    ].join("\n")));
+    expect(within(dialog).getByText("Ligne 3 : même ID poste que la ligne 2 avec une autre définition.")).toBeVisible();
+    expect(within(dialog).getByRole("radio", { name: /Remplacer les postes \(indisponible\)/ })).toBeDisabled();
+
+    fireEvent.change(pickerOf(dialog), { target: { files: [csvFile("ouvert.csv", "Famille;Désignation;Unité\nRéseaux;Tube;m\nRéseaux;\"Vanne;u\nRéseaux;Coude;u\n")] } });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Le fichier CSV contient un guillemet non refermé (à partir de la ligne 3) : corrigez-le puis réessayez.");
+    expect(within(dialog).queryByTestId("item-template-import-reading")).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Reprendre les postes" })).toBeDisabled();
+  });
+
   it("drops a read the member gave up on: the dialog reopens empty", async () => {
     render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
     fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));

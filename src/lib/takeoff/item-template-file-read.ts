@@ -107,6 +107,7 @@ export function parseItemTemplateCsv(text: string, separator: string, maxRows = 
   let row: string[] = [];
   let cell = "";
   let quoted = false;
+  let quotedFrom = 0;
   let truncatedColumns = false;
   const endCell = () => {
     if (row.length < maxColumns) row.push(cell);
@@ -131,8 +132,10 @@ export function parseItemTemplateCsv(text: string, separator: string, maxRows = 
       }
       continue;
     }
-    if (character === "\"" && cell === "") quoted = true;
-    else if (character === separator) endCell();
+    if (character === "\"" && cell === "") {
+      quoted = true;
+      quotedFrom = rows.length + 1;
+    } else if (character === separator) endCell();
     else if (character === "\n" || character === "\r") {
       if (character === "\r" && text[index + 1] === "\n") index += 1;
       endRow();
@@ -142,6 +145,8 @@ export function parseItemTemplateCsv(text: string, separator: string, maxRows = 
       }
     } else cell += character;
   }
+  // A quote left open runs to the end of the file: every record after it was swallowed into one cell.
+  if (quoted) return { rows, truncatedRows: false, truncatedColumns, unclosedQuoteRow: quotedFrom };
   if (cell || row.length) endRow();
   return { rows, truncatedRows: false, truncatedColumns };
 }
@@ -192,7 +197,7 @@ function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet, rows: number) 
 
 /** The file's sheet of text cells (the one a template most likely holds), or the JSON value; a refusal says why not. */
 export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "arrayBuffer">):
-  Promise<ItemTemplateFileContent | { refusal: string }> {
+  Promise<ItemTemplateFileContent | { refusal: string; unclosedQuoteRow?: number }> {
   if (file.size > ITEM_TEMPLATE_FILE_MAX_BYTES) return { refusal: "Fichier trop lourd : 5 Mo au plus." };
   const kind = extension(file.name);
   if (!["xlsx", "csv", "json"].includes(kind)) return { refusal: "Choisissez un fichier .xlsx, .csv ou .json." };
@@ -207,7 +212,11 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
   }
   if (kind === "csv") {
     const text = decodedText(bytes);
-    const { rows, truncatedRows, truncatedColumns } = parseItemTemplateCsv(text, itemTemplateCsvSeparator(text));
+    const { rows, truncatedRows, truncatedColumns, unclosedQuoteRow } = parseItemTemplateCsv(text, itemTemplateCsvSeparator(text));
+    if (unclosedQuoteRow) {
+      return { unclosedQuoteRow,
+        refusal: `Le fichier CSV contient un guillemet non refermé (à partir de la ligne ${unclosedQuoteRow}) : corrigez-le puis réessayez.` };
+    }
     if (!rows.some((row) => row.some((cell) => cell.trim()))) return { refusal: "Ce fichier ne contient aucune ligne." };
     const sheet = { name: file.name, matrix: rows, firstRow: 1, truncatedRows, truncatedColumns };
     return { kind: "sheets", names: [file.name], omitted: 0, selected: 0, sheet, read: () => sheet };

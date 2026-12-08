@@ -17,7 +17,11 @@ type Qualifiers = ItemTemplateLine["qualifiers"];
 export type ImportedItemTemplateLine = Omit<ItemTemplateLine, "id"> & { id?: string; row: number | null };
 export type ImportedItemTemplateFamily = { id?: string; title: string; lines: ImportedItemTemplateLine[] };
 /** A row (or a JSON path) and what is wrong with it, or what was done with it. */
-export type ItemTemplateImportNote = { row: number | null; where?: string; message: string };
+export type ItemTemplateImportNote = {
+  row: number | null; where?: string; message: string;
+  /** A row repeating an earlier row's « ID poste » with another definition: said in the member's language by the dialog. */
+  conflictingIdRow?: number;
+};
 export type ItemTemplateImportReading = {
   shape: "families" | "headings" | "definition";
   families: ImportedItemTemplateFamily[];
@@ -58,6 +62,15 @@ export function itemTemplateLineFullKey(line: Pick<ItemTemplateLine, "label" | "
   const { network, material, diameter, convention, scope } = line.qualifiers;
   return JSON.stringify([line.label, line.expectedUnit, diameter, network, material, convention, scope]
     .map((value) => normalizedTemplateText(value ?? "")));
+}
+
+/**
+ * Everything a line defines, as two rows naming one « ID poste » must both say it: designation, unit, base of
+ * measurement and every qualifier (without case or accents), reference as written, synonyms as a set.
+ */
+function definitionKey(line: Omit<ImportedItemTemplateLine, "row">) {
+  return JSON.stringify([itemTemplateLineFullKey(line), normalizedTemplateText(line.measurementBasis ?? ""), line.reference ?? "",
+    [...new Set(line.synonyms.map(normalizedTemplateText))].sort()]);
 }
 
 /** Two rows of a family that say the same line: the same reference, designation, unit and qualifiers. */
@@ -111,7 +124,7 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
   type Family = ImportedItemTemplateFamily & { key: string; row: number; invalid?: string;
     seen: Map<string, { row: number; line: ImportedItemTemplateLine }>; ids: Map<string, string> };
   const families = new Map<string, Family>();
-  const lineIds = new Map<string, { row: number; key: string; family: string }>();
+  const lineIds = new Map<string, { row: number; key: string; definition: string; family: string }>();
   let current: Family | null = null;
   const familyFor = (title: string, id: string | undefined, row: number) => {
     const key = id ? `id:${id}` : `title:${normalizedTemplateText(title)}`;
@@ -177,11 +190,17 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
     const earlier = current.seen.get(key);
     if (line.id) {
       const used = lineIds.get(line.id);
-      if (used && !(used.family === current.key && used.key === key)) {
+      if (used && used.family !== current.key) {
         reading.errors.push({ row, message: `ID poste « ${line.id} » déjà employé ligne ${used.row}.` });
         continue;
       }
-      if (!used) lineIds.set(line.id, { row, key, family: current.key });
+      // The same « ID poste » twice must say the same line whole: a different base or synonym is never dropped silently.
+      if (used && used.definition !== definitionKey(line)) {
+        reading.errors.push({ row, conflictingIdRow: used.row,
+          message: `Même ID poste que la ligne ${used.row} avec une autre définition.` });
+        continue;
+      }
+      if (!used) lineIds.set(line.id, { row, key, definition: definitionKey(line), family: current.key });
     }
     // A row repeating an identifier already read (same content, checked above) is that line again.
     const same = line.id ? current.lines.find((other) => other.id === line.id) : undefined;

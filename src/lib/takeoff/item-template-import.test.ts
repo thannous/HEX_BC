@@ -180,6 +180,25 @@ describe("reading item template rows", () => {
     expect(merged.definition.families.flatMap(({ lines }) => lines.map(({ id }) => id))).toEqual(["a", "b"]);
   });
 
+  it("collapses a repeated ID poste only when the rows define the same line whole, and lists the other as an error", () => {
+    const headers = ["Famille", "ID poste", "Désignation", "Unité", "Base de mesure", "Synonymes"];
+    const same = read([headers,
+      ["Réseaux", "tube", "Tube cuivre", "m", "Longueur suivant axe", "Cuivre; Cu"],
+      ["Réseaux", "tube", "Tube  cuivre", "M", "longueur suivant axe", "cu;Cuivre"],
+    ]);
+    expect(same.errors).toEqual([]);
+    expect(same.collapsed).toEqual([{ row: 3, message: "Même poste que la ligne 2 : regroupé." }]);
+    expect(same.families[0]!.lines).toHaveLength(1);
+    for (const changed of [
+      ["Réseaux", "tube", "Tube cuivre", "m", "Longueur hors raccords", "Cuivre; Cu"],
+      ["Réseaux", "tube", "Tube cuivre", "m", "Longueur suivant axe", "Cuivre"],
+    ]) {
+      const reading = read([headers, ["Réseaux", "tube", "Tube cuivre", "m", "Longueur suivant axe", "Cuivre; Cu"], changed]);
+      expect(reading.errors).toEqual([{ row: 3, conflictingIdRow: 2, message: "Même ID poste que la ligne 2 avec une autre définition." }]);
+      expect(reading.families[0]!.lines.map(({ measurementBasis }) => measurementBasis)).toEqual(["Longueur suivant axe"]);
+    }
+  });
+
   it("refuses a second row of the same ID poste with other content", () => {
     const reading = read([
       ["Famille", "ID poste", "Désignation", "Unité"],

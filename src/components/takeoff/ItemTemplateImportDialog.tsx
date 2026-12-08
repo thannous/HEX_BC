@@ -53,10 +53,14 @@ function noteText(note: ItemTemplateImportNote) {
 
 /** The notes of one kind, listed whole: a row left out is always named, with its spreadsheet row. */
 function NoteList({ id, title, notes }: { id: string; title: string; notes: ItemTemplateImportNote[] }) {
+  const { text: uiText } = useUiLanguage();
   if (!notes.length) return null;
   return <TaskSection id={id} title={title} count={notes.length}>
     <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
-      {notes.map((note, index) => <li key={index} className="break-words">{noteText(note)}</li>)}
+      {notes.map((note, index) => <li key={index} className="break-words">{note.conflictingIdRow && note.row !== null
+        ? uiText("Ligne {row} : même ID poste que la ligne {earlier} avec une autre définition.")
+          .replace("{row}", String(note.row)).replace("{earlier}", String(note.conflictingIdRow))
+        : noteText(note)}</li>)}
     </ul>
   </TaskSection>;
 }
@@ -190,7 +194,10 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
       const content = await readItemTemplateFile(file);
       if (read !== reads.current) return;
       if ("refusal" in content) {
-        setRefusal(content.refusal);
+        setRefusal(content.unclosedQuoteRow
+          ? uiText("Le fichier CSV contient un guillemet non refermé (à partir de la ligne {row}) : corrigez-le puis réessayez.")
+            .replace("{row}", String(content.unclosedQuoteRow))
+          : content.refusal);
         return;
       }
       setLoaded({ name: file.name, content });

@@ -60,6 +60,12 @@ describe("reading an imported template file", () => {
     expect(content.sheet.matrix[1]).toEqual(["Réseaux", "Tube cuivre, écroui,\nposé en apparent, en gaine,\ncompris colliers, fixations,\nraccords, coudes, tés,\nmanchons, réductions,\nessais, rinçage,\net désinfection", "m"]);
   });
 
+  it("refuses a CSV whose quote is never closed, and reads none of it", async () => {
+    expect(await readItemTemplateFile(picked("ouvert.csv", text("Famille;Désignation;Unité\nRéseaux;Tube;m\nRéseaux;\"Vanne;u\nRéseaux;Coude;u\n"))))
+      .toEqual({ unclosedQuoteRow: 3,
+        refusal: "Le fichier CSV contient un guillemet non refermé (à partir de la ligne 3) : corrigez-le puis réessayez." });
+  });
+
   it("reads a CSV that starts with « < » as text, never as a web page", async () => {
     const content = await sheetOf(picked("liste.csv", text("<table>;Unité\n<tr>Tube</tr>;ml\n")));
     expect(content.sheet.matrix).toEqual([["<table>", "Unité"], ["<tr>Tube</tr>", "ml"]]);
