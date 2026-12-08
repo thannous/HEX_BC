@@ -15,6 +15,9 @@ import { registerDesktopReadTools } from "@/lib/webmcp/desktop-tools";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
+/** What holds the viewer back: another action, a room outline in progress, or the plan still being drawn. */
+export type SurfaceToolBlocker = "action" | "room" | "paint" | null;
+
 export type ShownSurface = {
   jobId: string;
   id: string;
@@ -25,10 +28,17 @@ export type ShownSurface = {
   gross: number;
   net: number;
   hasDraft: boolean;
+  /** A proposal is refused while anything holds the viewer; the assistant's draft, a state change only, opens during a repaint. */
+  blockedBy: SurfaceToolBlocker;
   propose: (point: SurfacePoint, reason: string, signal: AbortSignal) => Promise<object>;
   applyAssistantProposal: (workflow: SurfaceDeductionWorkflow) => boolean;
 };
 
+const BLOCKED: Record<Exclude<SurfaceToolBlocker, null>, string> = {
+  action: "Terminez l’action déjà en cours dans le lecteur avant de proposer une zone à déduire.",
+  room: "Terminez le contour de pièce déjà en cours dans le lecteur.",
+  paint: "Attendez la fin du rendu du plan avant de proposer une zone à déduire.",
+};
 const missingSurface = { erreur: "La surface ou la feuille affichée a changé. Relisez la surface du métré." };
 const describeSurface = (view: ShownSurface) => ({
   surface: view.id, feuille: view.pageId, plan: view.name.slice(0, 100), page: view.sourcePage,
@@ -73,7 +83,8 @@ export function useSurfaceProposalTools(shown: ShownSurface | null) {
       run(workflow) {
         const entry = current.current;
         if (!entry || entry.path !== window.location.pathname || workflow.jobId !== entry.view.jobId
-          || workflow.pageId !== entry.view.pageId || workflow.itemId !== entry.view.id) return false;
+          || workflow.pageId !== entry.view.pageId || workflow.itemId !== entry.view.id
+          || (entry.view.blockedBy !== null && entry.view.blockedBy !== "paint")) return false;
         return entry.view.applyAssistantProposal(workflow);
       },
     });
@@ -103,6 +114,7 @@ export function useSurfaceProposalTools(shown: ShownSurface | null) {
         const selected = current.current;
         if (!selected || signal.aborted || selected.path !== window.location.pathname
           || selected.view.id !== args.data.surface || selected.view.pageId !== args.data.feuille) return missingSurface;
+        if (selected.view.blockedBy) return { erreur: BLOCKED[selected.view.blockedBy] };
         const result = await selected.view.propose(args.data.point_m, args.data.motif, signal);
         if (signal.aborted || selected.path !== window.location.pathname || current.current?.scope !== selected.scope) return missingSurface;
         return "erreur" in result ? result : { ...describeSurface(selected.view), ...result, etat: "brouillon_a_valider" };

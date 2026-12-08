@@ -187,6 +187,7 @@ const shownSurface: ShownSurface = {
   gross: 40,
   net: 36,
   hasDraft: false,
+  blockedBy: null,
   propose: vi.fn(async () => ({})),
   applyAssistantProposal: vi.fn(() => false),
 };

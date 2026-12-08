@@ -559,19 +559,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     && page.surface_sheet.scale_usable && Boolean(geometryDenominator);
   const canProposeRoom = roomSheetEditable && !trace.active && !capture && !editor.draft && !editor.pending
     && Boolean(base) && !planWarning && plan.painted;
-  // Opening the assistant's draft is a state change only: a repaint does not hold it back, unlike a proposal read on the plan.
-  const surfaceDraftBusy = trace.active || capture ? "Terminez l’action déjà en cours dans le lecteur avant de proposer une zone à déduire."
-    : roomEditor.draft || roomEditor.pending ? "Terminez le contour de pièce déjà en cours dans le lecteur." : null;
-  const surfaceToolBusy = surfaceDraftBusy
-    ?? (!plan.painted ? "Attendez la fin du rendu du plan avant de proposer une zone à déduire." : null);
   useSurfaceProposalTools(surfaceToolShown && page && selectedSurface && page.surface_sheet ? {
     jobId, id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
     revision: page.surface_sheet.index, gross: selectedSurface.gross, net: selectedSurface.report?.net_m2 ?? selectedSurface.gross,
     hasDraft: editor.draft !== null || editor.pending,
-    propose: (point, reason, signal) => surfaceToolBusy
-      ? Promise.resolve({ erreur: surfaceToolBusy })
-      : editor.proposeFromTool(point, reason, signal),
-    applyAssistantProposal: (workflow) => !surfaceDraftBusy && editor.applyAssistantProposal(workflow),
+    blockedBy: trace.active || capture ? "action" : roomEditor.draft || roomEditor.pending ? "room" : plan.painted ? null : "paint",
+    propose: editor.proposeFromTool, applyAssistantProposal: editor.applyAssistantProposal,
   } : null);
   const roomSheetSurfaces = useMemo(() => surfaces.flatMap((item) => {
     const area = item.geometry.area_m2;

@@ -29,6 +29,7 @@ const MISSING_SURFACE = "La surface ou la feuille affichée a changé. Relisez l
 type HarnessProps = {
   itemId?: string;
   painted?: boolean;
+  roomDraft?: boolean;
   shown?: boolean;
   onSaved?: (itemId: string, next: SurfaceDeductionReport, zoneId: string | null) => void;
 };
@@ -40,9 +41,8 @@ function Harness({ browser = true, ...props }: HarnessProps & { browser?: boolea
     : <TakeoffBrowserToolsEnabledContext.Provider value={browser}><ViewerTools {...props} /></TakeoffBrowserToolsEnabledContext.Provider>;
 }
 
-function ViewerTools({ itemId = ITEM, painted = true, shown = true, onSaved = () => {} }: HarnessProps) {
+function ViewerTools({ itemId = ITEM, painted = true, roomDraft = false, shown = true, onSaved = () => {} }: HarnessProps) {
   const editor = useSurfaceDeductionEditor(JOB, { item_id: itemId, page_id: PAGE }, REPORT, onSaved);
-  const busy = painted ? null : NOT_PAINTED;
   useSurfaceProposalTools(shown ? {
     jobId: JOB,
     id: itemId,
@@ -53,8 +53,9 @@ function ViewerTools({ itemId = ITEM, painted = true, shown = true, onSaved = ()
     gross: REPORT.gross_m2,
     net: REPORT.net_m2,
     hasDraft: editor.draft !== null || editor.pending,
-    propose: (point, reason, signal) => busy ? Promise.resolve({ erreur: busy }) : editor.proposeFromTool(point, reason, signal),
-    applyAssistantProposal: (workflow) => !busy && editor.applyAssistantProposal(workflow),
+    blockedBy: roomDraft ? "room" : painted ? null : "paint",
+    propose: editor.proposeFromTool,
+    applyAssistantProposal: editor.applyAssistantProposal,
   } : null);
   return (
     <div>
@@ -325,7 +326,12 @@ describe("useSurfaceProposalTools + useSurfaceDeductionEditor (WebMCP, Agent du 
           <Harness {...props} />
         </AssistantDockContext.Provider>,
       );
-      return { registerSurfaceDeductionPage, view };
+      const rerender = (next: HarnessProps) => view.rerender(
+        <AssistantDockContext.Provider value={{ registerSurfaceDeductionPage } as never}>
+          <Harness {...next} />
+        </AssistantDockContext.Provider>,
+      );
+      return { registerSurfaceDeductionPage, view, rerender };
     }
     const workflow = (change: Partial<SurfaceDeductionWorkflow> = {}): SurfaceDeductionWorkflow => ({
       kind: "surface_deduction_proposal",
@@ -390,8 +396,8 @@ describe("useSurfaceProposalTools + useSurfaceDeductionEditor (WebMCP, Agent du 
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("refuses the assistant's proposal while the plan is not painted", async () => {
-      const { registerSurfaceDeductionPage } = renderInDock({ painted: false });
+    it("opens the assistant's draft during a repaint, but not while a room outline is in progress", async () => {
+      const { registerSurfaceDeductionPage, rerender } = renderInDock({ roomDraft: true });
       await waitFor(() => expect(registerSurfaceDeductionPage).toHaveBeenCalled());
       const registered = registerSurfaceDeductionPage.mock.calls.at(-1)![0];
       let accepted = true;
@@ -400,6 +406,13 @@ describe("useSurfaceProposalTools + useSurfaceDeductionEditor (WebMCP, Agent du 
       });
       expect(accepted).toBe(false);
       expect(draft()).toHaveAttribute("data-mode", "none");
+
+      rerender({ painted: false });
+      act(() => {
+        accepted = registered.run(workflow());
+      });
+      expect(accepted).toBe(true);
+      expect(draft()).toHaveAttribute("data-mode", "edit");
     });
 
     it("does not register the page while no surface is shown", async () => {
