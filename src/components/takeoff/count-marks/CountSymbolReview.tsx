@@ -143,6 +143,13 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
     if (action.kind === "retain") marks.decide("retain", id);
     else marks.openDialog("remove", id);
   }
+  // One button, wherever the review stands: under the candidate's gestures while a sheet is reviewed, and still there once
+  // the review is over (the last decision of the last sheet can be undone by the pointer as by Ctrl+Z / ⌘Z).
+  const undoButton = undo ? (
+    <Button size="xs" variant="ghost" onClick={() => { undo(); }}>
+      Annuler la dernière décision<kbd aria-hidden="true" className="font-mono text-micro font-normal opacity-70">Ctrl+Z</kbd>
+    </Button>
+  ) : null;
   return (
     <section className="shrink-0 space-y-1 border-b border-border bg-surface px-4 py-2" aria-label="Revue guidée des symboles" data-count-symbol-review onKeyDown={onCandidateKey}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -165,9 +172,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
             <Button size="xs" variant="outline" aria-disabled={cannotDecide} onClick={() => {
               if (!cannotDecide) marks.openDialog("remove", id);
             }}>Retirer ce candidat</Button>
-            {undo ? <Button size="xs" variant="ghost" onClick={() => { undo(); }}>
-              Annuler la dernière décision<kbd aria-hidden="true" className="font-mono text-micro font-normal opacity-70">Ctrl+Z</kbd>
-            </Button> : null}
+            {undoButton}
           </div>
           {proposal ? <CountSymbolEvidence proposal={proposal} /> : null}
           {onSheet && !id ? <CountSymbolVerifyPage /> : null}
@@ -181,7 +186,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
             <p className="text-xs">La revue ne peut pas continuer sur cette feuille.</p>
           ) : null}
         </div>
-      ) : null}
+      ) : undoButton}
     </section>
   );
 }
