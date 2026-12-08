@@ -138,15 +138,19 @@ export function entryAgrees(entry: { quantity: number; unit: string }, total: nu
 }
 
 /** The gestures that measure on the plan (the scale's pointing is none: it measures nothing). */
-export type HandGesture = "trace" | "follow";
+export type HandGesture = "trace" | "follow" | "fill";
 
 /**
  * The gestures a measure is taken by, in the order the tools show them. A printed run is a length, never a surface:
- * « Suivre un trait du plan » serves lengths only. A gesture added to a measure also needs its tool's parts
- * (HandMeasuresTools) and its part of the scope's pointing.
+ * « Suivre un trait du plan » serves lengths only; the zone the drawing closes round a tap is a surface, never a
+ * length: « Remplir une zone » (hand-fill.ts) serves surfaces only. A gesture added to a measure also needs its tool's
+ * parts (HandMeasuresTools) and its part of the scope's pointing.
  */
-export const HAND_MEASURE_GESTURES = { length: ["trace", "follow"], surface: ["trace"] } as const satisfies
+export const HAND_MEASURE_GESTURES = { length: ["trace", "follow"], surface: ["trace", "fill"] } as const satisfies
   Record<HandMeasure, readonly HandGesture[]>;
+
+/** Why the printed strokes of a page are not there for a tool: too many, none drawn (a scan), or a reading that failed. */
+export type HandStrokesRefusal = "tooDense" | "none" | "failed";
 
 /** The fewest points a stroke is saved with: the two ends of a length, three corners of a surface. */
 export const HAND_MEASURE_MIN_POINTS = { length: 2, surface: 3 } as const satisfies Record<HandMeasure, number>;

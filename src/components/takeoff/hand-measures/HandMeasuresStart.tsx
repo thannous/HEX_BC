@@ -2,7 +2,8 @@
 
 import { Button } from "@/components/ui/button";
 import { workspaceContent } from "@/components/workspace";
-import { HAND_MEASURE_WORDS } from "@/lib/takeoff/plan-traces/hand-measures";
+import { HAND_FILL_SENTENCES } from "@/lib/takeoff/plan-traces/hand-fill";
+import { HAND_MEASURE_WORDS, type HandGesture, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import { cn } from "@/lib/utils";
 
 import { useHandMeasures } from "./handMeasuresContext";
@@ -10,10 +11,17 @@ import { HAND_GESTURE_TOOLS } from "./HandMeasuresTools";
 
 /**
  * How to measure by hand: the gestures of the poste's measure, each with its sentence and its button that starts it
- * (tracing and following for a length, tracing alone for a surface), where nothing is measured yet (the measures' panel
- * without a tracé, the poste's panel of a poste without a retained quantity). The toolbar's tools and their keys only
- * go faster.
+ * (tracing and following for a length, tracing and filling a zone for a surface), where nothing is measured yet (the
+ * measures' panel without a tracé, the poste's panel of a poste without a retained quantity). The toolbar's tools and
+ * their keys only go faster.
  */
+
+/** How each gesture goes, in one sentence. */
+const HOW: Record<HandGesture, (measure: HandMeasure) => string> = {
+  trace: (measure) => HAND_MEASURE_WORDS[measure].start,
+  follow: () => "Touchez un trait dessiné, puis de nouveau pour le prendre, ou plus loin pour le chemin entre les deux.",
+  fill: () => HAND_FILL_SENTENCES.start,
+};
 
 export function HandMeasuresStart({ className, besidePanel = false }: {
   className?: string;
@@ -32,10 +40,7 @@ export function HandMeasuresStart({ className, besidePanel = false }: {
               {HAND_GESTURE_TOOLS[gesture].icon}
               {HAND_GESTURE_TOOLS[gesture].label(hand.measure)}
             </Button>
-            <p className="text-xs text-foreground-secondary">
-              {gesture === "trace" ? HAND_MEASURE_WORDS[hand.measure].start
-                : "Touchez un trait dessiné, puis de nouveau pour le prendre, ou plus loin pour le chemin entre les deux."}
-            </p>
+            <p className="text-xs text-foreground-secondary">{HOW[gesture](hand.measure)}</p>
           </li>
         ))}
       </ul>

@@ -10,7 +10,8 @@ import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import type { DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
-import type { HandGesture, HandMeasure, HandMeasurePointer, HandScaleOffer } from "@/lib/takeoff/plan-traces/hand-measures";
+import type { FillZone } from "@/lib/takeoff/plan-traces/hand-fill";
+import type { HandGesture, HandMeasure, HandMeasurePointer, HandScaleOffer, HandStrokesRefusal } from "@/lib/takeoff/plan-traces/hand-measures";
 
 import type { FollowShown } from "./useHandFollow";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
@@ -48,8 +49,9 @@ export type HandMeasuresRetain = {
 
 /**
  * « trace »: lay the points of a length or of a surface's outline; « follow »: take a printed run (lengths only);
- * « scale »: point the two ends of a printed dimension. The first two measure (HandGesture): which of them a poste has
- * comes from its measure (HAND_MEASURE_GESTURES).
+ * « fill »: take the zone the drawing closes round a tap (surfaces only); « scale »: point the two ends of a printed
+ * dimension. The first three measure (HandGesture): which of them a poste has comes from its measure
+ * (HAND_MEASURE_GESTURES).
  */
 export type HandTool = HandGesture | "scale";
 
@@ -70,13 +72,16 @@ export type HandStrokes =
   | { status: "idle" }
   | { status: "reading" }
   | { status: "read"; index: DrawnSelectionIndex }
-  | { status: "refused"; sentence: string; retry?: boolean };
+  /** Why, and the sentence « Suivre un trait » says of it (« Remplir une zone » has its own, by the reason). */
+  | { status: "refused"; reason: HandStrokesRefusal; sentence: string; retry?: boolean };
 
 export type HandNotice = {
   text: string;
   tone: "neutral" | "success" | "warning" | "danger";
-  /** « Annuler » the runs just added (removes them). */
+  /** « Annuler » the runs or the zone just added (removes them). */
   undo?: string[];
+  /** What is said once they are removed, when they are no runs (« Zone retirée. »). */
+  undoSaid?: string;
   /** « Rétablir » a tracé just removed (lays it again, of the kind it was). */
   restore?: { kind: HandMeasure; origin: "hand" | "drawing"; points: PlanTracePoint[] };
   /** « Réessayer » the command that met a network failure, with the same intention key. */
@@ -139,13 +144,25 @@ export type HandMeasuresContextValue = {
     back: () => void;
     clear: () => void;
   };
+  /** « Remplir une zone » : the zone found under the last tap, shown before it is taken. */
+  fill: {
+    shown: FillZone | null;
+    /** Its surface at the page's scale; null on a page whose scale is not read yet. */
+    value: PlanTraceValue | null;
+    /** Why the page cannot hold it, said before anything is sent; null when it can. */
+    problem: string | null;
+    /** It reaches beyond the part of the plan the frame shows. */
+    beyondView: boolean;
+    take: () => void;
+    clear: () => void;
+  };
   /** A tool asked on a page without a usable scale: the scale is posed first, unless the member declines. */
   scaleFirst: HandTool | null;
   declineScale: () => void;
   /** The keyboard's pointer on the plan, once a key moved it. */
   pointer: PlanTracePoint | null;
   movePointer: (point: PlanTracePoint) => void;
-  /** A tap or a key at a point: lays a vertex, takes the run, or points a dimension's end, as the tool does. */
+  /** A tap or a key at a point: lays a vertex, takes the run, finds or takes the zone, or points a dimension's end, as the tool does. */
   act: (point: PlanTracePoint | null, pointer: HandMeasurePointer) => void;
   /** Where the tip is above the plan, and what it is (a mouse unless said): its reach on a point laid is its own. */
   hover: (point: PlanTracePoint | null, pointer?: HandMeasurePointer) => void;

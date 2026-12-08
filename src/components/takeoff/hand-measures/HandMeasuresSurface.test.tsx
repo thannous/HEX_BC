@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 // - an outline sent open, with the tap that closes it laid as a point, or closed under three points;
 // - an outline that crosses itself sent and refused far from the gesture, or dropped without a word;
 // - a value in metres, a total that adds lengths to surfaces, a quantity retained in the wrong measure;
-// - « Suivre un trait du plan » offered, or spoken of, where a printed run can be no surface;
+// - « Suivre un trait du plan » offered, or spoken of, where a printed run can be no surface (« Remplir une zone », the
+//   other gesture of a poste in m², has its own tests in HandMeasuresFill.test.tsx);
 // - a tracé of the other measure hidden, counted, or blocking « Retenir »;
 // - a corner laid twice from the keyboard, then refused as an outline that crosses itself;
 // - points laid for a length sent as a surface once the poste's unit changed under the stroke;
@@ -33,16 +34,16 @@ const corners = (points: ReadonlyArray<readonly [number, number]>, pointer = "mo
 };
 
 describe("the tools of a poste in m²", () => {
-  it("are « Tracer une surface » alone: no « Suivre un trait du plan », no U, in the toolbar or on the way in", async () => {
+  it("are « Tracer une surface » and « Remplir une zone »: no « Suivre un trait du plan », no U, in the toolbar or on the way in", async () => {
     mount(double({ pages: [page()] }).client, { target: surfaceTarget,
       children: <section aria-label="Poste"><HandMeasuresStart besidePanel /></section> });
     const set = await screen.findByRole("group", { name: "Mesure à la main" });
     expect(within(set).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
-      .toEqual(["Tracer une surface", "Mesures à la main"]);
+      .toEqual(["Tracer une surface", "Remplir une zone", "Mesures à la main"]);
     expect(within(set).getByRole("button", { name: "Tracer une surface" })).toHaveTextContent("Tracer");
-    // The way in names one gesture, with how it ends; nothing speaks of a printed line.
+    // The way in names the two gestures of a surface, tracing with how it ends; nothing speaks of a printed line.
     const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Mesurer à la main" });
-    expect(within(way).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tracer une surface"]);
+    expect(within(way).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tracer une surface", "Remplir une zone"]);
     expect(way).toHaveTextContent("Touchez le plan point par point autour de la surface ; touchez le premier point, ou « Terminer », pour la fermer.");
     expect(document.body).not.toHaveTextContent(/Suivre un trait|trait dessiné|Tracer une longueur/);
     // U is no key of this poste; L is.

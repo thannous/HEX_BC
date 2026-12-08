@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
-import { PenLine, Ruler, Spline } from "lucide-react";
+import { PaintBucket, PenLine, Ruler, Spline } from "lucide-react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { bareKeyMayDecide, WorkspaceRailWindow, WorkspaceToolbarSeparator, WorkspaceToolButton, WorkspaceToolSet } from "@/components/workspace";
 import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
+import { fillValueWords, HAND_FILL_SENTENCES as FILL, HAND_FILL_STROKES_REFUSALS } from "@/lib/takeoff/plan-traces/hand-fill";
 import { HAND_MEASURE_MIN_POINTS, HAND_MEASURE_SENTENCES as SAY, HAND_MEASURE_WORDS, type HandGesture,
   type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
@@ -19,9 +20,12 @@ import { useCaughtWords } from "./HandMeasuresLayer";
 
 /**
  * Bare keys of the tools: free on the detail of a poste (the list's V E I F2 digits, the marks' R T D A N P, « Plan seul »'s
- * M, « Symboles identiques »'s S: following a stroke takes the U of « suivre »).
+ * M, « Symboles identiques »'s S: following a stroke takes the U of « suivre »). « Remplir une zone » takes O: of the
+ * letters of its name, R, E, M, P, L, I, U and N are taken, which leaves Z and O; a bare Z sits under Ctrl or ⌘ + Z,
+ * the undo of the last point, and a Z pressed without its modifier while an outline is traced would change tool and
+ * drop that outline.
  */
-export const HAND_MEASURES_KEYS = { trace: "l", follow: "u" } as const satisfies Record<HandGesture, string>;
+export const HAND_MEASURES_KEYS = { trace: "l", follow: "u", fill: "o" } as const satisfies Record<HandGesture, string>;
 
 /**
  * A gesture's tool wherever it is offered (the toolbar, the start rail, the way in): its name, which follows the poste's
@@ -31,7 +35,12 @@ export const HAND_MEASURES_KEYS = { trace: "l", follow: "u" } as const satisfies
 export const HAND_GESTURE_TOOLS: Record<HandGesture, { label: (measure: HandMeasure) => string; text: string; icon: ReactNode }> = {
   trace: { label: (measure) => HAND_MEASURE_WORDS[measure].trace, text: "Tracer", icon: <PenLine aria-hidden="true" /> },
   follow: { label: () => "Suivre un trait du plan", text: "Suivre un trait", icon: <Spline aria-hidden="true" /> },
+  fill: { label: () => FILL.label, text: "Remplir", icon: <PaintBucket aria-hidden="true" /> },
 };
+
+/** What declines the scale asked first, by the gesture that asked it. */
+const WITHOUT_SCALE = { trace: "Tracer sans échelle", follow: "Suivre sans échelle", fill: "Remplir sans échelle" } as const satisfies
+  Record<HandGesture, string>;
 
 type Translate = (value: string) => string;
 const valueWords = (value: PlanTraceValue | null, uiText: Translate) => (value ? "refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value) : null);
@@ -39,9 +48,10 @@ const valueWords = (value: PlanTraceValue | null, uiText: Translate) => (value ?
 /**
  * The hand measures' commands in the plan's toolbar, one set read apart from the zoom, worded where the frame is wide
  * enough: the gestures of the poste's measure for a member who may draw (« Tracer une longueur » and « Suivre un trait du
- * plan », or « Tracer une surface » alone on a poste in m²; pressed while on; L and U from the work, as bareKeyMayDecide
- * allows), and « Mesures à la main », the disclosure of the panel. From the work, Escape
- * cancels the stroke in progress, then leaves the tool; Ctrl/⌘ + Z takes the last point back while one is laid.
+ * plan », or « Tracer une surface » and « Remplir une zone » on a poste in m²; pressed while on; L, U and O from the
+ * work, as bareKeyMayDecide allows), and « Mesures à la main », the disclosure of the panel. From the work, Escape
+ * cancels the stroke or the selection in progress, then leaves the tool; Ctrl/⌘ + Z takes the last point back while one
+ * is laid.
  * `rail`: in the detail's start rail (from 64rem), the gestures' tools alone, as icons; the panel's disclosure is then
  * HandMeasuresWindowButton, in the end rail. The keys are bound by whichever of the two is shown.
  */
@@ -135,6 +145,12 @@ function instruction(hand: HandMeasuresContextValue, uiText: Translate, caughtWo
     // A short state: how to go on is said by the way in (HandMeasuresStart) and to assistive tech, the card keeps one row.
     return facts(what, valueWords(follow.value, uiText));
   }
+  if (tool === "fill") {
+    if (strokes.status === "reading" || strokes.status === "idle") return uiText(SAY.readingStrokes);
+    if (strokes.status === "refused") return uiText(HAND_FILL_STROKES_REFUSALS[strokes.reason]);
+    // A short state, as a run selected: the zone and its surface, read before it is taken.
+    return hand.fill.shown ? facts(uiText("Zone sélectionnée"), uiText(fillValueWords(hand.fill.value))) : uiText(FILL.help);
+  }
   if (tool === "trace") {
     const caught = hand.caught ? caughtWords(hand.caught.kind) : null;
     const reading = hand.snap && (strokes.status === "reading" ? uiText(SAY.readingStrokes)
@@ -150,8 +166,10 @@ const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
 /**
  * The stroke's controls beside the toolbar, for a pen or a finger without any key, kept in « Plan seul » with the
  * toolbar: « Terminer », « Annuler le dernier point », « Annuler le tracé »; for a run selected, « Prendre », « Trait
- * suivant », the axis or the face of a two-face pipe, « Autre chemin », « Tous les traits de ce style »; the scale first
- * on a page without one, « Tracer sans échelle » to decline it; and what the last command did, with its undo.
+ * suivant », the axis or the face of a two-face pipe, « Autre chemin », « Tous les traits de ce style »; for a zone
+ * found, « Prendre cette zone » and « Désélectionner », with what stands in the way of taking it (a page that cannot
+ * hold it) and what to look at first (a zone larger than the view); the scale first on a page without one, « Tracer
+ * sans échelle » to decline it; and what the last command did, with its undo.
  */
 export function HandMeasuresStrokeCard({ className }: { className?: string }) {
   const hand = useHandMeasures();
@@ -161,22 +179,23 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
   const { tool, notice, laid, busy, follow } = hand;
   const says = instruction(hand, uiText, caughtWords);
   const shown = tool === "follow" ? follow.shown : null;
+  const zone = tool === "fill" ? hand.fill.shown : null;
   const takeLabel = !shown ? "" : shown.kind === "style" ? (shown.polylines.length > 1
     ? uiFill(uiText("Prendre les {count} traits"), { count: shown.polylines.length }) : uiText("Prendre ce trait"))
     : shown.kind === "path" ? uiText("Prendre ce chemin") : uiText("Prendre ce parcours");
   return (
     <div role="group" aria-label="Mesure à la main en cours" data-testid="mesures-main-trait" className={cn("flex-wrap", className)}>
       {says ? <p className="flex min-w-0 items-center gap-2 px-1 text-xs text-pretty text-foreground" data-testid="mesures-main-consigne">
-        {(hand.strokes.status === "reading" && (tool === "follow" || hand.snap)) || shown?.reading
+        {(hand.strokes.status === "reading" && (tool === "follow" || tool === "fill" || hand.snap)) || shown?.reading
           ? <Spinner aria-hidden="true" className="size-3" /> : null}
         {says}
       </p> : null}
       {tool === "scale" && hand.scaleFirst ? (
         <Button size="sm" variant="outline" className={touch} onClick={hand.declineScale}>
-          {hand.scaleFirst === "trace" ? "Tracer sans échelle" : "Suivre sans échelle"}
+          {WITHOUT_SCALE[hand.scaleFirst === "scale" ? "trace" : hand.scaleFirst]}
         </Button>
       ) : null}
-      {(tool === "trace" || tool === "follow") && hand.scaleOffer?.kind === "unknown" && !laid && !shown ? (
+      {tool && tool !== "scale" && hand.scaleOffer?.kind === "unknown" && !laid && !shown && !zone ? (
         <Button size="sm" variant="outline" className={touch} onClick={() => hand.setTool("scale")}>Poser l’échelle d’abord</Button>
       ) : null}
       {tool === "trace" ? (
@@ -215,17 +234,28 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
           ) : <Button size="sm" variant="ghost" className={touch} onClick={follow.clear}>Désélectionner</Button>}
         </>
       ) : null}
+      {zone ? (
+        <>
+          {/* What to look at before the take: a zone that leaks through a door reaches further than the room tapped. */}
+          {hand.fill.beyondView ? <p role="status" className="px-1 text-xs text-warning" data-testid="mesures-main-zone-hors-vue">
+            {uiText(FILL.beyondView)}</p> : null}
+          {hand.fill.problem ? <p role="status" className="px-1 text-xs text-warning" data-testid="mesures-main-place">
+            {uiText(hand.fill.problem)}</p> : null}
+          <Button size="sm" className={touch} disabled={busy || hand.fill.problem !== null} onClick={hand.fill.take}>Prendre cette zone</Button>
+          <Button size="sm" variant="ghost" className={touch} onClick={hand.fill.clear}>Désélectionner</Button>
+        </>
+      ) : null}
       {tool && hand.strokes.status === "refused" && hand.strokes.retry ? (
         <Button size="sm" variant="outline" className={touch} onClick={hand.retryStrokes}>Réessayer</Button>
       ) : null}
-      {tool === "follow" && hand.strokes.status === "refused" ? (
+      {(tool === "follow" || tool === "fill") && hand.strokes.status === "refused" ? (
         <Button size="sm" variant="outline" className={touch} onClick={() => hand.setTool("trace")}>
           {uiText(HAND_MEASURE_WORDS[hand.measure].trace)}
         </Button>
       ) : null}
       {/* As Escape does: a stroke or a selection in progress is cancelled first (its own control), then the tool is left
           (here, or by its pressed tool in the toolbar). The card keeps one row the while. */}
-      {tool && !laid && !shown && !(tool === "scale" && hand.scaleDraft.from) ? (
+      {tool && !laid && !shown && !zone && !(tool === "scale" && hand.scaleDraft.from) ? (
         <Button size="sm" variant="ghost" className={touch} onClick={() => hand.setTool(null)}>Quitter l’outil</Button>
       ) : null}
       {notice ? (

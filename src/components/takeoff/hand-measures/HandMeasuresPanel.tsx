@@ -227,7 +227,7 @@ function TracesSection({ hand, onRemove }: { hand: HandMeasuresContextValue; onR
                       onClick={() => hand.select(chosen ? null : trace.id)}>{index + 1}</Button>
                   </th>
                   <td data-figure="" className="typo-data">{trace.value && !("refused" in trace.value) ? formatPlanTraceValue(trace.value) : "Sans échelle"}</td>
-                  <td className="whitespace-normal">{origins[trace.origin]}{trace.author ? ` · ${trace.author}` : ""}
+                  <td className="whitespace-normal">{origins(trace)}{trace.author ? ` · ${trace.author}` : ""}
                     {trace.counted ? "" : ` · ${uiText("hors total")}`}</td>
                   <td>{hand.canEdit ? <Button size="xs" variant="outline" className={touch} disabled={hand.busy}
                     onClick={() => onRemove(trace, index + 1)} aria-label={uiFill(uiText("Retirer le tracé {number}"), { number: index + 1 })}>

@@ -231,9 +231,9 @@ describe("the units a hand measure serves", () => {
     }
   });
 
-  it("give a length two gestures and a surface one: a printed run is never a surface", () => {
+  it("give a length tracing and following, a surface tracing and filling: a printed run is never a surface, a zone never a length", () => {
     expect(HAND_MEASURE_GESTURES.length).toEqual(["trace", "follow"]);
-    expect(HAND_MEASURE_GESTURES.surface).toEqual(["trace"]);
+    expect(HAND_MEASURE_GESTURES.surface).toEqual(["trace", "fill"]);
   });
 });
 

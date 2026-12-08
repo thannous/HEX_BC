@@ -19,6 +19,8 @@ import { createPlanTracesClient, type PlanTracesClient } from "@/lib/takeoff/pla
 import { PLAN_TRACE_LIMITS, type PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import { distanceToPlanTrace, fromPagePoint, halfwayAlong, planTraceShapeProblem, screenToleranceInPoints, surfaceCentre,
   toPagePoint } from "@/lib/takeoff/plan-traces/geometry";
+import { fillRoomProblem, fillValueWords, HAND_FILL_SENTENCES as FILL, HAND_FILL_STROKES_REFUSALS, zoneAlreadyMeasured, zoneBeyondView,
+  type FillSurface } from "@/lib/takeoff/plan-traces/hand-fill";
 import {
   formatHandQuantity,
   HAND_MEASURE_GESTURES,
@@ -58,6 +60,7 @@ import {
   type HandTool,
 } from "./handMeasuresContext";
 import { HandMeasuresRemoveDialog } from "./HandMeasuresRemoveDialog";
+import { useHandFill } from "./useHandFill";
 import { useHandFollow } from "./useHandFollow";
 import { useHandStrokes } from "./useHandStrokes";
 
@@ -70,12 +73,14 @@ export type { HandMeasurePrefill, HandMeasuresRetain, HandMeasuresTarget } from 
  *
  * - The poste's measure (lengths, or surfaces for a poste in m²) is read once from its unit (handMeasureOf): the kind of
  *   the tracé laid, the gestures offered, the total read and the words said follow it. Each gesture has its own branch
- *   of the pointing (`act`) and its own state: a stroke's points here, a run's selection in useHandFollow.
+ *   of the pointing (`act`) and its own state: a stroke's points here, a run's selection in useHandFollow, the zone
+ *   found under a tap in useHandFill.
  * - The tracés of the copy are read once per poste and copy, and read again after each command applied.
  * - A stroke is kept until its command is applied. « stale »: the page is read again, the stroke kept, the member told.
  *   A refusal: its sentence, the stroke kept. A network failure: the stroke kept and « Réessayer » (or « Terminer »)
  *   sends the very same command (its intention key, its revision), which the server replays if it had applied it.
  * - The printed strokes of a page are read once (useHandStrokes), when a tool first needs them; tracing never waits.
+ *   « Suivre un trait » and « Remplir une zone » need them: a tap made while they are read is taken once they are.
  * - A tool asked on a page whose scale is known to be unusable starts with posing the scale (the member may decline).
  * - While a hand tool is on, the counted marks' pointing mode is off, and the other way round.
  *
@@ -105,6 +110,8 @@ type Take = { page: number; adds: Array<{ id: string; points: PlanTracePoint[] }
  * of the take's runs are written once it is (`through`), for a retried batch to end the take as a first send would.
  */
 type After = { kind: "trace" } | { kind: "take"; ids: string[]; take: Take; through: number }
+  /** A zone taken by « Remplir une zone »: its tracé's id and outline, to end as a run taken (total read, « Annuler »). */
+  | { kind: "fill"; id: string; points: PlanTracePoint[] }
   | { kind: "remove"; restore: HandNotice["restore"] | null; said: string } | { kind: "restore" } | { kind: "scale" };
 
 export function HandMeasuresScope({ projectId, target, page, showPage, retain = null, client: given, onRefused, children }: {
@@ -149,8 +156,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
    */
   const [reading, setReading] = useState(0);
   const [failed, setFailed] = useState<Failed | null>(null);
-  /** A tap of « Suivre un trait » made while the page's strokes are read: taken once they are, or answered by their refusal. */
-  const [waiting, setWaiting] = useState<{ page: number; point: PlanTracePoint; kind: HandMeasurePointer } | null>(null);
+  /**
+   * A tap of « Suivre un trait » or of « Remplir une zone » made while the page's strokes are read: taken by its tool once
+   * they are, or answered by their refusal.
+   */
+  const [waiting, setWaiting] = useState<{ page: number; point: PlanTracePoint; kind: HandMeasurePointer; tool: "follow" | "fill" } | null>(null);
   /** Runs just added, drawn until the view read again carries them. */
   const [justSaved, setJustSaved] = useState<Saved[]>([]);
   const panel = useWorkspacePanelState(false);
@@ -317,10 +327,23 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [size, traces]);
 
   // The printed strokes, read once per page, when a tool first needs them.
-  const needsStrokes = tool === "follow" || ((tool === "trace" || tool === "scale") && snap);
+  const needsStrokes = tool === "follow" || tool === "fill" || ((tool === "trace" || tool === "scale") && snap);
   const { strokes: pageStrokes, retry: retryStrokes } = useHandStrokes(shownFrame?.drawnStrokes ?? null, needsStrokes);
   const index = pageStrokes.status === "read" ? pageStrokes.index : null;
   const followTool = useHandFollow({ index, size, active: tool === "follow" });
+  // The poste's surfaces of the page, whatever laid them: a zone among them is already measured (hand-fill.ts).
+  const surfaces = useMemo<FillSurface[]>(() => traces.flatMap((trace) => (trace.shape.kind === "surface"
+    ? [{ id: trace.id, points: trace.shape.points }] : [])), [traces]);
+  // The engine reads the strokes as the index keeps them: the page is read once for every tool.
+  const fillTool = useHandFill({ strokes: index?.strokes ?? null, size, page, active: tool === "fill", surfaces });
+  const { letGo: letGoZone, clear: clearFill } = fillTool;
+
+  // What the page can still hold at most (the view leaves out ink and notes, so the room is never under-said): a
+  // selection beyond it is told on the card before the take.
+  const room = useMemo(() => (pageView ? {
+    traces: Math.max(0, PLAN_TRACE_LIMITS.tracesPerPage - pageView.traces.length),
+    points: Math.max(0, PLAN_TRACE_LIMITS.pagePoints - pageView.traces.reduce((sum, trace) => sum + trace.points.length, 0)),
+  } : null), [pageView]);
 
   // The tools and the marks' pointing exclude each other.
   const toolRef = useRef(tool);
@@ -340,7 +363,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const setTool = useCallback((next: HandTool | null) => {
     // A gesture the poste's measure does not have (a printed run is no surface) is not turned on, wherever it is asked from.
     if (next !== null && next !== "scale" && !gestures.includes(next)) return;
-    const needsScale = (next === "trace" || next === "follow") && scaleOffer?.kind === "none" && scaleOffer.canPose && !scaleFrozen
+    const needsScale = next !== null && next !== "scale" && scaleOffer?.kind === "none" && scaleOffer.canPose && !scaleFrozen
       && declined !== `${identity}|${page}` && canEdit;
     setScaleFirst(needsScale ? next : null);
     applyTool(needsScale ? "scale" : next);
@@ -423,6 +446,16 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       if (after.kind === "trace") {
         setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
         setAnnouncement(uiText("Tracé enregistré."));
+      } else if (after.kind === "fill") {
+        // As a run taken: the zone leaves the selection, the page is read again (the total with it), and the notice says
+        // the surface added, with « Annuler ».
+        letGoZone(after.points);
+        const next = await read();
+        const value = next?.pages.find((entry) => entry.page === command.page.page)?.traces.find((trace) => trace.id === after.id)?.value ?? null;
+        const said = [uiText("Zone ajoutée"), value ? uiText(fillValueWords(value)) : null].filter(Boolean).join(" · ");
+        if (here()) setNotice({ text: said, tone: "success", undo: [after.id], undoSaid: uiText("Zone retirée.") });
+        setAnnouncement(said);
+        return true;
       } else if (after.kind === "remove") {
         // Undone by « Rétablir », which lays the same line again for the poste.
         await read();
@@ -456,7 +489,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     } finally {
       if (latest.current.identity === at) setBusy(false);
     }
-  }, [uiText, client, identity, read]);
+  }, [uiText, client, identity, letGoZone, read]);
 
   /** Every command goes through here: its coordinates rounded to 9 decimals (HAND_COORDINATE_DECIMALS). */
   const commandOf = useCallback((gestures: PlanTraceGesture[]): PlanTraceCommand | null => {
@@ -535,6 +568,46 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     await endTake(record, written, polylines.filter((points) => !rest.has(points)), stoppedBy);
   }, [busy, commandOf, endTake, page, run, takenBy, target]);
 
+  /** A change asked while a command is saved is not made: said, never dropped (the stroke being saved stays as sent). */
+  const sayBusy = useCallback(() => {
+    setNotice({ text: SAY.busy, tone: "neutral" });
+    setAnnouncement(SAY.busy);
+  }, []);
+
+  /**
+   * The zone shown, laid as a surface of the poste taken from the drawing. Checked again before it is sent: already one
+   * of the poste's surfaces (a command's answer lost, then the page read again), or more than the page can hold, it is
+   * said and nothing is sent.
+   */
+  const takeZone = useCallback(() => {
+    const zone = fillTool.shown;
+    if (!target || !zone || !size) return;
+    if (busy) {
+      sayBusy();
+      return;
+    }
+    // A zone whose command met a lost answer is that command, sent again as it was (its tracé, its intention key).
+    if (failed?.after.kind === "fill" && failed.command.page.page === page && samePoints(failed.after.points, zone.points)) {
+      void run(failed.command, failed.after);
+      return;
+    }
+    const measured = zoneAlreadyMeasured(zone.points, surfaces, size);
+    const refusal = measured ? FILL.alreadyMeasured : fillRoomProblem(zone.points.length, room);
+    if (refusal) {
+      if (measured) {
+        clearFill();
+        setSelectedId(measured.id);
+      }
+      setNotice({ text: refusal, tone: "warning" });
+      setAnnouncement(refusal);
+      return;
+    }
+    setFailed(null);
+    const id = newKey();
+    send([{ type: "add", id, item_id: target.itemId, kind: "surface", origin: "drawing", points: zone.points }],
+      { kind: "fill", id, points: zone.points });
+  }, [busy, clearFill, failed, fillTool.shown, page, room, run, sayBusy, send, size, surfaces, target]);
+
   const finish = useCallback(() => {
     if (!target || busy) return;
     // A stroke whose command met a lost answer is that command, sent again as it was (its tracé, its intention key).
@@ -571,15 +644,32 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setAnnouncement(SAY.busy);
       return;
     }
-    if (tool === "follow") {
+    if (tool === "follow" || tool === "fill") {
       if (pageStrokes.status === "reading" || pageStrokes.status === "idle") {
-        setWaiting({ page, point, kind });
+        setWaiting({ page, point, kind, tool });
         setNotice({ text: SAY.tapWaits, tone: "neutral" });
         setAnnouncement(SAY.tapWaits);
         return;
       }
       if (pageStrokes.status === "refused") {
-        setNotice({ text: pageStrokes.sentence, tone: "warning" });
+        setNotice({ text: tool === "fill" ? HAND_FILL_STROKES_REFUSALS[pageStrokes.reason] : pageStrokes.sentence, tone: "warning" });
+        return;
+      }
+      if (tool === "fill") {
+        // The engine is asked here, on a tap or a key, and nowhere else (hand-fill.ts says in which order).
+        const outcome = fillTool.tap(point);
+        if (outcome.kind === "take") takeZone();
+        else if (outcome.kind === "found") {
+          setNotice(null);
+          setSelectedId(null);
+          setAnnouncement(`${uiText("Zone sélectionnée")} · ${uiText(fillValueWords(valueOf(outcome.zone.points, "surface")))}. ${uiText(FILL.selected)}`);
+        } else {
+          // A refusal in the engine's own sentence, or a zone the poste already has, its tracé shown: nothing selected.
+          const said = outcome.kind === "measured" ? FILL.alreadyMeasured : outcome.sentence;
+          if (outcome.kind === "measured") setSelectedId(outcome.trace.id);
+          setNotice({ text: said, tone: "warning" });
+          setAnnouncement(said);
+        }
         return;
       }
       const pageSize = pageStrokes.index.strokes.pageSize;
@@ -629,28 +719,22 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setNotice(strokeChanged);
     setDraft((current) => ({ page, points: [...(current.page === page ? current.points : []), at] }));
     setAnnouncement(uiText("Point posé."));
-  }, [uiText, busy, canEdit, draft, finish, followTool, measure, page, pageStrokes, panel, pixelsBetween, pointer, scaleDraft, shownFrame, size,
-    snapped, take, tool]);
+  }, [uiText, busy, canEdit, draft, fillTool, finish, followTool, measure, page, pageStrokes, panel, pixelsBetween, pointer, scaleDraft, shownFrame,
+    size, snapped, take, takeZone, tool, valueOf]);
 
   // The tap made while the strokes were read, once they are: taken, or answered by their refusal; dropped with its tool.
   useEffect(() => {
     if (!waiting) return;
-    if (waiting.page !== page || tool !== "follow") setWaiting(null);
+    if (waiting.page !== page || tool !== waiting.tool) setWaiting(null);
     else if (pageStrokes.status === "read") {
       setWaiting(null);
       setNotice(null);
       act(waiting.point, waiting.kind);
     } else if (pageStrokes.status === "refused") {
       setWaiting(null);
-      setNotice({ text: pageStrokes.sentence, tone: "warning" });
+      setNotice({ text: waiting.tool === "fill" ? HAND_FILL_STROKES_REFUSALS[pageStrokes.reason] : pageStrokes.sentence, tone: "warning" });
     }
   }, [act, page, pageStrokes, tool, waiting]);
-
-  /** A change asked while a command is saved is not made: said, never dropped (the stroke being saved stays as sent). */
-  const sayBusy = useCallback(() => {
-    setNotice({ text: SAY.busy, tone: "neutral" });
-    setAnnouncement(SAY.busy);
-  }, []);
 
   const undoVertex = useCallback(() => {
     if (busy) {
@@ -680,7 +764,23 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setAnnouncement(uiText("Tracé annulé."));
   }, [uiText, busy, followTool, page, sayBusy]);
 
+  /** « Désélectionner » the zone shown: nothing was sent for it. While its command is saved, it stays as sent. */
+  const clearZone = useCallback(() => {
+    if (busy) {
+      sayBusy();
+      return;
+    }
+    clearFill();
+    setFailed(null);
+    setNotice(null);
+    setAnnouncement(uiText("Zone désélectionnée."));
+  }, [uiText, busy, clearFill, sayBusy]);
+
   const escape = useCallback(() => {
+    if (tool === "fill" && fillTool.shown) {
+      clearZone();
+      return;
+    }
     if ((tool === "trace" && draft.page === page && draft.points.length) || (tool === "scale" && scaleDraft.from)
       || (tool === "follow" && followTool.selection)) {
       cancelStroke();
@@ -688,7 +788,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
     setScaleFirst(null);
     applyTool(null);
-  }, [applyTool, cancelStroke, draft, followTool.selection, page, scaleDraft.from, tool]);
+  }, [applyTool, cancelStroke, clearZone, draft, fillTool.shown, followTool.selection, page, scaleDraft.from, tool]);
 
   const remove = useCallback((id: string) => {
     if (!canEdit) return;
@@ -704,7 +804,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       ? { kind: trace.shape.kind, origin: trace.origin, points: [...trace.shape.points] } : null, said });
   }, [uiText, busy, canEdit, sayBusy, send, traces]);
 
-  /** « Annuler » the runs just added (removed in commands of 50), or « Rétablir » the tracé just removed. */
+  /** « Annuler » the runs or the zone just added (removed in commands of 50), or « Rétablir » the tracé just removed. */
   const undoNotice = useCallback(() => {
     const current = notice;
     if (!current || !target || busy) return;
@@ -718,7 +818,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     void (async () => {
       for (const batch of inBatches(current.undo!)) {
         const command = commandOf(batch.map((id) => ({ type: "remove" as const, id })));
-        const said = uiFill(current.undo!.length > 1 ? uiText("{count} parcours retirés.") : uiText("{count} parcours retiré."), { count: current.undo!.length });
+        const said = current.undoSaid ?? uiFill(current.undo!.length > 1 ? uiText("{count} parcours retirés.") : uiText("{count} parcours retiré."),
+          { count: current.undo!.length });
         if (!command || !(await run(command, { kind: "remove", restore: null, said }))) return;
       }
     })();
@@ -795,12 +896,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     return "refused" in sum || !valued ? values[0]! : { ...valued, metres: sum.total };
   }, [followShown, valueOf]);
 
-  // What the page can still hold at most (the view leaves out ink and notes, so the room is never under-said): a
-  // selection beyond it is told on the card before the take.
-  const room = useMemo(() => (pageView ? {
-    traces: Math.max(0, PLAN_TRACE_LIMITS.tracesPerPage - pageView.traces.length),
-    points: Math.max(0, PLAN_TRACE_LIMITS.pagePoints - pageView.traces.reduce((sum, trace) => sum + trace.points.length, 0)),
-  } : null), [pageView]);
+  const zone = fillTool.shown;
+  const fillValue = useMemo(() => (zone ? valueOf(zone.points, "surface") : null), [valueOf, zone]);
 
   const summary = useMemo(() => handMeasureSummary(view, itemId, measure, page), [itemId, measure, page, view]);
 
@@ -829,6 +926,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         if (refusal) setNotice({ text: refusal, tone: "warning" });
       }),
       back: followTool.back, clear: followTool.clear,
+    },
+    fill: {
+      shown: zone, value: fillValue, problem: zone ? fillRoomProblem(zone.points.length, room) : null,
+      beyondView: zone ? zoneBeyondView(zone.points, shownFrame?.visible ?? null) : false, take: takeZone, clear: clearZone,
     },
     scaleFirst, declineScale,
     ...summary, showPage, selectedId, select, remove, askRemove: setRemoving, undoNotice, notice,

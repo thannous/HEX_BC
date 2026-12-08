@@ -11,8 +11,10 @@ import type { HandStrokes } from "./handMeasuresContext";
 /**
  * The printed strokes of the page shown, read in the browser once per page the viewer loaded (its reader is memoised per
  * pdf.js page), when a tool first needs them, and indexed for every selection tool (createDrawnSelectionIndex: the run
- * under a tap, the candidates, a snap, a path, the same style, a pipe's axis). A reading that failed is not kept: the
- * tool turned on again, or « Réessayer », reads the page again. Tracing never waits for it.
+ * under a tap, the candidates, a snap, a path, the same style, a pipe's axis); the index keeps the strokes as read
+ * (`index.strokes`), which « Remplir une zone » hands to its engine. A refusal carries its reason beside the sentence
+ * of « Suivre un trait »: a tool with words of its own says them. A reading that failed is not kept: the tool turned on
+ * again, or « Réessayer », reads the page again. Tracing never waits for it.
  */
 
 type Strokes = Promise<HandStrokes>;
@@ -22,12 +24,12 @@ function readStrokes(reader: ReadShownPageStrokes): Strokes {
   const known = strokesRead.get(reader);
   if (known) return known;
   const reading: Strokes = reader(new AbortController().signal).then((read): HandStrokes => {
-    if (read.status === "too_dense") return { status: "refused", sentence: read.refusal };
-    if (read.strokes.count === 0) return { status: "refused", sentence: SAY.noStrokes };
+    if (read.status === "too_dense") return { status: "refused", reason: "tooDense", sentence: read.refusal };
+    if (read.strokes.count === 0) return { status: "refused", reason: "none", sentence: SAY.noStrokes };
     return { status: "read", index: createDrawnSelectionIndex(read.strokes) };
   }, (): HandStrokes => {
     strokesRead.delete(reader);
-    return { status: "refused", sentence: SAY.strokesFailed, retry: true };
+    return { status: "refused", reason: "failed", sentence: SAY.strokesFailed, retry: true };
   });
   strokesRead.set(reader, reading);
   return reading;
@@ -39,7 +41,7 @@ export function useHandStrokes(reader: ReadShownPageStrokes | null, needed: bool
   useEffect(() => {
     if (!needed) return;
     if (!reader) {
-      setStrokes({ reader: null, state: { status: "refused", sentence: SAY.strokesFailed } });
+      setStrokes({ reader: null, state: { status: "refused", reason: "failed", sentence: SAY.strokesFailed } });
       return;
     }
     let active = true;
