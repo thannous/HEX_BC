@@ -8,6 +8,19 @@ const armyDevServer = process.env.E2E_ARMY === "1" && process.env.NODE_ENV === "
   ? process.env.E2E_ARMY_DEV_SERVER_ID : undefined;
 if (armyDevServer && !/^[a-z0-9-]{1,64}$/.test(armyDevServer)) throw new Error("Invalid Army development server ID.");
 
+// What the label locator's OCR child process loads at run time (models from public/, served apart from the functions).
+const LABEL_OCR_RUNTIME_FILES = [
+  "./src/lib/takeoff/count-mark-label-ocr-child.mjs",
+  "./public/assets/dpgf-ocr/ppocrv5-latin-v1/*",
+  "./node_modules/onnxruntime-web/package.json",
+  "./node_modules/onnxruntime-web/dist/ort.node.min.mjs",
+  "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+  "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+  "./node_modules/onnxruntime-common/**/*.{js,mjs,json}",
+  "./node_modules/ppu-paddle-ocr/**/*.{js,json}",
+  "./node_modules/ppu-ocv/**/*.{js,json}",
+];
+
 const nextConfig: NextConfig = {
   // Keep development resources available on this machine and explicitly configured domains.
   ...(process.env.NODE_ENV === "development" ? { allowedDevOrigins: resolveDevelopmentOrigins() } : {}),
@@ -76,6 +89,10 @@ const nextConfig: NextConfig = {
       "./node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.js",
       "./node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm",
     ],
+    // The label locator reads the labels printed in a plan's raster images in separate Node processes
+    // (src/lib/takeoff/count-mark-label-ocr-server.ts): the OCR on onnxruntime's WebAssembly backend and its models. A
+    // reading's job also locates, but only on its creator's Mac (assertLocalTakeoffExecutionHost), never in a function.
+    "/api/affaires/*/takeoff/count-marks/locate": LABEL_OCR_RUNTIME_FILES,
     "/api/docs/swagger-ui/*": [
       "./node_modules/swagger-ui-dist/swagger-ui.css",
       "./node_modules/swagger-ui-dist/swagger-ui-bundle.js",

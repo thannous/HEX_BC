@@ -5,6 +5,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/takeoff/vectors/read-server", () => ({ readAttestedTakeoffPlan: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
+// The plan's images hold no label here: the OCR of raster images has its own tests (count-mark-label-ocr-server.test.ts).
+vi.mock("@/lib/takeoff/count-mark-label-ocr-server", () => ({ readPageImageWords: vi.fn(async () => ({ texts: [], complete: true })) }));
 vi.mock("@/lib/takeoff/vectors/extraction", async (original) => {
   const actual = await original<typeof import("@/lib/takeoff/vectors/extraction")>();
   return { ...actual, extractVectorPage: vi.fn() };
@@ -40,14 +42,15 @@ function database() {
   return {
     from(table: string) {
       reads.push(table);
-      const filters: Record<string, unknown> = {};
+      const filters: Record<string, (value: unknown) => boolean> = {};
       let window: [number, number] = [0, Infinity];
       // The API's `max_rows` (1,000): a read never returns more, whatever range it asks.
-      const result = () => (rows[table] ?? []).filter((row) => Object.entries(filters).every(([column, value]) => row[column] === value))
+      const result = () => (rows[table] ?? []).filter((row) => Object.entries(filters).every(([column, keep]) => keep(row[column])))
         .slice(window[0], window[1] + 1).slice(0, 1000);
       const builder = {
         select: () => builder,
-        eq: (column: string, value: unknown) => { filters[column] = value; return builder; },
+        eq: (column: string, value: unknown) => { filters[column] = (cell) => cell === value; return builder; },
+        in: (column: string, values: unknown[]) => { filters[column] = (cell) => values.includes(cell); return builder; },
         order: () => builder,
         range: (from: number, to: number) => { window = [from, to]; return builder; },
         maybeSingle: () => Promise.resolve({ data: result()[0] ?? null, error: null }),
@@ -131,7 +134,8 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
   it("answers an answer already located as it is, without reading its plan or writing", async () => {
     access("admin");
     rows.takeoff_count_mark_proposals = [{ tenant_id: TENANT, answer_id: ANSWER, method: "label_text", mark_id: "m1", observation_id: "o1" },
-      { tenant_id: TENANT, answer_id: ANSWER, method: "label_text", mark_id: "m2", observation_id: "o1" }];
+      { tenant_id: TENANT, answer_id: ANSWER, method: "label_ocr", mark_id: "m2", observation_id: "o1" },
+      { tenant_id: TENANT, answer_id: ANSWER, method: "vector", mark_id: "m3", observation_id: "o2" }];
     const response = await post({ answerId: ANSWER });
     expect((await response.json()).data).toEqual({ answerId: ANSWER, already: true, marks: 2, located: 1, unlocated: 1, unread: 0 });
     expect(readAttestedTakeoffPlan).not.toHaveBeenCalled();

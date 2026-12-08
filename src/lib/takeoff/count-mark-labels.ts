@@ -14,8 +14,9 @@ import { isRasterExtraction } from "./vectors/pipeline";
  * makes each one a machine mark proposal linked to that observation, to verify. No model is called; nothing here gives
  * a quantity or changes an answer: a proposal is evidence until a member retains it (the marks' summary).
  *
- * The terms: those the evidence quotes (« … », “…”, "…"); an evidence that quotes nothing falls back on the poste's own
- * label and the aliases of the organ it names (bench/keys.ts). A quote the plan does not hold locates nothing: the
+ * The terms: those the evidence quotes (« … », “…”, "…"); else its words written in capitals (« un LAVABO et un LM »),
+ * apart from plan vocabulary that names no fixture; an evidence with neither falls back on the poste's own label and the
+ * aliases of the organ it names (bench/keys.ts). A quote the plan does not hold locates nothing: the
  * fallback never stands in for what the model said it read. Whole tokens, case and accents ignored, on the page's merged
  * text lines; occurrences in a legend (its frame or the rows under a « Légende » or « Détail type » heading) are not
  * proposed; overlapping occurrences of one observation are one. Every occurrence found is proposed, more than the
@@ -23,6 +24,8 @@ import { isRasterExtraction } from "./vectors/pipeline";
  */
 
 export const COUNT_MARK_LABEL_METHOD = "label_text";
+/** The method of a label read by OCR inside a raster image of the page (count-mark-label-ocr.ts): the same rules. */
+export const COUNT_MARK_LABEL_OCR_METHOD = "label_ocr";
 export const COUNT_MARK_LABEL_VERSION = "1";
 /** A page holds at most this many label proposals per item (far above a counted reading; the publication's own bound is 5,000). */
 export const COUNT_MARK_LABEL_PAGE_LIMIT = 2000;
@@ -91,18 +94,45 @@ export function fallbackTerms(label: string): string[] {
   });
 }
 
+/**
+ * Capital words of a plan that never label a fixture: the schematic's own heading (TYPE), sizes and materials (DN, PVC, PE,
+ * PER), networks (EF, EC, ECS, EFS, EU, EV, EP), levels (RDC, SS, R), and the abbreviations and conjunctions a sentence may
+ * write in capitals (NB, ET, OU).
+ */
+const CAPITAL_STOPWORDS = new Set(["TYPE", "DN", "PVC", "PE", "PER", "EF", "EC", "ECS", "EFS", "EU", "EV", "EP", "RDC", "SS",
+  "R", "NB", "ET", "OU"]);
+const CAPITAL_WORD = /(?<![\p{L}\p{N}])\p{Lu}{2,}(?![\p{L}\p{N}])/gu;
+
+/** The words of an evidence written entirely in capitals (two letters or more, accents allowed), each once, stopwords out. */
+export function capitalTerms(evidence: string): string[] {
+  const seen = new Set<string>();
+  return [...evidence.matchAll(CAPITAL_WORD)].map((match) => match[0]).filter((word) => {
+    const key = labelTokens(word).map((token) => token.text).join(" ");
+    if (CAPITAL_STOPWORDS.has(word) || !key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** The terms an observation cites: its quotes first, else its capital words, else its poste's fallback terms. */
 export function observationTerms(evidence: string, label: string) {
   const quoted = quotedTerms(evidence);
-  return quoted.length ? quoted : fallbackTerms(label);
+  if (quoted.length) return quoted;
+  const capitals = capitalTerms(evidence);
+  return capitals.length ? capitals : fallbackTerms(label);
 }
 
 // A plan's own plural of a cited word (« LAVABOS » for « lavabo »), for words of three letters or more.
 const sameToken = (text: string, term: string) => text === term || (term.length >= 3 && (text === term + "s" || text === term + "x"));
 
-export type LabelHit = { centre: Point; box: Box; text: string };
+/** An occurrence found; `ocr` when it was read in an image of the page, with the reader's confidence. */
+export type LabelHit = { centre: Point; box: Box; text: string; ocr?: { confidence: number } };
 
-/** A merged text line and the source runs it was made of (mergeTextLineRuns): where each of its characters comes from. */
-export type LabelLine = { line: VectorText; runs: readonly MergedTextRun[] };
+/**
+ * A merged text line and the source runs it was made of (mergeTextLineRuns): where each of its characters comes from. A
+ * word read by OCR in an image is a line of its own (`ocr`), never merged with the text layer's runs.
+ */
+export type LabelLine = { line: VectorText; runs: readonly MergedTextRun[]; ocr?: { confidence: number } };
 
 /**
  * The corners of characters [start, end) of one source run, in the page's points: its glyphs rise from its baseline at its
@@ -138,6 +168,22 @@ export function labelLines(texts: readonly VectorText[]): LabelLine[] {
   return mergeTextLineRuns(texts);
 }
 
+/** The words read in a page's images as lines of their own, after the text layer's (whose occurrences come first). */
+export function ocrLabelLines(words: ReadonlyArray<{ text: VectorText; confidence: number }>): LabelLine[] {
+  return words.filter((word) => word.text.height > 0 && word.text.str.trim())
+    .map((word) => ({ line: word.text, runs: [{ text: word.text, start: 0, end: word.text.str.length }], ocr: { confidence: word.confidence } }));
+}
+
+/**
+ * Whether some observation of this page cites a term (its quotes, else its poste's fallback terms) that the text layer
+ * does not hold outside the legend: the page's images are then worth reading.
+ */
+export function labelPageMissesTerms(input: { lines: readonly LabelLine[]; keep: (point: Point) => boolean; page: number;
+  answers: ReadonlyArray<{ label: string; observations: readonly LabelObservation[] }> }) {
+  return input.answers.some((answer) => answer.observations.some((observation) => observation.page === input.page
+    && observationTerms(observation.evidence, answer.label).some((term) => !findLabelHits(input.lines, [term], input.keep).length)));
+}
+
 const area = (box: Box) => Math.max(0, box.x1 - box.x0) * Math.max(0, box.y1 - box.y0);
 function overlapping(left: Box, right: Box) {
   const common = area({ x0: Math.max(left.x0, right.x0), y0: Math.max(left.y0, right.y0),
@@ -160,7 +206,7 @@ export function findLabelHits(lines: readonly LabelLine[], terms: readonly strin
         if (!box) continue;
         const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
         if (!keep(centre) || hits.some((hit) => overlapping(hit.box, box))) continue;
-        hits.push({ centre, box, text: line.str.slice(start, end) });
+        hits.push({ centre, box, text: line.str.slice(start, end), ...(entry.ocr && { ocr: { confidence: entry.ocr.confidence } }) });
       }
     }
   }
@@ -193,7 +239,8 @@ export function labelPageReadable(extraction: VectorPageExtraction, frame: { wid
 }
 
 export type LabelProposal = {
-  item_id: string; state: "proposed"; method: typeof COUNT_MARK_LABEL_METHOD; method_version: typeof COUNT_MARK_LABEL_VERSION;
+  item_id: string; state: "proposed"; method: typeof COUNT_MARK_LABEL_METHOD | typeof COUNT_MARK_LABEL_OCR_METHOD;
+  method_version: typeof COUNT_MARK_LABEL_VERSION;
   source_key: string; observation_ordinal: number; raw_frame: "visible_page_points"; raw_centre: [number, number];
   raw_box: [number, number, number, number]; source_ref: string; confidence?: number;
 };
@@ -204,14 +251,16 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 /**
  * The label proposals of one page of one item: each occurrence a mark, holding one proposal per observation that cites it
  * (at most eight, the publication's bound), in the page's frame (its visible width and height at scale 1). A page that
- * is not readable (labelPageReadable) gives none. `located`: the observations a kept proposal names.
+ * is not readable (labelPageReadable) gives none. `located`: the observations a kept proposal names. An occurrence read in
+ * an image (`lines` holding ocrLabelLines) is a proposal of method label_ocr, whose confidence is the lower of the
+ * observation's and the word's.
  */
 export function labelPageMarks(input: { extraction: VectorPageExtraction; frame: { width: number; height: number }; page: number;
   itemId: string; label: string; observations: readonly LabelObservation[]; keep?: (point: Point) => boolean; lines?: readonly LabelLine[] }) {
   const { extraction, frame, page } = input;
-  if (!labelPageReadable(extraction, frame) || !extraction.texts.length) return { marks: [] as LabelMark[], located: new Set<number>() };
-  const keep = input.keep ?? labelKeep(extraction);
   const lines = input.lines ?? labelLines(extraction.texts);
+  if (!labelPageReadable(extraction, frame) || !lines.length) return { marks: [] as LabelMark[], located: new Set<number>() };
+  const keep = input.keep ?? labelKeep(extraction);
   const marks: Array<LabelMark & { raw: Box }> = [];
   const located = new Set<number>();
   for (const observation of input.observations) {
@@ -219,13 +268,17 @@ export function labelPageMarks(input: { extraction: VectorPageExtraction; frame:
     const hits = findLabelHits(lines, observationTerms(observation.evidence, input.label), keep);
     hits.forEach((hit, index) => {
       if (marks.length >= COUNT_MARK_LABEL_PAGE_LIMIT) return;
+      const observed = observation.confidence !== null && observation.confidence >= 0 && observation.confidence <= 1
+        ? observation.confidence : null;
+      const confidence = hit.ocr ? Math.min(observed ?? 1, Math.max(0, Math.min(1, hit.ocr.confidence))) : observed;
       const proposal: LabelProposal = {
-        item_id: input.itemId, state: "proposed", method: COUNT_MARK_LABEL_METHOD, method_version: COUNT_MARK_LABEL_VERSION,
+        item_id: input.itemId, state: "proposed", method: hit.ocr ? COUNT_MARK_LABEL_OCR_METHOD : COUNT_MARK_LABEL_METHOD,
+        method_version: COUNT_MARK_LABEL_VERSION,
         source_key: `label:${page}:o${observation.ordinal}:${index + 1}`, observation_ordinal: observation.ordinal,
         raw_frame: "visible_page_points", raw_centre: [hit.centre.x, hit.centre.y],
         raw_box: [hit.box.x0, hit.box.y0, hit.box.x1, hit.box.y1],
-        source_ref: ("texte:" + hit.text.replace(/\s+/g, " ").replace(/:\/\//g, " ")).slice(0, 200),
-        ...(observation.confidence !== null && observation.confidence >= 0 && observation.confidence <= 1 && { confidence: observation.confidence }),
+        source_ref: ((hit.ocr ? "image:" : "texte:") + hit.text.replace(/\s+/g, " ").replace(/:\/\//g, " ")).slice(0, 200),
+        ...(confidence !== null && { confidence }),
       };
       const shared = marks.find((mark) => overlapping(mark.raw, hit.box));
       if (shared) {
