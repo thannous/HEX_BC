@@ -102,10 +102,18 @@ les traits vectoriels de la page dessinent autour du point touché.
   l'annule et trace la pièce à la main.
 - Quand le dessin ne ferme aucune zone autour du clic, la carte donne la phrase du
   moteur et propose « Tracer une surface ».
-- La même zone, déjà enregistrée pour ce poste sur la page, ne l'est pas deux
-  fois : « Cette zone est déjà mesurée pour ce poste. » Un clic dans une surface
-  du poste, tracée à la main ou remplie, montre la zone sans l'enregistrer :
-  « Ce point est dans une surface déjà mesurée pour ce poste. »
+- Une zone que le poste mesure déjà sur la page s'affiche sans s'enregistrer, la
+  raison dite : même contour, clic dans une de ses surfaces, ou recouvrement
+  (« Cette zone recouvre une surface déjà mesurée pour ce poste. »). Il y a
+  recouvrement quand une surface a en commun avec la zone 10 % de la plus petite
+  des deux aires, ou quand plusieurs surfaces ensemble couvrent 10 % de la zone.
+  Une part commune d'au plus 6 points de page d'épaisseur moyenne (2 mm de
+  papier, 21 cm au 1/100), comme la bande qu'un voisin tracé quelques points
+  au-delà du mur laisse le long d'un bord, ne compte pas, sauf si elle tient plus
+  de la moitié de sa surface (une gaine dans la pièce) ou de la zone : un couloir
+  ou un placard étroit se remplit à côté d'une pièce mesurée. Retirer ou rétablir
+  une surface dessous s'annonce ; celle d'un autre membre, enregistrée
+  entre-temps, la bloque à la relecture.
 - Sur une page dont les traits ne se lisent pas (trop chargée, sans trait),
   l'outil est grisé, la raison dans son infobulle, « Mesurer à la main » et
   « Obtenir la quantité » ; par Z, la carte la dit et propose « Tracer une
@@ -114,7 +122,7 @@ les traits vectoriels de la page dessinent autour du point touché.
 - Sur une page encore sans tracé, l'aperçu dit « surface lue à l'enregistrement »
   au lieu d'une valeur (« L'échelle ») ; « Poser l'échelle d'abord » reste offert.
 - Une zone annulée après une coupure réseau emporte son « Réessayer » ; la page
-  est relue, qui montre la zone si elle a été écrite.
+  relue montre la zone si elle a été écrite.
 
 ## Souris, stylet et doigt
 
@@ -154,8 +162,11 @@ barre d'outils suffisent ; elles restent en « Plan seul ».
 
 Un outil à la main éteint le pointage des repères, et l'inverse. Un tracé en
 cours, une cote pointée et un message appartiennent à leur page : tourner la page
-les abandonne. Si la réponse d'un enregistrement se perd, « Terminer » renvoie
-le même tracé, que le serveur ne pose pas deux fois.
+les abandonne. Un enregistrement dont la réponse s'est perdue part avec eux : la
+page est alors relue et montre s'il a été écrit. Quand l'outil s'éteint de
+lui-même (lecture de la page en échec, poste envoyé par un autre membre), le
+tracé ou la zone en cours partent avec lui. Si la réponse d'un enregistrement se perd,
+« Terminer » renvoie le même tracé, que le serveur ne pose pas deux fois.
 
 ## L'échelle
 
@@ -216,9 +227,16 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
   la fuite) ; une pièce ouverte sur l'extérieur est en général refusée. Un écart
   entre murs de plus d'un demi-point de papier plus la demi-épaisseur du trait
   n'est pas comblé ; hachures et cotes en travers d'une pièce la coupent ; l'arc d'une
-  porte ferme la pièce à cet arc ; aucun filtre de calque ni de style. « Déjà
-  mesurée » ne voit ni une zone qui chevauche une surface du poste sans que le
-  clic y tombe, ni une petite surface du poste dans une pièce cliquée à côté.
+  porte ferme la pièce à cet arc ; aucun filtre de calque ni de style.
+- « Remplir une zone » laisse compter deux fois ce que le recouvrement ne retient
+  pas : une part commune d'au plus 6 points d'épaisseur moyenne (la bande le long
+  d'un bord, un peu plus profonde sur une zone courte), une part commune sous
+  les 10 %. Une bande soudée à une vraie part de la pièce l'amincit en moyenne et
+  peut l'empêcher de compter : une surface qui couvre le bout d'un couloir et
+  déborde sur son mur tout du long laisse le couloir se remplir. À l'inverse, une
+  surface étroite (moins de 12 points de large) tracée à plus de moitié dans la
+  zone la bloque. « Tracer une surface » ne se compare
+  jamais aux surfaces mesurées : tracée sur une surface du poste, elle s'ajoute.
 - Un repère ou un symbole posé sur le bord d'une surface, ou sous l'étiquette de
   sa valeur, est couvert par elle, comme sous le trait d'une longueur.
 - Pas encore de complément à un poste déjà mesuré sur le plan.

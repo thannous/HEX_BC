@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -158,7 +158,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [notice, setNotice] = useState<HandNotice | null>(null);
-  const [announcement, setAnnouncement] = useState("");
+  // Each announcement counted, a gesture's wait (« modification en cours ») aside: what a command said is told by its count,
+  // never by its words, which may repeat the last (fillSaid).
+  const [{ text: announcement, spoken }, setAnnouncement] = useReducer((current: { text: string; spoken: { text: string; count: number } },
+    text: string) => ({ text, spoken: text === SAY.busy ? current.spoken : { text, count: current.spoken.count + 1 } }),
+  { text: "", spoken: { text: "", count: 0 } });
   const [busy, setBusy] = useState(false);
   /**
    * Reads of the tracés in flight, whoever asked them (a command's own, the one after a take or its retry): with `busy`,
@@ -217,8 +221,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setDraft({ page, points: [] });
     setFill(null);
     setScaleDraft({ page, from: null, to: null });
+    // Its « Réessayer » with it; the command it held is let go once drawn, the page read again (below).
     setNotice(null);
-    setFailed(null);
     setSelectedId(null);
     // The scale asked first belongs to the page that asked it.
     if (scaleFirst !== null) {
@@ -437,7 +441,22 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   if ((tool !== null || scaleFirst !== null) && (status !== "ready" || !canEdit || !offered(tool) || !offered(scaleFirst))) {
     setToolState(null);
     setScaleFirst(null);
+    // Left as by hand (applyTool): its stroke and its zone go with it, its tap waiting too (dropped with its tool below),
+    // and where the keyboard pointed.
+    setHovered(null);
+    setPointer(null);
+    setDraft({ page, points: [] });
+    setFill(null);
   }
+  // The tool off, by hand or not: its stroke's or its zone's command lost to the network is not sent again (applyTool).
+  useEffect(() => {
+    if (tool === null) abandonFailed(["trace", "fill"], status === "ready");
+  }, [abandonFailed, status, tool]);
+  // Nor from another page: the command lost on a page turned away from goes, and the page read again shows whether it
+  // was written after all (a zone written, its answer lost, is then listed and counted, never saved twice).
+  useEffect(() => {
+    if (failed && failed.command.page.page !== page) abandonFailed([failed.after.kind], status === "ready");
+  }, [abandonFailed, failed, page, status]);
 
   /** Where a point is caught on the printed strokes within 6 screen pixels (an end, a junction, a turn, the stroke). */
   const catchAt = useCallback((point: PlanTracePoint) => {
@@ -479,11 +498,12 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         const next = await read();
         // A stroke or a zone an earlier command already wrote (its answer lost, then sent again): the page read again
         // carries it.
-        // Of its kind: a length the poste kept from when it was in metres is no surface saved, whatever its points.
+        // Of its kind: a length the poste kept from when it was in metres is no surface saved, whatever its points; and
+        // this member's: another's same outline is a zone measured, shown blocked (handFillTaken).
         const added = command.gestures[0];
         const live = next?.pages.find((entry) => entry.page === command.page.page)?.traces ?? [];
         if ((after.kind === "trace" || after.kind === "fill") && added?.type === "add" && live.some((trace) => trace.itemId === added.item_id
-          && (trace.id === added.id || (trace.kind === added.kind && samePoints(trace.points, added.points))))) {
+          && (trace.id === added.id || (trace.createdBy === next?.viewerId && trace.kind === added.kind && samePoints(trace.points, added.points))))) {
           if (after.kind === "trace") setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
           else setFill((current) => (current?.page === command.page.page ? null : current));
           if (here()) setNotice({ text: SAY.alreadySaved, tone: "neutral" });
@@ -541,7 +561,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       }
       // Nothing is known of what happened: the very same command may be sent again. Held for the page it was sent on.
       lastRefusal.current = SAY.network;
-      if (!here()) return false;
+      // Lost after the page turned: held for none, the page read again shows whether it was written.
+      if (!here()) {
+        void read();
+        return false;
+      }
       // The stroke or the zone it would save left meanwhile with its tool: no « Réessayer » to send it from another one;
       // the page read again shows whether it was written.
       if ((after.kind === "trace" || after.kind === "fill") && toolRef.current !== after.kind) {
@@ -669,6 +693,37 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const fillTakenOf = useCallback((zone: { page: number; points: readonly PlanTracePoint[]; at: PlanTracePoint }) => (
     size ? handFillTaken(zone, traces.map((trace) => ({ page, shape: trace.shape })), size) : null), [page, size, traces]);
   const fillTaken = useMemo(() => (fillHere ? fillTakenOf(fillHere) : null), [fillHere, fillTakenOf]);
+  /**
+   * That reason said once it changes under the same zone (a surface removed, restored, or read again), never at the tap,
+   * which says it: once a command under way is answered, after what it said (`before`: the count when it began);
+   * after « stale » (a save made under another member's surface), in its notice too.
+   */
+  const fillSaid = useRef<{ fill: typeof fillHere; taken: typeof fillTaken; before: number | null }>({ fill: null, taken: null, before: null });
+  const announced = useRef(spoken);
+  announced.current = spoken;
+  useEffect(() => {
+    const said = fillSaid.current;
+    if (busy) {
+      said.before ??= announced.current.count;
+      return;
+    }
+    const before = said.before;
+    said.before = null;
+    if (!fillHere || said.fill !== fillHere) {
+      fillSaid.current = { fill: fillHere, taken: fillTaken, before: null };
+      return;
+    }
+    if (said.taken === fillTaken) return;
+    said.taken = fillTaken;
+    const sentence = fillTaken ? HAND_FILL_TAKEN_SENTENCES[fillTaken] : SAY.fillFree;
+    if (notice?.text === SAY.stale) {
+      setNotice({ ...notice, text: `${SAY.stale} ${sentence}` });
+      setAnnouncement(`${SAY.stale} ${sentence}`);
+      return;
+    }
+    const own = before !== null && announced.current.count !== before ? announced.current.text : null;
+    setAnnouncement(own ? `${own.replace(/\.$/, "")} · ${sentence}` : sentence);
+  }, [busy, fillHere, fillTaken, notice]);
 
   /**
    * « Enregistrer la zone »: the zone shown, saved as a surface taken from the drawing; its command sent again as it was

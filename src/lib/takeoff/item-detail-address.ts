@@ -1,6 +1,7 @@
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { normalizePlanKey, itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
-import { type TakeoffItemDetailHrefInput, TAKEOFF_ITEM_DETAIL_PARAMS as P, takeoffItemDetailHref, withoutTakeoffItemDetail } from "@/lib/takeoff/review-href";
+import { PLAN_REVIEW_CONTEXT_PARAMS, type TakeoffItemDetailHrefInput, TAKEOFF_ITEM_DETAIL_PARAMS as P, takeoffItemDetailHref,
+  withoutTakeoffItemDetail } from "@/lib/takeoff/review-href";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
 
 /**
@@ -9,6 +10,10 @@ import { UUID_PATTERN as UUID } from "@/lib/value-guards";
  * `source={piece}&generation={g}` for a plan no analysis sealed yet, and optionally the answer, the observation and the
  * estimate version a link was followed from. The table's own parameters (`poste…`) and the page's others stay beside it,
  * so that coming back to the items restores the table as it was.
+ *
+ * The list beside the poste is the detail's perimeter, in the table's parameters: the whole affaire, one plan
+ * (`postePlan={plan}`), or the postes one analysis read on its plan (`postePlan={plan}&posteAnalyse={job}`), whatever
+ * reading of that plan is shown (`lecture`).
  *
  * An address selects a view, never a gesture, a payer or a right; anything it carries is checked again by the server.
  * A value that cannot be an identifier, a parameter given twice or a combination with two meanings makes the address
@@ -121,6 +126,65 @@ export function itemDetailHref(projectId: string, address: ItemDetailAddress, fr
 
 /** The prefix of the table of items' parameters on the affaire's takeoff page (TakeoffItemTable). */
 export const ITEM_TABLE_PARAM_PREFIX = "poste";
+/** The table's plan scope, the plan an analysis perimeter's analysis read. */
+const LIST_PLAN_PARAM = `${ITEM_TABLE_PARAM_PREFIX}Plan`;
+/** The analysis whose postes the detail lists (its analysis perimeter): the detail's own, the table has none. */
+export const ITEM_DETAIL_ANALYSIS_PARAM = `${ITEM_TABLE_PARAM_PREFIX}Analyse`;
+
+/** The postes the detail lists, and the scope of the list's decisions: the whole affaire, one plan, one analysis's plan. */
+export type ItemDetailPerimeter = { kind: "affaire" } | { kind: "plan"; planKey: string } | { kind: "analysis"; planKey: string; jobId: string };
+
+/**
+ * The perimeter an address names: the table's scope (its plan, read as the table reads it), or an analysis beside the
+ * plan it read. An analysis is named once, as an identifier, beside one plan: an analysis over the whole affaire, or
+ * beside two plans, has two meanings (invalid). That the plan is the one the analysis read is the server's to prove.
+ */
+export function readItemDetailPerimeter(params: Params): ItemDetailPerimeter | { kind: "invalid" } {
+  const plans = params.getAll(LIST_PLAN_PARAM);
+  const jobs = params.getAll(ITEM_DETAIL_ANALYSIS_PARAM);
+  const plan = plans[0]?.trim();
+  const planKey = plan && plan.length <= PLAN_KEY_MAX ? normalizePlanKey(plan) : null;
+  if (!jobs.length) return planKey ? { kind: "plan", planKey } : { kind: "affaire" };
+  const jobId = jobs.length === 1 ? jobs[0]!.trim() : "";
+  if (!UUID.test(jobId) || plans.length !== 1 || !planKey) return { kind: "invalid" };
+  return { kind: "analysis", planKey, jobId: jobId.toLowerCase() };
+}
+
+/**
+ * The table's parameters that name a perimeter, to set on an address: the list from its first page, the analysis's
+ * unfiltered (it lists what its job read), the others with the table's filter kept.
+ */
+export function itemDetailPerimeterParams(perimeter: ItemDetailPerimeter): Record<string, string[] | null> {
+  return {
+    ...itemTableAddressParams({ scope: perimeter.kind === "affaire" ? { kind: "affaire" } : { kind: "plan", planKey: perimeter.planKey },
+      offset: 0, focusItemId: null, ...(perimeter.kind === "analysis" ? { filter: {} } : {}) }, ITEM_TABLE_PARAM_PREFIX),
+    [ITEM_DETAIL_ANALYSIS_PARAM]: perimeter.kind === "analysis" ? [perimeter.jobId] : null,
+  };
+}
+
+/**
+ * What a review that rendered this screen read of its address, and the analysis perimeter honours: the poste's detail
+ * (the poste asked for, its page, answer, observation, measure receipt, estimate version and sent proof), the suivi's way
+ * back and resume. Never a dossier piece (the analysis's plan is shown), nor anything the takeoff page reads as another
+ * view (its quantity review, its launch options, an earlier analysis) or the table's own list.
+ */
+const REVIEW_PARAMS_KEPT: readonly string[] = [P.itemId, P.page, P.answerId, P.observationId, P.measureRequestId,
+  P.measureJobId, P.versionId, P.marksRevision, ...Object.values(PLAN_REVIEW_CONTEXT_PARAMS)];
+
+/**
+ * The analysis perimeter, from the address of a review that rendered this screen (`/takeoff/{job}/review?…`): the
+ * parameters it read (REVIEW_PARAMS_KEPT), the list on the analysis's plan, and that plan shown on this analysis's
+ * reading, as the review opened it.
+ */
+export function analysisPerimeterHref(projectId: string, perimeter: { planKey: string; jobId: string }, query: string | URLSearchParams) {
+  const read = new URLSearchParams(query);
+  const kept = new URLSearchParams();
+  for (const [name, value] of read) if (REVIEW_PARAMS_KEPT.includes(name)) kept.append(name, value);
+  const next = withItemTableParams(kept.toString(), itemDetailPerimeterParams({ kind: "analysis", ...perimeter }));
+  next.set(P.planKey, perimeter.planKey);
+  next.set(P.jobId, perimeter.jobId);
+  return `/dashboard/affaires/${projectId}/takeoff?${next}`;
+}
 
 /**
  * The way back to the items: the detail's parameters removed, the table's filter, sort and page size kept as they were,
@@ -129,7 +193,9 @@ export const ITEM_TABLE_PARAM_PREFIX = "poste";
  */
 export function itemTableReturnHref(projectId: string, query: string | URLSearchParams,
   focus: { itemId: string; offset: number } | null) {
-  const kept = withoutTakeoffItemDetail(query).toString();
+  const without = withoutTakeoffItemDetail(query);
+  without.delete(ITEM_DETAIL_ANALYSIS_PARAM);
+  const kept = without.toString();
   const next = focus ? withItemTableParams(kept, itemTableAddressParams({ focusItemId: focus.itemId, offset: focus.offset },
     ITEM_TABLE_PARAM_PREFIX)) : new URLSearchParams(kept);
   const search = next.toString();
