@@ -104,6 +104,16 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(2);
       const traced = await app.screenshot("mesure-main-traces");
 
+      // The same pipe taken again, from its other leg: refused, nothing added, the total unchanged.
+      const totalShown = () => ui.browser.evaluate(() =>
+        document.querySelector("[data-testid='mesures-main-panneau'] [data-slot='key-figure']")?.textContent ?? "");
+      const before = await totalShown();
+      await tapSheet(ui, PIPE.corner, (PIPE.y + PIPE.down) / 2);
+      await expect(detail.getByTestId("mesures-main-avis")).toContainText("Ce parcours est déjà mesuré pour ce poste.");
+      await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(2);
+      await expect(panel.getByTestId("mesures-main-trace").nth(1)).toHaveAttribute("aria-current", "true");
+      expect(await totalShown()).toBe(before);
+
       // The total, retained through the existing entry, every value prefilled and confirmed by the member.
       const retain = panel.getByRole("button", /^Retenir \d+,\d\d m pour ce poste$/);
       await expect(retain).toBeVisible();

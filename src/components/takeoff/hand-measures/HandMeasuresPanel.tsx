@@ -122,6 +122,7 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
   const [length, setLength] = useState("");
   const [unit, setUnit] = useState<"m" | "cm" | "mm">("m");
   const [error, setError] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
   const pointed = hand.scaleDraft.from && hand.scaleDraft.to;
   return (
     <section className={workspaceContent.section} aria-labelledby="mesures-main-echelle">
@@ -140,7 +141,7 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
               <p className="text-sm" data-testid="mesures-main-echelle">Échelle : {offer.label}</p>
               {hand.canEdit && !pointed ? <div className="flex flex-wrap gap-2">
                 <Button size="xs" variant="outline" className={touch} onClick={() => hand.setTool("scale")}>Reposer</Button>
-                <Button size="xs" variant="ghost" className={touch} disabled={hand.busy} onClick={hand.clearScale}>Retirer</Button>
+                <Button size="xs" variant="ghost" className={touch} disabled={hand.busy} onClick={() => setClearing(true)}>Retirer</Button>
               </div> : null}
             </div>
           ) : (
@@ -151,6 +152,20 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
               ) : null}
             </div>
           )}
+      {clearing ? (
+        <Dialog open onOpenChange={(open) => { if (!open) setClearing(false); }}>
+          <DialogContent size="sm">
+            <DialogHeader>
+              <DialogTitle>Retirer l’échelle posée à la main</DialogTitle>
+              <DialogDescription>{SAY.clearScale}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose render={<Button variant="outline" className={touch} />}>Annuler</DialogClose>
+              <Button variant="danger" className={touch} onClick={() => { hand.clearScale(); setClearing(false); }}>Retirer l’échelle</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
       {hand.tool === "scale" ? <p className="text-xs text-foreground-secondary">{hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp}</p> : null}
       {pointed && hand.canEdit ? (
         <form className="flex flex-col gap-2" onSubmit={(event) => {

@@ -11,6 +11,7 @@ import {
   HAND_MEASURE_SENTENCES,
   isSecondTap,
   quantityInUnit,
+  samePlanPath,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
@@ -137,5 +138,24 @@ describe("retaining the tracés of a poste on a plan", () => {
     const running = lineWith(fixtureReading(1, "plan-rdc", "running"));
     expect(handMeasureRetain({ line: running, planKey: "plan-rdc", canReview: true, offered: true }).refusal)
       .toBe(HAND_MEASURE_SENTENCES.readingRunning);
+  });
+});
+
+describe("the same printed run taken twice", () => {
+  const size = { width: 1000, height: 500 };
+  const at = (x: number, y: number) => ({ x: x / size.width, y: y / size.height });
+  const run = [at(100, 100), at(400, 100), at(400, 300)];
+
+  it("is one path whichever end it was walked from, up to the rounding of its points", () => {
+    expect(samePlanPath(run, [...run].reverse(), size)).toBe(true);
+    expect(samePlanPath(run, [at(100.2, 100.1), at(399.9, 100), at(400, 300.3)], size)).toBe(true);
+    // The run index may keep a vertex where the other dropped it as collinear.
+    expect(samePlanPath(run, [at(100, 100), at(250, 100), at(400, 100), at(400, 300)], size)).toBe(true);
+  });
+
+  it("is not a part of it, a longer run through it, nor a parallel line drawn beside it", () => {
+    expect(samePlanPath(run, [at(100, 100), at(400, 100)], size)).toBe(false);
+    expect(samePlanPath(run, [...run, at(400, 450)], size)).toBe(false);
+    expect(samePlanPath(run, [at(100, 101.7), at(401.7, 101.7), at(401.7, 300)], size)).toBe(false);
   });
 });

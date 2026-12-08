@@ -25,6 +25,7 @@ import {
   handMeasureCommandPage,
   handPickTolerancePx,
   handScaleOffer,
+  samePlanPath,
   type HandMeasurePointer,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
@@ -206,6 +207,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     return shown;
   }, [itemId, justSaved, pageView, valueOf, view]);
 
+  /** The poste's followed tracé of this page that is the same path as a run, if any (another poste's never counts). */
+  const takenBy = useCallback((points: readonly PlanTracePoint[]) => (size ? traces.find((trace) => trace.origin === "drawing"
+    && trace.shape.kind === "length" && samePlanPath(points, trace.shape.points, size)) ?? null : null), [size, traces]);
+
   // The tools and the marks' pointing exclude each other.
   const setTool = useCallback((next: HandTool | null) => {
     setToolState(next);
@@ -359,10 +364,18 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     const shape = runToTrace(run, pageSize);
+    // The same printed run taken again for this poste would count its length twice: refused, the tracé shown.
+    const taken = takenBy(shape.points);
+    if (taken) {
+      setSelectedId(taken.id);
+      setNotice({ text: SAY.alreadyTaken, tone: "warning" });
+      setAnnouncement(SAY.alreadyTaken);
+      return;
+    }
     const id = newKey();
     send([{ type: "add", id, item_id: target.itemId, kind: "length", origin: "drawing", points: shape.points }],
       { kind: "follow", id, value: valueOf(shape.points) });
-  }, [busy, pageStrokes, send, shownFrame, target, valueOf]);
+  }, [busy, pageStrokes, send, shownFrame, takenBy, target, valueOf]);
 
   const act = useCallback((given: PlanTracePoint | null, kind: HandMeasurePointer) => {
     if (!canEdit || !tool) return;
@@ -458,8 +471,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const run = pageStrokes.index.pick(toPagePoint(hovered, pageSize), screenToleranceInPoints(handPickTolerancePx("mouse"), shownFrame.scale));
     if (!run) return null;
     const { points } = runToTrace(run, pageSize);
+    // No preview, nor its value, over a run this poste already has: its own tracé and chip are there.
+    if (takenBy(points)) return null;
     return { points, value: valueOf(points) };
-  }, [hovered, pageStrokes, shownFrame, tool, valueOf]);
+  }, [hovered, pageStrokes, shownFrame, takenBy, tool, valueOf]);
 
   const otherPages = useMemo(() => (view?.pages ?? []).flatMap((entry) => {
     const count = entry.traces.filter((trace) => trace.itemId === itemId).length;

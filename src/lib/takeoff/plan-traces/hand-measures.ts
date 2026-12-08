@@ -2,9 +2,9 @@ import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
 import { entryPlans } from "@/lib/takeoff/item-entry-choice";
 import type { PlanTraceCommandPage } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { ItemTableLine } from "@/lib/takeoff/item-table";
-import type { PlanTraceHandScale } from "@/lib/takeoff/plan-traces/contracts";
+import type { PlanTraceHandScale, PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import { DRAWN_STROKES_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-strokes";
-import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { distanceToPlanTrace, lengthInPoints, toPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { PLAN_TRACE_SCALE_REFUSALS, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
 import { metresPerLengthUnit } from "@/lib/takeoff/units";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -45,6 +45,7 @@ export const HAND_MEASURE_SENTENCES = {
   noStrokes: "Cette page n’a aucun trait dessiné à suivre : tracez par-dessus.",
   strokesFailed: "Les traits de cette page n’ont pas pu être lus : tracez par-dessus.",
   noStrokeHere: "Aucun trait sous ce point.",
+  alreadyTaken: "Ce parcours est déjà mesuré pour ce poste.",
   traceHelp: "Touchez le plan pour poser chaque point, puis « Terminer ».",
   followHelp: "Touchez un trait du plan pour prendre son parcours.",
   scaleHelp: "Pointez les deux extrémités d’une cote imprimée sur le plan.",
@@ -68,6 +69,7 @@ export const HAND_MEASURE_SENTENCES = {
   replaceEntry: "« Saisir une quantité » remplace la saisie de ce plan par le total des tracés, après votre confirmation.",
   affaireEntry: "Ce poste a une saisie pour toute l’affaire : elle garde la priorité sur une saisie de ce plan tant qu’elle n’est pas rattachée à un plan ou retirée.",
   noTraces: "Aucun tracé de ce poste sur cette page.",
+  clearScale: "Les valeurs de cette page qui reposent sur elle passent « Sans échelle », et une saisie retenue d’après elles ne correspondra plus aux tracés.",
 } as const;
 
 /** Two decimals, French: « 20,50 ». */
@@ -204,4 +206,24 @@ export function handMeasureCommandPage(input: {
   if (!geometry) return null;
   return { plan_logical_id: input.plan.logicalId, plan_file_id: input.plan.planFileId, plan_generation: input.plan.generation,
     plan_content_sha256: input.plan.contentSha256, page: input.page, geometry };
+}
+
+/**
+ * Two followed runs are one path when every vertex of each lies within this of the other, in page points, and their
+ * lengths agree within twice it. A run taken again from the same strokes gives the same vertices up to the rounding of
+ * their normalised coordinates (far under 0.01 pt), whichever end it was walked from; the run index itself joins ends
+ * within 0.25 pt (DRAWN_RUN_RULES.vertexSnapPt), so twice that covers an end joined on either side. It stays well under
+ * the 1.7 pt between a pipe and the edge of its insulation drawn beside it, and a part of a run (a branch, a stretch
+ * past a tee) is no match: the longer one has vertices far from the shorter.
+ */
+export const SAME_PATH_TOLERANCE_PT = 0.5;
+
+/** Whether two polylines of a page are the same path, in either direction of travel. */
+export function samePlanPath(a: readonly PlanTracePoint[], b: readonly PlanTracePoint[], size: PlanPageSize,
+  tolerance = SAME_PATH_TOLERANCE_PT) {
+  if (a.length < 2 || b.length < 2) return false;
+  if (Math.abs(lengthInPoints(a, size) - lengthInPoints(b, size)) > 2 * tolerance) return false;
+  const lies = (from: readonly PlanTracePoint[], on: readonly PlanTracePoint[]) => from.every((point) =>
+    distanceToPlanTrace({ kind: "length", points: [...on] }, toPagePoint(point, size), size) <= tolerance);
+  return lies(a, b) && lies(b, a);
 }

@@ -286,9 +286,28 @@ describe("the scale of the page", () => {
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main · 1/50");
     expect(screen.getByRole("button", { name: "Reposer" })).toBeInTheDocument();
     expect(screen.getByText("3,53 m", { selector: "td" })).toBeInTheDocument();
+    // The chip names the scale as a scale, not as the way the tracé was laid.
+    expect(within(screen.getByTestId("mesures-main-calque")).getByText("3,53 m").parentElement).toHaveTextContent("3,53 m · échelle posée");
   });
 
-  it("says a typed dimension's refusal before anything is sent", async () => {
+  it("asks before removing the hand scale, saying what it does to the values", async () => {
+    const hand = { from: at(100, 400), to: at(300, 400), length: 3.53, unit: "m" as const, setBy: VIEWER, setAt: "2026-12-08T09:00:00Z" };
+    const { state, client } = double({ pages: [page({ scale: null, hand, traces: [trace(1, [at(100, 200), at(300, 200)])] })] });
+    mount(client);
+    await openPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Retirer" }));
+    const dialog = await screen.findByRole("dialog", { name: "Retirer l’échelle posée à la main" });
+    expect(dialog).toHaveTextContent("Les valeurs de cette page qui reposent sur elle passent « Sans échelle », et une saisie retenue d’après elles ne correspondra plus aux tracés.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    expect(state.commands).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Retirer" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirer l’échelle" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures).toEqual([{ type: "clear_scale" }]);
+    expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Sans échelle");
+  });
+
+    it("says a typed dimension's refusal before anything is sent", async () => {
     const { state, client } = double({ pages: [page({ scale: null })] });
     mount(client);
     await openPanel();
@@ -329,6 +348,38 @@ describe("following a printed line", () => {
     await waitFor(() => expect(state.commands).toHaveLength(2));
     expect(state.commands[1].gestures).toEqual([{ type: "remove", id: state.commands[0].gestures[0]!.type === "add"
       ? (state.commands[0].gestures[0] as { id: string }).id : "" }]);
+  });
+
+  it("refuses the same run taken again for this poste, shows its tracé and leaves the total as it was", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    tap(250, 110, "touch", 1000);
+    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Parcours ajouté · 8,82 m"));
+    // Taken again from its other end, by another tap far from the first.
+    tap(400, 280, "touch", 5000);
+    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Ce parcours est déjà mesuré pour ce poste."));
+    expect(state.commands).toHaveLength(1);
+    await openPanel();
+    expect(screen.getByTestId("mesures-main-trace")).toHaveAttribute("aria-current", "true");
+    // The total is the one run's.
+    expect(screen.getByRole("region", { name: "Total du poste sur ce plan" })).toHaveTextContent("8,82m1 tracé compté");
+    // Over it, a mouse previews nothing: one chip, the tracé's own.
+    fireEvent.pointerMove(screen.getByTestId("mesures-main-surface"), { clientX: 250, clientY: 102, pointerType: "mouse", buttons: 0 });
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    expect(within(screen.getByTestId("mesures-main-calque")).getAllByText("8,82 m")).toHaveLength(1);
+  });
+
+  it("takes for this poste a run another poste already has", async () => {
+    const { state, client } = double({ pages: [page({ traces: [trace(9, [at(100, 100), at(400, 100), at(400, 300)],
+      { itemId: OTHER_ITEM, origin: "drawing" })] })] });
+    mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    tap(250, 110, "touch");
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures[0]).toMatchObject({ type: "add", item_id: ITEM, origin: "drawing" });
   });
 
   it("previews the run under a mouse before the click", async () => {

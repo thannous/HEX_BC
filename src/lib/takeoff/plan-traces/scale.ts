@@ -195,3 +195,15 @@ export function planTraceScaleLabel(scale: Extract<PlanTraceScale, { usable: tru
   return `${status} · ${ratio}`;
 }
 
+/**
+ * What a value's chip on the plan says of its scale, in a word that reads as a scale: nothing for the page's own checked
+ * scale (verified or calibrated: the ordinary case, named in full in the list), « échelle posée » for a scale posed by
+ * hand, « échelle du cartouche » for the title block's unchecked one, « échelle de zone » for a detail view's. Never
+ * « à la main », which names how a tracé was laid.
+ */
+export function planTraceChipScaleNote(scale: Extract<PlanTraceScale, { usable: true }>): string | null {
+  const { provenance } = scale;
+  if (provenance.kind === "hand") return "échelle posée";
+  if (provenance.kind === "zone") return "échelle de zone";
+  return provenance.status === "format" ? "échelle du cartouche" : null;
+}

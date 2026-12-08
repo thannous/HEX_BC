@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlanTraceHandScale, PlanTraceMeasureShape } from "@/lib/takeoff/plan-traces/contracts";
-import { PLAN_TRACE_SCALE_REFUSALS as SAYS, handScaleDenominator, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
+import { PLAN_TRACE_SCALE_REFUSALS as SAYS, handScaleDenominator, planTraceChipScaleNote, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
 import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -140,5 +140,17 @@ describe("a scale posed by hand", () => {
     const metres = handScaleDenominator(hand, size) as { denominator: number };
     const millimetres = handScaleDenominator({ ...hand, length: hand.length * 1000, unit: "mm" }, size) as { denominator: number };
     expect(millimetres.denominator).toBeCloseTo(metres.denominator, 9);
+  });
+});
+
+describe("what a value's chip says of its scale", () => {
+  it("names it as a scale, and only when it is not the page's own checked one", () => {
+    const usable = (provenance: Parameters<typeof planTraceChipScaleNote>[0]["provenance"]) =>
+      planTraceChipScaleNote({ usable: true, denominator: 50, provenance });
+    expect(usable({ kind: "hand" })).toBe("échelle posée");
+    expect(usable({ kind: "page", status: "format" })).toBe("échelle du cartouche");
+    expect(usable({ kind: "zone", title: "Détail A" })).toBe("échelle de zone");
+    expect(usable({ kind: "page", status: "verified" })).toBeNull();
+    expect(usable({ kind: "page", status: "calibrated" })).toBeNull();
   });
 });

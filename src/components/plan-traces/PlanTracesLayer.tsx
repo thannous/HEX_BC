@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import type { PlanTraceInk, PlanTracePoint, PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
 import { halfwayAlong, sheetScale, surfaceCentre, tracePointToSheet, type PlanPageSize, type PlanSheetSize } from "@/lib/takeoff/plan-traces/geometry";
-import { planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
+import { planTraceChipScaleNote, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 
 import styles from "./PlanTracesLayer.module.css";
@@ -66,11 +66,12 @@ function chipBeside(points: readonly PlanTracePoint[], sheet: PlanSheetSize) {
 function Chip({ at, value, selected }: { at: { x: number; y: number; side: "above" | "right" | "centre" }; value: PlanTraceValue | null | undefined; selected: boolean }) {
   if (!value) return null;
   const refused = "refused" in value;
+  const note = refused ? null : planTraceChipScaleNote(value.scale);
   return (
     <span aria-hidden="true" className={styles.chip} data-side={at.side} data-refused={refused || undefined} data-selected={selected || undefined}
       style={{ left: at.x, top: at.y }}>
       {refused ? "Sans échelle" : formatPlanTraceValue(value)}
-      {!refused && value.scale.provenance.kind === "hand" ? <span className={styles.chipNote}> · à la main</span> : null}
+      {note ? <span className={styles.chipNote}> · {note}</span> : null}
     </span>
   );
 }
