@@ -1684,8 +1684,9 @@ if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l�
     await expect.poll(() => call("preparer_postes_gabarit", { postes: [{ famille: "Eau froide", designation: "Vanne d’arrêt EF",
       unite: "u", synonymes: ["EF"] }] }), DEV_SERVER_WORK).toEqual({
       message: "Les postes sont ajoutés dans l’éditeur. Rien n’est enregistré : l’utilisateur les vérifie puis enregistre lui-même son gabarit." });
-    await expect.poll(() => browser.evaluate(() => [...document.querySelectorAll("input")].some((input) => input.value === "Vanne d’arrêt EF")))
-      .toBe(true);
+    // The designation is a wrapping textarea (a long bible designation reads whole), the other fields inputs.
+    await expect.poll(() => browser.evaluate(() => [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")]
+      .some((field) => field.value === "Vanne d’arrêt EF"))).toBe(true);
     await expect(screen.getByText("Préparé par l’assistant · à vérifier", exact)).toBeVisible();
     const editor = await call("snapshot") as Array<{ label?: string; confirm?: string }>;
     expect(editor.find(({ label }) => label === "Enregistrer mon gabarit")?.confirm).toEqual(expect.any(String));

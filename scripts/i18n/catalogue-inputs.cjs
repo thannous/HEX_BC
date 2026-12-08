@@ -2,7 +2,8 @@
 // French messages; scripts/ci-vitest-plan.mjs reads it, without node_modules, to run CATALOGUE_TEST
 // on a pull request that touches any of these paths.
 const SOURCE_DIRECTORIES = ["src/app", "src/components", "src/lib/navigation"];
-const SOURCE_FILES = ["src/lib/affaires/sections.ts", "src/lib/estimate-quality.ts", "src/lib/estimates/imposed-pu-copy.ts"];
+const SOURCE_FILES = ["src/lib/affaires/sections.ts", "src/lib/estimate-quality.ts", "src/lib/estimates/imposed-pu-copy.ts",
+  "src/lib/takeoff/item-template-messages.ts"];
 const LABEL_FILES = ["src/lib/takeoff/trade-quantity-labels.json"];
 const CATALOGUE_DIRECTORY = "public/locales/ui";
 const CATALOGUE_TEST = "src/components/i18n/ui-copy.test.ts";

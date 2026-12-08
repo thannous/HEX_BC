@@ -118211,6 +118211,17 @@
                               "minLength": 1,
                               "maxLength": 120
                             }
+                          },
+                          "reference": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [

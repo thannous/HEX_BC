@@ -110,7 +110,7 @@ export function itemTemplatePrepareWebMcpTool(prepare: (postes: ItemTemplateAgen
     async execute(input) {
       const parsed = itemTemplatePrepareTool.input.safeParse(input);
       if (!parsed.success) {
-        return { erreur: "Indiquez de 1 à 20 postes, chacun avec sa désignation et seulement l’unité, la base, les discriminants, les synonymes et la famille." };
+        return { erreur: "Indiquez de 1 à 20 postes, chacun avec sa désignation et seulement l’unité, la base, les discriminants, les synonymes, la référence et la famille." };
       }
       const refusal = prepare(parsed.data.postes);
       if (refusal) return { erreur: refusal };
