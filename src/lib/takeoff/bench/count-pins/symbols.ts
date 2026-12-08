@@ -151,11 +151,14 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   }
 
   /**
-   * `aborted`: asked with the deadline, every 64 attempts; true stops the match as `limited`. `anchors`: only the subpaths
-   * of this id range anchor a copy (a match run in slices; every subpath may still be a part of the copies found).
+   * `aborted`: asked with the deadline, every 64 attempts; true stops the match as `limited`. For a match run in slices:
+   * `pause`, a time past which the traversal stops (asked every 16 attempts, once an orientation has been tried through)
+   * and answers `resume`, the anchor and orientation it was trying; `resume` starts a traversal there, that orientation
+   * tried again from its start. Every subpath may still be a part of the copies found.
    */
+  type MatchCursor = { id: number; orientation: number };
   type MatchOptions = { onePerPathSet?: boolean; maxAttempts?: number; maxMatches?: number; deadline?: number; aborted?: () => boolean;
-    anchors?: { from: number; to: number } };
+    pause?: number; resume?: MatchCursor };
   function matchPattern({ shapes, far, ux, uy, norm, px, py }: ReturnType<typeof pattern>, options: MatchOptions = {}) {
     const first = shapes[0];
     const pins: Pin[] = [];
@@ -187,11 +190,16 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     }
     let attempts = 0;
     let limited = false;
+    // A pause is taken only once an orientation has been tried through: an orientation longer than a slice still ends.
+    let progressed = false;
+    let triedOne = false;
+    let paused = false;
     function spend() {
       attempts++;
       limited ||= attempts > (options.maxAttempts ?? Infinity) || pins.length >= (options.maxMatches ?? Infinity)
         || (attempts % 64 === 1 && ((options.deadline !== undefined && performance.now() >= options.deadline) || options.aborted?.() === true));
-      return !limited;
+      paused ||= !limited && progressed && options.pause !== undefined && attempts % 16 === 1 && performance.now() >= options.pause;
+      return !limited && !paused;
     }
     // Assign one distinct printed path to each part, including coincident parts.
     function containsRest(anchorId: number, t: Pose) {
@@ -226,51 +234,60 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       return shapes.every((_, k) => k === 0 || assign(k, new Set()))
         ? [anchorId, ...assigned.keys()].sort((a, b) => a - b) : null;
     }
-    const [from, to] = options.anchors ? [Math.max(0, options.anchors.from), Math.min(paths.length, options.anchors.to)] : [0, paths.length];
-    search: for (let id = from; id < to; id++) {
+    // An orientation: where the anchor's traversal starts (`j`) and its direction, two per start.
+    const orientations = 2 * (first.closed ? first.n : 1);
+    let cursor: MatchCursor | null = null;
+    const resume = options.resume;
+    search: for (let id = Math.max(0, resume?.id ?? 0); id < paths.length; id++) {
       const p = paths[id];
       if (vertices[id] !== first.n || p.closed !== first.closed
         || first.paint !== paint[p.group] || first.negative !== negative[p.group]) continue;
-      for (let j = 0; j < (first.closed ? first.n : 1); j++)
-        for (const step of [1, -1]) {
-          if (!spend()) break search;
-          const start = step === 1 ? j : first.n - 1 - j;
-          const base = vertex(id, start, step, 0),
-            end = vertex(id, start, step, far);
-          const dx = points[end] - points[base],
-            dy = points[end + 1] - points[base + 1];
-          const scale = Math.sqrt((dx * dx + dy * dy) / norm);
-          if (scale < 0.25 - 1e-6 || scale > 4 + 1e-6) continue;
-          for (const parity of [1, -1]) {
-            const a = (ux * dx + parity * uy * dy) / norm,
-              b = (ux * dy - parity * uy * dx) / norm;
-            const t = { a, b, parity, x: points[base], y: points[base + 1] };
-            if (!aligned(0, id, t, start, step)) continue;
-            const matched = containsRest(id, t);
-            if (limited) break search;
-            if (!matched || hasUnmatchedHole(matched)) continue;
-            let x = mapX(t, px, py), y = mapY(t, px, py);
-            let box: Box | undefined;
-            if (options.onePerPathSet) {
-              const key = matched.join(",");
-              if (repeatedPathSets.has(key)) continue;
-              repeatedPathSets.add(key);
-              box = {
-                x0: Math.min(...matched.map((i) => bounds[4 * i])),
-                y0: Math.min(...matched.map((i) => bounds[4 * i + 1])),
-                x1: Math.max(...matched.map((i) => bounds[4 * i + 2])),
-                y1: Math.max(...matched.map((i) => bounds[4 * i + 3])),
-              };
-              x = (box.x0 + box.x1) / 2;
-              y = (box.y0 + box.y1) / 2;
-            }
-            if (options.onePerPathSet || !pins.some((pin) => Math.abs(pin.x - x) <= EPS && Math.abs(pin.y - y) <= EPS))
-              pins.push({ x, y, scale, angle: Math.atan2(b, a), mirrored: parity < 0,
-                ...(options.onePerPathSet ? { pathIds: matched, box } : {}) });
-          }
+      for (let orientation = resume && id === resume.id ? resume.orientation : 0; orientation < orientations; orientation++) {
+        progressed ||= triedOne;
+        triedOne = true;
+        if (!spend()) {
+          if (paused) cursor = { id, orientation };
+          break search;
         }
+        const j = orientation >> 1, step = orientation & 1 ? -1 : 1;
+        const start = step === 1 ? j : first.n - 1 - j;
+        const base = vertex(id, start, step, 0),
+          end = vertex(id, start, step, far);
+        const dx = points[end] - points[base],
+          dy = points[end + 1] - points[base + 1];
+        const scale = Math.sqrt((dx * dx + dy * dy) / norm);
+        if (scale < 0.25 - 1e-6 || scale > 4 + 1e-6) continue;
+        for (const parity of [1, -1]) {
+          const a = (ux * dx + parity * uy * dy) / norm,
+            b = (ux * dy - parity * uy * dx) / norm;
+          const t = { a, b, parity, x: points[base], y: points[base + 1] };
+          if (!aligned(0, id, t, start, step)) continue;
+          const matched = containsRest(id, t);
+          if (paused) cursor = { id, orientation };
+          if (limited || paused) break search;
+          if (!matched || hasUnmatchedHole(matched)) continue;
+          let x = mapX(t, px, py), y = mapY(t, px, py);
+          let box: Box | undefined;
+          if (options.onePerPathSet) {
+            const key = matched.join(",");
+            if (repeatedPathSets.has(key)) continue;
+            repeatedPathSets.add(key);
+            box = {
+              x0: Math.min(...matched.map((i) => bounds[4 * i])),
+              y0: Math.min(...matched.map((i) => bounds[4 * i + 1])),
+              x1: Math.max(...matched.map((i) => bounds[4 * i + 2])),
+              y1: Math.max(...matched.map((i) => bounds[4 * i + 3])),
+            };
+            x = (box.x0 + box.x1) / 2;
+            y = (box.y0 + box.y1) / 2;
+          }
+          if (options.onePerPathSet || !pins.some((pin) => Math.abs(pin.x - x) <= EPS && Math.abs(pin.y - y) <= EPS))
+            pins.push({ x, y, scale, angle: Math.atan2(b, a), mirrored: parity < 0,
+              ...(options.onePerPathSet ? { pathIds: matched, box } : {}) });
+        }
+      }
     }
-    return { pins, limited };
+    return { pins, limited, resume: cursor };
   }
 
   return { inside, pattern, matchPattern, match: (seed: number[], options?: MatchOptions) => matchPattern(pattern(seed), options).pins };

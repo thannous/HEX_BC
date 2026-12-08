@@ -60,27 +60,25 @@ const SLICE_MS = 8;
 const yieldToOthers = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
- * As `vectorSymbolHits`, in slices of a few milliseconds, letting the process serve other requests between them: the
- * anchors are taken by ranges of subpaths (a range's size follows the time the last one took), the copies found are
- * kept once across ranges, and the match stops, `limited`, at the deadline, when `aborted` says so or past `maxMatches`.
- * For one page asked interactively (« Symboles identiques »); the search across sheets keeps the synchronous one.
+ * As `vectorSymbolHits`, in slices of a few milliseconds, letting the process serve other requests between them: each
+ * slice traverses the anchors until SLICE_MS is spent and says where it stopped (the anchor and orientation it was
+ * trying), the next one resumes there, that orientation tried again, never skipped. The copies found are kept once
+ * across slices, and the match stops, `limited`, at the deadline, when `aborted` says so or past `maxMatches`. For one
+ * page asked interactively (« Symboles identiques »); the search across sheets keeps the synchronous one.
  */
 export async function vectorSymbolHitsInSlices(vector: VectorPageExtraction, pattern: SymbolPattern, deadline: number,
   options: { index: SymbolIndex; keep?: (centre: Point) => boolean; aborted: () => boolean; maxMatches?: number }) {
   const { index, keep = () => true, aborted, maxMatches = 1200 } = options;
   const found = new Map<string, { x: number; y: number; box: Box; pathIds: number[] }>();
-  let from = 0;
-  let span = 1024;
+  let resume: { id: number; orientation: number } | undefined;
   let limited = false;
-  while (from < vector.paths.length) {
+  for (;;) {
     if (aborted() || performance.now() >= deadline || found.size >= maxMatches) {
       limited = true;
       break;
     }
-    const started = performance.now();
-    const to = Math.min(vector.paths.length, from + span);
     const slice = index.matchPattern(pattern, { onePerPathSet: true, maxMatches: maxMatches - found.size, deadline, aborted,
-      anchors: { from, to } });
+      resume, pause: performance.now() + SLICE_MS });
     for (const { x, y, box, pathIds } of slice.pins) {
       const key = (pathIds ?? []).join(",");
       if (box && !found.has(key)) found.set(key, { x, y, box, pathIds: pathIds ?? [] });
@@ -89,9 +87,8 @@ export async function vectorSymbolHitsInSlices(vector: VectorPageExtraction, pat
       limited = true;
       break;
     }
-    from = to;
-    const spent = performance.now() - started;
-    span = spent < SLICE_MS / 2 ? span * 2 : spent > SLICE_MS ? Math.max(64, Math.floor(span / 2)) : span;
+    if (!slice.resume) break;
+    resume = slice.resume;
     await yieldToOthers();
   }
   const candidates = [...found.values()].flatMap(({ x, y, box, pathIds }) => keep({ x, y })

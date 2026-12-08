@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // pdfjs is replaced by a one-page document whose renders say which canvas they drew on.
@@ -239,8 +239,9 @@ describe("the plan brought to what a list names", () => {
     vi.unstubAllGlobals();
   });
 
-  function Detail({ box = target, zoomIfNeeded }: { box?: typeof target; zoomIfNeeded?: boolean }) {
-    const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined, insets });
+  function Detail({ box = target, zoomIfNeeded, free = insets }: { box?: typeof target; zoomIfNeeded?: boolean; free?: typeof insets }) {
+    const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined,
+      insets: free });
     return <ItemDetailPlanFrame plan={plan} layer={(frame) => <button type="button"
       onClick={() => frame.bring(box, { outline: true, zoomIfNeeded })}>Repère dans la liste</button>} />;
   }
@@ -317,6 +318,42 @@ describe("the plan brought to what a list names", () => {
     fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
     await settle();
     expect(sheet().width).toBeGreaterThan(fitted.width);
+  });
+
+  it("brings into the middle of what the panels leave free now, after a panel opened under the plan", async () => {
+    stub(false);
+    const view = render(<Detail />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    // A bottom sheet opens over the lower half of the frame.
+    const opened = { ...insets, bottom: 400 };
+    view.rerender(<Detail free={opened} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    const brought = sheet();
+    const scale = brought.width / A3.width;
+    const centre = { x: brought.x + (target.x0 + target.x1) / 2 * A3.width * scale, y: brought.y + (target.y0 + target.y1) / 2 * A3.height * scale };
+    expect(Math.abs(centre.x - (opened.left + (1000 - opened.left - opened.right) / 2))).toBeLessThan(2);
+    expect(Math.abs(centre.y - (opened.top + (700 - opened.top - opened.bottom) / 2))).toBeLessThan(2);
+  });
+
+  it("counts a bring as a navigation of the member's: an aim still waiting gives way to it", async () => {
+    stub(false);
+    const seen = { movedAt: () => 0 };
+    function Watched() {
+      const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined, insets });
+      useEffect(() => { seen.movedAt = plan.movedAt; });
+      return <ItemDetailPlanFrame plan={plan} layer={(frame) => <button type="button" onClick={() => frame.bring(target)}>Repère dans la liste</button>} />;
+    }
+    render(<Watched />);
+    await settle();
+    const asked = performance.now();
+    expect(seen.movedAt()).toBeLessThan(asked);
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    expect(seen.movedAt()).toBeGreaterThanOrEqual(asked);
   });
 
   it("moves without a motion for who asked the system for less", async () => {

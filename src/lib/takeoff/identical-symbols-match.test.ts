@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { fictionalSheets } from "./bench/count-pins/fiction";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { installationOf } from "./count-marks-symbol-reader-server";
-import { symbolPatternOrNull, vectorSymbolHits } from "./count-marks-symbol-vector";
-import { denseFictionalSheet } from "./identical-symbols-dense.test-utils";
+import { symbolPattern, symbolPatternOrNull, vectorSymbolHits, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
+import { denseFictionalSheet, fictionalRingsPage } from "./identical-symbols-dense.test-utils";
 import { identicalSymbolsAtPoint, identicalSymbolsInBox, symbolNeighbourhood } from "./identical-symbols-match";
 import { extractVectorPage, type VectorPageExtraction } from "./vectors/extraction";
 
@@ -133,4 +133,47 @@ describe("answers that never fail a legitimate tap", () => {
     const extraction = page(60);
     expect(symbolPatternOrNull(extraction, indexSymbolPage(extraction), [0, 0])).toBeNull();
   });
+});
+
+describe("a match in slices that never holds the process long", () => {
+  it("resumes each slice where the last one paused, never skipping an anchor", () => {
+    const page = fictionalRingsPage(64, 32);
+    const index = indexSymbolPage(page);
+    const pattern = symbolPattern(page, index, [0])!;
+    const whole = index.matchPattern(pattern, { onePerPathSet: true });
+    const found = new Set<string>();
+    let resume: { id: number; orientation: number } | undefined;
+    let slices = 0;
+    // A pause already past: each slice tries one orientation through, then stops and says where.
+    do {
+      const slice = index.matchPattern(pattern, { onePerPathSet: true, pause: 0, resume });
+      for (const pin of slice.pins) found.add(pin.pathIds!.join(","));
+      resume = slice.resume ?? undefined;
+      slices++;
+    } while (resume);
+    expect(slices).toBeGreaterThan(64);
+    expect([...found].sort()).toEqual(whole.pins.map((pin) => pin.pathIds!.join(",")).sort());
+  });
+
+  it("finds every ring of a page whose anchors align in every orientation, in slices", async () => {
+    const page = fictionalRingsPage(256);
+    const index = indexSymbolPage(page);
+    const found = await vectorSymbolHitsInSlices(page, symbolPattern(page, index, [0])!, performance.now() + 15_000,
+      { index, aborted: () => false });
+    expect(found).toMatchObject({ limited: false });
+    expect(found.hits).toHaveLength(256);
+  });
+
+  it("keeps the tapped copy, first, on a sheet of more copies than the matcher's cap", async () => {
+    const page = fictionalRingsPage(1_300, 32, 4);
+    const reading = { page, index: indexSymbolPage(page), area: symbolNeighbourhood(page), onInstallation: null };
+    // The last ring in the drawing's order, past the 1,200 matches the matcher keeps.
+    const { start } = page.paths[1_299];
+    const at = { x: (page.points[2 * start] - 4) / page.width, y: page.points[2 * start + 1] / page.height, tolerance: 2 / page.width };
+    const answer = await identicalSymbolsAtPoint(reading, at, performance.now() + 15_000);
+    expect(answer.status).toBe("limited");
+    const [first] = answer.occurrences;
+    expect(Math.abs((first.box.x0 + first.box.x1) / 2 - at.x)).toBeLessThan(1 / page.width);
+    expect(Math.abs((first.box.y0 + first.box.y1) / 2 - at.y)).toBeLessThan(1 / page.height);
+  }, 30_000);
 });

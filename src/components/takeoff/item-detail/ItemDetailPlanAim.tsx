@@ -147,7 +147,8 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
       for (const observation of candidates) {
         const box = geometryBox(observation) ?? (isTakeoffCountUnit(observation.unit) ? markBox(observation) : null);
         if (box) {
-          // Read late (the vector pages): still the aim shown, still fresh, and the member has not moved the view since.
+          // Read late (the vector pages): still the aim shown, still fresh, and the view neither moved by the member nor
+          // brought elsewhere since (a mark selected, a symbol visited: a newer navigation wins).
           const still = latest.current.aim?.serial === serial && latest.current.page === page
             && performance.now() - drawnAt <= AIM_LIFE_MS && plan.movedAt() <= aim.at;
           if (still) bringOn(page, box, { outline: true });

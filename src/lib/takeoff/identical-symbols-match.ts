@@ -246,8 +246,14 @@ async function vectorReading({ page, index, onInstallation }: VectorReading, pat
   const found = await vectorSymbolHitsInSlices(page, pattern, deadline, { index, aborted: budget.aborted ?? (() => false),
     keep: (centre) => centre.x >= 0 && centre.x <= width && centre.y >= 0 && centre.y <= height });
   const limited = found.limited || found.hits.length > IDENTICAL_SYMBOLS_LIMITS.occurrences;
-  const occurrences = found.hits.map(({ x, y, box }) => ({ box: normalised(box, width, height), legend: onInstallation ? !onInstallation({ x, y }) : false }));
+  const legendAt = (x: number, y: number) => onInstallation ? !onInstallation({ x, y }) : false;
+  const occurrences = found.hits.map(({ x, y, box }) => ({ box: normalised(box, width, height), legend: legendAt(x, y) }));
   const shown = example ? normalised(example, width, height) : null;
+  // The symbol tapped or framed is always one of the copies, even when the matcher stopped (at its cap of matches, its
+  // time) before it reached it in its traversal: else another copy would be shown as the one tapped.
+  if (example && shown && !occurrences.some(({ box }) => overlap(box, shown) >= 0.5)) {
+    occurrences.push({ box: shown, legend: legendAt((example.x0 + example.x1) / 2, (example.y0 + example.y1) / 2) });
+  }
   // Ordered before the cut: the tapped copy stays first in a partial answer.
   return { status: limited ? "limited" : "vector", example: shown,
     occurrences: inReadingOrder(occurrences, shown).slice(0, IDENTICAL_SYMBOLS_LIMITS.occurrences) };

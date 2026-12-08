@@ -203,7 +203,10 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const suppressClick = useRef(false);
   const tapListener = useRef<PlanTapListener | null>(null);
   const moving = useRef<Animation | null>(null);
-  /** When the member last moved the view themselves: an answer that comes later does not move it again. */
+  /**
+   * When the view was last moved on the member's word: by them (a drag, a pinch, the wheel, the zoom) or brought where they
+   * asked (a mark, a symbol, a point chosen). An answer that comes later, an aim still waiting, does not move it again.
+   */
   const movedAt = useRef(0);
   const tapPress = useRef<{ pointerId: number; pointer: PlanPointer; idle: boolean } | null>(null);
   const listenTaps = useCallback((listener: PlanTapListener) => {
@@ -351,20 +354,26 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const centre = useCallback((point: PdfPoint) => {
     if (!pageSize || !(scale > 0)) return;
     moving.current?.cancel();
+    movedAt.current = performance.now();
     // A workspace brings the point to the middle of what its panels leave free, not under a panel.
-    const target = insets !== undefined ? { x: basis.x, y: basis.y } : { x: frameSize.width / 2, y: frameSize.height / 2 };
+    // Into the middle of what the panels leave free now (a panel opened or resized since the view was set moves it), the
+    // view's own basis kept to place the page.
+    const target = insets !== undefined ? { x: latestBasis.current.x, y: latestBasis.current.y }
+      : { x: frameSize.width / 2, y: frameSize.height / 2 };
     const offset = { x: target.x - point.x * pageSize.width * scale - centreX, y: target.y - point.y * pageSize.height * scale - centreY };
     setShownView((value) => {
       const here = value.key === viewKey && value.frame === frameElement;
       return { key: viewKey, frame: frameElement, view: keepBasis({ zoom: here ? value.view.zoom : reviewZoom, offset,
         basis: here ? value.view.basis : undefined }) };
     });
-  }, [basis.x, basis.y, centreX, centreY, frameElement, frameSize, insets, keepBasis, pageSize, reviewZoom, scale, viewKey]);
+  }, [centreX, centreY, frameElement, frameSize, insets, keepBasis, pageSize, reviewZoom, scale, viewKey]);
   // A programmatic move animates from where the page was (planMotion.ts); what it brought is outlined for a moment.
   const motion = useRef<PlanPlacement | null>(null);
   const [outlined, setOutlined] = useState<{ key: string; box: PlanBox; serial: number } | null>(null);
   const bring = useCallback((box: PlanBox, options: PlanBringOptions = {}) => {
     if (!pageSize || !(scale > 0)) return;
+    // A newer navigation: an aim still waiting (ItemDetailPlanAim) gives way to it.
+    movedAt.current = performance.now();
     const point = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
     // From where the page is seen now: the place a move under way has reached, not the place it was going to.
     motion.current = (moving.current?.playState === "running" ? currentPlacement(sheetElement, scale) : null)
@@ -388,8 +397,10 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         current: at.fit * view.zoom, keepCloser: options.keepCloser });
       const zoom = options.zoomIfNeeded && seenWell ? view.zoom : zoomedBy(1, shownScale / at.fit, maxZoom);
       const nextScale = at.fit * zoom;
-      // As `centre`, at the scale the box is brought to: the page is centred on the basis when the frame contains it.
-      const target = insets !== undefined ? { x: at.x, y: at.y } : { x: frameSize.width / 2, y: frameSize.height / 2 };
+      // As `centre`, at the scale the box is brought to: into the middle of the area free now (the panels may have opened
+      // or moved since the view's basis was set), the page placed from that basis when the frame contains it.
+      const live = latestBasis.current;
+      const target = insets !== undefined ? { x: live.x, y: live.y } : { x: frameSize.width / 2, y: frameSize.height / 2 };
       const shift = contained ? { x: at.x - (pageSize.width * nextScale) / 2, y: at.y - (pageSize.height * nextScale) / 2 } : { x: 0, y: 0 };
       return { key: viewKey, frame: frameElement, view: { ...view, zoom, offset: {
         x: target.x - point.x * pageSize.width * nextScale - shift.x, y: target.y - point.y * pageSize.height * nextScale - shift.y,
@@ -536,7 +547,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     outlined: outlined?.key === viewKey ? outlined : null,
     /** The page's placement and the move to animate to it, read by ItemDetailPlanFrame once laid out. */
     placement: { x: offset.x, y: offset.y, scale, motion, moving, sheet: sheetElement },
-    /** When the member last moved the view (a drag, a pinch, the wheel, the zoom's buttons). */
+    /** When the view was last moved on the member's word: moved by them, or brought (`bring`) or centred where they asked. */
     movedAt: () => movedAt.current,
     /** Callback refs of the frame, its canvases and its overlay (ItemDetailPlanFrame): the hook follows the elements given. */
     attach: { frame: attachFrame, canvas: attachCanvas, detailCanvas: attachDetailCanvas, overlay: attachOverlay, barSlot: attachBarSlot, sheet: attachSheet },

@@ -1,5 +1,7 @@
 import { PDFDocument, PDFName } from "pdf-lib";
 
+import type { VectorPageExtraction } from "./vectors/extraction";
+
 /**
  * A fictional dense sheet: `strokes` short straight strokes (a hatch, as walls' and floors' hatching fill a real plan),
  * kept clear of a grid of identical valves (two triangles and a stem, each stroke its own subpath). Each stroke is a
@@ -33,4 +35,26 @@ export async function denseFictionalSheet(strokes: number, size = { width: 3370,
   }
   page.node.set(PDFName.of("Contents"), pdf.context.register(pdf.context.flateStream(lines.join("\n"))));
   return { bytes: await pdf.save(), size, valves };
+}
+
+/**
+ * A fictional page of `count` separated identical rings, each one closed subpath of `vertices` points, already extracted:
+ * every ring an anchor whose every orientation aligns, the matcher's heaviest case per anchor.
+ */
+export function fictionalRingsPage(count: number, vertices = 128, radius = 6) {
+  const points = new Float32Array(count * vertices * 2);
+  const paths = [];
+  const columns = Math.ceil(Math.sqrt(count));
+  for (let ring = 0; ring < count; ring++) {
+    const cx = 30 + (ring % columns) * 40, cy = 30 + Math.floor(ring / columns) * 40;
+    for (let k = 0; k < vertices; k++) {
+      const angle = (2 * Math.PI * k) / vertices;
+      points[2 * (ring * vertices + k)] = cx + radius * Math.cos(angle);
+      points[2 * (ring * vertices + k) + 1] = cy + radius * Math.sin(angle);
+    }
+    paths.push({ group: 0, start: ring * vertices, count: vertices, closed: true });
+  }
+  const side = 60 + columns * 40;
+  return { page: 1, pages: 1, width: side, height: side, userUnit: 1, rotate: 0, layers: [], texts: [],
+    groups: [{ color: "#000000", fill: false, layer: null, width: 0.4 }], paths, points } as unknown as VectorPageExtraction;
 }
