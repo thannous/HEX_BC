@@ -1,6 +1,7 @@
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { normalizePlanKey, itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { type TakeoffItemDetailHrefInput, TAKEOFF_ITEM_DETAIL_PARAMS as P, takeoffItemDetailHref, withoutTakeoffItemDetail } from "@/lib/takeoff/review-href";
+import { PLAN_REVIEW_CONTEXT_PARAMS } from "@/lib/takeoff/plan-review-navigation";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
 
 /**
@@ -162,12 +163,24 @@ export function itemDetailPerimeterParams(perimeter: ItemDetailPerimeter): Recor
 }
 
 /**
- * The analysis perimeter, from the address of a review that rendered this screen (`/takeoff/{job}/review?…`): every
- * parameter it had kept (the poste asked for, the estimate version, the suivi's way back and resume), the list on the
- * analysis's plan, and that plan shown on this analysis's reading, as the review opened it.
+ * What a review that rendered this screen read of its address, and the analysis perimeter honours: the poste's detail
+ * (the poste asked for, its page, answer, observation, measure receipt, estimate version and sent proof), the suivi's way
+ * back and resume. Never a dossier piece (the analysis's plan is shown), nor anything the takeoff page reads as another
+ * view (its quantity review, its launch options, an earlier analysis) or the table's own list.
+ */
+const REVIEW_PARAMS_KEPT: readonly string[] = [P.itemId, P.page, P.answerId, P.observationId, P.measureRequestId,
+  P.measureJobId, P.versionId, P.marksRevision, ...PLAN_REVIEW_CONTEXT_PARAMS];
+
+/**
+ * The analysis perimeter, from the address of a review that rendered this screen (`/takeoff/{job}/review?…`): the
+ * parameters it read (REVIEW_PARAMS_KEPT), the list on the analysis's plan, and that plan shown on this analysis's
+ * reading, as the review opened it.
  */
 export function analysisPerimeterHref(projectId: string, perimeter: { planKey: string; jobId: string }, query: string | URLSearchParams) {
-  const next = withItemTableParams(new URLSearchParams(query).toString(), itemDetailPerimeterParams({ kind: "analysis", ...perimeter }));
+  const read = new URLSearchParams(query);
+  const kept = new URLSearchParams();
+  for (const [name, value] of read) if (REVIEW_PARAMS_KEPT.includes(name)) kept.append(name, value);
+  const next = withItemTableParams(kept.toString(), itemDetailPerimeterParams({ kind: "analysis", ...perimeter }));
   next.set(P.planKey, perimeter.planKey);
   next.set(P.jobId, perimeter.jobId);
   return `/dashboard/affaires/${projectId}/takeoff?${next}`;

@@ -83,6 +83,14 @@ describe("the review's address of a job read against the list", () => {
     expect(resolveTakeoffReviewScope).toHaveBeenCalledWith({ projectId: PROJECT, jobId: JOB, versionId: VERSION });
   });
 
+  // Review of the branch (finding 4): an old link ends on what it opened, never on a view the takeoff page reads.
+  it("leaves behind what the review did not read: the affaire's quantity review, the launch options", async () => {
+    const { redirect } = await visit({ poste: ITEM, revue: "affaire", launch: "1", launchPlanSet: PLAN });
+    expect(redirect?.pathname).toBe(TAKEOFF);
+    expect(redirect?.searchParams.get("poste")).toBe(ITEM);
+    for (const name of ["revue", "launch", "launchPlanSet"]) expect(redirect?.searchParams.has(name)).toBe(false);
+  });
+
   it("refuses as before what its access check refuses: a version given twice, a job or version out of scope", async () => {
     expect(await visit({ versionId: [VERSION, VERSION] })).toEqual({ notFound: true });
     vi.mocked(resolveTakeoffReviewScope).mockResolvedValue(null);

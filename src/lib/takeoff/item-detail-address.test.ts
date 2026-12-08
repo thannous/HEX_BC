@@ -230,6 +230,13 @@ describe("the detail's perimeter", () => {
       suiviFiltres: "tab=jobs", posteRepris: OTHER_ITEM, page: "3", plan: PLAN, lecture: JOB });
     expect(href.searchParams.has("posteState")).toBe(false);
     expect(read(href.search)).toMatchObject({ kind: "detail", address: { itemId: ITEM, planKey: PLAN, jobId: JOB, page: 3, versionId: VERSION } });
+    // Review of the branch (finding 4): what the review's page did not read stays behind, above all what the takeoff page
+    // would open as another view (the affaire's quantity review, the launch options, an earlier analysis).
+    const old = new URL(analysisPerimeterHref(PROJECT, { planKey: PLAN, jobId: JOB }, new URLSearchParams({ poste: ITEM,
+      revue: "affaire", launch: "1", launchPlanSet: OTHER_ITEM, anterieure: ANSWER, tab: "jobs", postePlan: PIECE,
+      source: PIECE, generation: "g-2" })), "https://app.test");
+    expect([...new Set(old.searchParams.keys())].sort()).toEqual(["lecture", "plan", "poste", "posteAnalyse", "postePlan"]);
+    expect(old.searchParams.get("postePlan")).toBe(PLAN);
     // A review opened at the analysis's start names no poste: the perimeter alone.
     const bare = new URL(analysisPerimeterHref(PROJECT, { planKey: PLAN, jobId: JOB }, ""), "https://app.test");
     expect(bare.search).toBe(`?postePlan=${PLAN}&posteAnalyse=${JOB}&plan=${PLAN}&lecture=${JOB}`);
