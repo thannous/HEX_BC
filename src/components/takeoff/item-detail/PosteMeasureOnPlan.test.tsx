@@ -95,6 +95,12 @@ describe("a length poste without a retained quantity", () => {
     expect(within(handRegion()!).queryByRole("button", { name: /^Retenir/ })).toBeNull();
   });
 
+  it("says nothing of tracés whose total is not read yet", () => {
+    show("ml", { hand: handValue({ traces: [{ page: 1, itemId: ITEM }], total: null }) });
+    expect(within(handRegion()!).queryByText("Tracés de ce poste sur ce plan")).toBeNull();
+    expect(within(handRegion()!).queryByRole("button", { name: /^Retenir/ })).toBeNull();
+  });
+
   it("waits while the total may be about to change", () => {
     show("ml", { hand: handValue({ traces: [{ page: 1, itemId: ITEM }], total: TOTAL, settling: true }) });
     expect(within(handRegion()!).getByRole("button", { name: "Retenir 12,40 ml" })).toBeDisabled();

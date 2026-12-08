@@ -14,7 +14,7 @@ import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { cn } from "@/lib/utils";
 
 /**
- * How to measure a poste without a retained quantity on its plan, at the top of the poste's window, in the detail from
+ * How to measure a poste its plan gives no measure of, nothing retained, at the top of the poste's window, in the detail from
  * the métré table as in the review of an analysis: for a length poste, the two hand gestures and, once tracés of the
  * poste lie on this plan, their total and « Retenir » (the measures' panel's own rule, handRetainState); for a count
  * poste, « Ajouter un repère ». Every gesture is a labelled button; the plan's tools and their keys only go faster. Each
@@ -52,7 +52,7 @@ export function PosteNoMeasureSentence({ unit }: { unit: string | null | undefin
 /** The poste's tracés on this plan, once there are some: their total and the one next step, or why it cannot be taken. */
 function HandRetainShortcut() {
   const hand = useHandMeasures();
-  if (!hand || !hand.view?.pages.some((page) => page.traces.some((trace) => trace.itemId === hand.itemId))) return null;
+  if (!hand?.total || !hand.view?.pages.some((page) => page.traces.some((trace) => trace.itemId === hand.itemId))) return null;
   // Tracés of the poste, none with a value (their page has no usable scale): what the total says, as in the panel.
   const refused = hand.total && "refused" in hand.total ? hand.total.refused : null;
   const state = handRetainState(hand);

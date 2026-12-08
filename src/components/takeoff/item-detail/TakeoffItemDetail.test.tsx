@@ -25,7 +25,7 @@ const { getDocument, loads, destroyed } = vi.hoisted(() => ({ getDocument: vi.fn
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
-import { itemDetailMeta } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
+import { itemDetailMeta, NO_MEASURE_SENTENCE } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { TakeoffItemDetail, type ItemDetailGestureRequest } from "@/components/takeoff/item-detail/TakeoffItemDetail";
 import { Button } from "@/components/ui/button";
 import { useReviewFindingsWindow } from "@/components/takeoff/item-detail/reviewFindingsWindow";
@@ -2123,34 +2123,46 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
   const page = { page: 1, revision: 1, planFileId: COPY_RDC, planGeneration: "1",
     geometry: { version: 1, view_box: [0, 0, SHEET.width, SHEET.height], rotation: 0, user_unit: 1, width: SHEET.width, height: SHEET.height },
     size: SHEET, scale: verifiedScale, handScale: null, traces: [] as unknown[] };
-  const traces = (laid: boolean) => ({
+  const traces = (laid: boolean, allowed = true) => ({
     planLogicalId: PLAN_RDC, planContentSha256: "c".repeat(64), itemId: ITEMS.notFound,
-    // The page registered (by another poste's tracé, or one since removed): jsdom draws no page geometry to register it with.
+    // The pages registered (by another poste's tracé, or one since removed): jsdom draws no page geometry to register them with.
     pages: [{ ...page, traces: laid ? [{ id: "e0000000-0000-4000-8000-000000000001", itemId: ITEMS.notFound, kind: "length", origin: "hand",
-      points, createdBy: MEMBER, createdAt: "2026-12-08T09:00:00Z", value }] : [] }],
+      points, createdBy: MEMBER, createdAt: "2026-12-08T09:00:00Z", value }] : [] }, { ...page, page: 2 }],
     totals: laid ? [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }] : [],
-    sentItemIds: [], edit: { allowed: true, reason: null }, viewerId: MEMBER, names: {},
+    sentItemIds: [], edit: allowed ? { allowed: true, reason: null } : { allowed: false, reason: "reader" }, viewerId: MEMBER, names: {},
   });
-  // A length poste (« ml ») the analysis of the ground floor did not find.
-  const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound ? { ...item, expectedUnit: "ml" } : item));
-  async function review() {
-    const page = await fixtureItemDetailReader({ items }).reader.readQueue({ kind: "focus", itemId: ITEMS.notFound });
+  // Length postes (« ml »): one the analysis of the ground floor did not find, one it measured (not decided yet).
+  const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound || item.id === ITEMS.basin ? { ...item, expectedUnit: "ml" } : item));
+  const readings = DETAIL_READINGS.map((reading) => (reading.itemId === ITEMS.basin && reading.planKey === PLAN_RDC
+    ? { ...reading, decision: null, decisionRevision: 0 } : reading));
+  async function review(itemId = ITEMS.notFound) {
+    const page = await fixtureItemDetailReader({ items, readings }).reader.readQueue({ kind: "focus", itemId });
     return { jobId: JOB_RDC, planKey: PLAN_RDC, planName: "Plan RDC", at: "2026-11-21T09:00:00.000Z", listSource: null,
       listRevision: null, method: null, versionId: null,
       initial: { ...page, evidence: {}, withdrawnCount: 0, notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: ITEMS.basin } } satisfies AnalysisReview;
   }
-  function serve(laid: boolean) {
+  const traceReads: string[] = [];
+  function serve(laid: boolean, allowed = true) {
+    traceReads.length = 0;
     const others = globalThis.fetch;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input).includes("/takeoff/plan-traces")
-      ? Response.json({ ok: true, data: traces(laid) }) : others(input))));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (!String(input).includes("/takeoff/plan-traces")) return others(input);
+      traceReads.push(String(input));
+      return Response.json({ ok: true, data: traces(laid, allowed) });
+    }));
   }
   const poste = () => within(screen.getByTestId("poste-detail-evidence-panel"));
 
   it("shows the hand tools in the plan's rail and the poste's window, and says to measure it on the plan", async () => {
     serve(false);
-    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items }, undefined, null, { analysis: await review() });
+    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null, { analysis: await review() });
     await settle();
     const way = within(await poste().findByRole("region", { name: "Mesurer à la main" }));
+    // The tracés read are the analysis's own copy of the plan: its logical plan and the digest the reading sealed.
+    expect(traceReads.length).toBeGreaterThan(0);
+    for (const url of traceReads) {
+      expect(Object.fromEntries(new URL(url, "https://app.test").searchParams)).toMatchObject({ plan: PLAN_RDC, empreinte: "c".repeat(64) });
+    }
     expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toBeVisible();
     expect(rail("Outils du plan").getByRole("button", { name: "Suivre un trait du plan" })).toBeVisible();
     expect(rail("Fenêtres").getByRole("button", { name: "Mesures à la main" })).toBeVisible();
@@ -2162,12 +2174,33 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
 
   it("retains the total of the poste's tracés from its window through the review's entry, prefilled", async () => {
     serve(true);
-    const { onGesture } = open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items }, undefined, null,
+    const { onGesture } = open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
       { analysis: await review() });
     await settle();
     fireEvent.click(await poste().findByRole("button", { name: "Retenir 3,53 ml" }));
     expect(onGesture).toHaveBeenCalledWith(expect.objectContaining({ gesture: "enter_quantity", initial: "3,53",
       measure: { quantity: "3,53", unit: "ml", note: "Mesuré à la main sur le plan : 1 tracé, page 1, page vérifiée (1/50).", planKey: PLAN_RDC } }));
+  });
+
+  it("keeps a poste the analysis measured to its decision, the tools in the plan's rail", async () => {
+    serve(false);
+    open(address({ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
+      { analysis: await review(ITEMS.basin) });
+    await settle();
+    await waitFor(() => expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toBeVisible());
+    expect(poste().queryByRole("region", { name: "Mesurer à la main" })).toBeNull();
+    expect(poste().getByRole("group", { name: "Décider du poste" })).toBeVisible();
+  });
+
+  it("offers no tool to a member who may only read the tracés, and keeps the sentence that points to the entry", async () => {
+    serve(false, false);
+    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
+      { analysis: await review() });
+    await settle();
+    await waitFor(() => expect(traceReads.length).toBeGreaterThan(0));
+    await settle();
+    expect(poste().queryByRole("region", { name: "Mesurer à la main" })).toBeNull();
+    expect(poste().getByText(NO_MEASURE_SENTENCE)).toBeInTheDocument();
   });
 });
 

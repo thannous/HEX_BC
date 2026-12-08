@@ -962,8 +962,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     <WorkspacePanel key="poste" id={WINDOW_IDS.poste} title="Poste" control={panels.control("poste")} bodyClassName={styles.ownBody}
       actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
-        {/* A poste without a retained quantity: how to measure or count it on the plan, where its tool is offered here. */}
-        {!line.retained ? <PosteMeasureOnPlan unit={line.expectedUnit} className={styles.handStart} /> : null}
+        {/* A poste this plan gives no measure of, nothing retained: how to measure or count it on the plan, where its tool is
+            offered here. A measured one is decided first (its tools stay in the plan's rail and their windows). */}
+        {!line.retained && answer?.outcome !== "measured" ? <PosteMeasureOnPlan unit={line.expectedUnit} className={styles.handStart} /> : null}
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
           entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
