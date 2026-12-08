@@ -8,7 +8,7 @@ import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affa
 import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
 import { useToast } from "@/components/feedback/toast-provider";
-import { UiText } from "@/components/i18n/ui-copy";
+import { UiText, uiString } from "@/components/i18n/ui-copy";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -174,7 +174,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     // under the title, as the brief's confirmation and the activity say it.
     const held = takeoffRequestHold(result.state, result.reason);
     const verb = model?.gesture?.kind === "resume" ? "Métré repris" : "Métré pris en charge";
-    if (held) toast.warning({ title: held === "waiting" ? "Métré en attente" : "Métré non démarré", description: result.message ?? undefined,
+    if (held) toast.warning({ title: held === "waiting" ? uiString("Métré en attente") : uiString("Métré non démarré"), description: result.message ?? undefined,
       durationMs: 6000 });
     else toast.success({ title: `${verb} avec ${viaKey ? "votre clé API" : "votre forfait"}`,
       description: result.message ?? "Le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.", durationMs: 6000 });

@@ -5,6 +5,7 @@ import useSWR from "swr";
 
 import { confirmAffaireBrief, readAffaireBriefChoices, type ConfirmAffaireBriefInput } from "@/app/dashboard/affaires/_actions/intake";
 import { useToast } from "@/components/feedback/toast-provider";
+import { uiString } from "@/components/i18n/ui-copy";
 import { LazyTakeoffPreparationPanel } from "@/components/takeoff/LazyTakeoffPreparationPanel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -72,7 +73,7 @@ export function BriefTakeoffPreparation({
       // The reason says why and what to do; the title says once that the takeoff did not start, or waits.
       const takeoff = result?.takeoff;
       const held = takeoff ? takeoffRequestHold(takeoff.state, takeoff.reason) : null;
-      toast.success({ title: held === "waiting" ? "Brief confirmé, métré en attente." : held ? "Brief confirmé, métré non démarré." : "Brief confirmé.",
+      toast.success({ title: held === "waiting" ? uiString("Brief confirmé, métré en attente.") : held ? uiString("Brief confirmé, métré non démarré.") : uiString("Brief confirmé."),
         ...(takeoff?.message && { description: takeoff.message }) });
       onConfirmed(fields.plans.length > 0);
     } finally {
