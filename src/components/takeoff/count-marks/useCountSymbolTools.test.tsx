@@ -301,6 +301,8 @@ describe("an assistant's proposal on the counting sheet", () => {
   const pageFrame: ItemDetailPageFrame = {
     page: 2, size: SIZE, geometry: { viewBox: [0, 0, 1000, 500], rotation: 0, userUnit: 1 }, scale: 1, offset: { x: 0, y: 0 },
     frame: { width: 1000, height: 500 }, centre: vi.fn(), painted: true, drawing: { answerId: ANSWER, canvas: createRef<HTMLCanvasElement>() },
+    bring: vi.fn(), free: { x: 0, y: 0, width: 1000, height: 500 }, overlay: null, listenTaps: () => () => undefined, bringOn: vi.fn(),
+    symbols: { toggles: 0, report: () => undefined, barSlot: null },
   };
 
   const isSearch = ([url, init]: Parameters<typeof fetch>) => String(url).includes("/count-marks/symbol-search") && init?.method === "POST";
