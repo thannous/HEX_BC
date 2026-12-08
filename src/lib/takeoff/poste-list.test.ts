@@ -84,4 +84,20 @@ describe("poste list revisions", () => {
       measurementChanged: true, referenceChanged: false,
     });
   });
+
+  it("names a template line whose only change is its reference in the costing bible", () => {
+    const templateLine = (reference?: string): PosteDraft => ({
+      label: "Lavabo", expectedUnit: "u", measurementBasis: null, qualifiers: {}, sections: [{ id: "sanitaires", title: "Sanitaires", order: 0 }],
+      referenceQuantity: null,
+      origin: { kind: "template", templateId: "plomberie", version: 2, familyId: "sanitaires", lineId: "lavabo", ...(reference ? { reference } : {}) },
+    });
+    const initial = createPosteRevision(scope, [templateLine("Car.bri.250")]);
+    const next = createPosteRevision(scope, [templateLine("K_LavCer_60")], initial);
+    expect(next.items[0]!.id).toBe(initial.items[0]!.id);
+    expect(comparePosteRevisions(initial, next).changes[0]).toMatchObject({ targetChanged: true, measurementChanged: false });
+    const removed = createPosteRevision(scope, [templateLine()], initial);
+    expect(comparePosteRevisions(initial, removed).changes[0]).toMatchObject({ targetChanged: true });
+    expect(comparePosteRevisions(initial, createPosteRevision(scope, [templateLine("Car.bri.250")], initial)).changes[0])
+      .toMatchObject({ targetChanged: false });
+  });
 });

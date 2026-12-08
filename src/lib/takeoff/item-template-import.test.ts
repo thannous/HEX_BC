@@ -291,6 +291,19 @@ describe("merging an import into the editor", () => {
     expect(added.definition).toEqual(published);
   });
 
+  it("keeps two families of one title apart by their identifiers through an export and an import", () => {
+    const twins: ItemTemplateDefinition = { contract: 1, title: "Réseaux d’essai", families: [
+      { id: "a", title: "Réseaux", lines: [{ id: "tube-ef", label: "Tube EF", expectedUnit: "m", measurementBasis: null, qualifiers: {}, synonyms: [] }] },
+      { id: "b", title: "Réseaux", lines: [{ id: "tube-ecs", label: "Tube ECS", expectedUnit: "m", measurementBasis: null, qualifiers: {}, synonyms: [] }] },
+    ] };
+    for (const mode of ["replace", "add"] as const) {
+      const merged = mergeItemTemplateImport(twins, read([[...ITEM_TEMPLATE_EXPORT_HEADERS], ...itemTemplateExportRows(twins)]).families,
+        { ...company, mode });
+      if ("refusal" in merged) throw new Error(merged.refusal);
+      expect(merged.definition).toEqual(twins);
+    }
+  });
+
   it("matches a family by its identifier, else its title, and gives it the file's title in both modes", () => {
     for (const mode of ["add", "replace"] as const) {
       const merged = mergeItemTemplateImport(sample, read([

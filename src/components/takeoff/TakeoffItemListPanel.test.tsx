@@ -86,6 +86,26 @@ const inkButtons = (card: HTMLElement) => within(card).queryAllByRole("button")
 beforeEach(() => load.mockReset());
 
 describe("TakeoffItemListPanel", () => {
+  it("shows a template line's changed reference in the costing bible before the proposal is accepted", async () => {
+    const before = poste("p1", "Lavabo céramique", { kind: "template", version: 2, reference: "Car.bri.250" });
+    const after = poste("p1", "Lavabo céramique", { kind: "template", version: 3, reference: "K_LavCer_60" });
+    const added = poste("p2", "Vasque", { kind: "template", version: 3, reference: "K_Vasque" });
+    const dropped = poste("p3", "Bidet", { kind: "template", version: 3 });
+    const card = await renderPanel(view({ proposal: { cause: "proposal", basedOnRevision: 2, digest: "e".repeat(64),
+      items: [after, added], added: [], removed: [], continuities: [], changes: [
+        { previous: before, current: after, moved: false, measurementChanged: false, referenceChanged: false, targetChanged: true, notesChanged: false },
+        { previous: { ...added, origin: { kind: "template", version: 2 } }, current: added, moved: false, measurementChanged: false,
+          referenceChanged: false, targetChanged: true, notesChanged: false },
+        { previous: { ...dropped, origin: { kind: "template", version: 2, reference: "Bid.01" } }, current: dropped, moved: false,
+          measurementChanged: false, referenceChanged: false, targetChanged: true, notesChanged: false },
+      ] } } as never));
+    const proposal = within(card).getByRole("region", { name: "Révision proposée" });
+    expect(within(proposal).getByText(/3 modifiés/)).toBeVisible();
+    expect(within(proposal).getByText("Référence : Car.bri.250 → K_LavCer_60")).toBeVisible();
+    expect(within(proposal).getByText("Référence ajoutée : K_Vasque")).toBeVisible();
+    expect(within(proposal).getByText("Référence retirée : Bid.01")).toBeVisible();
+  });
+
   it("says the revision and the count beside the title, and who saved the list on one line", async () => {
     const card = await renderPanel(view());
     expect(within(card).getByText("3 postes · révision 2")).toBeVisible();

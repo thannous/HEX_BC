@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ItemTemplateDefinition } from "@/lib/takeoff/item-template";
@@ -126,6 +126,26 @@ describe("importing a file into the member's own template", () => {
     const id = radiateur.id.replace(/^designation-/, "");
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Discriminants et synonymes du poste ${id}`) }));
     expect(screen.getByRole("textbox", { name: `Périmètre du poste ${id}` })).toHaveValue("Logements");
+  });
+
+  it("drops a read the member gave up on: the dialog reopens empty", async () => {
+    render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
+    fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
+    const dialog = await screen.findByRole("dialog", { name: "Importer un fichier" });
+    let release: ((bytes: ArrayBuffer) => void) | undefined;
+    const slow = new File(["…"], "lent.csv", { type: "text/csv" });
+    Object.defineProperty(slow, "arrayBuffer", { value: () => new Promise<ArrayBuffer>((resolve) => { release = resolve; }) });
+    fireEvent.change(pickerOf(dialog), { target: { files: [slow] } });
+    await waitFor(() => expect(release).toBeDefined());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => release!(new TextEncoder().encode("Famille;Désignation;Unité\nRéseaux;Tube cuivre;m\n").buffer));
+
+    fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
+    const reopened = await screen.findByRole("dialog", { name: "Importer un fichier" });
+    expect(within(reopened).getByText("Aucun fichier choisi")).toBeVisible();
+    expect(within(reopened).queryByTestId("item-template-import-reading")).toBeNull();
+    expect(within(reopened).getByRole("button", { name: "Reprendre les postes" })).toBeDisabled();
   });
 
   it("refuses a file it cannot read, and offers nothing to take", async () => {

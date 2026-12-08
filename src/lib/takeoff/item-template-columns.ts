@@ -13,23 +13,6 @@ export const ITEM_TEMPLATE_COLUMN_ROLES = [
 ] as const;
 export type ItemTemplateColumnRole = (typeof ITEM_TEMPLATE_COLUMN_ROLES)[number];
 
-/** The role names, in the words of the export's headings (`ITEM_TEMPLATE_EXPORT_HEADERS`) and of the editor. */
-export const ITEM_TEMPLATE_COLUMN_LABELS: Record<ItemTemplateColumnRole, string> = {
-  family: "Famille",
-  familyId: "ID famille",
-  lineId: "ID poste",
-  reference: "Référence",
-  label: "Désignation",
-  unit: "Unité",
-  basis: "Base de mesure",
-  network: "Réseau",
-  material: "Matériau",
-  diameter: "DN",
-  convention: "Convention",
-  scope: "Périmètre",
-  synonyms: "Synonymes",
-};
-
 /** A column's role, `null` when it is ignored; `priced` marks an ignored column of quantities or prices. */
 export type ItemTemplateColumn = { index: number; heading: string; role: ItemTemplateColumnRole | null; priced: boolean };
 

@@ -3,9 +3,9 @@
 import { FileUp } from "lucide-react";
 import { Field as PickerField, FieldLabel as PickerLabel } from "@ui-sdk/react/field";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
-import { UiText } from "@/components/i18n/ui-copy";
+import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -16,7 +16,7 @@ import { TaskDialogContent, TaskReason, TaskSection } from "@/components/ui/task
 import { cn } from "@/lib/utils";
 import type { ItemTemplateDefinition } from "@/lib/takeoff/item-template";
 import {
-  assignItemTemplateColumn, guessItemTemplateColumns, ITEM_TEMPLATE_COLUMN_LABELS, ITEM_TEMPLATE_COLUMN_ROLES,
+  assignItemTemplateColumn, guessItemTemplateColumns, ITEM_TEMPLATE_COLUMN_ROLES,
   itemTemplateHeaderRowIndex, type ItemTemplateColumn, type ItemTemplateColumnRole,
 } from "@/lib/takeoff/item-template-columns";
 import {
@@ -67,7 +67,15 @@ function ColumnMapping({ columns, examples, onAssign, disabled }: {
   onAssign: (index: number, role: ItemTemplateColumnRole | null) => void;
   disabled: boolean;
 }) {
-  return <RegisterTableScroll label="Colonnes du fichier">
+  const { text: uiText } = useUiLanguage();
+  // Each role in the member's language: the literals are the catalogue's keys.
+  const roles: Record<ItemTemplateColumnRole, string> = {
+    family: uiText("Famille"), familyId: uiText("ID famille"), lineId: uiText("ID poste"), reference: uiText("Référence"),
+    label: uiText("Désignation"), unit: uiText("Unité"), basis: uiText("Base de mesure"), network: uiText("Réseau"),
+    material: uiText("Matériau"), diameter: uiText("DN"), convention: uiText("Convention"), scope: uiText("Périmètre"),
+    synonyms: uiText("Synonymes"),
+  };
+  return <RegisterTableScroll label={uiText("Colonnes du fichier")}>
     {/* The choices are read whole: « Contenu » keeps the width of its longest one, the first rows give way and wrap. */}
     <table className="register-table min-w-[36rem]">
       <colgroup>
@@ -91,7 +99,7 @@ function ColumnMapping({ columns, examples, onAssign, disabled }: {
               <NativeSelect size="sm" className={TOUCH} wrapperClassName="min-w-64" aria-label={`Contenu de la colonne ${heading}`} value={column.role ?? ""} disabled={disabled}
                 onChange={(event) => onAssign(column.index, (event.target.value || null) as ItemTemplateColumnRole | null)}>
                 <option value="">{column.priced ? "Ignorée (quantité ou prix)" : "Ignorée"}</option>
-                {ITEM_TEMPLATE_COLUMN_ROLES.map((role) => <option key={role} value={role}>{ITEM_TEMPLATE_COLUMN_LABELS[role]}</option>)}
+                {ITEM_TEMPLATE_COLUMN_ROLES.map((role) => <option key={role} value={role}>{roles[role]}</option>)}
               </NativeSelect>
             </td>
             <td className="whitespace-normal text-muted-foreground">
@@ -117,6 +125,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
   disabled?: boolean;
 }) {
   const ids = useId();
+  const { text: uiText } = useUiLanguage();
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [refusal, setRefusal] = useState("");
@@ -128,7 +137,12 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
   const [mode, setMode] = useState<ItemTemplateImportMode>("add");
   const [picked, setPicked] = useState<File | null>(null);
 
+  // Each pick (and each reset: cancel, close) starts a new read; a read that finishes after it is dropped, so a file the
+  // member gave up on never fills the dialog again.
+  const reads = useRef(0);
   const reset = () => {
+    reads.current += 1;
+    setReading(false);
     setLoaded(null);
     setSheet(null);
     setRefusal("");
@@ -165,10 +179,12 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
   async function choose(file: File | undefined) {
     reset();
     if (!file) return;
+    const read = reads.current;
     setPicked(file);
     setReading(true);
     try {
       const content = await readItemTemplateFile(file);
+      if (read !== reads.current) return;
       if ("refusal" in content) {
         setRefusal(content.refusal);
         return;
@@ -180,9 +196,9 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
         chooseLayout(content.sheet, itemTemplateHeaderRowIndex(content.sheet.matrix));
       }
     } catch {
-      setRefusal("Ce fichier n’a pas pu être lu. Réessayez, ou exportez-le de nouveau.");
+      if (read === reads.current) setRefusal(uiText("Ce fichier n’a pas pu être lu. Réessayez, ou exportez-le de nouveau."));
     } finally {
-      setReading(false);
+      if (read === reads.current) setReading(false);
     }
   }
 
@@ -200,8 +216,8 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
     reset();
   }
 
-  const footerNote = reading ? "Lecture du fichier…"
-    : !loaded ? "Rien n’est envoyé : les postes lus remplissent l’éditeur, que vous vérifiez puis enregistrez."
+  const footerNote = reading ? uiText("Lecture du fichier…")
+    : !loaded ? uiText("Rien n’est envoyé : les postes lus remplissent l’éditeur, que vous vérifiez puis enregistrez.")
       : result && "refusal" in result.merged ? <TaskReason kind="blocking">{result.merged.refusal}</TaskReason>
         : merged ? `${plural(merged.added, "poste")} ajouté${merged.added > 1 ? "s" : ""}, ${merged.updated} mis à jour, ${plural(merged.removed, "poste")} retiré${merged.removed > 1 ? "s" : ""} : rien n’est enregistré avant votre enregistrement.`
           : null;
@@ -212,9 +228,9 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
     <DialogTrigger render={<Button type="button" variant="outline" size="sm" leftIcon={<FileUp aria-hidden="true" />} disabled={disabled} />}>
       Importer un fichier
     </DialogTrigger>
-    <TaskDialogContent title="Importer un fichier"
+    <TaskDialogContent title={uiText("Importer un fichier")}
       meta={<DialogDescription className="m-0">Un fichier Excel (.xlsx), CSV ou JSON exporté d’un gabarit.</DialogDescription>}
-      bodyLabel="Fichier à importer"
+      bodyLabel={uiText("Fichier à importer")}
       footerNoteId={`${ids}-note`}
       footerNote={footerNote}
       actions={<>
@@ -237,7 +253,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
             onValueChange={(files) => void choose(files[0])}
             onReject={() => {
               reset();
-              setRefusal("Choisissez un fichier .xlsx, .csv ou .json.");
+              setRefusal(uiText("Choisissez un fichier .xlsx, .csv ou .json."));
             }}
             className={cn(controlSurface, "flex min-h-11 w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-2 py-2")}>
             <FileInputTrigger aria-describedby={`${ids}-file-name`}
@@ -282,7 +298,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
             {sheet.truncated ? `Seules les ${ITEM_TEMPLATE_SHEET_ROWS.toString()} premières lignes et les ${ITEM_TEMPLATE_SHEET_COLUMNS} premières colonnes de la feuille sont lues. ` : ""}
             {loaded.content.omitted > 0 ? `${plural(loaded.content.omitted, "autre feuille")} du classeur ne ${loaded.content.omitted > 1 ? "sont" : "est"} pas proposée${loaded.content.omitted > 1 ? "s" : ""}.` : ""}
           </p>}
-          <TaskSection id={`${ids}-columns`} title="Colonnes" count={`${columns.filter((column) => column.role).length} reprises`}>
+          <TaskSection id={`${ids}-columns`} title={uiText("Colonnes")} count={`${columns.filter((column) => column.role).length} reprises`}>
             <p className="text-sm text-muted-foreground">
               Corrigez au besoin ce que contient chaque colonne. Les colonnes de quantité et de prix sont ignorées : un
               gabarit ne porte ni quantité ni prix.{priced.length ? ` Ignorées ici : ${priced.join(", ")}.` : ""}
@@ -299,11 +315,13 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
         {result && <>
           <fieldset className="space-y-2">
             <legend className="text-xs font-semibold text-foreground">Postes de l’éditeur</legend>
-            {([["add", "Ajouter aux postes", "Les postes de l’éditeur sont gardés ; un poste du fichier déjà présent est mis à jour, sa famille prend le titre du fichier."],
-              ["replace", result.read.errors.length ? "Remplacer les postes (indisponible)" : "Remplacer les postes",
-                result.read.errors.length
+            {/* Each label and help is a literal of UiText: the catalogue reads them, the member reads them in their language. */}
+            {([["add", <UiText key="label" value="Ajouter aux postes" />,
+              <UiText key="help" value="Les postes de l’éditeur sont gardés ; un poste du fichier déjà présent est mis à jour, sa famille prend le titre du fichier." />],
+              ["replace", <UiText key="label" value={result.read.errors.length ? "Remplacer les postes (indisponible)" : "Remplacer les postes"} />,
+                <UiText key="help" value={result.read.errors.length
                   ? "Indisponible tant que des lignes sont en erreur : leurs postes seraient retirés du gabarit. Corrigez le fichier, ou ajoutez les postes lus."
-                  : "Seuls les postes du fichier restent ; un poste déjà présent garde son identifiant."]] as const)
+                  : "Seuls les postes du fichier restent ; un poste déjà présent garde son identifiant."} />]] as const)
               .map(([value, label, help]) => <label key={value}
                 className="flex min-h-11 cursor-pointer items-start gap-2 rounded-control border border-border px-4 py-2 has-checked:border-primary has-checked:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-60">
                 <input type="radio" name={`${ids}-mode`} value={value} checked={result.mode === value} className="mt-1 size-4 accent-primary"
@@ -325,9 +343,9 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
             {result.read.collapsed.length > 0 && <UiText before=" " values={{ count: result.read.collapsed.length }}
               value={result.read.collapsed.length > 1 ? "{count} doublons regroupés." : "{count} doublon regroupé."} />}
           </p>
-          <NoteList id={`${ids}-errors`} title="Lignes non reprises" notes={result.read.errors} />
-          <NoteList id={`${ids}-collapsed`} title="Doublons regroupés" notes={result.read.collapsed} />
-          {merged && <NoteList id={`${ids}-notes`} title="Identifiants attribués" notes={merged.notes} />}
+          <NoteList id={`${ids}-errors`} title={uiText("Lignes non reprises")} notes={result.read.errors} />
+          <NoteList id={`${ids}-collapsed`} title={uiText("Doublons regroupés")} notes={result.read.collapsed} />
+          {merged && <NoteList id={`${ids}-notes`} title={uiText("Identifiants attribués")} notes={merged.notes} />}
         </>}
       </div>
     </TaskDialogContent>

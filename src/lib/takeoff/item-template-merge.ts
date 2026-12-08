@@ -33,10 +33,30 @@ export type ItemTemplateMerge = {
 
 type Family = ItemTemplateDefinition["families"][number];
 
-/** A family named by its identifier is that family; else the family of the same title, without case or accents. */
-function findFamily<F extends { id: string; title: string }>(pool: readonly F[], imported: ImportedItemTemplateFamily) {
-  return (imported.id ? pool.find((family) => family.id === imported.id) : undefined)
-    ?? pool.find((family) => normalizedTemplateText(family.title) === normalizedTemplateText(imported.title));
+const sameTitle = (left: string, right: string) => normalizedTemplateText(left) === normalizedTemplateText(right);
+
+/**
+ * The identifier each family of the file goes to. Every identifier the file names that the editor knows is that
+ * family's, decided before any title is compared: two families « Réseaux » named `a` and `b` stay two families. A file
+ * family without an identifier, or with one the editor does not know, takes the editor family of the same title (without
+ * case or accents) that no other file family names or already took; else its own identifier, else a new one.
+ */
+function familyTargets(current: ItemTemplateDefinition, families: readonly ImportedItemTemplateFamily[],
+  newFamilyId: ItemTemplateMergeOptions["newFamilyId"]) {
+  const editorIds = new Set(current.families.map((family) => family.id));
+  const claimed = new Set(families.flatMap((family) => family.id && editorIds.has(family.id) ? [family.id] : []));
+  const taken = new Set<string>();
+  const used = new Set([...editorIds, ...families.flatMap((family) => family.id ? [family.id] : [])]);
+  return families.map((imported) => {
+    let id = imported.id && editorIds.has(imported.id) ? imported.id : undefined;
+    id ??= current.families.find((family) => !claimed.has(family.id) && !taken.has(family.id)
+      && sameTitle(family.title, imported.title))?.id;
+    if (!id && imported.id && !taken.has(imported.id)) id = imported.id;
+    id ??= newFamilyId(imported.title, used);
+    taken.add(id);
+    used.add(id);
+    return id;
+  });
 }
 
 /**
@@ -78,7 +98,6 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
   // An editor without any line (a new template's empty « Postes ») keeps none of its empty families.
   const keep = options.mode === "add" && currentLines.size > 0;
   const base: Family[] = keep ? current.families.map((family) => ({ ...family, lines: [...family.lines] })) : [];
-  const familyIds = new Set([...current.families.map((family) => family.id), ...base.map((family) => family.id)]);
   // Every identifier the file names is its line's before any line is matched without one.
   const explicit = new Set(families.flatMap((family) => family.lines.flatMap((line) => line.id && !retired(line.id) ? [line.id] : [])));
   const assigned = new Set<string>();
@@ -87,14 +106,13 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
   let added = 0;
   let updated = 0;
 
-  for (const imported of families) {
-    let family = findFamily(base, imported);
+  const targets = familyTargets(current, families, options.newFamilyId);
+  for (const [index, imported] of families.entries()) {
+    const id = targets[index]!;
+    let family = base.find((other) => other.id === id);
     if (family) {
       family.title = imported.title;
     } else {
-      const known = findFamily(current.families, imported)?.id ?? imported.id;
-      const id = known && !base.some((other) => other.id === known) ? known : options.newFamilyId(imported.title, familyIds);
-      familyIds.add(id);
       family = { id, title: imported.title, lines: [] };
       base.push(family);
     }
