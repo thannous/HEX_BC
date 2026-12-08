@@ -4,23 +4,34 @@ import {
   blockCrops, blockLabels, blockPromptSentence, blockSourceKey, blockTiles, centredSquare, droppedOutside, schematicTargets,
 } from "./count-mark-blocks";
 import {
-  acceptedLetter, clearBorderInk, loneBarLetter, recolourToBlack, schematicLetterCrop, typeWordLetter,
+  acceptedLetter, clearBorderInk, loneBarLetter, recolourToBlack, schematicLetter, schematicLetterCrop, typeWordLetter,
 } from "./count-mark-label-ocr-child.mjs";
 
 const text = (str: string, x: number, y: number, extra: Partial<{ width: number; height: number; angle: number }> = {}) =>
   ({ str, x, y, width: 90, height: 24, angle: 0, ...extra });
 
 describe("the sanitary blocks named on a plan", () => {
-  it("reads « TYPE: X » and « TYPE X » lines, a little askew included, and nothing else", () => {
+  it("reads « TYPE: X » and « TYPE X » lines, a little askew or a quarter turn included, and nothing else", () => {
     const labels = blockLabels([
       text("TYPE: H", 100, 224), text("TYPE M", 400, 524, { angle: -0.0095 }), text("type: d", 700, 124),
       text("TYPE: AB", 900, 124), text("Schéma TYPE: E", 100, 724), text("TYPE: T", 300, 900, { angle: Math.PI / 2 }),
     ]);
-    expect(labels).toEqual([
-      { letter: "H", x: 145, y: 212, height: 24 },
-      { letter: "M", x: 445, y: 512, height: 24 },
-      { letter: "D", x: 745, y: 112, height: 24 },
+    // The quarter-turned « TYPE: T » reads along its own direction: its centre is right of and below its start.
+    expect(labels.map(({ letter, x, y, height }) => ({ letter, x: Math.round(x), y: Math.round(y), height })).sort((a, b) => a.letter.localeCompare(b.letter)))
+      .toEqual([
+        { letter: "D", x: 745, y: 112, height: 24 },
+        { letter: "H", x: 145, y: 212, height: 24 },
+        { letter: "M", x: 445, y: 512, height: 24 },
+        { letter: "T", x: 312, y: 945, height: 24 },
+      ]);
+  });
+
+  it("reads a label turned by a quarter turn at its centre, and none at another angle", () => {
+    const labels = blockLabels([
+      text("TYPE: H", 100, 100, { angle: Math.PI / 2 }), text("TYPE: I", 500, 500, { angle: -Math.PI / 2 + 0.01 }),
+      text("TYPE: D", 900, 900, { angle: Math.PI / 4 }),
     ]);
+    expect(labels.map(({ letter, x, y }) => [letter, Math.round(x), Math.round(y)]).sort()).toEqual([["H", 112, 145], ["I", 488, 455]]);
   });
 
   it("leaves out a label inside a schematic's image or where the legend is", () => {
@@ -51,13 +62,17 @@ describe("the schematics that carry a poste's labels", () => {
     expect(schematicTargets(schematics, tie).get("H")).toBeNull();
   });
 
-  it("reads a block's image whose render left out only schematics standing elsewhere", () => {
+  it("reads a block's image only when the pictures left out are exactly the large schematics, all elsewhere", () => {
     const crop = { x0: 100, y0: 100, x1: 400, y1: 400 };
-    const rasters = [{ x0: 500, y0: 0, x1: 700, y1: 200 }, { x0: 0, y0: 500, x1: 200, y1: 700 }];
-    expect(droppedOutside(2, crop, rasters)).toBe(true);
-    expect(droppedOutside(3, crop, rasters)).toBe(false);
-    expect(droppedOutside(1, crop, [...rasters, { x0: 350, y0: 350, x1: 600, y1: 600 }])).toBe(false);
-    expect(droppedOutside(1, crop, [])).toBe(false);
+    const large = (x0: number, y0: number) => ({ box: { x0, y0, x1: x0 + 200, y1: y0 + 200 }, pixels: 17_000_000 });
+    const small = { box: { x0: 150, y0: 150, x1: 250, y1: 250 }, pixels: 2_000_000 };
+    const rasters = [large(500, 0), large(0, 500), small];
+    expect(droppedOutside(2, crop, rasters, 8_000_000)).toBe(true);
+    // One more left out: a background or an undecodable picture, not a schematic read by OCR.
+    expect(droppedOutside(3, crop, rasters, 8_000_000)).toBe(false);
+    expect(droppedOutside(1, crop, rasters, 8_000_000)).toBe(false);
+    expect(droppedOutside(3, crop, [...rasters, large(350, 350)], 8_000_000)).toBe(false);
+    expect(droppedOutside(1, crop, [], 8_000_000)).toBe(false);
   });
 
   it("keeps no observation for a letter whose schematics point at different ones", () => {
@@ -93,6 +108,11 @@ describe("the images read around the blocks", () => {
     expect(apart).toHaveLength(2);
   });
 
+  it("reads at least 5 inches around a block whose label is small", () => {
+    const [crop] = blockCrops([{ letter: "H", x: 1000, y: 1000, height: 6 }], new Map([["H", 1]]), page);
+    expect(crop.box).toEqual({ x0: 820, y0: 820, x1: 1180, y1: 1180 });
+  });
+
   it("uses the sealed grid's slots, or falls back to the grid when there is no block or more blocks than slots", () => {
     const crop = { box: { x0: 0, y0: 0, x1: 10, y1: 10 }, letters: ["H"], observation: 1 };
     expect(blockTiles([crop, crop], 4)).toEqual([0, 1].map((id) => ({ id, core: crop.box, crop: crop.box, letters: ["H"], observation: 1 })));
@@ -116,6 +136,15 @@ describe("the type letter of a schematic image", () => {
     expect(typeWordLetter("TYPE: e")).toEqual({ letter: "E" });
     expect(typeWordLetter("PROTOTYPE")).toBeNull();
     expect(typeWordLetter("WC")).toBeNull();
+  });
+
+  it("gives an image the letter of all its « TYPE » words, and none when they differ", async () => {
+    const canvas = { width: 10, height: 10, getContext: () => { throw new Error("no crop needed"); } };
+    const word = (wordText: string) => ({ text: wordText, box: { x: 0, y: 0, width: 5, height: 2 } });
+    const never = async () => [] as string[];
+    expect(await schematicLetter([word("TYPE: H"), word("WC"), word("TYPE H")], canvas, never, () => null)).toBe("H");
+    expect(await schematicLetter([word("TYPE: H"), word("TYPE: I")], canvas, never, () => null)).toBeNull();
+    expect(await schematicLetter([word("WC")], canvas, never, () => null)).toBeNull();
   });
 
   it("crops three word heights right of the word and two high around its middle, inside the render", () => {
@@ -158,6 +187,9 @@ describe("the type letter of a schematic image", () => {
     expect(acceptedLetter("|D|")).toBe("D");
     expect(acceptedLetter("EE")).toBeNull();
     expect(acceptedLetter("8")).toBeNull();
+    // A lone bar, however read, is « I »; a capital « L » stays « L ».
+    for (const bar of ["l", "1", "|", "(l)"]) expect(acceptedLetter(bar)).toBe("I");
+    expect(acceptedLetter("L")).toBe("L");
     expect(acceptedLetter("")).toBeNull();
   });
 });

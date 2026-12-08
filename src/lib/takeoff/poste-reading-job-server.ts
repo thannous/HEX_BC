@@ -259,7 +259,8 @@ export async function processItemListLevelC(input: {
   if (marks) {
     publication.p_result.count_mark_generation = marks.generation;
     publication.p_result.provider_meta.count_marks = marks.coverage;
-    const byBlock = blockReadingWarning(marks.byBlock);
+    if (marks.blocks.length) publication.p_result.provider_meta.count_mark_blocks = marks.blocks;
+    const byBlock = blockReadingWarning(marks.blocks, marks.coverage);
     if (byBlock) publication.p_result.warnings.push(byBlock);
   }
   if (labels?.generation) {

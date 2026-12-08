@@ -268,23 +268,32 @@ export function loneBarLetter(data, width, height) {
  * @param {string} text
  */
 export function acceptedLetter(text) {
-  const kept = String(text).toUpperCase().replace(/[\s:;.,'"`°()[\]{}|\\/_-]/g, "");
-  return /^[A-Z]$/.test(kept) ? kept : null;
+  const kept = String(text).replace(/[\s:;.,'"`°()[\]{}\\/_-]/g, "");
+  // A lone bar read as a lowercase « l », a « 1 » or a « | » is the letter « I ».
+  if (/^[l1|!]$/.test(kept)) return "I";
+  // Otherwise bars are its circle's traces (« |D| »).
+  const upper = kept.replace(/[|!]/g, "").toUpperCase();
+  return /^[A-Z]$/.test(upper) ? upper : null;
 }
 
 /**
- * The letter of one rendered schematic, from its words: the first « TYPE » word whose letter reads, by its own text or by
- * recognising the recoloured area right of it (`recognise` gets a canvas and gives the texts it read). Null when none reads.
+ * The letter of one rendered schematic, from its words: every « TYPE » word's letter, by its own text or by recognising the
+ * recoloured area right of it (`recognise` gets a canvas and gives the texts it read). Null when none reads, or when they
+ * name different letters.
  * @param {Array<{ text: string, box: { x: number, y: number, width: number, height: number } }>} words
  * @param {{ width: number, height: number, getContext: (kind: "2d") => any }} canvas
  * @param {(crop: any) => Promise<string[]>} recognise
  * @param {(width: number, height: number) => any} createCanvas
  */
 export async function schematicLetter(words, canvas, recognise, createCanvas) {
+  const letters = new Set();
   for (const word of words) {
     const found = typeWordLetter(word.text);
     if (!found) continue;
-    if (found.letter) return found.letter;
+    if (found.letter) {
+      letters.add(found.letter);
+      continue;
+    }
     const crop = schematicLetterCrop(word.box, canvas);
     if (!crop) continue;
     const pixels = canvas.getContext("2d").getImageData(crop.x, crop.y, crop.width, crop.height);
@@ -299,9 +308,10 @@ export async function schematicLetter(words, canvas, recognise, createCanvas) {
     context.fillRect(0, 0, big.width, big.height);
     context.drawImage(small, margin, margin, crop.width * scale, crop.height * scale);
     const letter = acceptedLetter((await recognise(big)).join("")) ?? loneBarLetter(pixels.data, crop.width, crop.height);
-    if (letter) return letter;
+    if (letter) letters.add(letter);
   }
-  return null;
+  // Two « TYPE » words of one image naming different letters: the image is no one block's schematic.
+  return letters.size === 1 ? [...letters][0] : null;
 }
 
 /**
@@ -375,7 +385,8 @@ async function cropMain(input, write) {
       const left = (remaining.get(placement.image) ?? 1) - 1;
       remaining.set(placement.image, left);
       if (left <= 0) image.data = null;
-      write({ kind: "crop", crop: { x0: placement.x0, y0: placement.y0, x1: placement.x1, y1: placement.y1, scale, sourceDpi: placement.sourceDpi,
+      write({ kind: "crop", crop: { x0: placement.x0, y0: placement.y0, x1: placement.x1, y1: placement.y1,
+        pixels: placement.pixelWidth * placement.pixelHeight, scale, sourceDpi: placement.sourceDpi,
         png: canvas.toBuffer("image/png").toString("base64") } });
     }
     write({ kind: "done", complete: true });
@@ -429,7 +440,7 @@ async function readMain(input, write) {
         const read = await service.recognize(small, { flatten: true, noCache: true });
         return (read.results || []).map((entry) => String(entry.text));
       }, (width, height) => canvasModule.createCanvas(width, height)).catch(() => null);
-      write({ kind: "image", image: { x0: crop.x0, y0: crop.y0, x1: crop.x1, y1: crop.y1, scale: crop.scale, sourceDpi: crop.sourceDpi,
+      write({ kind: "image", image: { x0: crop.x0, y0: crop.y0, x1: crop.x1, y1: crop.y1, pixels: crop.pixels, scale: crop.scale, sourceDpi: crop.sourceDpi,
         letter, words } });
     }
   } finally {

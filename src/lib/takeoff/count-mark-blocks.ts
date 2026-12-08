@@ -12,36 +12,46 @@ import { mergeTextLineRuns } from "./vectors/labels";
  */
 
 export type Box = { x0: number; y0: number; x1: number; y1: number };
-/** A raster schematic of the page (visible-page points) with the letter read after its « TYPE: » word, if any. */
-export type Schematic = { box: Box; letter: string | null };
-/** Where a page's sanitary blocks may be read instead of its grid: its schematics, the letters wanted (their observation). */
-export type PageBlockTargets = { schematics: readonly Box[]; targets: ReadonlyMap<string, number | null> };
+/**
+ * A raster schematic of the page (visible-page points) with the letter read after its « TYPE: » words (null when none
+ * reads or they differ) and its source's pixel count (width × height).
+ */
+export type Schematic = { box: Box; letter: string | null; pixels: number };
+/**
+ * Where a page's sanitary blocks may be read instead of its grid: every image its OCR read (place and pixel count), the
+ * letters wanted (their observation).
+ */
+export type PageBlockTargets = { schematics: readonly Pick<Schematic, "box" | "pixels">[]; targets: ReadonlyMap<string, number | null> };
 /** A « TYPE: X » text of the plan: its letter, centre and text height (visible-page points). */
 export type BlockLabel = { letter: string; x: number; y: number; height: number };
 /** One image to read: its area (visible-page points), the blocks it is centred on, the observation they belong to. */
 export type BlockCrop = { box: Box; letters: string[]; observation: number | null };
 
-/** A crop's side, in heights of its block label's text (a 24 pt label gives 720 pt, a block and its rooms). */
+/** A crop's side, in heights of its block label's text (a 24 pt label gives 720 pt, a block and its rooms), 5 inches at least. */
 export const BLOCK_CROP_TEXT_HEIGHTS = 30;
+export const BLOCK_CROP_MIN_SIDE_PT = 360;
 /** Two crops overlapping by more than this share of the smaller one are read as one. */
 export const BLOCK_CROP_MERGE_SHARE = 0.5;
 
 const TYPE_LABEL = /^TYPE\s*:?\s*([A-Z])$/i;
-/** A label drawn a little askew (measured: 0.0095 rad) is still upright. */
-const NEARLY_UPRIGHT = 0.05;
+/** A label a little askew (measured: 0.0095 rad) of a quarter turn is still that quarter turn (the crop is square). */
+const NEARLY_SQUARE = 0.05;
+const quarterTurn = (angle: number) => Math.abs(angle - Math.round(angle / (Math.PI / 2)) * (Math.PI / 2)) <= NEARLY_SQUARE;
 
 const inside = (box: Box, x: number, y: number) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1;
 
 /**
  * The « TYPE: X » (or « TYPE X ») texts of a page's text layer, a line being nothing else: outside the schematics' images
- * (their captions) and where `keep` allows (a legend, a title block), upright text only (within 3°).
+ * (their captions) and where `keep` allows (a legend, a title block), upright or turned by a quarter turn (within 3°).
  */
 export function blockLabels(texts: readonly VectorText[], options: { exclude?: readonly Box[]; keep?: (point: { x: number; y: number }) => boolean } = {}) {
   const found: BlockLabel[] = [];
   for (const { line } of mergeTextLineRuns(texts)) {
     const match = TYPE_LABEL.exec(line.str.trim());
-    if (!match || Math.abs(line.angle) > NEARLY_UPRIGHT || !(line.height > 0)) continue;
-    const x = line.x + line.width / 2, y = line.y - line.height / 2;
+    if (!match || !quarterTurn(line.angle) || !(line.height > 0)) continue;
+    // From its baseline's start, half its width along the text and half its height up (visible page, y down).
+    const cos = Math.cos(line.angle), sin = Math.sin(line.angle);
+    const x = line.x + (line.width / 2) * cos + (line.height / 2) * sin, y = line.y + (line.width / 2) * sin - (line.height / 2) * cos;
     if (options.exclude?.some((box) => inside(box, x, y)) || (options.keep && !options.keep({ x, y }))) continue;
     found.push({ letter: match[1].toUpperCase(), x, y, height: line.height });
   }
@@ -54,7 +64,7 @@ export function blockLabels(texts: readonly VectorText[], options: { exclude?: r
  * most of those occurrences belong to, none on a tie (an occurrence cited by several observations is proposed to each);
  * a letter whose schematics point at different observations keeps none.
  */
-export function schematicTargets(schematics: readonly Schematic[], labels: ReadonlyArray<{ x: number; y: number; observation: number }>) {
+export function schematicTargets(schematics: readonly Pick<Schematic, "box" | "letter">[], labels: ReadonlyArray<{ x: number; y: number; observation: number }>) {
   const targets = new Map<string, number | null>();
   for (const schematic of schematics) {
     if (!schematic.letter) continue;
@@ -97,7 +107,7 @@ export function centredSquare(x: number, y: number, side: number, page: { width:
  */
 export function blockCrops(labels: readonly BlockLabel[], targets: ReadonlyMap<string, number | null>, page: { width: number; height: number }) {
   let crops: BlockCrop[] = labels.filter((label) => targets.has(label.letter)).map((label) => ({
-    box: centredSquare(label.x, label.y, BLOCK_CROP_TEXT_HEIGHTS * label.height, page),
+    box: centredSquare(label.x, label.y, Math.max(BLOCK_CROP_MIN_SIDE_PT, BLOCK_CROP_TEXT_HEIGHTS * label.height), page),
     letters: [label.letter],
     observation: targets.get(label.letter) ?? null,
   }));
@@ -126,15 +136,20 @@ export function blockTiles(crops: readonly BlockCrop[], slots: number) {
 }
 
 /**
- * Whether a block's image may be read although its render left pictures out. The render refuses any picture above its
+ * Whether a block's image may be read although its render left pictures out. The render leaves out any picture above its
  * pixel bound wherever it stands on the page (measured on a real plan: its 5 schematics of 4960 × 3507 px, 17 MP each, are
- * left out of every crop, the grid's included). A block's image misses nothing when every picture left out can be one of the
- * page's schematics read by OCR (at most as many) and none of those touches the image.
+ * left out of every crop, the grid's included). A block's image misses nothing only when the pictures left out are exactly
+ * the page's schematics read by OCR above that bound (as many) and none of them touches the image: any other picture left
+ * out (a plan's background, one that could not be decoded) leaves the block unread.
  */
-export function droppedOutside(dropped: number, crop: Box, rasters: readonly Box[]) {
-  const touches = (box: Box) => box.x0 < crop.x1 && crop.x0 < box.x1 && box.y0 < crop.y1 && crop.y0 < box.y1;
-  return dropped <= rasters.length && !rasters.some(touches);
+export function droppedOutside(dropped: number, crop: Box, rasters: readonly Pick<Schematic, "box" | "pixels">[], maxPixels: number) {
+  const over = rasters.filter((raster) => raster.pixels > maxPixels);
+  const touches = ({ box }: Pick<Schematic, "box">) => box.x0 < crop.x1 && crop.x0 < box.x1 && box.y0 < crop.y1 && crop.y0 < box.y1;
+  return dropped === over.length && !over.some(touches);
 }
+
+/** The prompt version of a targeted read (its prompt differs from the grid's). */
+export const BLOCK_PROMPT_VERSION = "count-marks-v1-bloc";
 
 /** The sentence a targeted image adds to the reader's prompt. */
 export function blockPromptSentence(letters: readonly string[]) {

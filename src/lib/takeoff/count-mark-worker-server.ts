@@ -9,17 +9,22 @@ import { readItemKey } from "./bench/item-keys";
 import { readDeterministic } from "./bench/count-pins/propose";
 import type { JudgedPin, PageFrame } from "./bench/count-pins/types";
 import { replayTileLayout as tileLayout } from "./count-mark-reading";
-import { blockCrops, blockLabels, blockPromptSentence, blockTiles, droppedOutside, type Box, type PageBlockTargets } from "./count-mark-blocks";
+import { blockCrops, blockLabels, blockPromptSentence, blockTiles, BLOCK_PROMPT_VERSION, droppedOutside, type PageBlockTargets,
+} from "./count-mark-blocks";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
 import { labelKeep } from "./count-mark-labels";
 import { locationResponse, pageProposals, readCountMarkTiles } from "./count-mark-reading";
-import { countMarkSchedule, countMarkScheduleSchema, type MarkCoverage } from "./count-mark-schedule";
+import {
+  countMarkSchedule, countMarkScheduleSchema, describeMarkBlocks, type MarkBlocks, type MarkCoverage,
+} from "./count-mark-schedule";
 import { TakeoffError, TakeoffErrorCode } from "./errors";
 import { TAKEOFF_PAID_CALL_ESTIMATE_TOKENS } from "./launch-call-ledger";
 import type { Poste } from "./poste-list";
 import { jsonbTextBytes } from "./rules/jsonb-size";
 import { extractVectorPage } from "./vectors/extraction";
 
+/** The render's bound on an embedded picture (pdf.js maxImageSize): one above it is left out of every crop. */
+const RENDER_MAX_IMAGE_PIXELS = 8_000_000;
 const fragmentSetting = z.number().positive().refine(Number.isInteger);
 const executionSchema = z.object({
   pdf_calls: z.number().int().min(1).max(40),
@@ -126,8 +131,8 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
   let calls = 0;
   let stopped = false;
   const generation = { pages: input.frames, marks: [] as ReturnType<typeof pageProposals>["marks"] };
-  /** The pages read by block: their crops' letters and the sealed slots they used. */
-  const byBlock: Array<{ page: number; letters: string[][]; slots: number }> = [];
+  /** The pages read by block: each block's slot, letters and status (count-mark-schedule.ts). */
+  const blocksRead: MarkBlocks = [];
   let bytes = jsonbTextBytes(generation);
   for (const { page, geometry } of input.frames) {
     const frame: PageFrame = {
@@ -141,14 +146,21 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
     let vector: JudgedPin[] = [];
     let onInstallation: ((pin: JudgedPin) => boolean) | undefined;
     let targeted: ReturnType<typeof blockTiles> = null;
-    let rasters: readonly Box[] = [];
+    let rasters: PageBlockTargets["schematics"] = [];
+    /** The blocks whose render left out a picture that may stand in their image. */
+    const renderIncomplete = new Set<number>();
     try {
       const extraction = await extractVectorPage(input.bytes, page);
       const wanted = blocks?.get(page);
       if (wanted?.targets.size && extraction.width === frame.width && extraction.height === frame.height) {
-        const labels = blockLabels(extraction.texts, { exclude: wanted.schematics, keep: labelKeep(extraction) });
-        targeted = blockTiles(blockCrops(labels, wanted.targets, frame), tileLayout(frame).length);
-        rasters = wanted.schematics;
+        // Its own failure only keeps the grid: the vector reading below still runs.
+        try {
+          const labels = blockLabels(extraction.texts, { exclude: wanted.schematics.map(({ box }) => box), keep: labelKeep(extraction) });
+          targeted = blockTiles(blockCrops(labels, wanted.targets, frame), tileLayout(frame).length);
+          rasters = wanted.schematics;
+        } catch {
+          targeted = null;
+        }
       }
       if (!extraction.paths.length && !extraction.texts.length) vectorState = "no_layer";
       else if (extraction.width === frame.width && extraction.height === frame.height) {
@@ -174,23 +186,28 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
         limits: {
           maxPages: 1,
           maxInputBytes: 64_000_000,
-          maxEmbeddedImagePixels: 8_000_000,
+          maxEmbeddedImagePixels: RENDER_MAX_IMAGE_PIXELS,
           maxHeapMb: 768,
           timeoutMs: 60_000,
         },
       }).catch(() => null);
       const sheet = rendered?.pages[0];
-      if (!sheet?.image || sheet.failed || (sheet.droppedImages && !(letters && droppedOutside(sheet.droppedImages, crop, rasters))))
+      if (!sheet?.image || sheet.failed) return { status: "not_read" };
+      if (sheet.droppedImages && !(letters && droppedOutside(sheet.droppedImages, crop, rasters, RENDER_MAX_IMAGE_PIXELS))) {
+        if (letters) renderIncomplete.add(id);
         return { status: "not_read" };
+      }
       try {
         const response = await call({
-          context: { jobId: input.jobId, model, promptVersion: "count-marks-v1" },
+          context: { jobId: input.jobId, model, promptVersion: letters ? BLOCK_PROMPT_VERSION : "count-marks-v1" },
           takeoffTile: { page, ordinal: id + 1 },
           schema: locationResponse,
           files: [{ data: sheet.image.data, mimeType: sheet.image.mimeType, detail: "high" }],
           prompt:
             "Localise les occurrences installées du seul poste décrit ci-dessous sur cette image. " +
-            "Ignore légendes, cartouches, schémas et détails types répétés. Ne multiplie jamais un dessin par un facteur. " +
+            // A block's image is the plan of one « TYPE » block: only the grid's tiles leave the types' details aside.
+            (letters ? "Ignore légendes, cartouches et schémas. " : "Ignore légendes, cartouches, schémas et détails types répétés. ") +
+            "Ne multiplie jamais un dessin par un facteur. " +
             "Pour chaque occurrence visible, encadre son dessin entre 0 et 1 dans cette image, origine en haut à gauche. " +
             "Donne le DN seulement s’il est lisible, sinon null. Sur une image vide, renvoie pins vide. " +
             "Si tu ne peux pas terminer la tuile, renvoie le statut truncated.\n" +
@@ -231,17 +248,17 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
       bytes += size;
     }
     coverage.push({ page, vector_state: vectorState, tiles: result.tiles, limited });
-    if (targeted) byBlock.push({ page, letters: targeted.map((tile) => tile.letters), slots: result.tiles.length });
+    if (targeted) blocksRead.push({ page, blocks: targeted.map((tile) => ({ tile: tile.id + 1, letters: tile.letters,
+      status: result.tiles[tile.id], ...(renderIncomplete.has(tile.id) && { render_incomplete: true }) })) });
   }
-  return { generation, coverage, usage, costCents, calls, byBlock };
+  return { generation, coverage, usage, costCents, calls, blocks: blocksRead };
 }
 
-/** What the result says of the pages read by block: its coverage counts the sealed slots, the unused ones « non lues ». */
-export function blockReadingWarning(byBlock: ReadonlyArray<{ page: number; letters: string[][]; slots: number }>) {
-  if (!byBlock.length) return null;
-  const pages = byBlock.map(({ page, letters, slots }) =>
-    `page ${page} : ${letters.map((group) => group.join("+")).join(", ")} (${letters.length} appel${letters.length > 1 ? "s" : ""} sur ${slots})`);
+/** What the result says of the pages read by block, with their coverage: the calls made, the blocks not read and why. */
+export function blockReadingWarning(blocks: MarkBlocks, coverage: MarkCoverage) {
+  if (!blocks.length) return null;
+  const pages = blocks.map(({ page, blocks: read }) =>
+    `page ${page} : ${describeMarkBlocks(read, coverage.find((sheet) => sheet.page === page)?.tiles.length ?? 0)}`);
   return { code: "POSTE_REPERES_PAR_BLOC", severity: "info" as const,
-    message: `Repères lus par bloc sanitaire du type cité, au lieu des tuiles de la page — ${pages.join(" ; ")}. ` +
-      "Les tuiles indiquées non lues sont les appels confirmés non utilisés." };
+    message: `Repères lus par bloc sanitaire du type cité, au lieu des tuiles de la page — ${pages.join(" ; ")}.` };
 }

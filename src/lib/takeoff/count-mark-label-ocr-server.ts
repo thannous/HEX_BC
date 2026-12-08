@@ -46,6 +46,7 @@ const MARKER = "__LABEL_OCR__";
 const WordSchema = z.object({ text: z.string().max(500), confidence: z.number().finite(),
   box: z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite(), height: z.number().finite() }) });
 const Place = { x0: z.number().finite(), y0: z.number().finite(), x1: z.number().finite(), y1: z.number().finite(),
+  pixels: z.number().int().positive(),
   scale: z.number().positive(), sourceDpi: z.number().positive() };
 const LineSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("crop"), crop: z.object({ ...Place, png: z.string().max(32 * 1024 * 1024) }) }),
@@ -230,7 +231,8 @@ export async function readPageImageWords(bytes: Uint8Array, page: number,
     const finished = read.lines.find((line) => line.kind === "done");
     const complete = cropped.ended === "done" && read.ended === "done" && finished?.kind === "done" && finished.complete;
     return { texts: ocrPageTexts(images), complete,
-      schematics: images.map((image) => ({ box: { x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1 }, letter: image.letter })),
+      schematics: images.map((image) => ({ box: { x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1 }, letter: image.letter,
+        pixels: image.pixels })),
       failure: complete ? null : cropped.detail ?? read.detail ?? "read: stopped before its last image" };
   } finally {
     done();

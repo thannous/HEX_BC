@@ -154,7 +154,7 @@ export function blockTargetsOf(located: { generation: { pages: Frame[]; marks: r
       .filter((proposal) => proposal.item_id === itemId && proposal.method === COUNT_MARK_LABEL_OCR_METHOD)
       .map((proposal) => ({ x: proposal.raw_centre[0], y: proposal.raw_centre[1], observation: proposal.observation_ordinal })));
     const wanted = schematicTargets(onPage, labels);
-    if (wanted.size) targets.set(page, { schematics: onPage.map((schematic) => schematic.box), targets: wanted });
+    if (wanted.size) targets.set(page, { schematics: onPage.map(({ box, pixels }) => ({ box, pixels })), targets: wanted });
   }
   return targets;
 }
