@@ -4,7 +4,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/CountMarksScope";
-import { CountMarkSign } from "@/components/takeoff/count-marks/CountMarkSign";
+import { CountMarkSign, CountMarksLegend } from "@/components/takeoff/count-marks/CountMarkSign";
 import { CountSymbolThumbnail } from "@/components/takeoff/count-marks/CountSymbolCandidate";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -13,6 +13,7 @@ import {
   COUNT_MARKS_LIST_KEYS_HELP,
   countMarkPlace,
   countMarksListKey,
+  countSymbolSimilarity,
   symbolSearchProposal,
   type CountMarkShown,
 } from "@/lib/takeoff/count-marks-view";
@@ -64,7 +65,14 @@ export function countMarkShortOrigin(mark: CountMarkShown, names: Record<string,
     return !read.createdBy ? "ajouté à la main" : read.createdBy === viewerId ? "ajouté par vous"
       : `ajouté par ${names[read.createdBy] ?? "un membre"}`;
   }
-  return symbolSearchProposal(read) ? "recherche par exemple" : "analyse";
+  const proposal = symbolSearchProposal(read);
+  if (!proposal) return "analyse";
+  // How close this place is to its example, first (a narrow row cuts the end), then the poste searched for:
+  // « ressemblance 89 % · exemple « WC » ».
+  const item = proposal.symbolProof?.reference?.itemLabel;
+  const similarity = countSymbolSimilarity(proposal);
+  return [similarity ? `ressemblance ${similarity}` : null, item ? `exemple « ${item} »` : "recherche par exemple"]
+    .filter(Boolean).join(" · ");
 }
 
 function MarkRow({ mark, marks, number, active, onChoose }: { mark: CountMarkShown; marks: CountMarksContextValue; number: number;
@@ -266,6 +274,7 @@ export function CountMarksList({ marks, numbers }: { marks: CountMarksContextVal
           ))}
         </SegmentedControl>
       </div>
+      <CountMarksLegend />
       {filter === "removed" ? <RemovedList marks={marks} /> : (
         <>
           <div ref={box} role="listbox" tabIndex={0} aria-label="Repères du poste sur la page"

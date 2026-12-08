@@ -407,7 +407,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const markOf = useCallback((markId: string | null) => (markId ? shown.find((mark) => mark.markId === markId) ?? null : null), [shown]);
   const describe = useCallback((mark: CountMarkShown) => {
     const index = shown.indexOf(mark);
-    return `Repère ${index + 1}, page ${page}, ${mark.origin === "manual" ? "ajouté à la main" : "proposé par l’analyse"} : `
+    return `Repère ${index + 1}, page ${page}, ${mark.origin === "manual" ? "ajouté à la main" : symbolSearchProposal(mark.mark) ? "proposé par recherche d’un exemple" : "proposé par l’analyse"} : `
       + `${COUNT_MARK_SHOWN_STATE_LABELS[mark.state].toLowerCase()}${mark.unsaved ? " (non enregistré)" : ""}`;
   }, [page, shown]);
 
