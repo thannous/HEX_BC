@@ -61,7 +61,7 @@ describe("the plan aimed at an observation", () => {
   it("brings an observation counted in pieces to the marks that came from it, once its page's marks are read", async () => {
     const bringOn = vi.fn();
     const mark = (x: number, observationId: string | null) => ({ markId: `m${x}`, x, y: 0.5, mark: { box: null,
-      proposals: [{ observationId }] } });
+      proposals: [{ observationId, method: "symbol_vector", x, y: 0.5, box: null }] } });
     marks.current = { status: "loading", page: 2, shown: [] };
     const view = render(<ItemDetailPlanAim viewer="lecteur-fictif" aim={aim("obs-1")} itemId={ITEM} plan={plan(bringOn)} jobId={JOB} planFileId={FILE}
       observations={[observation({ method: "symbol_count" })]} />);
@@ -87,6 +87,22 @@ describe("the plan aimed at an observation", () => {
     const box = bringOn.mock.calls[0][1];
     expect(contains(box, { x: 0.7, y: 0.3 })).toBe(true);
     expect(contains(box, { x: 0.2, y: 0.5 })).toBe(false);
+  });
+
+  it("brings a symbol search's mark moved and saved to its new place, by its proposal's box", async () => {
+    const bringOn = vi.fn();
+    // Found at (0.2, 0.5) by the symbol search, then moved to (0.7, 0.3) and saved: the move cleared the mark's own box and
+    // kept its proposal, found at the old place.
+    const proposal = { observationId: "obs-1", method: "symbol_vector", x: 0.2, y: 0.5, box: [0.17, 0.47, 0.23, 0.53] };
+    const saved = { markId: "m1", x: 0.7, y: 0.3, box: null, proposals: [proposal] };
+    marks.current = { status: "ready", page: 2, shown: [{ markId: "m1", x: 0.7, y: 0.3, mark: saved }] };
+    render(<ItemDetailPlanAim viewer="lecteur-repere-enregistre" aim={aim("obs-1")} itemId={ITEM} plan={plan(bringOn)} jobId={JOB}
+      planFileId={FILE} observations={[observation({ method: "symbol_count" })]} />);
+    await settle();
+    const box = bringOn.mock.calls[0][1];
+    expect(contains(box, { x: 0.7, y: 0.3 })).toBe(true);
+    // The symbol's size, not a point's: the proposal's box moved, not a box around the mark.
+    expect(box.x1 - box.x0).toBeCloseTo(0.06);
   });
 
   it("leaves the page as it is for an observation with neither geometry nor mark", async () => {

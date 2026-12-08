@@ -39,6 +39,12 @@ describe("the boxes brought", () => {
     expect(moved.x1).toBeCloseTo(0.8);
     expect(moved.y0).toBeCloseTo(0.3);
     expect(moved.y1).toBeCloseTo(0.5);
+    // A box that misses the mark, whatever its source, is centred on the mark at its size.
+    const missed = countMarkBox({ x: 0.9, y: 0.9, box: [0.1, 0.1, 0.2, 0.3] }, page);
+    expect((missed.x0 + missed.x1) / 2).toBeCloseTo(0.9);
+    expect((missed.y0 + missed.y1) / 2).toBeCloseTo(0.9);
+    expect(missed.x1 - missed.x0).toBeCloseTo(0.1);
+    expect(missed.y1 - missed.y0).toBeCloseTo(0.2);
     const around = countMarkBox({ x: 0.5, y: 0.5, box: null }, page);
     expect(around.x0).toBeLessThan(0.5);
     expect(around.x1).toBeGreaterThan(0.5);

@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import type { ItemDetailObservation } from "@/lib/takeoff/item-detail";
-import { countMarkBox, unionBoxes, vectorGeometryBox, type PlanBox } from "@/lib/takeoff/plan-bring";
+import { countMarkBringBox } from "@/lib/takeoff/count-marks-view";
+import { unionBoxes, vectorGeometryBox, type PlanBox } from "@/lib/takeoff/plan-bring";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { z } from "zod";
 
@@ -147,9 +148,8 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
     handled.current = aim.serial;
     const markBox = (observation: ItemDetailObservation) => !shownMarks || marksPage !== page ? null
       : unionBoxes(shownMarks.filter((mark) => mark.mark?.proposals.some((proposal) => proposal.observationId === observation.observationId))
-        // A mark moved in this session (not saved yet) carries the box it was read with.
-        .map((mark) => countMarkBox({ x: mark.x, y: mark.y, box: mark.mark?.box,
-          boxAt: mark.mark ? { x: mark.mark.x, y: mark.mark.y } : undefined }, plan.pageFrame!.size)));
+        // Where each mark is now, with the box of its symbol (countMarkBringBox), as the marks' list brings it.
+        .map((mark) => countMarkBringBox(mark, mark.mark, plan.pageFrame!.size)));
     const serial = aim.serial;
     void (async () => {
       const needsGeometry = jobId && planFileId && candidates.some((observation) => vectorItemOf(observation));
