@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { useDirectionAlertDecision } from "@/components/direction/DirectionAlertDecision";
@@ -11,6 +11,7 @@ import { RegisterCard } from "@/components/ui/register-card";
 import { Steps, type Step } from "@/components/ui/steps";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
+import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import { affaireTakeoffZoneHref, type AffaireOverviewTab, type AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 import type { AffaireRegisterEntry, AffaireRegisterSummary, AffaireRegisterTimelineEvent } from "@/lib/affaires/register";
 import { affaireSectionHref } from "@/lib/affaires/sections";
@@ -27,7 +28,7 @@ import {
 } from "./AffaireJourneyPanel";
 import {
   buildOverviewSteps, dossierDeadline, estimateHref, keptDocuments, overviewReading, overviewStepsFact, readingSummary,
-  type OverviewReading, type OverviewStep, type OverviewVersion,
+  type OverviewReading, type OverviewStep, type OverviewTask, type OverviewVersion,
 } from "./AffaireOverview.model";
 import {
   OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, registerSummaryListed, SectionLink,
@@ -85,7 +86,17 @@ export type AffaireOverviewProps = JourneyStageProps & {
   freshStart?: boolean;
 };
 
-/** What the current step asks now: its sentence and its one ink action, the action only for a member it is open to. */
+/** What is left to do on a step, each with its count, leading where it is done. */
+function StepTasks({ tasks }: { tasks: readonly OverviewTask[] }) {
+  return <ul className="affaire-overview-tasks" aria-label="À faire">
+    {tasks.map((task) => <li key={task.id}>{task.href ? <JourneyLink href={task.href}>{task.label}</JourneyLink> : task.label}</li>)}
+  </ul>;
+}
+
+/**
+ * What the current step asks now, under its row: never the row's title or detail again, only what is left to do (a
+ * sentence, or the tasks with their counts) and its one ink action, the action only for a member it is open to.
+ */
 function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }: {
   step: OverviewStep;
   props: AffaireOverviewProps;
@@ -93,8 +104,9 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
   reading: OverviewReading;
   canPrepareTakeoff: boolean;
 }) {
-  const zoneLink = (label: string, href: string) => canPrepareTakeoff
-    ? <Link href={href} className={buttonVariants({ variant: "primary", size: "lg" })}>{label}<ArrowRight aria-hidden="true" /></Link> : null;
+  const primary = (label: string, href: string) =>
+    <Link href={href} className={buttonVariants({ variant: "primary", size: "lg" })}>{label}<ArrowRight aria-hidden="true" /></Link>;
+  const zoneLink = (label: string, href: string) => canPrepareTakeoff ? primary(label, href) : null;
   switch (step.id) {
     case "pieces":
       // A dossier read without any piece: its step offers the dossier's sources in small, the full step staying the dossier's.
@@ -104,49 +116,90 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
           manualEstimateHref={!props.readOnlyReview && (props.currentVersion || props.canCreateEstimate)
             ? affaireManualEstimateHref(props.projectId, props.currentVersion) : null} />;
       }
-      return <JourneyStageContent stage="cadrage" journey={journey} {...props} />;
+      return <JourneyStageContent stage="cadrage" journey={journey} underStep {...props} />;
     case "brief":
-      return <JourneyStageContent stage="cadrage" journey={journey} {...props} />;
+      return <JourneyStageContent stage="cadrage" journey={journey} underStep {...props} />;
     case "preparation":
+      // The row says the reading waits or did not start; the reason says why and what to do.
       if (reading.phase === "waiting" || reading.phase === "held") {
-        return <StageContent title={reading.phase === "held" ? "Lecture non démarrée" : "Lecture en attente"} sentence={reading.message}
+        return <StageContent sentence={reading.message ?? (reading.phase === "held" ? "Ouvrez le métré pour la démarrer." : "Elle démarrera d’elle-même.")}
           action={zoneLink("Ouvrir le métré", affaireTakeoffZoneHref(props.projectId))} />;
       }
       if (!canPrepareTakeoff) {
-        return <StageContent title="Préparation du métré"
+        return <StageContent
           sentence="Les plans attendent leur préparation : un membre qui chiffre l’affaire choisit les plans à lire, leur échelle et les conventions." />;
       }
-      return <StageContent title="Préparer le métré" sentence="Choisissez les plans à lire, leur échelle et les conventions avant la lecture."
+      return <StageContent sentence="Choisissez les plans à lire, leur échelle et les conventions avant la lecture."
         action={zoneLink("Préparer le métré", affaireTakeoffZoneHref(props.projectId, { openOptions: true }))}
         secondary={props.currentVersion || props.canCreateEstimate
           ? <JourneyLink href={estimateHref(props.projectId, props.currentVersion)}>Chiffrer sans métré</JourneyLink> : undefined} />;
     case "lecture":
-      return <StageContent title={step.state === "blocked" ? "Lecture arrêtée" : "Lecture des plans en cours"} sentence={step.detail}
-        action={<Link href={affaireSectionHref(props.projectId, "takeoff")} className={buttonVariants({ variant: "primary", size: "lg" })}>
-          {step.state === "blocked" ? "Ouvrir le métré" : "Suivre la lecture"}<ArrowRight aria-hidden="true" /></Link>} />;
+      return step.state === "blocked"
+        ? <StageContent sentence={reading.message ?? "Le métré indique ce qui a arrêté la lecture."}
+          action={primary("Ouvrir le métré", affaireSectionHref(props.projectId, "takeoff"))} />
+        : <StageContent sentence="L’avancement se met à jour ici ; les quantités proposées seront ensuite à valider."
+          action={primary("Suivre la lecture", affaireSectionHref(props.projectId, "takeoff"))} />;
     case "revue":
-      return <StageContent title="Revoir les quantités" sentence={`${step.detail}. Vérifiez les quantités proposées avant de les envoyer au devis.`}
-        action={step.href ? <Link href={step.href} className={buttonVariants({ variant: "primary", size: "lg" })}>Revoir les quantités<ArrowRight aria-hidden="true" /></Link> : null} />;
+      return <StageContent
+        sentence={step.tasks?.length ? undefined : "Les quantités que vous retenez sont ensuite envoyées au devis."}
+        items={step.tasks?.length ? <StepTasks tasks={step.tasks} /> : undefined}
+        action={step.href ? primary("Ouvrir la revue", step.href) : null} />;
     case "chiffrage":
-      return <JourneyStageContent stage="etude" journey={journey} {...props} />;
+      return <JourneyStageContent stage="etude" journey={journey} underStep {...props} />;
     case "remise":
-      return <JourneyStageContent stage="remise" journey={journey} {...props} />;
+      return <JourneyStageContent stage="remise" journey={journey} underStep {...props} />;
   }
 }
 
 /**
- * A reading that ends while the overview is open, with analyses the plans' summary does not describe: the summary is read
- * once, on that change only (never at the first render, whose summary the server read beside its zone), so the review
- * says what the new result holds. Meanwhile the review step says it is to do, never « sans écart ».
+ * A reading that ends while the overview is open, with analyses the plans' summary does not describe (or describes still
+ * running): the summary is read once, on that change only (never at the first render, whose summary the server read
+ * beside its zone), so the review says what the new result holds. Meanwhile the review step says it is to do, never
+ * « sans écart ». A summary that describes it without the list's decisions (the page opened on another section, or a
+ * dossier's poll) is read again with them once, when the overview is on view: the hub's other sections never pay it.
  */
-function useFinishedReadingSummary(reading: OverviewReading, described: boolean, reload: (() => unknown) | undefined) {
-  const unread = reading.phase === "done" && !described ? reading.jobs.join(" ") : null;
-  const seen = useRef(unread);
+function useFinishedReadingSummary(reading: OverviewReading, reviewed: AffaireHubPlansSummaryData | null, onView: boolean,
+  reload: (() => unknown) | undefined) {
+  const jobs = reading.jobs.join(" ");
+  const unread = reading.phase !== "done" ? null : !reviewed ? jobs
+    : reviewed.itemDecisions === undefined && onView ? `${jobs}:decisions` : null;
+  // A first render that already lacks the decisions on view (a count the server could not read) asks for them once.
+  const seen = useRef(unread?.endsWith(":decisions") ? null : unread);
+  const latestReload = useRef(reload);
+  useLayoutEffect(() => { latestReload.current = reload; });
   useEffect(() => {
     if (unread === seen.current) return;
     seen.current = unread;
-    if (unread !== null) reload?.();
-  }, [reload, unread]);
+    if (unread !== null) latestReload.current?.();
+  }, [unread]);
+}
+
+/** The list's decisions move with the members' work: asked again at most this often. */
+const DECISIONS_REREAD_MS = 30_000;
+
+/**
+ * The list's decisions, read again when the overview is shown again (another section left, the browser's tab back on
+ * view) while a finished reading's review is on the board: at most once in 30 s, never on a timer.
+ */
+function useDecisionsOnReturn(reviewed: boolean, onView: boolean, reload: (() => unknown) | undefined) {
+  const latestReload = useRef(reload);
+  useLayoutEffect(() => { latestReload.current = reload; });
+  const asked = useRef(0);
+  const wasOnView = useRef(onView);
+  useEffect(() => {
+    const ask = () => {
+      if (Date.now() - asked.current < DECISIONS_REREAD_MS) return;
+      asked.current = Date.now();
+      latestReload.current?.();
+    };
+    const returned = onView && !wasOnView.current;
+    wasOnView.current = onView;
+    if (!reviewed || !onView) return;
+    if (returned) ask();
+    const shown = () => { if (document.visibilityState === "visible") ask(); };
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [onView, reviewed]);
 }
 
 /**
@@ -172,7 +225,11 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   };
   const steps = buildOverviewSteps(stepInput);
   const reading = overviewReading(stepInput);
-  useFinishedReadingSummary(reading, readingSummary(reading, props.plansSummary) !== null, props.reloadPlansSummary);
+  const reviewed = readingSummary(reading, props.plansSummary);
+  const onView = props.takeoffOnView === true;
+  useFinishedReadingSummary(reading, reviewed, onView, props.reloadPlansSummary);
+  // A count the summary lacks is the hook above's to ask; this one reads a known count again.
+  useDecisionsOnReturn(reviewed !== null && reviewed.itemDecisions !== undefined, onView, props.reloadPlansSummary);
   const currentIndex = steps.findIndex((step) => step.state === "current" || step.state === "blocked");
 
   const alertDecision = useDirectionAlertDecision();
@@ -203,7 +260,9 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   const moreRegisterPoints = Math.max(registerSummary?.openQuestionsCount ?? 0, listed.openCount) - listed.items.length;
 
   const stepRows: Step[] = steps.map((step, index) => {
-    const reachable = step.state !== "upcoming" && step.href !== null;
+    // A step the work went past with what is left to do on it (postes waiting) stays reachable, its tasks under it.
+    const leftToDo = index !== currentIndex && step.state !== "skipped" && (step.tasks?.length ?? 0) > 0;
+    const reachable = (step.state !== "upcoming" || leftToDo) && step.href !== null;
     // « à venir » is for the steps after the current one; one left behind it says its own words.
     const ahead = step.state === "upcoming" && (currentIndex < 0 || index > currentIndex);
     return {
@@ -217,7 +276,9 @@ export function AffaireOverview(props: AffaireOverviewProps) {
           : step.state === "skipped" ? <span className="affaire-overview-later">sans objet</span> : undefined,
       progress: step.progress,
       content: index === currentIndex
-        ? <CurrentStepContent step={step} props={props} journey={journey} reading={reading} canPrepareTakeoff={canPrepareTakeoff} /> : undefined,
+        ? <CurrentStepContent step={step} props={props} journey={journey} reading={reading} canPrepareTakeoff={canPrepareTakeoff} />
+        : leftToDo ? <StepTasks tasks={step.tasks!} /> : undefined,
+      contentOpen: leftToDo || undefined,
     };
   });
   const purchases = journey.showPurchases

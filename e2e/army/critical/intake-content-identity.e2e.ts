@@ -7,6 +7,7 @@ import { buildAffaireIntakeStoragePath } from "@/lib/affaires/intake";
 import { nativeTest as test, expect, localClient, loginWithUi } from "../takeoff/native-ui";
 import { querySql } from "../local/calculation-gate-support";
 import { recordEvidence } from "./fixtures";
+import { waitForHydration } from "./hydration-support";
 
 test("Intake content identity prevents batch, repeated, legacy and concurrent duplicates", {
   session: "army", tags: ["critical", "local"], timeout: 180_000,
@@ -39,10 +40,8 @@ test("Intake content identity prevents batch, repeated, legacy and concurrent du
   }
   const refusal = "Ce document est déjà présent dans le dossier (contenu identique). Aucun nouvel exemplaire n’a été ajouté.";
   await page.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
-  // A real interaction fences hydration before dispatching a hidden-input change.
-  await page.getByRole("button", { name: "Modifier la fiche", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Annuler", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  // Hydration is fenced before dispatching a hidden-input change (the fiche, edited from the overview, is not here).
+  await waitForHydration(page.browser);
   // A fresh affaire exposes its picker directly; later additions use the desk dialog.
   await page.getByLabel("Ajouter des pièces à l'affaire", { exact: true }).setInputFiles(paths.slice(0, 3));
   await expect(page.getByText(`copie-renommee.txt — ${refusal}`, { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -172,8 +171,7 @@ test("PLAN-INDICE the intake presents a new index and a same-index re-export of 
 
   const url = `/dashboard/affaires/${projectId}?view=dossier`;
   await page.app.open(url);
-  await page.getByRole("button", { name: "Modifier la fiche", exact: true }).click();
-  await page.getByRole("button", { name: "Annuler", exact: true }).click();
+  await waitForHydration(page.browser);
   let originalVersion: string | null = null;
   for (const [index, fixture] of fixtures.entries()) {
     const inputLabel = "Ajouter des pièces à l'affaire";

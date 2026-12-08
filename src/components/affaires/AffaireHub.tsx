@@ -5,8 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { useActionFeedback, useFeedbackRouter as useRouter } from "@/components/navigation/NavigationFeedback";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import shellStyles from "@/components/DashboardShell.module.css";
-import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -100,7 +98,7 @@ import {
   affairePageNavigation, rememberAffaireCriticalCount, throughPreparationExit, useRememberedAffaireCriticalCount,
 } from "./affaire-page-navigation";
 import { usePageNavigation } from "@/components/shell/page-navigation";
-import { AFFAIRE_SECTION_LABELS, affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
+import { affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import {
   AFFAIRE_WORKBENCH_SECTION_IDS, affaireOverviewTabFromParam, affaireSectionShowsPanel, type AffaireHubPanel, type AffaireOverviewTab,
@@ -615,11 +613,10 @@ export function AffaireHub({
   const showTakeoffSection = affaireShowsTakeoff({ takeoffEnabled, readOnlyReview: isReadOnlyReview, active: activeSection });
   const affaireNavigation = useMemo(() => affairePageNavigation({
     route: { projectId, onHub: true, current: activeSection, currentIsPage: true }, showTakeoff: showTakeoffSection,
-    title: summary.project.name, subtitle: summary.project.clientName || null, criticalCount: criticalOpenCount,
-    documentCount: affaireDocumentCount, versionNumber: summary.currentVersion?.versionNumber ?? null,
+    criticalCount: criticalOpenCount, documentCount: affaireDocumentCount, versionNumber: summary.currentVersion?.versionNumber ?? null,
     onSelect: selectGuardedSection, onPurchasing: openPurchasing,
   }), [activeSection, affaireDocumentCount, criticalOpenCount, openPurchasing, projectId, selectGuardedSection, showTakeoffSection,
-    summary.currentVersion?.versionNumber, summary.project.clientName, summary.project.name]);
+    summary.currentVersion?.versionNumber]);
   usePageNavigation(affaireNavigation);
   const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
   const takeoffOptionsRequested = takeoffEnabled && liveDossier && !isReadOnlyReview && documentSearchParams.get("metreOptions") === "1";
@@ -1196,20 +1193,10 @@ export function AffaireHub({
         <PlanDossierSyncNotice projectId={summary.project.id} automatic onSynchronized={(changed) => { if (changed) void dossier.reload(); }} />
       ) : null}
 
-      <div className={`${shellStyles.contextBar} ${shellStyles.affaireContext} flex min-w-0 items-center`}>
-        <Breadcrumbs
-          className="flex-1 [&_li:first-child]:shrink-0 [&_li:last-child]:shrink-0 [@media(pointer:coarse)]:[&_a]:py-4"
-          keepCurrentOnMobile
-          items={[
-            { label: "Affaires", href: "/dashboard/affaires" },
-            { label: summary.project.name, href: `/dashboard/affaires/${summary.project.id}` },
-            { label: AFFAIRE_SECTION_LABELS[activeSection] },
-          ]}
-        />
-      </div>
-
       <AffaireHubHeader
         projectId={summary.project.id}
+        section={activeSection}
+        navigation={affaireNavigation}
         values={projectDetailsValues}
         stage={journey.stages.find((stage) => stage.key === journey.current)?.label}
         currentVersion={summary.currentVersion ?? null}
@@ -1286,7 +1273,7 @@ export function AffaireHub({
       )}
 
       <IntakeUploadFeedback feedback={uploadFeedback} />
-      <AffaireWorkbench navigation={affaireNavigation}>
+      <AffaireWorkbench>
         {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {activeSection === "takeoff" && !takeoffOptionsRequested ? (
           !needsTakeoffContent ? takeoffContent : <p className="text-sm text-muted-foreground" role="status">
@@ -1294,7 +1281,8 @@ export function AffaireHub({
           </p>
         ) : null}
         {!showImportFlow && ((isFreshStartState && activeSection === "register") || ((isFreshStartState || !summary.currentVersion) && activeSection === "submission")) ? <section className="affaire-workbench-intro" aria-label={activeSection === "register" ? "Suivi du dossier" : "Préparation de la remise"}>
-          <h2>{activeSection === "register" ? "Points à traiter" : "Préparer la remise"}</h2>
+          {/* « Points à traiter » is the page's title already: read out here, not shown twice. */}
+          <h2 className={activeSection === "register" ? "sr-only" : undefined}>{activeSection === "register" ? "Points à traiter" : "Préparer la remise"}</h2>
           <p>{activeSection === "register" ? "Ajoutez les pièces et précisez le périmètre du dossier pour organiser les points à suivre." : "Le devis n’est pas encore chiffré. Préparez le dossier et ses lignes avant la validation et l’envoi."}</p>
           <Button className="mt-6" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
         </section> : null}
@@ -1364,7 +1352,7 @@ export function AffaireHub({
           </div> : null}
           {journeyRequested ? <div hidden={isFreshStartState && activeSection !== "overview"}>
             <AffaireOverview {...journeyProps} section={!isFreshStartState && activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
-              readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} canAddPieces={intakeWorkspace?.canManageDocuments === true} freshStart={isFreshStartState} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={dossier.reload}
+              readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} canAddPieces={intakeWorkspace?.canManageDocuments === true} freshStart={isFreshStartState} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={() => dossier.reload({ itemDecisions: true })}
               registerSummary={registerSummary ?? null} registerEntries={registerPage?.items ?? []} registerTimeline={registerTimeline ?? []}
               approvalJournal={approvalJournal ?? null} takeoffZone={takeoffZone} versionsCount={summary.versionsCount} acceptedVersionId={acceptedVersionId}
               totalHtCents={summary.currentVersion?.totalHtCents ?? null} marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}

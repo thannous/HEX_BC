@@ -5,14 +5,14 @@
    no shadow: a shadow is for a tool that floats over the work), a gutter around each: the rail on the left from the
    top gutter to the bottom band (the « M » mark, the shell's actions, one icon per space, and at its foot the
    analyses, the assistant and the account; a space's pages beside it), the sidebar beside it where a page has its
-   own sections (an affaire), and the status bar in a band at the bottom (the fold of the left columns, the wordmark, the page's trail, the
-   document's facts). The page scrolls above the band, whose ground hides it. The rail and the sidebar are one state,
+   own sections (an affaire), and the status bar in a band at the bottom (the fold of the left columns, the wordmark, the document's facts).
+   The page's trail is the page's own, at its top, at every width. The page scrolls above the band, whose ground hides it. The rail and the sidebar are one state,
    shown or folded (data-columns), and the fold's button stays at the band's start in both: it never moves and never
    covers the work.
 
    Under 64rem the rail is a bar along the bottom edge: the mark and the wordmark, then the search, the analyses, the
    assistant and the « Menu » that holds the rest (the page's sections, the spaces, the account). The status bar ends
-   the page, above the bar, and the page keeps its own trail. The offsets the shell takes (--shell-*) are resolved on
+   the page, above the bar. The offsets the shell takes (--shell-*) are resolved on
    :root in tokens.css. */
 
 /* A column: the page growing into the room left, then the status bar where it is in the flow (under 64rem). A page
@@ -269,7 +269,7 @@
   font-family: var(--font-geist), sans-serif;
 }
 
-/* The way back to the list the subject belongs to (« ‹ Toutes les affaires »): quiet, above the box naming it. */
+/* The way back to the list the subject belongs to (« ‹ Toutes les affaires »): quiet, close above what follows it. */
 .sidebarBack {
   display: inline-flex;
   align-items: center;
@@ -358,24 +358,8 @@
 .sidebarItem:has(.sidebarLink:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 .sidebarItem .itemText { flex: 1; }
 
-/* A subject's column (an affaire), as the board draws it: its name and client as plain text, its sections as plain
-   rows, each icon bare in the text's colour; « Achats » under a hairline, apart from the sections. */
-.subjectHeader {
-  display: flex;
-  min-inline-size: 0;
-  padding: var(--space-1) var(--space-2);
-}
-
-.subjectTitle {
-  overflow: hidden;
-  color: var(--foreground);
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-snug);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* A subject's column (an affaire), as the board draws it: its sections as plain rows under the way back, each icon
+   bare in the text's colour; « Achats » under a hairline, apart from the sections. */
 .subjectItem { min-block-size: 2.75rem; padding-block: var(--space-1); }
 
 .subjectMark {
@@ -423,88 +407,6 @@
   text-align: center;
 }
 
-/* The header's lines before the page names its subject: their room is kept, so nothing moves when they arrive. */
-.pendingLine {
-  inline-size: 70%;
-  border-radius: var(--radius-tag);
-  background: linear-gradient(var(--muted), var(--muted)) center / 100% 70% no-repeat;
-}
-.pendingLine + .pendingLine { inline-size: 45%; }
-
-/* ---------- the trail, in the status bar from 64rem ---------- */
-
-/* Where the page stands (page-trail.tsx), after the product's name: the parents muted, each a link, « / » between
-   them, the page on screen in the foreground. One line that never wraps: the parents shorten first. The bar's size,
-   its links a 24 px target, 44 px for a finger or a pencil through a hit area that does not grow the bar. Under 64rem
-   the bar ends the page and the page keeps its own trail. */
-.trail {
-  display: none;
-  flex: 0 1 auto;
-  align-items: center;
-  min-inline-size: 0;
-}
-
-.trailList {
-  display: flex;
-  align-items: center;
-  min-inline-size: 0;
-}
-
-.trailItem {
-  display: flex;
-  align-items: center;
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  color: var(--muted-foreground);
-}
-
-/* The page on screen keeps its name whole as long as it can: its parents shorten first. */
-.trailItem[data-current] { flex-shrink: 0.25; color: var(--foreground); font-weight: var(--font-weight-medium); }
-
-.trailSeparator {
-  flex: none;
-  padding-inline: var(--space-1);
-  color: var(--subtle-foreground);
-}
-
-.trailLink,
-.trailText {
-  min-inline-size: 2ch;
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-tag);
-  min-block-size: var(--shell-fold-size);
-  line-height: var(--shell-fold-size);
-}
-
-.trailText,
-.trailName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.trailText { display: block; }
-
-/* A parent's long name (an affaire) leaves the room to the page's. */
-.trailLink {
-  position: relative;
-  display: flex;
-  max-inline-size: 24rem;
-  color: inherit;
-}
-
-.trailLink:hover { background: var(--muted); color: var(--foreground); }
-.trailLink:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-
-@media (pointer: coarse) {
-  .trailLink::after {
-    content: "";
-    position: absolute;
-    inset-inline: 0;
-    inset-block: calc((1.5rem - 2.75rem) / 2);
-  }
-}
-
 /* ---------- content column and status bar ---------- */
 
 .column {
@@ -547,7 +449,7 @@
   white-space: nowrap;
 }
 
-/* The product's name where the bar begins, in the display face the board gives it, then the page's trail. */
+/* The product's name where the bar begins, in the display face the board gives it. */
 .statusWordmark {
   display: none;
   flex: none;
@@ -855,13 +757,6 @@
   }
 
   .statusWordmark { display: block; }
-  .statusBar .trail { display: flex; }
-
-  /* The page's own copy of its trail (data-repeated-by-header, the name it kept from the header that once showed the
-     trail) gives way to the status bar's, and a bar that held nothing else goes with it. Only under <main>, where
-     every page is given the setter that hands its trail to the shell; outside the shell it stays. */
-  .root main [data-repeated-by-header],
-  .root main .contextBar:has(> [data-repeated-by-header]:only-child) { display: none !important; }
 
   /* A tool screen is the one card of the page: the drawing, the grid. */
   .tool {
@@ -909,20 +804,6 @@
 .menuItem svg { flex: none; }
 .menuItem[data-active="true"] { background: var(--muted); color: var(--primary); }
 
-/* A page's own trail above its head, under 64rem (from 64rem the status bar holds it): in line with the page's
-   content, the page's gap under it, no bar of its own now that no header stands above it. */
-.contextBar {
-  display: flex;
-  align-items: center;
-  min-inline-size: 0;
-  margin-block-end: var(--space-4);
-  color: var(--muted-foreground);
-  font-family: var(--font-geist), sans-serif;
-  font-size: var(--type-body);
-}
-
-.affaireContext { min-block-size: 1.5rem; }
-
 .root:has([data-typography-workshop]) {
   block-size: 100dvh;
   min-block-size: 0;
@@ -951,14 +832,13 @@
 
 
 /* A page that asks for the whole screen (page-alone.tsx, a tool screen's « Plan seul »): the rail (the bottom bar
-   under 64rem) and its fold, the sidebar and the status bar (its trail with it) leave the screen and the accessibility tree, each keeping its state,
+   under 64rem) and its fold, the sidebar and the status bar leave the screen and the accessibility tree, each keeping its state,
    and the shell's offsets fall to zero, so the tool screen and what is laid out from them (the assistant) take the
    whole window. It wins over folded columns. */
 .root[data-app-shell][data-page-alone] :is(.rail, .fold, .sidebar, .statusBar) { display: none; }
 .root[data-app-shell][data-page-alone] .tool { border: 0; border-radius: 0; }
-/* Under 64rem the trail stays in the page: it leaves with the shell, and a bar that held nothing else goes with it. */
-.root[data-app-shell][data-page-alone] main [data-repeated-by-header],
-.root[data-app-shell][data-page-alone] main .contextBar:has(> [data-repeated-by-header]:only-child) { display: none !important; }
+/* A tool screen's own trail (data-hidden-when-alone) leaves with the shell: the plan takes the whole window. */
+.root[data-app-shell][data-page-alone] main [data-hidden-when-alone] { display: none !important; }
 
 :global(:root):has(.root[data-app-shell][data-page-alone]) {
   --shell-top-offset: 0px;

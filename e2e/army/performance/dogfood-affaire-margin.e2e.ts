@@ -57,7 +57,9 @@ armyTest("dogfood remaining margin: an empty v3 keeps its exact notice and histo
     await switchToExpertMode(ui);
     // The summary and the margin card are in « Chiffrage »: the member opens it, as this link does.
     await app.open(`/dashboard/affaires/${projectId}?view=estimate`);
-    await expect(screen.getByRole("heading", projectName, { exact: true })).toBeVisible();
+    // The section's name is the page's title; the affaire's name, before it on the head's row, leads back to its overview.
+    await expect(screen.getByRole("heading", "Chiffrage", { level: 1, exact: true })).toBeVisible();
+    await expect(browser.locator(`main header a[href="/dashboard/affaires/${projectId}?view=overview"]`)).toHaveText(projectName);
     await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
     const notice = `Marge indisponible pour V${Number(version.version_number)} : aucun déboursé calculable.`;
     await expect(screen.getByTestId("margin-evolution-v3-notice")).toHaveText(notice);

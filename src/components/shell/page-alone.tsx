@@ -4,10 +4,10 @@ import { createContext, useContext, useEffect, useLayoutEffect, useState } from 
 
 /**
  * A page that asks for the whole screen: a tool screen in « Plan seul » (src/components/workspace). While one asks, the
- * shell steps aside: its rail (the bottom bar under 64rem), sidebar, status bar and trail line leave and the page
- * takes their room, each part keeping its own state for when it comes back. As for a page's trail (page-trail.tsx),
- * the request travels through a setter that never changes: nothing differs between the server's render and the first
- * client one, and the page's own tree never re-renders when the shell does.
+ * shell steps aside: its rail (the bottom bar under 64rem), sidebar and status bar leave, with the tool screen's own
+ * trail, and the page takes their room, each part keeping its own state for when it comes back. The request travels
+ * through a setter that never changes: nothing differs between the server's render and the first client one, and the
+ * page's own tree never re-renders when the shell does.
  */
 type Channel = { publish: (owner: symbol, alone: boolean) => void };
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode, RefObject } from "react";
 
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
@@ -67,10 +67,8 @@ export function AffaireReviewList({ projectId, name, acceptedAmount, data, error
   const page = data?.page;
   return <div className="journey-page">
     {pilot}
-    <JourneyPageHeader
-      breadcrumbs={[{ label: "Affaires", href: "/dashboard/affaires" }, { label: name, href: `/dashboard/affaires/${projectId}` },
-        { label: "Métrés", href: metres }, { label: "Revue de l’affaire" }]}
-      meta={name} title="Revue de l’affaire" stage="Étude"
+    <AffairePageHead projectId={projectId} projectName={name} parents={[{ label: "Métrés", href: metres }]}
+      title="Revue de l’affaire" stage="Étude"
       context={acceptedAmount !== null ? <>Montant validé <span className="typo-data">{acceptedAmount} HT</span></> : undefined}
       actions={<>
         <Link href={metres} className={buttonVariants({ variant: "ghost", size: "sm" })}>Retour aux métrés</Link>

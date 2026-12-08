@@ -75,12 +75,14 @@ function currentAndActive(navigation: PageNavigation | null) {
 }
 
 describe("the affaire in the sidebar", () => {
-  it("names the affaire and its client above its sections, then leads to its purchasing", () => {
-    render(<AppSidebar tenantName="Organisation fictive" navigation={affairePageNavigation({
-      route: hub("estimate"), showTakeoff: true, title: "Résidence fictive", subtitle: "Client fictif",
+  it("lists the affaire's sections under the way back, without naming the affaire or the organisation, then leads to its purchasing", () => {
+    const { container } = render(<AppSidebar tenantName="Organisation fictive" navigation={affairePageNavigation({
+      route: hub("estimate"), showTakeoff: true,
     })} />);
-    expect(screen.getByText("Résidence fictive")).toBeInTheDocument();
-    expect(screen.getByText("Client fictif")).toBeInTheDocument();
+    // The page's head names the affaire, once per screen; the organisation is never given as the affaire's client.
+    expect(screen.queryByText("Organisation fictive")).not.toBeInTheDocument();
+    // Nothing between the way back and the sections.
+    expect(container.textContent?.startsWith("Toutes les affairesVue d’ensemble")).toBe(true);
     const links = within(affaireSidebar()).getAllByRole("link");
     expect(links.map(link => link.textContent)).toEqual(["Vue d’ensemble", "Dossier", "Métrés", "Chiffrage", "Points à traiter", "Remise", "Achats"]);
     expect(within(affaireSidebar()).getByRole("link", { name: "Chiffrage" })).toHaveAttribute("aria-current", "page");
@@ -90,7 +92,7 @@ describe("the affaire in the sidebar", () => {
     expect(purchasing).toHaveAccessibleDescription("Demandes de matériel, coût des fournitures");
   });
 
-  it("leads back to every affaire above the affaire's name, from the address as from a registration", async () => {
+  it("leads back to every affaire above its sections, from the address as from a registration", async () => {
     const user = userEvent.setup();
     const { unmount } = render(<AppSidebar tenantName={null} navigation={read(`/dashboard/affaires/${PROJECT}/plans`)!} />);
     const back = screen.getByRole("link", { name: "Toutes les affaires" });
@@ -101,7 +103,7 @@ describe("the affaire in the sidebar", () => {
     expect(followed).toHaveBeenCalledWith("/dashboard/affaires");
     unmount();
 
-    render(<AppSidebar tenantName={null} navigation={affairePageNavigation({ route: hub("dossier"), showTakeoff: false, title: "Résidence fictive" })} />);
+    render(<AppSidebar tenantName={null} navigation={affairePageNavigation({ route: hub("dossier"), showTakeoff: false })} />);
     expect(screen.getByRole("link", { name: "Toutes les affaires" })).toHaveAttribute("href", "/dashboard/affaires");
   });
 
@@ -110,11 +112,13 @@ describe("the affaire in the sidebar", () => {
     expect(screen.queryByRole("link", { name: "Toutes les affaires" })).not.toBeInTheDocument();
   });
 
-  it("puts the way back first in the menu's group of the affaire", async () => {
+  it("puts the way back first in the menu's group of the affaire, which names no affaire on screen", async () => {
     const user = userEvent.setup();
-    render(<PageNavigationMenuGroup navigation={affairePageNavigation({ route: hub("estimate"), showTakeoff: true, title: "Résidence fictive" })}
+    render(<PageNavigationMenuGroup navigation={affairePageNavigation({ route: hub("estimate"), showTakeoff: true })}
       onClose={vi.fn()} onSwitched={vi.fn()} />);
-    const group = screen.getByRole("group", { name: "Résidence fictive" });
+    const group = screen.getByRole("group", { name: "Navigation de l'affaire" });
+    // Its name is for assistive technologies: on screen, only the way back and the sections.
+    expect(screen.queryByText("Navigation de l'affaire")).not.toBeInTheDocument();
     const links = within(group).getAllByRole("link");
     expect(links.map(link => link.textContent)).toEqual(["Toutes les affaires", "Vue d’ensemble", "Dossier", "Métrés", "Chiffrage", "Points à traiter", "Remise", "Achats"]);
     await user.click(links[0]);
@@ -123,23 +127,16 @@ describe("the affaire in the sidebar", () => {
 
   it("says the dossier's pieces and the current version at the end of their rows, as the hub knows them", () => {
     render(<AppSidebar tenantName={null} navigation={affairePageNavigation({
-      route: hub("dossier"), showTakeoff: true, title: "Résidence fictive", documentCount: 3, versionNumber: 2,
+      route: hub("dossier"), showTakeoff: true, documentCount: 3, versionNumber: 2,
     })} />);
     expect(within(affaireSidebar()).getByRole("link", { name: "Dossier" })).toHaveAccessibleDescription("3 pièces");
     expect(within(affaireSidebar()).getByRole("link", { name: "Chiffrage" })).toHaveAccessibleDescription("Version 2");
     expect(within(affaireSidebar()).getByRole("link", { name: "Métrés" })).not.toHaveAccessibleDescription();
   });
 
-  it("falls back on the organisation when the affaire has no client", () => {
-    render(<AppSidebar tenantName="Organisation fictive" navigation={affairePageNavigation({
-      route: hub("dossier"), showTakeoff: false, title: "Résidence fictive", subtitle: null,
-    })} />);
-    expect(screen.getByText("Organisation fictive")).toBeInTheDocument();
-  });
-
   it("announces the critical points to handle", () => {
     render(<AppSidebar tenantName={null} navigation={affairePageNavigation({
-      route: hub("dossier"), showTakeoff: false, title: "Résidence fictive", criticalCount: 1,
+      route: hub("dossier"), showTakeoff: false, criticalCount: 1,
     })} />);
     expect(within(affaireSidebar()).getByRole("link", { name: "Points à traiter" })).toHaveAccessibleDescription("1 point critique");
   });
@@ -150,7 +147,7 @@ describe("the affaire in the sidebar", () => {
     let leave: (() => void) | null = null;
     const exit = vi.fn(async (navigate: () => void) => { leave = navigate; });
     render(<AppSidebar tenantName={null} navigation={affairePageNavigation({
-      route: hub("dossier"), showTakeoff: true, title: "Résidence fictive",
+      route: hub("dossier"), showTakeoff: true,
       onSelect: section => throughPreparationExit(exit, () => select(section)),
       onPurchasing: () => false,
     })} />);
@@ -167,11 +164,10 @@ describe("the affaire in the sidebar", () => {
     expect(followed).toHaveBeenCalledWith(`/dashboard/affaires/${PROJECT}/demandes-materiel`);
   });
 
-  it("lists the affaire's sections from the address before any registration, keeping room for the names", () => {
+  it("lists the affaire's sections from the address before any registration", () => {
     render(<AppSidebar tenantName="Organisation fictive" navigation={read(`/dashboard/affaires/${PROJECT}`, { search: "view=register" })!} />);
     expect(within(affaireSidebar()).getByRole("link", { name: "Points à traiter" })).toHaveAttribute("aria-current", "page");
     expect(within(affaireSidebar()).getByRole("link", { name: "Métrés" })).toHaveAttribute("href", `/dashboard/affaires/${PROJECT}?view=takeoff`);
-    // The organisation is not given as the affaire's second line before its name is known.
     expect(screen.queryByText("Organisation fictive")).not.toBeInTheDocument();
   });
 
@@ -190,22 +186,21 @@ describe("the affaire in the sidebar", () => {
     expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}/takeoff`, { member: director })).active).toEqual(["Métrés"]);
   });
 
-  it("takes only the registration of the address' own affaire and page, and the names from its layout", () => {
-    const hubNavigation = affairePageNavigation({ route: hub("estimate"), showTakeoff: true, title: "Résidence fictive", onSelect: vi.fn() });
+  it("takes only the registration of the address' own affaire and page", () => {
+    const hubNavigation = affairePageNavigation({ route: hub("estimate"), showTakeoff: true, onSelect: vi.fn() });
     const pages = affairePageNavigation({
-      route: { projectId: PROJECT, onHub: false, current: "takeoff", currentIsPage: false }, showTakeoff: true, title: "Résidence fictive", subtitle: "Client fictif",
+      route: { projectId: PROJECT, onHub: false, current: "takeoff", currentIsPage: false }, showTakeoff: true,
     });
-    const other = affairePageNavigation({ route: { ...hub("dossier"), projectId: OTHER }, showTakeoff: true, title: "Autre affaire" });
+    const other = affairePageNavigation({ route: { ...hub("dossier"), projectId: OTHER }, showTakeoff: true, onSelect: vi.fn() });
     // The hub's own registration, on the hub.
     expect(read(`/dashboard/affaires/${PROJECT}`, { registrations: [pages, hubNavigation] })).toBe(hubNavigation);
-    // Another affaire's hub, still mounted while this one loads, is never shown.
+    // Another affaire's hub, still mounted while this one loads, is never shown: this one's sections, from the address.
     const loading = read(`/dashboard/affaires/${PROJECT}`, { registrations: [other] })!;
-    expect(loading.pending).toBe(true);
-    // Before the hub registers, its layout already names the affaire over the sections read from the address.
-    const named = read(`/dashboard/affaires/${PROJECT}`, { search: "view=submission", registrations: [pages] })!;
-    expect([named.title, named.subtitle, named.pending]).toEqual(["Résidence fictive", "Client fictif", false]);
-    expect(currentAndActive(named).current).toEqual(["Remise"]);
-    expect(named.items.every(item => !item.onSelect)).toBe(true);
+    expect(loading.items.every(item => item.href.includes(PROJECT) && !item.onSelect)).toBe(true);
+    // Before the hub registers, the sections are read from the address, without the hub's switch.
+    const fromAddress = read(`/dashboard/affaires/${PROJECT}`, { search: "view=submission", registrations: [pages] })!;
+    expect(currentAndActive(fromAddress).current).toEqual(["Remise"]);
+    expect(fromAddress.items.every(item => !item.onSelect)).toBe(true);
     // Leaving the hub for its plans: the hub's switch never answers there.
     expect(read(`/dashboard/affaires/${PROJECT}/plans`, { registrations: [pages, hubNavigation] })).toBe(pages);
   });

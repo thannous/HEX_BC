@@ -335,7 +335,35 @@ export type AffaireHubPlansSummaryResult = {
   exceptionCount: number | null;
   openQuestionsCount: number;
   failureReasonLabel: string | null;
+  /**
+   * The affaire's list of items by decision, read once a reading finished, by the overview's reads only
+   * (fetchAffaireHubPlansSummaryWithItemDecisions): absent from the others and when the count failed; null without a list.
+   */
+  itemDecisions?: AffaireHubItemDecisions | null;
 };
+
+export type AffaireHubItemDecisions = { listed: number; pending: number; retained: number };
+
+/**
+ * How many items of the affaire's list wait for a decision, and how many a decision retained (accepted from the reading
+ * or entered), as the takeoff page's table counts them: the table's own count (public.count_takeoff_item_table, its read
+ * rule), read with the member's session. Null when the affaire has no list; undefined when the count cannot be read, so
+ * that the page keeps the count it knows.
+ */
+async function readAffaireHubItemDecisions(context: AffaireContext, projectId: string): Promise<AffaireHubItemDecisions | null | undefined> {
+  try {
+    const { data, error } = await context.supabase
+      .rpc("count_takeoff_item_table", { p_tenant_id: context.tenantId, p_project_id: projectId })
+      .eq("facet", "decision");
+    if (error || !Array.isArray(data)) return undefined;
+    const counts = new Map(data.map((row) => [row.value, Number(row.items) || 0]));
+    const listed = [...counts.values()].reduce((total, count) => total + count, 0);
+    if (listed === 0) return null;
+    return { listed, pending: counts.get("pending") ?? 0, retained: (counts.get("accepted") ?? 0) + (counts.get("entered") ?? 0) };
+  } catch {
+    return undefined;
+  }
+}
 
 export type AffaireHubTimelineResult = ListEstimateProjectVersionsResult;
 
@@ -2199,6 +2227,21 @@ export const fetchAffaireHubPlansSummary = requestCache(
     const context = await getAuthenticatedContext();
     const project = await fetchAffaireHubProjectOrThrow(context, projectId);
     return fetchAffaireHubPlansSummaryWithContext(context, project);
+  }
+);
+
+/**
+ * The plans' summary with the list's decisions, for the overview's « Du plan au prix » only (the hub page and the
+ * overview's own reload, never the dossier's poll, the estimate page or the cockpit): the summary is the request's
+ * shared read, and the table's count is read once a reading finished, the only time the review step says it.
+ */
+export const fetchAffaireHubPlansSummaryWithItemDecisions = requestCache(
+  async (projectId: string): Promise<AffaireHubPlansSummaryResult> => {
+    const summary = await fetchAffaireHubPlansSummary(projectId);
+    const finished = summary.latestJob?.status === "completed" || summary.latestJob?.status === "review_required";
+    if (!finished) return { ...summary, itemDecisions: null };
+    const itemDecisions = await readAffaireHubItemDecisions(await getAuthenticatedContext(), projectId);
+    return itemDecisions === undefined ? summary : { ...summary, itemDecisions };
   }
 );
 

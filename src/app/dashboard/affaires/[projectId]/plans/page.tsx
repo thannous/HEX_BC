@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { ProjectPlanCenter } from "@/components/takeoff/ProjectPlanCenter";
 import { getUserContext } from "@/lib/auth/server";
 import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
@@ -41,17 +41,8 @@ export default async function AffairePlansPage({ params }: Props) {
 
   return (
     <div className="journey-page">
-      <JourneyPageHeader
-        breadcrumbs={[
-          { label: "Affaires", href: "/dashboard/affaires" },
-          { label: project.name, href: `/dashboard/affaires/${projectId}` },
-          { label: "Plans" },
-        ]}
-        meta={[project.name, project.reference].filter(Boolean).join(" · ")}
-        title="Plans"
-        stage="Étude"
-        context="Rangez les plans PDF de l’affaire en jeux. L’IA s’en sert pour préparer le métré."
-      />
+      <AffairePageHead projectId={projectId} projectName={project.name} title="Plans" stage="Étude"
+        facts="Rangez les plans PDF de l’affaire en jeux. L’IA s’en sert pour préparer le métré." />
 
       <ProjectPlanCenter
         projectId={projectId}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftIcon, BellIcon, SlidersHorizontalIcon } from "lucide-react";
+import { ArrowLeftIcon, BellIcon, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
@@ -26,6 +26,8 @@ import {
   type AffaireTakeoffZoneTone,
 } from "@/lib/takeoff/affaire-takeoff-zone";
 import type { TakeoffLaunchGestureResult } from "@/lib/takeoff/launch-payer-server";
+import { takeoffRequestHold } from "@/lib/takeoff/operator-state";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
@@ -78,11 +80,6 @@ type AffaireTakeoffZoneProps = {
   onChanged: () => void;
 };
 
-/** « Terminée le 21 nov. » reads as a dated fact; anything else (« 2 plans lus sur 3 ») as the analysis's progress. */
-function factOf(fact: string): DefinitionItem {
-  const dated = /^(.+?) le (.+)$/.exec(fact);
-  return dated ? { term: dated[1], value: dated[2] } : { term: "Avancement", value: fact };
-}
 
 function ZoneLink({ link, onReviewBrief, onOpenDocuments, onAddDocuments }: {
   link: AffaireTakeoffZoneLink; onReviewBrief: () => void; onOpenDocuments: () => void; onAddDocuments: () => void;
@@ -161,8 +158,13 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     : { kind: "save_only", reason: keyRecovery ? model?.message ?? options.reason : options.reason };
   function gestureChanged(result: TakeoffLaunchGestureResult | null, viaKey: boolean) {
     if (!result) { void mutate(); return; }
+    // Taken on, said as such only once it started (checked or admitted); otherwise it waits or did not start, its reason
+    // under the title, as the brief's confirmation and the activity say it.
+    const held = takeoffRequestHold(result.state, result.reason);
     const verb = model?.gesture?.kind === "resume" ? "Métré repris" : "Métré pris en charge";
-    toast.success({ title: `${verb} avec ${viaKey ? "votre clé API" : "votre forfait"}`,
+    if (held) toast.warning({ title: held === "waiting" ? "Métré en attente" : "Métré non démarré", description: result.message ?? undefined,
+      durationMs: 6000 });
+    else toast.success({ title: `${verb} avec ${viaKey ? "votre clé API" : "votre forfait"}`,
       description: result.message ?? "Le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.", durationMs: 6000 });
     refresh();
   }
@@ -245,9 +247,9 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     ...coverage.plansOmitted.map((piece) => `${piece.name} (${OMITTED_PLAN[piece.reason]})`),
     ...coverage.referencesOmitted.map((piece) => `${piece.name} (${OMITTED_REFERENCE[piece.reason]})`),
   ] : [];
+  // One muted line of short facts (« 11 plans · 7 déc., 23:53 »): the badge says the state, the sentence what to do.
+  const factLine = [...(coverage ? [plural(coverage.plansRetained, "plan", "plans")] : []), ...model.facts].join(" · ");
   const facts: DefinitionItem[] = [
-    ...model.facts.map(factOf),
-    ...(coverage ? [{ term: "Plans retenus", value: coverage.plansRetained }] : []),
     ...(model.pieces.length > 0 ? [{ term: "Pièces concernées", mono: false, value: <ul aria-label="Pièces concernées" className="grid">
       {model.pieces.map((piece) => <li key={piece.id} className="min-w-0"><OneLine>{piece.name}</OneLine></li>)}
     </ul> }] : []),
@@ -274,6 +276,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         {model.message ? (
           <p className="text-sm text-foreground-secondary">{(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message}</p>
         ) : null}
+        {factLine ? <p className="text-xs text-muted-foreground">{factLine}</p> : null}
         {/* Values may be lists of file names: their column shrinks and each name keeps one line. */}
         {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
         {withheldPassages.length > 0 ? (
@@ -300,7 +303,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             {dialogMode ? <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0" onClick={props.onOpenOptions}>Relancer depuis les options</Button> : null}
           </div>
         ) : null}
-        {model.notice ? (
+        {model.notice?.title ? (
           <p className="flex items-start gap-2 text-sm text-foreground-secondary">
             <BellIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
             <span>
@@ -308,7 +311,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
               {model.notice.reason ? <span className="block text-xs text-muted-foreground">{model.notice.reason}</span> : null}
             </span>
           </p>
-        ) : null}
+        ) : model.notice?.reason ? <p className="text-xs text-muted-foreground">{model.notice.reason}</p> : null}
         {model.awayFromMac ? (
           <p className="text-sm text-muted-foreground">Pour reprendre avec votre forfait, ouvrez MergeOne sur le Mac connecté.</p>
         ) : null}
@@ -339,6 +342,25 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {/* A reading of several plans: each plan's review under one disclosure, by name, never as many identical buttons. */}
+      {model.planReviews.length > 0 ? (
+        <details className="group mt-2">
+          <summary className={cn(buttonVariants({ variant: "outline", size: "md" }), ACTION_CLASS,
+            "cursor-pointer list-none sm:min-h-11 [&::-webkit-details-marker]:hidden")}>
+            Revoir un plan <span className="typo-data">({model.planReviews.length})</span>
+            <ChevronDownIcon aria-hidden="true" className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          <ul aria-label="Plans de l’analyse" className="mt-2 grid gap-1 sm:grid-cols-2">
+            {model.planReviews.map((review) => (
+              <li key={review.key} className="min-w-0">
+                <Link href={review.href} className="flex min-h-11 items-center rounded-control px-2 text-sm text-primary hover:bg-secondary">
+                  <OneLine>{review.label}</OneLine>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
     </section>
   );

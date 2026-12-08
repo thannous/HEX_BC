@@ -27,7 +27,7 @@ const READ_ONLY_TAG = <Badge variant="neutral">Consultation uniquement</Badge>;
 /**
  * The affaire's « Points à traiter » section, in the synthèse register: its heading with the open points as its fact,
  * one card holding the views, the filters, what blocks the remise and the points, with their recent history folded at its
- * end.
+ * end. The hub's title already says « Points à traiter »: the section's own title is read out, not shown.
  */
 export function AffaireRegisterCard({
   isReadOnly = false,
@@ -47,7 +47,7 @@ export function AffaireRegisterCard({
   if (errorMessage) {
     return (
       <section className="affaire-register" aria-label="Points à traiter">
-        <JourneySectionHeader title="Points à traiter" tag={isReadOnly ? READ_ONLY_TAG : null} />
+        <JourneySectionHeader title="Points à traiter" titleHidden tag={isReadOnly ? READ_ONLY_TAG : null} />
         <RegisterCard flush>
           <RegisterCardNote role="alert" className="border-t-0">{errorMessage}</RegisterCardNote>
         </RegisterCard>
@@ -64,6 +64,7 @@ export function AffaireRegisterCard({
       aria-busy={controller.isFilterPending || controller.isMutationPending}>
       <JourneySectionHeader
         title="Points à traiter"
+        titleHidden
         tag={isReadOnly ? READ_ONLY_TAG : null}
         context={<RegisterSummaryCards summary={controller.effectiveSummary} />}
         actions={<RegisterExportActions projectId={props.projectId} versionId={versionId} />}

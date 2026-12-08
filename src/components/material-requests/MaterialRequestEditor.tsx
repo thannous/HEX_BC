@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { MessageSquareText } from "lucide-react";
 
 import { LoadingState } from "@/components/layout/loading-state";
-import { PageHeader } from "@/components/layout/page-header";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,10 +34,12 @@ import { useMaterialRequestQuotes } from "./useMaterialRequestQuotes";
 import "./material-request-workbench.css";
 
 const STEP_PARAM = "etape";
-type RequestPageHeader = Pick<ComponentProps<typeof PageHeader>, "breadcrumbs" | "back">;
+/** The affaire's page frame around the request: its trail goes through « Achats », the affaire's list of requests. */
+type RequestPageHeader = { projectId: string; projectName: string; listHref: string };
 
 function requestHeader(pageHeader: RequestPageHeader, actions?: ReactNode) {
-  return <PageHeader {...pageHeader} actions={actions} title="Demande de matériel" className="mb-2 sm:mb-2" />;
+  return <AffairePageHead projectId={pageHeader.projectId} projectName={pageHeader.projectName}
+    parents={[{ label: "Achats", href: pageHeader.listHref }]} title="Demande de matériel" actions={actions} />;
 }
 
 /** The step named in the address, when it names one: a reload or a shared link opens the same step. */

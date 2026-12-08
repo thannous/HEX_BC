@@ -1,5 +1,4 @@
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { PublishPageTrail } from "@/components/shell/page-trail";
 import type { ReactNode } from "react";
 
 export type ProductionRibbonBreadcrumbItem = {
@@ -51,13 +50,11 @@ export function ProductionRibbonHeader({
     <div className="production-ribbon__primary" data-testid={testId}>
       <div className="production-ribbon__identity">
         <div className="production-ribbon__context">
-          {/* From 64rem the shell's status bar shows this trail, and this copy gives way. */}
+          {/* The workspace's trail, at the start of its top bar, at every width. */}
           <nav
             className="production-ribbon__breadcrumb"
             aria-label="Fil d'Ariane de l'espace de production"
-            data-repeated-by-header=""
           >
-            <PublishPageTrail items={breadcrumbs} />
             {breadcrumbs.map((item, index) => {
               const isCurrent = index === breadcrumbs.length - 1;
               return (

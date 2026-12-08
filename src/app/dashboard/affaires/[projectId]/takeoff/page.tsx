@@ -80,7 +80,7 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
       detail.kind === "detail" ? readSentCountProofKey(projectId, detail.address) : null,
     ]).catch(notFoundOrRethrow);
     return (
-      // The detail takes the height left under the trail (hidden from 64rem, where the shell's header names the page).
+      // The detail takes the height left under its trail, shown at every width.
       <div className="flex h-full min-h-0 flex-col gap-4">
         <Breadcrumbs items={[
           { label: "Affaires", href: "/dashboard/affaires" },

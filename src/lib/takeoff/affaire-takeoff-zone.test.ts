@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildAffaireTakeoffZone,
+  formatAffaireTakeoffZoneDate,
   type AffaireTakeoffZoneData,
   type AffaireTakeoffZoneInput,
   type AffaireTakeoffZoneJob,
@@ -96,7 +97,7 @@ describe("buildAffaireTakeoffZone", () => {
         gesture: { kind: "take_on", label: "Prendre en charge avec mon forfait", requestId: request().id, revision: 2 },
         options: { mode: "save_only" } });
       const director = zone({ canOperate: false, data: data({ request: request({ reason: "OPERATOR_REQUIRED" }) }) });
-      expect(director).toMatchObject({ message: "Métré non démarré — prise en charge par un métreur requise",
+      expect(director).toMatchObject({ message: "Prise en charge par un métreur requise.",
         gesture: null, options: null });
     });
 
@@ -129,7 +130,7 @@ describe("buildAffaireTakeoffZone", () => {
     it("tells a reservation from an analysis its Mac took, and follows both", () => {
       const evaluating = zone({ data: data({ request: request({ state: "evaluating", reason: null, hasPayer: true }) }) });
       expect(evaluating).toMatchObject({ status: "En préparation", live: true, options: { mode: "save_only" } });
-      expect(evaluating!.facts).toContain(`Demande enregistrée le ${formatTakeoffCompletionDate("2026-11-21T08:00:00.000Z")}`);
+      expect(evaluating!.facts).toContain(`Demande enregistrée le ${formatAffaireTakeoffZoneDate("2026-11-21T08:00:00.000Z")}`);
       const admitted = (status: AffaireTakeoffZoneJob["status"]) => zone({ data: data({ request: request({ state: "admitted",
         reason: null, hasPayer: true, admittedAt: "2026-11-21T08:05:00.000Z", units: { expected: 1, succeeded: 0, failed: 0, canceled: 0 },
         jobs: [job({ status, reviewHref: null, finishedAt: null })] }) }) });
@@ -148,19 +149,39 @@ describe("buildAffaireTakeoffZone", () => {
       expect(model!.facts).toContain("1 plan lu sur 2");
     });
 
-    it("ends with the review, the notice the members received and a relaunch naming that analysis", () => {
+    // The badge says the state, one sentence what to do, one fact the date: never « terminé » again in a notice.
+    it("ends with the review, what to do and its date once, and a relaunch naming that analysis", () => {
       const done = job();
-      const model = zone({ data: data({
+      const ended = (eventId: string) => zone({ data: data({
         request: request({ state: "closed", reason: null, outcome: "success", closedAt: "2026-11-21T08:20:00.000Z",
           units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [done], completionEventId: "event-1" }),
         latestReview: done,
-        latestEnd: { eventId: "event-1", outcome: "success", finishedAt: "2026-11-21T08:20:00.000Z", reason: null },
+        latestEnd: { eventId, outcome: "success", finishedAt: "2026-11-21T08:20:00.000Z", reason: null },
       }) });
+      const model = ended("event-1");
       expect(model).toMatchObject({ status: "Terminé", tone: "success", live: false,
-        reviews: [{ key: done.id, label: "Revoir l’analyse", href: done.reviewHref }],
-        notice: { eventId: "event-1", title: "Analyse terminée", at: formatTakeoffCompletionDate("2026-11-21T08:20:00.000Z") },
+        message: "Vérifiez les quantités proposées avant de les envoyer au devis.",
+        facts: [formatAffaireTakeoffZoneDate("2026-11-21T08:20:00.000Z")],
+        reviews: [{ key: done.id, label: "Revoir l’analyse", href: done.reviewHref }], planReviews: [], notice: null,
         options: { mode: "request", predecessorJobId: done.id } });
+      // The end of another analysis than the request's is still told.
+      expect(ended("event-2")!.notice).toEqual({ eventId: "event-2", title: "Analyse terminée",
+        at: formatTakeoffCompletionDate("2026-11-21T08:20:00.000Z"), reason: null });
       expect(model!.links).toContainEqual({ key: "activity", kind: "href", label: "Ouvrir le métré", href: `/dashboard/affaires/${projectId}/takeoff` });
+    });
+
+    // Eleven plans read, eleven reviews: one in ink (the latest plan read), each plan's under one disclosure, by name.
+    it("offers one review in ink and each plan's by its name for a reading of several plans, never identical labels", () => {
+      const plans = [1, 2, 3].map((index) => job({ id: `job-${index}`, name: index === 2 ? "Plan R+1.pdf" : null, reviewHref: reviewOf(`job-${index}`),
+        finishedAt: `2026-11-21T08:2${index === 3 ? 0 : index + 1}:00.000Z` }));
+      const model = zone({ data: data({ request: request({ state: "closed", reason: null, outcome: "success",
+        closedAt: "2026-11-21T08:30:00.000Z", units: { expected: 3, succeeded: 3, failed: 0, canceled: 0 }, jobs: plans }) }) });
+      expect(model!.reviews).toEqual([{ key: "job-2", label: "Revoir le dernier plan lu", href: reviewOf("job-2") }]);
+      expect(model!.planReviews).toEqual([
+        { key: "job-1", label: "Plan 1", href: reviewOf("job-1") },
+        { key: "job-2", label: "Plan R+1.pdf", href: reviewOf("job-2") },
+        { key: "job-3", label: "Plan 3", href: reviewOf("job-3") },
+      ]);
     });
 
     it("never hides an earlier review behind a later failure", () => {

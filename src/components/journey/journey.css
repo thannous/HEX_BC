@@ -8,6 +8,25 @@
 .journey-page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-6); margin-bottom: var(--space-8); }
 .journey-page-heading > div:first-child { min-width: 0; }
 .journey-page-meta { margin-bottom: var(--space-1); overflow-wrap: anywhere; }
+/* The frame's head (JourneyPageHead), the same on every page of a subject at every width. Line 1: the trail, its
+   parents muted links each 44 px high by its own height (no hit area overflowing onto a neighbour), « / » between
+   them, the page's h1 last in the display face at the screen-title size; then the tag, the context muted and the
+   actions at the row's end. The row wraps; nothing is cut. Line 2: one muted line. Then the small space before the page. */
+.journey-head-frame { min-width: 0; margin-bottom: var(--space-4); }
+.journey-page > .journey-head-frame + * { margin-top: 0; }
+.journey-head { min-width: 0; }
+.journey-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); min-width: 0; }
+.journey-head-trail { min-width: 0; }
+.journey-head-trail ol { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0; }
+.journey-head-trail li { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.journey-head-link { display: inline-flex; align-items: center; min-height: calc(var(--space-12) - var(--space-1)); border-radius: var(--radius-tag); color: var(--muted-foreground); font-size: var(--font-size-sm); overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 0.25em; }
+.journey-head-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
+.journey-head-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.journey-head-separator { color: var(--subtle-foreground); }
+.journey-head-title { font-family: var(--font-display-family); font-size: var(--type-screen-title); line-height: var(--line-height-snug); font-weight: 500; letter-spacing: var(--tracking-heading); color: var(--foreground); overflow-wrap: anywhere; }
+.journey-head-context { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.journey-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
+.journey-head-facts { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); overflow-wrap: anywhere; }
 .journey-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .journey-page-title { font-size: var(--font-size-2xl); line-height: var(--line-height-tight); font-weight: 500; letter-spacing: var(--tracking-heading); color: var(--foreground); overflow-wrap: anywhere; }
 .journey-tag { display: inline-flex; align-items: center; padding: calc(var(--space-1) / 2) var(--space-2); border-radius: var(--radius-tag); background: var(--info-light); color: var(--primary); font-size: var(--font-size-2xs); font-weight: 500; line-height: var(--line-height-tight); white-space: nowrap; }

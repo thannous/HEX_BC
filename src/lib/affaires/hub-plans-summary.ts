@@ -30,4 +30,9 @@ export type AffaireHubPlansSummaryData = {
   exceptionCount: number | null;
   openQuestionsCount: number;
   failureReasonLabel: string | null;
+  /**
+   * The affaire's list of items by decision once a reading finished (the takeoff table's count): how many are listed,
+   * wait for a decision, and were retained (accepted or entered). Absent or null without a list.
+   */
+  itemDecisions?: { listed: number; pending: number; retained: number } | null;
 };

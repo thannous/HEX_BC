@@ -55,7 +55,7 @@
   padding: var(--space-4);
 }
 
-/* ---------- the trail of a small screen (the shell's status bar shows it from 64rem) ---------- */
+/* ---------- the workshop's trail, at every width ---------- */
 
 .compactTrail {
   display: flex;

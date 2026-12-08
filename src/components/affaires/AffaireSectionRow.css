@@ -39,5 +39,5 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* On the affaire's pages other than the hub, the row stands above what the page shows. */
-.affaire-pages-sections { margin-block-end: var(--space-6); }
+/* The row stands directly under the page's head (AffairePageHead), inside its frame; gone from 64rem with the row. */
+.affaire-pages-sections > .affaire-workbench-nav { margin-block-start: var(--space-2); }

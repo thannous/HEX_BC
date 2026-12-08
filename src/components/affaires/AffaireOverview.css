@@ -6,9 +6,6 @@
 
 .affaire-overview { gap: var(--space-6); container: affaire-overview / inline-size; }
 
-/* The head's status line: the status tag, the scope, the remise date. */
-.affaire-overview-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font-size: var(--font-size-sm); color: var(--foreground-secondary); }
-
 /* Tabs on a hairline, the selected one underlined; 44 px targets under a coarse pointer. */
 .affaire-overview-tabs { inline-size: 100%; block-size: auto; justify-content: flex-start; gap: var(--space-6); padding-inline: 0; border-block-end: var(--border-width-thin) solid var(--border); }
 .affaire-overview-tabs [role="tab"] { flex: none; min-block-size: 2.5rem; padding-inline: 0; border-radius: 0; }
@@ -30,6 +27,9 @@
 .affaire-overview-add[data-active] { border-color: var(--action-primary); background: var(--secondary); }
 .affaire-overview-add > p.typo-data { font-size: var(--font-size-xs); color: var(--muted-foreground); }
 @media (prefers-reduced-motion: reduce) { .affaire-overview-add { transition: none; } }
+
+/* The review step's tasks, each with its count and its link: one per line, no bullet (the links carry the arrow). */
+.affaire-overview-tasks { display: flex; flex-direction: column; gap: var(--space-1); padding: 0; list-style: none; font-size: var(--font-size-sm); }
 
 /* An upcoming step without its figure yet. */
 .affaire-overview-later { color: var(--muted-foreground); font-size: var(--font-size-xs); }

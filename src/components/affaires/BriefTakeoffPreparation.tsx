@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { BRIEF_REVIEW_SECTIONS, type AffaireIntakeBriefDraft, type BriefReviewSection } from "@/lib/affaires/intake";
 import { TakeoffActionError } from "@/lib/takeoff/action-result";
+import { takeoffRequestHold } from "@/lib/takeoff/operator-state";
 
 export function BriefTakeoffPreparation({
   projectId, profileId, brief, reviewedSections, planSetId, analysisAvailable, pageNavigating, onRegisterSave, onBusyChange, onReviewBrief, onConfirmed,
@@ -68,7 +69,11 @@ export function BriefTakeoffPreparation({
         throw new TakeoffActionError({ status: 409, code, message: result.message, retryable: true, reloadSettings });
       }
       wakeAnalysisProgress();
-      toast.success({ title: "Brief confirmé.", ...(result?.takeoff?.message && { description: result.takeoff.message }) });
+      // The reason says why and what to do; the title says once that the takeoff did not start, or waits.
+      const takeoff = result?.takeoff;
+      const held = takeoff ? takeoffRequestHold(takeoff.state, takeoff.reason) : null;
+      toast.success({ title: held === "waiting" ? "Brief confirmé, métré en attente." : held ? "Brief confirmé, métré non démarré." : "Brief confirmé.",
+        ...(takeoff?.message && { description: takeoff.message }) });
       onConfirmed(fields.plans.length > 0);
     } finally {
       submitting.current = false;

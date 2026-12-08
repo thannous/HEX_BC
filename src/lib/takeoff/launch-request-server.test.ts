@@ -969,7 +969,7 @@ describe("confirmAffaireBriefWithTakeoff", () => {
     const result = await confirm("director", null);
     expect(readChatGptStore).not.toHaveBeenCalled();
     expect(calls("confirm")).toEqual([expect.objectContaining({ p_blocked_reason: "MANDATE_REQUIRED" })]);
-    expect(result.takeoff).toMatchObject({ reason: "OPERATOR_REQUIRED", message: "Métré non démarré — prise en charge par un métreur requise" });
+    expect(result.takeoff).toMatchObject({ reason: "OPERATOR_REQUIRED", message: "Prise en charge par un métreur requise." });
   });
 
   it.each([
@@ -1068,7 +1068,7 @@ describe("assumeTakeoffLaunchRequest", () => {
   it("refuses, in French, a gesture whose subscription cannot pay, and records nothing", async () => {
     vi.mocked(readChatGptStore).mockResolvedValue({ selectedId: null, profiles: [] } as never);
     const { calls } = gesture();
-    await expect(takeOn()).rejects.toMatchObject({ status: 422, message: expect.stringContaining("forfait ChatGPT non connecté") });
+    await expect(takeOn()).rejects.toMatchObject({ status: 422, message: expect.stringContaining("Forfait ChatGPT non connecté") });
     expect(calls("take_on")).toEqual([]);
   });
 
@@ -1128,7 +1128,7 @@ describe("launchTakeoffRelaunch", () => {
     vi.mocked(assertLocalChatGptHost).mockImplementationOnce(() => { throw new Error("refused"); });
     await expect(launchTakeoffRelaunch({ context: member("engineer"), projectId: PROJECT, planSetId: PLAN_SET, preparationRevision: 2,
       intentKey: "aaaaaaaa-0000-4000-8000-0000000000aa", predecessorJobId: null, host: "autre-poste.example:3000" }))
-      .rejects.toMatchObject({ status: 422, message: expect.stringContaining("cette adresse ne peut pas utiliser le forfait ChatGPT") });
+      .rejects.toMatchObject({ status: 422, message: expect.stringContaining("Cette adresse ne peut pas utiliser le forfait ChatGPT") });
     expect(calls("replay")).toEqual([]);
     expect(calls("replay_plans")).toEqual([]);
     expect(assertConfirmedTakeoffPreparation).not.toHaveBeenCalled();
@@ -1326,7 +1326,7 @@ describe("launchTakeoffRelaunch", () => {
   it("refuses a command of plans whose reading against the list passes its bounds, before any unit is admitted", async () => {
     vi.mocked(sealedMeasuringOrder).mockResolvedValueOnce(itemListSeal(1_700));
     const sealed = planCommand({ a: 3, b: 3 });
-    await expect(sealed.run([PLAN_FILE])).rejects.toMatchObject({ status: 422, message: "Métré non démarré — les plans « plan-a.pdf » "
+    await expect(sealed.run([PLAN_FILE])).rejects.toMatchObject({ status: 422, message: "Les plans « plan-a.pdf » "
       + "dépassent les limites d’une lecture contre la liste des postes. Lecture de 1\u202f700 postes sur 1 plan : 43 appels de "
       + "lecture, environ 1 h 05 sur un Mac. Au plus 480 appels de lecture par demande, 40 par plan et 154 pages par plan : "
       + "réduisez les plans ou les pages à lire." });

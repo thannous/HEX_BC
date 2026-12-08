@@ -52,6 +52,7 @@ import {
   fetchAffaireDashboardWorkspace,
   fetchAffaireHubMarginAnalysis,
   fetchAffaireHubPlansSummary,
+  fetchAffaireHubPlansSummaryWithItemDecisions,
   fetchAffaireHubSummary,
   fetchAffaireListWithContext,
   fetchAffaireManagerQueueSummary,
@@ -1090,6 +1091,147 @@ describe("affaires hub server", () => {
     expect(summary.exceptionCount).toBeNull();
     expect(summary.latestJob?.status).toBe("review_required");
     expect(summary.latestJob?.label).toBe("Revue requise");
+    // The shared summary never reads the list's decisions: only the overview's read asks for them.
+    expect(summary.itemDecisions).toBeUndefined();
+    expect(context.supabase.rpc).not.toHaveBeenCalledWith("count_takeoff_item_table", expect.anything());
+  });
+
+
+  it("counts the list items by decision with the takeoff table count once a reading finished", async () => {
+    const context = createHubContext({
+      tableScenarios: {
+        estimate_projects: [
+          {
+            maybeSingle: {
+              data: {
+                id: PROJECT_ID,
+                tenant_id: TENANT_ID,
+                user_id: USER_ID,
+                name: "Affaire Degraded",
+                reference: null,
+                client_name: null,
+                is_archived: false,
+              },
+              error: null,
+            },
+          },
+        ],
+        plan_sets: [
+          {
+            limit: { data: null, count: 1, error: null },
+          },
+        ],
+        takeoff_jobs: [
+          {
+            maybeSingle: {
+              data: {
+                id: "job-7",
+                status: "completed",
+                level: "B",
+                source_file_name: null,
+                created_at: "2026-03-05T11:00:00+00:00",
+                error_code: null,
+                error_message: null,
+                estimate_version_id: "ver-7",
+              },
+              error: null,
+            },
+          },
+        ],
+        plan_files: [
+          { limit: { data: null, count: 1, error: null } },
+          { limit: { data: [{ file_size_bytes: 100 }], error: null } },
+        ],
+      },
+    });
+
+    vi.mocked(fetchTakeoffDpgfSummaryForHub).mockRejectedValue(
+      new Error("Transient DB error")
+    );
+    // The table's count answers every facet; the hub asks for the decisions only.
+    const eq = vi.fn().mockResolvedValue({ data: [
+      { facet: "decision", value: "pending", label: null, items: 28 },
+      { facet: "decision", value: "accepted", label: null, items: 10 },
+      { facet: "decision", value: "entered", label: null, items: 2 },
+      { facet: "decision", value: "none", label: null, items: 5 },
+    ], error: null });
+    const tableRpc = context.supabase.rpc.getMockImplementation()!;
+    context.supabase.rpc.mockImplementation(((name: string) =>
+      name === "count_takeoff_item_table" ? { eq } : tableRpc(name)) as never);
+
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+
+    const summary = await fetchAffaireHubPlansSummaryWithItemDecisions(PROJECT_ID);
+
+    expect(context.supabase.rpc).toHaveBeenCalledWith("count_takeoff_item_table", { p_tenant_id: TENANT_ID, p_project_id: PROJECT_ID });
+    expect(eq).toHaveBeenCalledWith("facet", "decision");
+    expect(summary.itemDecisions).toEqual({ listed: 45, pending: 28, retained: 12 });
+  });
+
+  it("leaves the count out when the takeoff table cannot count it, so that the page keeps the one it knows", async () => {
+    const context = createHubContext({
+      tableScenarios: {
+        estimate_projects: [
+          {
+            maybeSingle: {
+              data: {
+                id: PROJECT_ID,
+                tenant_id: TENANT_ID,
+                user_id: USER_ID,
+                name: "Affaire Degraded",
+                reference: null,
+                client_name: null,
+                is_archived: false,
+              },
+              error: null,
+            },
+          },
+        ],
+        plan_sets: [
+          {
+            limit: { data: null, count: 1, error: null },
+          },
+        ],
+        takeoff_jobs: [
+          {
+            maybeSingle: {
+              data: {
+                id: "job-7",
+                status: "completed",
+                level: "B",
+                source_file_name: null,
+                created_at: "2026-03-05T11:00:00+00:00",
+                error_code: null,
+                error_message: null,
+                estimate_version_id: "ver-7",
+              },
+              error: null,
+            },
+          },
+        ],
+        plan_files: [
+          { limit: { data: null, count: 1, error: null } },
+          { limit: { data: [{ file_size_bytes: 100 }], error: null } },
+        ],
+      },
+    });
+
+    vi.mocked(fetchTakeoffDpgfSummaryForHub).mockRejectedValue(
+      new Error("Transient DB error")
+    );
+    // The table's count answers every facet; the hub asks for the decisions only.
+    const eq = vi.fn().mockResolvedValue({ data: null, error: { message: "Délai dépassé" } });
+    const tableRpc = context.supabase.rpc.getMockImplementation()!;
+    context.supabase.rpc.mockImplementation(((name: string) =>
+      name === "count_takeoff_item_table" ? { eq } : tableRpc(name)) as never);
+
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+
+    const summary = await fetchAffaireHubPlansSummaryWithItemDecisions(PROJECT_ID);
+
+    expect(context.supabase.rpc).toHaveBeenCalledWith("count_takeoff_item_table", { p_tenant_id: TENANT_ID, p_project_id: PROJECT_ID });
+    expect(eq).toHaveBeenCalledWith("facet", "decision");
+    expect("itemDecisions" in summary).toBe(false);
   });
 
 });
