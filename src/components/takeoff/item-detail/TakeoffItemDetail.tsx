@@ -765,6 +765,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     jobId: reading.answer.jobId, scopePages: [...new Set([...reading.answer.searchedPages, ...reading.answer.unreadablePages])] }
     : earlierAnswer && earlierJob ? { answerId: earlierAnswer.answerId, jobId: earlierJob, scopePages: earlierAnswer.scopePages }
       : null), [earlierAnswer, earlierJob, reading]);
+  // What the reading measured for this poste on this plan: « Repères du poste » says it beside its marks.
+  const marksMeasure = reading?.answer?.outcome === "measured" && reading.answer.quantity
+    ? { quantity: reading.answer.quantity.quantity, unit: reading.answer.quantity.unit } : null;
   const sentJob = reading?.sent ? reading.answer?.jobId : null;
   const symbolSource = address.marksRevision === undefined && canReview && loadSymbolSearch && !sentJob && view?.document.kind === "attested"
     && reading?.answer && view.reading?.answer?.answerId === reading.answer.answerId
@@ -980,7 +983,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     </ReviewFindingsWindowContext.Provider>
   );
   const marksPanel = blocked ? null
-    : <CountMarksPanel key={`reperes:${itemId}`} sent={!!sentJob} confirmationHref={confirmationHref} sheet className={styles.marksPanel} />;
+    : <CountMarksPanel key={`reperes:${itemId}`} sent={!!sentJob} confirmationHref={confirmationHref} sheet className={styles.marksPanel}
+      measured={marksMeasure} />;
   const layersSheet = useMemo<PlanLayersSheetTarget | null>(() => (
     !blocked && !hideItem && view && view.document.kind !== "unavailable" && view.plan.contentSha256
       ? { planLogicalId: view.plan.key, planContentSha256: view.plan.contentSha256,

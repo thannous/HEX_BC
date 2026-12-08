@@ -303,18 +303,32 @@ describe("Propositions de repères", () => {
     const answers = await readCountAnswers(seeded.projectId);
     const answer = answers[seeded.itemIds[0]]!;
     const detail = `/dashboard/affaires/${seeded.projectId}/takeoff?poste=${seeded.itemIds[0]}&plan=${seeded.planId}`;
+    const view = (page: number, more = "") => apiRequest<Envelope<MarksView & { nextAfter: string | null }>>(ui.browser,
+      "GET", `/api/affaires/${seeded.projectId}/takeoff/count-marks?reponse=${answer}&page=${page}${more}`);
     await app.open(detail + "&page=2");
+    // The API is read through the open page's session.
+    const seededMarks = (await view(2)).body.data.marks;
+    const agreedId = seededMarks.find((mark) => Math.abs(mark.x - 0.15) < 0.01)!.markId;
+    const tileId = seededMarks.find((mark) => Math.abs(mark.x - 0.6) < 0.01)!.markId;
     const panel = screen.getByRole("button","Repères du poste", { exact: true });
     if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
-    const list = screen.getByRole("grid","Repères du poste sur la page");
-    const agreed = list.getByRole("row", /Deux lectures concordantes/);
-    await expect(agreed).toContainText("Lecture par tuile n° 1 v1 · non qualifié");
+    const list = screen.getByRole("listbox","Repères du poste sur la page");
+    const markRow = (id: string) => ui.locator(`[data-testid="repere-ligne"][data-mark="${id}"]`);
+    // A row says its state and origin in short words; the full words are in « Preuve du repère » once it is selected.
+    const agreed = markRow(agreedId);
+    await expect(agreed).toContainText("analyse");
     await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
     await agreed.click();
-    await agreed.getByRole("gridcell", /Deux lectures concordantes/).scrollIntoView();
+    await agreed.scrollIntoView();
+    await ui.locator('[data-testid="reperes-preuve"] > summary').click();
+    const origin = ui.locator('[data-testid="reperes-origine"]');
+    await expect(origin).toContainText("Deux lectures concordantes");
+    await expect(origin).toContainText("Lecture par tuile n° 1 v1 · non qualifié");
     const originsShot = await app.screenshot("reperes02-origines");
     await list.press("r");
-    await list.getByRole("row", /Lecture par tuile n° 2/).click();
+    // Retained, the first mark stays listed while selected; the second is still to look at again.
+    await markRow(tileId).click();
+    await expect(origin).toContainText("Lecture par tuile n° 2");
     await list.press("Delete");
     const dialog = screen.getByRole("dialog");
     await dialog.getByRole("radio","Légende ou détail").click();
@@ -323,10 +337,10 @@ describe("Propositions de repères", () => {
     await expect(ui.locator('[data-testid="reperes-proposes"]')).toContainText("5000");
     await app.open(detail + "&page=2");
     if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
+    // Nothing left to look at again on page 2: the list opens on « Retenus ».
+    await expect(screen.getByRole("radio", "Retenus (1)", { exact: true })).toBeChecked();
     await expect(list).toContainText("Retenu");
-    await expect(list.getByRole("row", /Lecture par tuile n° 2/)).toHaveCount(0);
-    const view = (page: number, more = "") => apiRequest<Envelope<MarksView & { nextAfter: string | null }>>(ui.browser,
-      "GET", `/api/affaires/${seeded.projectId}/takeoff/count-marks?reponse=${answer}&page=${page}${more}`);
+    await expect(markRow(tileId)).toHaveCount(0);
     expect((await view(2)).body.data.summary).toMatchObject({ retained: 1, proposed: 5000, reread: 0, quantity: null });
     expect((await view(2, "&etats=removed")).body.data.total).toBe(1);
     const readStart = performance.now();
@@ -343,7 +357,7 @@ describe("Propositions de repères", () => {
     await app.open(detail + "&page=7");
     await expect(screen.getByRole("img", "plan-1.pdf, page 7", { exact: true })).toBeVisible({ timeout: 30_000 });
     if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
-    await expect(ui.locator('[data-testid="reperes-charges"]')).toContainText("5000 au total");
+    await expect(screen.getByRole("radio", "À relire (5000)", { exact: true })).toBeChecked();
     const openMs = Math.round(performance.now() - openStart);
     expect(seeded.publicationMs).toBeGreaterThan(0);
     const denseShot = await app.screenshot("reperes02-page-dense");

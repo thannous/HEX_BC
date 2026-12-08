@@ -25,24 +25,39 @@ function readerKey(event: KeyboardEvent<HTMLElement>) {
     && event.currentTarget.contains(event.target) && !isItemDetailFieldTarget(event.target);
 }
 
-/** Keep the shortcut inside the active review and its plan, including the final status before the review is closed. */
-export function CountSymbolReviewReader({ children, className }: { children: ReactNode; className: string }) {
+/**
+ * The last decision of the guided review undone (its retain or removal of a candidate), the review taken back to it: null
+ * when there is none to undo now. Reached by Ctrl+Z / ⌘Z in the review and by « Annuler la dernière décision ».
+ */
+function useUndoLastDecision(): (() => boolean) | null {
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
   const review = useCountSymbolReviewQueue();
+  if (!review?.queue || !marks?.panel.open || !marks.canEdit || marks.saving || marks.dialog || marks.question || marks.refusedQuestion
+    || marks.mode.kind !== "idle" || marks.pointingBlocked || !search?.current || search.previousSearch || search.checkingScope
+    || search.result?.stale !== false || search.busy || search.selecting) return null;
+  const entry = marks.draft?.entries.at(-1);
+  if (!entry?.markId || !entry.symbolCandidate || (entry.from !== "proposed" && entry.from !== "to_attribute")
+    || (entry.gesture.op !== "retain" && entry.gesture.op !== "remove")) return null;
+  const sheet = reviewSheets(search).find(({ answerId, page }) => answerId === search.current?.answerId && page === entry.page);
+  if (!sheet) return null;
+  const queue = review.queue;
+  const markId = entry.markId;
+  return () => {
+    if (!marks.withoutEntry(entry.id)) return false;
+    review.setQueue([sheet, ...queue.filter((remaining) => !sameSymbolPage(sheet, remaining))], markId);
+    if (!sameSymbolPage(search.current, sheet)) search.openPage(sheet.plan, sheet.page);
+    return true;
+  };
+}
+
+/** Keep the shortcut inside the active review and its plan, including the final status before the review is closed. */
+export function CountSymbolReviewReader({ children, className }: { children: ReactNode; className: string }) {
+  const undo = useUndoLastDecision();
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (!readerKey(event) || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "z") return;
-    if (!review?.queue || !event.currentTarget.querySelector("[data-count-symbol-review]") || !marks?.panel.open || !marks.canEdit || marks.saving || marks.dialog || marks.question || marks.refusedQuestion
-      || marks.mode.kind !== "idle" || marks.pointingBlocked || !search?.current || search.previousSearch || search.checkingScope
-      || search.result?.stale !== false || search.busy || search.selecting) return;
-    const entry = marks.draft?.entries.at(-1);
-    if (!entry?.markId || !entry.symbolCandidate || (entry.from !== "proposed" && entry.from !== "to_attribute")
-      || (entry.gesture.op !== "retain" && entry.gesture.op !== "remove")) return;
-    const sheet = reviewSheets(search).find(({ answerId, page }) => answerId === search.current?.answerId && page === entry.page);
-    if (!sheet || !marks.withoutEntry(entry.id)) return;
-    event.preventDefault();
-    review.setQueue([sheet, ...review.queue.filter((remaining) => !sameSymbolPage(sheet, remaining))], entry.markId);
-    if (!sameSymbolPage(search.current, sheet)) search.openPage(sheet.plan, sheet.page);
+    if (!undo || !event.currentTarget.querySelector("[data-count-symbol-review]")) return;
+    if (undo()) event.preventDefault();
   }
   return <div className={className} onKeyDown={onKeyDown}>{children}</div>;
 }
@@ -53,6 +68,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
   const review = useCountSymbolReviewQueue();
+  const undo = useUndoLastDecision();
   const queue = review?.queue;
   const setQueue = review?.setQueue;
   const focusedQueue = useRef<typeof queue>(null);
@@ -127,6 +143,13 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
     if (action.kind === "retain") marks.decide("retain", id);
     else marks.openDialog("remove", id);
   }
+  // One button, wherever the review stands: under the candidate's gestures while a sheet is reviewed, and still there once
+  // the review is over (the last decision of the last sheet can be undone by the pointer as by Ctrl+Z / ⌘Z).
+  const undoButton = undo ? (
+    <Button size="xs" variant="ghost" onClick={() => { undo(); }}>
+      Annuler la dernière décision<kbd aria-hidden="true" className="font-mono text-micro font-normal opacity-70">Ctrl+Z</kbd>
+    </Button>
+  ) : null;
   return (
     <section className="shrink-0 space-y-1 border-b border-border bg-surface px-4 py-2" aria-label="Revue guidée des symboles" data-count-symbol-review onKeyDown={onCandidateKey}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -149,6 +172,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
             <Button size="xs" variant="outline" aria-disabled={cannotDecide} onClick={() => {
               if (!cannotDecide) marks.openDialog("remove", id);
             }}>Retirer ce candidat</Button>
+            {undoButton}
           </div>
           {proposal ? <CountSymbolEvidence proposal={proposal} /> : null}
           {onSheet && !id ? <CountSymbolVerifyPage /> : null}
@@ -162,7 +186,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
             <p className="text-xs">La revue ne peut pas continuer sur cette feuille.</p>
           ) : null}
         </div>
-      ) : null}
+      ) : undoButton}
     </section>
   );
 }

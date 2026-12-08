@@ -69,7 +69,8 @@ function CountReferenceComparison({ line }: { line: ItemDetailLine }) {
  * The count's own panel in the end column: the count beside the DPGF, then the marks, edge to edge (the marks' list
  * draws its own insets). It folds as the marks' list.
  */
-function CountPanel({ line, sent, confirmationHref }: { line: ItemDetailLine; sent: boolean; confirmationHref: string | null }) {
+function CountPanel({ line, answer, sent, confirmationHref }: { line: ItemDetailLine; answer: ItemDetailAnswer | null; sent: boolean;
+  confirmationHref: string | null }) {
   const marks = useCountMarks();
   // The marks' scope holds the choice and counts every ask to open it; the frame's fold stays here, apart from it.
   const outsideScope = useWorkspacePanelState(false);
@@ -94,7 +95,8 @@ function CountPanel({ line, sent, confirmationHref }: { line: ItemDetailLine; se
     {exportable && loaded && /porte|door/i.test(line.label) && <details><summary>Rapprocher la nomenclature des portes</summary>
       <DoorScheduleReview key={loaded.marks.filter(m=>m.state==="retained").map(m=>m.markId).join(",")} references={loaded.marks.filter(m=>m.state==="retained").map(m=>m.markId)} marks={loaded.marks.filter(m=>m.state==="retained").map(()=>line.label)} source={line.label+" · p. "+loaded.page}/>
     </details>}
-    <CountMarksPanel sent={sent} className={styles.countPanel} confirmationHref={confirmationHref} />
+    <CountMarksPanel sent={sent} className={styles.countPanel} confirmationHref={confirmationHref}
+      measured={answer?.outcome === "measured" && answer.quantity ? { quantity: answer.quantity.quantity, unit: answer.quantity.unit } : null} />
   </WorkspacePanel>;
 }
 
@@ -130,7 +132,7 @@ function CountWorkspace({ projectId, line, reading, page, scopePages, resolution
       <ItemDetailPlanFrame plan={plan} className="h-full" layer={pageFrame => <><CountMarksLayer frame={pageFrame} /><CountSymbolSearchLayer frame={pageFrame} />
         <IdenticalSymbolsLayer frame={pageFrame} projectId={projectId} /></>} />
     </div>}
-    end={<>{frame.poste}<CountPanel line={line} sent={reading.sent} confirmationHref={frame.confirmationHref} /></>}
+    end={<>{frame.poste}<CountPanel line={line} answer={reading.answer} sent={reading.sent} confirmationHref={frame.confirmationHref} /></>}
     bottom={<ItemDetailPlanToolbar plan={plan} surfaceHref={null} />} />;
 }
 

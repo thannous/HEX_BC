@@ -391,56 +391,6 @@ div.topStart > * {
 .countPanel {
   max-block-size: none;
   border-block-start: 0;
-  container-type: inline-size;
-}
-
-/* The count's marks keep to its panel of 18 or 20rem: under 28rem each mark reads as a card, its number at the start
-   and its cells stacked beside it (drawing, state, origin, position, decision), so the list never scrolls sideways and
-   loses no column. The grid keeps its roles (they are explicit) and its headings for assistive technologies. The
-   detail's « Repères du poste » keeps its columns. */
-@container (width < 28rem) {
-  .countPanel table[role="grid"],
-  .countPanel table[role="grid"] > tbody {
-    display: block;
-  }
-
-  .countPanel table[role="grid"] > thead {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .countPanel table[role="grid"] > tbody > tr {
-    display: grid;
-    grid-template-columns: 2.5rem minmax(0, 1fr);
-    gap: var(--space-1) var(--space-2);
-    padding: var(--space-2) var(--density-cell-px);
-    border-block-end: var(--border-width-thin) solid var(--border);
-  }
-
-  .countPanel table[role="grid"] > tbody > tr:last-child {
-    border-block-end: 0;
-  }
-
-  .countPanel table[role="grid"] > tbody > tr > td {
-    grid-column: 2;
-    min-inline-size: 0;
-    padding: 0;
-    border: 0;
-    white-space: normal;
-  }
-
-  .countPanel table[role="grid"] > tbody > tr > td:first-child {
-    grid-column: 1;
-    grid-row: 1 / span 6;
-  }
-
-  .countPanel table[role="grid"] > tbody > tr > td[colspan] {
-    grid-column: 1 / -1;
-  }
 }
 
 .countComparison {

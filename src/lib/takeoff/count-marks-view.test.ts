@@ -218,6 +218,13 @@ describe("what the screen shows of a page", () => {
       { id: keys(), markId: id(1), page: 7, state: "retained", reason: "duplicate", note: null }, keys()))).toMatchObject({ retained: 0 });
   });
 
+  it("counts the marks of a newer reading left to look at again, as the window's chip does", () => {
+    // Two marks of a newer reading (pending) and nothing else: the member retains one of them.
+    const draft = draftDecide(emptyCountMarkDraft(ANSWER, 1, keys()), { id: keys(), op: "retain", markId: id(1), page: 7,
+      state: "pending", restoredTo: "retained", word: null }, keys());
+    expect(draftCountPreview({ proposed: 0, toAttribute: 0, retained: 0, pending: 2 }, draft)).toEqual({ proposed: 1, retained: 1, changes: 1 });
+  });
+
   it("counts a gesture from the state its mark has now, once the marks were read again", () => {
     // Made on a proposed mark, which another member retained meanwhile: saving removes a retained mark.
     const draft = draftDecide(draftRemove(emptyCountMarkDraft(ANSWER, 1, keys()), { id: keys(), markId: id(1), page: 7,
