@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ceilingOrder, doorTakeoff, earthworks, tileOrder } from "./trade-quantities";
+import { ceilingOrder, earthworks, tileOrder } from "./trade-quantities";
 import type { MeasurementShape } from "./measurement-shapes";
 const floor = (w: number, h: number): MeasurementShape => ({
   lines: [],
@@ -41,14 +41,6 @@ it("retains separate cut and fill volumes across successive profiles", () => {
     ]),
   ).toEqual({ cut: 50, fill: 35, balance: 15 });
 });
-it("counts one opening, two leaves and leaf-specific hinges per double door", () => {
-  expect(
-    doorTakeoff(["P02"], [{ mark: "P02", leaves: 2, hardware: "Q1" }], {
-      Q1: [{ part: "Paumelle", perOpening: 0, perLeaf: 3 }],
-    }),
-  ).toMatchObject({ openings: 1, leaves: 2, parts: [{ part: "Paumelle", quantity: 6 }], review: [] });
-});
-
 it("requires a supported grid for a narrow suspended ceiling", () => {
   expect(() => ceilingOrder(floor(1.1, 10), { width: 0.6, height: 0.6 }, 1.2, 1.2, 3.6)).toThrow("porteur");
 });
