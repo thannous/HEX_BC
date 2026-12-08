@@ -1770,6 +1770,21 @@
         "Après application, les tables takeoff_internal.geometry_price_allocations et geometry_price_permits, public.customers et customer_contacts et les cinq tables takeoff_plan_trace* ont RLS actif, avec les politiques et droits du SQL. Les colonnes customer_id, customer_contact_id et imposed_pu_ht_cents existent, la contrainte du PU imposé est validée et aucune ligne n’en porte. Les fonctions remplacées ont le corps du SQL fusionné et gardent leurs droits EXECUTE. Les fonctions privées ne sont exécutables ni par anon ni par authenticated ; seules edit_takeoff_plan_traces et read_takeoff_plan_traces sont accordées à authenticated, comme le prévoit le SQL.",
         "Les conseillers de sécurité sont passés de 183 à 188 avis, dans les mêmes 4 catégories. Les cinq nouveaux avis découlent de choix du SQL : RLS sans politique sur takeoff_plan_trace_commands et les deux tables takeoff_internal, et fonctions SECURITY DEFINER exécutables par authenticated pour edit_takeoff_plan_traces et read_takeoff_plan_traces. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
       ]
+    },
+    {
+      "date": "2026-12-08",
+      "title": "Métré · repères situés par les libellés cités",
+      "migrations": [
+        "20261208172136_takeoff_count_mark_label_positions"
+      ],
+      "checks": [
+        "La PR #1111 a été fusionnée dans main au commit 4e88e44e1 avant l’application. https://github.com/thannous/HEX_BC/pull/1111",
+        "Le registre partagé est passé de 532 à 533 entrées ; l’empreinte des entrées antérieures est restée 0e2daf78f168fc86412c93d4e4c66d4384879b6f03cb6c3935ca69e1ec8331a0.",
+        "La version 20261208185146 contient un seul bloc SQL de 40 408 octets dont le SHA-256 égale le fichier fusionné sans son dernier saut de ligne : 21579a723779e2adb51d6e8a2261c5aa4e68b5762521ebbe86df0acd1e11d17d.",
+        "Le prévol a vérifié l’absence de private.takeoff_count_mark_labels_only et de public.locate_takeoff_answer_count_marks, la présence de takeoff_count_answer_states, et que le md5 de public.publish_takeoff_item_answers (1d9378d5bacb9b02b6954806ac01477b) égalait sa dernière définition dans le dépôt (20261126190637).",
+        "Après application, public.publish_takeoff_item_answers a le corps du SQL fusionné (md5 c8b3ffd0dbfbc1a76f18f357f5c28e5c). private.takeoff_count_mark_labels_only n’est exécutable que par son propriétaire ; public.locate_takeoff_answer_count_marks seulement par service_role, comme le prévoit le SQL.",
+        "Les conseillers de sécurité sont inchangés : 188 avis dans les mêmes 4 catégories (48 INFO, 140 WARN). La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
     }
   ]
 }
