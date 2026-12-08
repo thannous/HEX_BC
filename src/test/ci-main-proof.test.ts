@@ -440,6 +440,57 @@ describe("ci-main-proof cryptographic reuse", () => {
     expect(nodeAfter).not.toBe(nodeBefore);
   });
 
+  it("changes the jsdom digest when an input of the interface catalogue changes", () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ci-main-proof-catalogue-")));
+    tempDirs.push(root);
+    for (const [rel, content] of [
+      [".nvmrc", "26.12.1\n"],
+      [".npmrc", "install-links=true\n"],
+      ["package.json", '{"name":"fixture"}\n'],
+      ["package-lock.json", '{"lockfileVersion":3}\n'],
+      ["tsconfig.json", '{"compilerOptions":{}}\n'],
+      ["vitest.config.ts", "export default {};\n"],
+      ["vitest.critical.config.ts", "export default {};\n"],
+      ["scripts/ci-main-proof.mjs", "// proof\n"],
+      ["scripts/tester-army/installed-dependencies.mjs", "export {};\n"],
+      [".github/workflows/quality-gate.yml", "name: Quality Gate\n"],
+      ["config/critical-coverage-tests.json", '["src/lib/auth/tenant-context.test.ts"]\n'],
+      ["src/lib/auth/tenant-context.test.ts", "export {};\n"],
+      ["src/lib/auth/tenant-context.ts", "export {};\n"],
+      ["src/lib/auth/session-check.ts", "export {};\n"],
+      ["src/lib/supabase/service-role.ts", "export {};\n"],
+      ["src/test/required-environment.ts", "export {};\n"],
+      ["src/test/vitest.setup.ts", "export {};\n"],
+      ["src/components/i18n/ui-copy.test.ts", "export {};\n"],
+      ["src/app/page.tsx", "export default function Page() { return <p>Bonjour</p>; }\n"],
+      ["src/app/page.test.tsx", "export {};\n"],
+      ["src/lib/takeoff/trade-quantity-labels.json", '{"mur":"mur"}\n'],
+      ["scripts/i18n/catalogue.cjs", "// catalogue\n"],
+      ["public/locales/ui/ja.json", '{"Bonjour":"こんにちは"}\n'],
+      ["docs/README.md", "# Docs\n"],
+    ] as const) {
+      writeFixtureFile(root, rel, content);
+    }
+    const digest = () => computeScopeDigest("tests-jsdom", { root, runnerImage: ["ubuntu24", "20261201.1"] }).digest;
+    let previous = digest();
+    // No jsdom test imports the page or the catalog: without them, main's green proof would be reused.
+    for (const [rel, content] of [
+      ["src/app/page.tsx", "export default function Page() { return <p>Bonsoir</p>; }\n"],
+      ["public/locales/ui/ja.json", '{"Bonjour":"こんにちは","Bonsoir":"こんばんは"}\n'],
+      ["src/lib/takeoff/trade-quantity-labels.json", '{"mur":"mur","gaine":"gaine"}\n'],
+      ["scripts/i18n/catalogue.cjs", "// catalogue, revised\n"],
+    ] as const) {
+      writeFixtureFile(root, rel, content);
+      const next = digest();
+      expect(next, rel).not.toBe(previous);
+      previous = next;
+    }
+    for (const rel of ["src/app/page.test.tsx", "docs/README.md"]) {
+      writeFixtureFile(root, rel, "// revised\n");
+      expect(digest(), rel).toBe(previous);
+    }
+  });
+
   it.each(Object.keys(SCOPES))("reads the %s proof from steps its workflow really names", (scopeName) => {
     const scope = SCOPES[scopeName as keyof typeof SCOPES];
     const lines = fs.readFileSync(path.join(process.cwd(), scope.workflowPath), "utf8").split("\n");
