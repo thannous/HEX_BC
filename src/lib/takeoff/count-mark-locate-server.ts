@@ -80,6 +80,11 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
   const { generation, unread } = await locateLabelGeneration({ bytes, deadline,
     answers: [{ itemId: answer.item_id, label: entry.data.label, observations: counted }] });
   if (!generation) return result(false, 0, 0, unread.length);
+  // The command checks the answer is still the current reading both before and after it locks the answer's marks state
+  // (TI-798, 20261208201633_takeoff_count_mark_label_ocr.sql): that second check covers the writers that take the same
+  // lock (a mark edit, another locate). A new reading of the poste publishes without that lock, so one published between
+  // the check and this command's writes is not seen: the same window as a mark edit's, and the proposals then stay on the
+  // replaced answer, which is history.
   const { data, error: locateError } = await createServiceRoleClient().rpc("locate_takeoff_answer_count_marks", {
     p_tenant_id: context.tenantId, p_project_id: project.id, p_actor_id: context.userId, p_answer_id: answerId,
     p_pages: generation.pages as never, p_marks: generation.marks as never,

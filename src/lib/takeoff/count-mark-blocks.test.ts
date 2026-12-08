@@ -4,7 +4,7 @@ import {
   blockCrops, blockLabels, blockPromptSentence, blockSourceKey, blockTiles, centredSquare, schematicTargets,
 } from "./count-mark-blocks";
 import {
-  acceptedLetter, clearBorderInk, recolourToBlack, schematicLetterCrop, typeWordLetter,
+  acceptedLetter, clearBorderInk, loneBarLetter, recolourToBlack, schematicLetterCrop, typeWordLetter,
 } from "./count-mark-label-ocr-child.mjs";
 
 const text = (str: string, x: number, y: number, extra: Partial<{ width: number; height: number; angle: number }> = {}) =>
@@ -124,6 +124,18 @@ describe("the type letter of a schematic image", () => {
     expect([data[0], data[16], data[12]]).toEqual([0, 0, 255]);
     clearBorderInk(data, 3, 3);
     expect([data[0], data[16]]).toEqual([255, 0]);
+  });
+
+  it("reads a lone upright bar as « I » when the recognizer sees nothing, and no other shape", () => {
+    const ink = (width: number, height: number, inked: (x: number, y: number) => boolean) => {
+      const data = new Uint8ClampedArray(width * height * 4).fill(255);
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (inked(x, y)) data.fill(0, (y * width + x) * 4, (y * width + x) * 4 + 3);
+      return data;
+    };
+    expect(loneBarLetter(ink(110, 75, (x, y) => x >= 15 && x <= 16 && y >= 30 && y < 48), 110, 75)).toBe("I");
+    expect(loneBarLetter(ink(110, 75, (x, y) => x >= 15 && x <= 30 && y >= 30 && y < 48), 110, 75)).toBeNull();
+    expect(loneBarLetter(ink(110, 75, (x, y) => (x === 15 || x === 30) && y >= 30 && y < 48), 110, 75)).toBeNull();
+    expect(loneBarLetter(ink(110, 75, () => false), 110, 75)).toBeNull();
   });
 
   it("accepts one letter A–Z, its circle's traces aside", () => {

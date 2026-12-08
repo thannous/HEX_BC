@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MIN_SOURCE_DPI, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI, OCR_RENDER_MAX_SIDE_PX,
-  ocrPageTexts,
+  OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MIN_SOURCE_DPI, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI, OCR_RENDER_MAX_PIXELS,
+  OCR_RENDER_MAX_SIDE_PX, ocrPageTexts,
 } from "./count-mark-label-ocr";
-import { ocrImagePlacements, ocrRenderScale } from "./count-mark-label-ocr-child.mjs";
+import { imageRgba, ocrImagePlacements, ocrRenderScale } from "./count-mark-label-ocr-child.mjs";
 
 // Fictional operator codes and lists, in the shape pdf.js gives them (fnArray, argsArray).
 const OPS = { save: 10, restore: 11, transform: 12, paintFormXObjectBegin: 74, paintFormXObjectEnd: 75, paintImageXObject: 85,
@@ -52,9 +52,24 @@ describe("which images of a page are read", () => {
     expect(found[0].sourceDpi).toBeCloseTo(720);
   });
 
-  it("renders an image's place at the reading resolution, lowered so no side passes the cap", () => {
-    expect(ocrRenderScale({ x0: 0, y0: 0, x1: 774, y1: 547 }, OCR_RENDER_DPI, OCR_RENDER_MAX_SIDE_PX)).toBe(2);
-    expect(ocrRenderScale({ x0: 0, y0: 0, x1: 4096, y1: 100 }, OCR_RENDER_DPI, OCR_RENDER_MAX_SIDE_PX)).toBe(1);
+  it("draws an image's place at the reading resolution, lowered so no side passes the cap nor the crop its pixels", () => {
+    const scale = (x1: number, y1: number) => ocrRenderScale({ x0: 0, y0: 0, x1, y1 }, OCR_RENDER_DPI, OCR_RENDER_MAX_SIDE_PX,
+      OCR_RENDER_MAX_PIXELS);
+    // A measured schematic (774 × 547 pt) keeps its 144 dpi: about 1550 × 1100 px.
+    expect(scale(774, 547)).toBe(2);
+    expect(scale(4096, 100)).toBe(0.5);
+    const square = scale(2400, 2400);
+    expect((2400 * square) ** 2).toBeCloseTo(OCR_RENDER_MAX_PIXELS);
+  });
+
+  it("turns a decoded image of each kind into RGBA pixels", () => {
+    expect([...imageRgba({ width: 2, height: 1, kind: 2, data: new Uint8Array([1, 2, 3, 4, 5, 6]) }) ?? []])
+      .toEqual([1, 2, 3, 255, 4, 5, 6, 255]);
+    expect([...imageRgba({ width: 1, height: 1, kind: 3, data: new Uint8Array([9, 8, 7, 6]) }) ?? []]).toEqual([9, 8, 7, 6]);
+    // One bit per pixel, rows padded to a byte: 1 is white.
+    expect([...imageRgba({ width: 2, height: 2, kind: 1, data: new Uint8Array([0b10000000, 0b01000000]) }) ?? []])
+      .toEqual([255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255]);
+    expect(imageRgba({ width: 2, height: 2, kind: 2, data: new Uint8Array(3) })).toBeNull();
   });
 });
 

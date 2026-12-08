@@ -7,9 +7,9 @@ import type { VectorText } from "./vectors/extraction";
  * (which images, at which resolution) and how the words read come back as text runs for the same matcher
  * (count-mark-labels.ts), in the page's visible points (the frame of the marks).
  *
- * Measured on two real plans (31 labels, 6 schematics of 4960 × 3507 px placed at 461 dpi): the page area of an image
- * rendered at 144 dpi and read whole finds 31/31 with no false hit, at most 0.9 pt off, in about 1 to 1.5 s per schematic
- * on one CPU thread; at 216 dpi the same 31/31 costs about 2.6 s each. Cutting an image into tiles cuts words. A source
+ * Measured on two real plans (31 labels, 6 schematics of 4960 × 3507 px placed at 461 dpi): each image drawn alone at
+ * 144 dpi (about 1550 × 1100 px) and read whole finds 31/31 with no false hit, in about 1 to 1.5 s per schematic on one CPU
+ * thread; at 216 dpi the same 31/31 costs about 2.6 s each. Cutting an image into tiles cuts words. A source
  * under 150 dpi is not read: enlarged by the render, it makes the recognizer invent words (« cYanmaGentaYel » at 0.5 to
  * 0.9), and on those plans it was a table of diameters, which cost most of the time and memory and gave one false hit.
  */
@@ -18,9 +18,14 @@ import type { VectorText } from "./vectors/extraction";
 export const OCR_IMAGE_MIN_SIDE_PT = 144;
 /** An image covering this share of the page or more is a scan of the page (out of scope: such a page is not located). */
 export const OCR_IMAGE_MAX_PAGE_SHARE = 0.8;
-/** The resolution an image's place on the page is rendered at, and the largest side of that render. */
+/**
+ * The resolution an image's place on the page is drawn at, the largest side and the most pixels of that crop (the
+ * recognizer's memory grows with them: a blank 2048 × 2048 crop took 860 MB more), and the largest image decoded at all.
+ */
 export const OCR_RENDER_DPI = 144;
-export const OCR_RENDER_MAX_SIDE_PX = 4096;
+export const OCR_RENDER_MAX_SIDE_PX = 2048;
+export const OCR_RENDER_MAX_PIXELS = 2_500_000;
+export const OCR_MAX_IMAGE_PIXELS = 48_000_000;
 /** At most this many images of a page are read (the largest sources first). */
 export const OCR_PAGE_MAX_IMAGES = 12;
 /** The effective resolution an image must have on the page to be read. */
@@ -37,7 +42,7 @@ export type OcrText = { text: VectorText; confidence: number };
 
 /**
  * The words of the images read, back in visible-page points: a pixel p of a render is the point x0 + p / scale (the
- * render is the page's own viewport, rotation included, moved to the image's corner), kept from OCR_MIN_CONFIDENCE.
+ * crop is the page's own viewport, rotation included, moved to the image's corner), kept from OCR_MIN_CONFIDENCE.
  */
 export function ocrPageTexts(images: readonly OcrImageWords[]): OcrText[] {
   return images.flatMap((image) => image.words.flatMap(({ text, confidence, box }) => {
