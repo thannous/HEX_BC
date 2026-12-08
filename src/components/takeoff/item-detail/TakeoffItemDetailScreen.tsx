@@ -455,6 +455,9 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   if (noticePerimeter !== perimeterKey) {
     setNoticePerimeter(perimeterKey);
     setNotice(null);
+    // An analysis's list that could not be read again is that analysis's own refusal: it is not said on the perimeter
+    // the member went to, where nothing reads that list. A refusal of the affaire itself holds for every perimeter.
+    if (isTakeoffApiError(refusal) && refusal.code === "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED") setRefusal(null);
   }
   const choiceTitle = useRef<HTMLHeadingElement>(null);
   /** Commands under way, an inclusion (no confirmation) included. */
