@@ -623,7 +623,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // « Surbrillance du poste »: the poste's choice, held above the plan's frame, and whether the member wants it shown.
   const highlightSelection = usePosteHighlightSelection(itemId);
   const highlightSummaries = usePosteHighlightSummary();
-  const { choice: highlightChoice } = usePosteHighlight();
+  const { choice: highlightChoice, change: changeHighlight } = usePosteHighlight();
+  // Choosing a poste shows its elements: a highlight turned off on one poste comes back on the next one chosen.
+  useEffect(() => { changeHighlight({ on: true }); }, [changeHighlight, itemId]);
   const aimAt = useCallback((aimed: Omit<ItemDetailPlanAimRequest, "serial" | "at">) =>
     setAim({ ...aimed, serial: ++aimSerial.current, at: performance.now() }), []);
   // An ouvrage repéré of the plan shown turns its page in place (AnalysisReviewFindings): it has no coordinates.
