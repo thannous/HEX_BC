@@ -35,6 +35,15 @@ const locate = (extraction: VectorPageExtraction, observations: ReturnType<typeo
   labelPageMarks({ extraction, frame, page: 1, itemId: "poste-wc", label, observations });
 
 describe("what an observation cites", () => {
+  it("takes the words written in capitals when nothing is quoted, plan vocabulary aside", () => {
+    expect(observationTerms("Le schéma type H du sanitaire femmes indique un LAVABO et un LM.", "Lavabo (fictif)"))
+      .toEqual(["LAVABO", "LM"]);
+    expect(observationTerms("Le schéma type D indique deux LAVABO et deux LM.", "Lavabo (fictif)")).toEqual(["LAVABO", "LM"]);
+    expect(observationTerms("Schéma TYPE E : alimentation DN 20 en PER, ET retour EF.", "WC suspendu (fictif)"))
+      .toEqual(fallbackTerms("WC suspendu (fictif)"));
+    expect(observationTerms("Deux « WC » près du LAVABO", "WC suspendu (fictif)")).toEqual(["WC"]);
+  });
+
   it("reads the quoted terms first, each once, and skips quotes without a word", () => {
     expect(quotedTerms("Le schéma du bloc fictif montre deux « WC » en haut et deux « wc » en bas, repère « 2 »."))
       .toEqual(["WC"]);
