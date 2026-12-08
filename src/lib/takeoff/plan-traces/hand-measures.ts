@@ -79,6 +79,18 @@ export const HAND_MEASURE_SENTENCES = {
   scaleOtherPage: "Les extrémités pointées étaient sur une autre page : pointez la cote de cette page.",
   totalNil: "Le total des tracés est nul dans l’unité du poste : il n’y a rien à retenir.",
   clearScale: "Les valeurs de cette page qui reposent sur elle passent « Sans échelle », et une saisie retenue d’après elles ne correspondra plus aux tracés.",
+  fillHelp: "Touchez l’intérieur d’une pièce fermée : sa zone s’affiche, à vérifier avant de l’enregistrer.",
+  fillStart: "Touchez l’intérieur d’une pièce dessinée : sa zone s’affiche, puis « Enregistrer la zone » la garde.",
+  fillFound: "Zone détectée",
+  fillCheck: "Vérifiez le contour sur le plan : une porte ouverte ou un mur manquant fait déborder la zone dans la pièce voisine.",
+  fillTaken: "Cette zone est déjà mesurée pour ce poste.",
+  fillValueLater: "surface lue à l’enregistrement, avec l’échelle de la page",
+  fillSaved: "Zone enregistrée.",
+  fillTooDense: "Ce plan est trop chargé pour lire ses traits : tracez la surface à la main.",
+  fillNoStrokes: "Cette page n’a aucun trait dessiné : tracez la surface à la main.",
+  fillStrokesFailed: "Les traits de cette page n’ont pas pu être lus : tracez la surface à la main.",
+  fillKeys: "Flèches : déplacer le pointeur (Maj : 10 points) · Espace : trouver la zone au pointeur · "
+    + "Entrée : enregistrer la zone affichée · Échap : annuler la zone, puis quitter l’outil",
 } as const;
 
 /** Two decimals, French: « 20,50 ». */
@@ -139,15 +151,54 @@ export function entryAgrees(entry: { quantity: number; unit: string }, total: nu
 }
 
 /** The gestures that measure on the plan (the scale's pointing is none: it measures nothing). */
-export type HandGesture = "trace" | "follow";
+export type HandGesture = "trace" | "follow" | "fill";
 
 /**
  * The gestures a measure is taken by, in the order the tools show them. A printed run is a length, never a surface:
- * « Suivre un trait du plan » serves lengths only. A gesture added to a measure also needs its tool's parts
+ * « Suivre un trait du plan » serves lengths only; a zone closed by the drawing is a surface, never a length:
+ * « Remplir une zone » serves surfaces only. A gesture added to a measure also needs its tool's parts
  * (HandMeasuresTools) and its part of the scope's pointing.
  */
-export const HAND_MEASURE_GESTURES = { length: ["trace", "follow"], surface: ["trace"] } as const satisfies
+export const HAND_MEASURE_GESTURES = { length: ["trace", "follow"], surface: ["trace", "fill"] } as const satisfies
   Record<HandMeasure, readonly HandGesture[]>;
+
+/** Why the printed strokes of a page were not read: past the bound, none to read, or a reading that failed. */
+export type HandStrokesRefusal = "too_dense" | "no_strokes" | "failed";
+
+/**
+ * Why « Remplir une zone » is not offered on the page shown, in the sentence the member reads, or null while it may
+ * be: from the reading of the page's printed strokes, which the zone is found in (drawn-surface.ts). A page not read
+ * yet, or whose reading failed and may be tried again (`retry`), offers it: turning it on reads the page.
+ */
+export function handFillRefusal(strokes: { status: "idle" | "reading" | "read" } | { status: "refused"; reason: HandStrokesRefusal;
+  retry?: boolean }): string | null {
+  if (strokes.status !== "refused" || strokes.retry) return null;
+  return strokes.reason === "too_dense" ? HAND_MEASURE_SENTENCES.fillTooDense
+    : strokes.reason === "no_strokes" ? HAND_MEASURE_SENTENCES.fillNoStrokes : HAND_MEASURE_SENTENCES.fillStrokesFailed;
+}
+
+/**
+ * Whether two outlines of a page are the same zone: as many vertices, each within `tolerance` page points of its
+ * match, from any starting vertex and in either direction. A zone filled again from the same drawing gives the same
+ * outline (drawnSurfaceAt starts it at its topmost then leftmost vertex, clockwise); an outline traced by hand round
+ * the same room is not recognised.
+ */
+export function sameSurfaceOutline(a: readonly PlanTracePoint[], b: readonly PlanTracePoint[], size: PlanPageSize,
+  tolerance = SAME_PATH_TOLERANCE_PT) {
+  const count = a.length;
+  if (count < 3 || count !== b.length) return false;
+  const near = (p: PlanTracePoint, q: PlanTracePoint) =>
+    Math.hypot((p.x - q.x) * size.width, (p.y - q.y) * size.height) <= tolerance;
+  for (let start = 0; start < count; start += 1) {
+    if (!near(a[0]!, b[start]!)) continue;
+    for (const step of [1, -1]) {
+      let same = true;
+      for (let index = 1; index < count && same; index += 1) same = near(a[index]!, b[(start + step * index + count * count) % count]!);
+      if (same) return true;
+    }
+  }
+  return false;
+}
 
 /** The fewest points a stroke is saved with: the two ends of a length, three corners of a surface. */
 export const HAND_MEASURE_MIN_POINTS = { length: 2, surface: 3 } as const satisfies Record<HandMeasure, number>;
