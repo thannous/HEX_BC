@@ -480,6 +480,7 @@
     "20261208100000_takeoff_bim_survey_entry.sql": "1eb6b31fbb1d7230533aa753884058725935557ce244bf7e61e1f660f37cfe06",
     "20261208134712_atomic_takeoff_room_outline_edit.sql": "a3cc22db9e7a7a1d150c3401f29d4c605d8dcf0a51586eb18592a7cd205315ca",
     "20261208172136_takeoff_count_mark_label_positions.sql": "5c1546c5947c50f75567c36fc39bb7b77d2b2fe58ea7ac591798916f12ca469b",
-    "20261208201633_takeoff_count_mark_label_ocr.sql": "a3b9b471dc24ddbf8bafcc64b5492a1e96821ff1837d2b3be46cc634b96f848a"
+    "20261208201633_takeoff_count_mark_label_ocr.sql": "a3b9b471dc24ddbf8bafcc64b5492a1e96821ff1837d2b3be46cc634b96f848a",
+    "20261208222200_takeoff_launch_request_cancel.sql": "a5adc947334913d9a7133c51afc866561a669d8cd94ebed3f9e0598078552244"
   }
 }
