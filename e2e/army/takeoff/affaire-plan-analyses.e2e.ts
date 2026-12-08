@@ -559,7 +559,9 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await expect(resume).toContainText(plan.name);
   await expect(resume).toContainText(unlocated);
   await resume.click();
-  await expect.poll(async () => new URL(await browser.url()).pathname).toBe(`/dashboard/affaires/${seeded.projectId}/takeoff/${plan.jobId}/review`);
+  // The resumption lands on the poste's screen, on the takeoff page's one address, in that plan's analysis perimeter.
+  await expect.poll(async () => new URL(await browser.url()).pathname).toBe(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+  await expect.poll(async () => new URL(await browser.url()).searchParams.get("posteAnalyse")).toBe(plan.jobId);
   await expect(screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true })
     .getByRole("heading", unlocated, { exact: true })).toBeVisible();
   const screenshotResumed = await app.screenshot("takeoff-resume-saved-poste");

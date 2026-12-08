@@ -605,7 +605,8 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     await expect(queue.getByRole("option", /^Lavabo/)).toHaveAttribute("aria-selected", "true");
     await queue.getByRole("option", /^Vanne DN32/).click();
     await expect(detail.getByRole("heading", "Vanne DN32", { exact: true })).toBeVisible();
-    await expect(ui.browser).toHaveURL(new RegExp(`/takeoff/${seeded.jobId}/review[?].*poste=${seeded.itemIds[1]}(?:&|$)`));
+    // The analysis's review is the poste's screen on the takeoff page's one address, in the analysis perimeter.
+    await expect(ui.browser).toHaveURL(new RegExp(`${takeoff}[?](?=.*posteAnalyse=${seeded.jobId}(?:&|$))(?=.*poste=${seeded.itemIds[1]}(?:&|$))`));
     await app.open(await ui.browser.url());
     await expect(detail.getByRole("heading", "Vanne DN32", { exact: true })).toBeVisible();
     await expect(table).toHaveCount(0);
@@ -711,7 +712,7 @@ select 'JOBS_ON_VERSION';`);
     await app.open(`${review}?versionId=${version}&reviewMode=validation&view=compare&compareWith=${earlierJob}`);
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&lien=analyse&lienAnalyse=${seeded.jobId}`);
     await app.open(`${review}?versionId=${version}`);
-    await expect(ui.browser).toHaveURL(`${review}?versionId=${version}`);
+    await expect(ui.browser).toHaveURL(new RegExp(`${takeoff}[?](?=.*versionId=${version}(?:&|$))(?=.*posteAnalyse=${seeded.jobId}(?:&|$))`));
     await expect(detail.getByRole("heading", "Lavabo", { exact: true })).toBeVisible();
     // Not here: an estimate line fed by an item withdrawn from the list since. Its live target is written only by the send
     // by item (its tables refuse any other writer); review-link.test.ts and review-link-server.test.ts prove that case.

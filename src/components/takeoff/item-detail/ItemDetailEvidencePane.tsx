@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import type { AnalysisReviewEvidence } from "@/lib/takeoff/analysis-review";
 import { ItemQuantityChoiceButtons, type ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
@@ -47,9 +46,7 @@ import {
   ITEM_SET_ASIDE_REASON_LABELS,
   ITEM_STATE_LABELS,
   ITEM_UNIT_STATE_LABELS,
-  describeItemRetainedGap,
   formatItemQuantity,
-  ITEM_RETAINED_GAP_LABEL,
   itemLineReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
@@ -104,7 +101,8 @@ type Props = {
   primaryAccept: boolean;
   countScope?: ItemCountScope;
   retainedScope?: ItemCountScope;
-  analysisReview?: { evidence: AnalysisReviewEvidence | null; detailsHref: string };
+  /** An analysis's own record of an earlier reading of the poste on this plan, shown as that reading's proof. */
+  historicalEvidence?: AnalysisReviewEvidence | null;
   onRefused: (caught: unknown) => boolean;
   /** The member and scope reading the journal (the detail's reader): a new reader reads its own. */
   historyScope?: string;
@@ -269,19 +267,6 @@ function Fold({ title, children, lazy = false, testId }: { title: string; childr
   );
 }
 
-const observationMethods: Record<string, string> = {
-  vector_reading: "Lecture vectorielle",
-  symbol_count: "Comptage des symboles",
-  table_reading: "Lecture de tableau",
-  annotation: "Lecture d’annotation",
-  scaled_measure: "Mesure à l’échelle",
-};
-
-function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
-  return [...new Set(observations.flatMap(({ method }) => method && observationMethods[method] ? [observationMethods[method]] : []))]
-    .join(" · ");
-}
-
 /**
  * What the figure is, in a word agreeing with its unit and its quantity: « mesuré » under 2, « mesurés » from 2, and
  * the feminine for the units (« u », « pce ») that stand for « unités » and « pièces ».
@@ -300,7 +285,7 @@ function firstSentence(text: string | null | undefined) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -308,9 +293,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const unavailable = currentAnswer?.outcome === "uncertain" && (currentAnswer.uncertainty?.planUnavailable
     || (plan?.document.kind === "unavailable" && plan.document.reason === "not_available_to_you"));
   const answer = unavailable ? null : currentAnswer;
-  const historical = analysisReview?.evidence ?? null;
-  const showSummary = Boolean(analysisReview);
-  const methods = methodLabels(historical?.observations ?? answer?.observations ?? []);
+  const historical = historicalEvidence;
   const comparison = itemComparison(line, { listOrigin, wholeAffaire });
   // The item's totals add up every plan it was read on, not only the plan shown: from two plans on, each says how many,
   // and the plan shown's own figure is said apart (« Mesuré sur ce plan »). An earlier reading shows that plan's own figure.
@@ -446,17 +429,11 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           ) : <OneLine className="max-w-36">{shownPlanName}</OneLine> : "—", mono: true },
           ...(lecture ? [{ term: "Lecture", value: <OneLine className="max-w-48 text-start">{lecture}</OneLine>, mono: false }] : []),
         ]} />
-        {!showSummary && reading?.verifiedMarks?.verified ? <p className="text-xs">{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
+        {reading?.verifiedMarks?.verified ? <p className="text-xs">{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
           : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
           `${countScope === "historical" ? "Comptage de l’ancien périmètre" : "Comptage vérifié"}${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
-        {!showSummary && wholeEntry ? <p className="text-xs text-muted-foreground">Total saisi pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
+        {wholeEntry ? <p className="text-xs text-muted-foreground">Total saisi pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
           Ce total ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p> : null}
-        {!earlier && showSummary && line.gap?.requiresReview ? <p className="text-xs font-medium text-warning">
-          {[ITEM_RETAINED_GAP_LABEL, describeItemRetainedGap(line.gap, line.expectedUnit)].filter(Boolean).join(" · ")}
-        </p> : null}
-        {!earlier && showSummary && wholeEntry ? <p className="text-xs text-muted-foreground">
-          Saisie à l’échelle de l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}
-        </p> : null}
       </div>
 
       {/* What was entered, and what the member may do with it or with the measure, stays in view. */}
@@ -472,7 +449,6 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
       <div className="flex flex-col">
         <Fold title={proofTitle} testId="poste-detail-preuve">
-          {showSummary && methods ? <p className="text-xs text-muted-foreground">{methods}</p> : null}
           {earlier && historical ? (
             <div className="space-y-2">
               {historical.reason ? <p>{historical.reason}</p> : null}
@@ -523,19 +499,6 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
               )}
               {!reading?.verifiedMarks?.pages.length && !answer.observations.some(({ page }) => page !== null) &&
                 <p>La lecture n’indique aucun emplacement pour ce poste.</p>}
-              {showSummary && answer.observations.length ? (
-                <ul className="space-y-2">
-                  {answer.observations.slice(0, 2).map((observation) => (
-                    <li key={observation.observationId} className="text-xs">
-                      {observation.page !== null ? (
-                        <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={observation.observationId === selectedObservation}
-                          onClick={() => onObservation(observation)}>Voir la preuve · page {observation.page}</Button>
-                      ) : null}
-                      {observation.evidence ? <p>{observation.evidence}</p> : null}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
               <ItemDetailLocateMarks key={answer.answerId} projectId={projectId} answerId={answer.answerId}
                 locatable={locatableObservations(answer, line.expectedUnit).length > 0} />
             </>
@@ -558,7 +521,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
             onObservation={onObservation} /> : null}
         </Fold>
 
-        {!showSummary ? <Fold title="État">
+        <Fold title="État">
           <p>{ITEM_STATE_LABELS[line.state]}{showPosteDecision && line.decision !== "none" ? ` · ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
           <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
             {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
@@ -572,7 +535,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           <p className="text-xs text-muted-foreground">
             Couverture : {line.coverage.answered}/{line.coverage.expected} plan{line.coverage.expected > 1 ? "s" : ""}
           </p>
-        </Fold> : null}
+        </Fold>
 
         <Fold title="Source">
           {plan ? (
@@ -583,7 +546,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           ) : <p className="text-muted-foreground">—</p>}
         </Fold>
 
-        <Fold title="Historique" lazy={showSummary}>
+        <Fold title="Historique">
           {earlier ? <p className="text-xs text-muted-foreground">L’historique porte sur la lecture actuelle du poste.</p> : (
             <ItemTableHistory key={`${line.itemId}:${historyVersion}`} projectId={projectId} itemId={line.itemId} version={historyVersion}
               onRefused={onRefused} scope={historyScope}
@@ -595,15 +558,12 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
       {/* Pinned at the foot of the panel under what scrolls, inside the evidence: the decision stays in view of what it
           decides, and Échap from it comes back to the table like the rest of the evidence. */}
-      {!earlier || analysisReview ? (
+      {!earlier ? (
         <div className="flex shrink-0 flex-col gap-2 border-t border-border-subtle px-4 py-2">
-          {!earlier ? <ItemDetailDecisionGroup line={line} decide={decide} countScope={countScope} primaryAccept={primaryAccept}
+          <ItemDetailDecisionGroup line={line} decide={decide} countScope={countScope} primaryAccept={primaryAccept}
             accepted={acceptedText}
             lead={retainHere ? <PosteRetainAction obtain={obtain} primary={primaryAccept} /> : null}
-            enterAbove={Boolean(enterHere && showTools)} /> : null}
-          {analysisReview ? (
-            <Link href={analysisReview.detailsHref} className="inline-flex w-fit items-center text-sm text-primary underline underline-offset-2 pointer-coarse:min-h-11">Détail complet du poste</Link>
-          ) : null}
+            enterAbove={Boolean(enterHere && showTools)} />
         </div>
       ) : null}
     </aside>

@@ -27,7 +27,7 @@ vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
 import { itemDetailMeta } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
-import { TakeoffItemDetail, type ItemDetailGestureRequest } from "@/components/takeoff/item-detail/TakeoffItemDetail";
+import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailOpenAddress } from "@/components/takeoff/item-detail/TakeoffItemDetail";
 import { Button } from "@/components/ui/button";
 import { useReviewFindingsWindow } from "@/components/takeoff/item-detail/reviewFindingsWindow";
 import { WorkspacePanel } from "@/components/workspace";
@@ -661,16 +661,17 @@ describe("TakeoffItemDetail, one reader, one member", () => {
     expect(evidence().queryByText(/Écarté : doublon/)).toBeNull();
   });
 
-  it("starts from nothing when its reader changes while it stays shown", async () => {
+  it("starts from nothing for another member while it stays shown", async () => {
     const first = fixtureItemDetailReader({});
     // The other member reads the same item under another name, and may not review it.
     const second = fixtureItemDetailReader({ items: DETAIL_ITEMS.map((value) => (value.id === ITEMS.basin
       ? { ...value, label: "Lavabo (autre membre)" } : value)), canReview: false });
     const onGesture = vi.fn();
-    const { rerender } = render(<Page initial={address({})} reader={first.reader} onBack={vi.fn()} onGesture={onGesture} />);
+    const { rerender } = render(<Page initial={address({})} reader={first.reader} onBack={vi.fn()} onGesture={onGesture}
+      extra={{ viewerKey: "tenant:first" }} />);
     await settle();
     expect(selected()).toContain("Lavabo céramique");
-    rerender(<Page initial={address({})} reader={second.reader} onBack={vi.fn()} onGesture={onGesture} />);
+    rerender(<Page initial={address({})} reader={second.reader} onBack={vi.fn()} onGesture={onGesture} extra={{ viewerKey: "tenant:second" }} />);
     await settle();
     expect(second.calls.queue).toEqual([{ kind: "focus", itemId: ITEMS.basin }]);
     expect(second.calls.plans).toEqual([{ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_RDC, source: null }]);
@@ -678,6 +679,24 @@ describe("TakeoffItemDetail, one reader, one member", () => {
     fireEvent.keyDown(list(), { key: "v" });
     expect(onGesture).not.toHaveBeenCalled();
     expect(screen.getByTestId("poste-detail-notice").textContent).toBe("Un opérateur du métré de l’affaire peut revoir ce poste.");
+  });
+
+  // Another perimeter is another reader for the same member: its list is read afresh, in place, and the plan shown stays
+  // (never resolved again), the item shown as the previous list read it until this one reads it.
+  it("reads another reader's list in place for the same member, the item and its plan kept", async () => {
+    const first = fixtureItemDetailReader({});
+    const second = fixtureItemDetailReader({ items: DETAIL_ITEMS.map((value) => (value.id === ITEMS.basin
+      ? { ...value, label: "Lavabo (autre liste)" } : value)) });
+    const { rerender } = render(<Page initial={address({})} reader={first.reader} onBack={vi.fn()} extra={{ viewerKey: "tenant:member" }} />);
+    await settle();
+    const frame = screen.getByRole("region", { name: /Plan du poste/ });
+    rerender(<Page initial={address({})} reader={second.reader} onBack={vi.fn()} extra={{ viewerKey: "tenant:member" }} />);
+    await settle();
+    expect(second.calls.queue).toEqual([{ kind: "focus", itemId: ITEMS.basin }]);
+    expect(second.calls.plans).toEqual([]);
+    expect(first.calls.plans).toHaveLength(1);
+    expect(selected()).toContain("Lavabo (autre liste)");
+    expect(screen.getByRole("region", { name: /Plan du poste/ })).toBe(frame);
   });
 
   it("hands a refused read of the table or of a plan to the page, which withdraws the detail", async () => {
@@ -1574,16 +1593,20 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
   // postes » then the detail's tabs. « Changer de plan » beside the review's tab lists the item's plans over the whole
   // affaire (the review's list holds its one plan). Ways it could mislead: a plan opened without its item, a mark or a
   // page of the reading left carried to another, a plan to measure opened as a review, an arrow with nothing to change to.
+  /**
+   * The item over the whole affaire, as the table's line read gives it, maybe reshaped (`shape`), and the page's way to
+   * another address (`open`, given as `openAddress`).
+   */
+  function wholeAffaire(shape: (line: ItemDetailLine) => ItemDetailLine = (line) => line) {
+    const { reader } = fixtureItemDetailReader({});
+    const read = vi.fn(async (itemId: string) => {
+      const found = await reader.readLine(itemId);
+      return found?.line ? { ...found, line: shape(found.line) } : found;
+    });
+    return { read, open: vi.fn<ItemDetailOpenAddress>() };
+  }
+
   describe("« Changer de plan » in a review", () => {
-    /** The item over the whole affaire, as the table's line read gives it, maybe reshaped (`shape`). */
-    function wholeAffaire(shape: (line: ItemDetailLine) => ItemDetailLine = (line) => line) {
-      const { reader } = fixtureItemDetailReader({});
-      const read = vi.fn(async (itemId: string) => {
-        const found = await reader.readLine(itemId);
-        return found?.line ? { ...found, line: shape(found.line) } : found;
-      });
-      return { read, open: vi.fn<(href: string) => void>() };
-    }
     const change = () => screen.getByRole("button", { name: "Changer de plan" });
 
     it("lists the item's plans beside the review's tab, the review's marked, and opens the review of another reading", async () => {
@@ -1591,7 +1614,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       const otherPlans = wholeAffaire();
       // Opened on a page and an observation of the ground floor's reading: neither belongs to the first floor's.
       open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 7, answerId: DETAIL_READINGS[0]!.answer!.answerId, observationId: "o-rdc-7" }),
-        {}, undefined, null, { analysis: await rdcReview(), otherPlans });
+        {}, undefined, null, { analysis: await rdcReview(), otherPlans, openAddress: otherPlans.open });
       await settle();
       expect(otherPlans.read).toHaveBeenCalledWith(ITEMS.basin);
       const tabs = screen.getByRole("tablist", { name: "Plans du poste" });
@@ -1613,18 +1636,23 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       await user.click(change());
       await user.click(screen.getByRole("menuitem", { name: /^Plan R\+1/ }));
       expect(otherPlans.open).toHaveBeenCalledTimes(1);
+      // The analysis of the first floor's reading, on the same screen: its plan and reading named, the analysis loaded first.
       const opened = new URL(otherPlans.open.mock.calls[0]![0], "https://app.test");
-      expect(opened.pathname).toBe(`/dashboard/affaires/${DETAIL_PROJECT}/takeoff/${JOB_R1}/review`);
+      expect(otherPlans.open.mock.calls[0]![1]).toEqual({ planKey: PLAN_R1, jobId: JOB_R1 });
+      expect(opened.pathname).toBe(TAKEOFF);
       expect(opened.searchParams.get("poste")).toBe(ITEMS.basin);
       expect(opened.searchParams.get("plan")).toBe(PLAN_R1);
       expect(opened.searchParams.get("lecture")).toBe(JOB_R1);
       expect(opened.searchParams.get("postePlan")).toBe(PLAN_R1);
+      expect(opened.searchParams.get("posteAnalyse")).toBe(JOB_R1);
       for (const name of ["page", "reponse", "observation", "revisionReperes"]) expect(opened.searchParams.has(name)).toBe(false);
     });
 
     it("opens with the keyboard and gives the focus back to the arrow on Échap", async () => {
       const user = userEvent.setup();
-      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans: wholeAffaire() });
+      const otherPlans = wholeAffaire();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans,
+        openAddress: otherPlans.open });
       await settle();
       change().focus();
       await user.keyboard("{Enter}");
@@ -1650,7 +1678,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
         remeasurePlans: [PLAN_RDC, PLAN_R1] }));
       // The review's list is scoped to its plan.
       open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans,
-        tableQuery: TABLE.replace("postePlan=", `postePlan=${PLAN_RDC}`) });
+        openAddress: otherPlans.open, tableQuery: TABLE.replace("postePlan=", `postePlan=${PLAN_RDC}`) });
       await settle();
       await user.click(change());
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Plan RDC · A · RDC · 3 u", "Plan R+1 · À mesurer"]);
@@ -1660,14 +1688,17 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       expect(opened.searchParams.get("poste")).toBe(ITEMS.basin);
       expect(opened.searchParams.get("plan")).toBe(PLAN_R1);
       expect(opened.searchParams.has("lecture")).toBe(false);
-      // The list leaves the review's plan: read over the whole affaire, the item keeps the plan it opens on.
+      // The list leaves the analysis: read over the whole affaire, the item keeps the plan it opens on.
       expect(opened.searchParams.get("postePlan") || null).toBeNull();
+      expect(opened.searchParams.has("posteAnalyse")).toBe(false);
+      expect(otherPlans.open.mock.calls[0]![1]).toBeUndefined();
     });
 
     it("offers no arrow for an item on the review's plan alone, nor outside a review", async () => {
       const otherPlans = wholeAffaire((line) => ({ ...line, readings: line.readings.filter(({ planKey }) => planKey === PLAN_RDC),
         remeasurePlans: [PLAN_RDC] }));
-      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans });
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans,
+        openAddress: otherPlans.open });
       await settle();
       expect(otherPlans.read).toHaveBeenCalledWith(ITEMS.basin);
       expect(screen.getByRole("tablist", { name: "Plans du poste" })).toBeVisible();
@@ -1675,11 +1706,280 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
 
       cleanup();
       const detail = wholeAffaire();
-      open(address({}), {}, undefined, null, { otherPlans: detail });
+      open(address({}), {}, undefined, null, { otherPlans: detail, openAddress: detail.open });
       await settle();
       expect(planTabs().getAllByRole("tab")).toHaveLength(2);
       expect(screen.queryByRole("button", { name: "Changer de plan" })).toBeNull();
       expect(detail.read).not.toHaveBeenCalled();
+    });
+  });
+
+  // The owner's request (2026-12-08): one screen for the poste, whatever list it is read in. « Périmètre » in the top row
+  // moves between the whole affaire, the plan shown and the analysis of the reading shown, on the same address (`?poste=`)
+  // pushed in place: the item, its plan, its reading and the page shown kept. Ways it could mislead: a perimeter marked
+  // that the list is not in (« Ce plan » for a list scoped to another plan), the page shown lost, a perimeter offered that
+  // cannot open what is shown, the current one opened again, an analysis opened that its address does not name.
+  describe("« Périmètre »", () => {
+    const VERSION = "61111111-1111-4111-8111-111111111111";
+    const REVIEW_TABLE = TABLE.replace("postePlan=", `postePlan=${PLAN_RDC}`);
+    const trigger = () => screen.getByRole("button", { name: /^Périmètre :/ });
+    const choice = (name: "Toute l’affaire" | "Ce plan" | "Cette analyse") => screen.getByRole("menuitemradio", { name });
+    const marked = () => screen.getAllByRole("menuitemradio").filter((item) => item.getAttribute("aria-checked") === "true")
+      .map((item) => item.getAttribute("aria-label"));
+    const opened = (openAddress: ReturnType<typeof vi.fn<ItemDetailOpenAddress>>) => {
+      expect(openAddress).toHaveBeenCalledTimes(1);
+      const [href, analysis] = openAddress.mock.calls[0]!;
+      return { url: new URL(href, "https://app.test"), analysis };
+    };
+    const param = (url: URL, name: string) => url.searchParams.get(name) || null;
+    /** The reading of the ground floor opened on a page of its own, in an estimate. */
+    const deep = { planKey: PLAN_RDC, jobId: JOB_RDC, page: 7, versionId: VERSION };
+    const choose = async (user: ReturnType<typeof userEvent.setup>, name: Parameters<typeof choice>[0]) => {
+      await user.click(trigger());
+      await user.click(choice(name));
+    };
+
+    it("marks the perimeter each address opens in, in the top row", async () => {
+      const user = userEvent.setup();
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { openAddress });
+      await settle();
+      expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+      // In the strip, with the way back and the item's place.
+      expect(trigger().closest("[data-workspace-pane]")).toBe(screen.getByRole("button", { name: "Revenir aux postes" }).closest("[data-workspace-pane]"));
+      await user.click(trigger());
+      expect(screen.getByRole("group", { name: "Périmètre" })).toBeVisible();
+      expect(screen.getAllByRole("menuitemradio").map((item) => item.getAttribute("aria-label")))
+        .toEqual(["Toute l’affaire", "Ce plan", "Cette analyse"]);
+      expect(marked()).toEqual(["Toute l’affaire"]);
+
+      cleanup();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { openAddress, tableQuery: REVIEW_TABLE });
+      await settle();
+      expect(trigger()).toHaveAccessibleName("Périmètre : Ce plan");
+      await user.click(trigger());
+      expect(marked()).toEqual(["Ce plan"]);
+
+      cleanup();
+      const otherPlans = wholeAffaire();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans, openAddress,
+        tableQuery: `${REVIEW_TABLE}&posteAnalyse=${JOB_RDC}` });
+      await settle();
+      expect(trigger()).toHaveAccessibleName("Périmètre : Cette analyse");
+      // One title in every perimeter.
+      expect(screen.getByRole("heading", { name: "Détail du poste" })).toBeInTheDocument();
+      await user.click(trigger());
+      expect(marked()).toEqual(["Cette analyse"]);
+      expect(openAddress).not.toHaveBeenCalled();
+    });
+
+    it("crosses from the whole affaire to the plan shown, then to its analysis, on the same address with the page shown", async () => {
+      const user = userEvent.setup();
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      open(address(deep), {}, undefined, null, { openAddress });
+      await settle();
+      await choose(user, "Ce plan");
+      let next = opened(openAddress);
+      expect(next.url.pathname).toBe(TAKEOFF);
+      expect(next.analysis).toBeUndefined();
+      expect(Object.fromEntries(["poste", "plan", "lecture", "page", "versionId", "postePlan", "posteAnalyse", "posteState", "tab"]
+        .map((name) => [name, param(next.url, name)]))).toEqual({ poste: ITEMS.basin, plan: PLAN_RDC, lecture: JOB_RDC, page: "7",
+        versionId: VERSION, postePlan: PLAN_RDC, posteAnalyse: null, posteState: "measured", tab: "jobs" });
+
+      openAddress.mockClear();
+      await choose(user, "Cette analyse");
+      next = opened(openAddress);
+      expect(next.url.pathname).toBe(TAKEOFF);
+      expect(next.analysis).toEqual({ planKey: PLAN_RDC, jobId: JOB_RDC });
+      expect(Object.fromEntries(["poste", "plan", "lecture", "page", "versionId", "postePlan", "posteAnalyse"]
+        .map((name) => [name, param(next.url, name)]))).toEqual({ poste: ITEMS.basin, plan: PLAN_RDC, lecture: JOB_RDC, page: "7",
+        versionId: VERSION, postePlan: PLAN_RDC, posteAnalyse: JOB_RDC });
+      // The analysis's list is its own: no filter of the table's.
+      expect(next.url.searchParams.has("posteState")).toBe(false);
+    });
+
+    it("opens the analysis of the reading the address names, an earlier one included", async () => {
+      const user = userEvent.setup();
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_EARLIER, page: 3 }), {}, undefined, null, { openAddress, tableQuery: REVIEW_TABLE });
+      await settle();
+      expect(trigger()).toHaveAccessibleName("Périmètre : Ce plan");
+      await choose(user, "Toute l’affaire");
+      let next = opened(openAddress);
+      expect(param(next.url, "lecture")).toBe(JOB_EARLIER);
+      expect(param(next.url, "postePlan")).toBeNull();
+      expect(param(next.url, "page")).toBe("3");
+
+      openAddress.mockClear();
+      await choose(user, "Cette analyse");
+      next = opened(openAddress);
+      expect(next.analysis).toEqual({ planKey: PLAN_RDC, jobId: JOB_EARLIER });
+      expect(param(next.url, "posteAnalyse")).toBe(JOB_EARLIER);
+      expect(param(next.url, "lecture")).toBe(JOB_EARLIER);
+    });
+
+    it("opens the plan's current reading's analysis when the address names no reading", async () => {
+      const user = userEvent.setup();
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      open(address({}), {}, undefined, null, { openAddress });
+      await settle();
+      await choose(user, "Cette analyse");
+      const next = opened(openAddress);
+      expect(next.analysis).toEqual({ planKey: PLAN_RDC, jobId: JOB_RDC });
+      expect(param(next.url, "plan")).toBe(PLAN_RDC);
+      expect(param(next.url, "lecture")).toBe(JOB_RDC);
+      expect(param(next.url, "posteAnalyse")).toBe(JOB_RDC);
+    });
+
+    it("crosses from the analysis to the whole affaire or its plan, the reading and the page kept, the analysis left", async () => {
+      const user = userEvent.setup();
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      const otherPlans = wholeAffaire();
+      open(address(deep), {}, undefined, null, { analysis: await rdcReview(), otherPlans, openAddress,
+        tableQuery: `${REVIEW_TABLE}&posteAnalyse=${JOB_RDC}` });
+      await settle();
+      await choose(user, "Toute l’affaire");
+      let next = opened(openAddress);
+      expect(next.analysis).toBeUndefined();
+      expect(Object.fromEntries(["poste", "plan", "lecture", "page", "versionId", "postePlan", "posteAnalyse"]
+        .map((name) => [name, param(next.url, name)]))).toEqual({ poste: ITEMS.basin, plan: PLAN_RDC, lecture: JOB_RDC, page: "7",
+        versionId: VERSION, postePlan: null, posteAnalyse: null });
+
+      openAddress.mockClear();
+      await choose(user, "Ce plan");
+      next = opened(openAddress);
+      expect(param(next.url, "postePlan")).toBe(PLAN_RDC);
+      expect(param(next.url, "posteAnalyse")).toBeNull();
+      expect(param(next.url, "lecture")).toBe(JOB_RDC);
+    });
+
+    it("keeps the page's own parameters, the hub's view included", async () => {
+      const user = userEvent.setup();
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { openAddress, tableQuery: `view=takeoff&${TABLE}` });
+      await settle();
+      await choose(user, "Cette analyse");
+      const next = opened(openAddress);
+      expect(param(next.url, "view")).toBe("takeoff");
+      expect(param(next.url, "tab")).toBe("jobs");
+    });
+
+    it("lists a perimeter that cannot open what is shown, disabled, and says why", async () => {
+      const user = userEvent.setup();
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      // Never read: the plan shown is the dossier's, to measure.
+      open(address({ itemId: ITEMS.toMeasure }), {}, undefined, null, { openAddress });
+      await settle();
+      await user.click(trigger());
+      expect(marked()).toEqual(["Toute l’affaire"]);
+      expect(choice("Ce plan")).toHaveAttribute("aria-disabled", "true");
+      expect(choice("Ce plan")).toHaveAccessibleDescription("Aucune lecture du poste sur ce plan");
+      expect(choice("Cette analyse")).toHaveAttribute("aria-disabled", "true");
+      expect(choice("Cette analyse")).toHaveAccessibleDescription("Aucune analyse lue sur ce plan");
+      expect(choice("Toute l’affaire")).not.toHaveAttribute("aria-disabled");
+      expect(choice("Toute l’affaire")).not.toHaveAccessibleDescription();
+      await user.click(choice("Ce plan"));
+      await user.click(choice("Cette analyse"));
+      expect(openAddress).not.toHaveBeenCalled();
+
+      // A first reading under way on the ground floor: in that plan's list already, with no analysis's reading to open.
+      cleanup();
+      const queued = { ...fixtureReading(3, PLAN_RDC, "queued"), itemId: ITEMS.toMeasure };
+      open(address({ itemId: ITEMS.toMeasure, planKey: PLAN_RDC }), { readings: [queued], canReview: true }, undefined, null, { openAddress });
+      await settle();
+      await user.click(trigger());
+      expect(choice("Ce plan")).not.toHaveAttribute("aria-disabled");
+      expect(choice("Cette analyse")).toHaveAttribute("aria-disabled", "true");
+      await user.click(choice("Ce plan"));
+      expect(param(opened(openAddress).url, "postePlan")).toBe(PLAN_RDC);
+    });
+
+    it("marks none for a list scoped to a plan other than the one shown, and names the plan it is scoped to", async () => {
+      const user = userEvent.setup();
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      // A first reading under way on the first floor: its list holds the item, shown on the ground floor's dossier plan.
+      const queued = { ...fixtureReading(3, PLAN_R1, "queued"), itemId: ITEMS.toMeasure };
+      open(address({ itemId: ITEMS.toMeasure, planKey: PLAN_RDC }), { readings: [queued], canReview: true }, undefined, null,
+        { openAddress, tableQuery: TABLE.replace("postePlan=", `postePlan=${PLAN_R1}`) });
+      await settle();
+      expect(trigger()).toHaveAccessibleName("Périmètre : Plan « Plan R+1 »");
+      await user.click(trigger());
+      expect(marked()).toEqual([]);
+      expect(choice("Ce plan")).toHaveAttribute("aria-disabled", "true");
+      await user.click(choice("Toute l’affaire"));
+      const next = opened(openAddress);
+      expect(param(next.url, "plan")).toBe(PLAN_RDC);
+      expect(param(next.url, "postePlan")).toBeNull();
+    });
+
+    it("moves the plan-scoped list with a plan of the item's tabs, to the whole affaire for a plan it is not read on", async () => {
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { openAddress, tableQuery: REVIEW_TABLE });
+      await settle();
+      fireEvent.click(planTabs().getByRole("tab", { name: /^Plan R\+1/ }));
+      let next = opened(openAddress);
+      expect(param(next.url, "plan")).toBe(PLAN_R1);
+      expect(param(next.url, "postePlan")).toBe(PLAN_R1);
+      expect(param(next.url, "page")).toBeNull();
+
+      cleanup();
+      openAddress.mockClear();
+      const queued = { ...fixtureReading(3, PLAN_R1, "queued"), itemId: ITEMS.toMeasure };
+      open(address({ itemId: ITEMS.toMeasure, planKey: PLAN_R1 }), { readings: [queued], canReview: true }, undefined, null,
+        { openAddress, tableQuery: TABLE.replace("postePlan=", `postePlan=${PLAN_R1}`) });
+      await settle();
+      fireEvent.click(planTabs().getByRole("tab", { name: /^Plan RDC/ }));
+      next = opened(openAddress);
+      expect(param(next.url, "plan")).toBe(PLAN_RDC);
+      expect(param(next.url, "postePlan")).toBeNull();
+    });
+
+    it("does nothing for the current perimeter, and works from the keyboard alone", async () => {
+      const user = userEvent.setup();
+      const openAddress = vi.fn<ItemDetailOpenAddress>();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { openAddress });
+      await settle();
+      await choose(user, "Toute l’affaire");
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(openAddress).not.toHaveBeenCalled();
+
+      trigger().focus();
+      await user.keyboard("{Enter}");
+      expect(screen.getByRole("menu")).toBeVisible();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(trigger()).toHaveFocus();
+      await user.keyboard("{ArrowDown}");
+      expect(choice("Toute l’affaire")).toHaveFocus();
+      await user.keyboard("{ArrowDown}{ArrowDown}");
+      expect(choice("Cette analyse")).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(opened(openAddress).analysis).toEqual({ planKey: PLAN_RDC, jobId: JOB_RDC });
+      // A key of the list's (V accepts) is not the screen's while the selector holds the focus.
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("stays in the top row under 64rem", async () => {
+      const wide = narrowWorkspace();
+      try {
+        const user = userEvent.setup();
+        const openAddress = vi.fn<ItemDetailOpenAddress>();
+        open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { openAddress, tableQuery: REVIEW_TABLE });
+        await settle();
+        expect(trigger()).toHaveAccessibleName("Périmètre : Ce plan");
+        expect(trigger().closest("[data-workspace-pane]")).toBe(screen.getByRole("button", { name: "Revenir aux postes" }).closest("[data-workspace-pane]"));
+        await choose(user, "Toute l’affaire");
+        expect(param(opened(openAddress).url, "postePlan")).toBeNull();
+      } finally {
+        wide();
+      }
+    });
+
+    it("is not offered by a page that opens no other address", async () => {
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }));
+      await settle();
+      expect(screen.getByRole("button", { name: "Revenir aux postes" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: /^Périmètre/ })).toBeNull();
     });
   });
 
@@ -2419,6 +2719,21 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     expect(poste().queryByRole("button", { name: /^Retenir/ })).toBeNull();
   });
 
+  // Review of the branch (finding 2): on an older reading of the plan, while the poste's current reading there has no
+  // answer yet, the tracés would be laid on the older reading's copy of the plan.
+  it("offers no hand tool on an older reading, while the poste's current reading of the plan has no answer yet", async () => {
+    serve(false);
+    const queued = readings.map((reading) => (reading.itemId === ITEMS.basin && reading.planKey === PLAN_RDC
+      ? { ...reading, answer: null, unit: "queued" as const, reading: "in_flight" as const } : reading));
+    open(address({ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_EARLIER }), { items, readings: queued }, undefined, null,
+      { analysis: await review(ITEMS.basin, queued) });
+    await settle();
+    await waitFor(() => expect(screen.getByRole("region", { name: /Plan du poste/ })).toBeInTheDocument());
+    await settle();
+    expect(screen.queryByRole("button", { name: "Tracer une longueur" })).toBeNull();
+    expect(traceReads).toEqual([]);
+  });
+
   it("offers no hand tool to a member who may only read the tracés, the entry still", async () => {
     serve(false, false);
     open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
@@ -2445,5 +2760,136 @@ describe("itemDetailMeta", () => {
 
   it("says a fact given twice once, whatever its case", () => {
     expect(itemDetailMeta({ family: "Plomberie", sectionPath: ["PLOMBERIE"], expectedUnit: null }, null)).toBe("Plomberie");
+  });
+});
+
+// The owner's request (2026-12-08): every tool in every perimeter, each on its own conditions. The analysis perimeter
+// had lost the room shortcut, « Mesurer ce poste », the quote's contribution, the earlier reading's note and the full
+// evidence (a summary with « Détail complet du poste »). Ways it could mislead: a tool still cut for the analysis alone,
+// a tool acting on a reading other than the one named (an earlier one), the BIM survey's affaire entry offered on a plan.
+describe("TakeoffItemDetail, every tool in the analysis perimeter", () => {
+  const REVIEW_TABLE = `${TABLE.replace("postePlan=", `postePlan=${PLAN_RDC}`)}&posteAnalyse=${JOB_RDC}`;
+  async function analysisOf(jobId: string, options: Parameters<typeof fixtureItemDetailReader>[0] = {}): Promise<AnalysisReview> {
+    const page = await fixtureItemDetailReader(options).reader.readQueue({ kind: "focus", itemId: ITEMS.basin });
+    return { jobId, planKey: PLAN_RDC, planName: "Plan RDC", at: "2026-11-21T09:00:00.000Z", listSource: null, listRevision: null,
+      method: null, versionId: null,
+      initial: { ...page, evidence: {}, withdrawnCount: 0, notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: ITEMS.basin } };
+  }
+  const inAnalysis = async (jobId = JOB_RDC, options: Parameters<typeof fixtureItemDetailReader>[0] = {}) =>
+    ({ analysis: await analysisOf(jobId, options), tableQuery: REVIEW_TABLE });
+
+  it("shows the full evidence under one title, with « Mesurer ce poste » and no « Détail complet du poste »", async () => {
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, await inAnalysis());
+    await settle();
+    expect(screen.getByRole("heading", { name: "Détail du poste" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Revue du métré" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Détail complet du poste" })).toBeNull();
+    expect(evidence().getByText("État")).toBeInTheDocument();
+    expect(evidence().getByRole("button", { name: "Mesurer ce poste" })).toBeInTheDocument();
+  });
+
+  it("offers no « Mesurer ce poste » on an earlier reading the analysis names, and says whose marks are shown", async () => {
+    const fetch = vi.fn<(url: RequestInfo | URL) => Promise<Response>>(async () => new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", fetch);
+    open(address({ planKey: PLAN_RDC, jobId: JOB_EARLIER, page: 2 }), {}, undefined, null, await inAnalysis(JOB_EARLIER));
+    await settle();
+    expect(evidence().queryByRole("button", { name: "Mesurer ce poste" })).toBeNull();
+    // The detail's own words for an earlier reading, its way to the current one.
+    expect(screen.getByTestId("reperes-lecture-ancienne")).toHaveTextContent("ceux de la lecture actuelle");
+    expect(screen.getByRole("button", { name: "Ouvrir la lecture actuelle" })).toBeInTheDocument();
+    expect(fetch.mock.calls.map((call) => String(call[0])).filter((url) => url.includes("count-marks"))).toEqual([]);
+  });
+
+  // Review of the branch (finding 2): an older reading is not current even while the poste's current reading of the plan
+  // has no answer yet (queued). « Mesurer ce poste » and the hand tools would then act on the older reading's copy.
+  it("offers no tool of the current reading on an older one, while the current reading has no answer yet", async () => {
+    const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.basin ? { ...item, expectedUnit: "ml" } : item));
+    const readings = DETAIL_READINGS.map((value) => (value.itemId === ITEMS.basin && value.planKey === PLAN_RDC
+      ? { ...value, answer: null, unit: "queued" as const, reading: "in_flight" as const, decision: null, decisionRevision: 0 } : value));
+    open(address({ planKey: PLAN_RDC, jobId: JOB_EARLIER, page: 2 }), { items, readings }, undefined, null,
+      await inAnalysis(JOB_EARLIER, { items, readings }));
+    await settle();
+    await waitFor(() => expect(screen.getByRole("region", { name: /Plan du poste/ })).toBeInTheDocument());
+    await settle();
+    expect(evidence().queryByRole("button", { name: "Mesurer ce poste" })).toBeNull();
+  });
+
+  // Codex review of #1118: the measure's refresh asked for « the current reading » by naming none, and the analysis
+  // perimeter reads « none » as the analysis's own. Once a measure had replaced that reading, the member was left on the
+  // reading just replaced, read-only, without the result nor its decisions.
+  describe("once a measure asked from the analysis ends", () => {
+    const REQUEST = "51111111-1111-4111-8111-111111111111";
+    const answered = { answerId: "52222222-2222-4222-8222-222222222222", jobId: JOB_R1, listRevisionId: REQUEST, planFileId: REQUEST,
+      generation: null, outcome: "measured" as const, quantity: 3, unit: "u", pages: [1], unreadablePages: [], reasons: [],
+      observations: [], comparisonOnly: false };
+    const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    afterEach(() => { vi.useRealTimers(); addressCommitted = null; });
+    /** The address the screen is on once the measure it follows (JOB_R1) has ended with `latest`. */
+    async function addressAfter(latest: typeof answered | null, extra: Partial<ComponentProps<typeof TakeoffItemDetail>>) {
+      let ended = false;
+      const base = globalThis.fetch;
+      vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => (String(input).includes("/items/remeasure?")
+        ? Response.json({ ok: true, data: { jobId: JOB_R1, requestId: REQUEST, state: ended ? "succeeded" : "running", reason: null,
+          previous: null, latest: ended ? latest : null } })
+        : base(input, init))));
+      const committed: ItemDetailAddress[] = [];
+      addressCommitted = (shown) => { committed.push(shown); };
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, receipt: { requestId: REQUEST, jobId: JOB_R1 } }), {}, undefined, null, extra);
+      for (let index = 0; index < 6; index += 1) await tick(0);
+      expect(evidence().getByTestId("poste-mesure-resultat")).toHaveTextContent("Lecture en cours");
+      ended = true;
+      await tick(2500);
+      for (let index = 0; index < 6; index += 1) await tick(0);
+      return committed.at(-1)!;
+    }
+
+    it("names the reading that replaced the analysis's, which the perimeter would else show again", async () => {
+      expect((await addressAfter(answered, await inAnalysis())).jobId).toBe(JOB_R1);
+    });
+
+    it("names none where nothing was replaced (a comparison): the analysis's reading stays the one shown", async () => {
+      expect((await addressAfter({ ...answered, comparisonOnly: true }, await inAnalysis())).jobId).toBeNull();
+    });
+
+    it("names none outside an analysis, where no reading named is the current one", async () => {
+      expect((await addressAfter(answered, {})).jobId).toBeNull();
+    });
+  });
+
+  it("opens « Apport au devis » where the plan was sent, as the other perimeters do", async () => {
+    const readings = DETAIL_READINGS.map((value) => (value.itemId === ITEMS.basin && value.planKey === PLAN_RDC ? { ...value, sent: true } : value));
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { readings }, undefined, null, await inAnalysis(JOB_RDC, { readings }));
+    await settle();
+    const apport = await waitFor(() => rail("Fenêtres").getByRole("button", { name: "Apport au devis" }));
+    expect(apport).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "Apport au devis" })).toBeVisible();
+  });
+
+  it("offers the workshop's room tool on the analysis's current reading", async () => {
+    const answer = basinLine.readings[0]!.answer!.answerId;
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (!String(input).includes("/vector-pages")) return base(input, init);
+      return Response.json({ ok: true, data: { pages: [{ plan_file_id: COPY_RDC, source_page: 2,
+        surface_sheet: { retained: true, can_edit: true, scale_usable: true } }] } });
+    }));
+    const views = planViews();
+    const key = `${JOB_RDC}:${PLAN_RDC}`;
+    views[key] = { ...views[key]!, reading: { ...views[key]!.reading!, answer: { answerId: answer, scopePages: [2, 7] } } };
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { views }, undefined, null, await inAnalysis());
+    await settle();
+    const link = await waitFor(() => rail("Outils du plan").getByRole("link", { name: "Mesurer une pièce dans l’atelier" }));
+    const href = new URL(link.getAttribute("href")!, "https://mergeone.test");
+    expect(readAtelierRoomAsk(href.searchParams)).toBe(`${ITEMS.basin}:${answer}:2`);
+    // The workshop's way back finds the poste in the table, never in an analysis it does not read.
+    expect(href.searchParams.has("posteAnalyse")).toBe(false);
+  });
+
+  it("keeps the BIM survey's whole-affaire entry to the whole affaire, the analysis's list being a plan's", async () => {
+    const extra = await inAnalysis();
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, extra);
+    await settle();
+    expect(evidence().queryByRole("button", { name: /relevé BIM/ })).toBeNull();
   });
 });

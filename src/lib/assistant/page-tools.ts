@@ -103,16 +103,19 @@ export function resolveAssistantPageScope(
   templates?: AssistantTemplatesScope;
 } {
   const page = request.page ?? assistantPageForContext(context);
-  // The affaire's takeoff page (not an analysis' review): its guided review of the gaps.
-  const takeoffProjectId = context.kind === "project" && context.screen.screen === "takeoff_review" && !context.screen.jobId
-    && page === "takeoff" ? context.projectId : undefined;
+  // The affaire's takeoff page, in every perimeter of its poste's screen (the analysis one names its job): its guided
+  // review of the gaps. Not an analysis' own review page (`takeoff_review`).
+  const onTakeoffPage = context.kind === "project" && context.screen.screen === "takeoff_review" && page === "takeoff";
+  const takeoffProjectId = onTakeoffPage ? context.projectId : undefined;
   const onVectorScreen = context.kind === "project" && context.screen.screen === "takeoff_review"
     && (page === "takeoff" || page === "takeoff_review");
-  const roomOutlineSheet = onVectorScreen && request.roomOutlineSheet
-    && (!context.screen.jobId || request.roomOutlineSheet.jobId === context.screen.jobId)
+  // An analysis' review page acts on its own job's sheets alone; the takeoff page on the reading it shows, whatever the
+  // perimeter's analysis.
+  const ofThisPage = (jobId: string) => onTakeoffPage || context.kind !== "project" || context.screen.screen !== "takeoff_review"
+    || !context.screen.jobId || jobId === context.screen.jobId;
+  const roomOutlineSheet = onVectorScreen && request.roomOutlineSheet && ofThisPage(request.roomOutlineSheet.jobId)
     ? request.roomOutlineSheet : undefined;
-  const deductionSurface = onVectorScreen && request.deductionSurface
-    && (!context.screen.jobId || request.deductionSurface.jobId === context.screen.jobId)
+  const deductionSurface = onVectorScreen && request.deductionSurface && ofThisPage(request.deductionSurface.jobId)
     ? request.deductionSurface : undefined;
   // A counting sheet belongs to the affaire, whichever analysis read it: the server checks its reading against the affaire.
   const countSymbolSheet = onVectorScreen && request.countSymbolSheet ? request.countSymbolSheet : undefined;
