@@ -26,7 +26,7 @@ vi.mock("@/lib/takeoff/count-marks-view", async (original) => {
 
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { PosteHighlightLayer, PosteHighlightToggle, usePosteHighlightSelection } from "@/components/takeoff/item-detail/PosteHighlightLayer";
+import { PosteHighlightLayer, PosteHighlightToggle, usePosteHighlightSelection, usePosteHighlightSummary } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { WorkspaceRail, WorkspaceRailGroup, WorkspaceToolbar } from "@/components/workspace";
 
 // « Surbrillance du poste » on the plan's real frame: what the estimator can do and see. Fictional identifiers and sheet.
@@ -60,17 +60,20 @@ const ROOMS = [{ id: "m1", x: 0.2, y: 0.3, method: "tile_vision" }, { id: "m2", 
 const onPage = vi.fn();
 /** The plan's hook, as the screen holds it: what a test asks of it directly. */
 const exposed: { plan: ReturnType<typeof useItemDetailPlan> | null } = { plan: null };
-function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, page = 1, rail = false, findInRooms }: { posteKey?: string; answerId?: string;
-  locatable?: boolean; page?: number; rail?: boolean; findInRooms?: () => void }) {
+function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, page = 1, rail = false, mount = 0, findInRooms }: { posteKey?: string;
+  answerId?: string; locatable?: boolean; page?: number; rail?: boolean;
+  /** Changed, the layer is mounted again, as the frame does while a page turned to is drawn. */
+  mount?: number; findInRooms?: () => void }) {
   const plan = useItemDetailPlan({ resolution: ready, page, pagesOfInterest: [1, 2], emptyMessage: "Aucun plan.", onPage: () => undefined });
   const selection = usePosteHighlightSelection(posteKey);
+  const summaries = usePosteHighlightSummary();
   useEffect(() => { exposed.plan = plan; });
   return (
     <div data-workspace="">
       {rail ? <WorkspaceRail label="Outils du plan"><WorkspaceRailGroup label="Outils"><PosteHighlightToggle rail /></WorkspaceRailGroup></WorkspaceRail>
         : <WorkspaceToolbar label="Outils du plan"><PosteHighlightToggle /></WorkspaceToolbar>}
       <ItemDetailPlanFrame plan={plan} layer={(frame) => <>
-        <PosteHighlightLayer frame={frame} selection={selection} posteKey={posteKey} answerId={answerId} counted={9} symbolsEngaged={plan.symbolTool.engaged}
+        <PosteHighlightLayer key={mount} frame={frame} selection={selection} summaries={summaries} posteKey={posteKey} answerId={answerId} counted={9} symbolsEngaged={plan.symbolTool.engaged}
           movedAt={plan.movedAt} aimAt={null} onPage={onPage} locate={{ projectId: PROJECT, locatable }} findInRooms={findInRooms} />
         <IdenticalSymbolsLayer frame={frame} projectId={PROJECT} />
       </>} />
@@ -360,5 +363,19 @@ describe("« Surbrillance du poste »", () => {
     const railToggle = screen.getByRole("button", { name: "Surbrillance du poste" });
     expect(railToggle).toHaveAttribute("aria-pressed", "false");
     expect(railToggle).toHaveFocus();
+  });
+  it("leads back from a page outside the reading, the layer mounted again while that page was drawn", async () => {
+    const pages = [facts(1, 3)];
+    tools.marks = scope(ANSWER_A, ROOMS, { pages });
+    const { rerender } = render(<Plan posteKey="poste-hors-lecture" />);
+    await settle();
+    expect(rings()).toHaveLength(3);
+    // Page 2 lies outside the answer's reading: the marks' scope reads no summary there.
+    tools.marks = { ...scope(ANSWER_A, [], { page: 2, pages }), status: "outside", summary: null };
+    rerender(<Plan posteKey="poste-hors-lecture" page={2} mount={1} />);
+    await settle();
+    expect(within(bar()!).getByText("3 éléments situés en page 1")).toBeInTheDocument();
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Aller à la page 1" }));
+    expect(onPage).toHaveBeenCalledWith(1);
   });
 });

@@ -60,6 +60,22 @@ function ownTurn(selection: PosteHighlightSelection, posteKey: string, placeKey:
   selection.brought.delete(placeKey);
 }
 
+/**
+ * The answer's summary over all its pages, as last read, kept by the screen above the plan's frame: on a page outside the
+ * reading the marks' scope reads none, and the layer, mounted again while that page is drawn, still says where the
+ * elements are and leads back to them.
+ */
+export type PosteHighlightSummaries = {
+  kept: { answerId: string; summary: TakeoffCountMarkSummary } | null;
+  keep: (answerId: string, summary: TakeoffCountMarkSummary) => void;
+};
+export function usePosteHighlightSummary(): PosteHighlightSummaries {
+  const [kept, setKept] = useState<PosteHighlightSummaries["kept"]>(null);
+  const keep = useCallback((answerId: string, summary: TakeoffCountMarkSummary) =>
+    setKept((value) => (value?.answerId === answerId && value.summary === summary ? value : { answerId, summary })), []);
+  return useMemo(() => ({ kept, keep }), [kept, keep]);
+}
+
 const IDS = { drawing: "surbrillance-poste", ring: "surbrillance-poste-element", colour: "surbrillance-poste-couleur" };
 
 /** The member's choice on this device, and how to change it. Read on the server and at hydration as the default. */
@@ -91,10 +107,12 @@ function toggleButton(overlay: HTMLElement | null) {
   return [...root.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find(named) ?? null;
 }
 
-export function PosteHighlightLayer({ frame, selection, posteKey, answerId, counted, symbolsEngaged, movedAt, aimAt, onPage, locate, findInRooms }: {
+export function PosteHighlightLayer({ frame, selection, summaries, posteKey, answerId, counted, symbolsEngaged, movedAt, aimAt, onPage, locate, findInRooms }: {
   frame: ItemDetailPageFrame;
   /** The screen's selection (usePosteHighlightSelection), for this poste. */
   selection: RefObject<PosteHighlightSelection>;
+  /** The answer's last summary, kept by the screen (usePosteHighlightSummary). */
+  summaries: PosteHighlightSummaries;
   /** The poste shown: choosing another is a new selection (its plan brought again, its count announced). */
   posteKey: string;
   /** The answer whose marks are the poste's (CountMarksScope's answer): marks of another are never highlighted. */
@@ -126,9 +144,10 @@ export function PosteHighlightLayer({ frame, selection, posteKey, answerId, coun
   const ours = marks?.answer?.answerId === answerId;
   const ready = ours && marks?.status === "ready" && marks.page === page;
   // The answer's summary covers all its pages: the last one read stays good on a page outside its reading's scope.
-  const [kept, keep] = useState<{ answerId: string; summary: TakeoffCountMarkSummary } | null>(null);
+  // Kept by the screen (usePosteHighlightSummary): the layer is mounted again while a page turned to is drawn.
   const read = ours ? marks?.summary ?? null : null;
-  if (read && kept?.summary !== read) keep({ answerId, summary: read });
+  const { kept, keep } = summaries;
+  useEffect(() => { if (read) keep(answerId, read); }, [answerId, keep, read]);
   const summary = read ?? (kept?.answerId === answerId ? kept.summary : null);
 
   // What a pan or a zoom changes is not read here: the marks, their boxes and groups are computed once per read.

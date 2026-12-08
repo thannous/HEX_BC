@@ -24,7 +24,7 @@ import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPane
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
-import { PosteHighlightLayer, usePosteHighlight, usePosteHighlightSelection } from "@/components/takeoff/item-detail/PosteHighlightLayer";
+import { PosteHighlightLayer, usePosteHighlight, usePosteHighlightSelection, usePosteHighlightSummary } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
@@ -622,6 +622,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const aimSerial = useRef(0);
   // « Surbrillance du poste »: the poste's choice, held above the plan's frame, and whether the member wants it shown.
   const highlightSelection = usePosteHighlightSelection(itemId);
+  const highlightSummaries = usePosteHighlightSummary();
   const { choice: highlightChoice } = usePosteHighlight();
   const aimAt = useCallback((aimed: Omit<ItemDetailPlanAimRequest, "serial" | "at">) =>
     setAim({ ...aimed, serial: ++aimSerial.current, at: performance.now() }), []);
@@ -1279,7 +1280,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   <>
                     <PlanLayersOverlay frame={frame} />
                     {/* Under the marks, so their signs stay crisp in its windows; kept from one poste to the next (its live region). */}
-                    {highlightAnswer ? <PosteHighlightLayer frame={frame} selection={highlightSelection} posteKey={itemId}
+                    {highlightAnswer ? <PosteHighlightLayer frame={frame} selection={highlightSelection} summaries={highlightSummaries} posteKey={itemId}
                       answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
                       symbolsEngaged={plan.symbolTool.engaged} movedAt={plan.movedAt} aimAt={aim?.observationId ? aim.at : null}
                       onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate}
