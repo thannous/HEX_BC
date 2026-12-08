@@ -214,28 +214,48 @@ function useFinishedReadingSummary(reading: OverviewReading, reviewed: AffaireHu
 const DECISIONS_REREAD_MS = 30_000;
 
 /**
- * The list's decisions, read again when the overview is shown again (another section left, the browser's tab back on
- * view) while a finished reading's review is on the board: at most once in 30 s, never on a timer.
+ * When each affaire's overview last asked for its list's decisions, and whether it was shown before in this tab: a
+ * return through the browser's history restores the overview with the counts it had, so a mount after an earlier one
+ * of the same affaire is a return too. The first visit reads them with the page and asks nothing more.
  */
-function useDecisionsOnReturn(reviewed: boolean, onView: boolean, reload: (() => unknown) | undefined) {
+const decisionsAsked = new Map<string, number>();
+const overviewsShown = new Set<string>();
+
+/**
+ * The list's decisions, read again when the overview is shown again (another section left, a return through the
+ * browser's history, the browser's tab back on view) while a finished reading's review is on the board: at most once
+ * in 30 s for an affaire, never on a timer.
+ */
+function useDecisionsOnReturn(projectId: string, reviewed: boolean, onView: boolean, reload: (() => unknown) | undefined) {
   const latestReload = useRef(reload);
   useLayoutEffect(() => { latestReload.current = reload; });
-  const asked = useRef(0);
-  const wasOnView = useRef(onView);
+  const key = projectId.toLowerCase();
+  const wasOnView = useRef<boolean | null>(null);
   useEffect(() => {
     const ask = () => {
-      if (Date.now() - asked.current < DECISIONS_REREAD_MS) return;
-      asked.current = Date.now();
+      // A clock set back (the device's, or a test's) never holds the next read off.
+      const now = Date.now(), last = decisionsAsked.get(key) ?? 0;
+      if (now >= last && now - last < DECISIONS_REREAD_MS) return;
+      decisionsAsked.set(key, now);
       latestReload.current?.();
     };
-    const returned = onView && !wasOnView.current;
+    const firstRun = wasOnView.current === null;
+    const shownBefore = overviewsShown.has(key);
+    const returned = onView && (firstRun ? shownBefore : !wasOnView.current);
     wasOnView.current = onView;
+    // The first visit's counts came with the page: it asks nothing, a later mount of the same affaire is a return.
+    overviewsShown.add(key);
     if (!reviewed || !onView) return;
     if (returned) ask();
     const shown = () => { if (document.visibilityState === "visible") ask(); };
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) ask(); };
     document.addEventListener("visibilitychange", shown);
-    return () => document.removeEventListener("visibilitychange", shown);
-  }, [onView, reviewed]);
+    window.addEventListener("pageshow", restored);
+    return () => {
+      document.removeEventListener("visibilitychange", shown);
+      window.removeEventListener("pageshow", restored);
+    };
+  }, [key, onView, reviewed]);
 }
 
 /**
@@ -265,7 +285,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   const onView = props.takeoffOnView === true;
   useFinishedReadingSummary(reading, reviewed, onView, props.reloadPlansSummary);
   // A count the summary lacks is the hook above's to ask; this one reads a known count again.
-  useDecisionsOnReturn(reviewed !== null && reviewed.itemDecisions !== undefined, onView, props.reloadPlansSummary);
+  useDecisionsOnReturn(projectId, reviewed !== null && reviewed.itemDecisions !== undefined, onView, props.reloadPlansSummary);
   const currentIndex = steps.findIndex((step) => step.state === "current" || step.state === "blocked");
 
   const alertDecision = useDirectionAlertDecision();

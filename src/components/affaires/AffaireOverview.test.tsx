@@ -664,6 +664,30 @@ describe("the plan reading, as the takeoff zone says it", () => {
       expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
     });
 
+    // Back through the browser's history after deciding postes: the overview comes back with the counts it had, mounted
+    // again; that is a return, and the counts are asked again (once in 30 s at most).
+    it("asks for the list's decisions again when the overview comes back through the browser's history", async () => {
+      const ENDED = job("completed", { id: "job-back", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-back" });
+      const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+        units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [ENDED] }, { latestJob: ENDED, latestReview: ENDED }),
+      activityMarker: "m1" } as AffaireTakeoffZoneData;
+      const counted = { ...PLANS, coveragePercent: 100, exceptionCount: 0, itemDecisions: { listed: 40, pending: 28, retained: 12 },
+        latestJob: { ...PLANS.latestJob, jobId: "job-back", status: "completed" as const } };
+      const reloadPlansSummary = vi.fn();
+      const overview = () => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: counted, takeoffZone: ended, takeoffEnabled: true,
+          takeoffOnView: true, reloadPlansSummary })} />
+      </SWRConfig>;
+      const first = render(overview());
+      await advance(100);
+      const before = reloadPlansSummary.mock.calls.length;
+      first.unmount();
+      vi.setSystemTime(new Date("2026-12-04T11:00:00.000Z"));
+      render(overview());
+      await advance(100);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(before + 1);
+    });
+
     it("asks for the list's decisions while on view only, again when shown again, never more than once in 30 s", async () => {
       const ENDED = job("completed", { id: "job-done", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-done" });
       const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
