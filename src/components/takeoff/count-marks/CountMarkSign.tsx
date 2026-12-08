@@ -36,7 +36,7 @@ export function CountMarkSign({ state, className }: { state: CountMarkShownState
 
 /** What each sign drawn on the plan means, in the order a member meets them, and what a click does. */
 const LEGEND: Array<[CountMarkShownState, string]> = [
-  ["proposed", "proposé par la lecture, à relire"],
+  ["proposed", "proposé, à relire"],
   ["retained", "retenu, compté dans la quantité"],
   ["to_attribute", "à attribuer à un poste"],
   ["pending", "issu d’une nouvelle lecture"],

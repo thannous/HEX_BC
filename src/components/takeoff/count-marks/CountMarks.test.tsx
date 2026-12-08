@@ -1491,3 +1491,25 @@ describe("the marks' window against the end rail, from 64rem", () => {
     expect(button).toHaveFocus();
   });
 });
+
+describe("a mark touched on the plan", () => {
+  it("opens the marks' window on it, its proof unfolded", async () => {
+    const { reader } = double(view([mark(1), mark(2)]));
+    render(
+      <CountMarksScope projectId={PROJECT} answer={answer} page={7} itemLabels={{}} reader={reader} defaultPanelOpen={false}>
+        <Workspace canvasLabel="Plan du poste" canvas={<CountMarksLayer frame={frame()} />} end={<CountMarksPanel sheet />}
+          endRail={<WorkspaceRail label="Fenêtres"><CountMarksWindowButton /></WorkspaceRail>} />
+      </CountMarksScope>,
+    );
+    await screen.findByTestId("reperes-etat");
+    const button = within(screen.getByRole("toolbar", { name: "Fenêtres" })).getByRole("button", { name: "Repères du poste" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(screen.getAllByTestId("repere").find((element) => element.dataset.mark === id(2))!);
+
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("option", { selected: true })).toHaveAttribute("data-mark", id(2));
+    expect(screen.getByTestId("reperes-preuve")).toHaveAttribute("open");
+    expect(screen.getByTestId("reperes-legende")).toBeVisible();
+  });
+});
