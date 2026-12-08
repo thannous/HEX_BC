@@ -103,6 +103,27 @@ describe("proposeRoomOutlineBatch", () => {
     expect(first).toMatchObject({ overlaps: [], overlap_m2: 0 });
   });
 
+  it("keeps two rooms sharing a diagonal wall and the same bounding box", () => {
+    const extraction = sheet(100, [
+      { points: [[1, 1], [5, 1], [5, 5]] },
+      { points: [[1, 1], [5, 5], [1, 5]] },
+    ], [label("Est", 3.5, 2), label("Ouest", 1.5, 4)]);
+    expect(summary(extraction)).toEqual([
+      { area_m2: 8, designation: "Est", finish_tag: null },
+      { area_m2: 8, designation: "Ouest", finish_tag: null },
+    ]);
+  });
+
+  it("ignores a legend block even when its text takes up little of the box", () => {
+    const extraction = sheet(100, [rect(1, 1, 10, 8), rect(11, 1, 17, 7)], [
+      label("LÉGENDE DES RÉSEAUX", 2, 2),
+      label("Trait plein : existant", 2, 3),
+      label("Trait pointillé : à créer", 2, 4),
+      label("Salle de réunion", 12, 2),
+    ]);
+    expect(summary(extraction)).toEqual([{ area_m2: 36, designation: "Salle de réunion", finish_tag: null }]);
+  });
+
   describe("labels read from the texts inside an outline", () => {
     it("takes a hyphenated finish mark out of the designation, with the printed area", () => {
       expect(labelsOf([label("Bureau 101", 2, 2), label("12,50 m²", 2, 2.5), label("LVT-1", 2, 3)]))

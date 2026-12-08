@@ -32,7 +32,7 @@ $$;
 
 -- Tenant A: the engineer who owns the affaire (1), a viewer (2). Tenant B: its admin (3).
 insert into auth.users (id, email, raw_user_meta_data)
-select pg_temp.r(n), 'room-outline-edit-' || n || '@example.test', '{}'::jsonb from generate_series(1, 3) as n;
+select pg_temp.r(n), 'room-outline-edit-' || n || '@example.test', '{}'::jsonb from generate_series(1, 4) as n;
 update public.tenant_memberships set is_default = false where user_id::text like 'a7e10000-%';
 insert into public.tenants (id, name, slug) values
   (pg_temp.r(101), 'Contours de pièces (fictif)', 'room-outline-edit-test'),
@@ -40,6 +40,7 @@ insert into public.tenants (id, name, slug) values
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at) values
   (pg_temp.r(101), pg_temp.r(1), 'engineer', true, '2020-01-01'),
   (pg_temp.r(101), pg_temp.r(2), 'viewer', true, '2020-01-01'),
+  (pg_temp.r(101), pg_temp.r(4), 'engineer', true, '2020-01-01'),
   (pg_temp.r(102), pg_temp.r(3), 'admin', true, '2020-01-01');
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 values (pg_temp.r(201), pg_temp.r(101), pg_temp.r(1), 'Affaire contours (fictive)');
@@ -317,23 +318,130 @@ select is((select jsonb_build_array(designation, quantity, updated_at = current_
   from public.takeoff_items where id = pg_temp.room('room_a')), '["Bureau 103 (fictif)", 20.000, true]'::jsonb,
   'the refused saves left the line as it was');
 
+-- The live command uses the atomic RPC. Keep the tests above as coverage of
+-- the review and the old writes, including the state left by an interrupted request.
+create function pg_temp.atomic_room_edit(p_actor integer, p_item uuid, p_token timestamptz, p_intent integer,
+  p_polygon jsonb, p_area numeric, p_proof_patch jsonb default '{}', p_action text default 'update')
+returns jsonb language sql as $$
+  select public.edit_takeoff_room_outline(pg_temp.r(101), pg_temp.r(501), pg_temp.r(503), p_item, pg_temp.r(p_actor),
+    p_token, jsonb_build_object('action', p_action, 'intent', pg_temp.r(p_intent), 'digest', repeat('e', 64),
+      'reason', 'Doublon fictif', 'previous_polygon', g.geometry -> 'polygon_m',
+      'changes', jsonb_build_object('designation', i.designation, 'evidence', i.evidence,
+        'metadata', i.metadata || jsonb_build_object('rule_inputs', jsonb_set(i.metadata -> 'rule_inputs',
+          '{model_quantity}', to_jsonb(p_area), true)))),
+    case when p_action = 'update' then pg_temp.geometry(p_polygon, p_area) end,
+    jsonb_build_object('scale', page.reading -> 'scale', 'source_hash', 'fictional-room-plan',
+      'dossier_stamp', takeoff_internal.rule_dossier_revision_stamp(pg_temp.r(101), pg_temp.r(201))) || p_proof_patch)
+  from public.takeoff_items i join public.takeoff_item_geometries g on g.takeoff_item_id = i.id
+  join public.takeoff_vector_pages page on page.id = g.vector_page_id where i.id = p_item
+$$;
+
+select ok(not has_function_privilege('authenticated',
+  'public.edit_takeoff_room_outline(uuid,uuid,uuid,uuid,uuid,timestamptz,jsonb,jsonb,jsonb)', 'execute'),
+  'atomic room edit is restricted to the service role');
+
+update public.takeoff_items set rules_stale = false, rules_evaluated_at = clock_timestamp() where job_id = pg_temp.r(501);
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is((select is_verified from pg_temp.review(pg_temp.room('room_a'), pg_temp.token(pg_temp.room('room_a')),
+  jsonb_build_object('is_verified', true, 'verified_at', clock_timestamp(), 'verified_by', pg_temp.r(1)))),
+  true, 'accepted outline before equal-area move');
+reset role;
+update public.takeoff_items set rules_stale = false, rules_evaluated_at = clock_timestamp() where job_id = pg_temp.r(501);
+set local session_replication_role = replica;
+update public.takeoff_items set updated_at = clock_timestamp() - interval '1 minute' where id = pg_temp.room('room_a');
+set local session_replication_role = origin;
+select set_config('test.atomic_token', pg_temp.token(pg_temp.room('room_a'))::text, true);
+
+set local role service_role;
+select is(pg_temp.atomic_room_edit(2, pg_temp.room('room_a'), current_setting('test.atomic_token')::timestamptz,
+  721, '[2,1,7,1,7,5,2,5]', 20), null, 'viewer cannot edit a room through the RPC');
+select is(pg_temp.atomic_room_edit(4, pg_temp.room('room_a'), current_setting('test.atomic_token')::timestamptz,
+  721, '[2,1,7,1,7,5,2,5]', 20), null, 'company engineer cannot edit another engineer’s version through the RPC');
+select is(pg_temp.atomic_room_edit(3, pg_temp.room('room_a'), current_setting('test.atomic_token')::timestamptz,
+  721, '[2,1,7,1,7,5,2,5]', 20), null, 'member of another company cannot edit a room through the RPC');
+select is(pg_temp.atomic_room_edit(1, pg_temp.room('room_a'), current_setting('test.atomic_token')::timestamptz,
+  721, '[2,1,7,1,7,5,2,5]', 20, '{"dossier_stamp":"stale"}'), null, 'changed dossier stamp refuses the edit');
+select is(pg_temp.atomic_room_edit(1, pg_temp.room('room_a'), current_setting('test.atomic_token')::timestamptz,
+  721, '[2,1,7,1,7,5,2,5]', 20, '{"scale":{"status":"calibrated","denominator":20}}'), null, 'changed scale refuses the edit');
+select is(pg_temp.atomic_room_edit(1, pg_temp.room('room_a'), current_setting('test.atomic_token')::timestamptz,
+  721, '[2,1,7,1,7,5,2,5]', 20, '{"source_hash":"wrong"}'), null, 'changed attested source refuses the edit');
+select is(pg_temp.atomic_room_edit(1, pg_temp.room('room_a'), current_setting('test.atomic_token')::timestamptz,
+  721, '[2,1,7,1,7,5,2,5]', 20) -> 'changed', 'true'::jsonb, 'equal-area move saves');
+select is(pg_temp.atomic_room_edit(1, pg_temp.room('room_a'), current_setting('test.atomic_token')::timestamptz,
+  721, '[2,1,7,1,7,5,2,5]', 20) -> 'replayed', 'true'::jsonb, 'same intent still replays with its original token');
+select is(pg_temp.atomic_room_edit(1, pg_temp.room('room_a'), current_setting('test.atomic_token')::timestamptz,
+  722, '[1,1,7,1,7,5,1,5]', 24), null, 'a stale edit cannot replace the committed geometry');
+reset role;
+select is((select jsonb_build_array(i.quantity, i.is_verified, i.verified_at, i.verified_by, i.rules_stale,
+    i.metadata #> '{rule_inputs,model_quantity}', g.geometry -> 'polygon_m')
+  from public.takeoff_items i join public.takeoff_item_geometries g on g.takeoff_item_id = i.id
+  where i.id = pg_temp.room('room_a')), '[20,false,null,null,true,20,[2,1,7,1,7,5,2,5]]'::jsonb,
+  'equal-area move saves the new contour, revokes approval and marks stale before recompute');
+select is((select rules_stale from public.takeoff_items where id = pg_temp.r(601)), true,
+  'a contour-only edit invalidates its rule peers');
+select is((select count(*) from public.audit_logs where user_id = pg_temp.r(1) and record_id = pg_temp.r(501)
+  and after_data #>> '{metadata,field}' = 'polygon_m'
+  and after_data #> '{metadata,previous_value}' = '[1,1,6,1,6,5,1,5]'::jsonb
+  and after_data #> '{metadata,next_value}' = '[2,1,7,1,7,5,2,5]'::jsonb), 1::bigint,
+  'the contour change is recorded once in the checked actor’s name');
+
+-- Force the last write to fail and observe rollback of the item and polygon.
+create function pg_temp.reject_room_audit() returns trigger language plpgsql as $$
+begin
+  raise exception 'fictional audit failure';
+end;
+$$;
+create trigger reject_room_audit before insert on public.audit_logs for each row
+  when (new.after_data #>> '{metadata,field}' = 'polygon_m') execute function pg_temp.reject_room_audit();
+set local role service_role;
+select throws_ok($$select pg_temp.atomic_room_edit(1, pg_temp.room('room_a'), pg_temp.token(pg_temp.room('room_a')),
+  723, '[1,1,7,1,7,5,1,5]', 24)$$, 'P0001', 'fictional audit failure', 'failure after geometry rolls back the edit');
+reset role;
+drop trigger reject_room_audit on public.audit_logs;
+select is((select jsonb_build_array(i.quantity, i.metadata #> '{rule_inputs,model_quantity}', g.geometry -> 'polygon_m')
+  from public.takeoff_items i join public.takeoff_item_geometries g on g.takeoff_item_id = i.id
+  where i.id = pg_temp.room('room_a')), '[20,20,[2,1,7,1,7,5,2,5]]'::jsonb,
+  'a failed edit leaves the previous complete measurement');
+
+-- 50 dense geometries leave exactly eight segments available, used by the two saved rooms.
+insert into public.takeoff_items (id, tenant_id, job_id, result_id, designation, quantity, unit)
+select pg_temp.r(800 + n), pg_temp.r(101), pg_temp.r(501), pg_temp.r(502), 'Tracé fictif', 1, 'ml'
+from generate_series(1, 50) n;
+insert into public.takeoff_item_geometries (takeoff_item_id, tenant_id, job_id, vector_page_id, geometry, schema_version)
+select pg_temp.r(800 + n), pg_temp.r(101), pg_temp.r(501), pg_temp.r(503),
+  jsonb_build_object('kind', 'network', 'segments_m', dense.segments), 1
+from generate_series(1, 50) n
+cross join lateral (select jsonb_agg('[1,1,2,1]'::jsonb) segments
+  from generate_series(1, case when n = 50 then 3992 else 4000 end)) dense;
+set local role service_role;
+select throws_ok($$select pg_temp.atomic_room_edit(1, pg_temp.room('room_a'), pg_temp.token(pg_temp.room('room_a')),
+  724, '[2,1,4,1,7,1,7,5,2,5]', 20)$$, '22023', 'TAKEOFF_ROOM_OUTLINE_LIMIT_REACHED',
+  'edit cannot grow the stored geometry beyond the job segment budget');
+select is(pg_temp.atomic_room_edit(1, pg_temp.room('room_b'), pg_temp.token(pg_temp.room('room_b')),
+  725, '[6,1,9,1,9,4,6,4]', 9, '{}', 'remove') -> 'replayed',
+  'true'::jsonb, 'already removed room replays irrespective of its intent');
+reset role;
+
 -- 5. The job is sent to the quote (seeded as the neighbours do: the send itself requires its apply lock).
 set local session_replication_role = replica;
 update public.takeoff_jobs set status = 'applied' where id = pg_temp.r(501);
 set local session_replication_role = origin;
 set local role service_role;
+select is(pg_temp.atomic_room_edit(1, pg_temp.room('room_a'), pg_temp.token(pg_temp.room('room_a')),
+  726, '[1,1,7,1,7,5,1,5]', 24), null, 'sent job refuses the atomic contour edit before writing');
 select throws_ok($$select * from pg_temp.write_metadata(pg_temp.room('room_a'), pg_temp.token(pg_temp.room('room_a')),
   '{"finish_tag":"LVT-3"}')$$, '42501', 'TAKEOFF_ITEM_APPLIED_JOB_IMMUTABLE',
   'sent job: the service role''s metadata write is refused');
 reset role;
 select pg_temp.sign_in(1);
 set local role authenticated;
-select throws_ok($$select * from pg_temp.review(pg_temp.room('room_a'), current_setting('test.token2')::timestamptz,
+select throws_ok($$select * from pg_temp.review(pg_temp.room('room_a'), pg_temp.token(pg_temp.room('room_a')),
   '{"designation":"Bureau 105 (fictif)"}')$$, '42501', 'TAKEOFF_ITEM_COMPLETED_JOB_REQUIRED',
   'sent job: the review''s save raises before writing (the client field guard requires a completed job)');
 reset role;
-select is((select jsonb_build_array(designation, metadata ->> 'finish_tag', updated_at = current_setting('test.token2')::timestamptz)
-  from public.takeoff_items where id = pg_temp.room('room_a')), '["Bureau 103 (fictif)", "LVT-2", true]'::jsonb,
+select is((select jsonb_build_array(designation, metadata ->> 'finish_tag', quantity)
+  from public.takeoff_items where id = pg_temp.room('room_a')), '["Bureau 103 (fictif)", "LVT-2", 20]'::jsonb,
   'sent job: the line is unchanged');
 -- Documented gap (block comment above updateRoomOutline): nothing on takeoff_item_geometries refuses a sent job; the
 -- server's only guard is the job status it read at load.
