@@ -8,6 +8,8 @@ vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture")
 vi.mock("@/lib/feature-flags", () => ({
   getFeatureFlagValueForTenant: vi.fn(),
   getStalePriceDaysForTenant: vi.fn(),
+  // Read by the real imposed-PU review (labour split) in its own tests below.
+  isFeatureEnabled: vi.fn(async () => false),
 }));
 
 vi.mock("@/lib/estimates/rule-evaluation-server", () => ({
@@ -841,6 +843,61 @@ describe("estimate send gating", () => {
       expect.objectContaining({ key: "imposed_pu_below_cost", item_ids: ["line-below-cost"] }),
     ]));
   });
+
+  // Codex review (P2, PR #1054): the imposed-PU warnings are computed line by line, without a footer, and are advisory.
+  it("sends with no imposed-PU flag when computing those warnings fails", async () => {
+    vi.mocked(readImposedPuLines).mockRejectedValueOnce(new Error("ESTIMATE_AMOUNT_OVERFLOW"));
+    const line = { ...createLineItem({ id: "line-imposed", quantity: 1, unitPriceHtCents: 5000, laborHours: 0, laborRoleId: null }),
+      pricing_status: "priced", h_mo_per_unit: 0, imposed_pu_ht_cents: 4000 };
+    const result = await evaluateEstimateSendGating({
+      supabase: createSupabaseGatingMock({ items: [line], marginTiers: [], documents: [{ id: "doc-1" }] }) as never,
+      tenantId: TENANT_ID,
+      version: { id: VERSION_ID, margin_mode: "fixed", margin_multiplier: 1, total_ht_cents: 4000,
+        project_id: "55555555-5555-4555-8555-555555555555", calc_engine_version: 3 },
+      project: { id: "55555555-5555-4555-8555-555555555555", client_name: "Client A", notes: null },
+    });
+    expect([...result.blockingFlags, ...result.warningFlags].map((flag) => flag.key))
+      .not.toEqual(expect.arrayContaining(["imposed_pu_below_computed"]));
+  });
+
+  it.each([
+    ["a 10 % discount", { discount_bp: 1000 }],
+    ["reverse charge", { contractor_role: "subcontractor" }],
+  ])("computes the imposed-PU flags of lines near the integer limit with %s, and none for a line that overflows alone",
+    async (_label, settings) => {
+      const actual = await vi.importActual<typeof import("@/lib/estimates/imposed-pu-review-server")>(
+        "@/lib/estimates/imposed-pu-review-server");
+      vi.mocked(readImposedPuLines).mockImplementationOnce(actual.readImposedPuLines);
+      const near = "60000000-0000-4000-8000-000000000001";
+      const alone = "60000000-0000-4000-8000-000000000002";
+      // Q 1 at 19 000 000 € (computed 19 500 000 €): valid after the discount or without VAT, while a footer with 20 %
+      // VAT and no discount would reach 22 800 000 € TTC. The second line's own gross overflows: it gets no flag.
+      const items = [
+        { ...createLineItem({ id: near, quantity: 1, unitPriceHtCents: 1_500_000_000, laborHours: 0, laborRoleId: null }),
+          pricing_status: "priced", h_mo_per_unit: 0, tax_rate_bp: 2000, labor_role_id: null, imposed_pu_ht_cents: 1_900_000_000 },
+        { ...createLineItem({ id: alone, quantity: 1000, unitPriceHtCents: 1_000_000, laborHours: 0, laborRoleId: null }),
+          pricing_status: "priced", h_mo_per_unit: 0, tax_rate_bp: 2000, labor_role_id: null, imposed_pu_ht_cents: 3_000_000 },
+      ];
+      const gating = createSupabaseGatingMock({ items, marginTiers: [], documents: [{ id: "doc-1" }] });
+      const versionRow = { tax_rate_bp: 2000, sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2,
+        project_id: "55555555-5555-4555-8555-555555555555" };
+      const versionQuery = {
+        select: () => versionQuery, eq: () => versionQuery, maybeSingle: async () => ({ data: versionRow, error: null }),
+      };
+      const supabase = { ...gating, from: (table: string) => (table === "estimate_versions" ? versionQuery : gating.from(table)) };
+      const result = await evaluateEstimateSendGating({
+        supabase: supabase as never,
+        tenantId: TENANT_ID,
+        version: { id: VERSION_ID, margin_mode: "fixed", margin_multiplier: 1, total_ht_cents: 1_710_000_000,
+          project_id: "55555555-5555-4555-8555-555555555555", calc_engine_version: 3, ...settings },
+        project: { id: "55555555-5555-4555-8555-555555555555", client_name: "Client A", notes: null, user_id: "owner-1" },
+      });
+      expect(result.blockingFlags.map((flag) => flag.key)).not.toEqual(expect.arrayContaining(["imposed_pu_below_computed"]));
+      expect(result.warningFlags).toEqual(expect.arrayContaining([
+        expect.objectContaining({ key: "imposed_pu_below_computed", item_ids: [near] }),
+      ]));
+      expect(result.warningFlags.find((flag) => flag.key === "imposed_pu_below_cost")).toBeUndefined();
+    });
 
   it.each(["h_mo", "h_mo_atelier", "h_mo_chantier", "h_mo_per_unit", "h_mo_atelier_per_unit", "h_mo_chantier_per_unit"])(
     "counts hours stored in %s alone as an amount to price (TI-682)", async (column) => {

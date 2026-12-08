@@ -45,6 +45,7 @@ import { requiresStatusReason } from "@/lib/estimates/status-reason";
 import { readTakeoffProvision } from "@/lib/estimates/takeoff-provision";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { loadCanonicalFixedDiscountEvidence } from "./fixed-discount-evidence-server";
+import { reportError } from "@/lib/observability/error-reporter";
 import { readImposedPuLines } from "./imposed-pu-review-server";
 import { readAllEstimateItems } from "./read-all-items-server";
 import { evaluateRules } from "./rule-evaluation-server";
@@ -925,6 +926,11 @@ async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, reuseI
   // Engine 3: an imposed PU below the computed PU or the cost is a deliberate choice the issuer sees (warnings).
   const imposedPuLinesById = isEngine3
     ? await readImposedPuLines({ supabase, tenantId, versionId: version.id, projectUserId: project.user_id, items })
+      // Advisory only: a failure while computing these warnings never blocks nor breaks the send.
+      .catch((error: unknown) => {
+        reportError({ error, source: "estimates.send-gating.imposed-pu", context: { version_id: version.id } });
+        return new Map<string, EstimateImposedPuLine>();
+      })
     : new Map<string, EstimateImposedPuLine>();
   const lineQuality = collectLineQualityFlags(items, staleSupplierPriceItemIds, imposedPuLinesById);
 

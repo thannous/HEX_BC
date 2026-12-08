@@ -1,8 +1,6 @@
 import "server-only";
 
-import { EstimateV3Error } from "@/lib/estimates/engine-v3";
-import { type Bag, normalizeV3LineBag, normalizeV3Params } from "@/lib/estimates/engine-v3/input";
-import { computeV3LineGross } from "@/lib/estimates/engine-v3/line";
+import { computeEstimateV3LinesAlone } from "@/lib/estimates/engine-v3";
 import { planReusedPriceInputs, soldPuToImpose, type PriceReuseRole } from "@/lib/estimates/price-reuse-plan";
 import { buildEstimateV3Input } from "@/lib/estimates/v3-persistence";
 import { resolveEstimateV3LineContext } from "@/lib/estimates/version-totals";
@@ -50,25 +48,10 @@ export async function computeReusedPus(input: {
     supabase: input.context.supabase, tenantId: input.context.tenantId, projectUserId: input.target.project.user_id,
     version: config, lineItems,
   });
-  const engineInput = buildEstimateV3Input({ version: config, lines: lineItems, laborRatesById, laborSplitEnabled });
-  const pus = new Map<string, number | null>();
-  let params: ReturnType<typeof normalizeV3Params>;
-  try {
-    params = normalizeV3Params(engineInput.params, "editor");
-  } catch (error) {
-    if (!(error instanceof EstimateV3Error)) throw error;
-    return new Map(lineItems.map((item) => [item.id, null]));
-  }
-  engineInput.items.forEach((item, index) => {
-    try {
-      const gross = computeV3LineGross(normalizeV3LineBag(item as unknown as Bag, index, item.id.toLowerCase(), "editor"), params);
-      pus.set(item.id, gross.computedPu === null ? null : Number(gross.computedPu));
-    } catch (error) {
-      if (!(error instanceof EstimateV3Error)) throw error;
-      pus.set(item.id, null);
-    }
-  });
-  return pus;
+  const lines = computeEstimateV3LinesAlone(
+    buildEstimateV3Input({ version: config, lines: lineItems, laborRatesById, laborSplitEnabled })
+  );
+  return new Map([...lines].map(([id, line]) => [id, line?.computed_pu_ht_cents ?? null]));
 }
 
 /** PU imposé de chaque article repris (`soldPuToImpose`), pour l'écriture. */

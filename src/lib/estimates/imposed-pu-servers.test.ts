@@ -163,3 +163,45 @@ describe("computeReusedPus, line by line", () => {
     expect([...now]).toEqual([[id(1), null], [id(2), 1300]]);
   });
 });
+
+// Revue Codex (P2, PR #1054, deuxième) : le contrôle d'envoi calcule chaque ligne à PU imposé seule, sans pied. Mêmes
+// valeurs qu'avant sur un devis ordinaire ; une ligne près de la limite des entiers n'échoue plus sur une TVA ou une
+// remise absentes ; une ligne qui déborde seule n'a pas de valeur, les autres si.
+describe("readImposedPuLines, line by line", () => {
+  const id = (n: number) => `40000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+  const read = (items: ReturnType<typeof line>[]) => readImposedPuLines({
+    supabase: fakeSupabase() as never, tenantId: "tenant", versionId: "version-1", projectUserId: "owner", items: items as never,
+  });
+
+  it("gives the values the whole-version computation gave on an ordinary estimate", async () => {
+    const items = [
+      line(id(1), { quantity: 12.5, unit_price_ht_cents: 5708, k_fo: 1.25, imposed_pu_ht_cents: 5666 }),
+      line(id(2), { quantity: 3, unit_price_ht_cents: 1000, h_mo_per_unit: 0.75, labor_role_id: "role-target", imposed_pu_ht_cents: 9000 }),
+      line(id(3), { quantity: 0.125, h_mo_per_unit: 2.5, labor_role_id: "role-target", h_mo_majoration: 1.15, imposed_pu_ht_cents: 11000 }),
+      line(id(4), { quantity: 2, unit_price_ht_cents: 0, imposed_pu_ht_cents: 4500 }),
+    ];
+    const { breakdown } = await calculateEstimateV3SnapshotForItems({
+      supabase: fakeSupabase() as never, tenantId: "tenant", projectUserId: "owner",
+      version: { calc_engine_version: 3, ...VERSION, margin_multiplier: 1, margin_mode: "fixed", discount_bp: 0,
+        discount_amount_cents: null, discount_mode: "simple", discount_steps: [], global_coefficient: 1, rounding_mode: "none",
+        rounding_step_cents: 1, contractor_role: "principal" } as never,
+      lineItems: items.map((item) => ({ ...item, parent_id: null })) as never,
+    });
+    const pick = ({ pu_ht_cents, computed_pu_ht_cents, gross_ht_cents, cost_ht_cents, pu_imposed }: Record<string, unknown>) =>
+      ({ pu_ht_cents, computed_pu_ht_cents, gross_ht_cents, cost_ht_cents, pu_imposed });
+    const now = await read(items);
+    expect([...now].map(([lineId, values]) => [lineId, pick(values)]))
+      .toEqual(breakdown.lines.map((values) => [values.id, pick(values as never)]));
+  });
+
+  it("reads a line near the integer limit, and leaves out only a line that overflows alone", async () => {
+    const now = await read([
+      // 19 000 000 € of HT: a footer with 20 % VAT and no discount would overflow; the line alone does not.
+      line(id(1), { unit_price_ht_cents: 1_500_000_000, imposed_pu_ht_cents: 1_900_000_000 }),
+      line(id(2), { quantity: 1000, unit_price_ht_cents: 1_000_000, imposed_pu_ht_cents: 3_000_000 }),
+      line(id(3), { unit_price_ht_cents: 1000, imposed_pu_ht_cents: 1200 }),
+    ]);
+    expect([...now.keys()]).toEqual([id(1), id(3)]);
+    expect(now.get(id(1))).toMatchObject({ pu_ht_cents: 1_900_000_000, computed_pu_ht_cents: 1_950_000_000, pu_imposed: true });
+  });
+});
