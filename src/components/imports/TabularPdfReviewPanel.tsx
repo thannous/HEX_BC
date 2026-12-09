@@ -137,7 +137,7 @@ export function TabularPdfReviewPanel({
           </p>
           <p className="mt-1 text-xs font-medium text-foreground-secondary">
             {reviewStateLabel(reviewState)} ·{" "}
-            {plural(summary.approvable_tables + zones.length, "tableau exploitable", "tableaux exploitables")} sur{" "}
+            {plural(summary.approvable_tables + zones.length, "tableau proposé", "tableaux proposés")} sur{" "}
             {summary.total_tables + zones.length}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">

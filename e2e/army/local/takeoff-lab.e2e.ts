@@ -501,7 +501,7 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(accessCard.getByRole("heading", "Abonnement ChatGPT", { exact: true })).toBeVisible();
     await expect(accessCard.getByRole("button", "Continue with ChatGPT", { exact: true })).toBeVisible();
     const keyEntry = accessCard.getByRole("region", "Clé API");
-    await expect(keyEntry.getByText("La clé API peut servir aux analyses photo et au labo métré.", { exact: true })).toBeVisible();
+    await expect(keyEntry.getByText("La clé API peut servir à toute demande IA de MergeOne, dès qu’elle est la source choisie.", { exact: true })).toBeVisible();
     const field = keyEntry.getByLabel("Clé API OpenAI", { exact: true });
     // The SDK refuses any locator read of a secure field (value, text, attribute): the page answers for its type.
     expect(await browser.evaluate(() => document.querySelector<HTMLInputElement>("input[name=openai-api-key]")?.type ?? null)).toBe("password");

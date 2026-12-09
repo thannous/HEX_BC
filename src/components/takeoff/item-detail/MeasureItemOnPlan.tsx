@@ -23,7 +23,9 @@ type Props = { projectId: string; line: ItemDetailLine; plan: ItemDetailPlanView
   receipt: ItemDetailAddress["receipt"]; onFollow: (receipt: NonNullable<ItemDetailAddress["receipt"]>) => void;
   onOpenComparison: (jobId: string, page: number) => void;
   /** The poste is to be read again; `replacement` is the job whose answer a measure just put in place of the plan's reading. */
-  onRefresh: (replacement?: string) => void; onOpenCurrent: () => void; onRefused: (error: unknown) => boolean };
+  onRefresh: (replacement?: string) => void; onOpenCurrent: () => void; onRefused: (error: unknown) => boolean;
+  /** A new value opens the dialog for the whole plan with « Proposer des repères à vérifier » ticked (« Trouver dans les pièces »). */
+  ask?: number | null };
 type Summary = { preview: ItemRemeasurePreview; command: Omit<ItemRemeasureCommand, "setting"> };
 const effects = { first: "Cette mesure donnera une première réponse au poste sur ce plan.",
   compare: "La lecture précédente est indivisible. Vous pourrez comparer les deux lectures. Pour la remplacer, mesurez tout le plan.",
@@ -47,7 +49,7 @@ function Reading({ title, reading }: { title: string; reading: NonNullable<ItemM
   </div>;
 }
 
-export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId, receipt, onFollow, onRefresh, onOpenCurrent, onOpenComparison, onRefused }: Props) {
+export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId, receipt, onFollow, onRefresh, onOpenCurrent, onOpenComparison, onRefused, ask = null }: Props) {
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [message, setMessage] = useState("");
@@ -125,6 +127,14 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
     setPaymentStale(false);
     setPreviewAttempt((value) => value + 1);
   }
+  // An ask made before this dialog was mounted (another poste or plan) opens nothing: only a new one does.
+  const asked = useRef(ask);
+  const openWithMarks = useEffectEvent(() => show(false, false, true));
+  useEffect(() => {
+    if (ask === null || ask === asked.current) return;
+    asked.current = ask;
+    openWithMarks();
+  }, [ask]);
   const loadPreview = useEffectEvent(async () => {
     if (!plan.planFileId) return;
     const id = ++operation.current;
@@ -243,6 +253,7 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
         {proposeMarks && preview?.detail?.markSchedule && <p>
           {preview.detail.markSchedule.tile_calls} appels de repérage en série et {preview.detail.markSchedule.other_calls} autres appels,
           soit {preview.detail.markSchedule.total_calls} appels au maximum. Lecteurs non qualifiés.
+          {" "}Un appel par bloc sanitaire du type cité là où les schémas « TYPE » du poste sont repérés sur le plan, dans cette limite.
         </p>}
         {proposeMarks && preview?.detail?.effect === "compare" && <p>
           Ces propositions seront en lecture seule et ne pourront pas être adoptées. Pour les vérifier, mesurez tout le plan.

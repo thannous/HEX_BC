@@ -2,16 +2,16 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "miaouffrage-attach",
-      "port": 3000,
-      "url": "http://localhost:3000"
+      "name": "mergeone-chatgpt-local",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:chatgpt", "--", "--supabase=local", "--port", "3001"],
+      "port": 3001,
+      "autoPort": false
     },
     {
-      "name": "miaouffrage-dev",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
-      "port": 3000,
-      "autoPort": false
+      "name": "mergeone-attach",
+      "port": 3001,
+      "url": "http://localhost:3001"
     }
   ]
 }

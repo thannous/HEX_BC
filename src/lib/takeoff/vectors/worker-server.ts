@@ -14,7 +14,6 @@ import { takeoffScopeFreeLevels } from "@/lib/takeoff/page-triage";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { sha256Hex } from "@/lib/takeoff/sha256";
-import { isTakeoffDecisionsSelected } from "@/lib/takeoff/takeoff-decisions-server";
 import { isClassified } from "@/lib/takeoff/vectors/classify";
 import { extractVectorPage, VectorExtractionError, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { GROUP_DECISIONS_PROMPT_VERSION, GROUP_DECISIONS_VERSION } from "@/lib/takeoff/vectors/group-decisions";
@@ -115,11 +114,19 @@ export function isTakeoffVectorReadingEnabled() {
 }
 
 /**
+ * The AI classification of a takeoff's vector groups, on the job's own ChatGPT plan or API key (never Decisions): on
+ * with MERGEONE_TAKEOFF_VECTOR_GROUPS_AI=1, off otherwise. A recorded admission (`paidClassifier`) decides for its job.
+ */
+export function isTakeoffVectorGroupsAiEnabled() {
+  return process.env.MERGEONE_TAKEOFF_VECTOR_GROUPS_AI === "1";
+}
+
+/**
  * The most paid calls the classification of one document's vector groups may make on `vectorPages` pages: none when it
  * does not run (the conditions of `takeoffVectorLocalGroupsHook`), else the local plan's caps per document and per page.
  * What the bounds of a reading against a list of items count (lot 4), at the admission and in the worker alike.
  */
-export function takeoffVectorGroupCallsBound(vectorPages: number, paidClassifier = isTakeoffDecisionsSelected()) {
+export function takeoffVectorGroupCallsBound(vectorPages: number, paidClassifier = isTakeoffVectorGroupsAiEnabled()) {
   if (vectorPages <= 0 || !isTakeoffVectorReadingEnabled() || !paidClassifier || !isLocalChatGptEnabled()) return 0;
   return Math.min(GROUP_LOCAL_MODEL_LIMITS.requestsPerDocument, GROUP_LOCAL_MODEL_LIMITS.requestsPerPage * vectorPages);
 }
@@ -143,7 +150,7 @@ export type TakeoffVectorDecisionsHook = {
 };
 
 /**
- * The hook of a local ChatGPT job (TI-704 option B) when vector reading is enabled, MERGEONE_TAKEOFF_DECISIONS=1 and
+ * The hook of a local ChatGPT job (TI-704 option B) when vector reading is enabled, MERGEONE_TAKEOFF_VECTOR_GROUPS_AI=1 and
  * the local plan is on (isLocalChatGptEnabled: development, or MERGEONE_CHATGPT_LOCAL=1 outside production, Vercel and
  * CI), for the job's creator, whose plan it uses with the job's profile (`selection`): no Decisions key, no server
  * spending; otherwise none.
@@ -156,7 +163,7 @@ export function takeoffVectorLocalGroupsHook(input: {
     useProfileForVectorGroups?: boolean; callApiVectorGroup?: StructuredCall };
   beforeCall?: () => Promise<void>;
 }): TakeoffVectorDecisionsHook | undefined {
-  if (!isTakeoffVectorReadingEnabled() || !(input.paidClassifier ?? isTakeoffDecisionsSelected()) || !isLocalChatGptEnabled() || !input.userId) return undefined;
+  if (!isTakeoffVectorReadingEnabled() || !(input.paidClassifier ?? isTakeoffVectorGroupsAiEnabled()) || !isLocalChatGptEnabled() || !input.userId) return undefined;
   // Before each plan request, as before each level C one: the creator is still a member (their plan receives the
   // images), then the job's own check (tenant, lease).
   const { provider } = input;

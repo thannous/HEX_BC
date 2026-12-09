@@ -46,9 +46,9 @@ const LEGEND: Array<[CountMarkShownState, string]> = [
 export function CountMarksLegend() {
   return (
     <div data-testid="reperes-legende" className="px-4 pb-1 pt-1 text-xs text-muted-foreground">
-      <ul aria-label="Légende des repères sur le plan" className="flex flex-wrap gap-x-3 gap-y-1">
+      <ul aria-label="Légende des repères sur le plan" className="flex flex-wrap gap-x-4 gap-y-1">
         {LEGEND.map(([state, meaning]) => (
-          <li key={state} className="flex items-center gap-1.5">
+          <li key={state} className="flex items-center gap-2">
             <CountMarkSign state={state} className="size-4" />
             <span>{meaning}</span>
           </li>

@@ -16,8 +16,8 @@ la page suit les étapes **Mes documents**, **Ce que je veux mesurer**,
 **Postes à mesurer**, **Points à préciser** puis **Vérifier et lancer**.
 L’étape **Postes à mesurer** n’apparaît que si le lancement lit une liste de
 postes. Sans liste retenue, le métré ne démarre pas. La liste vient de la DPGF
-exploitable, d’une proposition des plans validée (un appel ChatGPT) ou d’un
-gabarit (sans IA).
+exploitable, d’une proposition des plans validée (un appel à l’IA
+choisie dans Mon profil) ou d’un gabarit (sans IA).
 
 **Vérifier et lancer** récapitule ce que le métré lit et comment. Chaque ligne
 mène à son réglage par **Modifier**. Une seule case, **Je confirme ce

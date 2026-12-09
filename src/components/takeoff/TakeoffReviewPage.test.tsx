@@ -31,11 +31,12 @@ vi.mock("@/lib/takeoff/client", async (importActual) => ({
   fetchTakeoffDpgfComparison: vi.fn(() => new Promise(() => undefined)),
   fetchTakeoffRiskRadar: vi.fn(() => new Promise(() => undefined)),
   saveTakeoffReviewDecision: vi.fn(async () => ({})),
+  patchTakeoffItems: vi.fn(),
 }));
 
 import TakeoffReviewPage from "@/components/takeoff/TakeoffReviewPage";
-import { fetchAllTakeoffDpgfComparison, fetchTakeoffJob } from "@/lib/takeoff/client";
-import type { TakeoffDpgfComparisonResponse, TakeoffDpgfComparisonRow, TakeoffJobDetailResponse } from "@/lib/takeoff/types";
+import { fetchAllTakeoffDpgfComparison, fetchTakeoffJob, patchTakeoffItems } from "@/lib/takeoff/client";
+import type { TakeoffDpgfComparisonResponse, TakeoffDpgfComparisonRow, TakeoffJobDetailResponse, TakeoffJobItem } from "@/lib/takeoff/types";
 
 const JOB_ID = "11111111-1111-4111-8111-111111111111";
 const VERSION_ID = "22222222-2222-4222-8222-222222222222";
@@ -87,6 +88,7 @@ function heldComparisonReads({ answersOnceAborted = false } = {}) {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  navigation.searchParams = new URLSearchParams("reviewMode=production&view=dpgf");
 });
 
 // TI-721, written before the fix: « Rafraîchir » emptied the comparison, so the tab showed its loading state in place
@@ -181,5 +183,35 @@ describe("TakeoffReviewPage, the plans of the request", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de charger les lignes.");
     expect(screen.getByRole("navigation", { name: "Plans de cette analyse" })).toHaveTextContent("Plan 1 sur 3 de cette analyse");
     expect(screen.getByRole("link", { name: "Métrés de l’affaire" })).toBeVisible();
+  });
+});
+
+// Written with the fix: « Valider cet item » on an excluded line signed it and left it excluded, and « Réintégrer »
+// then withdrew the signature. The validation now includes the line, in two saves: the server refuses a validation
+// sent with the inclusion of a line the rules read.
+describe("TakeoffReviewPage, validating an excluded line", () => {
+  it("saves the inclusion alone, then the validation, and shows the line validated", async () => {
+    navigation.searchParams = new URLSearchParams("reviewMode=validation");
+    const stored = { id: "44444444-4444-4444-8444-444444444444", designation: "Ballon ECS", quantity: 1, unit: "u",
+      confidence: 0.9, evidence: "Symbole repéré « Ballon ECS »", source_file_name: "plan-fictif.pdf", source_page: 2,
+      metadata: {}, is_excluded: true, exclusion_reason: "Comptage à vérifier sur le plan.", is_verified: false,
+      verified_at: null, verified_by: null, created_at: "2026-02-25T09:00:00.000Z", updated_at: "2026-02-25T09:00:00.000Z",
+      rule_results: [], rules_evaluated_at: "2026-02-25T09:00:00.000Z", rules_stale: false } as unknown as TakeoffJobItem;
+    vi.mocked(fetchTakeoffJob).mockResolvedValue({ ...JOB, items: { data: [stored], pagination: { limit: 200, offset: 0, total: 1 } } });
+    let saved = stored;
+    vi.mocked(patchTakeoffItems).mockImplementation(async (_jobId, body) => {
+      saved = { ...saved, ...body.items[0].fields, updated_at: `2026-02-25T09:0${vi.mocked(patchTakeoffItems).mock.calls.length}:00.000Z` } as TakeoffJobItem;
+      return { results: [{ item_id: saved.id, success: true, item: saved }], succeeded: 1, failed: 0 };
+    });
+    render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Valider cet item" }));
+    await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    const sent = vi.mocked(patchTakeoffItems).mock.calls.map(([, body]) => body.items[0]);
+    expect(sent[0]).toMatchObject({ updated_at: "2026-02-25T09:00:00.000Z", fields: { is_excluded: false, exclusion_reason: null } });
+    expect(sent[0].fields).not.toHaveProperty("is_verified");
+    expect(sent[1]).toEqual({ item_id: stored.id, updated_at: "2026-02-25T09:01:00.000Z", fields: { is_verified: true } });
+    await waitFor(() => expect(screen.getByText("1 / 1")).toBeVisible());
+    expect(screen.queryByRole("button", { name: "Réintégrer" })).toBeNull();
   });
 });

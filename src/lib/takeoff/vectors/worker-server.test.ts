@@ -28,6 +28,7 @@ import {
   TAKEOFF_VECTOR_DECISIONS_LIMITS,
   TAKEOFF_VECTOR_LOCAL_LIMITS,
   takeoffVectorLocalGroupsHook,
+  takeoffVectorGroupCallsBound,
   type TakeoffVectorDecisionsHook,
 } from "@/lib/takeoff/vectors/worker-server";
 
@@ -35,7 +36,7 @@ import {
 // worker-server.ts; TI-704 v2) could overspend, retry or fail a job, written
 // before the code. Decisions, the render and the extraction are fakes (no
 // network, no child process); pages are fictional hand-built extractions.
-// - without the hook (MERGEONE_TAKEOFF_DECISIONS off), a call is sent, or the
+// - without the hook (MERGEONE_TAKEOFF_VECTOR_GROUPS_AI off), a call is sent, or the
 //   page record changes;
 // - the caps are per page instead of per document and run: more than 10 calls
 //   for one document of several pages, or a second document without its own
@@ -56,7 +57,7 @@ import {
 // - without canvas, every later page draws again;
 // - the page record holds the evidence or the images (only counts, tokens,
 //   timings and the stop);
-// - the hook is on without MERGEONE_TAKEOFF_DECISIONS, the vector reading,
+// - the hook is on without MERGEONE_TAKEOFF_VECTOR_GROUPS_AI, the vector reading,
 //   Decisions configured, or a user to act for.
 // - (TI-704 latency) the page's drawing still waits for its keyword reading
 //   (its analysis no longer runs meanwhile), or starts while the extraction
@@ -526,7 +527,7 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
 
   it("checks the creator's membership before each plan request: a creator removed from the tenant stops the job, no image sent", async () => {
     vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "1");
-    vi.stubEnv("MERGEONE_TAKEOFF_DECISIONS", "1");
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", "1");
     vi.stubEnv("NODE_ENV", "development");
     const plan = localPlan("EU");
     const checks: string[] = [];
@@ -553,7 +554,7 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
 
   it("checks the creator's membership and the job before the plan is first read: a creator removed never has their token used", async () => {
     vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "1");
-    vi.stubEnv("MERGEONE_TAKEOFF_DECISIONS", "1");
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", "1");
     vi.stubEnv("NODE_ENV", "development");
     const selection = { profileId: "profile-fixture", model: "fixture-profile-model", reasoningEffort: null };
     const steps: string[] = [];
@@ -594,7 +595,7 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
 
   it("stops the job when a plan request's usage cannot be recorded, never reading the page by the rules instead", async () => {
     vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "1");
-    vi.stubEnv("MERGEONE_TAKEOFF_DECISIONS", "1");
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", "1");
     vi.stubEnv("NODE_ENV", "development");
     const selection = { profileId: "profile-fixture", model: "fixture-profile-model", reasoningEffort: null };
     vi.mocked(getLocalChatGptCredential).mockResolvedValue({ accessToken: "fixture-token", ...selection } as never);
@@ -640,7 +641,7 @@ describe("a local ChatGPT job's groups (worker-server.ts, TI-704 option B)", () 
 
 describe("the worker's local plan opt-in (takeoffVectorLocalGroupsHook)", () => {
   afterEach(() => vi.unstubAllEnvs());
-  const on = { MERGEONE_TAKEOFF_VECTORS: "1", MERGEONE_TAKEOFF_DECISIONS: "1" };
+  const on = { MERGEONE_TAKEOFF_VECTORS: "1", MERGEONE_TAKEOFF_VECTOR_GROUPS_AI: "1" };
   const selection = { profileId: "profile-fixture", model: "fixture-profile-model", reasoningEffort: null };
   const job = { jobId: "job-fixture", tenantId: "tenant-fixture", userId: "user-fixture", provider: { selection, assertOwnerActive: async () => {} } };
 
@@ -681,6 +682,23 @@ describe("the worker's local plan opt-in (takeoffVectorLocalGroupsHook)", () => 
     expect(takeoffVectorLocalGroupsHook(job)).toMatchObject({ local: { selection } });
     vi.stubEnv("NODE_ENV", "production");
     expect(takeoffVectorLocalGroupsHook(job)).toBeUndefined();
+  });
+
+  it("follows its own opt-in, not the page triage's, and a recorded admission decides for its job", () => {
+    vi.stubEnv("CI", "");
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("MERGEONE_CHATGPT_LOCAL", "1");
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "1");
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", "");
+    vi.stubEnv("MERGEONE_TAKEOFF_DECISIONS", "1");
+    expect(takeoffVectorLocalGroupsHook(job)).toBeUndefined();
+    expect(takeoffVectorGroupCallsBound(2)).toBe(0);
+    expect(takeoffVectorLocalGroupsHook({ ...job, paidClassifier: true })).toMatchObject({ local: { selection } });
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", "1");
+    vi.stubEnv("MERGEONE_TAKEOFF_DECISIONS", "");
+    expect(takeoffVectorLocalGroupsHook(job)).toMatchObject({ local: { selection } });
+    expect(takeoffVectorGroupCallsBound(2)).toBeGreaterThan(0);
+    expect(takeoffVectorLocalGroupsHook({ ...job, paidClassifier: false })).toBeUndefined();
   });
 });
 

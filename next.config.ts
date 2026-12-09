@@ -21,9 +21,18 @@ const LABEL_OCR_RUNTIME_FILES = [
   "./node_modules/ppu-ocv/**/*.{js,json}",
 ];
 
+// The development journeys' `next dev` (Tester Army): a route compiled once stays compiled for the whole campaign.
+// `next dev` disposes a route 60 s after its last request (onDemandEntries.maxInactiveAge) and compiles it again on the next
+// one; while webpack compiles, every request of a route it rebuilds waits, the page's own included. A long journey thus
+// met cold compiles of routes it had already used (4 to 8 s each in CI), several in a row behind one gesture: TKFIND01's
+// measure dialog after « Ajouter 3 postes au métré » (run 48168344591) waited on the plan, selection and preview routes.
+const ARMY_DEVELOPMENT_KEEPS_ROUTES_MS = 60 * 60 * 1000;
+const armyDevelopment = process.env.E2E_ARMY === "1" && process.env.NODE_ENV === "development";
+
 const nextConfig: NextConfig = {
   // Keep development resources available on this machine and explicitly configured domains.
   ...(process.env.NODE_ENV === "development" ? { allowedDevOrigins: resolveDevelopmentOrigins() } : {}),
+  ...(armyDevelopment ? { onDemandEntries: { maxInactiveAge: ARMY_DEVELOPMENT_KEEPS_ROUTES_MS } } : {}),
   // `next dev`'s badge sits in a corner of the screen, and every corner of the shell holds a control (the fold of the
   // left columns and the wordmark bottom-left, the bottom bar's « Menu » under 64rem, page actions at the top). Errors
   // still open Next's overlay; only the idle badge goes.

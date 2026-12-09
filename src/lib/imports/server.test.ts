@@ -508,15 +508,15 @@ describe("createImportFromJsonBody", () => {
         source_page: 1,
         table_index: 0,
         title: "Page 1",
-        headers: ["Code", "Description"],
-        rows: [{ row_index: 0, cells: ["A-001", "Cable"] }],
+        headers: ["Code", "Description", "Qté"],
+        rows: [{ row_index: 0, cells: ["A-001", "Cable", "12"] }],
       },
       {
         source_page: 2,
         table_index: 1,
         title: "Page 2",
-        headers: ["Code", "Description"],
-        rows: [{ row_index: 0, cells: ["A-002", "Gaine"] }],
+        headers: ["Code", "Description", "Qté"],
+        rows: [{ row_index: 0, cells: ["A-002", "Gaine", "18"] }],
       },
     ]);
 

@@ -154,7 +154,7 @@ describe("what a reading's job locates", () => {
       { itemId: "b", label: "Lavabo (fictif)", quantity: 2, observations: [{ ordinal: 1, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
         { ordinal: 2, page: 1, evidence: "« LM »", confidence: 0.9 }] }];
     const outcome = { generation: { pages: [], marks: [label(0.2, 1, "a")] }, located: new Map([["a", new Set([1])]]), unread: [],
-      ocrIncomplete: [] };
+      ocrIncomplete: [], schematics: new Map() };
     expect(labelLocateTrace(answers, outcome)).toMatchObject({ answers: 2, answersLocated: 1, answersNotLocated: 1, observations: 3,
       observationsLocated: 1, marks: 1 });
     expect(labelLocateTrace(answers, null, "extraction stopped")).toMatchObject({ answersLocated: 0, answersNotLocated: 2, marks: 0,

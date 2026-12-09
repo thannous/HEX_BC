@@ -193,3 +193,31 @@ it("warns before paying for proposals that cannot be adopted and offers the whol
   await screen.findByText(/La nouvelle lecture remplacera/);
   expect(sendItemRemeasure).not.toHaveBeenCalled();
 });
+
+it("opens for the whole plan with the proposals ticked when « Trouver dans les pièces » asks, and sends nothing on its own", async () => {
+  vi.mocked(fetchItemMeasureReadings).mockResolvedValue(null);
+  vi.mocked(previewItemRemeasure).mockImplementation(async (_project, _scope, _items, _seen, detail) => ({
+    plans: [{ key: PLAN_RDC, name: "RDC" }], items: [{ itemId: basinLine.itemId, label: basinLine.label }],
+    payer: { memberId: MEMBER, name: "Léa" }, running: false, skipped: [], previewDigest: "a".repeat(64),
+    subscription: { state: "ready", model: "usual", reasoningEffort: null }, models: [{ id: "usual", name: "Usuel", reasoningEfforts: [] }],
+    detail: { hostProof: "f".repeat(64), revision: "B", pages: [1, 2], pageCount: 2, previousPages: [1, 2], effect: "replace",
+      ...(detail?.proposeMarks && { markSchedule: { pages: [{ page: 1, width_points: 595 }], tile_calls: 4, other_calls: 2, total_calls: 6 } }) },
+    reading: { state: "ready", calls: 2, budgetTokens: 2000, summary: "Lecture bornée." },
+  }));
+  const plan = planViews()[JOB_RDC + ":" + PLAN_RDC].plan;
+  const measure = (ask: number | null) => <MeasureItemOnPlan projectId={DETAIL_PROJECT} line={basinLine} plan={plan} ask={ask}
+    onOpenComparison={openComparison} receipt={undefined} onFollow={vi.fn()} page={2} listRevisionId={SET}
+    onRefused={neverRefused} onRefresh={vi.fn()} onOpenCurrent={vi.fn()} />;
+  // An ask made before the dialog was there opens nothing.
+  const { rerender } = render(measure(1));
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  rerender(measure(2));
+  await screen.findByLabelText("Modèle");
+  expect((screen.getByRole("checkbox", { name: "Proposer des repères à vérifier" }) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByLabelText("Portée") as HTMLSelectElement).value).toBe("plan");
+  expect((await screen.findByText(/4 appels de repérage/)).textContent).toContain("Un appel par bloc sanitaire du type cité");
+  expect(vi.mocked(previewItemRemeasure).mock.calls.at(-1)?.[4]).toMatchObject({ proposeMarks: true, page: null });
+  expect(screen.getByRole("button", { name: "Mesurer avec mon forfait" })).toBeEnabled();
+  expect(sendItemRemeasure).not.toHaveBeenCalled();
+});

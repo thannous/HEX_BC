@@ -1,4 +1,5 @@
 import { API_KEY_ERROR_CODES, apiKeyErrorMessage } from "@/lib/ai/access/api-key-errors";
+import { INTAKE_PROFILE_KEY_ERROR, INTAKE_PROFILE_KEY_NEEDS_LAUNCH } from "@/lib/affaires/intake-ai-settings";
 import { z } from "zod";
 
 /**
@@ -109,6 +110,7 @@ export function intakeTranscriptionFailureMessage(code: string | null) {
     case "AI_QUOTA": return "La limite du forfait ChatGPT a été atteinte pendant la lecture.";
     case "AI_RATE_LIMIT": return "ChatGPT a limité les demandes pendant la lecture.";
     case "AI_AUTH_REQUIRED": case "AI_NOT_CONFIGURED": return "La connexion ChatGPT utilisée pour la lecture doit être reconnectée.";
+    case INTAKE_PROFILE_KEY_ERROR: return INTAKE_PROFILE_KEY_NEEDS_LAUNCH;
     case "PAGE_TOO_LARGE": return "Une page est trop lourde pour être lue.";
     case "PDF_INSPECTION_INCOMPLETE": return "Toutes les pages du PDF n’ont pas pu être examinées : des pages scannées peuvent manquer.";
     case "INVALID_ANSWER": return "La réponse de l’IA n’a pas pu être lue.";

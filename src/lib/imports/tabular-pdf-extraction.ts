@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import type { Worker } from "node:worker_threads";
-import { dpgfColumnRole } from "./dpgf-column-role";
+import { dpgfColumnRole, isDpgfHeading } from "./dpgf-column-role";
 
 import type {
   TabularPdfDetectedRow,
@@ -483,12 +483,6 @@ function splitColumns(rawLine: string) {
 
 type DetectedLayoutLine = { text: string; bounds?: CellBounds[] | null };
 
-function isDpgfHeader(cells: string[]) {
-  const roles = cells.map(dpgfColumnRole);
-  return roles.includes("description") && roles.some(role =>
-    role === "quantity" || role === "unit-price" || role === "total");
-}
-
 function readPositionedRows(lines: DetectedLayoutLine[], headers: string[]): TabularPdfDetectedRow[] {
   const header = lines[0];
   const roles = headers.map(dpgfColumnRole);
@@ -568,7 +562,7 @@ function detectTablesOnPage(pageText: string, pageNumber: number, positions?: (C
       if (text.trim()) lastNonEmptyLine = text.trim();
       return;
     }
-    if (currentLines.length >= 2 && isDpgfHeader(cells)) {
+    if (currentLines.length >= 2 && isDpgfHeading(cells)) {
       flush();
       lastNonEmptyLine = null;
     }

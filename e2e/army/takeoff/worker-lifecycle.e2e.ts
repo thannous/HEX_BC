@@ -675,7 +675,7 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   const roomItemId = completed.items.find((item) => item.designation === VECTOR_PLAN.room.designation)!.id;
   expect(completed.vectorPages).toEqual([{ id: expect.any(String), tenantId, resultId, planFileId, sourceFileName: fileName, sourcePage: 1,
     scale: { status: "format", denominator: VECTOR_PLAN.denominator }, detection: 1, classes: ["mur", "EF", "EUV"],
-    // Classes read by keywords; without MERGEONE_TAKEOFF_DECISIONS, no Decisions summary (TI-662 L3d).
+    // Classes read by keywords; without MERGEONE_TAKEOFF_VECTOR_GROUPS_AI, no group classification summary (TI-662 L3d).
     sources: ["keyword", "keyword", "keyword"], confidences: [null, null, null], decisions: null }]);
   const [vectorPage] = completed.vectorPages;
   expect([...completed.geometries].sort((left, right) => (left.network ?? "").localeCompare(right.network ?? ""))).toEqual([
@@ -900,7 +900,7 @@ armyTest("TKW09 a directly uploaded vector plan is measured at its confirmed cal
   // Without the calibration the page would be « échelle non vérifiée » (no printed scale) and give no measure.
   expect(completed.vectorPages).toEqual([{ id: expect.any(String), tenantId, resultId, planFileId: null, sourceFileName: fileName, sourcePage: 1,
     scale: { status: "calibrated", denominator: VECTOR_PLAN.denominator }, detection: 1, classes: ["mur", "EF", "EUV"],
-    // Classes read by keywords; without MERGEONE_TAKEOFF_DECISIONS, no Decisions summary (TI-662 L3d).
+    // Classes read by keywords; without MERGEONE_TAKEOFF_VECTOR_GROUPS_AI, no group classification summary (TI-662 L3d).
     sources: ["keyword", "keyword", "keyword"], confidences: [null, null, null], decisions: null }]);
   expect(completed.items.filter((item) => item.is_excluded).map(({ designation, quantity, unit }) => ({ designation, quantity, unit }))).toEqual([
     { designation: "ARMY worker pipe", quantity: 12.5, unit: "m" },

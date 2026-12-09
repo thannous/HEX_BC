@@ -24,7 +24,7 @@ import { TakeoffRulesRecovery } from "@/components/takeoff/review/TakeoffRulesRe
 import { TakeoffPagesAlreadyInEstimateBanner, useTakeoffJobPageContributions } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
 import { TakeoffSendContextNotice } from "@/components/takeoff/review/TakeoffSendContextNotice";
 import { useTakeoffReviewContext } from "@/components/takeoff/review/TakeoffReviewPolicyPanel";
-import { afterReviewSave, editReviewItem, reviewPatch, sourcePageSaved, type ReviewItem } from "@/lib/takeoff/review-item-edits";
+import { afterReviewSave, editReviewItem, reviewPatch, sourcePageSaved, validateReviewItem, type ReviewItem } from "@/lib/takeoff/review-item-edits";
 import {
   TakeoffReviewModeSwitch,
   type ReviewMode,
@@ -525,11 +525,13 @@ export default function TakeoffReviewPage({
       setItems((prev) =>
         prev.map((item) => {
           if (item.id !== itemId) return item;
-          return editReviewItem(item, { [field]: value });
+          // A validation includes an excluded line; it is sent once the inclusion is saved (validateReviewItem).
+          return field === "is_verified" && value === true ? validateReviewItem(item, jobLevel === "C")
+            : editReviewItem(item, { [field]: value });
         })
       );
     },
-    [canEdit, items, projectId, router, jobId, versionId, toast]
+    [canEdit, items, jobLevel, projectId, router, jobId, versionId, toast]
   );
 
   // TI-664 L5c: PATCH answers carry the job's rule states; one that arrives after a later request's answer (autosave

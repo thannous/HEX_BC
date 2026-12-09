@@ -99,8 +99,10 @@ function reconcileTiles(detections: CropDetection[]): JudgedPin[] {
   return result;
 }
 
-export function replayTiles(page: PageFrame, targets: readonly { id: string; organ: Pin["organ"]; requiresDn: boolean }[], recordings: unknown[]) {
-  const planned = tileLayout(page);
+/** `layout`: the tiles read, the page's grid by default (a targeted read gives its own crops, count-mark-blocks.ts). */
+export function replayTiles(page: PageFrame, targets: readonly { id: string; organ: Pin["organ"]; requiresDn: boolean }[], recordings: unknown[],
+  layout: readonly ReturnType<typeof tileLayout>[number][] = tileLayout(page)) {
+  const planned = layout;
   const tiles = { planned: planned.length, complete: 0, truncated: 0, invalid: 0, missing: 0, unexpected: 0 };
   const byId = new Map<number, unknown[]>();
   for (const recording of recordings) {

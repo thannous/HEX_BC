@@ -52743,6 +52743,49 @@
                   },
                   "limited": {
                     "type": "boolean"
+                  },
+                  "blocks": {
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tile": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 6
+                        },
+                        "letters": {
+                          "minItems": 1,
+                          "maxItems": 26,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Z]$"
+                          }
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "truncated",
+                            "failed",
+                            "unknown",
+                            "not_read"
+                          ]
+                        },
+                        "render_incomplete": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "tile",
+                        "letters",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [

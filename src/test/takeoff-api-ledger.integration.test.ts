@@ -54,6 +54,7 @@ it.runIf(process.env.MERGEONE_TEST_TAKEOFF_API_LEDGER === "1").each(["before com
       vi.stubEnv("MERGEONE_CHATGPT_LOCAL", "1");
       vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "0");
       vi.stubEnv("MERGEONE_TAKEOFF_DECISIONS", "0");
+      vi.stubEnv("MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", "0");
       vi.stubEnv("TAKEOFF_MODULE_FORCE_ENABLED", "1");
       vi.stubEnv("TAKEOFF_LEVEL_C_MAX_COST_CENTS", "100");
       // The tenant's token ceiling of a detailed reading, below the 160,000 tokens one call of this plan counts: it bounds
