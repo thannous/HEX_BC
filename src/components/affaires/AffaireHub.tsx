@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EstimateApprovalActions } from "@/components/estimates/EstimateApprovalActions";
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
+import { TakeoffZoneShown } from "@/components/takeoff/takeoff-zone-shown";
 import { EstimateApprovalDecisionJournalCard } from "@/components/estimates/EstimateApprovalDecisionJournalCard";
 import { EstimateApprovalSummaryCard } from "@/components/estimates/EstimateApprovalSummaryCard";
 import {
@@ -1279,7 +1280,10 @@ export function AffaireHub({
       <AffaireWorkbench>
         {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {activeSection === "takeoff" && !takeoffOptionsRequested ? (
-          !needsTakeoffContent ? takeoffContent : <p className="text-sm text-muted-foreground" role="status">
+          // The zone, when this section shows it too, holds the gesture of a request that waits: said once on the page.
+          !needsTakeoffContent ? <TakeoffZoneShown.Provider value={takeoffEnabled && liveDossier && showTakeoffZone}>
+            {takeoffContent}
+          </TakeoffZoneShown.Provider> : <p className="text-sm text-muted-foreground" role="status">
             {takeoffEnabled ? "Chargement des métrés…" : "Les métrés sont indisponibles pour cette affaire."}
           </p>
         ) : null}

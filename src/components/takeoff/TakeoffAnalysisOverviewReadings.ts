@@ -29,6 +29,8 @@ export type TakeoffReading = {
   coverage: string | null;
   progress: { read: number; total: number } | null;
   planReview?: boolean;
+  /** A request that waits for a member: why it did not start, and the gesture the database allows the one who reads it. */
+  held?: { reason: TakeoffRequestActivity["reason"]; action: NonNullable<TakeoffRequestActivity["action"]> };
   reviews: { id: string; versionId: string | null; label: string; sent?: boolean; fileId?: string | null; firstPage?: number }[];
 };
 
@@ -51,6 +53,9 @@ export function describeTakeoffRequestState(request: TakeoffRequestActivity) {
   }
 }
 
+/** The actions that leave the request to a member: a gesture of theirs here, or on the Mac where their plan is connected. */
+const HELD_ACTIONS: ReadonlySet<string> = new Set(["take_on", "resume", "open_mac"]);
+
 function fromRequest(request: TakeoffRequestActivity): TakeoffReading {
   const reviewing = new Map(request.jobs.map((job) => [job.jobId, job]));
   const units = request.units?.units ?? [];
@@ -70,6 +75,7 @@ function fromRequest(request: TakeoffRequestActivity): TakeoffReading {
     progress: request.units?.format === "per_plan" && request.units.coverage.expected > 0
       ? { read: request.units.coverage.succeeded, total: request.units.coverage.expected } : null,
     planReview: request.order === "item_list" && request.units?.format === "per_plan",
+    ...(request.action && HELD_ACTIONS.has(request.action.kind) && { held: { reason: request.reason, action: request.action } }),
     reviews: units.flatMap((unit) => {
       const job = reviewing.get(unit.jobId);
       return unit.reviewable && job ? [{

@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
 import { TakeoffReasonText } from "@/components/takeoff/TakeoffReasonText";
@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 
 import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
+import { TakeoffZoneShown } from "./takeoff-zone-shown";
 import { FOCUS_TARGET, TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
 import { describeTakeoffRequestState, takeoffHistoryReadings } from "./TakeoffAnalysisOverviewReadings";
 import type { TakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
@@ -397,6 +398,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
   const [sending, setSending] = useState<SendTarget | null>(null);
   const [pending, setPending] = useState<Command | null>(null);
   const [commandError, setCommandError] = useState<string | null>(null);
+  const zoneShown = useContext(TakeoffZoneShown);
   // The older executions follow the affaire's takeoff marker themselves (useTakeoffRequestActivity): a new request, a
   // closure, an analysis reported to the estimate.
 
@@ -469,7 +471,10 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
       emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null}
       // « Aucune analyse enregistrée. » only when the reads answered so, never after a failed one.
       saysEmpty={live.data !== undefined && (linked !== null || history.data !== undefined)}
-      reviewLeads={overview.reviewLeads && !awaiting} compact={overviewOnly} busy={awaiting} />
+      reviewLeads={overview.reviewLeads && !awaiting} compact={overviewOnly} busy={awaiting}
+      // The reading card is all this view shows of a request: it holds the request's gesture, unless the affaire's zone
+      // beside it already does.
+      onRequestChanged={overviewOnly && !zoneShown ? onChanged : undefined} />
   ) : null;
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;

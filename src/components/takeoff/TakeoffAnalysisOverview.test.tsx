@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TakeoffAnalysisSettings } from "@/lib/takeoff/analysis-settings-contract";
 import { TAKEOFF_ANALYSIS_PARAM } from "@/lib/takeoff/atelier-proof";
+import { fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
+import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import {
   FIXTURE_PROJECT,
@@ -18,6 +20,9 @@ vi.mock("swr", () => ({ default: (key: readonly string[] | null) => ({
   data: settings.value === undefined || !key ? undefined : { of: settings.of ?? `${key[3]}:${key[4]}`, settings: settings.value },
   error: undefined, mutate: vi.fn(),
 }) }));
+const assume = vi.hoisted(() => vi.fn());
+const readPayment = vi.hoisted(() => vi.fn());
+vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ assumeTakeoffLaunchRequestAction: assume, readTakeoffPaymentOptionsAction: readPayment }));
 let searchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({ useSearchParams: () => searchParams }));
 
@@ -201,6 +206,67 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
     expect(step("Choisir la méthode")).toBe(href("quantities"));
     expect(step("Choisir les postes")).toBe(href("postes"));
     expect(step("Répondre aux points")).toBe(href("questions"));
+  });
+
+  // The Métrés section of the affaire shows the request through its reading card alone: the gesture the database allows
+  // this member is under why it waits, worded for the source it will use. The full page keeps it in its request panel.
+  describe("held until a member resumes it", () => {
+    const NOT_CONNECTED = "Forfait ChatGPT non connecté. Connectez-le dans Mon profil, puis reprenez avec votre forfait.";
+    const held: TakeoffRequestActivity = { ...waiting, reason: { code: "CHATGPT_NOT_CONNECTED", message: NOT_CONNECTED },
+      action: { kind: "resume", label: "Reprendre avec mon forfait", mandateRevision: 7 } };
+    const renderHeld = (onRequestChanged?: () => void, current = held) => render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT}
+      viewerKey="tenant:member" current={current} history={[]} standaloneJobs={[]} canManageTemplate={false} pageControls={null}
+      loading={false} paginatedHistory={false} onRequestChanged={onRequestChanged} />);
+    beforeEach(() => {
+      assume.mockReset().mockResolvedValue({ ok: true, data: {} });
+      readPayment.mockReset().mockResolvedValue(fixtureTakeoffPaymentOptions());
+      settings.value = { ...reviewSettings(null), engines: [], preparation: { ...preparation, waiting: NOT_CONNECTED } };
+    });
+
+    it("resumes with the key from the reading card, its reason naming no plan to resume with", async () => {
+      const onRequestChanged = vi.fn();
+      renderHeld(onRequestChanged);
+      const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+      const resume = await within(reading).findByRole("button", { name: "Reprendre avec ma clé API" });
+      expect(within(reading).getByRole("status")).toHaveTextContent("Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie.");
+      expect(within(reading).getByText(/Plafond pour les lectures reprises.*25.*US/)).toBeVisible();
+      await waitFor(() => expect(resume).toBeEnabled());
+      await act(async () => { fireEvent.click(resume); });
+      expect(assume).toHaveBeenCalledWith(expect.objectContaining({ projectId: FIXTURE_PROJECT, requestId: held.id, seenRevision: 7, action: "resume" }));
+      expect(onRequestChanged).toHaveBeenCalled();
+    });
+
+    it("keeps the plan's wording and gesture for a member who resumes with their plan", async () => {
+      readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("chatgpt_plan"));
+      renderHeld(vi.fn());
+      const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+      expect(await within(reading).findByRole("button", { name: "Reprendre avec mon forfait" })).toBeVisible();
+      expect(within(reading).getByRole("status")).toHaveTextContent(NOT_CONNECTED);
+    });
+
+    it("says the reason and its gesture even before the reading's settings answer", async () => {
+      settings.value = undefined;
+      renderHeld(vi.fn());
+      const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+      expect(await within(reading).findByRole("button", { name: "Reprendre avec ma clé API" })).toBeVisible();
+      expect(within(reading).queryByText("Aucun résultat disponible")).toBeNull();
+    });
+
+    it("sends a member away from the connected Mac to it, without a gesture", () => {
+      readPayment.mockResolvedValue(NO_PAYMENT_OPTIONS);
+      renderHeld(vi.fn(), { ...held, action: { kind: "open_mac", label: null, mandateRevision: 7 } });
+      const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+      expect(within(reading).getByText("Ouvrez MergeOne sur le Mac connecté pour reprendre ce métré avec votre forfait.")).toBeVisible();
+      expect(within(reading).queryByRole("button", { name: /Reprendre/ })).toBeNull();
+    });
+
+    it("leaves the gesture to the request panel where the page shows one", () => {
+      renderHeld();
+      const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+      expect(within(reading).getByRole("status")).toHaveTextContent(NOT_CONNECTED);
+      expect(within(reading).queryByRole("button", { name: /Reprendre/ })).toBeNull();
+      expect(readPayment).not.toHaveBeenCalled();
+    });
   });
 
   it("has no « Postes » row when the reading reads no list", () => {
