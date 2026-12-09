@@ -20,7 +20,7 @@ import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemD
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
 import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
-import { Workspace, WorkspaceRail } from "@/components/workspace";
+import { Workspace, WorkspaceRail, WorkspaceToolbar } from "@/components/workspace";
 
 import {
   ANSWER, answer, broughtTo, double, frame, id, key, list, mark, mount, OTHER_ANSWER, OTHER_ITEM, pageFacts, panel,
@@ -99,6 +99,8 @@ describe("the list and its keys", () => {
     const grid = await screen.findByTestId("reperes-liste");
     expect(screen.getByTestId("reperes-lecture-seule")).toHaveTextContent("Lecture seule : un opérateur du métré de l’affaire peut corriger ces repères.");
     expect(screen.queryByRole("button", { name: "Ajouter un repère" })).toBeNull();
+    const dimmedAdd = screen.getByRole("button", { name: /^Ajouter un repère · Lecture seule : un opérateur du métré de l’affaire peut corriger ces repères\./ });
+    expect(dimmedAdd).toHaveAttribute("aria-disabled", "true");
     key(grid, "ArrowDown");
     key(grid, "r", { ctrlKey: true });
     expect(screen.queryByTestId("reperes-session")).toBeNull();
@@ -1489,6 +1491,22 @@ describe("the marks' window against the end rail, from 64rem", () => {
     fireEvent.click(screen.getByRole("button", { name: "Autre poste" }));
     expect(panel).not.toBeVisible();
     expect(button).toHaveFocus();
+  });
+});
+
+describe("CountMarksToolbarTools unavailable state", () => {
+  it("keeps « Ajouter un repère » visible and dimmed with unavailableReason and invokes onDisabledPress", () => {
+    const onDisabledPress = vi.fn();
+    const reason = "Les repères comptés s’appliquent aux postes mesurés en pièces ou unités.";
+    render(
+      <WorkspaceToolbar label="Outils du plan">
+        <CountMarksToolbarTools unavailableReason={reason} onDisabledPress={onDisabledPress} />
+      </WorkspaceToolbar>,
+    );
+    const add = screen.getByRole("button", { name: `Ajouter un repère · ${reason}` });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(add);
+    expect(onDisabledPress).toHaveBeenCalledWith(reason);
   });
 });
 

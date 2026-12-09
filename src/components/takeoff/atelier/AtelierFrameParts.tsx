@@ -43,14 +43,16 @@ export function AtelierSheetTabs({ sheets, value, onSelect }: {
       icon: <span className={`typo-data ${styles.sheetPage}`}>p. {sheet.page}</span> }))} />;
 }
 
-/** The strip of the top end: the affaire and the screen, the count's switch when the sheet has one, fullscreen. */
-export function AtelierStrip({ name, count, fullscreen }: {
+/** The strip of the top end: the affaire and the screen, extra actions, the count's switch when the sheet has one, fullscreen. */
+export function AtelierStrip({ name, count, fullscreen, extraAction }: {
   name: string;
   count: { pressed: boolean; toggle: () => void } | null;
   fullscreen: { on: boolean; ref: RefObject<HTMLButtonElement | null>; toggle: () => void } | null;
+  extraAction?: ReactNode;
 }) {
   const fullscreenLabel = fullscreen?.on ? "Quitter le plein écran" : "Plein écran";
   return <WorkspaceStrip label={`${name} · Métré`}>
+    {extraAction}
     {count && <Button size="sm" variant="ghost" aria-pressed={count.pressed} onClick={count.toggle}>
       {count.pressed ? "Vue du plan" : "Comptage des symboles"}
     </Button>}

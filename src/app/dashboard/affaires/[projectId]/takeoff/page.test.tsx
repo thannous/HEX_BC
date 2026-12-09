@@ -13,6 +13,7 @@ const navigation = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => navigation);
 vi.mock("@/lib/auth/server", () => ({ getUserContext: vi.fn() }));
+vi.mock("@/lib/affaires/access-server", () => ({ canWriteAffaireItemList: vi.fn(async () => true) }));
 vi.mock("@/lib/takeoff/feature-flags", () => ({ isTakeoffEnabled: vi.fn() }));
 vi.mock("@/lib/takeoff/launch-request-server", () => ({ isTakeoffLaunchActive: vi.fn(async () => true) }));
 vi.mock("@/lib/affaires/server", () => ({ fetchAffaireProjectBasic: vi.fn(async () => ({ id: "p", name: "Affaire fictive" })),

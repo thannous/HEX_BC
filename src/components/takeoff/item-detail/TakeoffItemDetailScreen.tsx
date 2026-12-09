@@ -370,6 +370,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   }, [analysis, initialItemId, resumedItem, searchParams]);
   const detail = readItemDetailAddress(new URLSearchParams(query));
   const tableAddress = useMemo(() => readItemTableAddress(new URLSearchParams(query), ITEM_TABLE_PARAM_PREFIX), [query]);
+  const [listReload, setListReload] = useState(0);
   // One reader per member, affaire and table view. Moving between postes doesn't remount the plan.
   const tableView = JSON.stringify([tableAddress.scope, tableAddress.filter, tableAddress.limit]);
   const reader = useMemo(() => {
@@ -391,7 +392,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       },
     } });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the table view and viewer identify the reader
-  }, [analysis, projectId, viewerKey, tableView]);
+  }, [analysis, projectId, viewerKey, tableView, listReload]);
   // A review's « Changer de plan »: the item read over the whole affaire (its every plan).
   const otherPlans = useMemo(() => analysis ? {
     read: itemTableDetailSource(projectId, readItemTableAddress(new URLSearchParams(), ITEM_TABLE_PARAM_PREFIX)).readLine,
@@ -659,6 +660,24 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
         analysis={analysis} reviewFindings={reviewFindings} reviewFindingsCount={reviewFindingsCount}
         openNonFound={openNonFound} otherPlans={otherPlans} openAddress={openAddress} openingNotice={openingNotice}
+        onPosteAdded={(added) => {
+          const text = added.openFailed
+            ? `Poste « ${added.label} » ajouté au métré ; impossible de l’ouvrir automatiquement.`
+            : `Poste « ${added.label} » ajouté au métré.`;
+          if (added.opened) {
+            if (!analysis && tableAddress.scope.kind === "affaire") {
+              setNotice({ tone: "success", text });
+              setListReload((count) => count + 1);
+            }
+            return;
+          }
+          setNotice({ tone: "success", text });
+          if (analysis && detail.kind === "detail") {
+            void reopenAnalysis(analysis, detail.address.itemId);
+          } else {
+            setListReload((count) => count + 1);
+          }
+        }}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (

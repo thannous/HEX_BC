@@ -1418,7 +1418,13 @@ describe("« Remplir une zone » where it cannot serve", () => {
     const { unmount } = mount(double({ pages: [page({ traces: [room(1)] })], edit: { allowed: false, reason: "forbidden" } }).client,
       { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     expect(await screen.findByTestId("mesures-main-cible")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Remplir une zone/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remplir une zone" })).not.toBeInTheDocument();
+    const dimmedFill = screen.getByRole("button", {
+      name: /^Remplir une zone · Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan\./,
+    });
+    expect(dimmedFill).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(dimmedFill);
+    expect(announced()).toHaveTextContent("Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan.");
     fireEvent.keyDown(document.body, { key: "z" });
     expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
     unmount();
