@@ -19,7 +19,7 @@
 --   * an empty result, a publication over the plan's retained pages, and one manual answer per item of the sealed list
 --     revision: 'uncertain', reason HAND_MEASURE (new, beside MANUAL_POSTE), no quantity, candidate or observation.
 -- The copy is sealed by the digest of its bytes, computed by the server from the stored object (never received from the
--- browser), as a launch's manifest seals it.
+-- browser), as a launch's manifest seals it; it must be the digest the affaire's confirmed preparation names (3).
 --
 -- 1. The constraints that named what an analysis is. takeoff_jobs_execution_owner_check admits 'hand' (no Mac, sync,
 --    level C, in a request, completed or sent, no model, token, cost, batch or lease).
@@ -30,16 +30,24 @@
 --    to its transaction, as the admission's marker of 20261121170448); a request never becomes or stops being a hand
 --    one. private.enforce_takeoff_job_preparation, which required every job of an affaire to run on a Mac, admits a
 --    hand job without one; every other check of that trigger applies to it unchanged.
--- 3. private.takeoff_hand_analysis_refusal: whether a plan may be opened, the rule the screen reads
+-- 3. private.takeoff_hand_analysis_confirmed_plan: the plan as the affaire's confirmed preparation names it, by the rule
+--    the hand tracés already follow on a plan no reading answered (private.takeoff_plan_trace_confirmed_copy,
+--    20261209055226): a source of kind plan, active and confirmed, of this copy and these bytes, still its piece's
+--    current copy. A hand analysis opens only that copy, with those bytes and the pages it retains: the tracés already
+--    laid there (keyed by the plan, the copy and the bytes) become the hand analysis's, and can be retained, without
+--    being moved or copied.
+-- 4. private.takeoff_hand_analysis_refusal: whether a plan may be opened, the rule the screen reads
 --    (public.read_takeoff_hand_analysis_plans) and the command applies under its locks. A plan is opened when the
 --    company's flag TAKEOFF_HAND_ANALYSIS_ENABLED is on (no row: off), the member is the affaire's operator (an admin of
 --    the tenant or the engineer who owns the affaire, in an active tenant: private.takeoff_launch_payer_eligible, the
 --    rule of the marks and of the list), the copy is the dossier's current one, no answer of the affaire names that plan
 --    on that copy or on those bytes (one hand analysis per plan copy; a plan with an analysis is measured there: the
---    refusal names its job), the affaire has a list of items, and no reading runs on the affaire.
--- 4. public.open_takeoff_hand_analysis: the command, called by the server with the member of the session (service role
+--    refusal names its job), the confirmed preparation names this copy and these bytes (3), the affaire has a list of
+--    items, and no reading runs on the affaire.
+-- 5. public.open_takeoff_hand_analysis: the command, called by the server with the member of the session (service role
 --    only). Replayed by its intention key: the same gesture answers the analysis it opened, whatever happened since;
---    another gesture under the key is a conflict.
+--    another gesture under the key is a conflict. The pages sealed are those the confirmed preparation retains, and a last
+--    page it knows must be the one the server counted in the bytes.
 --
 -- What a later automatic reading does. Nothing here changes it (20261208234912): a reading of the same plan publishes
 -- its own answers, which become the current ones; a hand answer stays, its marks read-only, as the history of the poste
@@ -49,7 +57,9 @@
 -- plan copy's bytes and stay on that copy.
 --
 -- Concurrency. Locks, in the launch command's order (20261125110250): the affaire's row (for share), the affaire's
--- command key (private.lock_takeoff_launch_commands: commands of one affaire are serialized, so the replay, the
+-- preparation row (for share, as a hand tracé takes it, 20261209055226: a save of the preparation updates that row and
+-- only then takes the affaire for share and its dossier key, so it never holds what this command waits for), the
+-- affaire's command key (private.lock_takeoff_launch_commands: commands of one affaire are serialized, so the replay, the
 -- one-running rule and « no answer on this plan » read committed rows), the affaire's automatic request (for update),
 -- the plan copy's row (for share), then, inside the checks reused as they are, the affaire's list key
 -- (private.assert_takeoff_launch_order: no list revision later than the one sealed) and the rows of the preparation
@@ -181,15 +191,48 @@ begin
 end;
 $migration$;
 
--- 3. Whether a plan copy may be opened for a hand analysis by this member: no row when it may, else the refusal's code
+-- 3. The plan as the affaire's confirmed preparation names it, by the rule of the hand tracés on a plan no reading
+--    answered (private.takeoff_plan_trace_confirmed_copy, 20261209055226, at the preparation's current revision): its
+--    logical identity in this affaire, the digest of its bytes the confirmation verified, its retained pages (before the
+--    deduplication between plans, ascending; none: the whole plan) and its last page when one is known. No row when the
+--    preparation names no such copy (not confirmed, inactive, another copy or other bytes, replaced in the dossier since).
+create function private.takeoff_hand_analysis_confirmed_plan(p_tenant_id uuid, p_project_id uuid, p_plan_file_id uuid)
+returns table (plan_logical_id uuid, content_sha256 text, pages integer[], page_count integer)
+language sql stable security definer set search_path = '' as $$
+  select l.source_id, c.sha,
+    array(select distinct x.page::numeric::integer from pg_catalog.jsonb_array_elements_text(
+      case when pg_catalog.jsonb_typeof(s.value -> 'pages_before_deduplication') = 'array' then s.value -> 'pages_before_deduplication'
+        when pg_catalog.jsonb_typeof(s.value -> 'pages') = 'array' then s.value -> 'pages' else '[]'::jsonb end) x(page)
+      order by 1),
+    copy.page_count
+  from public.takeoff_preparations p
+  cross join lateral pg_catalog.jsonb_array_elements(
+    case when pg_catalog.jsonb_typeof(p.confirmed_snapshot #> '{preparation,sources}') = 'array'
+      then p.confirmed_snapshot #> '{preparation,sources}' else '[]'::jsonb end) s(value)
+  cross join lateral (select pg_catalog.lower(s.value ->> 'content_hash') as sha) c
+  join public.takeoff_plan_location_sources l on l.plan_file_id = p_plan_file_id and l.tenant_id = p.tenant_id
+    and l.project_id = p.project_id
+  cross join lateral private.takeoff_plan_trace_confirmed_copy(p.tenant_id, p.project_id, p.revision, l.source_id,
+    p_plan_file_id, c.sha) copy
+  where p.tenant_id = p_tenant_id and p.project_id = p_project_id and p.confirmed_snapshot is not null
+    and s.value ->> 'kind' = 'plan' and pg_catalog.lower(s.value ->> 'document_id') = p_plan_file_id::text
+    and c.sha ~ '^[0-9a-f]{64}$'
+  limit 1
+$$;
+revoke all on function private.takeoff_hand_analysis_confirmed_plan(uuid, uuid, uuid)
+  from public, anon, authenticated, service_role;
+
+-- 4. Whether a plan copy may be opened for a hand analysis by this member: no row when it may, else the refusal's code
 --    and, for a plan already analysed, the job that holds its latest answers. p_content_sha256 is the digest of the
---    copy's bytes when the caller holds it (the command), null otherwise (the screen: the copy alone is compared).
+--    copy's bytes when the caller holds it (the command), null otherwise (the screen: the confirmed digest is compared).
 create function private.takeoff_hand_analysis_refusal(p_tenant_id uuid, p_project_id uuid, p_actor uuid,
   p_plan_file_id uuid, p_content_sha256 text)
 returns table (code text, job_id uuid) language plpgsql stable security definer set search_path = '' as $$
 declare
   source record;
   analysed uuid;
+  confirmed_logical uuid;
+  confirmed_sha text;
 begin
   if not private.takeoff_hand_analysis_enabled(p_tenant_id) then
     return query select 'TAKEOFF_HAND_ANALYSIS_DISABLED'::text, null::uuid;
@@ -213,13 +256,22 @@ begin
     return query select 'TAKEOFF_HAND_ANALYSIS_PLAN_REPLACED'::text, null::uuid;
     return;
   end if;
+  select c.plan_logical_id, c.content_sha256 into confirmed_logical, confirmed_sha
+  from private.takeoff_hand_analysis_confirmed_plan(p_tenant_id, p_project_id, p_plan_file_id) c;
+  -- A plan with an analysis is measured there, confirmed or not: the screen sends the member to it.
   select a.job_id into analysed from public.takeoff_item_answers a
   where a.tenant_id = p_tenant_id and a.project_id = p_project_id and a.plan_logical_id = source.source_id
     and not a.comparison_only
-    and (a.plan_file_id = p_plan_file_id or (p_content_sha256 is not null and a.plan_content_sha256 = p_content_sha256))
+    and (a.plan_file_id = p_plan_file_id or a.plan_content_sha256 = coalesce(p_content_sha256, confirmed_sha))
   order by a.published_at desc, a.id desc limit 1;
   if found then
     return query select 'TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED'::text, analysed;
+    return;
+  end if;
+  -- The copy and the bytes the affaire's confirmed preparation names, as a hand tracé requires them.
+  if confirmed_logical is distinct from source.source_id
+    or (p_content_sha256 is not null and confirmed_sha is distinct from p_content_sha256) then
+    return query select 'TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED'::text, null::uuid;
     return;
   end if;
   if not private.takeoff_item_list_order_active() or not exists (select 1 from public.takeoff_list_revisions r
@@ -240,23 +292,28 @@ $$;
 revoke all on function private.takeoff_hand_analysis_refusal(uuid, uuid, uuid, uuid, text)
   from public, anon, authenticated, service_role;
 
--- What the screen reads: each plan copy of the affaire's own plan sets, with the command's refusal for this member.
+-- What the screen reads: each plan copy of the affaire's own plan sets, the plan it is a copy of (its dossier piece, or
+-- itself), the command's refusal for this member, and what the confirmed preparation names of it (digest, retained
+-- pages, last page known), which the confirmation shows and the command seals.
 create function public.read_takeoff_hand_analysis_plans(p_tenant_id uuid, p_project_id uuid, p_actor uuid)
-returns table (plan_file_id uuid, refusal text, job_id uuid)
+returns table (plan_file_id uuid, plan_logical_id uuid, refusal text, job_id uuid, content_sha256 text, pages integer[],
+  page_count integer)
 language sql stable security definer set search_path = '' as $$
-  select f.id, r.code, r.job_id
+  select f.id, (select x.source_id from private.resolve_takeoff_plan_location_source(p_tenant_id, p_project_id, f.id) x
+      order by x.current_copy desc limit 1), r.code, r.job_id, c.content_sha256, c.pages, c.page_count
   from public.plan_files f
   join public.plan_sets s on s.id = f.plan_set_id and s.tenant_id = f.tenant_id
   left join lateral private.takeoff_hand_analysis_refusal(p_tenant_id, p_project_id, p_actor, f.id, null) r on true
+  left join lateral private.takeoff_hand_analysis_confirmed_plan(p_tenant_id, p_project_id, f.id) c on true
   where f.tenant_id = p_tenant_id and s.project_id = p_project_id and s.estimate_version_id is null
 $$;
 revoke all on function public.read_takeoff_hand_analysis_plans(uuid, uuid, uuid) from public, anon, authenticated;
 grant execute on function public.read_takeoff_hand_analysis_plans(uuid, uuid, uuid) to service_role;
 
--- 4. The command.
+-- 5. The command.
 create function public.open_takeoff_hand_analysis(p_tenant_id uuid, p_project_id uuid, p_actor uuid, p_intent_key uuid,
   p_plan_file_id uuid, p_content_sha256 text, p_page_count integer, p_pages integer[], p_snapshot jsonb)
-returns table (job_id uuid, request_id uuid, answer_count integer, replayed boolean)
+returns table (job_id uuid, request_id uuid, plan_logical_id uuid, answer_count integer, replayed boolean)
 language plpgsql security definer set search_path = '' as $$
 declare
   pages integer[] := coalesce(p_pages, '{}'::integer[]);
@@ -266,6 +323,7 @@ declare
   refusal record;
   plan_file public.plan_files%rowtype;
   source record;
+  confirmed record;
   list public.takeoff_list_revisions%rowtype;
   sealed_source jsonb := p_snapshot #> '{preparation,sources,0}';
   manifest jsonb;
@@ -291,6 +349,10 @@ begin
 
   perform 1 from public.estimate_projects project_row
   where project_row.id = p_project_id and project_row.tenant_id = p_tenant_id for share;
+  -- The affaire's preparation, held (for share) until the commit, after the affaire and before the affaire's key, as a
+  -- hand tracé holds it (20261209055226): the copy it names stays the one sealed; a save waits for the command, or the
+  -- command waits for the save and reads it.
+  perform 1 from public.takeoff_preparations p where p.tenant_id = p_tenant_id and p.project_id = p_project_id for share;
   perform private.lock_takeoff_launch_commands(p_project_id);
   if not private.takeoff_hand_analysis_enabled(p_tenant_id) then
     raise exception 'TAKEOFF_HAND_ANALYSIS_DISABLED' using errcode = '55000';
@@ -305,7 +367,7 @@ begin
     if existing.intent is distinct from 'hand_measure' or existing.command_digest is distinct from gesture then
       raise exception 'TAKEOFF_HAND_ANALYSIS_INTENT_REUSED' using errcode = '23505';
     end if;
-    return query select j.id, existing.id, p.answer_count, true
+    return query select j.id, existing.id, (existing.manifest #>> '{plans,0,logical_id}')::uuid, p.answer_count, true
       from public.takeoff_jobs j join public.takeoff_item_answer_publications p on p.job_id = j.id
       where j.launch_request_id = existing.id and j.tenant_id = p_tenant_id and j.project_id = p_project_id;
     return;
@@ -326,6 +388,14 @@ begin
   end if;
   select s.* into source from private.resolve_takeoff_plan_location_source(p_tenant_id, p_project_id, p_plan_file_id) s
   where s.current_copy limit 1;
+  -- The pages the confirmed preparation retains are the ones sealed, and the last page it knows is the copy's.
+  select c.* into confirmed from private.takeoff_hand_analysis_confirmed_plan(p_tenant_id, p_project_id, p_plan_file_id) c;
+  if confirmed.pages is distinct from pages then
+    raise exception 'TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED' using errcode = '40001';
+  end if;
+  if confirmed.page_count is not null and confirmed.page_count <> p_page_count then
+    raise exception 'TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED' using errcode = '40001';
+  end if;
 
   -- The snapshot the server sealed for this plan alone: this member's, of this copy and these bytes, without an engine.
   if p_snapshot -> 'schema_version' is distinct from '1'::jsonb
@@ -440,7 +510,7 @@ begin
     closed_at = pg_catalog.clock_timestamp(), completion_event_id = pg_catalog.gen_random_uuid()
   where r.id = request.id;
   perform pg_catalog.set_config('mergeone.takeoff_hand_analysis', '', true);
-  return query select new_job, request.id, written, false;
+  return query select new_job, request.id, source.source_id, written, false;
 end;
 $$;
 revoke all on function public.open_takeoff_hand_analysis(uuid, uuid, uuid, uuid, uuid, text, integer, integer[], jsonb)

@@ -1,4 +1,6 @@
 export const TAKEOFF_MODULE_ENABLED_FLAG_KEY = "TAKEOFF_MODULE_ENABLED";
+/** « Mesurer ce plan à la main » sans lecture automatique : par entreprise, éteint sans ligne (la base lit le même drapeau). */
+export const TAKEOFF_HAND_ANALYSIS_ENABLED_FLAG_KEY = "TAKEOFF_HAND_ANALYSIS_ENABLED";
 
 export const TAKEOFF_C_CHUNK_THRESHOLD_PAGES_FLAG_KEY =
   "TAKEOFF_C_CHUNK_THRESHOLD_PAGES";

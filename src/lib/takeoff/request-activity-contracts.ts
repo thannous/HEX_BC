@@ -72,7 +72,9 @@ const jobSchema = z.object({
 export const takeoffRequestActivitySchema = z.object({
   id: uuid,
   origin: z.enum(["automatic", "manual"]),
-  intent: z.enum(["initial", "reread_plans", "remeasure_items"]),
+  intent: z.enum(["initial", "reread_plans", "remeasure_items", "hand_measure"]).describe(
+    "hand_measure : un plan ouvert à la mesure à la main, sans lecture automatique (aucun moteur, aucun coût).",
+  ),
   order: z.enum(["free", "item_list"]).describe(
     "Ce que la demande a posé : une lecture libre (envoi d’aujourd’hui), ou la liste des postes de l’affaire (envoi poste par poste).",
   ),

@@ -1,4 +1,5 @@
 import { TAKEOFF_PLAN_PUBLIC_FAILURE_CODES, TAKEOFF_PUBLIC_FAILURE_CODES } from "@/lib/takeoff/completion-outcome";
+import { HAND_ANALYSIS_INTENT, HAND_ANALYSIS_NAME } from "@/lib/takeoff/hand-analysis-contracts";
 import { readPosteReadingBoundsFacts } from "@/lib/takeoff/poste-reading-bounds-text";
 import {
   describeTakeoffLaunchCancel,
@@ -349,7 +350,8 @@ export function buildTakeoffRequestActivity(input: {
   return {
     id: request.id,
     origin: request.origin === "manual" ? "manual" : "automatic",
-    intent: request.intent === "reread_plans" || request.intent === "remeasure_items" ? request.intent : "initial",
+    intent: request.intent === "reread_plans" || request.intent === "remeasure_items" || request.intent === HAND_ANALYSIS_INTENT
+      ? request.intent : "initial",
     order: manifest?.itemList ? "item_list" : "free",
     state: request.state as TakeoffRequestActivity["state"],
     outcome: request.outcome === "success" || request.outcome === "failure" || request.outcome === "canceled"
@@ -460,9 +462,13 @@ export function describeTakeoffRequestActivityCoverage(request: Pick<TakeoffRequ
   return describeTakeoffCoverage(units.coverage);
 }
 
-/** A unit's state in French, as its row says it; a read plan says whether it has lines and whether they were sent. */
+/**
+ * A unit's state in French, as its row says it; a read plan says whether it has lines and whether they were sent. A plan
+ * opened for measuring by hand (`hand`) was never read: it is said open, never « lu ».
+ */
 export function describeTakeoffRequestUnitState(unit: Pick<TakeoffRequestUnitView, "state" | "retryAt">,
-  job: Pick<TakeoffRequestActivityJob, "applied" | "itemCount"> | null): string {
+  job: Pick<TakeoffRequestActivityJob, "applied" | "itemCount"> | null, hand = false): string {
+  if (hand && unit.state === "succeeded") return job?.applied ? "Reporté au devis" : "Ouvert à la mesure à la main";
   switch (unit.state) {
     case "queued": return unit.retryAt ? "Nouvelle tentative programmée" : "En attente";
     case "running": return "En lecture";
@@ -478,6 +484,7 @@ export function describeTakeoffRequestUnitState(unit: Pick<TakeoffRequestUnitVie
 
 export function describeTakeoffRequestOrigin(request: Pick<TakeoffRequestRow, "origin" | "intent">) {
   if (request.origin === "automatic") return "Démarrage automatique à la confirmation du dossier";
+  if (request.intent === HAND_ANALYSIS_INTENT) return HAND_ANALYSIS_NAME;
   return request.intent === "remeasure_items" ? "Nouvelle mesure de postes" : "Relance de l’analyse";
 }
 

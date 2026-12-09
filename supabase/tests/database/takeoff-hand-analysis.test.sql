@@ -4,11 +4,13 @@
 --    actor. A director, an engineer who does not own the affaire, another tenant's admin, a member of two companies under
 --    the wrong one, a suspended tenant and an archived affaire are refused, nothing written.
 -- 2. What it refuses, each with its own code and nothing written: an invalid digest or page selection, a snapshot that is
---    not this member's or this copy's or that names an engine, a plan absent, a copy changed since the server read it, an
---    affaire without a list, a reading running on the affaire.
+--    not this member's or this copy's or that names an engine, a plan absent, a copy changed since the server read it, a
+--    plan, bytes, pages or page count other than the ones the affaire's confirmed preparation names (the copy a hand tracé
+--    is laid on, 20261209055226), an affaire without a list, a reading running on the affaire.
 -- 3. What it writes: one closed request without payer, Mac or budget, one completed job without Mac, model, token or
 --    cost (never admitted against the daily quota), one publication over the plan's pages and one manual answer per item
---    of the list's latest revision, whatever its unit. A length is then traced on that copy.
+--    of the list's latest revision, whatever its unit. A length is then traced on that copy, even where its page count
+--    was unknown before.
 -- 4. Replay: the same gesture under its key answers the same analysis; another gesture under the key is a conflict; a
 --    plan already opened is refused and names its analysis (one hand analysis per plan copy).
 -- 5. The screen's reader says for each plan what the command would answer this member.
@@ -44,9 +46,12 @@ select is((select array_to_string(proconfig, ',') from pg_proc where oid = signa
   'the search path of ' || signature || ' is empty')
 from unnest(array['public.open_takeoff_hand_analysis(uuid, uuid, uuid, uuid, uuid, text, integer, integer[], jsonb)',
   'public.read_takeoff_hand_analysis_plans(uuid, uuid, uuid)',
-  'private.takeoff_hand_analysis_refusal(uuid, uuid, uuid, uuid, text)']) as signature;
-select is(has_function_privilege('service_role', 'private.takeoff_hand_analysis_refusal(uuid, uuid, uuid, uuid, text)',
-  'EXECUTE'), false, 'the refusal rule is read through the reader and the command only');
+  'private.takeoff_hand_analysis_refusal(uuid, uuid, uuid, uuid, text)',
+  'private.takeoff_hand_analysis_confirmed_plan(uuid, uuid, uuid)']) as signature;
+select is(has_function_privilege('service_role', signature, 'EXECUTE'), false,
+  signature || ' is read through the reader and the command only')
+from unnest(array['private.takeoff_hand_analysis_refusal(uuid, uuid, uuid, uuid, text)',
+  'private.takeoff_hand_analysis_confirmed_plan(uuid, uuid, uuid)']) as signature;
 
 -- Tenant 10: the engineer who owns the affaire (1), an engineer who does not (2), a director (3), an admin (4).
 -- Tenant 11: its admin (5). A member of both (6): an engineer of tenant 10 who owns nothing there, an admin of tenant 11.
@@ -63,8 +68,9 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default, cre
   (pg_temp.f(11), pg_temp.f(5), 'admin', true, '2020-01-01'),
   (pg_temp.f(10), pg_temp.f(6), 'engineer', false, '2020-01-01'),
   (pg_temp.f(11), pg_temp.f(6), 'admin', true, '2020-01-01');
--- Affaire 20 (tenant 10, owner 1) with three plans (100 to 102) and a list; affaire 21 (tenant 11, owner 6) with one plan
--- (110) and a list; affaire 22 (tenant 10, owner 1) with one plan (120) and no list.
+-- Affaire 20 (tenant 10, owner 1) with four plans (100 to 103) and a list; affaire 21 (tenant 11, owner 6) with one plan
+-- (110) and a list; affaire 22 (tenant 10, owner 1) with one plan (120) and no list. Plan 103 is the one its preparation
+-- does not confirm.
 insert into public.estimate_projects (id, tenant_id, user_id, name) values
   (pg_temp.f(20), pg_temp.f(10), pg_temp.f(1), 'Affaire mesurée à la main (fictive)'),
   (pg_temp.f(21), pg_temp.f(11), pg_temp.f(6), 'Affaire de l''autre entreprise (fictive)'),
@@ -76,7 +82,30 @@ insert into public.plan_sets (id, tenant_id, project_id, name) values
 insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
 select pg_temp.f(file), pg_temp.f(tenant), pg_temp.f(plan_set), 'plan-' || file || '.pdf',
   concat_ws('/', pg_temp.f(tenant), pg_temp.f(plan_set), pg_temp.f(file), 'plan-' || file || '.pdf'), 'application/pdf', 8, null
-from (values (100, 10, 40), (101, 10, 40), (102, 10, 40), (110, 11, 41), (120, 10, 42)) as plans(file, tenant, plan_set);
+from (values (100, 10, 40), (101, 10, 40), (102, 10, 40), (103, 10, 40), (110, 11, 41), (120, 10, 42))
+  as plans(file, tenant, plan_set);
+
+-- The affaires' confirmed preparations (the server verified each digest when the member confirmed): plan 100 whole, its
+-- page count unknown; plan 101 on its pages 7 and 2, of 9 pages; plan 102 whole; plan 103 not named. Each plan in its own
+-- affaire, as the hand tracés read them (20261209055226).
+create function pg_temp.confirmed_source(file integer, plan_set integer, pages integer[] default '{}',
+  page_count integer default null) returns jsonb language sql immutable as $$
+  select jsonb_build_object('document_id', upper(pg_temp.f(file)::text), 'document_name', 'plan-' || file || '.pdf',
+    'kind', 'plan', 'revision', null, 'source_version', 'version-fictive', 'pages', to_jsonb(pages), 'active', true,
+    'confirmed', true, 'plan_set_id', upper(pg_temp.f(plan_set)::text), 'page_count', page_count,
+    'content_hash', upper(pg_temp.digest(file)))
+$$;
+set local session_replication_role = replica;
+insert into public.takeoff_preparations (tenant_id, project_id, revision, draft, confirmed_snapshot, confirmed_at, confirmed_by,
+  updated_by)
+select pg_temp.f(tenant), pg_temp.f(project), 1, '{}'::jsonb, jsonb_build_object('schema_version', 1, 'preparation_revision', 1,
+    'confirmed_by', pg_temp.f(owner), 'confirmed_at', '2026-12-09T08:00:00Z', 'preparation', jsonb_build_object('sources', sources)),
+  '2026-12-09T08:00:00Z', pg_temp.f(owner), pg_temp.f(owner)
+from (values (10, 20, 1, jsonb_build_array(pg_temp.confirmed_source(100, 40), pg_temp.confirmed_source(101, 40, array[7, 2], 9),
+    pg_temp.confirmed_source(102, 40))),
+  (11, 21, 6, jsonb_build_array(pg_temp.confirmed_source(110, 41))),
+  (10, 22, 1, jsonb_build_array(pg_temp.confirmed_source(120, 42)))) as p(tenant, project, owner, sources);
+set local session_replication_role = origin;
 
 -- The lists: affaire 20's revision 1 (310) holds a lavabo counted (300), a pipe measured in length (301) and a floor
 -- measured in surface (302); affaire 21's (330) one valve (320).
@@ -214,6 +243,15 @@ select throws_ok($$select * from pg_temp.open(1, 600, 120, project => 22)$$, '55
 select throws_ok($$select * from pg_temp.open(1, 600, 100, snapshot => jsonb_set(pg_temp.snapshot(1, 100),
   '{preparation,sources,0,source_updated_at}', '"2020-01-01T00:00:00Z"'))$$, '40001', 'TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED',
   'a copy changed since the server read it is read again');
+select throws_ok($$select * from pg_temp.open(1, 600, 103)$$, '55000', 'TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED',
+  'a plan the confirmed preparation does not name is confirmed in « Paramètres du métré » first');
+select throws_ok($$select * from pg_temp.open(1, 600, 100, sha => repeat('9', 64),
+  snapshot => pg_temp.snapshot(1, 100, sha => repeat('9', 64)))$$, '55000', 'TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED',
+  'nor are bytes other than the ones it confirmed');
+select throws_ok($$select * from pg_temp.open(1, 600, 100, pages => array[2])$$, '40001', 'TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED',
+  'pages other than the ones it retains are refused');
+select throws_ok($$select * from pg_temp.open(4, 602, 101, array[2, 7], page_count => 8)$$, '40001',
+  'TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED', 'and a page count other than the one it knows is the copy changed');
 -- A reading runs on the affaire: its request is admitted.
 set local session_replication_role = replica;
 insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, intent, intent_key, command_digest, state,
@@ -231,7 +269,8 @@ delete from public.takeoff_launch_requests where id = pg_temp.f(700);
 set local session_replication_role = origin;
 select is(pg_temp.written(), array[0, 0, 0, 0], 'nothing written by a refusal');
 
--- A length cannot be traced on a plan no analysis sealed.
+-- Before its hand analysis, the confirmed plan 100 takes a tracé only on a page it knows it has: its page count is known
+-- nowhere (the limit of 20261209055226).
 create function pg_temp.trace(intent integer, plan integer, item integer) returns jsonb language sql as $$
   select public.edit_takeoff_plan_traces(pg_temp.f(20), jsonb_build_object('command_version', 1, 'intent_key', pg_temp.f(intent),
     'seen_revision', 0, 'page', jsonb_build_object('plan_logical_id', pg_temp.f(plan), 'plan_file_id', pg_temp.f(plan),
@@ -243,8 +282,8 @@ create function pg_temp.trace(intent integer, plan integer, item integer) return
 $$;
 select pg_temp.sign_in(1);
 set local role authenticated;
-select throws_ok($$select pg_temp.trace(800, 100, 301)$$, 'P0002', 'TAKEOFF_TRACES_PLAN_NOT_FOUND',
-  'before its hand analysis, a plan never read takes no tracé');
+select throws_ok($$select pg_temp.trace(800, 100, 301)$$, '22023', 'TAKEOFF_TRACES_INVALID',
+  'before its hand analysis, a confirmed plan whose page count is unknown takes no tracé');
 reset role;
 
 -- 3. The owner opens plan 100, whole (its nine pages).
@@ -289,7 +328,7 @@ select is((select private.takeoff_manual_poste_refusal(j) from public.takeoff_jo
 select pg_temp.sign_in(1);
 set local role authenticated;
 select is(pg_temp.trace(800, 100, 301), '{"outcome": "applied", "revision": 1}'::jsonb,
-  'the length poste is now traced on that copy');
+  'the length poste is now traced on that copy, whose nine pages the server counted');
 reset role;
 
 -- 4. Replay, conflict, one analysis per plan copy.
@@ -330,12 +369,16 @@ insert into public.takeoff_list_revision_entries (revision_id, tenant_id, projec
 set local session_replication_role = origin;
 
 -- 5. The screen's reader.
-select results_eq($$select plan_file_id, refusal, job_id from public.read_takeoff_hand_analysis_plans(pg_temp.f(10), pg_temp.f(20),
-    pg_temp.f(1)) order by plan_file_id$$,
-  $$values (pg_temp.f(100), 'TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED'::text, (select job_id from opened)),
-    (pg_temp.f(101), 'TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED'::text, (select job_id from second)),
-    (pg_temp.f(102), null::text, null::uuid)$$,
-  'the owner is sent to the analysis of a plan already opened and offered the plan never read');
+select results_eq($$select plan_file_id, refusal, job_id, content_sha256, pages, page_count
+  from public.read_takeoff_hand_analysis_plans(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1)) order by plan_file_id$$,
+  $$values (pg_temp.f(100), 'TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED'::text, (select job_id from opened), pg_temp.digest(100),
+      '{}'::integer[], 9),
+    (pg_temp.f(101), 'TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED'::text, (select job_id from second), pg_temp.digest(101),
+      array[2, 7], 9),
+    (pg_temp.f(102), null::text, null::uuid, pg_temp.digest(102), '{}'::integer[], null::integer),
+    (pg_temp.f(103), 'TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED'::text, null::uuid, null::text, null::integer[], null::integer)$$,
+  'the owner is sent to the analysis of a plan already opened, offered the confirmed plan never read with its digest and '
+    || 'pages, and told to confirm the other');
 select results_eq($$select distinct refusal from public.read_takeoff_hand_analysis_plans(pg_temp.f(10), pg_temp.f(20), pg_temp.f(3))$$,
   $$values ('TAKEOFF_HAND_ANALYSIS_FORBIDDEN'::text)$$, 'a director is offered nothing');
 select is((select count(*)::integer from public.read_takeoff_hand_analysis_plans(pg_temp.f(11), pg_temp.f(20), pg_temp.f(6))), 0,
