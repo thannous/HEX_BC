@@ -265,6 +265,42 @@ describe("usePdfPage", () => {
     expect(seen.every((value) => value?.currentFailure === null)).toBe(true);
   });
 
+  // Measured on a fictional A0 of 8.6 MB (2026-12-09): the detail of a poste resolves each poste's plan again, so its source
+  // went null between two postes on the same plan; the document was destroyed, then downloaded and parsed again.
+  it("keeps the document while no source is given, draws from it again for the same key, and lets another key replace it", async () => {
+    documents.set("https://files.test/a.pdf", { pages: 2 });
+    documents.set("https://files.test/b.pdf", { pages: 1 });
+    stubPdfjs();
+    const a = sourceOf("https://files.test/a.pdf");
+    const { rerender, unmount } = render(<Reader source={a} page={1} scale={1} />);
+    await settle();
+    expect(renders).toHaveLength(1);
+
+    // Between two postes: nothing is shown, nothing of the plan is reported, the canvas is empty.
+    rerender(<Reader source={null} page={1} scale={1} />);
+    await settle();
+    expect([canvas().width, canvas().height]).toEqual([0, 0]);
+    expect(state).toMatchObject({ size: null, pageCount: null, painted: false, failure: null });
+    expect(destroyed).toEqual([]);
+
+    // The next poste on the same bytes: drawn again from the document kept, on the page it asks.
+    rerender(<Reader source={sourceOf("https://files.test/a.pdf")} page={2} scale={1} />);
+    await settle();
+    expect(getDocument).toHaveBeenCalledOnce();
+    expect(renders.map(({ url, page }) => `${url}#${page}`)).toEqual(["https://files.test/a.pdf#1", "https://files.test/a.pdf#2"]);
+    expect(state).toMatchObject({ pageCount: 2, painted: true });
+
+    rerender(<Reader source={null} page={1} scale={1} />);
+    await settle();
+    rerender(<Reader source={sourceOf("https://files.test/b.pdf")} page={1} scale={1} />);
+    await settle();
+    expect(destroyed).toEqual(["https://files.test/a.pdf"]);
+    expect(state).toMatchObject({ pageCount: 1, painted: true });
+
+    unmount();
+    expect(destroyed).toEqual(["https://files.test/a.pdf", "https://files.test/b.pdf"]);
+  });
+
   it("asks for nothing while no source is given", async () => {
     stubPdfjs();
     render(<Reader source={null} page={1} scale={1} />);

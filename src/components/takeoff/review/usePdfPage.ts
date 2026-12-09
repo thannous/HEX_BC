@@ -25,7 +25,8 @@ export type { PdfPageFailure } from "@/lib/takeoff/pdf-page-geometry";
  * draws its own marks over the canvas from the page's size at scale 1 (the visible page, rotation applied).
  *
  * - A new source clears the canvas at once, stops the previous load and the render in progress, and is never drawn under
- *   another source's page: a document answers only for the key it was loaded for.
+ *   another source's page: a document answers only for the key it was loaded for. No source (a screen between two of its
+ *   requests) shows nothing and keeps the document loaded last: the same key given again is drawn, not loaded again.
  * - The canvas is drawn under the pixel ceiling (pdf-page-geometry.ts) and stretched beyond.
  * - The URL is asked once per source, when its document is loaded (a private URL with a short life, validated by the
  *   server at that request); nothing is fetched while no source is given.
@@ -64,6 +65,12 @@ export type PdfPageState = {
 
 type LoadedDocument = { key: string; document: PDFDocumentProxy; previews: PdfPagePreviews };
 type LoadedPage = { key: string; number: number; page: PDFPageProxy; size: PdfPageSize; geometry: PdfPageGeometry | null };
+type KeptDocument = { key: string; task: PDFDocumentLoadingTask; loaded: LoadedDocument };
+
+function release({ task, loaded }: KeptDocument) {
+  loaded.previews.dispose();
+  void task.destroy().catch(() => undefined);
+}
 
 /** The page's geometry when pdf.js gives one that is whole (four finite numbers of a view box, a positive UserUnit). */
 function geometryOf(proxy: PDFPageProxy): PdfPageGeometry | null {
@@ -133,11 +140,19 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     clear(canvas.current);
   }, [canvas, key, page]);
 
+  // The document loaded last, kept while no source is given (a screen between two of its requests, as the detail of a
+  // poste while the next poste's plan resolves): the same key given again draws from it, never loads it again. Another
+  // key loading, or the hook unmounted, destroys it.
+  const kept = useRef<KeptDocument | null>(null);
+  useEffect(() => () => {
+    if (kept.current) release(kept.current);
+    kept.current = null;
+  }, []);
+
   useEffect(() => {
     let active = true;
-    let previews: PdfPagePreviews | undefined;
+    /** The load of this key while it is under way; handed to `kept` once its document is read. */
     let task: PDFDocumentLoadingTask | undefined;
-    setLoaded(null);
     setShown(null);
     setSourceFailure(null);
     setPageFailure(null);
@@ -146,6 +161,15 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       setOpening(false);
       return;
     }
+    const previous = kept.current;
+    if (previous?.key === key) {
+      setLoaded(previous.loaded);
+      setOpening(false);
+      return;
+    }
+    if (previous) release(previous);
+    kept.current = null;
+    setLoaded(null);
     setOpening(true);
     void (resolver.current?.() ?? Promise.resolve(null))
       .then(async (url) => {
@@ -162,8 +186,10 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
         }
         const document = await task.promise;
         if (!active) return;
-        previews = new PdfPagePreviews(document);
-        setLoaded({ key, document, previews });
+        const loadedNow = { key, document, previews: new PdfPagePreviews(document) };
+        kept.current = { key, task, loaded: loadedNow };
+        task = undefined;
+        setLoaded(loadedNow);
         setOpening(false);
       })
       .catch(() => {
@@ -173,7 +199,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       });
     return () => {
       active = false;
-      previews?.dispose();
+      // A load still under way when the key changes is stopped; a document loaded is kept (see `kept`).
       void task?.destroy().catch(() => undefined);
     };
   }, [key, setPageFailure, setRendering]);

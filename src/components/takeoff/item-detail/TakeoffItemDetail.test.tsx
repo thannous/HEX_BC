@@ -863,6 +863,23 @@ describe("TakeoffItemDetail, navigation", () => {
     expect(calls.plans).toHaveLength(1);
   });
 
+  // Measured on a fictional A0 of 8.6 MB (2026-12-09): each poste resolves its plan again, and the plan's source went
+  // empty meanwhile; the same copy was downloaded and parsed again for every poste.
+  it("opens the PDF of a plan once across postes read on it: the next poste draws from the document kept", async () => {
+    open(address({}));
+    await settle();
+    const drawn = rendered.length;
+    expect(drawn).toBeGreaterThan(0);
+    list().focus();
+    fireEvent.keyDown(list(), { key: "ArrowDown" });
+    await settle();
+    expect(selected()).toContain("Siphon de sol");
+    expect(rendered.length).toBeGreaterThan(drawn);
+    expect(rendered.at(-1)?.url).toBe(attested(JOB_RDC, COPY_RDC));
+    expect(loads).toEqual([attested(JOB_RDC, COPY_RDC)]);
+    expect(destroyed).toEqual([]);
+  });
+
   it("moves the focus to the evidence with Enter, once its panel is shown on a narrow screen", async () => {
     // A workspace narrower than 64rem: its panels start folded, as bottom sheets.
     const measure = HTMLElement.prototype.getBoundingClientRect;
