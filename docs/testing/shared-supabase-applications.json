@@ -1862,6 +1862,21 @@
         "public.save_takeoff_vertical_register est SECURITY DEFINER et public.read_takeoff_vertical_register est SECURITY INVOKER. Les deux ont un search_path vide et, parmi les quatre rôles contrôlés, seul authenticated a EXECUTE. Les cinq fonctions privées ne sont exécutables par aucun de ces rôles. Les contrôles après application ont été menés en lecture seule.",
         "Les conseillers de sécurité sont passés de 190 avis (48 INFO, 142 WARN) à 191 (48 INFO, 143 WARN) dans les mêmes quatre catégories. Seul authenticated_security_definer_function_executable passe de 140 à 141, avec un avis pour public.save_takeoff_vertical_register. Les trois autres catégories restent à 48 avis pour rls_enabled_no_policy, 1 pour function_search_path_mutable et 1 pour auth_leaked_password_protection. Les 190 avis précédents sont toujours présents. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Import DPGF · PU de vente imposé HT",
+      "migrations": [
+        "20261209042524_dpgf_import_imposed_pu"
+      ],
+      "checks": [
+        "La PR #1159 a été fusionnée dans main au commit b5e24670a. https://github.com/thannous/HEX_BC/pull/1159",
+        "Le précontrôle a confirmé l’absence de la migration cible et la présence des deux fonctions attendues. Aucune autre session cliente active ou inactive en transaction et aucun verrou en attente n’ont été observés. Le SQL remplace la définition de la fonction de création sans modifier les lignes existantes ni les droits.",
+        "Supabase a enregistré la migration le 9 décembre 2026 à 11 h 38 min 22 s UTC, sous la version distante 20261209113822 et le nom 20261209042524_dpgf_import_imposed_pu. Son bloc SQL de 2 937 octets correspond exactement au fichier fusionné, avec le SHA-256 4572e94ef3298fb3f3803164f5e8f4c8a04698482fd9e8540ffe7aac19aaa4e1.",
+        "Après application, public.persist_estimate_creation_atomic lit imposed_pu_ht_cents dans le JSON et l’écrit dans les nouvelles lignes. L’empreinte MD5 de son corps est 9c1ed05619d237b4336256deca06b476. La fonction et public.persist_dpgf_import_estimate_atomic sont SECURITY INVOKER avec search_path vide et EXECUTE limité à postgres et service_role.",
+        "Les conseillers Supabase ont retourné les mêmes 191 avis de sécurité et 732 avis de performance, comparés par catégorie, détail et objet.",
+        "Écart d’historique constaté. Les versions 20261012030743 et 20261014114943 sont absentes de supabase_migrations.schema_migrations. Le catalogue confirme les fonctions et droits du lot atomique, la table privée de reçus et ses déclencheurs, les deux colonnes de remise fixe, leurs contraintes validées et la clé parent composite différée des gabarits. Les fonctions de remise et de gabarit encore attendues sont présentes. La fonction de gel v2 a été supprimée par 20261201121435. Le registre historique a été laissé en l’état."
+      ]
     }
   ]
 }
