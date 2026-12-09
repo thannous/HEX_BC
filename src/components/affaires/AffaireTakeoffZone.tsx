@@ -8,6 +8,8 @@ import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affa
 import { briefLaunchHold } from "@/components/affaires/brief-launch-notice";
 import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
+import { TakeoffLaunchCancelControl } from "@/components/takeoff/TakeoffLaunchCancelControl";
+import { TakeoffLaunchStopControl } from "@/components/takeoff/TakeoffLaunchStopControl";
 import { TakeoffReasonText, uiTakeoffReason, useTakeoffReason } from "@/components/takeoff/TakeoffReasonText";
 import { useToast } from "@/components/feedback/toast-provider";
 import { UiText, uiString } from "@/components/i18n/ui-copy";
@@ -23,6 +25,7 @@ import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summar
 import { TakeoffActionError } from "@/lib/takeoff/action-result";
 import {
   buildAffaireTakeoffZone,
+  formatAffaireTakeoffZoneDate,
   type AffaireTakeoffZoneData,
   type AffaireTakeoffZoneLink,
   type AffaireTakeoffZoneModel,
@@ -178,6 +181,30 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         label: "Déjà lancé", itemList: shown.request.reason === "ITEM_LIST_TO_PREPARE",
         // The key's recovery already says the request's reason as the options' own: it is not said twice.
         reason: model?.message && !keyRecovery ? takeoffReason(model.message) : null,
+        // Canceled, the zone is read again at once: its options then launch with the current preparation.
+        ...(model?.cancel && { cancel: <TakeoffLaunchCancelControl key={model.cancel.requestId} projectId={projectId}
+          requestId={model.cancel.requestId} disabled={leaving || preparing || resuming} onCanceled={() => {
+            toast.success({ title: "Lancement annulé", description: "Vos options restent enregistrées : lancez le métré quand vous voulez.",
+              durationMs: 6000 });
+            refresh();
+          }} /> }),
+      } }),
+      // Launched and running: the page says it runs, since when and on how many plans (the zone is not read again while
+      // the options are open, so no count that would stay still), and offers to stop the plans not read yet.
+      ...(shown?.request?.state === "admitted" && { waiting: {
+        label: "En cours", itemList: false, reason: null,
+        running: {
+          progress: [shown.request.admittedAt ? `démarré le ${formatAffaireTakeoffZoneDate(shown.request.admittedAt)}` : null,
+            shown.request.units.expected ? `${shown.request.units.expected} ${shown.request.units.expected > 1 ? "plans" : "plan"} à lire` : null]
+            .filter(Boolean).join(" · ") || null,
+          ...(model?.stop && { stop: <TakeoffLaunchStopControl key={model.stop.requestId} projectId={projectId}
+            requestId={model.stop.requestId} disabled={leaving || preparing || resuming} onStopped={(outcome) => {
+              if (outcome === "stopped") toast.success({ title: "Métré arrêté",
+                description: "Les plans déjà lus restent dans l’analyse. Vous pouvez relancer le métré.", durationMs: 6000 });
+              else toast.info({ title: "Le métré était déjà terminé", durationMs: 6000 });
+              refresh();
+            }} /> }),
+        },
       } }) };
   function gestureChanged(result: TakeoffLaunchGestureResult | null, viaKey: boolean) {
     if (!result) { void mutate(); return; }

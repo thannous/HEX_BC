@@ -176,7 +176,16 @@ export type TakeoffPreparationPageProps = {
      * A métré already launched that has not started: the state named on the last step (« Déjà lancé ») and, above the
      * launch, why it waits: the list of items to choose here, or the request's own reason.
      */
-    waiting?: { label: string; itemList: boolean; reason: string | null } | null;
+    waiting?: {
+      label: string; itemList: boolean; reason: string | null;
+      /** « Annuler ce lancement », for a member who may cancel it: said beside why the launch is held. */
+      cancel?: ReactNode;
+      /**
+       * The métré launched runs: said above the steps with since when and on how many plans, with « Arrêter le reste du
+       * métré » beside it for a member who may stop it; the launch row then says it runs instead of a held button.
+       */
+      running?: { progress: string | null; stop?: ReactNode };
+    } | null;
   };
 };
 
@@ -214,6 +223,7 @@ export function TakeoffPreparationPage({
   const [requested] = useState(requestedStep);
   // A métré already launched that waits on its list: the step that sets it is shown from the start.
   const waiting = launchDisabled ? launch.waiting : null;
+  const running = waiting?.running ?? null;
   // While the list is read, its step shows only for an address that opens on it or a launch waiting on it; once read,
   // wherever a launch reads one.
   const postesShown = Boolean(itemList)
@@ -658,6 +668,8 @@ export function TakeoffPreparationPage({
             {postesShown && <Button type="button" variant="link" className="h-auto! min-h-11 px-0 align-baseline sm:min-h-0"
               onClick={() => goTo("postes")}>Choisir les postes</Button>}</span>
         </p> : waiting?.reason && waiting.reason !== launch.held ? <p className="takeoff-prep-sign-line"><StateSign kind="blocking" /><span>{waiting.reason}</span></p> : null}
+        {running && <p className="takeoff-prep-sign-line"><StateSign kind="proposed" />
+          <span>Un métré est en cours : vous pourrez relancer quand il sera terminé ou arrêté. Ce récapitulatif servira au prochain lancement.</span></p>}
         {launch.notices}
         {launch.payment && <div id={ids.payment} tabIndex={-1} className="space-y-4 outline-none">{launch.payment}</div>}
         <TakeoffPreparationRecap id={`${id}-recap`} rows={recap} locked={locked} confirmed={isPreparationConfirmed(draft, retainedIds)}
@@ -668,7 +680,7 @@ export function TakeoffPreparationPage({
             {launch.destination && <div className="text-muted-foreground">{launch.destination}</div>}
             {launch.payer && <div className="text-muted-foreground">{launch.payer}</div>}
           </div>
-          <div className="takeoff-prep-launch-button">{launch.button}</div>
+          <div className="takeoff-prep-launch-button">{running ? <Badge variant="info" size="md">Métré en cours</Badge> : launch.button}</div>
         </div>
         {estimate && <p className="takeoff-prep-note">Une estimation reste une hypothèse.</p>}
       </section>
@@ -712,7 +724,7 @@ export function TakeoffPreparationPage({
     return {
       id: key, title: STEP_TITLES[key], description: descriptions[key],
       state: key === step ? "current" : !last && ready && !toVerify ? "done" : "upcoming",
-      end: last && launchDisabled ? <Badge variant="neutral">{waiting?.label ?? "En attente"}</Badge>
+      end: last && launchDisabled ? <Badge variant={running ? "info" : "neutral"}>{waiting?.label ?? "En attente"}</Badge>
         : ready && toVerify ? <Badge variant="warning"><StateSign kind="proposed" className="text-current" />À vérifier</Badge>
         : <Badge variant={ready ? "success" : "warning"}>{ready ? "Prêt" : "À compléter"}</Badge>,
       // Every step stays mounted: what was typed in one survives a change of step.
@@ -720,15 +732,22 @@ export function TakeoffPreparationPage({
     };
   });
   // A held launch is said above the steps, so its « En attente » is never read without its reason.
-  const held = launchDisabled ? launch.held || "Le lancement n’est pas disponible pour le moment." : null;
+  const held = !launchDisabled ? null : running
+    ? `Métré en cours${running.progress ? ` · ${running.progress}` : ""}. Les changements faits ici serviront au prochain lancement.`
+    : launch.held || "Le lancement n’est pas disponible pour le moment.";
+  const heldCancel = held ? waiting?.cancel ?? running?.stop ?? null : null;
 
   const saveStatus = <SaveStatus saveState={saveState} unsaved={unsaved} onSaveNow={onSaveNow} locked={locked} />;
   return <div className="takeoff-prep" data-save-state={saveState}>
     {headerSlot ? createPortal(saveStatus, headerSlot) : <div className="takeoff-prep-save-row">{saveStatus}</div>}
     <div className="takeoff-prep-card">
-      <div role="status">{held && <p className="takeoff-prep-sign-line takeoff-prep-held">
-        <StateSign kind="blocking" /><span>{held}</span>
-      </p>}</div>
+      {/* A launch that waits can be canceled from beside why it waits: the options then launch again. */}
+      <div className={heldCancel ? "takeoff-prep-held-row" : undefined}>
+        <div role="status">{held && <p className="takeoff-prep-sign-line takeoff-prep-held">
+          <StateSign kind={running ? "proposed" : "blocking"} /><span>{held}</span>
+        </p>}</div>
+        {heldCancel}
+      </div>
       <Steps mode="select" navigation keepContentMounted label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
     </div>
     <aside className="takeoff-prep-aside" aria-labelledby={`${id}-summary`}>

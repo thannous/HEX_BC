@@ -524,9 +524,11 @@ describe("TakeoffItemDetailScreen, the way back", () => {
     expect(replace).toHaveBeenCalledWith(
       `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?posteState=measured&posteState=not_found&tab=jobs&posteFocus=${ITEMS.notFound}`,
       { scroll: false });
-    // Navigation reads only the plan, its marks and this member’s latest measure on that plan.
+    // Navigation reads only the plan, its marks, what other postes took on its page (« Déjà pris ») and this member’s
+    // latest measure on that plan.
     expect(plansAsked.every((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/count-marks?`)
+      || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/plan-layers?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/items/remeasure?`))).toBe(true);
     expect(plansAsked.some((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`))).toBe(true);
   });
@@ -1876,7 +1878,7 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
       traces: [{ id: "e0000000-0000-4000-8000-000000000001", itemId: ITEMS.notFound, kind: "length", origin: "hand", points,
         createdBy: JOB_RDC, createdAt: "2026-12-08T09:00:00Z", value }] }],
     totals: [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }],
-    sentItemIds: [], edit: { allowed: true, reason: null }, viewerId: JOB_RDC, names: {},
+    sentItemIds: [], edit: { allowed: true, reason: null }, viewerId: JOB_RDC, names: {}, postes: {},
   };
 
   beforeEach(() => {

@@ -694,7 +694,7 @@ describe("filling a zone", () => {
     await waitFor(() => expect(state.commands).toHaveLength(1));
   });
 
-  it("saves a zone tapped in a room the poste has not measured: its surface elsewhere, another poste's here, hold nothing", async () => {
+  it("saves a zone tapped in a room the poste has not measured: its surface elsewhere holds nothing, another poste's here warns", async () => {
     const elsewhere = trace(1, [at(100, 300), at(300, 300), at(300, 400), at(100, 400)], { kind: "surface", origin: "hand" });
     const another = trace(2, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)],
       { kind: "surface", origin: "hand", itemId: "e0000000-0000-4000-8000-000000000099" });
@@ -705,8 +705,16 @@ describe("filling a zone", () => {
     expect(card()).toHaveTextContent("Zone détectée · 6,22 m²");
     expect(card()).not.toHaveTextContent("déjà mesurée");
     fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    // Another poste's surface is no refusal: a warning, the common part on the plan, the member's choice.
+    const choice = await screen.findByRole("group", { name: "Chevauchement avec un tracé déjà retenu" });
+    expect(choice).toHaveTextContent(/Un autre poste · 5,\d\d m² en commun/);
+    expect(screen.getAllByTestId("mesures-main-chevauchement-part").length).toBeGreaterThan(0);
+    expect(state.commands).toEqual([]);
+    fireEvent.click(within(choice).getByRole("button", { name: "Autre lot" }));
+    fireEvent.click(within(choice).getByRole("button", { name: "Retenir quand même" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(state.commands[0]!.gestures[0]).toMatchObject({ kind: "surface", origin: "drawing", points: ROOM });
+    expect(state.commands[0]!.overlaps_accepted).toEqual([expect.objectContaining({ reason: "autre_lot" })]);
   });
 
   it("shows a zone leaked through an open door as found, for the member to let go: « Annuler », then Escape, then the tool left", async () => {

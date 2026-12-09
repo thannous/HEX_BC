@@ -155,6 +155,14 @@ describe("resolveTakeoffRequestStep", () => {
     expect(requestStep(blocked("MANDATE_REQUIRED"))).toMatchObject({ title: "Métré non démarré", action: null });
   });
 
+  it("offers a new takeoff once a launch was canceled before it started", () => {
+    const message = "Lancement annulé par vous avant son démarrage. Le métré se relance depuis ses options.";
+    const canceled = fixtureRequest(null, [], { state: "superseded", reason: { code: "CANCELED_BY_MEMBER", message } });
+    expect(requestStep(canceled)).toEqual({ title: "Lancement annulé", description: message,
+      action: { kind: "launch", label: "Préparer un nouveau métré" } });
+    expect(requestStep(canceled, false)).toMatchObject({ title: "Lancement annulé", action: null });
+  });
+
   it("gives way to the job's own step when the request was set aside", () => {
     expect(requestStep(fixtureRequest(null, [], { state: "superseded" }))).toBeNull();
     expect(requestStep(null)).toBeNull();

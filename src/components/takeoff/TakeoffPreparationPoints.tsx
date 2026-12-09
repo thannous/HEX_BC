@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
 import { RESERVATION_NOT_TOLD, type PreparationSourceOption } from "@/components/takeoff/TakeoffPreparationFields";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +35,44 @@ function origin(unknown: Unknown) {
   return "Proposé par l’assistance";
 }
 
+/**
+ * « Modifier » and « Supprimer » of a point the member added: its wording is rewritten in place (Entrée keeps it, Échap
+ * leaves it), and removing it asks once, on the point itself. Points raised by the dossier or the assistance are set
+ * out of scope instead: they would come back at the next reading.
+ */
+function ManualPointControls({ question, onRename, onRemove }: {
+  question: string; onRename: (question: string) => void; onRemove: () => void;
+}) {
+  const [mode, setMode] = useState<"idle" | "edit" | "remove">("idle");
+  const [text, setText] = useState(question);
+  const save = () => { if (text.trim()) { onRename(text.trim()); setMode("idle"); } };
+  if (mode === "edit") {
+    return <div className="takeoff-prep-point-row">
+      <Input autoFocus aria-label={`Libellé du point ${question}`} value={text} maxLength={4000}
+        className="takeoff-prep-add-point-question pointer-coarse:h-11" onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") { event.preventDefault(); save(); }
+          if (event.key === "Escape") { event.preventDefault(); setMode("idle"); }
+        }} />
+      <Button type="button" size="sm" className="pointer-coarse:h-11" disabled={!text.trim()} onClick={save}>Enregistrer</Button>
+      <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={() => setMode("idle")}>Annuler</Button>
+    </div>;
+  }
+  if (mode === "remove") {
+    return <div role="group" aria-label={`Confirmer la suppression de ${question}`} className="takeoff-prep-point-row">
+      <span className="text-sm">Supprimer ce point et sa réponse ?</span>
+      <Button type="button" variant="danger" size="sm" className="pointer-coarse:h-11" onClick={onRemove}>Supprimer</Button>
+      <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={() => setMode("idle")}>Garder</Button>
+    </div>;
+  }
+  return <div className="takeoff-prep-point-row">
+    <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" aria-label={`Modifier le point ${question}`}
+      onClick={() => { setText(question); setMode("edit"); }}>Modifier</Button>
+    <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" aria-label={`Supprimer le point ${question}`}
+      onClick={() => setMode("remove")}>Supprimer</Button>
+  </div>;
+}
+
 /** « 2 réponses retenues · 1 réserve · 1 ouvert », or « Aucun »: the points as the launch takes them. */
 export function describePreparationPoints(unknowns: readonly Unknown[]) {
   const count = (status: Status) => unknowns.filter((unknown) => unknown.status === status).length;
@@ -60,6 +100,8 @@ export function PreparationPoints({ draft, onChange, projectId, availableSources
   const update = (id: string, patch: Partial<Unknown>) =>
     onChange({ ...draft, unknowns: draft.unknowns.map((item) => item.id === id ? { ...item, ...patch } : item),
       conventions: { ...draft.conventions, confirmed: false } });
+  const remove = (id: string) =>
+    onChange({ ...draft, unknowns: draft.unknowns.filter((item) => item.id !== id), conventions: { ...draft.conventions, confirmed: false } });
   return <NumberedItems label="Points à préciser" items={orderTakeoffPreparationQuestions(draft.unknowns, orderedQuestionIds).map((unknown) => {
     const state = STATES[unknown.status];
     const sourceName = unknown.source_document_id
@@ -73,9 +115,15 @@ export function PreparationPoints({ draft, onChange, projectId, availableSources
       bodyProps: { role: "group", "aria-label": unknown.question },
       sentence: <>{origin(unknown)}{sourceName ? ` · ${sourceName}${unknown.page ? `, page ${unknown.page}` : ""}` : ""}
         {reach === "told" ? null : <span className="mt-1 block text-warning">{RESERVATION_NOT_TOLD[reach]}</span>}</>,
-      action: unknown.source_document_id && availableSources.some((source) => source.document_id === unknown.source_document_id)
-        ? <TakeoffPreparationSourcePreview projectId={projectId} documentId={unknown.source_document_id} name={sourceName ?? "la pièce concernée"} page={unknown.page} />
-        : undefined,
+      action: <>
+        {unknown.source_document_id && availableSources.some((source) => source.document_id === unknown.source_document_id)
+          ? <TakeoffPreparationSourcePreview projectId={projectId} documentId={unknown.source_document_id} name={sourceName ?? "la pièce concernée"} page={unknown.page} />
+          : null}
+        {unknown.id.startsWith("manual:")
+          ? <ManualPointControls key={unknown.question} question={unknown.question}
+            onRename={(question) => update(unknown.id, { question })} onRemove={() => remove(unknown.id)} />
+          : null}
+      </>,
       content: <div className="takeoff-prep-point">
         <Textarea className="min-h-16" aria-label={`Réponse retenue à ${unknown.question}`} placeholder="Réponse retenue"
           value={unknown.answer ?? ""} onChange={(event) => update(unknown.id, { answer: event.target.value || null })} />

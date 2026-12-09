@@ -94,14 +94,20 @@ export async function readPlanAgainstItemList(input: {
   /** The references the reading rule admitted for the job (`plan-reading-inputs.ts`): the written technical pieces. */
   references?: readonly PlanReadingReference[];
   preparation?: TakeoffPreparationSnapshot | null;
+  /** The ratio the confirmed preparation retained for an original page of the plan (`preparationPageScale`), if any. */
+  pageScale?: (originalPage: number) => number | null;
   /** Before each call: the processor's own checks (the lease renewed, the tenant still active). */
   beforeCall?: () => Promise<void>;
 }): Promise<PosteUnitReading> {
   const pageCount = await getPdfPageCount(input.pdf.bytes);
   const planPages = planPagesOf(pageCount, input.pdf.originalPageNumbers);
   const chunks = buildPdfChunks(pageCount, input.config);
+  const pageScales = new Map(planPages.flatMap((original, index) => {
+    const denominator = input.pageScale?.(original) ?? null;
+    return denominator === null ? [] : [[index + 1, denominator] as const];
+  }));
   const calls = planPosteExchangeCalls({ listRevision: input.listRevision, items: input.items, fragments: chunks,
-    ownedPages: ownedChunkPages(chunks) });
+    ownedPages: ownedChunkPages(chunks), pageScales });
   const referenceFiles = planReadingReferenceFiles(input.references);
   const fragments: PosteFragmentReading[] = [];
   const metrics: LevelCChunkMetric[] = [];

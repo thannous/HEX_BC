@@ -1,0 +1,62 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+// The real renderer and extraction, which a case makes fail or read as too dense for the vector matcher.
+vi.mock("@/lib/pdf/page-render-server", async (original) => {
+  const actual = await original<typeof import("@/lib/pdf/page-render-server")>();
+  return { ...actual, renderPdfPages: vi.fn(actual.renderPdfPages) };
+});
+vi.mock("@/lib/takeoff/vectors/extraction", async (original) => {
+  const actual = await original<typeof import("@/lib/takeoff/vectors/extraction")>();
+  return { ...actual, extractVectorPage: vi.fn(actual.extractVectorPage) };
+});
+
+import { renderPdfPages } from "@/lib/pdf/page-render-server";
+import { fictionalSheets } from "@/lib/takeoff/bench/count-pins/fiction";
+import { countMarkPageFrames } from "@/lib/takeoff/count-mark-geometry-server";
+import { makeSymbolReader } from "@/lib/takeoff/count-marks-symbol-reader-server";
+import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
+
+// The search across sheets from an example framed on a drawn page too dense for the vector matcher: its pictures are
+// rendered finer for a small example, and at the usual size when the finer one cannot be made. Fictional sheets.
+
+type Sheet = Awaited<ReturnType<typeof fictionalSheets>>[number];
+let sheet: Sheet;
+
+beforeAll(async () => {
+  [sheet] = await fictionalSheets();
+}, 30_000);
+
+const pictureEdges = () => vi.mocked(renderPdfPages).mock.calls.flatMap(([, options]) => options.image ? [options.image.maxEdgePx] : []);
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  // Read as drawn, past the search's caps: the vector matcher is not used, the pictures are.
+  const actual = await vi.importActual<typeof import("@/lib/takeoff/vectors/extraction")>("@/lib/takeoff/vectors/extraction");
+  vi.mocked(extractVectorPage).mockImplementation(async (...args) => {
+    const page = await actual.extractVectorPage(...args);
+    return { ...page, paths: Object.assign([...page.paths], { length: 100_000 }) };
+  });
+});
+
+describe("makeSymbolReader on a drawn page", () => {
+  it("renders at the usual size when the finer picture of a small example cannot be made", async () => {
+    vi.mocked(renderPdfPages).mockImplementationOnce(async () => ({ status: "complete", timedOut: false, pageCount: 1,
+      pages: [{ page: 1, text: "", textTruncated: false, image: null, imageIssue: "too_large", droppedImages: 0, renderMs: 1, failed: false }] }) as never);
+    const [{ geometry }] = await countMarkPageFrames(sheet.bytes, [1]);
+    const source = { bytes: sheet.bytes, page: 1, geometry };
+    const pump = sheet.truth.find((pin) => pin.organ === "pompe")!;
+    // A small frame on the pump: its finer picture is asked at the largest size.
+    const half = 2 / sheet.size.width;
+    const x = pump.x / sheet.size.width, y = pump.y / sheet.size.height;
+    const example = { x0: x - half, y0: y - half, x1: x + half, y1: y + half };
+
+    const search = await makeSymbolReader(source, example, performance.now() + 20_000);
+    expect(search).not.toBeNull();
+    const found = await search!({ ...source, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" }, []);
+    expect(["raster", "limited"]).toContain(found.status);
+    expect(found.marks.length).toBeGreaterThan(0);
+    // The finer picture once, then the example and the sheet searched both at the usual size.
+    expect(pictureEdges()).toEqual([4800, 1600, 1600]);
+  }, 30_000);
+});

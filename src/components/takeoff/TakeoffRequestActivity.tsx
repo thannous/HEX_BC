@@ -471,7 +471,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
       emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null}
       // « Aucune analyse enregistrée. » only when the reads answered so, never after a failed one.
       saysEmpty={live.data !== undefined && (linked !== null || history.data !== undefined)}
-      reviewLeads={overview.reviewLeads && !awaiting} compact={overviewOnly} busy={awaiting}
+      reviewLeads={overview.reviewLeads && !awaiting} compact={overviewOnly} busy={awaiting} onChanged={onChanged}
       // The reading card is all this view shows of a request: it holds the request's gesture, unless the affaire's zone
       // beside it already does. Offered on the action the database allows this member, as the request panel offers it.
       onRequestChanged={overviewOnly && !zoneShown ? onChanged : undefined} />

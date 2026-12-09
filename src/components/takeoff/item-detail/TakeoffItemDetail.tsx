@@ -27,6 +27,7 @@ import { NewPosteOnPlanProvider, usePendingPointing, type NewPosteOnPlan } from 
 import { MANUAL_POSTE_REASON } from "@/lib/takeoff/manual-poste-contracts";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
+import { AlreadyTakenLayer, useAlreadyTaken } from "@/components/takeoff/item-detail/AlreadyTakenLayer";
 import { PosteHighlightLayer, usePosteHighlight, usePosteHighlightSelection, usePosteHighlightSummary } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
@@ -649,7 +650,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // « Surbrillance du poste »: the poste's choice, held above the plan's frame, and whether the member wants it shown.
   const highlightSelection = usePosteHighlightSelection(itemId);
   const highlightSummaries = usePosteHighlightSummary();
-  const { choice: highlightChoice } = usePosteHighlight();
+  const { choice: highlightChoice, change: changeHighlight } = usePosteHighlight();
+  // « Déjà pris »: what other postes took on the page shown, read with the sheet's layers while the member shows it.
+  const { on: alreadyTakenOn } = useAlreadyTaken();
+  // Choosing a poste shows its elements: a highlight turned off on one poste comes back on the next one chosen.
+  useEffect(() => { changeHighlight({ on: true }); }, [changeHighlight, itemId]);
   const aimAt = useCallback((aimed: Omit<ItemDetailPlanAimRequest, "serial" | "at">) =>
     setAim({ ...aimed, serial: ++aimSerial.current, at: performance.now() }), []);
   // An ouvrage repéré of the plan shown turns its page in place (AnalysisReviewFindings): it has no coordinates.
@@ -1448,7 +1453,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             carry={preselection.carry} onCarried={preselection.carried}
             showPage={(next) => go({ page: next, observationId: null })}>
             <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
-              refreshVersion={layersRefresh + version} onRefused={onRefused}>
+              alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
             <ItemDetailPlanAim implicitYields={Boolean(highlightAnswer) && highlightChoice.on} aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
               jobId={answer?.jobId ?? null} planFileId={view?.plan.planFileId ?? null} viewer={String(readerIdentity(reader))} />
             <ItemDetailKeys plan={plan} on={!narrow && !blocked} root={screen} onAction={onKeyAction} />
@@ -1472,6 +1477,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate}
                       findInRooms={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading && showItem
                         ? () => setMeasureAsk(performance.now()) : undefined} /> : null}
+                    {/* Above the highlight's veil, under the poste's own elements. */}
+                    {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
@@ -1482,10 +1489,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     </Fragment>
                   </>
                 )} />
-                {card ? <div key={itemId} className={styles.stateCard}>{card}</div> : null}
+                {card ? <div key={`${itemId}:card`} className={styles.stateCard}>{card}</div> : null}
                 {/* The notes about the item and its plan, at the top of what the panels leave free: inside the plan's
                     region, so a message and its « Réessayer » are read with the plan they are about. */}
-                <div key={itemId} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
+                <div key={`${itemId}:notes`} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
                   {decisionNotice ? <WorkspaceNote tone={decisionNotice.tone === "danger" ? "danger" : "neutral"}>
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
@@ -1537,14 +1544,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               end={laid(narrow ? [postePanel, apportPanel]
                 : [postesPanel, postePanel, findingsPanel, searchPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
               startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem}
-                posteHighlight={Boolean(highlightAnswer)} handUnavailable={handUnavailable}
+                posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                 countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}
                 posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}
               endRail={mainWindows.length || contextWindows.length || showItem
                 ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows} /> : null}
               onNarrowChange={setNarrow} keepPanels
               bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref}
-                posteHighlight={Boolean(highlightAnswer)} handUnavailable={handUnavailable}
+                posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                 countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}
                 posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} /> : null} />
           </CountSymbolReviewReader>

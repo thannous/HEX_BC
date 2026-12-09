@@ -45,7 +45,7 @@ import {
 import { isRasterExtraction, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
-import { toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
+import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 import { pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
 
@@ -228,6 +228,16 @@ export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | un
   return Number.isFinite(denominator) && denominator > 0
     ? { page, denominator, span_pt, reference_m: metres, source: "conventions.calibration de la préparation" }
     : null;
+}
+
+/**
+ * The ratio the confirmed preparation retained for a page (its sheet's scale, or its reference calibration), as the vector
+ * reader measures that page with it (`preparationCalibration`); null when it retained none.
+ */
+export function preparationPageScale(snapshot: TakeoffPreparationSnapshot | undefined, documentId: string | null, page: number): number | null {
+  const calibration = preparationCalibration(snapshot, documentId, page);
+  const denominator = calibration ? calibrationDenominator(calibration) : NaN;
+  return Number.isFinite(denominator) && denominator > 0 ? denominator : null;
 }
 
 /** A page's stop: one of classifyVectorGroups, or its document's caps reached (« call_limit »). */

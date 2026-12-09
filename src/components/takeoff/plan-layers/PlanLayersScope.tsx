@@ -42,12 +42,8 @@ const DEFAULT_PREFERENCES: PlanLayersPreferences = {
 };
 
 const STORAGE_PREFIX = "mergeone:plan-layers:v1:";
-/**
- * The layers are the sheet's (every poste's), read once per sheet: another poste of the same sheet filters them here. A
- * switch of poste reads them again only once they are this old, so that a colleague's changes still show; the member's
- * own changes refresh them at once (`refreshVersion`, the hand measures' revision).
- */
-const LAYERS_FRESH_MS = 30_000;
+/** A read older than this is read again when another poste is chosen or the window comes back: another member's work shows. */
+export const PLAN_LAYERS_STALE_MS = 30_000;
 
 function readStoredPreferences(projectId: string): PlanLayersPreferences {
   if (typeof window === "undefined") return DEFAULT_PREFERENCES;
@@ -113,6 +109,7 @@ export function PlanLayersScope({
   sheet,
   activeItemId,
   panelOpen,
+  alsoWanted = false,
   refreshVersion = 0,
   onRefused,
   children,
@@ -121,6 +118,8 @@ export function PlanLayersScope({
   sheet: PlanLayersSheetTarget | null;
   activeItemId: string;
   panelOpen: boolean;
+  /** Another view of the sheet reads its layers (« Déjà pris »): they are fetched as for the panel. */
+  alsoWanted?: boolean;
   refreshVersion?: number;
   onRefused?: (caught: unknown) => boolean;
   children: ReactNode;
@@ -165,7 +164,31 @@ export function PlanLayersScope({
     planLogicalId && planContentSha256 && sheetPage !== null
       ? `${projectId}:${planLogicalId.toLowerCase()}:${planContentSha256.toLowerCase()}:${sheetPage}:${planFileId?.toLowerCase() ?? ""}`
       : null;
-  const shouldFetch = Boolean(sheetKey) && (panelOpen || prefs.showOtherPostes || prefs.showRooms);
+  const shouldFetch = Boolean(sheetKey) && (panelOpen || alsoWanted || prefs.showOtherPostes || prefs.showRooms);
+
+  // When the last read was taken: an old one is read again when another poste is chosen or the window regains the
+  // focus (another member, another tab, a reading that ended); a recent one is kept, so a walk through postes stays cheap.
+  const readAt = useRef(0);
+  const readAgainIfStale = useCallback(() => {
+    if (readAt.current > 0 && Date.now() - readAt.current >= PLAN_LAYERS_STALE_MS) setManualTick((value) => value + 1);
+  }, []);
+  const chosenItem = useRef(activeItemId);
+  useEffect(() => {
+    if (chosenItem.current === activeItemId) return;
+    chosenItem.current = activeItemId;
+    if (shouldFetch) readAgainIfStale();
+  }, [activeItemId, readAgainIfStale, shouldFetch]);
+  useEffect(() => {
+    if (!shouldFetch || typeof window === "undefined") return;
+    const onFocus = () => readAgainIfStale();
+    const onVisible = () => { if (document.visibilityState === "visible") readAgainIfStale(); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [readAgainIfStale, shouldFetch]);
 
   // HandMeasuresScope shares this page's hand scale and trace revision: whenever a hand-scale
   // or trace command bumps `pageView.revision` on the displayed sheet, refresh sibling layers so
@@ -177,15 +200,6 @@ export function PlanLayersScope({
         ? handMeasures.pageView.revision
         : 0
       : null;
-  // A switch of poste reads the sheet's layers again only once they are no longer fresh (LAYERS_FRESH_MS).
-  const readAt = useRef(0);
-  const shownPoste = useRef(activeItemId);
-  const [posteTick, setPosteTick] = useState(0);
-  useEffect(() => {
-    if (shownPoste.current === activeItemId) return;
-    shownPoste.current = activeItemId;
-    if (Date.now() - readAt.current >= LAYERS_FRESH_MS) setPosteTick((value) => value + 1);
-  }, [activeItemId]);
 
   const seenHandRevisionRef = useRef<{ sheetKey: string; revision: number } | null>(null);
   useEffect(() => {
@@ -258,7 +272,9 @@ export function PlanLayersScope({
       active = false;
       controller.abort();
     };
-  }, [manualTick, planContentSha256, planFileId, planLogicalId, posteTick, projectId, refreshVersion, sheetKey, sheetPage, shouldFetch]);
+    // The sheet's layers hold every poste's: another poste chosen on the same page reads again only an old read
+    // (readAgainIfStale); a command of marks or tracés does, through refreshVersion and the hand measures' revision.
+  }, [manualTick, planContentSha256, planFileId, planLogicalId, projectId, refreshVersion, sheetKey, sheetPage, shouldFetch]);
 
   const data = state.sheetKey === sheetKey ? state.data : null;
   const loading = shouldFetch && state.sheetKey === sheetKey ? state.loading : false;

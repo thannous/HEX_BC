@@ -275,6 +275,50 @@ poste mesuré sur cette page est parti au devis : son échelle ne change plus. �
 Les tracés, leurs valeurs et l'échelle à la main sont la mesure du chiffreur. Ils
 ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prompt.
 
+## Un tracé sur un tracé déjà retenu
+
+Avant d'enregistrer un tracé (« Terminer », « Enregistrer la zone », « Prendre »,
+« Rétablir »), l'écran le compare aux tracés déjà retenus sur la page, de tous
+les postes, et aux autres parcours de la même prise. Le serveur refait la même
+comparaison quand il reçoit le tracé : c'est elle qui décide.
+
+- Deux longueurs se recouvrent quand l'une court à moins de 0,5 mm de papier de
+  l'autre sur au moins 10 mm de papier d'affilée (50 cm au 1/50, 1 m au 1/100).
+  Deux tuyaux dessinés côte à côte (EF et ECS) ne se recouvrent pas : 5 cm au
+  1/50 font 1 mm de papier. Un croisement, un piquage, deux tracés mis bout à
+  bout ne se recouvrent pas non plus. La comparaison se fait sur le papier : une
+  page sans échelle se compare aussi.
+- Deux surfaces se recouvrent selon la règle de « Remplir une zone » (10 % de la
+  plus petite des deux aires, une bande de 6 points le long d'un mur laissée de
+  côté).
+- Une longueur ne se compare jamais à une surface.
+- Le tracé n'est pas enregistré tout de suite : la carte nomme chaque poste
+  recouvert (« Ce poste » pour le sien) et ce qu'il partage (en m ou en m²), et
+  le plan montre en couleur d'avertissement la partie commune et les tracés
+  recouverts. Trois choix :
+  - **Retenir quand même** : pour un autre poste, une raison est demandée
+    (« Réseau différent superposé », « Autre lot », « Compté deux fois exprès ») ;
+  - **Retirer la partie commune** : le tracé est coupé là où l'autre s'arrête et
+    seules les parties qu'aucun tracé ne mesure sont enregistrées (un tracé par
+    partie restante) ; offert quand il reste quelque chose et qu'une surface ne
+    se retrouve pas trouée ;
+  - **Annuler** (ou Échap) : rien n'est enregistré, le tracé en cours reste.
+- Une surface sur une surface déjà mesurée pour son propre poste est refusée,
+  même « quand même », qu'elle soit prise au dessin ou tracée à la main : « Cette
+  zone recouvre une surface déjà mesurée pour ce poste. » Le contour tracé reste
+  à modifier. Le refus se juge sur les seules surfaces du poste ; celles d'un
+  autre poste dessous n'ajoutent qu'à l'avertissement.
+- Les parties gardées par « Retirer la partie commune » sont comparées de
+  nouveau : un tracé qui revient sur lui-même laisse des parties l'une sur
+  l'autre, et l'avertissement le dit avant tout envoi.
+- Une page dont les tracés et le nouveau dépassent 20 000 points n'est pas
+  comparée : le tracé est refusé comme la page le refuserait de toute façon.
+- La raison choisie part avec le tracé et s'écrit dans le journal du serveur
+  (`takeoff.plan_traces.overlap_kept`). Elle n'est pas encore gardée dans le
+  journal des tracés de la base.
+- Si un autre membre retient entre-temps un tracé dessous, rien n'est enregistré,
+  la carte le dit, et « Terminer » de nouveau montre l'avertissement.
+
 ## Limites connues
 
 - « Postes compatibles » : postes chargés, poste en mètres ; ni libellé sur une
@@ -284,7 +328,14 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
   plan suspend les nouveaux tracés ; ceux posés restent. L'échelle s'y pose à la
   main.
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
-  Deux surfaces qui se recouvrent sont comptées deux fois.
+  Deux surfaces retenues « quand même » l'une sur l'autre sont comptées deux fois.
+- Le recouvrement de deux longueurs n'est pas vu sous 10 mm de papier commun, ni
+  au-delà de 0,5 mm d'écart : deux tracés à main levée du même tuyau sans
+  l'accroche peuvent s'écarter davantage et compter deux fois. Au 1/100, deux
+  tuyaux à 5 cm (0,5 mm de papier) l'un de l'autre se recouvrent. Les deux bords
+  d'un même tuyau, pris chacun par un poste, ne se recouvrent pas.
+- La reprise des tracés sur une nouvelle révision du plan ne passe pas par cette
+  comparaison : son aperçu montre les tracés déjà présents sur la nouvelle copie.
 - « Remplir une zone » ne distingue pas une porte ouverte d'un mur (l'aperçu montre
   la fuite) ; une pièce ouverte sur l'extérieur est en général refusée. Un écart
   entre murs de plus d'un demi-point de papier plus la demi-épaisseur du trait
@@ -297,8 +348,9 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
   peut l'empêcher de compter : une surface qui couvre le bout d'un couloir et
   déborde sur son mur tout du long laisse le couloir se remplir. À l'inverse, une
   surface étroite (moins de 12 points de large) tracée à plus de moitié dans la
-  zone la bloque. « Tracer une surface » ne se compare
-  jamais aux surfaces mesurées : tracée sur une surface du poste, elle s'ajoute.
+  zone la bloque. « Tracer une surface » suit la même règle : refusée sur une
+  surface du poste, elle avertit sur celle d'un autre poste (voir « Un tracé sur
+  un tracé déjà retenu »).
 - Un repère ou un symbole posé sur le bord d'une surface, ou sous l'étiquette de
   sa valeur, est couvert par elle, comme sous le trait d'une longueur.
 - Pas encore de complément à un poste déjà mesuré sur le plan.
@@ -313,8 +365,8 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
   fictifs : le trait seul et le tracé à la main restent toujours possibles.
 - « Déjà mesuré » reconnaît un parcours couvert en entier par des tracés suivis du
   poste sur la page (le même parcours, un chemin pris à travers lui, un parcours
-  plus long), dans un sens ou dans l'autre. Il ne reconnaît pas un parcours couvert
-  en partie : un chemin pris après un de ses parcours compte ce parcours deux fois.
+  plus long), dans un sens ou dans l'autre. Un parcours couvert en partie n'est pas
+  « déjà mesuré » : il avertit (voir « Un tracé sur un tracé déjà retenu »).
   Il ne reconnaît pas non plus les bords d'un tuyau dont l'axe est déjà pris :
   prendre un bord après l'axe compte le tuyau deux fois. « Tous les traits de ce
   style » n'est pas offert depuis un axe, qui prendrait les deux bords.

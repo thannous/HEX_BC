@@ -9777,7 +9777,7 @@
           "Takeoff"
         ],
         "summary": "Tracer à la main sur une page de plan",
-        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Ajouter un tracé ou enregistrer une nouvelle page demande une copie qu’une lecture de l’affaire a scellée (la page enregistrée garde la copie et la génération de cette lecture) et une page que le plan possède (son nombre de pages scellé, sinon celui de sa copie, sinon les pages que ses lectures ont couvertes : au-delà, refus 400). Sans réponse d’une lecture sur cette copie, la copie que la préparation confirmée du métré de l’affaire nomme (active, confirmée, dans le jeu de plans de l’affaire, avec cette empreinte, la pièce et la génération de la copie, et toujours la copie actuelle de sa pièce) en tient lieu, la préparation tenue jusqu’à la fin de la commande ; sa dernière page est celle de la préparation, sinon celle qu’un lancement de l’affaire a scellée pour ces octets, sinon celle de sa copie ; supprimer un tracé ou retirer l’échelle d’une page déjà enregistrée restent possibles sans elle. Une coordonnée garde au plus 30 décimales. Au plus 300 tracés vivants et 20 000 points par page.",
+        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Ajouter un tracé ou enregistrer une nouvelle page demande une copie qu’une lecture de l’affaire a scellée (la page enregistrée garde la copie et la génération de cette lecture) et une page que le plan possède (son nombre de pages scellé, sinon celui de sa copie, sinon les pages que ses lectures ont couvertes : au-delà, refus 400). Sans réponse d’une lecture sur cette copie, la copie que la préparation confirmée du métré de l’affaire nomme (active, confirmée, dans le jeu de plans de l’affaire, avec cette empreinte, la pièce et la génération de la copie, et toujours la copie actuelle de sa pièce) en tient lieu, la préparation tenue jusqu’à la fin de la commande ; sa dernière page est celle de la préparation, sinon celle qu’un lancement de l’affaire a scellée pour ces octets, sinon celle de sa copie  ; supprimer un tracé ou retirer l’échelle d’une page déjà enregistrée restent possibles sans elle. Une coordonnée garde au plus 30 décimales. Au plus 300 tracés vivants et 20 000 points par page. Chaque ajout est d’abord comparé aux tracés vivants de sa page, de tous les postes, et aux ajouts qui le précèdent : deux longueurs se recouvrent sur au moins 10 mm de papier à moins de 0,5 mm l’une de l’autre, deux surfaces selon la règle de « Remplir une zone ». Un recouvrement que le membre n’a pas accepté dans overlaps_accepted (avec sa raison quand un autre poste est concerné) répond « overlap » sans rien écrire ; une surface, prise au dessin ou tracée à la main, sur une surface de son propre poste est refusée (409).",
         "parameters": [
           {
             "name": "projectId",
@@ -9790,7 +9790,7 @@
           }
         ],
         "requestBody": {
-          "description": "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre.",
+          "description": "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre, recouvrements acceptés.",
           "required": true,
           "content": {
             "application/json": {
@@ -9802,7 +9802,7 @@
         },
         "responses": {
           "200": {
-            "description": "applied (nouvelle révision), stale (révision de la page, rien d’écrit) ou replayed.",
+            "description": "applied (nouvelle révision), stale (révision de la page, rien d’écrit), replayed, ou overlap (les ajouts qui recouvrent un tracé retenu, rien d’écrit).",
             "content": {
               "application/json": {
                 "schema": {
@@ -9852,7 +9852,7 @@
             }
           },
           "409": {
-            "description": "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu : rien n’est écrit.",
+            "description": "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu, surface (prise au dessin ou tracée à la main) sur une surface déjà mesurée pour son poste : rien n’est écrit.",
             "content": {
               "application/json": {
                 "schema": {
@@ -66238,6 +66238,55 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "listed": {
+                      "type": "boolean"
+                    },
+                    "retainedCountMarksTotal": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "acceptedCountMarksTotal": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lengthMTotal": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "surfaceM2Total": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -66249,7 +66298,12 @@
                     "lengthTraceCount",
                     "lengthM",
                     "surfaceTraceCount",
-                    "surfaceM2"
+                    "surfaceM2",
+                    "listed",
+                    "retainedCountMarksTotal",
+                    "acceptedCountMarksTotal",
+                    "lengthMTotal",
+                    "surfaceM2Total"
                   ],
                   "additionalProperties": false
                 }
@@ -66405,6 +66459,14 @@
                   "additionalProperties": false
                 }
               },
+              "acceptedAnswerIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
               "rooms": {
                 "type": "array",
                 "items": {
@@ -66504,12 +66566,16 @@
                   "countMarks": {
                     "type": "boolean"
                   },
+                  "retainedCountMarks": {
+                    "type": "boolean"
+                  },
                   "rooms": {
                     "type": "boolean"
                   }
                 },
                 "required": [
                   "countMarks",
+                  "retainedCountMarks",
                   "rooms"
                 ],
                 "additionalProperties": false
@@ -66522,6 +66588,7 @@
               "items",
               "traces",
               "countMarks",
+              "acceptedAnswerIds",
               "rooms",
               "truncated"
             ],
@@ -67999,6 +68066,18 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "postes": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Désignation, dans la liste courante de l’affaire, de chaque poste qui a un tracé sur cette copie."
               }
             },
             "required": [
@@ -68010,7 +68089,8 @@
               "sentItemIds",
               "edit",
               "viewerId",
-              "names"
+              "names",
+              "postes"
             ],
             "additionalProperties": false
           }
@@ -68334,6 +68414,40 @@
                 }
               ]
             }
+          },
+          "overlaps_accepted": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "reseau_superpose",
+                        "autre_lot",
+                        "double_compte_voulu"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -68360,13 +68474,57 @@
                 "enum": [
                   "applied",
                   "stale",
-                  "replayed"
+                  "replayed",
+                  "overlap"
                 ]
               },
               "revision": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "overlaps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "description": "Le tracé ajouté qui recouvre."
+                    },
+                    "with": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "traceId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "itemId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "traceId",
+                          "itemId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Les tracés déjà retenus qu’il recouvre, et leur poste."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "with"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -123138,6 +123296,10 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "canCancel": {
+                    "description": "Ce membre peut annuler ce lancement (« Annuler ce lancement ») : il peut payer le métré de l’affaire ; absent sinon.",
+                    "type": "boolean"
                   }
                 },
                 "required": [

@@ -12,6 +12,8 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import { readTakeoffActivityMarker } from "@/lib/takeoff/activity-marker-server";
 import { assertTakeoffEnabledForPolledRead } from "@/lib/takeoff/feature-flags";
+import { readTakeoffCancelers, takeoffCancelerOf } from "@/lib/takeoff/launch-cancel-server";
+import { TAKEOFF_LAUNCH_CANCELED_REASON } from "@/lib/takeoff/launch-request";
 import { readDossierChangeSinceAnalysis } from "@/lib/takeoff/launch-request-server";
 import {
   describeTakeoffLaunchAction,
@@ -158,8 +160,8 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
     if (error) readError(error, "Impossible de lire le métré de l’affaire.");
     return (Array.isArray(data) ? data : data ? [data] : []) as TakeoffRequestRow[];
   };
-  // The latest execution: an automatic start set aside by a relaunch never hides it.
-  const readLatest = async () => rowsOf(await requests().neq("state", "superseded")
+  // The latest execution: an automatic start set aside by a relaunch never hides it; a launch a member canceled is one.
+  const readLatest = async () => rowsOf(await requests().or(`state.neq.superseded,reason_code.eq.${TAKEOFF_LAUNCH_CANCELED_REASON}`)
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1))[0] ?? null;
 
   let current: TakeoffRequestRow | null = null;
@@ -262,10 +264,14 @@ export async function readTakeoffRequestActivity(input: ReadTakeoffRequestActivi
   // The send by item's own write rule, read once and only when a listed request was read against the list.
   const writesItems = listed.some((request) => unitSources.manifests.get(request.id)?.itemList === true)
     ? await readItemListWriter(service, tenantId, input.projectId, context.userId) : false;
+  // Who canceled a launch before it started, as this member names them: read once and only when one is listed.
+  const shownRequests = [...listed, ...(elsewhere ? [elsewhere] : [])];
+  const cancelers = shownRequests.some((request) => takeoffCancelerOf(request) !== null)
+    ? await readTakeoffCancelers(context, shownRequests) : new Map<string, string>();
   const build = (request: TakeoffRequestRow, extra: { action?: TakeoffRequestActivity["action"]; dossierChanged?: TakeoffRequestActivity["dossierChanged"] } = {}) =>
     buildTakeoffRequestActivity({ request, units: unitsOf(request), unknownCalls: unitSources.unknownCalls.get(request.id) ?? null,
       manifest: unitSources.manifests.get(request.id) ?? null,
-      jobs: memberJobs, viewer, now, visible, writesItems, ...extra });
+      jobs: memberJobs, viewer, now, visible, writesItems, canceledBy: cancelers.get(takeoffCancelerOf(request) ?? "") ?? null, ...extra });
 
   const currentView = current ? build(current, { action, dossierChanged }) : null;
   const elsewhereView = elsewhere ? build(elsewhere) : null;

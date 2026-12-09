@@ -194,7 +194,12 @@ const add = { type: "add" as const, id: TRACE, item_id: ITEM, kind: "length" as 
 describe("a command on a page", () => {
   it("goes to the database as validated, with the member's session, and its answer comes back", async () => {
     await expect(editPlanTraces(PROJECT, command([add]))).resolves.toEqual({ outcome: "applied", revision: 5 });
-    expect(calls).toEqual([{ name: "edit_takeoff_plan_traces", args: { p_project_id: PROJECT, p_command: command([add]) } }]);
+    // The page's tracés are read first, with the same session, for the overlap check (the add is the tracé already
+    // there: a command sent again never overlaps itself).
+    expect(calls).toEqual([
+      { name: "read_takeoff_plan_traces", args: { p_project_id: PROJECT, p_plan_logical_id: PLAN, p_plan_content_sha256: DIGEST } },
+      { name: "edit_takeoff_plan_traces", args: { p_project_id: PROJECT, p_command: command([add]) } },
+    ]);
   });
 
   it("answers a stale revision, which is not an error", async () => {
@@ -251,5 +256,90 @@ describe("a command on a page", () => {
   ] as const)("maps the database's %s to its status and its French sentence", async (code, status) => {
     editAnswer = { data: null, error: { message: code, code: "P0001", details: "", hint: "" } };
     await expect(editPlanTraces(PROJECT, command([add]))).rejects.toMatchObject({ status, code, message: PLAN_TRACE_EDIT_REFUSALS[code] });
+  });
+});
+
+describe("the overlap check of a command's adds", () => {
+  const OTHER_POSTE = "d0000000-0000-4000-8000-000000000003";
+  const NEW = "e0000000-0000-4000-8000-000000000009";
+  // Along the first leg of `run` (ITEM's), for another poste: 350 points of paper in common.
+  const over = { type: "add" as const, id: NEW, item_id: OTHER_POSTE, kind: "length" as const, origin: "hand" as const,
+    points: [at(150, 100), at(500, 100)] };
+  const edited = () => calls.filter((call) => call.name === "edit_takeoff_plan_traces");
+
+  it("answers « overlap » for a run over another poste's, nothing written, until it is kept with a reason", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    await expect(editPlanTraces(PROJECT, command([over]))).resolves.toEqual({ outcome: "overlap", revision: 4,
+      overlaps: [{ id: NEW, with: [{ traceId: TRACE, itemId: ITEM }] }] });
+    // Kept without a reason: another poste is concerned, it is asked again.
+    await expect(editPlanTraces(PROJECT, { ...command([over]), overlaps_accepted: [{ id: NEW, reason: null }] }))
+      .resolves.toMatchObject({ outcome: "overlap" });
+    expect(edited()).toEqual([]);
+    await expect(editPlanTraces(PROJECT, { ...command([over]), overlaps_accepted: [{ id: NEW, reason: "autre_lot" }] }))
+      .resolves.toEqual({ outcome: "applied", revision: 5 });
+    // The database's command never sees what the member accepted; the server's log keeps it.
+    expect(edited()).toEqual([{ name: "edit_takeoff_plan_traces", args: { p_project_id: PROJECT, p_command: command([over]) } }]);
+    expect(log).toHaveBeenCalledWith("takeoff.plan_traces.overlap_kept", expect.objectContaining({ trace_id: NEW, reason: "autre_lot",
+      with: [expect.objectContaining({ trace_id: TRACE, item_id: ITEM, same_poste: false })] }));
+    expect((log.mock.calls[0]![1] as { with: Array<{ shared_paper: number }> }).with[0]!.shared_paper).toBeCloseTo(350 * MM_PER_POINT, 6);
+    log.mockRestore();
+  });
+
+  it("lets a run traced twice for the same poste be kept without a reason", async () => {
+    const twice = { ...over, item_id: ITEM };
+    await expect(editPlanTraces(PROJECT, command([twice]))).resolves.toMatchObject({ outcome: "overlap" });
+    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    await expect(editPlanTraces(PROJECT, { ...command([twice]), overlaps_accepted: [{ id: NEW, reason: null }] }))
+      .resolves.toEqual({ outcome: "applied", revision: 5 });
+    log.mockRestore();
+  });
+
+  it("does not stop a parallel pipe 5 cm away at 1/50, nor a crossing", async () => {
+    // 5 cm at 1/50 is 1 mm of paper.
+    const parallel = { ...over, points: [at(150, 100 + 1 / MM_PER_POINT), at(500, 100 + 1 / MM_PER_POINT)] };
+    await expect(editPlanTraces(PROJECT, command([parallel]))).resolves.toEqual({ outcome: "applied", revision: 5 });
+    const crossing = { ...over, points: [at(300, 50), at(300, 150)] };
+    await expect(editPlanTraces(PROJECT, command([crossing]))).resolves.toEqual({ outcome: "applied", revision: 5 });
+    expect(edited()).toHaveLength(2);
+  });
+
+  it("refuses a surface over its own poste's surface (D88), filled or traced by hand, even kept « quand même »", async () => {
+    const zone = { type: "add" as const, id: NEW, item_id: SURFACE_ITEM, kind: "surface" as const, origin: "drawing" as const,
+      points: [at(110, 110), at(190, 110), at(190, 190), at(110, 190)] };
+    const traced = { ...zone, origin: "hand" as const };
+    for (const body of [command([zone]), { ...command([zone]), overlaps_accepted: [{ id: NEW, reason: null }] }, command([traced]),
+      { ...command([traced]), overlaps_accepted: [{ id: NEW, reason: null }] }]) {
+      await expect(editPlanTraces(PROJECT, body)).rejects.toMatchObject({ status: 409, code: "TAKEOFF_TRACES_FILL_OVERLAP",
+        message: "Cette zone recouvre une surface déjà mesurée pour ce poste." });
+    }
+    // Over another poste's surface, it is a warning the member decides.
+    await expect(editPlanTraces(PROJECT, command([{ ...traced, item_id: ITEM }]))).resolves.toMatchObject({ outcome: "overlap" });
+    expect(edited()).toEqual([]);
+  });
+
+  it("leaves a command under another revision to the database, which writes nothing (« stale »)", async () => {
+    editAnswer = { data: { outcome: "stale", revision: 4 }, error: null };
+    await expect(editPlanTraces(PROJECT, { ...command([over]), seen_revision: 3 })).resolves.toEqual({ outcome: "stale", revision: 4 });
+    expect(edited()).toHaveLength(1);
+  });
+
+  it("does not compare an add with a tracé the same command removes", async () => {
+    await expect(editPlanTraces(PROJECT, command([{ type: "remove", id: TRACE }, over]))).resolves.toEqual({ outcome: "applied", revision: 5 });
+    expect(edited()).toHaveLength(1);
+  });
+
+  it("refuses, before any comparison, a page holding more points than it keeps", async () => {
+    stored = { hand_scale: null, traces: Array.from({ length: 20 }, (_, index) => ({ ...run,
+      id: `e1000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      points: Array.from({ length: 1000 }, (__, point) => at(100 + point, 300 + index)) })) };
+    await expect(editPlanTraces(PROJECT, command([over]))).rejects.toMatchObject({ status: 400, code: "TAKEOFF_TRACES_LIMIT_EXCEEDED",
+      message: PLAN_TRACE_EDIT_REFUSALS.TAKEOFF_TRACES_LIMIT_EXCEEDED });
+    expect(edited()).toEqual([]);
+  });
+
+  it("refuses an accepted overlap that names no add", async () => {
+    await expect(editPlanTraces(PROJECT, { ...command([over]), overlaps_accepted: [{ id: TRACE, reason: null }] }))
+      .rejects.toMatchObject({ status: 422, code: "TAKEOFF_TRACES_INVALID" });
+    expect(calls).toEqual([]);
   });
 });

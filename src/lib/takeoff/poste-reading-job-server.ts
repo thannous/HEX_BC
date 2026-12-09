@@ -1,7 +1,7 @@
 import "server-only";
 
 import {
-  blockTargetsOf, LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, locateLabelGeneration, withLabelMarks,
+  blockTargetsOf, LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, labelLocateTrace, locateLabelGeneration, withLabelMarks,
 } from "./count-mark-labels-server";
 import {
   blockReadingWarning, countMarkExecution, prepareCountMarkReading, produceCountMarkGeneration,
@@ -27,7 +27,7 @@ import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context
 import { refreshTakeoffRulesAfterResult } from "@/lib/takeoff/result-finalization";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { storableVectorOutcomes, vectorRenderWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
-import { takeoffVectorGroupCallsBound, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
+import { preparationPageScale, takeoffVectorGroupCallsBound, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 
 /**
  * The worker's side of the second measuring order (lot 4): a job of one analysis per plan whose request sealed the
@@ -221,6 +221,8 @@ export async function processItemListLevelC(input: {
     pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens });
   const reading = await readPlanAgainstItemList({ call: input.call, job, items, listRevision: input.order.revision, model: input.model,
     config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot,
+    // The scale retained for each sheet (confirmed or read in its title block), the one the vector reading measures it with.
+    pageScale: (page) => preparationPageScale(sourceFile.preparationSnapshot,planFile.plan_file_id, page),
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage } });
   // The vector reading travels with the answers: what the database could not store of it is left out before the call.
   const pages = await input.readVectors(paidClassifier);
@@ -241,9 +243,15 @@ export async function processItemListLevelC(input: {
   // located before the lease is renewed. Locating never stops a paid reading: a failure, a scan or nothing found publishes
   // the answers without them. (The vector reading above keeps no page's extraction: each page cited is extracted again.)
   // Located before the paid marks: the schematics whose labels it found say which sanitary blocks those read.
+  const labelAnswers = labelAnswersOf(draft.p_answers, items);
+  let labelFailure: string | null = original ? null : "no original PDF";
   const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes),
-    deadline: performance.now() + LABEL_LOCATE_JOB_BUDGET_MS,
-    answers: labelAnswersOf(draft.p_answers, items) }).catch(() => null) : null;
+    deadline: performance.now() + LABEL_LOCATE_JOB_BUDGET_MS, answers: labelAnswers }).catch((error: unknown) => {
+    labelFailure = error instanceof Error ? error.message : String(error);
+    return null;
+  }) : null;
+  // What the locator did is kept in the server's log, per job: counts, pages and reasons, never the plan's content.
+  if (labelAnswers.length) console.info("Takeoff label locate", { jobId: job.id, ...labelLocateTrace(labelAnswers, labels, labelFailure) });
   // These positions are evidence for human review. Only the independent item reading above supplies observations.
   const marks = markReading && await produceCountMarkGeneration(markReading, input.call, input.model,
     labels ? blockTargetsOf(labels, markReading.item.id) : undefined);

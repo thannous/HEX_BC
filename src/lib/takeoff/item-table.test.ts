@@ -330,6 +330,8 @@ describe("the anomalies of an answer, from its positive rows", () => {
     expect(anomalies({ evidence: " ", sourcePage: null })).toEqual(["missing_evidence"]);
     expect(anomalies({ isExcluded: true })).toEqual(["alert"]);
     expect(anomalies({}, { reasonCode: "DUPLICATE_READING" })).toEqual(["alert"]);
+    // A measure at the page's retained scale that no vector reading corroborates: measured, settled line by line.
+    expect(anomalies({}, { reasonCode: "SCALE_UNCORROBORATED" })).toEqual(["alert"]);
     expect(anomalies({}, {}, "ml")).toEqual(["unit_mismatch"]);
     // A row the page could not read is never taken as verifiable.
     expect(itemAnswerAnomalies(measured, new Map(), { expectedUnit: "u", lowConfidenceThreshold: 0.5 })).toEqual(["missing_evidence"]);

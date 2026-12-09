@@ -257,6 +257,40 @@ describe("buildAffaireTakeoffZone", () => {
         .toMatchObject({ options: { mode: "request", predecessorJobId: job().id } });
     });
 
+    // « Annuler ce lancement »: offered while a launch waits to a member the database lets cancel it; once canceled, the
+    // affaire reads « Annulé », never a failure, and the options launch again with the current preparation.
+    it("offers to cancel a launch that waits, then launches again from the options once it is canceled", () => {
+      const waiting = request({ state: "blocked", reason: "ITEM_LIST_TO_PREPARE", hasPayer: true, canStart: true, canCancel: true });
+      expect(zone({ data: data({ request: waiting }) })).toMatchObject({ options: { mode: "save_only" }, cancel: { requestId: waiting.id } });
+      expect(zone({ data: data({ request: { ...waiting, canCancel: false } }) })!.cancel).toBeNull();
+      expect(zone({ data: data({ request: waiting }), canOperate: false })!.cancel).toBeNull();
+      expect(zone({ data: data({ request: { ...waiting, state: "admitted", reason: null } }) })!.cancel).toBeNull();
+
+      const canceled = request({ state: "superseded", reason: "CANCELED_BY_MEMBER", hasPayer: true, canStart: false, canceledBy: "vous" });
+      const model = zone({ data: data({ request: canceled }) });
+      expect(model).toMatchObject({ tone: "neutral", status: "Annulé", cancel: null, live: false,
+        message: "Lancement annulé par vous avant son démarrage. Le métré se relance depuis ses options.",
+        options: { mode: "request", predecessorJobId: null } });
+      expect(model!.status).not.toBe("Échoué");
+      expect(zone({ data: data({ request: { ...canceled, canceledBy: "Jeanne Martin" } }) })!.message)
+        .toBe("Lancement annulé par Jeanne Martin avant son démarrage. Le métré se relance depuis ses options.");
+      expect(zone({ data: data({ request: { ...canceled, canceledBy: null } }) })!.message)
+        .toBe("Lancement annulé avant son démarrage. Le métré se relance depuis ses options.");
+      // A launch canceled on an affaire already read: the relaunch replaces that reading.
+      expect(zone({ data: data({ request: canceled, latestJob: job() }) }))
+        .toMatchObject({ options: { mode: "request", predecessorJobId: job().id } });
+    });
+
+    // « Arrêter le reste du métré »: offered while a launch runs to a member who may operate on the affaire; the server
+    // checks the rest again.
+    it("offers to stop a running launch to a member who may operate, never a launch that waits or ended", () => {
+      const running = request({ state: "admitted", reason: null, hasPayer: true, canStart: false });
+      expect(zone({ data: data({ request: running }) })).toMatchObject({ stop: { requestId: running.id }, cancel: null });
+      expect(zone({ data: data({ request: running }), canOperate: false })!.stop).toBeNull();
+      expect(zone({ data: data({ request: { ...running, state: "blocked", reason: "ITEM_LIST_TO_PREPARE" } }) })!.stop).toBeNull();
+      expect(zone({ data: data({ request: { ...running, state: "closed", outcome: "success" } }) })!.stop).toBeNull();
+    });
+
     it("asks for plans when the affaire has none", () => {
       const model = zone({ data: data({ active: false }), dossier: "brief_to_confirm", planFileCount: 0 });
       expect(model).toMatchObject({ message: "Aucun plan à analyser pour le moment.", options: null });

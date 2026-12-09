@@ -1,5 +1,6 @@
 import type { TakeoffActivityCenterJobRow } from "@/lib/takeoff/types";
 import { TAKEOFF_RESUME_RELOAD_TEXT } from "@/components/takeoff/takeoff-resume-view";
+import { isTakeoffLaunchRequestCanceled } from "@/lib/takeoff/launch-request";
 import { describeTakeoffResume, viewerLaunchAction } from "@/lib/takeoff/operator-state";
 import { describeTakeoffRequestActivityCoverage, reviewableTakeoffRequestUnits } from "@/lib/takeoff/request-activity";
 import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
@@ -149,8 +150,13 @@ export function resolveTakeoffRequestStep({
   request: TakeoffRequestActivity | null;
   canLaunch: boolean;
 }): TakeoffNextStep | null {
-  if (!request || request.state === "superseded") return null;
+  if (!request) return null;
   const launchAgain: TakeoffNextStepAction | null = canLaunch ? { kind: "launch", label: "Préparer un nouveau métré" } : null;
+  // A launch canceled before it started: the takeoff's options launch again. One set aside by a relaunch has no step.
+  if (request.state === "superseded") {
+    return isTakeoffLaunchRequestCanceled(request.state, request.reason?.code)
+      ? { title: "Lancement annulé", description: request.reason?.message ?? "Le métré n’a pas démarré.", action: launchAgain } : null;
+  }
   const coverage = describeTakeoffRequestActivityCoverage(request);
   const lead = coverage ? `${coverage}. ` : "";
   const jobs = new Map(request.jobs.map((job) => [job.jobId, job]));

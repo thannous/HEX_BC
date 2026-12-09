@@ -4,7 +4,9 @@ vi.mock("server-only", () => ({}));
 
 import { PDFDocument } from "pdf-lib";
 
-import { labelAnswersOf, locateLabelGeneration, withLabelMarks, type CountMarkGenerationPayload } from "./count-mark-labels-server";
+import {
+  labelAnswersOf, labelLocateTrace, locateLabelGeneration, withLabelMarks, type CountMarkGenerationPayload,
+} from "./count-mark-labels-server";
 import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import type { VectorPageExtraction } from "./vectors/extraction";
@@ -58,7 +60,7 @@ describe("what a reading's job locates", () => {
         timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 } };
     };
     const observations = [1, 2, 3].map((page, index) => ({ ordinal: index + 1, page, evidence: "« WC »", confidence: 0.9 }));
-    const result = await locateLabelGeneration({ bytes, answers: [{ itemId: "a", label: "WC", observations }], deadline: 10_000,
+    const result = await locateLabelGeneration({ bytes, answers: [{ itemId: "a", label: "WC", quantity: 3, observations }], deadline: 10_000,
       clock: () => now, extract });
     expect(timeouts).toEqual([10_000]);
     expect(result.unread).toEqual([2, 3]);
@@ -86,8 +88,7 @@ describe("what a reading's job locates", () => {
       return { texts: [{ text: { str: "LAVABO", x: 300, y: 300, width: 36, height: 10, angle: 0 }, confidence: 0.7 }], complete: false,
         failure: "read: deadline" };
     };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const answers = [{ itemId: "a", label: "Lavabo (fictif)", observations: [
+    const answers = [{ itemId: "a", label: "Lavabo (fictif)", quantity: 3, observations: [
       { ordinal: 1, page: 1, evidence: "« WC »", confidence: 0.9 },
       { ordinal: 2, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
       { ordinal: 3, page: 2, evidence: "« LAVABO »", confidence: 0.9 }] }];
@@ -97,9 +98,10 @@ describe("what a reading's job locates", () => {
     expect(asked).toEqual([[1, 50_000], [2, 50_000]]);
     // Page 1 is located by its text: its images read in part do not make it unread. Page 2 has only what its images gave.
     expect(first.unread).toEqual([2]);
-    expect(warn.mock.calls.map(([message]) => message)).toEqual(["Label OCR incomplete on page 1: read: deadline",
-      "Label OCR incomplete on page 2: read: deadline"]);
-    warn.mockRestore();
+    // The trace says which pages' images were not all read, and why, with what was located.
+    expect(labelLocateTrace(answers, first)).toEqual({ answers: 1, answersLocated: 1, answersNotLocated: 0, observations: 3,
+      observationsLocated: 3, marks: 3, unreadPages: [2],
+      ocrIncomplete: [{ page: 1, reason: "read: deadline" }, { page: 2, reason: "read: deadline" }], failure: null });
     const methods = first.generation?.marks.flatMap((mark) => mark.proposals.map((proposal) => [proposal.observation_ordinal, proposal.method,
       proposal.confidence]));
     expect(methods).toEqual([[1, "label_text", 0.9], [2, "label_ocr", 0.7], [3, "label_ocr", 0.7]]);
@@ -110,5 +112,53 @@ describe("what a reading's job locates", () => {
     await locateLabelGeneration({ bytes, answers: [{ ...answers[0], observations: answers[0].observations.slice(0, 1) }], deadline: 60_000,
       clock: () => 0, extract, readImages });
     expect(asked).toHaveLength(2);
+  });
+
+  // Fictional pages of 600 × 400 points, each with its text runs and the share of it images cover.
+  const pdfOf = async (pages: number) => {
+    const document = await PDFDocument.create();
+    for (let index = 0; index < pages; index += 1) document.addPage([600, 400]);
+    return document.save();
+  };
+  const pageWith = (texts: VectorPageExtraction["texts"], imageCoverage = 0) => async (_bytes: Uint8Array, page: number):
+    Promise<VectorPageExtraction> => ({ page, pages: 2, width: 600, height: 400, userUnit: 1, rotate: 0, layers: [], groups: [], paths: [],
+    points: new Float32Array(), texts,
+    counts: { operators: 0, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: imageCoverage ? 1 : 0, imageCoverage },
+    timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 } });
+  const run = (str: string, x: number, y: number) => ({ str, x, y, width: 6 * str.length, height: 8, angle: 0 });
+
+  it("reads the images of no page covered by images, its drawing's text read alone", async () => {
+    const drawing = Array.from({ length: 60 }, (_, index) => run(`P${index}`, 110 + (index % 12) * 32, 80 + Math.floor(index / 12) * 55));
+    const readImages = vi.fn(async () => ({ texts: [], complete: true, failure: null }));
+    const result = await locateLabelGeneration({ bytes: await pdfOf(1), deadline: 60_000, clock: () => 0, readImages,
+      extract: pageWith([...drawing, run("WC", 200, 120)], 1),
+      answers: [{ itemId: "a", label: "WC (fictif)", quantity: 2, observations: [{ ordinal: 1, page: 1, evidence: "« WC » et « LM »", confidence: 0.9 }] }] });
+    expect(readImages).not.toHaveBeenCalled();
+    expect(result.generation?.marks).toHaveLength(1);
+  });
+
+  it("lets the fallback terms of an answer add no more places over all its pages than its counted quantity", async () => {
+    // Three plain « WC » on each page, an observation quoting nothing on each: a quantity of 2 (with its surplus of 2) takes
+    // page 1's three, and page 2's three would pass it.
+    const answers = [{ itemId: "a", label: "WC suspendu (fictif)", quantity: 2, observations: [
+      { ordinal: 1, page: 1, evidence: "Deux appareils fictifs", confidence: 0.9 },
+      { ordinal: 2, page: 2, evidence: "Deux autres appareils fictifs", confidence: 0.9 }] }];
+    const result = await locateLabelGeneration({ bytes: await pdfOf(2), answers, deadline: 60_000, clock: () => 0,
+      extract: pageWith([run("WC", 100, 100), run("WC", 400, 300), run("WC", 250, 200)]),
+      readImages: async () => ({ texts: [], complete: true, failure: null }) });
+    expect(result.generation?.marks.map((mark) => mark.page)).toEqual([1, 1, 1]);
+    expect(result.located.get("a")).toEqual(new Set([1]));
+  });
+
+  it("traces an answer not located and a locate that failed, with counts only", () => {
+    const answers = [{ itemId: "a", label: "WC (fictif)", quantity: 1, observations: [{ ordinal: 1, page: 1, evidence: "« WC »", confidence: 0.9 }] },
+      { itemId: "b", label: "Lavabo (fictif)", quantity: 2, observations: [{ ordinal: 1, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
+        { ordinal: 2, page: 1, evidence: "« LM »", confidence: 0.9 }] }];
+    const outcome = { generation: { pages: [], marks: [label(0.2, 1, "a")] }, located: new Map([["a", new Set([1])]]), unread: [],
+      ocrIncomplete: [], schematics: new Map() };
+    expect(labelLocateTrace(answers, outcome)).toMatchObject({ answers: 2, answersLocated: 1, answersNotLocated: 1, observations: 3,
+      observationsLocated: 1, marks: 1 });
+    expect(labelLocateTrace(answers, null, "extraction stopped")).toMatchObject({ answersLocated: 0, answersNotLocated: 2, marks: 0,
+      failure: "extraction stopped" });
   });
 });

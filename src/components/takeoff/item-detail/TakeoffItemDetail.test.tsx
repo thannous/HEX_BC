@@ -2723,6 +2723,7 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
       points, createdBy: MEMBER, createdAt: "2026-12-08T09:00:00Z", value }] : [] }, { ...page, page: 2 }],
     totals: laid ? [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }] : [],
     sentItemIds: [], edit: allowed ? { allowed: true, reason: null } : { allowed: false, reason: "forbidden" }, viewerId: MEMBER, names: {},
+    postes: {},
   });
   // Length postes (« ml »): one the analysis of the ground floor did not find, one it measured (not decided yet).
   const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound || item.id === ITEMS.basin ? { ...item, expectedUnit: "ml" } : item));
@@ -2928,7 +2929,7 @@ describe("TakeoffItemDetail, the poste's elements highlighted", () => {
   // Two elements of its first observation close together at the top left, a third far from them.
   const MARKS = [mark(1, 0.1, 0.1, true), mark(2, 0.14, 0.12, true), mark(3, 0.9, 0.85, false)];
 
-  it("opens a counted poste from the queue on all its elements of the page, not on its first observation's", async () => {
+  function stubMarks() {
     vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
     vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(700);
     const base = globalThis.fetch;
@@ -2942,6 +2943,10 @@ describe("TakeoffItemDetail, the poste's elements highlighted", () => {
         summary: { revision: 1, unit: "u", counted: true, proposed: marks.length, toAttribute: 0, retained: 0, removed: 0, pending: 0, reread: 0,
           scopePages: 2, verifiedPages: 0, quantity: null, state: "to_check", pages: [] } } }), { status: 200 });
     }));
+  }
+
+  it("opens a counted poste from the queue on all its elements of the page, not on its first observation's", async () => {
+    stubMarks();
     try {
       open(address({ itemId: ITEMS.notFound }), { readings });
       await settle();
@@ -2954,6 +2959,28 @@ describe("TakeoffItemDetail, the poste's elements highlighted", () => {
       // Every element of the page in sight: the opening's aim at the first observation alone did not take the plan.
       expect(within(drawing as unknown as HTMLElement).getAllByTestId("surbrillance-poste-element")).toHaveLength(3);
       expect(screen.getByTestId("surbrillance-poste-annonce")).toHaveTextContent("3 éléments situés dans les pièces sur 3 comptés au total");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  // The owner's remark (2026-12-09): a click on a poste puts its elements forward, even after the highlight was turned
+  // off on an earlier poste (the choice is kept on the device).
+  it("puts a chosen poste's elements forward again after the highlight was turned off", async () => {
+    stubMarks();
+    try {
+      open(address({ itemId: ITEMS.notFound }), { readings });
+      await settle();
+      for (const toggle of screen.getAllByRole("button", { name: /^Surbrillance du poste/ })) {
+        if (toggle.getAttribute("aria-pressed") === "true") fireEvent.click(toggle);
+      }
+      expect(screen.getAllByRole("button", { name: /^Surbrillance du poste/ }).every((toggle) => toggle.getAttribute("aria-pressed") === "false")).toBe(true);
+      const basin = within(list()).getAllByRole("option").find((option) => option.textContent?.includes("Lavabo céramique")
+        && !option.textContent.includes("gardien"))!;
+      fireEvent.click(basin);
+      for (let round = 0; round < 3; round += 1) await settle();
+      expect(screen.getAllByRole("button", { name: /^Surbrillance du poste/ }).some((toggle) => toggle.getAttribute("aria-pressed") === "true")).toBe(true);
+      expect(within(await screen.findByTestId("surbrillance-poste") as unknown as HTMLElement).getAllByTestId("surbrillance-poste-element")).toHaveLength(3);
     } finally {
       vi.restoreAllMocks();
     }

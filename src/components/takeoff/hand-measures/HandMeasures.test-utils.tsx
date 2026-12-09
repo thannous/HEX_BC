@@ -11,9 +11,12 @@ import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/t
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { WorkspaceToolbar } from "@/components/workspace";
 import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
-import type { PlanTraceCommand, PlanTraceEditResult, PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
+import { TakeoffApiError } from "@/lib/takeoff/client-http";
+import { PLAN_TRACE_EDIT_REFUSALS, type PlanTraceCommand, type PlanTraceEditResult, type PlanTracesView }
+  from "@/lib/takeoff/plan-traces/api-contracts";
 import type { PlanTracesClient } from "@/lib/takeoff/plan-traces/client";
 import type { DrawnStrokes, DrawnStrokesReading } from "@/lib/takeoff/plan-traces/drawn-strokes";
+import { checkTraceOverlaps } from "@/lib/takeoff/plan-traces/trace-overlap";
 import { planTraceValue, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
@@ -43,7 +46,14 @@ export type Trace = PlanTracesView["pages"][number]["traces"][number];
 export type Page = { page: number; revision: number; scale: VectorPageRecord["scale"] | null; hand: PlanTracesView["pages"][number]["handScale"];
   traces: Array<Omit<Trace, "value">> };
 
-/** The reader double: pages of tracés, their values derived as the server derives them, and the commands received. */
+/** A fictional designation of the other poste, as the reader gives it (view.postes). */
+export const OTHER_ITEM_LABEL = "Réseau ECS fictif";
+
+/**
+ * The reader double: pages of tracés, their values derived as the server derives them, and the commands received. Its
+ * command checks overlaps as the server does (trace-overlap.ts): an add over a tracé kept on its page, not kept « quand
+ * même », answers « overlap »; a zone filled over its own poste's surface is refused.
+ */
 export function double(options: { pages?: Page[]; edit?: { allowed: boolean; reason: PlanTracesView["edit"]["reason"] }; sent?: string[] } = {}) {
   const state = {
     pages: options.pages ?? [] as Page[],
@@ -71,7 +81,8 @@ export function double(options: { pages?: Page[]; edit?: { allowed: boolean; rea
     };
     return { planLogicalId: PLAN.logicalId, planContentSha256: PLAN.contentSha256, itemId: ITEM, pages,
       totals: items.map((itemId) => ({ itemId, length: sumOf(itemId, "length"), surface: sumOf(itemId, "surface") })),
-      sentItemIds: state.sent, edit: state.edit, viewerId: VIEWER, names: { [COLLEAGUE]: "Camille Martin" } };
+      sentItemIds: state.sent, edit: state.edit, viewerId: VIEWER, names: { [COLLEAGUE]: "Camille Martin" },
+      postes: { [ITEM]: "Réseau EF fictif", [OTHER_ITEM]: OTHER_ITEM_LABEL } };
   };
   /** The server's part: applies the gestures to the page. */
   const apply = async (command: PlanTraceCommand): Promise<PlanTraceEditResult> => {
@@ -79,6 +90,16 @@ export function double(options: { pages?: Page[]; edit?: { allowed: boolean; rea
     if (known !== undefined) return { outcome: "replayed", revision: known };
     let page = state.pages.find((entry) => entry.page === command.page.page);
     if ((page?.revision ?? 0) !== command.seen_revision) return { outcome: "stale", revision: page?.revision ?? 0 };
+    const adds = command.gestures.flatMap((gesture) => (gesture.type === "add" ? [{ id: gesture.id, itemId: gesture.item_id,
+      kind: gesture.kind, origin: gesture.origin, points: gesture.points }] : []));
+    const checks = checkTraceOverlaps(adds, page?.traces ?? [], SIZE);
+    if (checks.some((check) => check.refused)) {
+      throw new TakeoffApiError(PLAN_TRACE_EDIT_REFUSALS.TAKEOFF_TRACES_FILL_OVERLAP, 409, null, "TAKEOFF_TRACES_FILL_OVERLAP");
+    }
+    const accepted = new Map((command.overlaps_accepted ?? []).map((entry) => [entry.id, entry.reason]));
+    const open = checks.filter((check) => !accepted.has(check.id) || (accepted.get(check.id) === null && check.with.some((entry) => !entry.samePoste)));
+    if (open.length) return { outcome: "overlap", revision: page?.revision ?? 0,
+      overlaps: open.map((check) => ({ id: check.id, with: check.with.map(({ traceId, itemId }) => ({ traceId, itemId })) })) };
     if (!page) {
       page = { page: command.page.page, revision: 0, scale: null, hand: null, traces: [] };
       state.pages.push(page);
