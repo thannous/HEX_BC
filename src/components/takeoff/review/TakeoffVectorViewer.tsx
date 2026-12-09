@@ -357,8 +357,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     url: () => vectorPagePdfUrl({ jobId, planSetId, attested: attestedPlan, planFileId, uploadUrl }),
   } : null), [attestedPlan, attestedUrl, hasPage, jobId, planFileId, planSetId, sourceKey, uploadUrl]);
   // « Rechercher dans les plans » reads every sheet of the takeoff; a sheet it opens beside the post's is read-only.
+  // A pipe trace is drawn on the sheet it started on: changing sheet would drop it, so the search keeps it as a room in progress.
+  const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
   const search = usePlanSearch({ enabled: Boolean(workshop), jobId, planSetId, attested: attestedPlan, reading, sheets, pageId, setPageId, setReading, setAimed,
-    navigationBlocked: roomBusy });
+    navigationBlocked: roomBusy ? "room" : trace.active ? "trace" : null });
   const readOnly = readOnlyProp || search.consulting;
 
   const [frameMetrics, setFrameMetrics] = useState({ size: EMPTY_FRAME, fitArea: EMPTY_AREA });
@@ -475,7 +477,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   }, [contextual, reading, pageId, rebase, releaseDrag, setViews]);
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
-  const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
   const selectionMode = contextual && !panMode && !trace.active && !capture && !editor.draft && !editor.pending && !roomBusy;
   const blocksNavigation = workshop?.blocksNavigation;
   useLayoutEffect(() => {

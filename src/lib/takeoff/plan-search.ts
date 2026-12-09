@@ -11,7 +11,8 @@ import { networkOfLegendCode } from "@/lib/takeoff/vectors/vocabulary";
  * - Case and accents are ignored, and so are spaces and punctuation: « cs esc b1 », « CS-ESC B1 » and « CSESCB1 » find
  *   the same tag.
  * - A tag the PDF cut into several pieces of text (« CS-ESC » then « B1 », on one line or stacked) is found whole: its
- *   pieces follow each other within 1.5 text heights, of comparable heights, at most four of them.
+ *   pieces follow each other within 1.5 text heights, of comparable heights, at most four of them, each in reading order
+ *   after the one before: further along its line, or on a line under it (« B1 CS-ESC » does not find « CS-ESC B1 »).
  * - A number is never cut: « DN 40 » does not find « DN 400 », « B1 » does not find « B12 ».
  * - A hit inside the legend (a column of three network codes or more, as legend.ts reads its rows, with their samples
  *   and descriptions to their right) or inside the title block (three of its headings or more in one quarter of the
@@ -27,7 +28,8 @@ const LEGEND_ROWS = 3;
 const TITLE_BLOCK_HEADINGS = 3;
 
 export type PlanSearchZone = "légende" | "cartouche";
-type Piece = { id: number; text: string; compact: string; box: Box; height: number };
+/** `x`, `y`: the start of its baseline; `angle`: the direction it reads in (radians, y down), as the PDF wrote it. */
+type Piece = { id: number; text: string; compact: string; box: Box; height: number; x: number; y: number; angle: number };
 type Zone = { kind: PlanSearchZone; box: Box };
 
 /** What the search knows of a sheet: its pieces of text, in the page's points, and its legend and title block. */
@@ -81,7 +83,8 @@ const cells = (box: Box, margin: number) => {
 export function indexPlanSheet(sheetId: string, texts: readonly VectorText[], size: { width: number; height: number }): PlanSearchSheetIndex {
   const pieces = texts.flatMap((text, id): Piece[] => {
     const compact = compactSearchText(text.str);
-    return compact ? [{ id, text: text.str.trim(), compact, box: textBox(text), height: Math.max(text.height, 0.1) }] : [];
+    return compact ? [{ id, text: text.str.trim(), compact, box: textBox(text), height: Math.max(text.height, 0.1), x: text.x, y: text.y,
+      angle: text.angle }] : [];
   });
   const grid = new Map<string, Piece[]>();
   for (const piece of pieces) {
@@ -171,6 +174,17 @@ function neighbours(index: PlanSearchSheetIndex, piece: Piece) {
   return [...found];
 }
 
+/**
+ * Whether `next` can go on with `piece` as the estimator reads them: further along the same line, or on a line under it
+ * (a stacked label, whatever its alignment), in the direction `piece` reads in, so a rotated label is read along its angle.
+ */
+function follows(piece: Piece, next: Piece) {
+  const dx = next.x - piece.x, dy = next.y - piece.y;
+  const along = dx * Math.cos(piece.angle) + dy * Math.sin(piece.angle);
+  const across = -dx * Math.sin(piece.angle) + dy * Math.cos(piece.angle);
+  return across > piece.height / 2 || (Math.abs(across) <= piece.height / 2 && along > 0);
+}
+
 /** How far apart, in text heights, two runs of one line are still one word: the PDF wrote « DN 400 » as « DN 40 », « 0 ». */
 const GLUED_HEIGHTS = 0.15;
 
@@ -214,7 +228,7 @@ export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): Pla
   const seen = new Set<string>();
   const extend = (chain: Piece[], rest: string, at: number) => {
     for (const next of neighbours(index, chain[chain.length - 1])) {
-      if (chain.includes(next)) continue;
+      if (chain.includes(next) || !follows(chain[chain.length - 1], next)) continue;
       if (next.compact.startsWith(rest) && endsWell(next.compact, rest.length, q)
         && !numberGoesOn(index, q, chain[0], at, next, rest.length)) {
         const found = [...chain, next], key = found.map((piece) => piece.id).sort((a, b) => a - b).join(",");

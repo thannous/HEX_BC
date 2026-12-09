@@ -41,6 +41,23 @@ describe("searchPlanSheet", () => {
     expect(searchPlanSheet(cut, "CS-ESC B1").map((hit) => hit.text)).toEqual(["CS-E SC B1"]);
   });
 
+  it("joins pieces only in reading order: along the line, or on the line under, rotated labels along their angle", () => {
+    // The sheet shows « B1 CS-ESC » on one line, « B1 » above « CS-ESC » stacked: neither is the tag « CS-ESC B1 ».
+    const reversed = sheet("s1", [text("B1", 100, 200, 10), text("CS-ESC", 114, 200, 30)]);
+    expect(searchPlanSheet(reversed, "CS-ESC B1")).toEqual([]);
+    expect(searchPlanSheet(reversed, "B1 CS-ESC").map((hit) => hit.text)).toEqual(["B1 CS-ESC"]);
+    const above = sheet("s2", [text("B1", 205, 190, 10), text("CS-ESC", 200, 200, 30)]);
+    expect(searchPlanSheet(above, "CS-ESC B1")).toEqual([]);
+    // Read upwards (angle −90°), « CS-ESC » then « B1 » goes on towards the top of the sheet, its next line to the right.
+    const up = -Math.PI / 2;
+    const rotated = sheet("s3", [text("CS-ESC", 300, 300, 30, 8, up), text("B1", 300, 266, 10, 8, up)]);
+    expect(searchPlanSheet(rotated, "CS-ESC B1").map((hit) => hit.text)).toEqual(["CS-ESC B1"]);
+    const rotatedStack = sheet("s4", [text("CS-ESC", 300, 300, 30, 8, up), text("B1", 310, 295, 10, 8, up)]);
+    expect(searchPlanSheet(rotatedStack, "CS-ESC B1").map((hit) => hit.text)).toEqual(["CS-ESC B1"]);
+    const rotatedReversed = sheet("s5", [text("B1", 300, 300, 10, 8, up), text("CS-ESC", 300, 286, 30, 8, up)]);
+    expect(searchPlanSheet(rotatedReversed, "CS-ESC B1")).toEqual([]);
+  });
+
   it("does not join pieces far apart or of very different heights", () => {
     const far = sheet("s1", [text("CS-ESC", 200, 200, 30), text("B1", 300, 200, 10)]);
     expect(searchPlanSheet(far, "CS-ESC B1")).toEqual([]);
