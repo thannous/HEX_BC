@@ -14,6 +14,9 @@ jamais une conduite ; deux libellés de repli de diamètres différents seuls su
 une conduite la laissent à revoir. De même diamètre, ils donnent la matière et
 le calorifuge chacun seulement s’ils l’impriment tous pareil.
 
+Une police embarquée sans table de caractères n’est relue que si son nom, son
+fichier, ses codes et ses largeurs concordent.
+
 Revoir le linéaire aux épingles, aux coudes aigus et aux tés ou croix dessinés
 d’un seul contour. [Bandes en contour fermé](../../src/lib/takeoff/vectors/pipe-outlines.ts)
 
