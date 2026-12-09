@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type Keybo
 
 import { usePlanPointers } from "@/components/plan-traces/usePlanPointers";
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
-import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { onPlanPage, planSheetPoint, type ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Button } from "@/components/ui/button";
 import type { PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
@@ -52,11 +52,8 @@ export function SharedBandsLayer({ frame }: { frame: ItemDetailPageFrame }) {
 
   const width = frame.size.width * frame.scale;
   const height = frame.size.height * frame.scale;
-  const toPoint = (at: { x: number; y: number }): PlanTracePoint | null => {
-    if (!(width > 0) || !(height > 0)) return null;
-    const point = { x: at.x / width, y: at.y / height };
-    return point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 ? point : null;
-  };
+  // A pointer is on the sheet as the screen lays it, which a zoom under way scales before it is drawn again.
+  const toPoint = (at: { x: number; y: number }): PlanTracePoint | null => planSheetPoint(rootElement, at);
   const onIntent = (intent: PlanPointerIntent) => {
     if (!bands?.drawing) return;
     if (intent.type === "tap" || intent.type === "stroke-end") {
@@ -80,8 +77,9 @@ export function SharedBandsLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const onPointerMove = (event: ReactPointerEvent) => {
     if (event.pointerType !== "mouse" || event.buttons !== 0) return;
     const box = surface.current?.getBoundingClientRect();
-    bands.hoverAt(box && box.width > 0 ? toPoint({ x: (event.clientX - box.left) * (width / box.width),
-      y: (event.clientY - box.top) * (height / box.height) }) : null);
+    // On the sheet as it is laid out now, whatever moves it.
+    bands.hoverAt(box && box.width > 0 && box.height > 0
+      ? onPlanPage({ x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height }) : null);
   };
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.key === "Escape") {

@@ -234,8 +234,12 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }
 
   const shownFrame = frame && frame.page === page ? frame : null;
-  // The screen's scale as the plan is drawn now (a zoom does not change the frame the layer reports).
-  const scale = shownFrame?.scale() ?? 0;
+  // The screen's scale where the plan is shown, read when the member acts: a zoom under way shows the sheet at another
+  // scale than the one drawn, and draws nothing here until it ends (usePlanLiveView). A tolerance in pixels of the screen
+  // counted at a scale read at a render would be the one of the plan before the zoom.
+  const scaleNow = useCallback(() => shownFrame?.scale() ?? 0, [shownFrame]);
+  // The same at this render, for what is drawn from it (the run previewed under the pointer).
+  const scale = scaleNow();
 
   // The latest read wins; a read for another poste or copy is dropped. Every page of the copy comes in one read.
   const reads = useRef(0);
@@ -464,11 +468,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const catchAt = useCallback((point: PlanTracePoint) => {
     if (!snap || !index || !shownFrame) return null;
     const pageSize = index.strokes.pageSize;
-    const caught = index.snap(toPagePoint(point, pageSize), screenToleranceInPoints(HAND_MEASURE_TOLERANCE_PX.snap, scale));
+    const caught = index.snap(toPagePoint(point, pageSize), screenToleranceInPoints(HAND_MEASURE_TOLERANCE_PX.snap, scaleNow()));
     if (!caught) return null;
     const back = fromPagePoint(caught.point, pageSize);
     return { point: { x: Math.min(1, Math.max(0, back.x)), y: Math.min(1, Math.max(0, back.y)) }, kind: caught.kind };
-  }, [index, scale, shownFrame, snap]);
+  }, [index, scaleNow, shownFrame, snap]);
   const snapped = useCallback((point: PlanTracePoint) => catchAt(point)?.point ?? point, [catchAt]);
 
   const commandPage = useCallback(() => (target && shownFrame ? handMeasureCommandPage({ plan: target.plan, page,
@@ -748,7 +752,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
 
   /** How far apart two points of the page are on the screen, in CSS pixels. */
   const pixelsBetween = useCallback((a: PlanTracePoint, b: PlanTracePoint) => (size && shownFrame
-    ? Math.hypot((a.x - b.x) * size.width, (a.y - b.y) * size.height) * scale : Infinity), [scale, shownFrame, size]);
+    ? Math.hypot((a.x - b.x) * size.width, (a.y - b.y) * size.height) * scaleNow() : Infinity), [scaleNow, shownFrame, size]);
 
   const act = useCallback((given: PlanTracePoint | null, kind: HandMeasurePointer) => {
     if (!canEdit || !tool) return;
@@ -797,7 +801,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         return;
       }
       const pageSize = pageStrokes.index.strokes.pageSize;
-      const outcome = followTool.tap(toPagePoint(point, pageSize), screenToleranceInPoints(handPickTolerancePx(kind), scale));
+      const outcome = followTool.tap(toPagePoint(point, pageSize), screenToleranceInPoints(handPickTolerancePx(kind), scaleNow()));
       if (outcome.kind === "take") void take(followTool.shown?.polylines ?? []);
       else if (outcome.kind === "said") {
         setNotice({ text: outcome.sentence, tone: "neutral" });
@@ -830,7 +834,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const laid = draft.page === page ? draft.points : [];
     const away = (from: PlanTracePoint) => {
       const pixels = Math.min(pixelsBetween(point, from), pixelsBetween(at, from));
-      return given ? pixels : pixels < scale / 2 ? 0 : Infinity;
+      return given ? pixels : pixels < scaleNow() / 2 ? 0 : Infinity;
     };
     const does = laid.length ? handTraceTap({ measure, laid: laid.length, toFirstPx: away(laid[0]!), toLastPx: away(laid.at(-1)!),
       pointer: kind }) : "lay";
@@ -844,7 +848,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setNotice(strokeChanged);
     setDraft((current) => ({ page, points: [...(current.page === page ? current.points : []), at] }));
     setAnnouncement(uiText("Point posé."));
-  }, [uiText, abandonFailed, busy, canEdit, draft, fillTakenOf, finish, followTool, measure, page, pageStrokes, panel, pixelsBetween, pointer, scale,
+  }, [uiText, abandonFailed, busy, canEdit, draft, fillTakenOf, finish, followTool, measure, page, pageStrokes, panel, pixelsBetween, pointer, scaleNow,
     scaleDraft, shownFrame, size, snapped, take, tool, valueOf]);
 
   // The tap made while the strokes were read, once they are: taken, or answered by their refusal; dropped with its tool.
