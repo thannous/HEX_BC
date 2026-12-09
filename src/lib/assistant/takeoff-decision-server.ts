@@ -1,4 +1,6 @@
 import "server-only";
+import { readVerticalLineSources } from "@/lib/takeoff/vertical-line-source-server";
+import { describeVerticalProof } from "@/lib/takeoff/vertical-line-source";
 
 import { z } from "zod";
 
@@ -71,6 +73,13 @@ export async function readAssistantTakeoffDecision(
   if (target.error) throw readError(target.error);
   if (!line.data) throw new AssistantToolError("Cette ligne est introuvable dans ce devis.");
   if (!target.data) return NO_RECEIPT;
+
+  const proofs = await readVerticalLineSources(supabase, tenantId, project.id, versionId, lineId);
+  const vertical = proofs.get(lineId);
+  if (vertical) {
+    await assertEstimateVersionUnchanged({ supabase, version: version.data });
+    return { report: describeVerticalProof(vertical), devis: { quantite_actuelle: vertical.quantity, unite: vertical.unit } };
+  }
 
   const { id: targetId, item_id: itemId, unit_code: targetUnit } = target.data;
 

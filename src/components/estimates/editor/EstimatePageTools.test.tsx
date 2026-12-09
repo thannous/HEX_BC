@@ -589,6 +589,17 @@ it("distingue le fichier importé du poste de métré qui contribue à la quanti
     import_dpgf: { ligne: autre, fichier: "Devis.xlsx", page: 4 }, lignes: [{ poste: ligne }], autres: 0 });
 });
 
+it.each([false,true])("lit les liaisons au devis et leur filiation DPGF, avec ou sans apport de plan (%s)",async mixed => {
+  const parts = mixed ? [{job_id:version,kind:"measured",quantity:12.2,unit:"m"}] : [];
+  Object.assign(meta.editorTableProps.items[0],{source_job_id:null,source_provider:"dpgf",source_file_name:"DPGF fictive.xlsx",
+    source_metadata:{mapped_row_id:autre,takeoff_vertical_proof:{project_id:version,item_id:ligne,version_id:version,receipt_id:autre,
+      quantity:mixed ? 38 : 26,unit:"m",plans:parts,vertical:{id:autre,revision:1,quantity:25.3,unit:"m",active:true,measure:"length",
+        scope_kind:"all",shaft_number:null,shaft_label:null,verticals_count:1,left_out_count:0,lines:[]}}}});
+  expect(await run("lire_source_quantite",{ligne})).toMatchObject({origine:mixed ? "plans et liaisons verticales" : "liaisons verticales",
+    total_ligne:mixed ? 38 : 26,verticale:{quantite:25.3},import_dpgf:{ligne:autre,fichier:"DPGF fictive.xlsx"},
+    plans:mixed ? [{metre:version,quantite:12.2}] : []});
+});
+
 it("conserve l’écart TTC d’arrondi sans ligne modifiée", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: { currentVersionId: version, previousVersionId: autre, previousVersionLabel: "V3",
     changelog: { sections: [], summary: { deltaHtCents: 0, deltaTtcCents: -12 } } } })));

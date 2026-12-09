@@ -3,7 +3,7 @@
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 
 import {
-  loadTakeoffPreparation, saveTakeoffPreparation, confirmTakeoffPreparation, assistTakeoffPreparation, getTakeoffPreparationSourcePreview,
+  loadTakeoffPreparation, saveTakeoffPreparation, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, assistTakeoffPreparation, getTakeoffPreparationSourcePreview,
   getTakeoffPageTriageAvailability, loadTakeoffExecutionPreview, proposeTakeoffPageTriage,
 } from "@/lib/takeoff/preparation-server";
 import type { TakeoffPreparation, TakeoffPreparationProfile } from "@/lib/takeoff/preparation";
@@ -42,6 +42,13 @@ export async function confirmTakeoffPreparationAction(input: {
   combineIdenticalPlans?: true;
 }) {
   return runSafeTakeoffAction(() => confirmTakeoffPreparation({ ...input, requireExplicitConfirmations: true }));
+}
+
+/** « Confirmer sans lancer »: the plans confirmed to be measured by hand, with no subscription, payment or reading. */
+export async function confirmTakeoffPreparationForHandMeasureAction(input: {
+  projectId: string; expectedRevision: number; planFileIds?: string[]; combineIdenticalPlans?: true;
+}) {
+  return runSafeTakeoffAction(() => confirmTakeoffPreparationForHandMeasure(input));
 }
 
 export async function assistTakeoffPreparationAction(input: { projectId: string; expectedRevision: number | null; instruction?: string }) {

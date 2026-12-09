@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { VerticalPosteStatus, useVerticalStatuses } from "../VerticalPosteStatus";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 
@@ -366,6 +367,8 @@ export function PosteVerticalPartSection({ projectId, itemId, line, wholeAffaire
   const affaireLine = wholeAffaire ? line : affaire.data?.line ?? null;
   const part = affaireLine?.verticalPart ?? null;
   const active = part?.active ? part : null;
+  const statuses = useVerticalStatuses(projectId,part ? [itemId] : [],`${version}-${part?.revision ?? 0}`);
+  const quoteStatus = part && <VerticalPosteStatus projectId={projectId} active={part.active} rows={statuses.data} error={Boolean(statuses.error)} />;
   const posteUnit = affaireLine?.expectedUnit ?? line.expectedUnit;
   // The poste no longer in the part's unit: nothing to compare, the part to redo or withdraw.
   const unitChanged = active ? !verticalPartInPosteUnit(active.unit, posteUnit) : false;
@@ -425,11 +428,11 @@ export function PosteVerticalPartSection({ projectId, itemId, line, wholeAffaire
   };
 
   if (!active) {
-    return offered && !obtainOffers ? (
+    return <>{quoteStatus}{offered && !obtainOffers ? (
       <div className="flex flex-col gap-1" data-testid="poste-liaisons-outil">
         <Button size="sm" variant="outline" className={cn("w-full", "pointer-coarse:h-11")} onClick={onOpen}>Ajouter les liaisons verticales</Button>
       </div>
-    ) : null;
+    ) : null}</>;
   }
   const total = wholeAffaire ? partTotal(active, affaireLine) : SAY.planScope;
   const leftOut = check && (check.kind === "equal" || check.kind === "different" || check.kind === "gone") ? check.leftOut : 0;
@@ -456,7 +459,7 @@ export function PosteVerticalPartSection({ projectId, itemId, line, wholeAffaire
           {check?.kind === "different" && offered ? <> {SAY.throughDialog}</> : null}
         </p>
       ) : null}
-      <p className="text-foreground-secondary">{SAY.notAtDevis}</p>
+      {quoteStatus}
       {offered || canWithdraw ? (
         <div className="flex flex-wrap gap-2 pt-1">
           {offered && check?.kind === "different" && leftOut === 0 ? (

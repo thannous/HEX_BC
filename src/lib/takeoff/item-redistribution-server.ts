@@ -15,6 +15,7 @@ import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
 
 const refusals: Partial<Record<string, [403 | 409 | 422, string]>> = {
+  TAKEOFF_VERTICAL_REDISTRIBUTION: [409, "Retirez la part verticale envoyée au devis avant de redistribuer ce poste."],
   REDISTRIBUTION_INVALID: [422, "Les paramètres de redistribution sont invalides."],
   REDISTRIBUTION_FORBIDDEN: [403, "Vous ne pouvez pas modifier les apports de cette affaire."],
   REDISTRIBUTION_SEALED: [409, "Ce devis a été émis ou scellé. Il est en lecture seule."],

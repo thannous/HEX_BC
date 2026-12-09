@@ -1926,6 +1926,58 @@
         "La table takeoff_list_item_removals a RLS active et la politique takeoff_list_item_removals_reader_select. authenticated a SELECT seul, service_role a SELECT, INSERT, UPDATE et DELETE, anon et PUBLIC n’ont aucun privilège. Les déclencheurs writer et immutable sont actifs (O) et appellent respectivement private.refuse_takeoff_item_list_direct_write() et private.refuse_takeoff_item_list_update(). La contrainte takeoff_list_revisions_cause_check est validée et admet item_removed. Les contrôles ont été menés en lecture seule.",
         "Les conseillers ont été comparés par catégorie, détail et objet. Les avis précédents sont toujours présents. Sécurité, 191 → 193 avec deux avis authenticated_security_definer_function_executable sur les RPC authentifiés d’aperçu et de retrait, qui contrôlent la session et le droit d’écriture dans la liste. Performance, 735 → 737 avec deux avis unindexed_foreign_keys sur takeoff_list_item_removals_item_fkey et takeoff_list_item_removals_revision_fkey, que les index créés ne couvrent pas selon le conseiller."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · poste manuel mesuré et vérification des tracés retenus",
+      "migrations": [
+        "20261209180855_takeoff_manual_poste_measured"
+      ],
+      "checks": [
+        "La PR #1210 a été fusionnée dans main au commit c94021932a6dee72bf130bf2f06f0ec6a47d2bf8. https://github.com/thannous/HEX_BC/pull/1210",
+        "Le projet de la configuration partagée était ACTIVE_HEALTHY. Le précontrôle a comparé 491 migrations de main à 544 entrées du registre. Les objets des deux migrations historiques 20261012030743 et 20261014114943 étaient présents au catalogue. La décision d’abandon de 20261201083015 reste en vigueur. Les deux migrations du reçu #1211 étaient enregistrées sous 20261209185559 et 20261209185625, avec les empreintes attendues. Hors migration cible, aucun autre fichier ne manquait. https://github.com/thannous/HEX_BC/pull/1211",
+        "Avant application, les deux corps publics correspondaient à la chaîne de main, l’ancre de review_takeoff_items apparaissait une fois et les deux fonctions privées étaient absentes. Aucun verrou en attente ni aucune transaction de plus de 30 secondes n’a été observé au précontrôle ni à sa répétition avant application.",
+        "Après confirmation du propriétaire, le SQL fusionné a été appliqué avec apply_migration sous son nom complet. Le registre est passé à 545 entrées. La version distante 20261209194417 contient un seul bloc de 21 753 octets dont le SHA-256 est 3f750746bb835b9dbf98a3fc535ab4935be2fa1eefe86022f018231d5e331e7c, identique au fichier et au manifeste.",
+        "Les quatre corps correspondent exactement au SQL fusionné. Les deux RPC restent SECURITY DEFINER, avec search_path vide, propriétaire postgres et ACL identiques au précontrôle. Parmi les rôles applicatifs vérifiés, service_role seul peut exécuter create_takeoff_manual_poste et authenticated seul peut exécuter review_takeoff_items.",
+        "Les deux fonctions privées ont un search_path vide et appartiennent à postgres. PUBLIC, anon, authenticated et service_role ne peuvent en exécuter aucune. Le SQL fusionné définit takeoff_item_review_traces_seen en SECURITY DEFINER et takeoff_hand_measure_unit en SECURITY INVOKER, ce qui diffère du descriptif initial pour cette dernière.",
+        "La comparaison des conseillers par catégorie, sévérité, détail et objet donne les mêmes 193 avis de sécurité et 737 avis de performance avant et après."
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · envoi de la part verticale au devis",
+      "migrations": [
+        "20261209200341_takeoff_vertical_quote"
+      ],
+      "checks": [
+        "La PR #1212 a été revue et fusionnée dans main au commit 02c5c1274f2840f59398bad66a4ce679391d0808. https://github.com/thannous/HEX_BC/pull/1212",
+        "Le connecteur a confirmé que le projet correspond à la configuration de production et était ACTIVE_HEALTHY avant et après l’application. Sur les 493 migrations de main, 306 correspondaient au SHA-256 exact du SQL stocké, 129 après suppression des blancs, 53 par nom ou version historique et deux par empreinte de leurs fragments d’octobre réunis dans l’ordre après retrait des enveloppes de transaction et des blancs.",
+        "Au prévol, la cible et 20261209190958_takeoff_hand_analysis étaient en attente. L’analyse manuelle est restée en attente après l’application. Le poste manuel mesuré était déjà enregistré sous 20261209194417 avec le SHA-256 3f750746bb835b9dbf98a3fc535ab4935be2fa1eefe86022f018231d5e331e7c, conforme au manifeste. La décision d’abandon de 20261201083015 reste en vigueur.",
+        "Les 21 vérifications d’ancres donnaient chacune une occurrence dans les 11 fonctions installées. Aucune ligne ne violait les nouveaux CHECK ni la future clé unique. Aucun verrou en attente ni transaction de plus de 30 secondes n’a été observé au prévol ou avant l’application. Le SQL a obtenu au premier essai les verrous ACCESS EXCLUSIVE sur estimate_versions, takeoff_item_vertical_parts, takeoff_item_send_targets et takeoff_item_send_receipts avec lock_timeout à 5 s.",
+        "Seul le fichier fusionné a été appliqué via apply_migration sous son nom complet. La version distante 20261209203325 contient un bloc SQL de 73 123 octets dont le SHA-256 est 22f044a7791b6894b4ff3436b97dcad6ee1d5e97beddc83d8ffe2b90fd923c47, identique au SHA-256 du fichier et du manifeste. Le registre est passé de 545 à 546 entrées. Le SHA-256 des empreintes des 545 lignes antérieures, concaténées dans l’ordre des versions, est resté 1fd3dfd40d16588e2004ba673a6c120c6bbb5aeaab43a374b1a3bccb6d7170c5. Celui du registre complet après application est 86148f3233515a2bdeba06f3d044395e5090c2a686a01dcbfefa6f129dafe07e.",
+        "Le catalogue confirme les trois CHECK validés de takeoff_item_send_receipts, la contrainte DPGF qui lit coalesce(vacated_compartment_key, compartment_key) et la clé UNIQUE (id, tenant_id, project_id, version_id, item_id) de takeoff_item_send_targets. La colonne marks est de type jsonb, nullable, sans valeur par défaut, avec un CHECK validé et le déclencheur takeoff_item_vertical_parts_writer_marks actif. Aucune valeur marks n’était renseignée lors du contrôle.",
+        "Les trois nouvelles tables étaient vides lors du contrôle. Le journal public takeoff_item_vertical_send_parts a RLS actif, la seule politique SELECT takeoff_vertical_send_reader pour authenticated et le déclencheur takeoff_vertical_send_writer actif avant INSERT, UPDATE et DELETE. authenticated et service_role ont SELECT sur le journal. PUBLIC et anon n’y ont aucun droit. Les quatre rôles n’ont aucun privilège sur les deux tables privées takeoff_copied_plan_coverage et takeoff_vertical_retained_lines.",
+        "Les quatre nouvelles fonctions publiques sont SECURITY DEFINER avec search_path vide. Parmi les quatre rôles contrôlés, service_role seul peut exécuter l’aperçu et la confirmation. authenticated seul peut exécuter les deux lecteurs, qui vérifient la session, la société active et les droits sur l’affaire. Les quatre rôles n’ont EXECUTE sur aucune des 14 nouvelles fonctions privées. Les 21 remplacements de texte correspondent au SQL fusionné. Les 11 fonctions existantes conservent leurs signatures, leur propriétaire, leurs ACL et leur configuration.",
+        "Les contrôles après application ont été menés en lecture seule. Sécurité, 193 → 195 avis, avec deux signalements authenticated_security_definer_function_executable pour read_takeoff_vertical_line_sources et read_takeoff_vertical_statuses. Performance, 737 → 743 avis, avec trois clés étrangères sans index couvrant selon le conseiller et trois index nouvellement créés sans utilisation observée. Les avis précédents sont toujours présents."
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · mesure à la main d'un plan jamais lu",
+      "migrations": [
+        "20261209190958_takeoff_hand_analysis"
+      ],
+      "checks": [
+        "La PR #1204 a été revue et fusionnée dans main au commit 1138c1a884204b7cd21c9eead6daedcc8ff8f2cc. https://github.com/thannous/HEX_BC/pull/1204",
+        "Le projet correspondait à la configuration de production et était ACTIVE_HEALTHY avant et après l’application. Le registre comptait 546 entrées au prévol. Parmi les 493 migrations de main, seule la cible était en attente après rapprochement des SQL et prise en compte de la décision d’abandon de 20261201083015.",
+        "Les cinq futurs CHECK ont été évalués sur les lignes existantes. Chacun a donné zéro violation. Les deux ancres de private.enforce_takeoff_job_preparation() apparaissaient une fois chacune et le corps de private.launch_manual_takeoff_command correspondait à la version antérieure de main. Les sept nouvelles fonctions, les deux nouveaux déclencheurs et le réglage TAKEOFF_HAND_ANALYSIS_ENABLED étaient absents. Aucun verrou en attente ni transaction de plus de 30 secondes n’a été observé au prévol ou avant l’application.",
+        "Le fichier fusionné a été appliqué seul au premier essai avec apply_migration. Il prend des verrous ACCESS EXCLUSIVE sur takeoff_launch_requests, takeoff_jobs et takeoff_item_answers avec lock_timeout à 10 s et check_function_bodies désactivé localement pour la transaction.",
+        "Le registre est passé de 546 à 547 entrées. La version distante 20261209204248 contient un bloc SQL de 51 286 octets dont le SHA-256 est 2d05c0bd3ac9aadfac3235df8b5f4e1d357909252c84f85eed9f232524e419a0, identique au fichier fusionné et au manifeste. Le SHA-256 des empreintes des 546 lignes antérieures, concaténées par version, est resté 86148f3233515a2bdeba06f3d044395e5090c2a686a01dcbfefa6f129dafe07e. Celui du registre complet après application est 3341136e35cb6f8291001e1e54e30a7663642e95621e822be876227b607af421.",
+        "Le catalogue confirme les quatre CHECK remplacés et le nouveau takeoff_launch_requests_hand_check, tous validés. Les déclencheurs takeoff_hand_request_writer (avant INSERT ou UPDATE d’intent) et aab_guard_takeoff_hand_job (avant INSERT) sont actifs. Les deux remplacements de fonctions correspondent au SQL fusionné et conservent signatures, propriétaires, paramètres et ACL.",
+        "Les deux RPC read_takeoff_hand_analysis_plans et open_takeoff_hand_analysis sont SECURITY DEFINER avec search_path vide. Parmi PUBLIC, anon, authenticated et service_role, seul service_role peut les exécuter. Aucun de ces quatre rôles n’a EXECUTE sur les cinq nouvelles fonctions privées.",
+        "Le réglage TAKEOFF_HAND_ANALYSIS_ENABLED est absent avant et après l’application. Le lecteur de réglage renvoie false sur un identifiant de société fictif. Le contrôle a compté zéro demande hand_measure, zéro job hand et zéro réponse HAND_MEASURE. Les requêtes après application ont été menées en lecture seule.",
+        "Les conseillers ont retourné les mêmes 195 avis de sécurité et 743 avis de performance avant et après, comparés par catégorie, sévérité, détail et objet."
+      ]
     }
   ]
 }

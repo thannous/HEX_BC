@@ -20,10 +20,11 @@ with required_service_role_privileges(privilege_name) as (
 -- to the service role. Direct access to the private definitions is revoked.
 select is(
   has_table_privilege('service_role', relation.oid, required.privilege_name),
-  relation.relname <> 'takeoff_personal_item_templates',
+  case when relation.relname='takeoff_item_vertical_send_parts' then required.privilege_name='SELECT'
+    else relation.relname <> 'takeoff_personal_item_templates' end,
   format(
     'service_role %s %s on public.%I',
-    case when relation.relname = 'takeoff_personal_item_templates' then 'does not receive' else 'keeps' end,
+    case when relation.relname='takeoff_personal_item_templates' or (relation.relname='takeoff_item_vertical_send_parts' and required.privilege_name<>'SELECT') then 'does not receive' else 'keeps' end,
     required.privilege_name,
     relation.relname
   )

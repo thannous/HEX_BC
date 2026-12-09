@@ -252,7 +252,7 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
       const columns = Array.from(table.tHead!.rows[0].cells).map((cell) => cell.textContent?.trim());
       return itemIds.map((id) => {
         const line = document.querySelector<HTMLTableRowElement>(`[data-testid="poste-${id}"]`)!;
-        return ["Mesuré sur plan", "Retenu au devis"].map((column) => line.cells[columns.indexOf(column)].textContent?.trim());
+        return ["Mesuré sur plan", "Quantité retenue"].map((column) => line.cells[columns.indexOf(column)].textContent?.trim());
       });
     }, [ids[LAVABO], ids[WC]]);
     // Uncertain on one plan, the item's measure is « À vérifier »: a provisional hint never adds to a total (neither 6 u nor 9 u).

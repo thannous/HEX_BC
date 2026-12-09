@@ -1,3 +1,4 @@
+import { verticalPreviewRequest, verticalConfirmRequest, verticalPreviewResponse, verticalReceipt } from "@/lib/takeoff/vertical-send-contracts";
 import { takeoffAnalysisSettingsSchema } from "@/lib/takeoff/analysis-settings-contract";
 import { entryScopeCommandSchema, entryScopeResultSchema } from "@/lib/takeoff/entry-scope-contracts";
 import { measureReviewSchema, retainedMeasureSchema, retainCommandSchema } from "@/lib/takeoff/measure-review-contracts";
@@ -43,6 +44,7 @@ import {
 } from "@/lib/takeoff/count-marks-contracts";
 import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { countMarksLocateRequestSchema, countMarksLocateResultSchema } from "@/lib/takeoff/count-mark-locate-contracts";
+import { handAnalysisPlansSchema, handAnalysisRequestSchema, handAnalysisResultSchema } from "@/lib/takeoff/hand-analysis-contracts";
 import {
   manualPosteAllowedSchema,
   manualPosteRemovalPreviewSchema,
@@ -772,6 +774,37 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
   },
   {
+    id: "read-affaire-takeoff-hand-analysis-plans",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/hand-analyses",
+    summary: "Lister les plans de l’affaire à mesurer à la main sans lecture automatique",
+    description: "Lecteurs de l’affaire. Rien n’est proposé (offered faux, aucun plan) quand le drapeau TAKEOFF_HAND_ANALYSIS_ENABLED de l’entreprise est éteint ou que le membre n’est pas opérateur du métré de l’affaire. Sinon, chaque copie courante d’un plan du dossier avec la réponse que la commande lui ferait : ouvrable, déjà analysée (son analyse est nommée) ou indisponible avec sa raison.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    success: [{ status: "200", description: "Les plans et ce que la commande répondrait pour chacun.", schema: {
+      schemaName: "ApiTakeoffHandAnalysisPlansResponse", schema: z.object({ ok: z.literal(true), data: handAnalysisPlansSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "open-affaire-takeoff-hand-analysis",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/hand-analyses",
+    summary: "Ouvrir un plan à la mesure à la main, sans lecture automatique",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient), drapeau TAKEOFF_HAND_ANALYSIS_ENABLED allumé pour l’entreprise. En une commande : une analyse « à la main » de la copie courante du plan, scellée par l’empreinte de ses octets calculée par le serveur, avec une réponse à mesurer à la main par poste de la liste courante. Aucun moteur, jeton, coût ni budget. Rejouable par clé d’intention.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: handAnalysisRequestSchema, description: "Clé d’intention, copie du plan, pages nommées par la confirmation (nul pour le plan entier)." },
+    success: [{ status: "200", description: "L’analyse ouverte, l’identité du plan, le nombre de postes et si la demande est rejouée.", schema: {
+      schemaName: "ApiTakeoffHandAnalysisResponse", schema: z.object({ ok: z.literal(true), data: handAnalysisResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "403", description: "Drapeau éteint (TAKEOFF_HAND_ANALYSIS_DISABLED) ou membre non opérateur (TAKEOFF_HAND_ANALYSIS_FORBIDDEN)." },
+      { status: "404", description: "Plan absent du dossier de l’affaire (TAKEOFF_HAND_ANALYSIS_PLAN_NOT_FOUND)." },
+      { status: "409", description: "Plan déjà analysé (TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED, détails : jobId), plan remplacé, affaire sans liste de postes, lecture automatique en cours, fichier, pages ou liste changés pendant l’ouverture, clé d’intention déjà employée." },
+      { status: "422", description: "Fichier illisible ou de plus de 2 000 pages, plan ou pages invalides." },
+    ],
+  },
+  {
     id: "read-affaire-takeoff-manual-poste-removal",
     method: "get",
     path: "/api/affaires/{projectId}/takeoff/manual-postes/{itemId}",
@@ -1180,6 +1213,22 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "409", description: "Sélection périmée : les postes qui ont changé sont nommés, rien n’est appliqué." },
       { status: "503", description: "Les décisions de revue ne peuvent pas encore être enregistrées : rien n’est écrit." },
     ],
+  },
+  {
+    id: "preview-affaire-takeoff-verticals", method: "post", path: "/api/affaires/{projectId}/takeoff/verticals/preview",
+    summary: "Préparer l’envoi des liaisons verticales", description: "Sélection de postes dans un brouillon du moteur 3, avec quantités et HT nets en centimes.",
+    tags: ["Takeoff"], pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire." }],
+    body: { schema: verticalPreviewRequest, description: "Brouillon cible et décisions du chiffreur." },
+    success: [{ status: "200", description: "Préparer l’envoi des liaisons verticales.", schema: { schemaName: "ApiVerticalSendPreview",
+      schema: z.object({ ok: z.literal(true), data: verticalPreviewResponse }), io: "output" } }],
+  },
+  {
+    id: "confirm-affaire-takeoff-verticals", method: "post", path: "/api/affaires/{projectId}/takeoff/verticals/confirm",
+    summary: "Envoyer les liaisons verticales au devis", description: "Sélection de postes dans un brouillon du moteur 3, avec quantités et HT nets en centimes.",
+    tags: ["Takeoff"], pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire." }],
+    body: { schema: verticalConfirmRequest, description: "Brouillon cible et décisions du chiffreur." },
+    success: [{ status: "200", description: "Envoyer les liaisons verticales au devis.", schema: { schemaName: "ApiVerticalSendConfirm",
+      schema: z.object({ ok: z.literal(true), data: verticalReceipt }), io: "output" } }],
   },
   {
     id: "preview-affaire-takeoff-item-remeasure",

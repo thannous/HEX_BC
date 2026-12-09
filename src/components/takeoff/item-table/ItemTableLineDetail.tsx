@@ -18,6 +18,7 @@ import {
 import { QUANTITY_ENTRY_CATEGORIES } from "@/lib/takeoff/quantity-entry";
 import { takeoffReviewHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { describeItemUncertainty } from "@/lib/takeoff/item-uncertainty";
+import { isHandAnswer, itemDetailOutcomeLabel } from "@/lib/takeoff/item-detail-labels";
 import { Button } from "@/components/ui/button";
 import { ItemTableHistory } from "./ItemTableHistory";
 import { itemLineReasons } from "./ItemTableRow";
@@ -25,7 +26,6 @@ import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 import { BimSurveyEvidenceLink } from "./BimSurveyEvidenceLink";
 
-const OUTCOME_LABELS = { measured: "Mesuré", uncertain: "Incertain", not_found: "Non trouvé" } as const;
 const pages = (list: number[]) => list.length ? list.join(", ") : "—";
 
 type Entry = NonNullable<ItemTableResponseLine["entry"]>;
@@ -128,7 +128,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
               <li key={reading.planKey} className="rounded-control border border-border p-4">
                 <p className="text-sm font-medium">
                   {reading.planName}{reading.location ? ` · ${reading.location}` : ""} ·{" "}
-                  {answer ? OUTCOME_LABELS[answer.outcome] : ITEM_UNIT_STATE_LABELS[reading.unit]}
+                  {answer ? itemDetailOutcomeLabel(answer) : ITEM_UNIT_STATE_LABELS[reading.unit]}
                 </p>
                 {answer && reading.attempt ? (
                   <p className="mt-1 text-sm" data-testid={`poste-reading-attempt-${reading.planKey}`}>
@@ -140,7 +140,8 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
                 ) : null}
                 {answer ? (
                   <div className="mt-1 space-y-1 text-sm">
-                    {uncertainty?.action !== "unavailable" ? <p>
+                    {/* A plan opened by hand searched no page: nothing was looked for there. */}
+                    {uncertainty?.action !== "unavailable" && !isHandAnswer(answer) ? <p>
                       Pages cherchées : {pages(answer.searchedPages)}
                       {answer.unreadablePages.length ? ` · pages illisibles : ${pages(answer.unreadablePages)}` : ""}
                     </p> : null}

@@ -93,6 +93,9 @@ const NOT_SENT_MESSAGES: Record<ItemSendNotSentReason, string> = {
   not_found: "Non trouvé sur ce plan : rien n’est envoyé, jamais zéro.",
   uncertain: "Incertain : à compléter par une saisie ou à remesurer.",
   empty: "Aucune quantité mesurée à envoyer.",
+  vertical_history_ambiguous: "Un bloc historique recouvre partiellement un apport de plan.",
+  vertical_reattach: "Ligne conservée comme saisie. Confirmez le rattachement dans la rubrique.",
+  vertical_target_unavailable: "La cible de la part verticale a changé ou plusieurs lignes sont alimentées. Vérifiez le poste dans la rubrique.",
   unit_incompatible: "Unité ou base de mesure incompatible avec le poste.",
   hypothesis_not_included: "Hypothèse saisie, pas encore retenue par sa propre décision.",
   rule_skip: "Ignoré par une règle de correspondance.",
@@ -528,7 +531,11 @@ export async function computeItemSendState(ctx: Context, jobId: string, request:
       // guard reads them (today's provenance and the parts of earlier sends by item).
       const state = await readItemSendEarlierState(ctx, { projectId: job.project_id, versionId: version.id, jobId,
         incomingCountItems: base.answers.filter((answer) => answer.quantitySource === "verified_count").map((answer) => answer.itemId) });
-      earlier = { targets: state.targets, sections: state.sections, displaced: state.displaced };
+      const retainedVerticalItems = state.retainedVerticalItems?.filter(id => scopeItems.some(item => item.id === id)) ?? [];
+      if ((state.sentVerticals?.length || retainedVerticalItems.length) && request.contract_version !== 2) {
+        throw conflict(jobId, "vertical_contract_required", "Rouvrez l’envoi pour tenir compte des liaisons verticales déjà au devis.");
+      }
+      earlier = { retainedVerticalItems, sentVerticals: state.sentVerticals, targets: state.targets, sections: state.sections, displaced: state.displaced };
       pagesInEstimate = state.pagesInEstimate;
     }
   }
@@ -567,6 +574,7 @@ export async function computeItemSendState(ctx: Context, jobId: string, request:
   }
   const response = respond(jobId, shown, computed, { destinations, destination: chosen, label, versionCreated: chosen?.kind === "first_draft" },
     assemblies, writePlan ? itemSendPlanDigest(writePlan) : null);
+  if (earlier.sentVerticals?.length || earlier.retainedVerticalItems?.length) response.contract_version = 2;
   if (writePlan?.measure_confirmations) response.measure_reviews = writePlan.measure_confirmations;
   if (request.vertical_parts) response.vertical_parts = await verticalPartsStaying(ctx, job.project_id, scopeItems, jobId);
   return { response, writePlan, versionPayload: chosen?.kind === "first_draft" ? versionPayload : null,
@@ -669,6 +677,7 @@ function respond(jobId: string, shown: { plan: { key: string; name: string }; li
       ...(target.replacedVerifiedTotal ? { replaced_verified_total: countOnWire(target.replacedVerifiedTotal) } : {}),
       quantity_before: target.quantity.before, quantity_after: target.quantity.after, reference: target.quantity.reference,
       entered: target.quantity.entered, earlier: target.quantity.earlier, replaced: target.quantity.replaced, added: target.quantity.added,
+      ...(target.quantity.verticalSent ? { vertical_sent: target.quantity.verticalSent } : {}),
       measured: target.quantity.measured,
       retained: target.quantity.retained, rounded_from: target.quantity.roundedFrom,
       gap: target.quantity.gap ? { absolute: target.quantity.gap.absolute, percent: target.quantity.gap.percent,

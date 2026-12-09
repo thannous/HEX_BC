@@ -173,8 +173,9 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
   // Checks the member's access to the affaire first.
   const launch = await readAffaireTakeoffLaunchState(context, projectId, { active: launchActive, shown: facts.shown });
   const requestId = launch.request?.id ?? null;
+  // A hand analysis read nothing: it is never the affaire's latest analysis, nor the one a relaunch extends.
   const jobs = () => context.supabase.from("takeoff_jobs").select(JOB_SELECT)
-    .eq("tenant_id", context.tenantId).eq("project_id", projectId);
+    .eq("tenant_id", context.tenantId).eq("project_id", projectId).neq("execution_provider", "hand");
   const [canOperate, requestRow, sealed, requestJobs, latest, latestReadable, ends, unrequested, planDispatch] = await Promise.all([
     // The preparation's write rule (an administrator, or an engineer who may write the affaire): who sees its options.
     assertPreparationProjectAccess(context, projectId, true).then(() => true, () => false),

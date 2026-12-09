@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -227,7 +228,31 @@ beforeEach(() => {
   vi.mocked(readTakeoffJobPlanLocations).mockResolvedValue({ plans: [] } as never);
 });
 
+// The strict v1 response from eff524f5e, with the shared fields and its original closed enumeration.
+const v1Reasons = ["set_aside", "not_accepted", "not_found", "uncertain", "empty", "unit_incompatible",
+  "hypothesis_not_included", "rule_skip", "affaire_entry", "no_answer", "left_out", "entry_suspended", "superseded"] as const;
+const v1Preview = itemSendPreviewResponseSchema.omit({contract_version:true}).extend({
+  lines:itemSendPreviewResponseSchema.shape.lines.element.omit({vertical_sent:true}).array(),
+  not_sent:itemSendPreviewResponseSchema.shape.not_sent.element.extend({reason:z.enum(v1Reasons)}).array(),
+  parts_not_sent:itemSendPreviewResponseSchema.shape.parts_not_sent.element.extend({reason:z.enum(["page_held",...v1Reasons])}).array(),
+});
+
 describe("previewTakeoffItemSend", () => {
+  it("negotiates a retained poste with the old client only when this plan contains it", async () => {
+    setUp({ versions: [version(VERSION, 3)] });
+    const earlier = {targets:[],sections:[],displaced:[],pagesInEstimate:[],sentVerticals:[],retainedVerticalItems:[LAVABO]};
+    vi.mocked(readItemSendEarlierState).mockResolvedValue(earlier);
+    await expect(previewTakeoffItemSend(JOB, {})).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/rouvrez/i) });
+    const modern = await previewTakeoffItemSend(JOB, { contract_version: 2 });
+    expect(modern.contract_version).toBe(2);
+    expect(modern.not_sent).toContainEqual(expect.objectContaining({item_id:LAVABO,reason:"vertical_reattach"}));
+    vi.mocked(readItemSendEarlierState).mockResolvedValue({...earlier,retainedVerticalItems:[OTHER_VERSION]});
+    const independent = await previewTakeoffItemSend(JOB, {});
+    expect(independent).not.toHaveProperty("contract_version");
+    expect(v1Preview.parse(independent).confirmable).toBe(true);
+    expect(v1Preview.safeParse(modern).success).toBe(false);
+  });
+
   it("returns the failed save when the transaction declines the analysis reference", () => {
     expect(mapItemSendRpcError({ code: "M0A01", message: "database diagnostic" }, JOB)).toMatchObject({
       status: 400, code: "ESTIMATE_ANALYSIS_OUT_OF_SCOPE", message: "Cette version du devis ne détient pas cette analyse.",
@@ -293,7 +318,7 @@ describe("previewTakeoffItemSend", () => {
     expect(readTables()).not.toContain("member:takeoff_item_vertical_parts");
     const preview = itemSendPreviewResponseSchema.parse(await previewTakeoffItemSend(JOB, { vertical_parts: true }));
     expect(preview.vertical_parts).toEqual([{ item_id: LAVABO, label: lavabo.label, quantity: 6, unit: "u",
-      message: "Liaisons verticales · 6 u : cette part ne part avec aucun plan." }]);
+      message: "Liaisons verticales · 6 u · envoi séparé depuis la rubrique." }]);
     // Informative only: the line, its quantity and the digest of what would be written stay the plan's own.
     expect(preview.lines).toEqual([expect.objectContaining({ item_id: LAVABO, quantity_after: 3 })]);
     expect(preview.plan_digest).toBe(released.plan_digest);

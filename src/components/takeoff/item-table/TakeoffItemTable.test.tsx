@@ -22,6 +22,10 @@ import type { ItemTableResponse } from "@/lib/takeoff/item-table-contracts";
 import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 
 const readPayment = vi.hoisted(() => vi.fn());
+vi.mock("@/app/dashboard/affaires/_actions/takeoff-vertical-register-poste", async (original) => ({
+  ...await original<typeof import("@/app/dashboard/affaires/_actions/takeoff-vertical-register-poste")>(),
+  readVerticalStatusesAction: async () => ({ ok: true, data: [] }),
+}));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ readTakeoffPaymentOptionsAction: readPayment }));
 const client = vi.hoisted(() => ({
   fetchItemTable: vi.fn(),
@@ -837,7 +841,7 @@ describe("TakeoffItemTable", () => {
     expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus · \+100 %Examiner l’écart$/);
     expect(within(cell("Canalisation", "Écart")).getByRole("link", { name: "Examiner l’écart de « Canalisation PVC DN 40 »" }).getAttribute("href"))
       .toContain(`poste=${fixtureItemId(10)}`);
-    expect(cell("Canalisation", "Retenu au devis")).toHaveTextContent(/^À décider$/);
+    expect(cell("Canalisation", "Quantité retenue")).toHaveTextContent(/^À décider$/);
     expect(cell("Robinet", "Mesuré sur plan")).toHaveTextContent(/^À vérifier$/);
     expect(cell("Robinet", "Prévu à la DPGF")).toHaveTextContent(/^4 u$/);
     expect(cell("Robinet", "Écart")).toHaveTextContent(/^—$/);
@@ -848,7 +852,7 @@ describe("TakeoffItemTable", () => {
     client.fetchItemTable.mockResolvedValue(read(true));
     cleanup();
     renderTable();
-    await waitFor(() => expect(cell("Canalisation", "Retenu au devis")).toHaveTextContent(/^12 m$/));
+    await waitFor(() => expect(cell("Canalisation", "Quantité retenue")).toHaveTextContent(/^12 m$/));
     expect(cell("Canalisation", "Mesuré sur plan")).toHaveTextContent(/^20 mVoir page 2$/);
     expect(cell("Canalisation", "Écart")).toHaveTextContent(/^10 m de plus · \+100 %Examiner l’écart$/);
   });
@@ -925,7 +929,7 @@ describe("TakeoffItemTable", () => {
     const sheet = await screen.findByRole("table", { name: "Postes du métré" });
     const headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
     const cell = (header: string) => row("Robinet").querySelectorAll("th, td")[headers.indexOf(header)] as HTMLElement;
-    await waitFor(() => expect(cell("Retenu au devis")).toHaveTextContent(/^18 u saisi$/));
+    await waitFor(() => expect(cell("Quantité retenue")).toHaveTextContent(/^18 u saisi$/));
     expect(cell("Mesuré sur plan")).toHaveTextContent(/^À vérifier$/);
     // No gap on a reading to verify; the quantity entered, 18 u against 4 u, is the one to examine.
     expect(cell("Écart")).toHaveTextContent(/^—Examiner l’écart$/);
@@ -949,11 +953,12 @@ describe("TakeoffItemTable", () => {
     renderTable();
     const sheet = await screen.findByRole("table", { name: "Postes du métré" });
     const headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
-    const cell = (label: string) => row(label).querySelectorAll("th, td")[headers.indexOf("Retenu au devis")] as HTMLElement;
+    const cell = (label: string) => row(label).querySelectorAll("th, td")[headers.indexOf("Quantité retenue")] as HTMLElement;
     // The column keeps its name; the part is said not yet at the estimate, and a part leaving tronçons out is partial.
-    await waitFor(() => expect(cell("Fourreaux")).toHaveTextContent(/^12 u dont liaisons verticales \(pas encore au devis\)$/));
-    expect(cell("Manchons")).toHaveTextContent(/^12 u partiel dont liaisons verticales \(pas encore au devis\)$/);
-    expect(cell("Calfeutrements")).toHaveTextContent(/^20 u saisi$/);
+    await waitFor(() => expect(cell("Fourreaux")).toHaveTextContent(/Pas encore au devis12 u dont liaisons verticales$/));
+    expect(cell("Manchons")).toHaveTextContent(/Pas encore au devis12 u partiel dont liaisons verticales$/);
+    expect(cell("Calfeutrements")).toHaveTextContent(/20 u saisi$/);
+    expect(cell("Calfeutrements")).not.toHaveTextContent("dont liaisons verticales");
   });
 
   it("warns, before a total typed for the whole affaire is recorded, that it replaces the poste's vertical part", async () => {

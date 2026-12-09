@@ -30,3 +30,14 @@ describe("takeoffReadings, a request that waits", () => {
     expect(reading({ state: "blocked", reason: { code: "CHATGPT_MODEL_MISSING", message: "Autre raison fictive." } }).settingsRevision).not.toBe(blocked);
   });
 });
+
+describe("takeoffReadings, a plan opened by hand", () => {
+  it("is a hand measure, never a reading that ended: no progress, its own order and state", () => {
+    const hand = reading({ intent: "hand_measure", state: "closed", outcome: "success" });
+    expect(hand.hand).toBe(true);
+    expect(hand.order).toBe("Mesure à la main");
+    expect(hand.status).toBe("Ouverte à la mesure à la main");
+    expect(hand.progress).toBeNull();
+    expect(reading({ state: "closed", outcome: "success" }).hand).toBeUndefined();
+  });
+});

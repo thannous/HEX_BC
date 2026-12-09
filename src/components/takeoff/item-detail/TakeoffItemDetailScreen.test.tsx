@@ -1356,7 +1356,7 @@ describe("the retention panel checks the current measure", () => {
   function show() { return open(ITEMS.basin, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`); }
   function expectNoAcceptance() {
     expect(evidence().queryByText(/^Retenu sur ce plan/)).toBeNull();
-    expect(evidence().queryByText(/^Retenu au devis : [0-9]/)).toBeNull();
+    expect(evidence().queryByText(/^Quantité retenue : [0-9]/)).toBeNull();
     expect(evidence().queryByText(/^Accepté par /)).toBeNull();
   }
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });

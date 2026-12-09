@@ -9,6 +9,8 @@ import { V3SiteCostControl } from "@/components/estimates/v3/V3SiteCostControl";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { ESTIMATE_QUALITY_FLAG_META } from "@/lib/estimate-quality";
 import type { EstimateOutlierFlagKey } from "@/lib/estimates/outlier-detection";
+import { VerticalProofDetails } from "./VerticalProofDetails";
+import { verticalLineProof } from "@/lib/takeoff/vertical-line-source";
 import { hasTakeoffSourceBadge } from "@/lib/takeoff/source-badge";
 
 // Contents of a line's « … » menu, mounted only while the menu is open.
@@ -70,6 +72,7 @@ export function LineMoreMenuBody({
   const saleCoefficientFo = useEstimateV3SaleCoefficientFo();
   const { text: uiText } = useUiLanguage();
 
+  const vertical = verticalLineProof(sourceMetadata);
   return (
     <div className="estimate-line-more__items">
       {onInsertOuvrage ? (
@@ -92,7 +95,8 @@ export function LineMoreMenuBody({
           onEditSiteCost={onEditSiteCost}
         />
       ) : null}
-      {hasTakeoffSourceBadge(item.source_provider) ? (
+      {vertical && <VerticalProofDetails proof={vertical} />}
+      {hasTakeoffSourceBadge(item.source_provider) && (!vertical || item.source_job_id) ? (
         <TakeoffSourceBadge
           projectId={projectId}
           versionId={versionId}

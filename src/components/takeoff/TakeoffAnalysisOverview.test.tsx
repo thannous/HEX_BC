@@ -261,8 +261,11 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
       renderHeld(onRequestChanged);
       const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
       const resume = await within(reading).findByRole("button", { name: "Reprendre avec ma clé API" });
-      expect(within(reading).getByRole("status")).toHaveTextContent("Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie.");
-      expect(within(reading).getByText(/Plafond pour les lectures reprises.*25.*US/)).toBeVisible();
+      // The payment settings may still be loading (their own status) when the gesture shows: wait for them.
+      await waitFor(() => {
+        expect(within(reading).getByRole("status")).toHaveTextContent("Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie.");
+        expect(within(reading).getByText(/Plafond pour les lectures reprises.*25.*US/)).toBeVisible();
+      });
       await waitFor(() => expect(resume).toBeEnabled());
       await act(async () => { fireEvent.click(resume); });
       expect(assume).toHaveBeenCalledWith(expect.objectContaining({ projectId: FIXTURE_PROJECT, requestId: held.id, seenRevision: 7, action: "resume" }));
@@ -274,7 +277,8 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
       renderHeld(vi.fn());
       const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
       expect(await within(reading).findByRole("button", { name: "Reprendre avec mon forfait" })).toBeVisible();
-      expect(within(reading).getByRole("status")).toHaveTextContent(NOT_CONNECTED);
+      // The payment settings may still be loading (their own status) when the gesture shows: wait for the one status left.
+      await waitFor(() => expect(within(reading).getByRole("status")).toHaveTextContent(NOT_CONNECTED));
     });
 
     it("says the reason and its gesture even before the reading's settings answer", async () => {
@@ -290,7 +294,7 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
       renderHeld(vi.fn(), { ...held, reason: { code: "CHATGPT_MODEL_MISSING", message: fresh } });
       const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
       await within(reading).findByRole("button", { name: "Reprendre avec ma clé API" });
-      expect(within(reading).getByRole("status")).toHaveTextContent(fresh);
+      await waitFor(() => expect(within(reading).getByRole("status")).toHaveTextContent(fresh));
       expect(within(reading).queryByText(/ChatGPT non connecté/)).toBeNull();
     });
 

@@ -14,6 +14,7 @@ import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cancelTakeoffJob, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/takeoff/client";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
+import { HAND_ANALYSIS_INTENT } from "@/lib/takeoff/hand-analysis-contracts";
 import type { TakeoffRequestUnitView } from "@/lib/takeoff/launch-request-coverage";
 import { describeTakeoffResume } from "@/lib/takeoff/operator-state";
 import { PLAN_REVIEW_RETURN_JOB, planReviewHref } from "@/lib/takeoff/plan-review-navigation";
@@ -119,6 +120,8 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
   if (!units) return null;
   const jobs = new Map(request.jobs.map((job) => [job.jobId, job]));
   const grouped = units.format === "grouped";
+  // A plan opened for measuring by hand was never read: it is said open, never « lu » nor empty of lines.
+  const hand = request.intent === HAND_ANALYSIS_INTENT;
 
   return (
     <RegisterTableScroll label={grouped ? "Liste de l’analyse groupée" : "Liste des plans de l’analyse"} className="register-table-frame takeoff-request-units">
@@ -148,7 +151,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
             // Why a plan stopped is said in its row; what more there is to know (a retry, the resume decision) opens.
             const notes = [
               unit.state === "queued" && unit.retryAt ? `Nouvelle tentative à partir du ${formatTakeoffCompletionDate(unit.retryAt)}.` : null,
-              unit.state === "succeeded" && job && !job.applied && job.itemCount === 0
+              !hand && unit.state === "succeeded" && job && !job.applied && job.itemCount === 0
                 ? "La lecture n’a retenu aucune ligne : la revue reste consultable, rien n’est à envoyer au devis." : null,
               resume,
             ].filter((note): note is string => Boolean(note));
@@ -166,7 +169,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                 <td className="takeoff-request-unit-state">
                   <span className="inline-flex items-center gap-2">
                     {sign ? <StateSign kind={sign} /> : null}
-                    {describeTakeoffRequestUnitState(unit, job)}
+                    {describeTakeoffRequestUnitState(unit, job, hand)}
                     {/* Why the plan stopped, on the line of its signed state, read without pressing anything. */}
                     {failure ? <span className="takeoff-request-unit-reason">{failure}</span> : null}
                     {notes.length > 0 ? (
