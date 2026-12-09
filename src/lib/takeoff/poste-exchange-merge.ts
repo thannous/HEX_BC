@@ -208,6 +208,12 @@ export function remapPosteFragmentReading(call: PosteExchangeCall, output: Poste
 
 /** Two readings of a length or a surface agree within this share (the gap the DPGF comparison also tolerates). */
 const AGREEMENT = 0.01;
+/**
+ * A vector length under this share of the model's measure at a retained scale on its page is a partial trace of the run,
+ * not a competing measure: the vector reading stops where a line breaks or a run's label is not legended, so it falls
+ * short far more often than it overshoots; at half or more, both are taken to cover the run.
+ */
+const PARTIAL_TRACE_SHARE = 0.5;
 const unitsOf = (...dimensions: string[]) => new Set(MEASUREMENT_UNITS.filter((unit) => dimensions.includes(unit.dimension))
   .map((unit) => unit.code));
 const COUNT_UNITS = unitsOf("count");
@@ -436,6 +442,12 @@ function attachVectorReadings(drafts: readonly Draft[], readings: readonly Poste
       const unique = matched.length === 1;
       const corroborates = unique && modelTotal !== null && modelTotal.unit === unitCode(reading.unit)
         && agree(modelTotal.value, quantity, modelTotal.unit);
+      // A trace of under half the length the model measured at its page's retained scale covers a piece of the run (a
+      // broken line, a run the legend did not name): it neither corroborates nor contradicts it, and the measure keeps its
+      // remark (SCALE_UNCORROBORATED). From half on, both cover the run and differ beyond the tolerance or agree.
+      const partialTrace = !corroborates && modelTotal !== null && modelTotal.unit === unitCode(reading.unit)
+        && quantity < PARTIAL_TRACE_SHARE * modelTotal.value
+        && modelOnPage.some((entry) => entry.method === "scaled_measure" && draft.scales.has(entry.page));
       const observation: PosteReadingObservation = { page: reading.page, evidence: reading.evidence, method: "vector_reading",
         confidence: posteStoredConfidence(reading.confidence), quantity, quantityAsRead: null, unit: reading.unit, measurementBasis: null,
         countsAs: null, basisAsRequested: false, role: unique && draft.outcome === "measured" ? "alternative" : "candidate", source: "vector",
@@ -452,7 +464,7 @@ function attachVectorReadings(drafts: readonly Draft[], readings: readonly Poste
       if (draft.outcome === "not_found") {
         draft.outcome = "uncertain";
         flag(draft, "VECTOR_ONLY");
-      } else if (reading.kind !== "surface" && unique && draft.outcome === "measured" && !corroborates) {
+      } else if (reading.kind !== "surface" && unique && draft.outcome === "measured" && !corroborates && !partialTrace) {
         flag(draft, "READINGS_DISAGREE");
       }
     }
@@ -477,12 +489,46 @@ function publishedDraftMaxBytes(draft: Draft) {
 const isMeasure = (entry: PosteReadingObservation) => !COUNT_UNITS.has(unitCode(entry.unit) ?? "");
 /** A scaled measure that states no basis: the basis it was measured on is not known. */
 const unstatedBasis = (entry: PosteReadingObservation) => entry.method === "scaled_measure" && !entry.measurementBasis;
-/** A basis the reading states that is not the item's requested one (compared without case, accents or punctuation). */
-const contradictsBasis = (item: PosteReadingItem, entry: PosteReadingObservation) => item.measurementBasis !== null
-  && entry.measurementBasis !== null && folded(entry.measurementBasis) !== folded(item.measurementBasis);
+/**
+ * The families of measuring bases a text names, on its folded words: « à l'axe », « suivant l'axe du réseau » and « longueur
+ * d'axe » are one basis, « hors tout » another. A text naming none (« longueur du tronçon dessiné ») has no family.
+ */
+const BASIS_FAMILIES: ReadonlyArray<readonly [string, RegExp]> = [
+  ["axis", /\b(axe|axes|axial|axiale|axiales|axiaux)\b/u],
+  ["inner", /\b(nu|diametre|cote) interieur\b/u],
+  ["outer", /\b(nu|diametre|cote) exterieur\b/u],
+  ["overall", /\bhors tout\b/u],
+  ["net", /\b(net|nets|nette|nettes)\b/u],
+  ["gross", /\b(brut|bruts|brute|brutes)\b/u],
+];
+const basisFamilies = (basis: string) => {
+  const text = folded(basis);
+  return BASIS_FAMILIES.flatMap(([family, words]) => words.test(text) ? [family] : []).join("+");
+};
+/** Two bases stated alike: the same families, or for texts that name none, the same words. */
+const basisKey = (basis: string) => basisFamilies(basis) || `text:${folded(basis)}`;
+/**
+ * A basis the reading states that is not the item's requested one: both name families and not the same ones (« hors
+ * tout » against « à l'axe »). A stated basis naming none is the model's description: its declaration (`basisAsRequested`)
+ * is trusted, as for a basis it does not state.
+ */
+const contradictsBasis = (item: PosteReadingItem, entry: PosteReadingObservation) => {
+  if (item.measurementBasis === null || entry.measurementBasis === null) return false;
+  if (folded(entry.measurementBasis) === folded(item.measurementBasis)) return false;
+  const requested = basisFamilies(item.measurementBasis);
+  const stated = basisFamilies(entry.measurementBasis);
+  return requested !== "" && stated !== "" && requested !== stated;
+};
+/**
+ * A measure on the item's requested basis: not contradicting it, and declared on it or stating the same families (a model
+ * that describes its run, « à l'axe du tronçon dessiné », may declare false a basis it did follow).
+ */
+const followsRequestedBasis = (item: PosteReadingItem, entry: PosteReadingObservation) => !contradictsBasis(item, entry)
+  && (entry.basisAsRequested || (item.measurementBasis !== null && entry.measurementBasis !== null
+    && basisFamilies(item.measurementBasis) !== "" && basisFamilies(entry.measurementBasis) === basisFamilies(item.measurementBasis)));
 /** On the item's requested basis: declared so, its stated basis (if any) the requested one, a scaled measure stating it. */
-const onRequestedBasis = (item: PosteReadingItem, entry: PosteReadingObservation) => entry.basisAsRequested
-  && !contradictsBasis(item, entry) && !unstatedBasis(entry);
+const onRequestedBasis = (item: PosteReadingItem, entry: PosteReadingObservation) => followsRequestedBasis(item, entry)
+  && !unstatedBasis(entry);
 
 /**
  * What makes a sum of measures mix bases (a count has none): a scaled measure that states none; on an item that names its
@@ -493,10 +539,10 @@ const onRequestedBasis = (item: PosteReadingItem, entry: PosteReadingObservation
 function basisReason(item: PosteReadingItem, contributions: readonly PosteReadingObservation[]): PosteMergeReason | null {
   const measures = contributions.filter(isMeasure);
   if (!measures.length) return null;
-  if (item.measurementBasis && measures.some((entry) => !entry.basisAsRequested || contradictsBasis(item, entry))) return "BASIS_MISMATCH";
+  if (item.measurementBasis && measures.some((entry) => !followsRequestedBasis(item, entry))) return "BASIS_MISMATCH";
   if (measures.some(unstatedBasis)) return "BASIS_UNSTATED";
   if (item.measurementBasis) return null;
-  const stated = new Set(measures.flatMap((entry) => entry.measurementBasis ? [folded(entry.measurementBasis)] : []));
+  const stated = new Set(measures.flatMap((entry) => entry.measurementBasis ? [basisKey(entry.measurementBasis)] : []));
   return stated.size > 1 ? "BASIS_MISMATCH" : null;
 }
 
@@ -509,7 +555,7 @@ function candidateReadings(item: PosteReadingItem, observations: readonly PosteR
   const counts = observations.filter((entry) => !isMeasure(entry));
   const measures = observations.filter((entry) => isMeasure(entry)
     && (item.measurementBasis ? onRequestedBasis(item, entry) : !unstatedBasis(entry)));
-  const stated = new Set(measures.flatMap((entry) => entry.measurementBasis ? [folded(entry.measurementBasis)] : []));
+  const stated = new Set(measures.flatMap((entry) => entry.measurementBasis ? [basisKey(entry.measurementBasis)] : []));
   return !item.measurementBasis && stated.size > 1 ? counts : [...counts, ...measures];
 }
 

@@ -184,7 +184,9 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
     expect(rule).toMatch(/échelle vérifiable pour le dessin principal de cette page/u);
     expect(rule).toMatch(/le long d'un tracé dessiné, ou entre des cotes ou des extrémités visibles, est une mesure \(outcome=measured, method scaled_measure\)/u);
     expect(rule).toMatch(/evidence cite ce rapport tel que page_scales l'écrit/u);
-    expect(rule).toMatch(/measurement_basis reste la base de mesure/u);
+    expect(rule).toMatch(/measurement_basis reste la base de mesure \(celle du poste mot pour mot, ou à l'axe par exemple\), jamais l'échelle ni la description du tracé/u);
+    expect(sent).toContainEqual(expect.stringMatching(
+      /Sur la base demandée, measurement_basis reprend mot pour mot celle du poste ; la description du tracé mesuré \(tronçon, groupe, zone\) va dans evidence/u));
     expect(rule).toMatch(/devinée ou approchée reste uncertain avec ESTIMATE/u);
     expect(rule).toMatch(/Une page absente de page_scales suit la règle précédente/u);
     // A page without a retained scale keeps the rule it had: a cote or a verifiable scale, else SCALE_UNKNOWN.
