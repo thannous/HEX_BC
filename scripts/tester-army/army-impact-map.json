@@ -834,6 +834,7 @@
         "e2e/army/critical/preparation-support.ts"
       ],
       "journeys": [
+        "e2e/army/critical/cadrage-building-levels.e2e.ts",
         "e2e/army/critical/hub-launch-metre.e2e.ts",
         "e2e/army/critical/hub-plans-card.e2e.ts",
         "e2e/army/critical/hub-takeoff-auto-propose.e2e.ts",
@@ -841,6 +842,20 @@
         "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
         "e2e/army/takeoff/contracts.e2e.ts",
         "e2e/army/takeoff/worker-lifecycle.e2e.ts"
+      ]
+    },
+    {
+      "id": "takeoff-building-levels",
+      "note": "Niveaux du bâtiment au cadrage : lecture des altitudes sur les plans, pile validée et enregistrée.",
+      "paths": [
+        "src/lib/takeoff/level-*",
+        "src/components/takeoff/TakeoffBuildingLevels.tsx",
+        "src/app/dashboard/affaires/_actions/takeoff-level-stack.ts",
+        "supabase/migrations/*_takeoff_level_stacks.sql",
+        "e2e/fixtures/sample-plan.pdf"
+      ],
+      "journeys": [
+        "e2e/army/critical/cadrage-building-levels.e2e.ts"
       ]
     },
     {
