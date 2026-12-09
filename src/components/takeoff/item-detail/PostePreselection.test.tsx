@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HandMeasuresContext, type HandMeasuresContextValue } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { PostePreselection, type PreselectionDecision } from "@/components/takeoff/item-detail/PostePreselection";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
+import { labelNamesPipe } from "@/lib/takeoff/poste-preselection";
 import { readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 
 // A fictional sheet of 1000 × 500 points: one run along y = 100, its label printed just above it, another label far away.
@@ -121,6 +122,31 @@ describe("PostePreselection", () => {
     field.remove();
     fireEvent.keyDown(document.body, { key: "o" });
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ itemId: "p-eu100" }));
+  });
+
+  it("completes a size printed over its network, never with a network printed elsewhere along the run", async () => {
+    const reading = (printed: typeof texts) => vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(printed, labelNamesPipe),
+      lines: printed.map(({ str }) => str) }));
+    const run = { kind: "run", polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100), candidates: 1, candidate: 0, axis: null, paths: 0,
+      path: 0, reading: false };
+    const stacked = reading([{ str: "20/22", x: 100, y: 94, width: 25, height: 3, angle: 0 }, { str: "EF", x: 100, y: 97.6, width: 10, height: 3, angle: 0 }]);
+    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels: stacked },
+      follow: { shown: run, tappedAt: null } } as unknown as HandMeasuresContextValue);
+    expect(await screen.findByTestId("poste-preselectionne")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Postes compatibles" })).getAllByRole("button")[0]).toHaveTextContent("Tube cuivre EF 20/22");
+    cleanup();
+    // A tap on the size reads its annotation too.
+    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels: stacked },
+      follow: { shown: null, tappedAt: at(105, 93) } } as unknown as HandMeasuresContextValue);
+    expect(await screen.findByTestId("poste-preselectionne")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Postes compatibles" })).getAllByRole("button")).toHaveLength(1);
+    cleanup();
+    // The network at one end of the run, the size by a branch at the other: nothing proves one pipe, nothing ranks.
+    const apart = reading([{ str: "EF", x: 60, y: 96, width: 10, height: 3, angle: 0 }, { str: "20/22", x: 270, y: 96, width: 25, height: 3, angle: 0 }]);
+    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels: apart },
+      follow: { shown: run, tappedAt: null } } as unknown as HandMeasuresContextValue);
+    expect(await screen.findByRole("status")).toHaveTextContent("Aucun libellé de réseau ou de diamètre lisible près du trait sélectionné");
+    expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
   });
 
   it("leaves the list as it is, and says so, when no label is printed beside the run", async () => {

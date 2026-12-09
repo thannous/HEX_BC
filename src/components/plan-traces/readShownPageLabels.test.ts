@@ -2,8 +2,8 @@ import type { PDFPageProxy } from "pdfjs-dist";
 import { describe, expect, it } from "vitest";
 
 import { shownPageLabelsReader } from "@/components/plan-traces/readShownPageLabels";
-import { agreedClue, clueFromLabel, rankPostesForClue, type PreselectionPoste } from "@/lib/takeoff/poste-preselection";
-import { labelAt, labelsAlong } from "@/lib/takeoff/poste-preselection-labels";
+import { agreedClue, annotationClue, clueFromLabel, rankPostesForClue, type PlanClue, type PreselectionPoste } from "@/lib/takeoff/poste-preselection";
+import { annotationsOf, labelAt, labelsAlong } from "@/lib/takeoff/poste-preselection-labels";
 
 // A fictional plumbing sheet: each line of text at its top-left corner in page points (y down), 8 pt high.
 const HEIGHT = 842;
@@ -46,8 +46,16 @@ describe("shownPageLabelsReader", () => {
     const labels = await labelsOf([{ str: "20/22", x: 100, y: 100 }, { str: "EF", x: 100, y: 110 }]);
     expect(labels.map(({ text }) => text)).toEqual(["20/22", "EF"]);
     const run = [{ x: 50, y: 116 }, { x: 300, y: 116 }];
-    const along = labelsAlong(labels, [run]).map(({ text }) => clueFromLabel(text, { measure: "length", places: [] }));
+    const along = annotationsOf(labelsAlong(labels, [run]))
+      .map((annotation) => annotationClue(annotation.map(({ text }) => clueFromLabel(text, { measure: "length", places: [] })) as [PlanClue, ...PlanClue[]]));
     expect(rankPostesForClue(agreedClue(along), postes)).toEqual([{ itemId: "ef", score: 9, reasons: "EF 20/22 · ml" }]);
+  });
+
+  it("keeps no sheet title, sheet number or dimension printing other words beside a size or a network", async () => {
+    const labels = await labelsOf([
+      { str: "Feuille 20/22", x: 100, y: 100 }, { str: "Cartouche – Plan du réseau EF", x: 100, y: 300 }, { str: "Cote 20/22", x: 400, y: 100 },
+    ]);
+    expect(labels).toEqual([]);
   });
 
   it("reads « 20/22 » alone: the postes of that size, whatever their network", async () => {

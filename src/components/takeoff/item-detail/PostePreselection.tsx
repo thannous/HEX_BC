@@ -12,9 +12,11 @@ import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
 import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import {
-  agreedClue, clueFromLabel, rankPostesForClue, sheetPlaces, type PlanClue, type PosteMatch, type PreselectionMeasure,
+  agreedClue, annotationClue, clueFromLabel, rankPostesForClue, sheetPlaces, type PlanClue, type PosteMatch, type PreselectionMeasure,
 } from "@/lib/takeoff/poste-preselection";
-import { interiorAwayFrom, labelAt, labelsAlong, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
+import {
+  annotationAround, annotationsOf, interiorAwayFrom, labelAt, labelsAlong, nearestOnPolylines,
+} from "@/lib/takeoff/poste-preselection-labels";
 import { cn } from "@/lib/utils";
 
 import styles from "./item-detail.module.css";
@@ -86,7 +88,8 @@ const toNormal = (point: { x: number; y: number }, size: { width: number; height
 /**
  * The clue of what was pointed, read in the page's labels; null when none is readable there. Labels printed over each other
  * are illegible (readLabelBlocks marks them `superposed`): a tap on them reads nothing (« superposed »), and a run reads
- * the others beside it.
+ * the others beside it. The blocks of one annotation complete each other (« 20/22 » over « EF »); two annotations along a
+ * run must agree.
  */
 function clueOf(pointed: Pointed, page: Extract<ShownPageLabels, { status: "read" }>, size: { width: number; height: number },
   planName: string | null): PlanClue | "superposed" | null {
@@ -94,12 +97,15 @@ function clueOf(pointed: Pointed, page: Extract<ShownPageLabels, { status: "read
   if (pointed.kind === "label") {
     const label = labelAt(page.labels, toPage([pointed.point], size)[0]!);
     if (label?.superposed) return "superposed";
-    return label ? agreedClue([clueFromLabel(label.text, { measure: "length", places })]) : null;
+    const legible = page.labels.filter((other) => !other.superposed);
+    return label ? agreedClue([annotationClue(annotationAround(legible, label).map((block) => clueFromLabel(block.text, { measure: "length",
+      places })) as [PlanClue, ...PlanClue[]])]) : null;
   }
   const legible = page.labels.filter((label) => !label.superposed);
   const along = labelsAlong(legible, pointed.polylines.map((points) => toPage(points, size))).slice(0, 12);
   const measure = pointed.kind === "stroke" ? pointed.measure : "length";
-  return agreedClue(along.map((label) => clueFromLabel(label.text, { measure, places })));
+  return agreedClue(annotationsOf(along).map((annotation) => annotationClue(annotation.map((label) => clueFromLabel(label.text,
+    { measure, places })) as [PlanClue, ...PlanClue[]])));
 }
 
 export function PostePreselection({ lines, itemId, planName, decision, onChoose, onClear, onReveal }: {

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  agreedClue, clueFromLabel, labelNamesPipe, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
+  agreedClue, annotationClue, clueFromLabel, labelNamesPipe, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
   type PreselectionPoste,
 } from "@/lib/takeoff/poste-preselection";
 import { createDrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import { RED, p, strokesOf } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
-import { interiorAwayFrom, labelAt, labelsAlong, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
+import {
+  annotationAround, annotationsOf, interiorAwayFrom, labelAt, labelsAlong, nearestOnPolylines,
+} from "@/lib/takeoff/poste-preselection-labels";
 
 // A fictional plumbing bordereau: one zone of a plan, its sections and its look-alike lines (diameter, material, service).
 let next = 0;
@@ -118,8 +120,22 @@ describe("rankPostesForClue", () => {
     for (const order of [[inox125, inox110], [inox110, inox125]]) {
       expect(rankPostesForClue(label, order)).toEqual([{ itemId: inox110.itemId, score: 11, reasons: "EU Ø110 · Inox · ml" }]);
     }
-    // A size the series does not have stays absent.
-    expect(readPosteKey(poste("Tube EU inox Ø37", "ml", EVACUATION)).size).toBeNull();
+    // An outer diameter printed that differs rules the poste out: one naming no network (read in the label's), one of a
+    // size the series does not have.
+    const bare125 = poste("Tube inox Ø125", "ml", ["LOT 12 PLOMBERIE"]);
+    const bare110 = poste("Tube inox Ø110", "ml", ["LOT 12 PLOMBERIE"]);
+    const outOfSeries = poste("Tube EU inox Ø37", "ml", EVACUATION);
+    expect(readPosteKey(outOfSeries).size).toEqual({ printed: "Ø 37", outer: [] });
+    expect(rankPostesForClue(label, [bare125, outOfSeries, bare110]).map(({ itemId }) => itemId)).toEqual([bare110.itemId]);
+  });
+
+  it("leaves the size of a poste printing two (a reducer) unread: it goes with either", () => {
+    const reducer = poste("Réduction PVC EU Ø100 Ø50", "ml", [...EVACUATION, "EU Ø100"]);
+    expect(readPosteKey(reducer).size).toBeNull();
+    for (const printed of ["EU - PVC Ø50", "EU - PVC Ø100"]) {
+      expect(rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), [reducer]).map(({ itemId }) => itemId))
+        .toEqual([reducer.itemId]);
+    }
   });
 
   it("keeps the list's order between equal scores", () => {
@@ -170,19 +186,21 @@ describe("readers", () => {
     expect(agreedClue(apart)).toBeNull();
   });
 
-  it("takes from labels that each name part of it what they name: a size printed beside its network", () => {
-    const beside = [clueFromLabel("20/22", { measure: "length", places: [] }), clueFromLabel("EF", { measure: "length", places: [] })];
-    expect(agreedClue(beside)).toMatchObject({ network: "EF", size: "20/22", material: null, printed: "20/22 / EF" });
-    const ranked = rankPostesForClue(agreedClue(beside), all);
-    expect(ranked.map(({ itemId }) => itemId)).toEqual([list.efCuivre22.itemId]);
-    // A label naming another network still leaves the network unread.
-    const crossed = [...beside, clueFromLabel("ECS", { measure: "length", places: [] })];
-    expect(agreedClue(crossed)).toMatchObject({ network: null, size: "20/22" });
+  it("completes the blocks of one annotation with each other (a size printed over its network), never two annotations", () => {
+    const size = clueFromLabel("20/22", { measure: "length", places: [] });
+    const network = clueFromLabel("EF", { measure: "length", places: [] });
+    expect(annotationClue([size, network])).toMatchObject({ network: "EF", size: "20/22", material: null, printed: "20/22 EF" });
+    expect(rankPostesForClue(agreedClue([annotationClue([size, network])]), all).map(({ itemId }) => itemId)).toEqual([list.efCuivre22.itemId]);
+    // Two blocks naming two networks leave the network unread.
+    expect(annotationClue([size, network, clueFromLabel("ECS", { measure: "length", places: [] })])).toMatchObject({ network: null, size: "20/22" });
+    // Two annotations along a run: each attribute only when both name it alike.
+    expect(agreedClue([annotationClue([size]), annotationClue([network])])).toBeNull();
   });
 
-  it("reads a network or a size wherever a printed text names it, as a pipe label", () => {
-    expect(["Cuivre 20/22 EF", "20/22", "EF - Cuivre 20/22", "Voir détail 3", "LOT 12 PLOMBERIE", "Échelle 1/50"].map(labelNamesPipe))
-      .toEqual([true, true, true, false, false, false]);
+  it("keeps as a pipe annotation a text of nothing but a network, a material and a size naming a network or a size", () => {
+    expect(["Cuivre 20/22 EF", "20/22", "EF - Cuivre 20/22", "Cuivre", "Voir détail 3", "LOT 12 PLOMBERIE", "Échelle 1/50", "Feuille 20/22",
+      "Lot 20/22", "Cote 20/22", "Cartouche – Plan du réseau EF"].map(labelNamesPipe))
+      .toEqual([true, true, true, false, false, false, false, false, false, false, false]);
   });
 });
 
@@ -215,6 +233,17 @@ describe("labels near what was pointed", () => {
       expect(Math.hypot(anchor.x - tap.x, anchor.y - tap.y)).toBeGreaterThan(50);
       expect(index.candidates(anchor, 6)[0]?.points).toEqual(chosen.points);
     }
+  });
+
+  it("groups the blocks of one annotation: stacked or side by side within one line height, of one line height", () => {
+    const size = label("20/22", 100, 95);
+    const network = label("EF", 100, 98.5);
+    const apart = label("EF", 100, 102.5);
+    const larger = { ...label("EF", 100, 98.5), height: 5 };
+    expect(annotationsOf([size, network, far]).map((group) => group.map(({ text }) => text))).toEqual([["20/22", "EF"], ["EF - Cuivre 20/22"]]);
+    expect(annotationsOf([size, apart])).toHaveLength(2);
+    expect(annotationsOf([size, larger])).toHaveLength(2);
+    expect(annotationAround([far, network], size)).toEqual([size, network]);
   });
 
   it("finds the point of a run nearest a tap, to select that run again", () => {
