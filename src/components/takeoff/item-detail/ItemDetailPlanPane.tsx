@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 import { PlanBroughtOutline } from "./PlanBroughtOutline";
 import { animatePlanMove, currentPlacement, type PlanPlacement } from "./planMotion";
-import { usePlanLiveView, WHEEL_REST_MS, type PlanLiveScope } from "./usePlanLiveView";
+import { usePlanLiveView, WHEEL_REST_MS, type PlanGestureOwner, type PlanLiveScope } from "./usePlanLiveView";
 
 /**
  * The centre of the detail of an item: its plan's page, drawn by the review's page reader from the bytes the server
@@ -54,13 +54,18 @@ type Basis = { fit: number; x: number; y: number };
 type View = { zoom: number; offset: { x: number; y: number }; basis?: Basis };
 /** The view the member gave a page in a frame (another page, or the frame mounted again, starts from the fitted view). */
 type ShownView = { key: string; frame: HTMLElement | null; view: View; fittedByUser?: boolean };
-type PlanDrag = { pointerId: number; origin: PdfPoint; offset: PdfPoint; moved: boolean };
+/** A press that pans: from `origin` (the screen) the page is moved from `offset`; `last`, where the pointer is now. */
+type PlanDrag = { pointerId: number; origin: PdfPoint; last: PdfPoint; offset: PdfPoint; moved: boolean };
 type Pinch = { midpoint: PdfPoint; distance: number };
 type PlanPointer = PlanTap["pointer"];
 /** How near a stroke a tap counts as on it, in pixels of the screen at the zoom shown. */
 const TAP_REACH_PX = 12;
 /** A box drawn at least this large on screen, and in sight, is seen well enough: a bring that may keep the scale keeps it. */
 const COMFORTABLE_PX = 24;
+/** Who moves the plan in a gesture (usePlanLiveView): a pointer, the two fingers of a pinch, the wheel. */
+const byPointer = (pointerId: number): PlanGestureOwner => `pointer:${pointerId}`;
+const BY_PINCH: PlanGestureOwner = "pinch";
+const BY_WHEEL: PlanGestureOwner = "wheel";
 /** The pointer of a press, as the shared arbitration names it: its slop (PLAN_POINTER_SLOP) tells a tap from a pan. */
 const planPointer = (type: string): PlanPointer => type === "pen" || type === "touch" ? type : "mouse";
 /** What a click on the frame reaches that is not the plan itself: a tap there is the control's, never the plan's. */
@@ -284,22 +289,24 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     const { viewKey: key, frameElement: element, keepReviewZoom: keep } = latestScope.current;
     shareZoom(keep, next.key === key && next.frame === element ? next.view.zoom : null);
   }, [shareZoom]);
-  const updateView = useCallback((step: (value: ShownView) => ShownView, paced = false) => {
-    const next = step(live.waiting() ?? latestView.current);
-    if (paced) {
-      live.step(next);
-      return;
-    }
-    live.drop();
-    showView(next);
-  }, [live, showView]);
-  /** A gesture ends (a pointer lifts, its capture is lost): its view is drawn now. */
-  const settleView = live.settle;
   /** The member's view of this page in this frame, as last given (drawn, or under way). */
   const viewHere = useCallback((value: ShownView): View => {
     const { viewKey: key, frameElement: element, reviewZoom: zoom } = latestScope.current;
     return value.key === key && value.frame === element ? value.view : { ...FITTED, zoom };
   }, []);
+  /** `paced`: who moves the plan, for a step of their gesture. */
+  const updateView = useCallback((step: (value: ShownView) => ShownView, paced?: PlanGestureOwner) => {
+    const next = step(live.waiting() ?? latestView.current);
+    if (paced !== undefined) {
+      live.step(next, paced);
+      return;
+    }
+    live.drop();
+    showView(next);
+    // A drag still held goes on from the place given (a mark brought under the member's finger), never from where it began.
+    const held = drag.current;
+    if (held) drag.current = { ...held, origin: held.last, offset: viewHere(next).offset };
+  }, [live, showView, viewHere]);
 
   useLayoutEffect(() => {
     const element = frameElement;
@@ -338,9 +345,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     ? { ...value, basis: latestBasis.current } : value), [insets, pageSizeAtScaleOne]);
   /**
    * The member's own change of the view (a drag, the zoom's buttons, « Ajuster »): a move under way ends where it goes.
-   * `paced`: a step of a drag, drawn at the next frame (updateView).
+   * `paced`: the pointer whose drag this is a step of, drawn at the next frame (updateView).
    */
-  const change = (next: (value: View) => View, adjusted?: boolean, paced?: boolean) => {
+  const change = (next: (value: View) => View, adjusted?: boolean, paced?: PlanGestureOwner) => {
     moving.current?.cancel();
     movedAtRef.current = performance.now();
     updateView((state) => {
@@ -349,7 +356,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     }, paced);
   };
   const bringMaxZoom = insets !== undefined ? BRING_MAX_ZOOM.workspace : BRING_MAX_ZOOM.pane;
-  const zoomAt = useCallback((factor: number, anchor: PdfPoint, nextAnchor = anchor) => {
+  const zoomAt = useCallback((by: PlanGestureOwner, factor: number, anchor: PdfPoint, nextAnchor = anchor) => {
     updateView((state) => {
       const view = keepBasis(viewHere(state));
       const centre = contained ? view.basis ?? latestBasis.current : FITTED.offset;
@@ -360,7 +367,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         y: nextAnchor.y - centre.y - (anchor.y - centre.y - view.offset.y) * ratio,
       } } };
     // The wheel and a pinch zoom by steps: one view per frame.
-    }, true);
+    }, by);
   }, [contained, frameElement, keepBasis, updateView, viewHere, viewKey]);
   const offset = useMemo(() => ({ x: current.offset.x + centreX, y: current.offset.y + centreY }), [current.offset, centreX, centreY]);
   // A page turned to is shown fitted, at the zoom the guided review shares: the pages drawn ahead are drawn for it.
@@ -371,7 +378,12 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   }, [contained, freeHeight, freeWidth, frameWidth, reviewZoom]);
   const reader = usePdfPage({ source, page: source ? page : null, scale, canvas, detailCanvas, spareCanvas, spareDetailCanvas, frame,
     offset, turnScale });
+  // The page in its frame the view is of: another one ends a gesture (usePlanLiveView) and a press under way.
+  const viewOf = useMemo(() => ({ viewKey, frameElement }), [viewKey, frameElement]);
   liveScope.current = {
+    key: viewOf,
+    frame: frameSize,
+    page: pageSizeAtScaleOne,
     sheet: sheetElement,
     placed: { x: offset.x, y: offset.y, scale },
     // As the view is drawn below: its basis (or the one of the free area now), its zoom, its pan from the centred page.
@@ -420,9 +432,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         drag.current = null;
       }
       const rect = element.getBoundingClientRect();
-      zoomAt(event.deltaY < 0 ? 1.15 : 1 / 1.15, { x: event.clientX - rect.left, y: event.clientY - rect.top });
+      zoomAt(BY_WHEEL, event.deltaY < 0 ? 1.15 : 1 / 1.15, { x: event.clientX - rect.left, y: event.clientY - rect.top });
       // A wheel has no end of its own: its zoom is drawn once it rests.
-      live.settleAfter(WHEEL_REST_MS);
+      live.settleAfter(WHEEL_REST_MS, BY_WHEEL);
     };
     element.addEventListener("wheel", onWheel, { capture: true, passive: false });
     return () => element.removeEventListener("wheel", onWheel, { capture: true });
@@ -586,8 +598,20 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const pan = usePlanPan((event) => {
     movedAtRef.current = performance.now();
     tapPress.current = null;
-    drag.current = { pointerId: event.pointerId, origin: { x: event.clientX, y: event.clientY }, offset: givenOffset(), moved: true };
+    const at = { x: event.clientX, y: event.clientY };
+    drag.current = { pointerId: event.pointerId, origin: at, last: at, offset: givenOffset(), moved: true };
   });
+  // Another page or frame: a press under way is no longer the plan's (its moves would move the new page from the old one's
+  // place, its release tap it).
+  useLayoutEffect(() => {
+    if (!drag.current && !press.current && touches.current.size === 0) return;
+    drag.current = null;
+    press.current = null;
+    tapPress.current = null;
+    pinch.current = null;
+    touches.current.clear();
+    suppressClick.current = true;
+  }, [viewOf]);
   /** A tap at a point of the screen, given to the listener as a point of the page. The pointer arbitration calls it too. */
   function tapAt(client: PdfPoint, pointer: PlanPointer) {
     const listener = tapListener.current;
@@ -610,10 +634,23 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     return distance > 0 ? { distance, midpoint: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 } } : null;
   }
   function endPointer(event: ReactPointerEvent<HTMLDivElement>) {
-    settleView();
     pan.release(event.pointerId);
-    if (touches.current.delete(event.pointerId)) pinch.current = null;
-    if (drag.current?.pointerId === event.pointerId) drag.current = null;
+    const pinched = touches.current.size === 2 && touches.current.has(event.pointerId);
+    touches.current.delete(event.pointerId);
+    if (pinched) {
+      // One finger of a pinch lifts: the one left on the plan goes on panning from where it is, as the shared arbitration
+      // does (plan-pointer-arbitration.ts); the gesture is theirs and ends when it lifts.
+      pinch.current = null;
+      const [[rest, point]] = touches.current.entries();
+      const bounds = event.currentTarget.getBoundingClientRect();
+      const at = { x: point.x + bounds.left, y: point.y + bounds.top };
+      drag.current = { pointerId: rest, origin: at, last: at, offset: givenOffset(), moved: true };
+      live.handOver(BY_PINCH, byPointer(rest));
+    } else {
+      // Only the input that moves the plan ends its gesture: a palm's lift beside a pen's drag ends nothing.
+      live.settle(byPointer(event.pointerId));
+      if (drag.current?.pointerId === event.pointerId) drag.current = null;
+    }
     if (press.current?.pointerId === event.pointerId) press.current = null;
   }
   const pointer = {
@@ -653,7 +690,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     },
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.button !== 0 || event.isPrimary === false) return;
-      drag.current = { pointerId: event.pointerId, origin: { x: event.clientX, y: event.clientY }, offset: givenOffset(), moved: false };
+      const at = { x: event.clientX, y: event.clientY };
+      drag.current = { pointerId: event.pointerId, origin: at, last: at, offset: givenOffset(), moved: false };
     },
     onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (touches.current.has(event.pointerId)) {
@@ -664,12 +702,13 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
           const next = currentPinch();
           pinch.current = next;
           movedAtRef.current = performance.now();
-          if (previous && next) zoomAt(next.distance / previous.distance, previous.midpoint, next.midpoint);
+          if (previous && next) zoomAt(BY_PINCH, next.distance / previous.distance, previous.midpoint, next.midpoint);
           return;
         }
       }
       const start = drag.current;
       if (!start || start.pointerId !== event.pointerId) return;
+      start.last = { x: event.clientX, y: event.clientY };
       const x = event.clientX - start.origin.x, y = event.clientY - start.origin.y;
       if (!start.moved) {
         if (Math.hypot(x, y) < PLAN_POINTER_SLOP[planPointer(event.pointerType)]) return;
@@ -678,7 +717,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         captureOn(event.currentTarget, event.pointerId);
         pan.grab(event.pointerId);
       }
-      change((value) => ({ ...value, offset: { x: start.offset.x + x, y: start.offset.y + y } }), undefined, true);
+      change((value) => ({ ...value, offset: { x: start.offset.x + x, y: start.offset.y + y } }), undefined, byPointer(start.pointerId));
     },
     onPointerUpCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.pointerType === "pen") {

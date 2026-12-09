@@ -6,6 +6,23 @@ import type { PlanPlacement } from "./planMotion";
 
 /** The wheel at rest this long ends its zoom: the view is drawn then, once. */
 export const WHEEL_REST_MS = 140;
+/**
+ * What a layer over the page draws around the frame, in frames on each side: a gesture shows it before the view is drawn
+ * again. A gesture that goes past it draws the view once (see PlanLiveScope.frame).
+ */
+export const PLAN_DRAWN_AROUND = 1;
+
+/** The frame grown by PLAN_DRAWN_AROUND frames on each side, with the page's offset in it: what a layer culls against. */
+export function planDrawnArea({ frame, offset }: { frame: { width: number; height: number }; offset: { x: number; y: number } }) {
+  const x = frame.width * PLAN_DRAWN_AROUND, y = frame.height * PLAN_DRAWN_AROUND;
+  return { frame: { width: frame.width + 2 * x, height: frame.height + 2 * y }, offset: { x: offset.x + x, y: offset.y + y } };
+}
+
+/**
+ * Who moves the plan: a pointer (`pointer:<id>`), the fingers of a pinch, the wheel. Only the owner of a gesture ends it;
+ * another that takes it over carries on from where it is.
+ */
+export type PlanGestureOwner = string;
 
 // Without animation frames (a document not rendered), each step is laid at once.
 const requestFrame = (callback: () => void) => typeof requestAnimationFrame === "function" ? requestAnimationFrame(callback) : null;
@@ -23,6 +40,14 @@ export type PlanLiveScope<V> = {
   commit: (view: V) => void;
   /** A gesture starts (true) or ends (false): what works in the background waits meanwhile. */
   onGesture?: (moving: boolean) => void;
+  /**
+   * The frame's size and the page's at scale 1. The layers draw around the frame (planDrawnArea): a gesture that shows the
+   * page past what they drew draws its view then, once, and goes on.
+   */
+  frame?: { width: number; height: number };
+  page?: { width: number; height: number } | null;
+  /** What the view is of (a page in a frame): another one ends a gesture under way, its view dropped. */
+  key?: unknown;
 };
 
 export type PlanLiveView<V> = {
@@ -30,17 +55,40 @@ export type PlanLiveView<V> = {
   waiting: () => V | null;
   /** Where the page is seen now: the gesture's view, or the one drawn. */
   placement: () => PlanPlacement;
-  /** A step of a gesture: laid on the sheet at once after a quiet frame, else at the next animation frame. */
-  step: (view: V) => void;
-  /** The gesture ends: its view is drawn, once. */
-  settle: () => void;
+  /**
+   * A step of a gesture: laid on the sheet at once after a quiet frame, else at the next animation frame. A step of another
+   * owner takes the gesture over (a pointer after the wheel: the wheel's rest no longer ends it).
+   */
+  step: (view: V, owner: PlanGestureOwner) => void;
+  /** The gesture ends: its view is drawn, once. Given an owner, only when it owns the gesture. */
+  settle: (owner?: PlanGestureOwner) => void;
   /** The gesture ends unless another step comes within `ms` (the wheel). */
-  settleAfter: (ms: number) => void;
+  settleAfter: (ms: number, owner: PlanGestureOwner) => void;
+  /** The gesture passes from one owner to another (a pinch to the finger left on the plan). */
+  handOver: (from: PlanGestureOwner, to: PlanGestureOwner) => void;
   /** Another change of the view, started from the gesture's, replaces it: nothing waits any more. */
   drop: () => void;
 };
 
 const translate = ({ x, y }: PlanPlacement) => `translate(${x}px, ${y}px)`;
+
+/** Whether `at` shows a part of the page outside what was drawn around the frame at `placed` (planDrawnArea). */
+function beyondDrawn(placed: PlanPlacement, at: PlanPlacement, frame: { width: number; height: number },
+  page: { width: number; height: number }) {
+  if (!(placed.scale > 0) || !(at.scale > 0)) return false;
+  // A span of the frame, in points of the page, within the page.
+  const span = (offset: number, scale: number, from: number, to: number, size: number) =>
+    [Math.max(0, (from - offset) / scale), Math.min(size, (to - offset) / scale)] as const;
+  const beyond = (axis: "x" | "y", side: "width" | "height") => {
+    const [seen0, seen1] = span(at[axis], at.scale, 0, frame[side], page[side]);
+    if (!(seen1 > seen0)) return false;
+    const around = frame[side] * PLAN_DRAWN_AROUND;
+    const [drawn0, drawn1] = span(placed[axis], placed.scale, -around, frame[side] + around, page[side]);
+    const pixel = 1 / at.scale;
+    return seen0 < drawn0 - pixel || seen1 > drawn1 + pixel;
+  };
+  return beyond("x", "width") || beyond("y", "height");
+}
 
 /**
  * The view of a plan while the member moves it (a drag, a pinch, the wheel), kept outside React: each step is laid on the
@@ -49,7 +97,8 @@ const translate = ({ x, y }: PlanPlacement) => `translate(${x}px, ${y}px)`;
  * its capture, the wheel rests). A plan of thousands of marks followed the finger at the pace React redrew them all.
  *
  * The host owns the sheet's transform through this hook: after each render, the sheet is laid where the screen drew it,
- * or where the gesture still under way has it.
+ * or where the gesture still under way has it. A gesture is ended by the input that owns it (a palm's lift, or the wheel's
+ * rest after a pointer took over, ends nothing), and dropped when the view is of another page or frame.
  */
 export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): PlanLiveView<V> {
   const waiting = useRef<V | null>(null);
@@ -58,6 +107,10 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
   const dirty = useRef(false);
   const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
   const moving = useRef(false);
+  const owner = useRef<PlanGestureOwner | null>(null);
+  /** The view was drawn during the gesture and the screen has not laid it yet: no other is drawn meanwhile. */
+  const drawing = useRef(false);
+  const laidKey = useRef<{ key: unknown } | null>(null);
 
   const live = useMemo<PlanLiveView<V>>(() => {
     const lay = () => {
@@ -66,6 +119,12 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
       if (view === null || !current?.sheet || !(current.placed.scale > 0)) return;
       const at = current.placementOf(view);
       current.sheet.style.transform = `${translate(at)} scale(${at.scale / current.placed.scale})`;
+      // Past what the layers drew around the frame: the view is drawn now, once, and the gesture goes on from it.
+      if (!drawing.current && current.frame && current.page && beyondDrawn(current.placed, at, current.frame, current.page)) {
+        drawing.current = true;
+        waiting.current = null;
+        current.commit(view);
+      }
     };
     const tick = () => {
       frame.current = null;
@@ -80,6 +139,7 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
       if (frame.current !== null) cancelFrame(frame.current);
       frame.current = null;
       dirty.current = false;
+      owner.current = null;
       if (!moving.current) return;
       moving.current = false;
       scope.current?.onGesture?.(false);
@@ -91,7 +151,8 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
       current.sheet.style.transform = translate(current.placed);
       current.sheet.style.willChange = "";
     };
-    const settle = () => {
+    const settle = (by?: PlanGestureOwner) => {
+      if (by !== undefined && by !== owner.current) return;
       const view = waiting.current;
       end();
       waiting.current = null;
@@ -105,8 +166,14 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
         const view = waiting.current;
         return view !== null && current ? current.placementOf(view) : current?.placed ?? { x: 0, y: 0, scale: 0 };
       },
-      step: (view) => {
+      step: (view, by) => {
         waiting.current = view;
+        if (by !== owner.current) {
+          // Another input takes the gesture over: the wheel's rest no longer ends it.
+          if (rest.current !== null) clearTimeout(rest.current);
+          rest.current = null;
+          owner.current = by;
+        }
         if (!moving.current) {
           moving.current = true;
           if (scope.current?.sheet) scope.current.sheet.style.willChange = "transform";
@@ -120,9 +187,12 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
         frame.current = requestFrame(tick);
       },
       settle,
-      settleAfter: (ms) => {
+      settleAfter: (ms, by) => {
         if (rest.current !== null) clearTimeout(rest.current);
-        rest.current = setTimeout(settle, ms);
+        rest.current = setTimeout(() => settle(by), ms);
+      },
+      handOver: (from, to) => {
+        if (owner.current === from) owner.current = to;
       },
       drop: () => {
         end();
@@ -131,9 +201,15 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
     };
   }, [scope]);
 
-  // After each render: the sheet where the screen drew it, or where the gesture under way has it.
+  // After each render: the sheet where the screen drew it, or where the gesture under way has it. A gesture on another page
+  // or frame than the one it moved is dropped.
   useLayoutEffect(() => {
     const current = scope.current;
+    drawing.current = false;
+    if (current && laidKey.current?.key !== current.key) {
+      if (laidKey.current) live.drop();
+      laidKey.current = { key: current.key };
+    }
     if (!current?.sheet) return;
     if (waiting.current !== null) {
       const at = current.placementOf(waiting.current);

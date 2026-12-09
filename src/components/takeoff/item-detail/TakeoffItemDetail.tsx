@@ -49,7 +49,7 @@ import {
   ItemDetailKeys, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailStrip, ItemDetailTrail, ItemDetailWindowsRail,
   PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey, type ItemDetailWindow,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
-import { ReviewFindingsWindowContext } from "@/components/takeoff/item-detail/reviewFindingsWindow";
+import { ReviewFindingsWindowContext, useReviewFindingsWindowValue } from "@/components/takeoff/item-detail/reviewFindingsWindow";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import {
   ItemDetailPlanFrame,
@@ -605,11 +605,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const surfaceContribution = surface?.role === "alternative" && contributions.length === 1
     && hasExplicitNetFloorBasis(contributions[0].measurementBasis) ? contributions[0] : null;
 
-  // The address the detail shows now: a move still waiting for a page does not act once another address arrived (the
-  // member's, the router's or the page's).
-  // The same function from one render to the next: the moves built on it (and the page turner the findings hear) stay.
-  const tableHref = useCallback((next: ItemDetailAddress) => itemDetailHref(projectId, next, tableQuery), [projectId, tableQuery]);
-  const hrefForAddress = givenHrefForAddress ?? tableHref;
+  // The address the detail shows now (the same function from one render to the next): a move still waiting for a page does
+  // not act once another address arrived (the member's, the router's or the page's).
+  const hrefForAddress = useCallback((next: ItemDetailAddress) => givenHrefForAddress?.(next) ?? itemDetailHref(projectId, next, tableQuery),
+    [givenHrefForAddress, projectId, tableQuery]);
   const shownAddress = hrefForAddress(address);
   const latestAddress = useRef(shownAddress);
   latestAddress.current = shownAddress;
@@ -1220,12 +1219,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       steps={analysis ? { hidden: hideItem, previous: Boolean(position && position.index > 0),
         next: Boolean(position && position.index + 1 < navigationTotal), onStep: (step) => void move(step) } : null} />
   );
-  // The findings' window as its context gives it: the same object while its open state is the same (a new one at each
-  // render drew the findings again at each step of the plan).
-  const findingsControl = panels.control("findings");
-  const { choice: findingsChoice, frameFolded: findingsFolded } = findingsControl;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the control's functions act on the same panel whatever the render.
-  const findingsWindow = useMemo(() => ({ id: WINDOW_IDS.findings, control: findingsControl }), [findingsChoice, findingsFolded]);
+  const findingsWindow = useReviewFindingsWindowValue(WINDOW_IDS.findings, panels.control("findings"));
   // An ouvrage repéré of the plan shown turns its page in place.
   const findingsPanel = blocked || !reviewFindings ? null : (
     <ReviewFindingsWindowContext.Provider key="findings" value={findingsWindow}>

@@ -1302,19 +1302,23 @@ describe("a refused read", () => {
 });
 
 describe("the layer", () => {
-  it("draws only the marks of the part of the page shown, and says the server's total apart from the number loaded", async () => {
-    const marks = [mark(1, { x: 0.1, y: 0.1 }), mark(2, { x: 0.9, y: 0.9 }), mark(3, { x: 0.3, y: 0.2, state: "removed" })];
-    // Zoom 2, the frame shows the top-left quarter of the page.
-    const served = double(view(marks, { total: 1500, nextAfter: id(3) }));
+  it("draws the marks of the part of the page shown and around it, and says the server's total apart from the number loaded", async () => {
+    const marks = [mark(1, { x: 0.1, y: 0.1 }), mark(2, { x: 0.9, y: 0.9 }), mark(3, { x: 0.3, y: 0.2, state: "removed" }),
+      mark(4, { x: 0.4, y: 0.35 })];
+    // Zoom 4, the frame shows the top-left sixteenth of the page; a frame around it is drawn too, which a pan shows before
+    // the view is drawn again (planDrawnArea): the top-left quarter.
+    const served = double(view(marks, { total: 1500, nextAfter: id(4) }));
     // A page of 1,500 marks: every lot after the first has more after it.
     const first = served.reader.readPage;
     served.reader.readPage = vi.fn(async (input) => (input.after ? { ...(await first({ ...input, after: null })), marks: [], loaded: 0 }
       : first(input))) as typeof first;
     mount(served.reader,
-      { frame: frame({ scale: 2, frame: { width: 1000, height: 500 } }) });
+      { frame: frame({ scale: 4, frame: { width: 1000, height: 500 } }) });
     const layer = await screen.findByTestId("reperes-calque");
-    expect(within(layer).getAllByTestId("repere").map((element) => element.getAttribute("data-mark"))).toEqual([id(1)]);
-    expect(panel()).toHaveTextContent("1497 autres repères sur la page.");
+    expect(within(layer).getAllByTestId("repere").map((element) => element.getAttribute("data-mark"))).toEqual([id(1), id(4)]);
+    // What the layer says it draws is what the frame shows.
+    expect(layer).toHaveAttribute("data-drawn", "1");
+    expect(panel()).toHaveTextContent("1496 autres repères sur la page.");
     // Five lots read without asking, the rest on demand.
     expect(vi.mocked(served.reader.readPage).mock.calls.filter(([input]) => input.after)).toHaveLength(4);
     expect(screen.getByRole("button", { name: "Charger la suite" })).toBeInTheDocument();

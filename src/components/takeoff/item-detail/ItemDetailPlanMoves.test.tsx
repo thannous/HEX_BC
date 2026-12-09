@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { Profiler, useEffect, type ReactNode } from "react";
+import { Profiler, useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Reported by members (2026-12-08): moving or zooming the plan of a poste ended in « Maximum update depth exceeded », the
@@ -54,8 +54,8 @@ function KeepLabels() {
 }
 
 /** The detail as it holds the plan: the view's hook above the scopes, the layers over the page. */
-function Detail({ children }: { children?: ReactNode }) {
-  const plan = useItemDetailPlan({ resolution: ready, page: 7, pagesOfInterest: [2, 7], emptyMessage: "Aucun plan.", onPage: () => undefined,
+function Detail({ children, page = 7 }: { children?: ReactNode; page?: number }) {
+  const plan = useItemDetailPlan({ resolution: ready, page, pagesOfInterest: [2, 7], emptyMessage: "Aucun plan.", onPage: () => undefined,
     insets: { top: 40, right: 200, bottom: 60, left: 100 } });
   return (
     <CountMarksScope projectId={PROJECT} answer={answer} page={7} itemLabels={{}} reader={marks.reader}>
@@ -107,7 +107,17 @@ async function mount() {
   return plan;
 }
 
-const sheetTransform = () => screen.getByRole("img", { name: "Plan fictif R+1, page 7" }).parentElement!.style.transform;
+const sheetTransform = () => screen.getByRole("img", { name: /^Plan fictif R\+1, page \d$/ }).parentElement!.style.transform;
+/** Where the sheet is laid now: its pan, and a gesture's zoom over the page drawn. */
+function laid() {
+  const transform = sheetTransform();
+  const [, x, y] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(transform)!.map(Number);
+  const scale = /scale\(([^)]+)\)/.exec(transform);
+  return { x: x!, y: y!, scale: scale ? Number(scale[1]) : 1 };
+}
+/** The marks the layer draws. */
+const drawnMarks = () => new Set(within(screen.getByTestId("reperes-calque")).queryAllByTestId("repere")
+  .map((element) => element.getAttribute("data-mark")));
 const sheetWidth = () => Number.parseFloat(screen.getByRole("img", { name: "Plan fictif R+1, page 7" }).style.width);
 const sheetHeight = () => Number.parseFloat(screen.getByRole("img", { name: "Plan fictif R+1, page 7" }).style.height);
 
@@ -284,6 +294,150 @@ function GuidedPlan() {
     </CountMarksScope>
   );
 }
+
+// Review of the plan viewer's branch (2026-12-09): a gesture was ended by any input's release, a held drag went on moving
+// the next page or undid a mark brought, and what a long pan showed had no marks until the pointer lifted.
+describe("a gesture and its owner", () => {
+  const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
+
+  it("leaves the next page where it is shown when a drag held across the turn moves on", async () => {
+    const turner: { turn?: (page: number) => void } = {};
+    function Turning() {
+      const [page, setPage] = useState(7);
+      useEffect(() => { turner.turn = setPage; }, []);
+      return <Detail page={page} />;
+    }
+    render(<Turning />);
+    await settle();
+    await nextFrame();
+    await settle();
+    const plan = screen.getByTestId("poste-detail-plan");
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 500, clientY: 300 });
+    await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 560, clientY: 300 }); });
+    await nextFrame();
+    await act(async () => turner.turn!(8));
+    await settle();
+    const shown = laid();
+    await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 561, clientY: 300 }); });
+    await nextFrame();
+    expect(laid()).toEqual(shown);
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 561, clientY: 300 });
+    await settle();
+    expect(laid()).toEqual(shown);
+  });
+
+  it("goes on with a held drag from the place a bring gave, without going back", async () => {
+    const plan = await mount();
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 500, clientY: 300 });
+    await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 560, clientY: 300 }); });
+    await nextFrame();
+    await act(async () => { given!.bring({ x0: 0.8, y0: 0.8, x1: 0.82, y1: 0.82 }); });
+    await settle();
+    const brought = laid();
+    await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 561, clientY: 300 }); });
+    await nextFrame();
+    expect(laid().x - brought.x).toBeCloseTo(1, 3);
+    expect(laid().y).toBeCloseTo(brought.y, 3);
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 561, clientY: 300 });
+    await settle();
+    expect(laid().x - brought.x).toBeCloseTo(1, 3);
+  });
+
+  it("ends a pen's drag on the pen's release, never on a palm's", async () => {
+    const plan = await mount();
+    const pen = { pointerId: 7, pointerType: "pen", isPrimary: true, button: 0 };
+    const palm = { pointerId: 9, pointerType: "touch", isPrimary: false, button: 0, width: 40, height: 40 };
+    const start = laid();
+    fireEvent.pointerDown(plan, { ...pen, clientX: 500, clientY: 300 });
+    await act(async () => { fireEvent.pointerMove(plan, { ...pen, clientX: 540, clientY: 300 }); });
+    await nextFrame();
+    const from = commits.length;
+    fireEvent.pointerDown(plan, { ...palm, clientX: 700, clientY: 500 });
+    fireEvent.pointerUp(plan, { ...palm, clientX: 700, clientY: 500 });
+    await settle();
+    // The palm's lift drew nothing: the pen's drag is still under way, laid on the sheet alone.
+    expect(commits.length - from).toBe(0);
+    expect(sheetTransform()).toContain("scale");
+    await act(async () => { fireEvent.pointerMove(plan, { ...pen, clientX: 580, clientY: 300 }); });
+    await nextFrame();
+    expect(laid().x - start.x).toBeCloseTo(80, 3);
+    fireEvent.pointerUp(plan, { ...pen, clientX: 580, clientY: 300 });
+    await settle();
+    expect(laid()).toMatchObject({ x: start.x + 80, scale: 1 });
+  });
+
+  it("lets a drag that follows the wheel go on past the wheel's rest, and draws both at its end", async () => {
+    const plan = await mount();
+    const width = sheetWidth();
+    await act(async () => { fireEvent.wheel(plan, { ctrlKey: true, deltaY: -10, clientX: 500, clientY: 300 }); });
+    await nextFrame();
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 500, clientY: 300 });
+    await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 540, clientY: 300 }); });
+    await nextFrame();
+    const from = commits.length;
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, WHEEL_REST_MS + 40)); });
+    await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 560, clientY: 300 }); });
+    await nextFrame();
+    // The wheel's rest came during the drag: nothing was drawn, the sheet is still scaled by the gesture.
+    expect(commits.length - from).toBeLessThanOrEqual(1);
+    expect(laid().scale).toBeCloseTo(1.15, 4);
+    const moved = laid();
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 560, clientY: 300 });
+    await settle();
+    expect(laid()).toMatchObject({ scale: 1 });
+    expect(laid().x).toBeCloseTo(moved.x, 3);
+    expect(sheetWidth() / width).toBeCloseTo(1.15, 3);
+  });
+
+  it("pans with the finger left on the plan once the other finger of a pinch lifts", async () => {
+    const plan = await mount();
+    const first = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };
+    const second = { pointerId: 3, pointerType: "touch", isPrimary: false, button: 0 };
+    fireEvent.pointerDown(plan, { ...first, clientX: 400, clientY: 300 });
+    fireEvent.pointerDown(plan, { ...second, clientX: 600, clientY: 300 });
+    await act(async () => { fireEvent.pointerMove(plan, { ...second, clientX: 640, clientY: 300 }); });
+    await nextFrame();
+    fireEvent.pointerUp(plan, { ...second, clientX: 640, clientY: 300 });
+    await settle();
+    const pinched = laid();
+    await act(async () => { fireEvent.pointerMove(plan, { ...first, clientX: 460, clientY: 300 }); });
+    await nextFrame();
+    expect(laid().x - pinched.x).toBeCloseTo(60, 3);
+    fireEvent.pointerUp(plan, { ...first, clientX: 460, clientY: 300 });
+    await settle();
+    expect(laid().scale).toBe(1);
+    expect(laid().x - pinched.x).toBeCloseTo(60, 3);
+  });
+
+  it("draws the marks a long pan shows before the pointer lifts", async () => {
+    const plan = await mount();
+    // Zoomed in: the frame shows about a quarter of the page's width.
+    for (let notch = 0; notch < 12; notch += 1) await act(async () => { fireEvent.wheel(plan, { ctrlKey: true, deltaY: -10, clientX: 500, clientY: 300 }); });
+    await nextFrame();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, WHEEL_REST_MS + 20)); });
+    await settle();
+    const before = drawnMarks();
+    // A pan of a frame and a half to the right, by steps: past what was drawn around the frame.
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 100, clientY: 300 });
+    for (let x = 140; x <= 1600; x += 40) {
+      await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: x, clientY: 300 }); });
+      await nextFrame();
+    }
+    await settle();
+    // What the frame shows now, of the page: every mark there is drawn, some of them new, the pointer still down.
+    const at = laid();
+    const scale = given!.scale * at.scale;
+    const [width, height] = [1190.55 * scale, 841.89 * scale];
+    const seen = { x0: -at.x / width + 0.01, x1: (1000 - at.x) / width - 0.01, y0: -at.y / height + 0.01, y1: (700 - at.y) / height - 0.01 };
+    const inSight = MARKS.filter(({ x, y }) => x !== null && y !== null && x >= seen.x0 && x <= seen.x1 && y >= seen.y0 && y <= seen.y1)
+      .map(({ markId }) => markId);
+    const drawn = drawnMarks();
+    expect(inSight.length).toBeGreaterThan(5);
+    expect(inSight.filter((markId) => !drawn.has(markId))).toEqual([]);
+    expect(inSight.some((markId) => !before.has(markId))).toBe(true);
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 1600, clientY: 300 });
+  });
+});
 
 describe("the plan fitted during the guided review", () => {
   it("stays fitted after « Ajuster »: the candidate, centred at each zoom until then, is not centred again", async () => {

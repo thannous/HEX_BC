@@ -243,7 +243,7 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
     data-testid="surbrillance-poste-annonce">{said.text}</p>, overlay) : null;
   if (hidden || !status) return <>{announced}</>;
 
-  const { page: pagePixels, visible } = highlightedPage(frame);
+  const { page: pagePixels, visible, around } = highlightedPage(frame);
   const slot = frame.symbols.barSlot;
   const bar = (
     <div className="contents" {...keepFocus}>
@@ -281,7 +281,7 @@ export function PosteHighlightLayer({ frame, selection, summaries, posteKey, ans
     <>
       {announced}
       {chosen.length ? <IdenticalSymbolsHighlight counted={chosen} legend={NO_LEGEND} current={current} page={pagePixels} visible={visible}
-        appearKey={setKey} display={shownDisplay.display} ids={IDS} /> : null}
+        around={around} appearKey={setKey} display={shownDisplay.display} ids={IDS} /> : null}
       {slot ? createPortal(bar, slot) : overlay ? createPortal(bar, overlay) : null}
     </>
   );
