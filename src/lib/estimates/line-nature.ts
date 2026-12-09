@@ -32,6 +32,9 @@ type LineNatureSource = {
   h_mo?: number | null;
   h_mo_atelier?: number | null;
   h_mo_chantier?: number | null;
+  h_mo_per_unit?: number | null;
+  h_mo_atelier_per_unit?: number | null;
+  h_mo_chantier_per_unit?: number | null;
   labor_role_id?: string | null;
   labor_role_atelier_id?: string | null;
   labor_role_chantier_id?: string | null;
@@ -45,10 +48,14 @@ const SUPPLY_COMPONENT_KEYS = [
   "selected_supplier_price_id",
 ] as const;
 
+// Same keys as the batch writer's promotion (estimate_items_batch): engine v3 enters hours per unit.
 const LABOR_COMPONENT_KEYS = [
   "h_mo",
   "h_mo_atelier",
   "h_mo_chantier",
+  "h_mo_per_unit",
+  "h_mo_atelier_per_unit",
+  "h_mo_chantier_per_unit",
   "labor_role_id",
   "labor_role_atelier_id",
   "labor_role_chantier_id",
@@ -71,6 +78,9 @@ function hasLaborComponent(item: LineNatureSource) {
     (item.h_mo ?? 0) > 0 ||
     (item.h_mo_atelier ?? 0) > 0 ||
     (item.h_mo_chantier ?? 0) > 0 ||
+    (item.h_mo_per_unit ?? 0) > 0 ||
+    (item.h_mo_atelier_per_unit ?? 0) > 0 ||
+    (item.h_mo_chantier_per_unit ?? 0) > 0 ||
     Boolean(item.labor_role_id) ||
     Boolean(item.labor_role_atelier_id) ||
     Boolean(item.labor_role_chantier_id)
