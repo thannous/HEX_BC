@@ -826,13 +826,16 @@ describe("estimate pdf generator", () => {
       authenticatedSupabase as never,
     );
 
+    // A historical document has no copy: the placeholder name of the e-mail attachment, as for a sent one.
     await expect(getEstimatePdfStatus(VERSION_ID)).resolves.toMatchObject({
       status: "ready",
       file_path: legacyCommercialPath,
+      download_filename: "Devis_émis.pdf",
     });
     expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalledWith(
       legacyCommercialPath,
       3600,
+      { download: "Devis_émis.pdf" },
     );
   });
 
@@ -926,9 +929,12 @@ describe("estimate pdf generator", () => {
       "begin_estimate_pdf_generation",
       expect.any(Object),
     );
+    // The saved file is named after the frozen reference, like the e-mail attachment.
+    expect(result).toMatchObject({ download_filename: "HEX_D26001MM.pdf" });
     expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalledWith(
       result.file_path,
       3600,
+      { download: "HEX_D26001MM.pdf" },
     );
   });
 
@@ -959,7 +965,8 @@ describe("estimate pdf generator", () => {
     );
     expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalledWith(
       expectedPath,
-      3600
+      3600,
+      { download: "HEX_D26001MM.pdf" }
     );
     expect(authenticatedSupabase.__mocks.createSignedUrl).not.toHaveBeenCalledWith(
       "foreign-tenant/foreign-project/private.pdf",

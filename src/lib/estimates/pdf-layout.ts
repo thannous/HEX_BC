@@ -224,9 +224,16 @@ export function writeEstimatePdfLayoutSearchParams(
   return target;
 }
 
+/**
+ * Where a layout is used: the issued commercial PDF (cover, quote table, « Conditions, précisions et accord » page,
+ * then the CGV) or the printed HTML page of the editor, where `conditionsPlacement` still moves the precisions.
+ */
+export type EstimateLayoutOutput = "pdf" | "print";
+
 export function estimateEstimatePdfPageCount(
   layout: EstimatePdfLayoutOptions,
-  configuration: EstimatePdfLayoutConfiguration | null
+  configuration: EstimatePdfLayoutConfiguration | null,
+  output: EstimateLayoutOutput = "pdf"
 ) {
   if (!configuration) return null;
 
@@ -239,6 +246,14 @@ export function estimateEstimatePdfPageCount(
   const visibleRows =
     sectionCount +
     (layout.detailLevel === "lines" ? configuration.lineCount : 0);
+  const termsPages = layout.includeTerms && configuration.terms.available ? 1 : 0;
+  if (output === "pdf") {
+    // Rows of the PDF table per page after the cover, measured on A4 renders.
+    const pdfRowsPerPage =
+      layout.density === "compact" ? 33 : layout.density === "comfortable" ? 24 : 27;
+    const tablePages = Math.max(1, Math.ceil(visibleRows / pdfRowsPerPage));
+    return 1 + tablePages + 1 + termsPages;
+  }
   const rowsPerPage =
     layout.density === "compact"
       ? 42
@@ -250,7 +265,6 @@ export function estimateEstimatePdfPageCount(
     configuration.hasConditions && layout.conditionsPlacement === "new_page"
       ? 1
       : 0;
-  const termsPages = layout.includeTerms && configuration.terms.available ? 1 : 0;
 
   return quotePages + conditionsPages + termsPages;
 }

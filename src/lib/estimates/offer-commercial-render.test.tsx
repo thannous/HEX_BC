@@ -156,6 +156,60 @@ describe("captured commercial company — real HTML/PDF integration before rende
     } finally { Object.assign(mutableCompany, structuredClone(originalCompany)); }
   }, 20_000);
 
+  // Devis PDF 2026-12-09: a cover, the quote table from page 2 under a header line, the « Conditions, précisions et
+  // accord » page on its own page, then the CGV; « Page x / n » on every page. Only the frozen copy is read.
+  it("lays out cover, table, conditions and accord, then the CGV, with a header line and page numbers", async () => {
+    const contract = captured();
+    contract.rows = [
+      { kind: "section", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", parentId: null, position: 0, depth: 0, number: "1",
+        title: "CAPTURED LOT A", saleHtCents: 15000 },
+      { ...captured().rows[0]!, parentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", depth: 1 } as ClientContract1["rows"][number],
+    ];
+    contract.exclusions = "CAPTURED PARAGRAPH A\n- CAPTURED BULLET A\n• CAPTURED BULLET B";
+    for (const placement of ["auto", "new_page"] as const) {
+      const input: Props = { contract, layout: { ...layout(), conditionsPlacement: placement }, terms: terms() };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      expect(pages).toHaveLength(4);
+      pages.forEach((page, index) => expect(page).toContain(`Page ${index + 1} / 4`));
+      const [cover, table, conditions, cgv] = pages as [string, string, string, string];
+      expect(cover).toContain("Proposition commerciale CAPTURED PROJECT A");
+      expect(cover).toContain("Référence devis CAPTURED_OFFER_A_V2");
+      // 2026-10-13 + 45 days, in UTC.
+      expect(cover).toContain("Valable jusqu’au 27/11/2026");
+      expect(cover).toContain("Voir page « Conditions, précisions et accord »");
+      expect(cover).not.toContain("CAPTURED LINE A");
+      const header = "Offre CAPTURED_OFFER_A_V2 – Version 2 – 13/10/2026 – CAPTURED PROJECT A";
+      expect(cover).not.toContain(header);
+      for (const page of [table, conditions, cgv]) expect(page).toContain(header);
+      expect(table).toContain("Désignation");
+      expect(table).toContain("CAPTURED LOT A");
+      expect(table).toContain("CAPTURED LINE A");
+      expect(table).not.toContain("Récapitulatif financier");
+      expect(conditions).toContain("Conditions, précisions et accord");
+      expect(conditions).toContain("CAPTURED PARAGRAPH A • CAPTURED BULLET A • CAPTURED BULLET B");
+      expect(conditions).not.toContain("- CAPTURED BULLET A");
+      expect(conditions).toContain("Récapitulatif financier");
+      expect(conditions).toMatch(/180,00\s*€/);
+      expect(conditions).toContain("Bon pour accord du client");
+      expect(conditions).toContain("Nom / Société");
+      expect(conditions).toContain("Cachet et signature");
+      expect(cgv).toContain("CAPTURED SYNTHETIC TERMS A");
+    }
+  }, 20_000);
+
+  it("prints the reverse-charge notice under the summary and says the last page when no CGV follow", async () => {
+    const contract = captured();
+    contract.version.contractorRole = "subcontractor";
+    contract.totals = { saleHtCents: 15000, taxCents: 0, calculatedTtcCents: 15000, payableTtcCents: 15000, roundingAdjustmentCents: 0 };
+    contract.exclusions = null;
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expect(pages).toHaveLength(3);
+    expect(pages[0]).toContain("Conditions Voir dernière page");
+    expect(pages[2]).toContain("Autoliquidation");
+    expect(pages[2]).not.toContain("Précisions et limites de prestation");
+  }, 20_000);
+
   it("refuses missing captured company or incomplete included terms before rendering", () => {
     const missingCompany = { contract: { ...captured(), company: null }, layout: layout(), terms: terms() };
     const missingTerms = { contract: captured(), layout: layout(), terms: null };

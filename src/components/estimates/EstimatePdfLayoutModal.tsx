@@ -33,6 +33,7 @@ import {
   normalizeEstimatePdfLayoutOptions,
   type EstimatePdfLayoutConfiguration,
   type EstimatePdfLayoutOptions,
+  type EstimateLayoutOutput,
   type EstimatePdfPreset,
 } from "@/lib/estimates/pdf-layout";
 
@@ -42,6 +43,11 @@ type EstimatePdfLayoutModalProps = {
   versionId: string;
   initialLayout?: EstimatePdfLayoutOptions;
   confirmLabel?: string;
+  /**
+   * `pdf` (default): the issued PDF always puts the precisions on its last page, so the choice is hidden.
+   * `print`: the printed page of the editor, where they may start a new page.
+   */
+  output?: EstimateLayoutOutput;
   onConfirm: (layout: EstimatePdfLayoutOptions) => Promise<void> | void;
 } & ({ requiresDraftLock: true } | { requiresDraftLock?: false });
 
@@ -112,6 +118,7 @@ export function EstimatePdfLayoutModal({
   versionId,
   initialLayout = DEFAULT_ESTIMATE_PDF_LAYOUT,
   confirmLabel = "Générer le PDF",
+  output = "pdf",
   onConfirm,
   requiresDraftLock = false,
 }: Readonly<EstimatePdfLayoutModalProps>) {
@@ -286,7 +293,7 @@ export function EstimatePdfLayoutModal({
   const activePreset = PRESET_OPTIONS.find((preset) =>
     matchesPreset(layout, preset.value)
   )?.value;
-  const estimatedPageCount = estimateEstimatePdfPageCount(layout, configuration);
+  const estimatedPageCount = estimateEstimatePdfPageCount(layout, configuration, output);
   const termsRequired = configuration?.terms.policy === "required";
   const termsAvailable = configuration?.terms.available === true;
   const hasConditions = configuration?.hasConditions !== false;
@@ -433,9 +440,11 @@ export function EstimatePdfLayoutModal({
                     <dt className="text-xs text-muted-foreground">Pages jointes</dt>
                     <dd className="mt-1 font-medium text-foreground">
                       {[
-                        hasConditions && layout.conditionsPlacement === "new_page"
-                          ? "Précisions"
-                          : null,
+                        output === "pdf"
+                          ? "Conditions et accord"
+                          : hasConditions && layout.conditionsPlacement === "new_page"
+                            ? "Précisions"
+                            : null,
                         layout.includeTerms ? "CGV" : null,
                       ]
                         .filter(Boolean)
@@ -462,7 +471,7 @@ export function EstimatePdfLayoutModal({
                 Pages complémentaires
               </legend>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <label className={checkboxCardClass}>
+                {output === "print" ? <label className={checkboxCardClass}>
                   <input
                     type="checkbox"
                     className="mt-1 size-4 shrink-0 accent-primary"
@@ -485,7 +494,7 @@ export function EstimatePdfLayoutModal({
                       Sinon, elles suivent directement les totaux.
                     </span>
                   </span>
-                </label>
+                </label> : null}
 
                 <label className={checkboxCardClass}>
                   <input

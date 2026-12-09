@@ -1,6 +1,12 @@
 export const ESTIMATE_SERVICE_LIMITS_TITLE =
   "Précisions et limites de prestation";
 
+/** Dernière page du devis commercial (avant les CGV) : précisions, récapitulatif financier et accord. */
+export const ESTIMATE_CONDITIONS_PAGE_TITLE = "Conditions, précisions et accord";
+
+export const ESTIMATE_ACCORD_INSTRUCTION =
+  "Merci d’approuver ce devis en portant la mention « Bon pour accord – Lu et approuvé ».";
+
 /**
  * EST-E27 — mention légale d'autoliquidation.
  *

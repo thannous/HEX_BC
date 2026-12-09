@@ -17,6 +17,8 @@ export type EstimatePdfStatus = "missing" | "processing" | "failed" | "ready";
 export type EstimatePdfStatusResponse = {
   status: EstimatePdfStatus;
   downloadUrl?: string;
+  /** Name given by the server: the frozen reference of the published copy, as in the e-mail attachment. */
+  downloadFilename?: string;
   filePath?: string;
   sha256Hash?: string;
   generatedAt?: string;
@@ -49,6 +51,8 @@ function parseEstimatePdfStatus(payload: unknown): EstimatePdfStatusResponse | n
     status: rawStatus,
     downloadUrl:
       toNonEmptyString(root.download_url) ?? toNonEmptyString(root.downloadUrl) ?? undefined,
+    downloadFilename:
+      toNonEmptyString(root.download_filename) ?? toNonEmptyString(root.downloadFilename) ?? undefined,
     filePath: toNonEmptyString(root.file_path) ?? toNonEmptyString(root.filePath) ?? undefined,
     sha256Hash:
       toNonEmptyString(root.sha256_hash) ?? toNonEmptyString(root.sha256Hash) ?? undefined,
@@ -175,8 +179,10 @@ export async function fetchEstimatePdfLayoutConfiguration(
 }
 
 /** Fetch the authorized binary before announcing success. Opening a popup after
- * asynchronous generation can be blocked even though the server job is ready. */
-export async function downloadEstimatePdf(versionId: string): Promise<void> {
+ * asynchronous generation can be blocked even though the server job is ready.
+ * `filename` is the name of the ready status (the server's), which a redirected
+ * response no longer exposes. */
+export async function downloadEstimatePdf(versionId: string, filename?: string): Promise<void> {
   const response = await fetch(`/api/estimates/${versionId}/pdf`, { credentials: "same-origin" });
   if (!response.ok) {
     const payload = await readJson(response);
@@ -189,7 +195,8 @@ export async function downloadEstimatePdf(versionId: string): Promise<void> {
   if (await blob.slice(0, 5).text() !== "%PDF-") {
     throw new Error("Le fichier reçu n'est pas un PDF valide.");
   }
-  downloadBlob(blob, extractFilenameFromContentDisposition(response.headers.get("content-disposition")) ?? `devis-${versionId}.pdf`);
+  downloadBlob(blob, filename
+    ?? extractFilenameFromContentDisposition(response.headers.get("content-disposition")) ?? `devis-${versionId}.pdf`);
 }
 
 export async function fetchEstimatePdfStatus(

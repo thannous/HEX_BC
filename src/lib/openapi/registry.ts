@@ -255,6 +255,7 @@ const pdfStatusSchema = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("ready"),
     download_url: z.string().url(),
+    download_filename: z.string(),
     file_path: z.string(),
     sha256_hash: z.string().optional(),
     generated_at: z.string().optional(),

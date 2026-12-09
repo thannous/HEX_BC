@@ -37,7 +37,23 @@ describe("EstimatePdfLayoutModal", () => {
     });
   });
 
-  it("conserve les pages complémentaires lors d'un changement de préréglage", async () => {
+  it("masque le choix des précisions pour le PDF émis, qui les met toujours en dernière page", async () => {
+    const onConfirm = vi.fn();
+    render(
+      <EstimatePdfLayoutModal
+        open
+        onOpenChange={vi.fn()}
+        versionId="version-1"
+        onConfirm={onConfirm}
+      />
+    );
+
+    await screen.findByText("5 pages estimées");
+    expect(screen.queryByRole("checkbox", { name: /Précisions sur une page séparée/i })).toBeNull();
+    expect(screen.getByText("Conditions et accord + CGV")).toBeInTheDocument();
+  });
+
+  it("conserve les pages complémentaires de l'impression lors d'un changement de préréglage", async () => {
     fetchConfigurationMock.mockResolvedValue({
       lineCount: 26,
       sectionCountsByLevel: { 1: 2, 2: 4, 3: 3, 4: 1 },
@@ -57,6 +73,7 @@ describe("EstimatePdfLayoutModal", () => {
         open
         onOpenChange={vi.fn()}
         versionId="version-1"
+        output="print"
         onConfirm={onConfirm}
       />
     );

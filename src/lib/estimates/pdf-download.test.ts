@@ -15,4 +15,12 @@ describe("PDF download receipt", () => {
     await expect(downloadEstimatePdf("owned-version")).rejects.toThrow("Le fichier reçu n'est pas un PDF valide.");
     expect(downloadBlob).not.toHaveBeenCalled();
   });
+
+  it("saves the PDF under the name of the ready status, the same as the e-mail attachment", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("%PDF-1.7 fictive", {
+      headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="autre.pdf"' },
+    })));
+    await downloadEstimatePdf("owned-version", "HEX_D26042CM_V2.pdf");
+    expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "HEX_D26042CM_V2.pdf");
+  });
 });

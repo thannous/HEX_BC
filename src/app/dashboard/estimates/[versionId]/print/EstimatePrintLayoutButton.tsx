@@ -102,6 +102,7 @@ export function EstimatePrintLayoutButton({
         requiresDraftLock={false}
         initialLayout={initialLayout}
         confirmLabel="Appliquer et imprimer"
+        output="print"
         onConfirm={handleConfirm}
       />
     </>
