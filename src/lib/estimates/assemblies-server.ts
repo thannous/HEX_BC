@@ -56,6 +56,7 @@ import type {
 } from "@/lib/estimates/schemas";
 import { listTemplateLinesConvertedForV3 } from "@/lib/estimates/template-v3-hours";
 import type { Database, Json } from "@/types/database";
+import { parseKitPriceOptions, type KitPriceChoice } from "@/lib/estimates/kit-price-sources";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 type Supabase = SupabaseClient<Database>;
@@ -676,10 +677,15 @@ async function assertAssemblyLaborRolesResolved(input: {
   );
 }
 
+/** Kits lot B: a tariff chosen at insertion is no longer one the line may take (checked by the database). */
+export const KIT_PRICE_CHOICE_INVALID_MESSAGE =
+  "Un tarif choisi n'est plus valable pour sa ligne. Rechargez les prix des articles et recommencez.";
+
 export async function insertAssemblyIntoVersion(input: {
   assemblyId: string;
   versionId: string;
   afterItemId?: string | null;
+  priceChoices?: KitPriceChoice[];
 }) {
   const context = await getAuthenticatedContext();
   const { supabase, tenantId, userId } = context;
@@ -733,10 +739,14 @@ export async function insertAssemblyIntoVersion(input: {
       p_version_id: input.versionId,
       p_assembly_id: input.assemblyId,
       p_after_item_id: input.afterItemId ?? null,
+      p_price_choices: (input.priceChoices ?? []) as unknown as Json,
     }
   );
 
   if (error) {
+    if (errorMessageContains(error, "KIT_PRICE_CHOICE_INVALID")) {
+      throw badRequest(KIT_PRICE_CHOICE_INVALID_MESSAGE, error, "KIT_PRICE_CHOICE_INVALID");
+    }
     if (errorMessageContains(error, "estimate assembly not found")) {
       throw notFound(
         "Ouvrage introuvable.",
@@ -978,4 +988,35 @@ export async function insertTemplateIntoVersion(input: {
   return {
     items: orderedItems,
   };
+}
+
+/**
+ * Kits lot B: the insertion form of one or several kits: their article lines (with those of nested kits), each with its
+ * article's reference price and the tariffs valid today that the line may take (public.estimate_assembly_price_options,
+ * active company only).
+ */
+export async function getAssemblyPriceOptions(input: { versionId: string; assemblyIds: string[] }) {
+  const context = await getAuthenticatedContext();
+  const { supabase } = context;
+  assertCanWriteEstimateWorkflows(context.tenantRole);
+  await getVersionAccessOrThrow(supabase, input.versionId, context);
+
+  const { data, error } = await supabase.rpc("estimate_assembly_price_options", {
+    p_version_id: input.versionId,
+    p_assembly_ids: [...new Set(input.assemblyIds)],
+  });
+  if (error) {
+    if (errorMessageContains(error, "estimate assembly not found")) {
+      throw notFound("Ouvrage introuvable.", error, "ESTIMATE_ASSEMBLY_NOT_FOUND");
+    }
+    if (errorMessageContains(error, "estimate version not found")) {
+      throw notFound("Version de chiffrage introuvable.", error);
+    }
+    throw mapSupabaseError(error, "Impossible de charger les prix des articles des ouvrages.");
+  }
+  try {
+    return parseKitPriceOptions(data);
+  } catch (parseError) {
+    throw internalError("Prix des articles illisibles.", parseError, "KIT_PRICE_OPTIONS_UNREADABLE");
+  }
 }

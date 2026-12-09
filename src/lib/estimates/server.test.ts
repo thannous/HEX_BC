@@ -1345,6 +1345,33 @@ describe("estimate assemblies insertion", () => {
       expect.anything()
     );
   });
+
+  it("kits, lot B : transmet les tarifs choisis et nomme un tarif que la base refuse", async () => {
+    const supabase = createAssemblyInsertSupabaseMock({
+      rpcError: { code: "22023", message: "KIT_PRICE_CHOICE_INVALID", details: ITEM_ID_1, hint: null },
+    });
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    const priceChoices = [{ assembly_item_id: ITEM_ID_1, supplier_price_id: ITEM_ID_2 }];
+
+    await expect(
+      insertAssemblyIntoVersion({ assemblyId: ASSEMBLY_ID, versionId: VERSION_ID, priceChoices })
+    ).rejects.toMatchObject({ status: 400, code: "KIT_PRICE_CHOICE_INVALID" });
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      "insert_estimate_assembly_with_receipt",
+      expect.objectContaining({ p_price_choices: priceChoices })
+    );
+  });
+
+  it("kits, lot B : sans choix, chaque ligne garde son prix de référence", async () => {
+    const supabase = createAssemblyInsertSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+    await insertAssemblyIntoVersion({ assemblyId: ASSEMBLY_ID, versionId: VERSION_ID });
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      "insert_estimate_assembly_with_receipt",
+      expect.objectContaining({ p_price_choices: [] })
+    );
+  });
 });
 
 function createTemplateInsertSupabaseMock(input?: {

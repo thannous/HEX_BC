@@ -21,6 +21,7 @@ import { deleteEstimateItem } from "@/lib/estimates/items-client";
 import { duplicateEstimateSection } from "@/lib/estimates/section-copy-client";
 import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import { insertAssemblyIntoVersion } from "@/lib/estimates/assemblies-client";
+import type { KitPriceChoice } from "@/lib/estimates/kit-price-sources";
 import { insertTemplateIntoVersion } from "@/lib/estimates/templates-client";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
@@ -309,14 +310,14 @@ export function useEstimateEditorStructureController({
   );
 
   const insertAssembly = useCallback(
-    async (assemblyId: string, afterItemId: string | null) => {
+    async (assemblyId: string, afterItemId: string | null, priceChoices: KitPriceChoice[] = []): Promise<boolean> => {
       const insertionKey = routeVersionIdRef.current + ":" + assemblyId;
       if (assemblyInsertionsToReviewRef.current.has(insertionKey)) {
         reportError("Cet ouvrage a déjà été inséré. Rechargez le devis pour le vérifier avant toute nouvelle insertion.");
-        return;
+        return false;
       }
       const mutationScope = await beginMutation("insérer l'assemblage");
-      if (!mutationScope) return;
+      if (!mutationScope) return false;
       const targetVersionId = mutationScope.version.id;
 
       try {
@@ -327,9 +328,10 @@ export function useEstimateEditorStructureController({
           insertedItems = await insertAssemblyIntoVersion(assemblyId, {
             versionId: targetVersionId,
             afterItemId,
+            priceChoices,
           });
           if (insertedItems.length === 0 || !isCurrentMutation(mutationScope)) {
-            return;
+            return false;
           }
           insertionConfirmed = true;
 
@@ -349,25 +351,25 @@ export function useEstimateEditorStructureController({
           applyInsertionPreview([...shiftedExistingItems, ...insertedItems], mutationScope);
           // Global discounts/tiers may have changed allocations of old rows.
           await reloadItems();
-          if (!isCurrentMutation(mutationScope)) return;
-          if (!hasConfirmedInsertion(insertedItems)) return;
+          if (!isCurrentMutation(mutationScope)) return false;
+          if (!hasConfirmedInsertion(insertedItems)) return false;
           setTotalsOutOfSync(false);
           highlightItems([...insertedIds]);
         } catch (error) {
           const persistedInsertion = isPersistedAssemblyInsertion(error, targetVersionId);
           if (persistedInsertion || insertionConfirmed) {
             assemblyInsertionsToReviewRef.current.add(targetVersionId + ":" + assemblyId);
-            if (!isCurrentMutation(mutationScope)) return;
+            if (!isCurrentMutation(mutationScope)) return false;
             setTotalsOutOfSync(true);
             if (persistedInsertion) {
               try { await reloadItems(); } catch { /* Keep the review message when the reread also fails. */ }
-              if (!isCurrentMutation(mutationScope)) return;
+              if (!isCurrentMutation(mutationScope)) return false;
             }
             reportError(persistedInsertion && error instanceof Error ? error.message :
               "L'ouvrage est enregistré, mais son affichage n'a pas pu être confirmé. Rechargez le devis sans le réinsérer.");
-            return;
+            return false;
           }
-          if (!isCurrentMutation(mutationScope)) return;
+          if (!isCurrentMutation(mutationScope)) return false;
           if (!handleVersionConflict(error, { persistDraft: true })) {
             reportError(
               resolveErrorMessage(
@@ -377,7 +379,7 @@ export function useEstimateEditorStructureController({
               )
             );
           }
-          return;
+          return false;
         }
 
         await refreshVersionToken(
@@ -385,7 +387,7 @@ export function useEstimateEditorStructureController({
           () => isCurrentMutation(mutationScope),
           "Impossible de rafraichir le jeton de version après insertion d'ouvrage."
         );
-        if (!isCurrentMutation(mutationScope) || !hasConfirmedInsertion(insertedItems)) return;
+        if (!isCurrentMutation(mutationScope) || !hasConfirmedInsertion(insertedItems)) return false;
 
         let latestInsertedRoots = resolveTopLevelItemIds(insertedItems);
         pushHistoryCommand({
@@ -450,6 +452,7 @@ export function useEstimateEditorStructureController({
               const recreated = await insertAssemblyIntoVersion(assemblyId, {
                 versionId: historyScope.version.id,
                 afterItemId,
+                priceChoices,
               });
               if (
                 recreated.length === 0 ||
@@ -502,6 +505,7 @@ export function useEstimateEditorStructureController({
             }
           },
         });
+        return true;
       } finally {
         finishMutation(mutationScope);
       }

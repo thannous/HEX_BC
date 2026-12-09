@@ -1,0 +1,106 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { parseKitPriceOptions, type KitPriceOptions } from "@/lib/estimates/kit-price-sources";
+
+const id = (suffix: string) => `c8a00000-0000-4000-8000-${suffix.padStart(12, "0")}`;
+
+vi.mock("@/lib/estimates/assemblies-client", () => ({
+  fetchEstimateAssemblies: vi.fn(async () => [
+    { id: id("401"), name: "Kit tube", description: null, unit: "u", itemCount: 2, targetPriceCents: null },
+    { id: id("403"), name: "Kit raccord", description: null, unit: "u", itemCount: 1, targetPriceCents: null },
+  ]),
+  fetchEstimateAssembly: vi.fn(async (assemblyId: string) => ({
+    id: assemblyId, name: assemblyId === id("401") ? "Kit tube" : "Kit raccord", description: null,
+    directCostCents: 0, averageTimeHours: 0, targetPriceCents: null, items: [],
+  })),
+}));
+
+const { AssemblyPicker } = await import("@/components/estimates/AssemblyPicker");
+
+const kit = (assemblyId: string, name: string, tariffs: boolean) => ({
+  assembly_id: assemblyId, name,
+  lines: [{
+    assembly_item_id: assemblyId === id("401") ? id("501") : id("506"), assembly_id: assemblyId, title: `Ligne ${name}`,
+    unit: "u", product_id: id("121"), product_reference: null, product_designation: "Article", reference_price_cents: 1000,
+    tariffs: tariffs ? [{
+      supplier_price_id: assemblyId === id("401") ? id("301") : id("310"), supplier_id: id("111"), supplier_name: "Acier",
+      supplier_reference: null, unit: "u", line_price_cents: 900, valid_from: "2026-12-01", valid_to: "2027-03-01",
+      validity_end: "2027-03-01", validity_state: "current",
+    }] : [],
+  }],
+});
+const options = (tariffs: boolean): KitPriceOptions => parseKitPriceOptions({
+  day: "2026-12-09", currency: "EUR", kits: [kit(id("401"), "Kit tube", tariffs), kit(id("403"), "Kit raccord", tariffs)],
+});
+
+function renderPicker(input: { tariffs: boolean; anchorItemId?: string | null; onInsert?: ReturnType<typeof vi.fn> }) {
+  const onInsert = input.onInsert ?? vi.fn(async () => true);
+  const onClose = vi.fn();
+  const loadPriceOptions = vi.fn(async () => options(input.tariffs));
+  render(<AssemblyPicker isOpen isReadOnly={false} anchorItemId={input.anchorItemId ?? null} onClose={onClose}
+    onInsert={onInsert} loadPriceOptions={loadPriceOptions} />);
+  return { onInsert, onClose, loadPriceOptions };
+}
+
+async function chooseBothKits() {
+  fireEvent.click(await screen.findByRole("button", { name: /Kit tube/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Kit raccord/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Ajouter les 2 ouvrages" }));
+}
+
+beforeEach(() => vi.clearAllMocks());
+afterEach(cleanup);
+
+describe("AssemblyPicker, kits lot B", () => {
+  it("keeps the single-kit button and inserts at reference prices when no line has a valid tariff", async () => {
+    const { onInsert, onClose, loadPriceOptions } = renderPicker({ tariffs: false });
+    fireEvent.click(await screen.findByRole("button", { name: /Kit tube/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » — sans prix cible" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(loadPriceOptions).toHaveBeenCalledWith([id("401")]);
+    expect(onInsert).toHaveBeenCalledWith(id("401"), []);
+  });
+
+  it("inserts several kits with one price form, in the order chosen", async () => {
+    const { onInsert, onClose, loadPriceOptions } = renderPicker({ tariffs: true });
+    await chooseBothKits();
+    expect(await screen.findByText("Prix des articles")).toBeInTheDocument();
+    expect(loadPriceOptions).toHaveBeenCalledWith([id("401"), id("403")]);
+    fireEvent.change(screen.getByLabelText("Prendre les prix chez"), { target: { value: id("111") } });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter les 2 ouvrages" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onInsert.mock.calls).toEqual([
+      [id("401"), [{ assembly_item_id: id("501"), supplier_price_id: id("301") }]],
+      [id("403"), [{ assembly_item_id: id("506"), supplier_price_id: id("310") }]],
+    ]);
+  });
+
+  it("after the active line, sends the kits in reverse so they read in the order chosen", async () => {
+    const { onInsert, onClose } = renderPicker({ tariffs: false, anchorItemId: id("999") });
+    await chooseBothKits();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onInsert.mock.calls.map((call) => call[0])).toEqual([id("403"), id("401")]);
+  });
+
+  it("stops at a refused kit and keeps the picker open", async () => {
+    const onInsert = vi.fn(async () => false);
+    const { onClose } = renderPicker({ tariffs: false, onInsert });
+    await chooseBothKits();
+    await waitFor(() => expect(onInsert).toHaveBeenCalledTimes(1));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("offers the reference prices when the tariffs cannot be read", async () => {
+    const onInsert = vi.fn(async () => true);
+    const onClose = vi.fn();
+    render(<AssemblyPicker isOpen isReadOnly={false} anchorItemId={null} onClose={onClose} onInsert={onInsert}
+      loadPriceOptions={vi.fn(async () => { throw new Error("Prix indisponibles."); })} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Kit tube/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » — sans prix cible" }));
+    expect(await screen.findByText(/Prix indisponibles\. Vous pouvez ajouter aux prix de référence\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » — sans prix cible aux prix de référence" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onInsert).toHaveBeenCalledWith(id("401"), []);
+  });
+});

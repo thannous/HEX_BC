@@ -15,6 +15,7 @@ import type { Database } from "@/types/database";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
 import type { LaborRole } from "@/lib/estimates/editor-items";
 import type { AssemblyLinkedArticle } from "@/lib/estimates/assembly-article-link";
+import { parseKitPriceOptions, type KitPriceChoice, type KitPriceOptions } from "@/lib/estimates/kit-price-sources";
 
 type EstimateAssemblyItemRow =
   Database["public"]["Tables"]["estimate_assembly_items"]["Row"];
@@ -350,6 +351,8 @@ export async function insertAssemblyIntoVersion(
   input: {
     versionId: string;
     afterItemId?: string | null;
+    /** Kits lot B: the article lines taking a supplier tariff; the others keep their reference price. */
+    priceChoices?: KitPriceChoice[];
   }
 ): Promise<EstimateItem[]> {
   const params = new URLSearchParams();
@@ -359,6 +362,7 @@ export async function insertAssemblyIntoVersion(
     `/api/estimates/assemblies/${assemblyId}/insert?${params.toString()}`,
     jsonRequest("POST", {
       afterItemId: input.afterItemId ?? null,
+      ...(input.priceChoices?.length ? { priceChoices: input.priceChoices } : {}),
     }),
     "Impossible d'insérer l'ouvrage.",
     undefined,
@@ -366,4 +370,21 @@ export async function insertAssemblyIntoVersion(
   );
 
   return parseEstimateItems(payload);
+}
+
+/** Kits lot B: the article lines of the kits about to be inserted, with their reference price and valid tariffs. */
+export async function fetchAssemblyPriceOptions(
+  versionId: string,
+  assemblyIds: readonly string[],
+  signal?: AbortSignal
+): Promise<KitPriceOptions> {
+  const params = new URLSearchParams();
+  params.set("versionId", versionId);
+  params.set("assemblyIds", assemblyIds.join(","));
+  const payload = await requestJson<unknown>(
+    `/api/estimates/assemblies/price-options?${params.toString()}`,
+    { method: "GET", signal },
+    "Impossible de charger les prix des articles."
+  );
+  return parseKitPriceOptions(getRootPayload(payload));
 }

@@ -23,7 +23,13 @@ import {
   type EstimateAssemblySummary,
 } from "@/lib/estimates/assemblies-client";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
+import {
+  kitPriceOptionsHaveTariffs,
+  type KitPriceChoice,
+  type KitPriceOptions,
+} from "@/lib/estimates/kit-price-sources";
 import { formatEUR } from "@/lib/money";
+import { KitPriceSourcesForm } from "@/components/estimates/KitPriceSourcesForm";
 
 type AssemblyPickerProps = {
   isOpen: boolean;
@@ -31,7 +37,13 @@ type AssemblyPickerProps = {
   anchorItemId: string | null;
   anchorLabel?: string | null;
   onClose: () => void;
-  onInsert: (assemblyId: string) => Promise<void>;
+  /**
+   * Inserts one kit with the tariffs its article lines take; resolves false when the editor refused or could not
+   * confirm it (it reports why). Several kits are inserted one after the other, in the order chosen.
+   */
+  onInsert: (assemblyId: string, priceChoices: KitPriceChoice[]) => Promise<boolean | void>;
+  /** Kits lot B: the article lines of the chosen kits, their reference price and their valid tariffs. */
+  loadPriceOptions?: (assemblyIds: string[]) => Promise<KitPriceOptions>;
 };
 
 function normalizedText(value: string | null | undefined) {
@@ -55,10 +67,16 @@ export function AssemblyPicker({
   anchorLabel,
   onClose,
   onInsert,
+  loadPriceOptions,
 }: AssemblyPickerProps) {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  // Kits lot B: several kits may be inserted at once, with one choice of prices. The preview shows the last one chosen.
+  const [selectedAssemblyIds, setSelectedAssemblyIds] = useState<string[]>([]);
   const [selectedAssemblyId, setSelectedAssemblyId] = useState<string | null>(null);
+  const [priceOptions, setPriceOptions] = useState<KitPriceOptions | null>(null);
+  const [isLoadingPrices, setIsLoadingPrices] = useState(false);
+  const [priceOptionsFailed, setPriceOptionsFailed] = useState(false);
   const [detailById, setDetailById] = useState<Record<string, EstimateAssemblyDetail>>({});
   const [isInserting, setIsInserting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -88,6 +106,9 @@ export function AssemblyPicker({
     setSearchInput("");
     setDebouncedSearch("");
     setSelectedAssemblyId(null);
+    setSelectedAssemblyIds([]);
+    setPriceOptions(null);
+    setPriceOptionsFailed(false);
     setActionError(null);
   }, [isOpen]);
 
@@ -191,14 +212,43 @@ export function AssemblyPicker({
     ? assemblies.find((assembly) => assembly.id === selectedAssemblyId) ?? null
     : null;
 
-  async function handleInsert() {
-    if (!selectedAssemblyId || isInserting) return;
+  function toggleAssembly(assemblyId: string) {
+    setActionError(null);
+    setPriceOptionsFailed(false);
+    if (selectedAssemblyIds.includes(assemblyId)) {
+      const remaining = selectedAssemblyIds.filter((id) => id !== assemblyId);
+      setSelectedAssemblyIds(remaining);
+      setSelectedAssemblyId(remaining.at(-1) ?? null);
+      return;
+    }
+    setSelectedAssemblyIds([...selectedAssemblyIds, assemblyId]);
+    setSelectedAssemblyId(assemblyId);
+  }
+
+  /**
+   * Inserts the kits in the order chosen. After the active line, each one lands right after it: they are sent in the
+   * reverse order so that they read in the order chosen. A refused kit stops the rest; those already inserted leave
+   * the selection.
+   */
+  async function insertKits(entries: Array<{ assemblyId: string; choices: KitPriceChoice[] }>) {
     setActionError(null);
     setIsInserting(true);
+    const ordered = anchorItemId ? [...entries].reverse() : entries;
+    const inserted: string[] = [];
     try {
-      await onInsert(selectedAssemblyId);
+      for (const entry of ordered) {
+        if ((await onInsert(entry.assemblyId, entry.choices)) === false) {
+          setSelectedAssemblyIds((previous) => previous.filter((id) => !inserted.includes(id)));
+          if (inserted.length > 0) {
+            setActionError(`${inserted.length} ouvrage${inserted.length > 1 ? "s ont" : " a"} été ajouté${inserted.length > 1 ? "s" : ""} ; les suivants ne l’ont pas été.`);
+          }
+          return;
+        }
+        inserted.push(entry.assemblyId);
+      }
       onClose();
     } catch (error) {
+      setSelectedAssemblyIds((previous) => previous.filter((id) => !inserted.includes(id)));
       setActionError(
         error instanceof Error ? error.message : "Impossible d'insérer l'ouvrage."
       );
@@ -206,6 +256,39 @@ export function AssemblyPicker({
       setIsInserting(false);
     }
   }
+
+  async function handleInsert() {
+    if (selectedAssemblyIds.length === 0 || isInserting || isLoadingPrices) return;
+    setActionError(null);
+    const withReferencePrices = selectedAssemblyIds.map((assemblyId) => ({ assemblyId, choices: [] }));
+    if (!loadPriceOptions || priceOptionsFailed) {
+      await insertKits(withReferencePrices);
+      return;
+    }
+    setIsLoadingPrices(true);
+    let options: KitPriceOptions;
+    try {
+      options = await loadPriceOptions(selectedAssemblyIds);
+    } catch (error) {
+      setPriceOptionsFailed(true);
+      setActionError(`${error instanceof Error ? error.message : "Impossible de charger les prix des articles."} Vous pouvez ajouter aux prix de référence.`);
+      return;
+    } finally {
+      setIsLoadingPrices(false);
+    }
+    // Nothing to choose: every article line keeps its reference price.
+    if (!kitPriceOptionsHaveTariffs(options)) {
+      await insertKits(withReferencePrices);
+      return;
+    }
+    setPriceOptions(options);
+  }
+
+  const insertLabel = selectedAssemblyIds.length > 1
+    ? `Ajouter les ${selectedAssemblyIds.length} ouvrages`
+    : selectedAssembly && selectedAssemblyIds.length === 1
+      ? `Ajouter « ${selectedAssembly.name} » — ${formatAssemblyTargetPrice(selectedAssembly.targetPriceCents)}`
+      : "Ajouter l'ouvrage";
 
   return (
     <Sheet
@@ -224,7 +307,7 @@ export function AssemblyPicker({
           <div className="min-w-0">
             <SheetTitle className="text-lg font-semibold">Ajouter un ouvrage</SheetTitle>
             <SheetDescription className="mt-1">
-              Recherchez un ouvrage, vérifiez son coût puis ajoutez-le au chiffrage.
+              Recherchez un ou plusieurs ouvrages, vérifiez leur coût puis ajoutez-les au chiffrage.
             </SheetDescription>
             <p className="mt-1 text-xs font-medium text-foreground-secondary">
               Emplacement :{" "}
@@ -264,7 +347,7 @@ export function AssemblyPicker({
                 </p>
               ) : (
                 filteredAssemblies.map((assembly) => {
-                  const isSelected = selectedAssemblyId === assembly.id;
+                  const isSelected = selectedAssemblyIds.includes(assembly.id);
                   return (
                     <button
                       key={assembly.id}
@@ -275,7 +358,8 @@ export function AssemblyPicker({
                           ? "border-primary bg-info-light"
                           : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle"
                       }`}
-                      onClick={() => setSelectedAssemblyId(assembly.id)}
+                      disabled={priceOptions !== null || isInserting}
+                      onClick={() => toggleAssembly(assembly.id)}
                     >
                       <span className="block font-medium text-foreground">{assembly.name}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -293,6 +377,19 @@ export function AssemblyPicker({
           </div>
 
           <div className="flex min-h-0 flex-col">
+            {priceOptions ? (
+              <KitPriceSourcesForm
+                options={priceOptions}
+                isInserting={isInserting}
+                error={actionError}
+                onBack={() => {
+                  setPriceOptions(null);
+                  setActionError(null);
+                }}
+                onConfirm={(entries) => void insertKits(entries)}
+              />
+            ) : (
+            <>
             <div className="flex-1 overflow-auto p-4">
               {!selectedAssemblyId ? (
                 <p className="text-sm text-muted-foreground">
@@ -389,20 +486,18 @@ export function AssemblyPicker({
                     size="lg"
                     className="max-w-full"
                     onClick={() => void handleInsert()}
-                    disabled={!selectedAssemblyId || isReadOnly}
-                    loading={isInserting}
+                    disabled={selectedAssemblyIds.length === 0 || isReadOnly}
+                    loading={isInserting || isLoadingPrices}
                   >
                     <span className="min-w-0 truncate">
-                      {selectedAssembly
-                        ? `Ajouter « ${selectedAssembly.name} » — ${formatAssemblyTargetPrice(
-                            selectedAssembly.targetPriceCents
-                          )}`
-                        : "Ajouter l'ouvrage"}
+                      {priceOptionsFailed ? `${insertLabel} aux prix de référence` : insertLabel}
                     </span>
                   </Button>
                 </div>
               </div>
             </div>
+            </>
+            )}
           </div>
         </div>
       </SheetContent>

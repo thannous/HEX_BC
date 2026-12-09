@@ -2,6 +2,8 @@ import { revisionRequestSchema, revisionResponseSchema } from "@/lib/takeoff/con
 import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib/takeoff/item-redistribution-contracts";
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
+import { kitPriceOptionsSchema } from "@/lib/estimates/kit-price-sources";
+import { kitPriceChoicesSchema } from "@/lib/estimates/schemas";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
 import { roomOutlineCommandSchema, roomOutlineResponseSchema } from "@/lib/takeoff/room-outline-contracts";
@@ -305,6 +307,7 @@ const estimatePdfLayoutConfigurationSchema = z.object({
 
 const insertAssemblyIntoVersionBodySchema = z.object({
   after_item_id: z.union([uuidSchema, z.null()]).optional(),
+  price_choices: kitPriceChoicesSchema.optional(),
 });
 
 const estimateItemTypeSchema = z.enum(["section", "line"]);
@@ -1748,6 +1751,9 @@ const apiEstimateItemsSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateItemsResponse",
   estimateItemsDataSchema
 );
+const apiKitPriceOptionsSchemaDefinition = successResponseSchemaDefinition(
+  "ApiKitPriceOptionsResponse", kitPriceOptionsSchema
+);
 const apiEstimateAssemblyInsertSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateAssemblyInsertResponse", estimateAssemblyInsertDataSchema
 );
@@ -2631,6 +2637,22 @@ const anomalyHistoryDateToQueryParameter = queryParameter({
   description: "Fin de la periode de tendance (AAAA-MM-JJ).",
   schemaName: "AnomalyHistoryDateToQueryParameter",
   schema: z.string().date(),
+});
+
+const assemblyPriceOptionsVersionIdQueryParameter = queryParameter({
+  name: "versionId",
+  description: "UUID de la version brouillon qui recevra les ouvrages.",
+  schemaName: "AssemblyPriceOptionsVersionIdQueryParameter",
+  schema: uuidSchema,
+  required: true,
+});
+
+const assemblyPriceOptionsAssemblyIdsQueryParameter = queryParameter({
+  name: "assemblyIds",
+  description: "UUID des ouvrages à insérer (1 à 20), séparés par des virgules.",
+  schemaName: "AssemblyPriceOptionsAssemblyIdsQueryParameter",
+  schema: z.string().min(1),
+  required: true,
 });
 
 const insertAssemblyVersionIdQueryParameter = queryParameter({
@@ -5168,11 +5190,23 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     },
   },
   {
+    method: "get",
+    path: "/api/estimates/assemblies/price-options",
+    summary: "Prix des articles des ouvrages à insérer",
+    description:
+      "Liste, pour chaque ouvrage demandé (et ses sous-ouvrages), les lignes liées à un article avec le prix de référence de l'article et les tarifs fournisseurs que la ligne peut prendre aujourd'hui : actifs, dans la devise du devis et l'unité de la ligne (directement ou par la conversion de l'unité d'achat), « À jour » ou « À surveiller » selon public.supplier_offer_validity_state. Les tarifs expirés ou à venir ne sont jamais proposés. Lecture limitée à l'entreprise active.",
+    tags: ["Estimate Assemblies"],
+    parameters: [assemblyPriceOptionsVersionIdQueryParameter, assemblyPriceOptionsAssemblyIdsQueryParameter],
+    responses: {
+      "200": jsonResponse("Lignes d'articles et tarifs valables.", apiKitPriceOptionsSchemaDefinition),
+    },
+  },
+  {
     method: "post",
     path: "/api/estimates/assemblies/{assemblyId}/insert",
     summary: "Inserer un ouvrage dans une version",
     description:
-      "Insere un ouvrage dans une version cible, optionnellement apres un item, puis confirme toutes les lignes financières et le pied avec le moteur du devis, sous contrôle de version, session et contexte de calcul. Un succès 200 comprend les items insérés, le jeton et les totaux relus après cette finalisation. La matérialisation et la finalisation restent deux transactions : ESTIMATE_ASSEMBLY_INSERT_PERSISTED signale une insertion présente dont la finalisation est refusée ou inconnue ; relire sans rejouer l'insertion. Chaque ligne copiée porte source_provider=assembly_library et une enveloppe source_metadata avec kind=assembly_library et library_origin : assembly_id de la feuille, assembly_item_id et copie JSON exacte de source_metadata de l'item. La copie conserve l'origine historique sans créer de nouvelle application IA ni couverture CCTP.",
+      "Insere un ouvrage dans une version cible, optionnellement apres un item, puis confirme toutes les lignes financières et le pied avec le moteur du devis, sous contrôle de version, session et contexte de calcul. Un succès 200 comprend les items insérés, le jeton et les totaux relus après cette finalisation. La matérialisation et la finalisation restent deux transactions : ESTIMATE_ASSEMBLY_INSERT_PERSISTED signale une insertion présente dont la finalisation est refusée ou inconnue ; relire sans rejouer l'insertion. Chaque ligne copiée porte source_provider=assembly_library et une enveloppe source_metadata avec kind=assembly_library et library_origin : assembly_id de la feuille, assembly_item_id et copie JSON exacte de source_metadata de l'item. La copie conserve l'origine historique sans créer de nouvelle application IA ni couverture CCTP. price_choices (facultatif) : les lignes liées à un article qui prennent un tarif fournisseur au lieu du prix de référence, un par ligne ; chaque tarif doit être de l'article de la ligne, de l'entreprise active et valable le jour de l'insertion, sinon 400 KIT_PRICE_CHOICE_INVALID et rien n'est inséré. La ligne enregistre le tarif (selected_supplier_price_id) et, en moteur 3, son origine « supplier ».",
     tags: ["Estimate Assemblies"],
     parameters: [assemblyIdPathParameter, insertAssemblyVersionIdQueryParameter],
     requestBody: insertAssemblyBody,
