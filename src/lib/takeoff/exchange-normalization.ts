@@ -1,3 +1,4 @@
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { TakeoffWarningSchema } from "@/lib/takeoff/schemas";
 import type {
   TakeoffExchange,
@@ -107,7 +108,29 @@ function buildLevelBTableMapping(tables: TakeoffExchange["tables"]) {
   return { mapping, pageItemCounters: new Map<number, number>() };
 }
 
-/** Convert an unsolicited estimate on its source page before chunks and warning indices are merged. */
+const WARNING_MESSAGE_CHARS = 500;
+/**
+ * The name of an unsolicited estimate in its quantity to verify, at most: the figure after it stays within the message
+ * once the page is replaced by its file name (chunking.ts remapChunkLocalPagesToAbsolute, a name of up to 255 characters).
+ */
+const UNSOLICITED_ESTIMATE_NAME_CHARS = 160;
+
+/**
+ * The quantity to verify that an unsolicited estimate becomes: its page, its name, the figure the model put forward and
+ * its hypothesis. The figure is said not to count, and a long name gives way to it.
+ */
+function unsolicitedEstimateMessage(item: TakeoffExchange["items"][number] & { hypothesis: string }) {
+  const location = item.source_page ? `Page ${item.source_page} : ` : "";
+  const name = item.designation.length > UNSOLICITED_ESTIMATE_NAME_CHARS
+    ? `${item.designation.slice(0, UNSOLICITED_ESTIMATE_NAME_CHARS - 1).trimEnd()}…` : item.designation;
+  const figure = `estimation non comptée : ${QUANTITY_FORMAT.format(item.quantity)} ${item.unit.trim()}`;
+  return `${location}${name} · ${figure} · ${item.hypothesis}`.slice(0, WARNING_MESSAGE_CHARS);
+}
+
+/**
+ * Convert an unsolicited estimate on its source page before chunks and warning indices are merged. It is no line: the
+ * preparation asked for justified quantities only. Its figure stays in the quantity to verify, said not to count.
+ */
 export function applyTakeoffUncertaintyPolicy(exchange: TakeoffExchange, snapshot: DownloadedTakeoffFile["preparationSnapshot"]): TakeoffExchange {
   const preparation = snapshot?.preparation;
   if (!exchange.items.some((item) => item.hypothesis) || preparation?.objective === "estimate"
@@ -117,9 +140,8 @@ export function applyTakeoffUncertaintyPolicy(exchange: TakeoffExchange, snapsho
   const missing: TakeoffWarning[] = [];
   exchange.items.forEach((item, index) => {
     if (item.hypothesis) {
-      const location = item.source_page ? `Page ${item.source_page} : ` : "";
       missing.push(warning({ code: "QUANTITE_A_VERIFIER", severity: "warning",
-        message: `${location}${item.designation} · ${item.hypothesis}`.slice(0, 500) }));
+        message: unsolicitedEstimateMessage({ ...item, hypothesis: item.hypothesis }) }));
     } else {
       indices.set(index, items.length);
       items.push(item);
