@@ -100,6 +100,26 @@ describe("sub-network of a label head", () => {
     }
   });
 
+  // Round 1 of the review: a size read from its last digit (« EF 16x2 » as « EF 1 »), and ordinary words of a label taken
+  // for a sub-network. Each of these is its network alone, in its head and in a whole label.
+  it.each([
+    ["EF 16x2", "EF"], ["EF 14/16 Cu", "EF"], ["ECS 12/14", "ECS"], ["EF 20x2 Fluxo", "EF"], ["EF 3/4\"", "EF"], ["EF 20 mm", "EF"],
+    ["EF 22", "EF"], ["ECS 16", "ECS"], ["EU 100 PVC", "EU"], ["EF-1", "EF"],
+    ["EF Fluxo", "EF"], ["EF Cu22", "EF"], ["EU PVCP", "EU"], ["EF Pe", "EF"], ["EF CU", "EF"],
+    ["EF N+1", "EF"], ["EF Niv 1", "EF"], ["EF Niveau 2", "EF"], ["EF étage", "EF"], ["EF Niv1", "EF"],
+    ["EF sanitaire", "EF"], ["EF potable", "EF"], ["EF froide", "EF"], ["ECS retour", "ECS"], ["ECS bouclage", "ECS"], ["EF L=12m", "EF"],
+  ] as const)("reads « %s » as its network %s alone", (head, network) => {
+    expect(networkOfHead(head)).toEqual({ network, subNetwork: null });
+    const label = `${head} - cuivre DN 22`;
+    expect(subNetworkOfLabel(label, network)).toBeNull();
+  });
+
+  it("keeps a sub-network followed by a size, a level or a material", () => {
+    for (const head of ["EF-Nord 16x2", "EF-Nord 22", "EF-Nord Fluxo", "EF-Nord N+1", "EF-Nord Cu22", "EF N+1 Nord"]) {
+      expect(networkOfHead(head)?.subNetwork, head).toBe(head === "EF N+1 Nord" ? "EF Nord" : "EF-Nord");
+    }
+  });
+
   it("reads no network in a head naming none or two, and no sub-network where the designation would read another network", () => {
     expect(networkOfHead("Nord")).toBeNull();
     expect(networkOfHead("Eau froide")).toBeNull();

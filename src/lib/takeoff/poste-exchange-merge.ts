@@ -225,34 +225,53 @@ function oneUnitTotal(observations: readonly PosteReadingObservation[]) {
 
 /**
  * The item a vector reading measures: a network or its insulation of the same network, material and size as the item's
- * own words, in a length; a room's surface whose name the item's label holds, in an area. An item whose network names a
- * sub-network as a plan label's head would (vocabulary.ts networkOfHead: « EF-Nord », « EFS-Lot ») reads its network's
- * code, and is measured only by the readings of that sub-network (case, accents and punctuation aside); when the plan's
- * readings print no sub-network of that network at all, by all of them. Any other item reads its own words, as before:
- * « EF » or « Eau froide » are measured by all the readings of EF, sub-networks included.
+ * own words, in a length; a room's surface whose name the item's label holds, in an area. An item whose network is, once
+ * folded (case, accents and punctuation aside), a sub-network the plan's readings print (« EF-Nord », « ef nord ») reads
+ * its network's code and is measured only by the readings of that sub-network. An item naming a sub-network the plan does
+ * not print (networkOfHead: « EF-Est ») reads as its network, every reading of it. Any other item reads its own words, as
+ * before: « EF », « Eau froide », « EF sanitaire » are measured by all the readings of EF, sub-networks included.
  */
-function vectorMatches(item: PosteReadingItem, reading: PosteVectorReading, subNetworkFamilies: ReadonlySet<NetworkCode>) {
+function vectorMatches(item: PosteReadingItem, reading: PosteVectorReading, printed: PrintedSubNetworks) {
   if (!item.expectedUnit) return false;
   if (reading.kind === "surface") {
     const room = reading.room ? folded(reading.room) : "";
     return unitCode(item.expectedUnit) === "m2" && room.length > 0 && ` ${folded(item.label)} `.includes(` ${room} `);
   }
-  const head = item.qualifiers.network ? networkOfHead(item.qualifiers.network) : null;
-  const named = head?.subNetwork ? { network: head.network, subNetwork: head.subNetwork } : null;
-  if (named && subNetworkFamilies.has(named.network)
-    && (!reading.subNetwork || foldSubNetwork(reading.subNetwork) !== foldSubNetwork(named.subNetwork))) return false;
-  const network = named ? NETWORKS[named.network].aliases[0] : item.qualifiers.network;
+  const own = subNetworkPoste(item, printed);
+  if (own && (!reading.subNetwork || foldSubNetwork(reading.subNetwork) !== own.folded)) return false;
+  const head = !own && item.qualifiers.network ? networkOfHead(item.qualifiers.network) : null;
+  const family = own?.network ?? (head?.subNetwork ? head.network : null);
+  const network = family ? NETWORKS[family].aliases[0] : item.qualifiers.network;
   const words = [item.label, network, item.qualifiers.material, item.qualifiers.diameter].filter(Boolean).join(" ");
   return haveComparableQuantities({ designation: words, unit: item.expectedUnit, quantity: 1 },
     { designation: reading.designation, unit: reading.unit, quantity: reading.quantity });
 }
 
-/** The networks some of these readings print a sub-network of: its own head names its network (networkOfHead). */
-function subNetworkFamiliesOf(readings: readonly PosteVectorReading[]) {
-  return new Set(readings.flatMap((reading) => {
+/** The sub-networks the plan's readings print, folded (foldSubNetwork), each with the network its head names. */
+type PrintedSubNetworks = ReadonlyMap<string, NetworkCode>;
+function printedSubNetworksOf(readings: readonly PosteVectorReading[]): PrintedSubNetworks {
+  return new Map(readings.flatMap((reading) => {
     const network = reading.subNetwork ? networkOfHead(reading.subNetwork)?.network : undefined;
-    return network ? [network] : [];
+    return reading.subNetwork && network ? [[foldSubNetwork(reading.subNetwork), network] as const] : [];
   }));
+}
+
+/** The sub-network an item names, when it is one the plan prints; null otherwise (the item reads as before). */
+function subNetworkPoste(item: PosteReadingItem, printed: PrintedSubNetworks) {
+  const name = item.qualifiers.network ? foldSubNetwork(item.qualifiers.network) : "";
+  const network = name ? printed.get(name) : undefined;
+  return network ? { folded: name, network } : null;
+}
+
+/**
+ * Whether a sub-network's item leaves out a reading of its network that prints no sub-network and matches its material
+ * and size: the plan does not say which sub-network that run belongs to, so the item's value may be partial.
+ */
+function leavesOutUnlabelled(item: PosteReadingItem, readings: readonly PosteVectorReading[], printed: PrintedSubNetworks) {
+  const own = subNetworkPoste(item, printed);
+  if (!own) return false;
+  const asNetwork = { ...item, qualifiers: { ...item.qualifiers, network: NETWORKS[own.network].aliases[0] } };
+  return readings.some((reading) => reading.kind !== "surface" && !reading.subNetwork && vectorMatches(asNetwork, reading, new Map()));
 }
 
 type Draft = {
@@ -399,9 +418,9 @@ function storableVectorReading(reading: PosteVectorReading) {
 function attachVectorReadings(drafts: readonly Draft[], readings: readonly PosteVectorReading[], budget: { left: number }) {
   const unattached: string[] = [];
   const shared = new Set<string>();
-  const subNetworkFamilies = subNetworkFamiliesOf(readings);
+  const printed = printedSubNetworksOf(readings);
   for (const reading of readings) {
-    const matched = drafts.filter((draft) => vectorMatches(draft.item, reading, subNetworkFamilies));
+    const matched = drafts.filter((draft) => vectorMatches(draft.item, reading, printed));
     if (!storableVectorReading(reading)) {
       matched.forEach((draft) => flag(draft, "VECTOR_READINGS_UNATTACHED"));
       unattached.push(reading.key);
@@ -437,6 +456,11 @@ function attachVectorReadings(drafts: readonly Draft[], readings: readonly Poste
       }
     }
     if (!attached) unattached.push(reading.key);
+  }
+  // A sub-network's value from the vector reading alone is partial where a run of its network prints no sub-network.
+  for (const draft of drafts) {
+    if (draft.outcome !== "measured" && draft.observations.some((entry) => entry.source === "vector")
+      && leavesOutUnlabelled(draft.item, readings, printed)) flag(draft, "CANDIDATE_PARTIAL");
   }
   return { unattached, shared };
 }

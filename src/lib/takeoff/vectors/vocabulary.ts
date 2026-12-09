@@ -344,14 +344,30 @@ const PLACE_WORDS = new Set([
   "HORIZONTALE", "HORIZONTAL", "CHAUFFERIE", "TERRASSE", "TOITURE", "COMBLES",
   "CONSERVE", "CONSERVEE", "CONSERVES", "MAINTENU", "MAINTENUE", "REMPLACER", "REMPLACE", "REMPLACEE", "DEPOSE", "DEPOSEE", "DEPOSER",
   "SUPPRIME", "SUPPRIMEE", "SUPPRIMER", "ABANDONNE", "ABANDONNEE", "CREER", "CREE", "CREEE", "NOUVEAU", "NOUVELLE", "PROJET",
-  "AU", "AUX", "DE", "DU", "DES",
+  "AU", "AUX", "DE", "DU", "DES", "NIV", "NIVEAU", "NIVEAUX", "ETAGE", "ETAGES",
+]);
+// Words that qualify the fluid or the run (« EF sanitaire », « ECS bouclage », « eau potable »): kept as printed, never
+// enough on their own to make a sub-network.
+const QUALIFIER_WORDS = new Set([
+  "EAU", "EAUX", "SANITAIRE", "SANITAIRES", "POTABLE", "FROIDE", "CHAUDE", "RETOUR", "BOUCLAGE", "BOUCLE", "ALLER", "DEPART",
+  "ADOUCIE", "TRAITEE", "RESEAU", "ALIMENTATION", "ALIM", "DISTRIBUTION", "TUBE", "TUYAU", "CANALISATION", "CONDUITE",
 ]);
 // A word that only completes a place word before it (« vide sanitaire », « vide technique »).
 const PLACE_COMPLEMENTS: Readonly<Record<string, ReadonlySet<string>>> = { VIDE: new Set(["SANITAIRE", "TECHNIQUE"]) };
-const LEVEL_WORD = /^(?:R[+-]\d{1,2}|SS\d{1,2}|SOUS-SOL)$/i;
-// Where a head stops: a size (« DN 20 », « Ø 22 », « 20x1 », « 3/4" », « 20 mm », « ép. »), a note (« + calo », « ( »,
-// « , ») or a material (MATERIAL_PATTERNS, MATERIALS aliases): « CS-ESC B2 Acier galva DN 65 » is « CS-ESC B2 ».
-const HEAD_STOP = /\bDN\s*-?\s*\d|[Øø⌀∅]|(?<![\p{L}\p{N}])[Oo]\s*\d|\d\s*[x×]\s*\d|\d\s*\/\s*\d|\d\s*mm\b|\d\s*["”″]|\bpouces?\b|\b[EeÉé]p(?:ais|aisseur)?\b|\+(?!\d)|[(,;:]/u;
+const LEVEL_WORD = /^(?:[RN][+-]\d{1,2}|SS\d{1,2}|SOUS-SOL)$/i;
+// Where a head stops: a size (« DN 20 », « Ø 22 », « 20x1 », « 14/16 », « 3/4" », « 20 mm », a bare « 22 » after a
+// space, « ép. », « L=12m »), a note (« + calo », « ( », « , ») or a material (MATERIAL_PATTERNS, MATERIALS aliases,
+// HEAD_MATERIAL_STOP): « CS-ESC B2 Acier galva DN 65 » is « CS-ESC B2 ». A size is read from its whole first number
+// (« EF 16x2 » stops before « 16 », never inside it), so a digit of it is never left in the head.
+const HEAD_STOP = new RegExp([
+  String.raw`\bDN\s*-?\s*\d`, "[Øø⌀∅]", String.raw`(?<![\p{L}\p{N}])[Oo]\s*\d`,
+  String.raw`(?<![\p{N}.,])\d+(?:[.,]\d+)?\s*(?:[x×]\s*\d|\/\s*\d|mm\b|["”″])`,
+  String.raw`(?<=\s)\d+(?:[.,]\d+)?(?![\p{L}\p{N}])`,
+  String.raw`\bpouces?\b`, String.raw`\b[EeÉé]p(?:ais|aisseur)?\b`, String.raw`(?<![\p{L}\p{N}])L\s*=`, String.raw`\+(?!\d)`, "[(,;:]",
+].join("|"), "u");
+// Materials a plan prints in a head that the vocabulary's patterns do not read, in any case: a trade name of multilayer
+// tube (« Fluxo »), copper with its size (« Cu22 »), PVC with a suffix (« PVCP »), a lone « PE ».
+const HEAD_MATERIAL_STOP = /(?<![\p{L}\p{N}])(?:fluxo|pvc[a-z]*|cu\s*\d|pe)(?![\p{L}])/iu;
 /** The aliases of a vocabulary as the bench's reader of designations matches them (bench/item-keys.ts compileAliases). */
 function aliasPatterns<T extends string>(vocabulary: Record<T, KeyInfo>) {
   return (Object.keys(vocabulary) as T[]).flatMap((code) => [...new Set([code, ...vocabulary[code].aliases])].map((raw) => {
@@ -398,7 +414,7 @@ function isDirected(network: NetworkCode) {
 
 /** The first index where a head stops (HEAD_STOP), its length when it never does. */
 function headStop(text: string) {
-  const stops = [HEAD_STOP.exec(text)?.index, ...MATERIAL_PATTERNS.map(({ pattern }) => pattern.exec(text)?.index)];
+  const stops = [HEAD_STOP.exec(text)?.index, HEAD_MATERIAL_STOP.exec(text)?.index, ...MATERIAL_PATTERNS.map(({ pattern }) => pattern.exec(text)?.index)];
   const plain = stripAccents(text);
   for (const { pattern } of MATERIAL_ALIAS_PATTERNS) for (const found of plain.matchAll(pattern)) stops.push(found.index);
   return Math.min(text.length, ...stops.filter((index): index is number => index !== undefined));
@@ -406,7 +422,7 @@ function headStop(text: string) {
 
 /** The words of a head with where each starts and ends (« R-1 » is one word, not a return and a 1). */
 function headWords(head: string) {
-  return [...head.matchAll(/(?<![\p{L}\p{N}])R[+-]\d{1,2}(?![\p{L}\p{N}])|sous-sol|[^\s\-/.]+/giu)]
+  return [...head.matchAll(/(?<![\p{L}\p{N}])[RN][+-]\d{1,2}(?![\p{L}\p{N}])|sous-sol|[^\s\-/.]+/giu)]
     .map((found) => ({ text: found[0], start: found.index, end: found.index + found[0].length, token: normalizeToken(found[0]) }));
 }
 
@@ -448,11 +464,22 @@ export function networkOfHead(text: string): NetworkHead | null {
   if (!network) return null;
   const directed = isDirected(network);
   const vocabularyOnly = segments.every((segment) => NETWORK_TOKENS[segment] !== undefined
-    || (directed && (SUPPLY.has(segment) || RETURN.has(segment))));
+    || (directed && (SUPPLY.has(segment) || RETURN.has(segment))) || neutralSegment(segment));
   const folded = foldSubNetwork(printed);
   const readsOther = [...(NAMED_BY.get(folded) ?? [])].some((code) => code !== network) || (NETWORK_TOKENS[folded] ?? network) !== network
     || [...aliasCodes(printed, NETWORK_ALIAS_PATTERNS)].some((code) => code !== network);
   return { network, subNetwork: !vocabularyOnly && printed.length <= SUB_NETWORK_MAX_LENGTH && !readsOther ? printed : null };
+}
+
+const MATERIAL_WORD = /^(?:CU\d*|CUIVRE|PE|PER|PEX|PEHD|PE100|PVC[A-Z]*|FLUXO|MULTICOUCHE|INOX|ACIER|FONTE|SMU|GALVA[A-Z]*)$/;
+
+/**
+ * A segment that never makes a sub-network on its own: one without a letter (a size, « 22 »), a material, a level
+ * (« N+1 », « Niv1 »), a length (« L=12M ») or a word that qualifies the fluid or the run (QUALIFIER_WORDS).
+ */
+function neutralSegment(segment: string) {
+  return !/[A-Z]/.test(segment) || MATERIAL_WORD.test(segment) || LEVEL_WORD.test(segment) || /^(?:NIV|NIVEAU)\d{0,2}$/.test(segment)
+    || /^L=/.test(segment) || QUALIFIER_WORDS.has(segment) || PLACE_WORDS.has(segment);
 }
 
 /** The head of a pipe label: before its first « - » between spaces (parsePipeLabel), else the label, which networkOfHead stops. */
@@ -463,7 +490,8 @@ export function pipeLabelHead(text: string) {
 
 /**
  * The spelling of a sub-network several runs or lines print alike once folded (« EF-Nord », « EF Nord »): the most
- * printed, then the first in text order, whatever the drawing order.
+ * printed, then the first in UTF-16 code-unit order (« EF-Nord » before « EF-nord », uppercase first), whatever the
+ * drawing order.
  */
 export function preferredSpelling(counts: ReadonlyMap<string, number>) {
   return [...counts].sort(([left, a], [right, b]) => b - a || (left < right ? -1 : left > right ? 1 : 0))[0]?.[0] ?? null;
