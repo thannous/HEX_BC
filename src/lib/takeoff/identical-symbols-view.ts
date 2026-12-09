@@ -9,11 +9,21 @@ import type { IdenticalSymbolOccurrence, IdenticalSymbolsResponse } from "./iden
 type Box = IdenticalSymbolOccurrence["box"];
 export type IdenticalSymbolsRegion = { x0: number; y0: number; x1: number; y1: number };
 
-/** The copies visited (the tapped one first, then in reading order) and those of a legend, shown apart, never counted. */
-export function identicalSymbolsShown(answer: IdenticalSymbolsResponse) {
+type IdenticalSymbolsShown = { counted: IdenticalSymbolOccurrence[]; legend: IdenticalSymbolOccurrence[]; partial: boolean };
+const shownOf = new WeakMap<IdenticalSymbolsResponse, IdenticalSymbolsShown>();
+
+/**
+ * The copies visited (the tapped one first, then in reading order) and those of a legend, shown apart, never counted. The
+ * same arrays for the same answer: what is drawn from them (the rings) is not computed again at each render.
+ */
+export function identicalSymbolsShown(answer: IdenticalSymbolsResponse): IdenticalSymbolsShown {
+  const kept = shownOf.get(answer);
+  if (kept) return kept;
   const counted = answer.occurrences.filter(({ legend }) => !legend);
   const legend = answer.occurrences.filter(({ legend }) => legend);
-  return { counted, legend, partial: answer.status === "limited" };
+  const shown = { counted, legend, partial: answer.status === "limited" };
+  shownOf.set(answer, shown);
+  return shown;
 }
 
 /** The box around a copy, in pixels of the page drawn: a quarter of the symbol's size around it, never less than `min`. */

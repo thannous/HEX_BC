@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useMemo, useState, type CSSProperties } from "r
 import { createPortal } from "react-dom";
 
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { planDrawnArea } from "@/components/takeoff/item-detail/usePlanLiveView";
 import type { IdenticalSymbolOccurrence } from "@/lib/takeoff/identical-symbols-contracts";
 import { IDENTICAL_SYMBOLS_COLOR_TOKENS, type IdenticalSymbolsDisplay } from "@/lib/takeoff/identical-symbols-display";
 import { identicalSymbolRing } from "@/lib/takeoff/identical-symbols-view";
@@ -29,13 +30,16 @@ const IDENTICAL_SYMBOLS_IDS: HighlightIds = { drawing: "symboles-identiques-surl
 type Highlighted = Pick<IdenticalSymbolOccurrence, "box">;
 
 /**
- * The page drawn by a frame, in its pixels, and the part of it the frame shows: what a highlight is laid on and draws.
+ * The page drawn by a frame, in its pixels, the part of it the frame shows, and the part a highlight draws: around the
+ * frame too (planDrawnArea), which a pan shows before the view is drawn again.
  */
 export function highlightedPage(frame: Pick<ItemDetailPageFrame, "size" | "scale" | "offset" | "frame">) {
   const width = frame.size.width * frame.scale, height = frame.size.height * frame.scale;
-  const shownX = Math.max(0, -frame.offset.x), shownY = Math.max(0, -frame.offset.y);
-  return { page: { width, height }, visible: { x: shownX, y: shownY, width: Math.min(width, frame.frame.width - frame.offset.x) - shownX,
-    height: Math.min(height, frame.frame.height - frame.offset.y) - shownY } };
+  const part = (seen: { frame: { width: number; height: number }; offset: { x: number; y: number } }) => {
+    const x = Math.max(0, -seen.offset.x), y = Math.max(0, -seen.offset.y);
+    return { x, y, width: Math.min(width, seen.frame.width - seen.offset.x) - x, height: Math.min(height, seen.frame.height - seen.offset.y) - y };
+  };
+  return { page: { width, height }, visible: part(frame), around: part(planDrawnArea(frame)) };
 }
 
 /**
@@ -55,7 +59,7 @@ export function highlightedPage(frame: Pick<ItemDetailPageFrame, "size" | "scale
  * « Surbrillance du poste » (PosteHighlightLayer) draws a poste's located elements with it, the same way: `ids` names
  * each drawing apart.
  */
-export function IdenticalSymbolsHighlight({ counted, legend, current, page, visible, appearKey, display,
+export function IdenticalSymbolsHighlight({ counted, legend, current, page, visible, around = visible, appearKey, display,
   ids = IDENTICAL_SYMBOLS_IDS }: {
   counted: readonly Highlighted[];
   legend: readonly Highlighted[];
@@ -63,6 +67,8 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
   /** The page drawn, in pixels. */
   page: { width: number; height: number };
   visible: { x: number; y: number; width: number; height: number };
+  /** What is drawn: the part shown and around it (highlightedPage), the part shown alone by default. */
+  around?: { x: number; y: number; width: number; height: number };
   /** Changes with each new answer: its copies appear with one short emphasis. */
   appearKey: string;
   display: IdenticalSymbolsDisplay;
@@ -94,17 +100,18 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
       ...legend.map((occurrence, index) => ({ box: ring(occurrence), index: -1, legend: true, key: `l${index}` })),
     ];
   }, [counted, legend, pageHeight, pageWidth]);
-  const seen = (box: (typeof rings)[number]["box"]) => box.x + box.width >= visible.x && box.x <= visible.x + visible.width
-    && box.y + box.height >= visible.y && box.y <= visible.y + visible.height;
-  const shown = rings.filter(({ box, index }) => seen(box) || index === current);
-  const crowded = shown.length > HIGHLIGHT_WINDOWS_AT_MOST;
-  if (!(visible.width > 0) || !(visible.height > 0)) return null;
-  const placed = { left: visible.x, top: visible.y, "--identical-symbols-color": IDENTICAL_SYMBOLS_COLOR_TOKENS[display.color] } as CSSProperties;
-  const viewBox = `${visible.x} ${visible.y} ${visible.width} ${visible.height}`;
+  const within = (area: typeof visible, box: (typeof rings)[number]["box"]) => box.x + box.width >= area.x
+    && box.x <= area.x + area.width && box.y + box.height >= area.y && box.y <= area.y + area.height;
+  const shown = rings.filter(({ box, index }) => within(around, box) || index === current);
+  // Crowded is said of what is in sight: the rings drawn around it change nothing.
+  const crowded = rings.filter(({ box, index }) => within(visible, box) || index === current).length > HIGHLIGHT_WINDOWS_AT_MOST;
+  if (!(around.width > 0) || !(around.height > 0)) return null;
+  const placed = { left: around.x, top: around.y, "--identical-symbols-color": IDENTICAL_SYMBOLS_COLOR_TOKENS[display.color] } as CSSProperties;
+  const viewBox = `${around.x} ${around.y} ${around.width} ${around.height}`;
   return (<>
     {recolouring && underLayers && !crowded ? createPortal(
       <svg aria-hidden="true" data-testid={ids.colour} className={`${styles.highlight} ${styles.recolour}`}
-        style={placed} width={visible.width} height={visible.height} viewBox={viewBox}>
+        style={placed} width={around.width} height={around.height} viewBox={viewBox}>
         {shown.filter(({ legend: inLegend }) => !inLegend).map(({ box, key }) => {
           const x = Math.max(0, box.x), y = Math.max(0, box.y);
           const width = Math.min(page.width, box.x + box.width) - x, height = Math.min(page.height, box.y + box.height) - y;
@@ -115,16 +122,16 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
     <svg ref={setDrawn} aria-hidden="true" data-testid={ids.drawing} key={appearKey}
       data-backdrop={display.backdrop} data-intensity={display.intensity} data-crowded={crowded ? "" : undefined}
       className={`${styles.highlight} ${styles.appear}`} style={placed}
-      width={visible.width} height={visible.height} viewBox={viewBox}>
+      width={around.width} height={around.height} viewBox={viewBox}>
       {crowded ? null : <><defs>
         {/* The mask's luminance, not a colour shown: the veil is laid where it is white, the windows are black. */}
-        <mask id={mask} maskUnits="userSpaceOnUse" x={visible.x} y={visible.y} width={visible.width} height={visible.height}>
-          <rect fill="white" x={visible.x} y={visible.y} width={visible.width} height={visible.height} />
+        <mask id={mask} maskUnits="userSpaceOnUse" x={around.x} y={around.y} width={around.width} height={around.height}>
+          <rect fill="white" x={around.x} y={around.y} width={around.width} height={around.height} />
           {shown.map(({ box, key }) => <rect key={key} fill="black" x={box.x} y={box.y} width={box.width}
             height={box.height} rx={box.radius} />)}
         </mask>
       </defs>
-      <rect className={styles.veil} x={visible.x} y={visible.y} width={visible.width} height={visible.height} mask={`url(#${mask})`} /></>}
+      <rect className={styles.veil} x={around.x} y={around.y} width={around.width} height={around.height} mask={`url(#${mask})`} /></>}
       {/* Keyed by the copy, not its place: a zoom moves the rings without replaying their emphasis. */}
       {shown.map(({ box, index, legend: inLegend, key }) => (
         // The tapped symbol (the first copy) is ringed at once; the others arrive just after it.

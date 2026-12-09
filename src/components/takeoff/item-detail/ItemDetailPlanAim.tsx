@@ -129,7 +129,9 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
   const latest = useRef({ aim, page, document: shownDocument });
   useEffect(() => { latest.current = { aim, page, document: shownDocument }; });
   const painted = Boolean(plan.pageFrame?.painted);
-  const { bringOn } = plan;
+  const pageSize = plan.pageFrame?.size ?? null;
+  // The plan's hook gives a new object at each render; the effect follows only what it reads (both functions are stable).
+  const { bringOn, movedAt } = plan;
   // The view as the member left it at the click: a later move of theirs cancels the aim (read in the effect, not kept).
   const marksPage = marks?.status === "ready" ? marks.page : null;
   const shownMarks = marks?.status === "ready" ? marks.shown : null;
@@ -164,7 +166,7 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
     const markBox = (observation: ItemDetailObservation) => !shownMarks || marksPage !== page ? null
       : unionBoxes(shownMarks.filter((mark) => mark.mark?.proposals.some((proposal) => proposal.observationId === observation.observationId))
         // Where each mark is now, with the box of its symbol (countMarkBringBox), as the marks' list brings it.
-        .map((mark) => countMarkBringBox(mark, mark.mark, plan.pageFrame!.size)));
+        .map((mark) => countMarkBringBox(mark, mark.mark, pageSize!)));
     const serial = aim.serial;
     void (async () => {
       const needsGeometry = jobId && planFileId && candidates.some((observation) => vectorItemOf(observation));
@@ -181,13 +183,13 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
           // Read late (the vector pages): still the aim shown, still fresh, and the view neither moved by the member nor
           // brought elsewhere since (a mark selected, a symbol visited: a newer navigation wins).
           const still = latest.current.aim?.serial === serial && latest.current.page === page
-            && latest.current.document === shownDocument && performance.now() - drawnAt <= AIM_LIFE_MS && plan.movedAt() <= aim.at;
+            && latest.current.document === shownDocument && performance.now() - drawnAt <= AIM_LIFE_MS && movedAt() <= aim.at;
           if (still) bringOn(page, box, { outline: true });
           return;
         }
       }
     })();
-  }, [aim, bringOn, implicitYields, itemId, jobId, marks, marksPage, observations, page, painted, plan, planFileId, shownDocument,
-    shownMarks, viewer]);
+  }, [aim, bringOn, implicitYields, itemId, jobId, marks, marksPage, movedAt, observations, page, pageSize, painted, planFileId,
+    shownDocument, shownMarks, viewer]);
   return null;
 }

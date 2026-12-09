@@ -285,7 +285,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   // The live region first, at the same place whatever is shown, so it is never mounted again.
   if (!attested || state.kind === "idle") return <>{announced("")}</>;
   // What the frame shows of the page, in its pixels; what the panels leave free of it, normalised, for the edge markers.
-  const { page: { width, height }, visible } = highlightedPage(frame);
+  const { page: { width, height }, visible, around } = highlightedPage(frame);
   const free = frame.free;
   const region = { x0: (free.x - frame.offset.x) / width, y0: (free.y - frame.offset.y) / height,
     x1: (free.x + free.width - frame.offset.x) / width, y1: (free.y + free.height - frame.offset.y) / height };
@@ -342,7 +342,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
           ["--identical-symbols-color" as string]: IDENTICAL_SYMBOLS_COLOR_TOKENS[shownDisplay.display.color] }} /> : null}
       {shownAnswer && view && view.counted.length + view.legend.length > 0 ? <IdenticalSymbolsHighlight counted={view.counted}
         legend={view.legend} current={shownAnswer.current} page={{ width, height }} visible={visible}
-        appearKey={String(shownAnswer.serial)} display={shownDisplay.display} /> : null}
+        around={around} appearKey={String(shownAnswer.serial)} display={shownDisplay.display} /> : null}
       {state.kind === "framing" ? <PlanRectangle frame={frame} label={identicalSymbolsLabels.rectangle()} testId="symboles-identiques-rectangle"
         onCancel={close} onAdd={(box) => {
           const side = Math.max(box.x1 - box.x0, box.y1 - box.y0);

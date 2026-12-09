@@ -140,7 +140,7 @@ describe("Détail du poste", () => {
       /** The plan's sheet against the region « Plan du poste »: drawn on, within the region, and where (rounded). */
       const sheetInRegion = () => ui.browser.evaluate(() => {
         const region = document.querySelector('[role="region"][aria-label="Plan du poste"]')!.getBoundingClientRect();
-        const canvas = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]')!;
+        const canvas = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]:not([hidden])')!;
         const sheet = canvas.getBoundingClientRect();
         const pixels = canvas.width > 0 ? canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data : [];
         const round = (value: number) => Math.round(value);
@@ -179,7 +179,7 @@ describe("Détail du poste", () => {
       const keptSheet = ui.locator('[aria-label="Plan du poste"] canvas[role="img"][data-army-kept="1"]');
       await expect(perimeter("Toute l’affaire")).toBeVisible();
       await ui.browser.evaluate(() => {
-        document.querySelector('[aria-label="Plan du poste"] canvas[role="img"]')!.setAttribute("data-army-kept", "1");
+        document.querySelector('[aria-label="Plan du poste"] canvas[role="img"]:not([hidden])')!.setAttribute("data-army-kept", "1");
         return true;
       });
       await perimeter("Toute l’affaire").click();

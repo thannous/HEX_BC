@@ -1,9 +1,11 @@
 import { PDFDocument, degrees } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   PDF_MAX_CANVAS_PIXELS,
+  PDF_TOUCH_MAX_CANVAS_PIXELS,
   normalizePdfRotation,
+  pdfBaseCanvasPixels,
   pdfCanvasPixels,
   pdfCanvasScale,
   pdfPointToVisible,
@@ -127,5 +129,34 @@ describe("zoomedBy", () => {
 
   it("keeps a lower ceiling when one is given", () => {
     expect(zoomedBy(12, 2, 16)).toBe(16);
+  });
+});
+
+// Measured on a fictional A0 (2026-12-09): the tab held 1.4 to 1.6 GB, and an iPad's Safari closes a tab far sooner than a
+// Mac's Chrome. A touch device draws the base canvas under half the ceiling; the visible part is drawn sharp beyond it.
+describe("the base canvas's ceiling on this device", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const device = (coarse: boolean, maxTouchPoints: number) => {
+    vi.stubGlobal("window", { matchMedia: (query: string) => ({ matches: coarse && query === "(any-pointer: coarse)" }) });
+    vi.stubGlobal("navigator", { maxTouchPoints });
+  };
+
+  it("is lower on a touch device, an iPad that says it is a Mac included, and the full ceiling on a server", () => {
+    expect(pdfBaseCanvasPixels()).toBe(PDF_MAX_CANVAS_PIXELS);
+    device(false, 0);
+    expect(pdfBaseCanvasPixels()).toBe(PDF_MAX_CANVAS_PIXELS);
+    device(true, 0);
+    expect(pdfBaseCanvasPixels()).toBe(PDF_TOUCH_MAX_CANVAS_PIXELS);
+    device(false, 5);
+    expect(pdfBaseCanvasPixels()).toBe(PDF_TOUCH_MAX_CANVAS_PIXELS);
+  });
+
+  it("bounds the canvas by the ceiling given", () => {
+    const a0 = { width: 3370, height: 2384 };
+    const scale = pdfCanvasScale(a0, 4, 2, PDF_TOUCH_MAX_CANVAS_PIXELS);
+    const pixels = pdfCanvasPixels(a0.width * scale, a0.height * scale, PDF_TOUCH_MAX_CANVAS_PIXELS);
+    expect(pixels.width * pixels.height).toBeLessThanOrEqual(PDF_TOUCH_MAX_CANVAS_PIXELS);
+    expect(pixels.width * pixels.height).toBeGreaterThan(0.99 * PDF_TOUCH_MAX_CANVAS_PIXELS);
   });
 });

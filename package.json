@@ -59,6 +59,7 @@
     "takeoff:bench:check": "node --conditions=react-server --import tsx scripts/check-takeoff-bench.ts",
     "takeoff:count-symbols": "node --conditions=react-server --import tsx scripts/count-takeoff-legend-symbols.ts",
     "takeoff:fictional-plans": "node --import tsx scripts/generate-takeoff-fictional-plans.ts",
+    "takeoff:plan-viewer-bench": "node --import tsx scripts/run-takeoff-plan-viewer-bench.ts",
     "typecheck": "node scripts/typecheck.mjs",
     "pretest": "npm run check:installed-dependencies",
     "pretest:ci:node": "npm run check:installed-dependencies",

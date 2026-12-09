@@ -31,7 +31,7 @@ const readingFrame = '[data-testid="poste-detail-plan"]';
 // centred in it (x and y 0); a mark brought into view is brought to its centre.
 const viewOfPlan = (browser: Browser) => browser.evaluate((frame) => {
   const area = document.querySelector(`${frame} [data-workshop-fit-area]`)!.getBoundingClientRect();
-  const paper = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
+  const paper = document.querySelector(`${frame} canvas[role="img"]:not([hidden])`)!.getBoundingClientRect();
   return { zoom: Math.max(paper.width / area.width, paper.height / area.height),
     x: paper.left + paper.width / 2 - (area.left + area.width / 2), y: paper.top + paper.height / 2 - (area.top + area.height / 2) };
 }, readingFrame);
@@ -353,7 +353,7 @@ describe("Recherche de symboles par exemple", () => {
 
       async function screenPoint(point: Point) {
         return browser.evaluate(({ frame, point, size }) => {
-          const canvas = document.querySelector<HTMLElement>(`${frame} canvas[role="img"]`)!;
+          const canvas = document.querySelector<HTMLElement>(`${frame} canvas[role="img"]:not([hidden])`)!;
           const rect = canvas.getBoundingClientRect();
           return { x: rect.left + rect.width * point.x / size.width, y: rect.top + rect.height * point.y / size.height };
         }, { frame, point, size: SYMBOL_SHEET });
@@ -454,7 +454,7 @@ describe("Recherche de symboles par exemple", () => {
       const alignment = () => browser.evaluate(({ frame, id, point, size }) => {
         // A selected mark is brought to the middle of what the member sees: the area no floating panel covers.
         const shell = document.querySelector(`${frame} [data-workshop-fit-area]`)!.getBoundingClientRect();
-        const paper = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
+        const paper = document.querySelector(`${frame} canvas[role="img"]:not([hidden])`)!.getBoundingClientRect();
         const pin = document.querySelector(`[data-testid="repere"][data-mark="${id}"]`)?.getBoundingClientRect();
         if (!pin) return { scale: paper.width, horizontal: 10000, vertical: 10000, planDistance: 10000 };
         const x = pin.left + pin.width / 2, y = pin.top + pin.height / 2;
@@ -709,7 +709,7 @@ describe("Recherche de symboles par exemple", () => {
     await screen.getByRole("button", "Encadrer le symbole", { exact: true }).click();
     await expect(ui.locator('[data-testid="symbol-search-rectangle"]')).toBeVisible();
     const rectangle = await browser.evaluate(({ frame, size, point }) => {
-      const sheet = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
+      const sheet = document.querySelector(`${frame} canvas[role="img"]:not([hidden])`)!.getBoundingClientRect();
       return { x0: sheet.left + sheet.width * (point.x - 16) / size.width, x1: sheet.left + sheet.width * (point.x + 16) / size.width,
         y0: sheet.top + sheet.height * (point.y - 15) / size.height, y1: sheet.top + sheet.height * (point.y + 13) / size.height };
     }, { frame, size: SYMBOL_SHEET, point: REVIEW_EXAMPLE });
@@ -762,7 +762,7 @@ describe("Recherche de symboles par exemple", () => {
     const alignment = (markId = lookalike.markId, oracle: Point = REVIEW_LOOKALIKE) => browser.evaluate(({ frame, id, point, size }) => {
       // A row chosen brings its mark to the middle of what the member sees: the area no floating panel covers.
       const viewport = document.querySelector(`${frame} [data-workshop-fit-area]`)!.getBoundingClientRect();
-      const sheet = document.querySelector(`${frame} canvas[role="img"]`)!.getBoundingClientRect();
+      const sheet = document.querySelector(`${frame} canvas[role="img"]:not([hidden])`)!.getBoundingClientRect();
       const outline = document.querySelector(`[data-testid="symbol-review-outline"][data-mark="${id}"]`)?.getBoundingClientRect();
       if (!outline) return { centre: Infinity, drawing: Infinity };
       const x = outline.left + outline.width / 2, y = outline.top + outline.height / 2;

@@ -9,6 +9,7 @@ vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPlanInsets } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import type { ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX } from "@/lib/takeoff/plan-pointer-arbitration";
+import { WHEEL_REST_MS } from "@/components/takeoff/item-detail/usePlanLiveView";
 
 function Plan({ insets }: { insets?: ItemDetailPlanInsets }) {
   const plan = useItemDetailPlan({ resolution: { state: "none" }, page: 1, pagesOfInterest: [], emptyMessage: "Aucun plan.", insets });
@@ -63,6 +64,11 @@ describe("the plan's frame mounted again under the same hook", () => {
   async function settle() {
     for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   }
+  /** The wheel at rest: its zoom is drawn (usePlanLiveView). */
+  async function wheelRest() {
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, WHEEL_REST_MS + 20)); });
+    await settle();
+  }
 
   function stubPdf() {
     vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
@@ -95,7 +101,7 @@ describe("the plan's frame mounted again under the same hook", () => {
     expect(drawnOn).toContain(page());
     const fitted = shownWidth();
     zoomIn();
-    await settle();
+    await wheelRest();
     expect(shownWidth()).toBeGreaterThan(fitted);
 
     // Another estimate: the frame and its canvases are new.
@@ -107,7 +113,7 @@ describe("the plan's frame mounted again under the same hook", () => {
     // A new frame starts fitted, as it did when the hook was mounted again with it.
     expect(shownWidth()).toBe(fitted);
     zoomIn();
-    await settle();
+    await wheelRest();
     expect(shownWidth()).toBeGreaterThan(fitted);
     expect(drawnOn.at(-1)).toBe(page());
   });
@@ -123,6 +129,7 @@ describe("the plan's frame mounted again under the same hook", () => {
     expect(fireEvent.wheel(mark, anchor)).toBe(true);
     expect(shownWidth()).toBe(before.width);
     expect(fireEvent.wheel(mark, { ...anchor, metaKey: true })).toBe(false);
+    await wheelRest();
     const after = { width: shownWidth(), offset: sheetOffset() };
     expect(after.width / before.width).toBeCloseTo(1.15);
     expect((anchor.clientX - after.offset.x) / after.width).toBeCloseTo((anchor.clientX - before.offset.x) / before.width);

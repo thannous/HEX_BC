@@ -49,7 +49,7 @@ import {
   ItemDetailKeys, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailStrip, ItemDetailTrail, ItemDetailWindowsRail,
   PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey, type ItemDetailWindow,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
-import { ReviewFindingsWindowContext } from "@/components/takeoff/item-detail/reviewFindingsWindow";
+import { ReviewFindingsWindowContext, useReviewFindingsWindowValue } from "@/components/takeoff/item-detail/reviewFindingsWindow";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import {
   ItemDetailPlanFrame,
@@ -292,7 +292,7 @@ function analysisQueue(analysis: AnalysisReview | undefined) {
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
+  refresh = null, onShown, confirming = false, analysis, hrefForAddress: givenHrefForAddress, reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
   onScopeApplied, otherPlans, openAddress, openingNotice = null, onPosteAdded }: Props) {
   const version = refresh?.version ?? 0;
   // The list of the perimeter's reader: another reader (another perimeter, analysis or member) starts its list afresh,
@@ -605,8 +605,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const surfaceContribution = surface?.role === "alternative" && contributions.length === 1
     && hasExplicitNetFloorBasis(contributions[0].measurementBasis) ? contributions[0] : null;
 
-  // The address the detail shows now: a move still waiting for a page does not act once another address arrived (the
-  // member's, the router's or the page's).
+  // The address the detail shows now (the same function from one render to the next): a move still waiting for a page does
+  // not act once another address arrived (the member's, the router's or the page's).
+  const hrefForAddress = useCallback((next: ItemDetailAddress) => givenHrefForAddress?.(next) ?? itemDetailHref(projectId, next, tableQuery),
+    [givenHrefForAddress, projectId, tableQuery]);
   const shownAddress = hrefForAddress(address);
   const latestAddress = useRef(shownAddress);
   latestAddress.current = shownAddress;
@@ -1217,9 +1219,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       steps={analysis ? { hidden: hideItem, previous: Boolean(position && position.index > 0),
         next: Boolean(position && position.index + 1 < navigationTotal), onStep: (step) => void move(step) } : null} />
   );
+  const findingsWindow = useReviewFindingsWindowValue(WINDOW_IDS.findings, panels.control("findings"));
   // An ouvrage repéré of the plan shown turns its page in place.
   const findingsPanel = blocked || !reviewFindings ? null : (
-    <ReviewFindingsWindowContext.Provider key="findings" value={{ id: WINDOW_IDS.findings, control: panels.control("findings") }}>
+    <ReviewFindingsWindowContext.Provider key="findings" value={findingsWindow}>
       <PlanPageTurnerContext.Provider value={turnPlanPage}>{reviewFindings}</PlanPageTurnerContext.Provider>
     </ReviewFindingsWindowContext.Provider>
   );
