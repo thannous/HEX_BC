@@ -1831,6 +1831,21 @@
         "Les deux fonctions publiques sont SECURITY DEFINER avec un search_path vide. EXECUTE sur public.save_takeoff_level_stack est accordé à authenticated et refusé à PUBLIC, anon et service_role. Pour public.record_takeoff_level_reading_proposal, EXECUTE est accordé à service_role et refusé à PUBLIC, anon et authenticated. Les neuf fonctions privées sont inaccessibles en exécution à ces quatre rôles. Les contrôles après application ont été menés en lecture seule.",
         "Les conseillers de sécurité sont passés de 188 à 189 avis dans les mêmes quatre catégories (48 INFO, 141 WARN après application). Seul authenticated_security_definer_function_executable augmente, de 138 à 139, avec un avis pour public.save_takeoff_level_stack. Les 188 avis précédents sont toujours présents. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · poste créé depuis le plan",
+      "migrations": [
+        "20261208234912_takeoff_manual_poste_on_plan"
+      ],
+      "checks": [
+        "La PR #1145 a été fusionnée dans main au commit a4298a6ed avant l’application. https://github.com/thannous/HEX_BC/pull/1145",
+        "Avant application, le registre comptait 536 entrées, la dernière était 20261209014948 (takeoff_level_stacks) et takeoff_manual_poste_on_plan était absente, comme la colonne takeoff_item_answers.origin et la fonction create_takeoff_manual_poste. Les prérequis private.takeoff_item_list_writer et private.apply_takeoff_item_send_plan étaient présents.",
+        "Application par apply_migration sous le nom 20261208234912_takeoff_manual_poste_on_plan : version distante 20261209023253, un seul bloc SQL de 31 213 octets dont le SHA-256 (95caabe93c6216c7673dadb39377733b27de563679ea5e2b028ab3b50648fe1c) est celui du fichier fusionné et du manifeste. Le fichier ne contient ni tabulation, ni retour chariot, ni barre oblique inverse.",
+        "Le registre est passé à 537 entrées. L’empreinte SHA-256 de l’historique sans la nouvelle entrée (version, nom et SQL concaténés par version) est ce15d838810f1f4f2bd9caadc8cc2d669c0144f0795263e671673c6723d2bc9f avant et après.",
+        "Après application : colonne origin présente, aucune ligne réécrite (0 réponse d’origine autre que reading), clé étrangère takeoff_item_answers_publication_fkey recréée sur (job_id, tenant_id, project_id) avec suppression en cascade, déclencheur takeoff_item_answers_revision présent, RLS toujours active, l’écrivain d’envoi patché. create_takeoff_manual_poste est exécutable par service_role seulement ; read_takeoff_manual_poste_allowed par authenticated, pas par anon.",
+        "Conseiller de sécurité : seule nouveauté, l’avertissement attendu sur read_takeoff_manual_poste_allowed, fonction SECURITY DEFINER exécutable par authenticated, de la même famille que les lecteurs existants (read_takeoff_item_table) ; elle vérifie elle-même la session, le tenant et le droit d’écriture de la liste."
+      ]
     }
   ]
 }
