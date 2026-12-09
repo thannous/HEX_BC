@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+
+import { readModelCsv } from "./model-csv";
+import {
+  buildModelCheck,
+  defaultExcludedNetworks,
+  modelCheckCsv,
+  modelCheckTsv,
+  type ModelCheckSettings,
+  type RetainedQuantity,
+  type TakeoffLocation,
+} from "./model-comparison";
+import { matchPoste, modelKeyOf, posteIdentityOf, splitModelLabel } from "./model-identity";
+
+// A fictional model and a fictional takeoff: no customer document.
+const MODEL = readModelCsv([
+  "niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur_mm;nombre;longueur_etage_m",
+  "SS4;oui;Tube EUH;100;55;69.3",
+  "SS4;oui;Tube EUH;125;10;20",
+  "SS4;oui;Tube SPK;50;30;100",
+  "SS4;oui;Tube EF;20;12;8",
+  "SS3;oui;Tube EUH;100;40;50",
+  "RDC;non;Tube EP;100;5;10",
+].join("\n")).rows;
+
+const at = (level: string, building: string | null = null): TakeoffLocation =>
+  ({ key: `${building ?? ""}|${level}`, building, level, label: building ? `${building} · ${level}` : level });
+let ids = 0;
+const postes = new Map<string, string>();
+function retained(label: string, unit: string, quantity: number, location: TakeoffLocation | null, partial = false): RetainedQuantity {
+  if (!postes.has(label)) postes.set(label, `poste-${(ids += 1)}`);
+  return { itemId: postes.get(label)!, label, unit, quantity, partial, location };
+}
+
+const TAKEOFF = [
+  retained("Chute EUH PVC Ø100", "ml", 70, at("SS4")),
+  retained("Collecteur EUH PVC Ø100", "ml", 2, at("SS4")),
+  retained("Chute EUH PVC Ø100", "ml", 40, at("Sous-sol 3")),
+  retained("Chute EUH PVC Ø125", "ml", 30, at("SS4"), true),
+  retained("Évacuation EU/EUH Ø100", "ml", 6, at("SS4")),
+  retained("Tube EUH Ø150", "ml", 4, at("SS4")),
+  retained("WC suspendu", "u", 3, at("SS4")),
+  retained("Sprinkler SPK acier Ø50", "ml", 90, at("SS4")),
+];
+
+const settings = (extra: Partial<ModelCheckSettings> = {}): ModelCheckSettings => ({
+  threshold: 10, excludedNetworks: defaultExcludedNetworks(MODEL), includeOutOfScope: false, byLevel: true, levelLinks: {},
+  posteLinks: {}, ...extra,
+});
+
+const view = (check: ReturnType<typeof buildModelCheck>) => check.rows.map(({ levelLabel, label, takeoff, model, gap, gapPercent, status }) =>
+  [levelLabel, label, takeoff, model, gap, gapPercent, status]);
+const keyOf = (label: string, diameter: number) => modelKeyOf({ label, category: null, network: null, diameter }).key;
+
+describe("model identity", () => {
+  it("splits the model's category from its network, a code it does not know kept as printed", () => {
+    expect(splitModelLabel("Tube EUH")).toEqual({ category: "Tube", network: { key: "EUH", label: "EUH" } });
+    expect(splitModelLabel("Tube Eau froide")).toEqual({ category: "Tube", network: { key: "EF", label: "EF" } });
+    expect(splitModelLabel("Sprinkler").network?.key).toBe("SPK");
+    expect(splitModelLabel("Tube divers")).toEqual({ category: "Tube divers", network: null });
+  });
+
+  it("matches a poste by network and printed size, and never guesses between two", () => {
+    const keys = MODEL.map(modelKeyOf);
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const match = (label: string, unit = "ml") => matchPoste(posteIdentityOf(label, unit, networks), keys);
+
+    expect(match("Chute EUH PVC Ø100")).toEqual({ status: "matched", key: keyOf("Tube EUH", 100), how: "printed", network: "label" });
+    expect(match("Collecteur EUH PVC Ø125")).toEqual({ status: "matched", key: keyOf("Tube EUH", 125), how: "printed",
+      network: "label" });
+    expect(match("Évacuation EU/EUH Ø100")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    expect(match("Tube EUH Ø150").status).toBe("absent");
+    expect(match("Calorifuge EUH ép. 19 Ø100").status).toBe("absent");
+    expect(match("WC suspendu", "u").status).toBe("unread");
+    expect(match("Robinet d’arrêt EUH", "u").status).toBe("unread");
+    // A thickness is never the network EP.
+    expect(posteIdentityOf("Calorifuge EF ép. 19 Ø20", "ml", networks).networks.map(({ key }) => key)).toEqual(["EF"]);
+  });
+});
+
+describe("model identity of a poste under its sections", () => {
+  const keys = [modelKeyOf({ label: "Tube EU", category: null, network: null, diameter: 100 })];
+  const match = (label: string, sections: string[], unit = "ml") => matchPoste(posteIdentityOf(label, unit, [], sections), keys);
+
+  it("takes the network of the closest section that names one only, the designation's own first", () => {
+    expect(match("Chute PVC Ø100", ["Plomberie", "Évacuations", "Eaux usées"])).toEqual({ status: "matched", key: keys[0].key,
+      how: "printed", network: "section" });
+    expect(match("Chute PVC Ø100", ["Réseau EU", "Divers"]).status).toBe("matched");
+    expect(match("Chute EV PVC Ø100", ["Eaux usées"]).status).toBe("absent");
+    // A section naming two networks gives none; nothing is read further up.
+    expect(match("Chute PVC Ø100", ["Eaux usées", "EU / EV / EP"]).status).toBe("absent");
+    expect(match("Robinet d’arrêt", ["Eau froide"], "u").status).toBe("unread");
+  });
+});
+
+describe("buildModelCheck", () => {
+  it("compares per level the retained length with the model's, gaps beyond the threshold and one-sided rows named", () => {
+    const check = buildModelCheck(MODEL, TAKEOFF, settings());
+
+    expect(view(check)).toEqual([
+      ["SS4", "Tube EF · Ø 20", null, 8, null, null, "absent_takeoff"],
+      ["SS4", "Tube EUH · Ø 100", 72, 69.3, 2.7, 3.9, "ok"],
+      ["SS4", "Tube EUH · Ø 125", 30, 20, 10, 50, "gap"],
+      ["SS4", "Évacuation EU/EUH Ø100", 6, null, null, null, "unmatched"],
+      ["SS4", "Tube EUH Ø150", 4, null, null, null, "absent_model"],
+      ["SS3", "Tube EUH · Ø 100", 40, 50, -10, -20, "gap"],
+    ]);
+    expect(check.rows.find(({ label }) => label === "Tube EUH · Ø 125")?.partial).toBe(true);
+    expect(check.rows.find(({ label }) => label === "Tube EUH · Ø 100")?.postes).toEqual(["Chute EUH PVC Ø100", "Collecteur EUH PVC Ø100"]);
+    // The sprinkler is excluded by default, the row out of the model's scope left out, the WC compared to nothing.
+    expect(check.networks.find(({ key }) => key === "SPK")).toMatchObject({ excluded: true, modelRows: 1, postes: 1 });
+    expect(check.outOfScopeRows).toBe(1);
+    expect(check.postes.find(({ label }) => label === "WC suspendu")?.verdict.status).toBe("unread");
+  });
+
+  it("follows the threshold, the exclusions and the model's scope as the estimator sets them", () => {
+    const check = buildModelCheck(MODEL, TAKEOFF, settings({ threshold: 60, excludedNetworks: new Set(), includeOutOfScope: true }));
+
+    expect(check.rows.find(({ label }) => label === "Tube EUH · Ø 125")?.status).toBe("ok");
+    expect(view(check)).toContainEqual(["SS4", "Tube SPK · Ø 50", 90, 100, -10, -10, "ok"]);
+    expect(view(check)).toContainEqual(["RDC", "Tube EP · Ø 100", null, 10, null, null, "absent_takeoff"]);
+  });
+
+  it("applies the estimator's corrections of a poste for the session, unlinking included", () => {
+    const ambiguous = postes.get("Évacuation EU/EUH Ø100")!;
+    const chute125 = postes.get("Chute EUH PVC Ø125")!;
+    const check = buildModelCheck(MODEL, TAKEOFF, settings({
+      posteLinks: { [ambiguous]: keyOf("Tube EUH", 100), [chute125]: null },
+    }));
+
+    expect(view(check)).toContainEqual(["SS4", "Tube EUH · Ø 100", 78, 69.3, 8.7, 12.6, "gap"]);
+    expect(view(check)).toContainEqual(["SS4", "Tube EUH · Ø 125", null, 20, null, null, "absent_takeoff"]);
+    expect(view(check)).toContainEqual(["SS4", "Chute EUH PVC Ø125", 30, null, null, null, "unmatched"]);
+    expect(check.postes.find(({ itemId }) => itemId === ambiguous)).toMatchObject({ auto: null, chosen: keyOf("Tube EUH", 100),
+      corrected: true });
+  });
+
+  it("links a level only when its code is the same, and lets the estimator link another", () => {
+    const takeoff = [retained("Chute EUH PVC Ø100", "ml", 50, at("R-3"))];
+    const unlinked = buildModelCheck(MODEL, takeoff, settings());
+
+    expect(unlinked.locations).toEqual([{ location: at("R-3"), auto: null, chosen: null, corrected: false }]);
+    expect(view(unlinked)).toContainEqual(["R-3", "Tube EUH · Ø 100", 50, null, null, null, "absent_model"]);
+
+    const ss3 = unlinked.levels.find(({ level }) => level === "SS3")!.key;
+    const linked = buildModelCheck(MODEL, takeoff, settings({ levelLinks: { [at("R-3").key]: ss3 } }));
+    expect(view(linked)).toContainEqual(["SS3", "Tube EUH · Ø 100", 50, 50, 0, 0, "ok"]);
+  });
+
+  it("leaves a level the model holds for several tranches unlinked unless the building names one", () => {
+    const model = readModelCsv("niveau;tranche;categorie;reseau;diametre_mm;nombre;longueur_etage_m\nSS4;A;Tube;EUH;100;1;10\n"
+      + "SS4;B;Tube;EUH;100;1;30\n").rows;
+    const check = buildModelCheck(model, [retained("Chute EUH PVC Ø100", "ml", 12, at("SS4", "A")),
+      retained("Chute EUH PVC Ø100", "ml", 3, at("SS4"))], settings({ excludedNetworks: new Set() }));
+
+    expect(check.locations.map(({ location, chosen }) => [location.label, chosen])).toEqual([["A · SS4", "A|SS4"], ["SS4", null]]);
+    expect(view(check)).toEqual([
+      ["A · SS4", "Tube EUH · Ø 100", 12, 10, 2, 20, "gap"],
+      ["B · SS4", "Tube EUH · Ø 100", null, 30, null, null, "absent_takeoff"],
+      ["SS4", "Tube EUH · Ø 100", 3, null, null, null, "absent_model"],
+    ]);
+  });
+
+  it("adds every level together when asked, a quantity without location included", () => {
+    const takeoff = [...TAKEOFF, retained("Chute EUH PVC Ø100", "ml", 8, null)];
+    const check = buildModelCheck(MODEL, takeoff, settings({ byLevel: false }));
+
+    expect(view(check)).toContainEqual(["Tous niveaux", "Tube EUH · Ø 100", 120, 119.3, 0.7, 0.6, "ok"]);
+  });
+
+  it("compares a count with the model's number of elements when the postes count", () => {
+    const model = readModelCsv("niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur_mm;nombre;longueur_etage_m\n"
+      + "RDC;oui;Siphon EU;50;4;\n").rows;
+    const check = buildModelCheck(model, [retained("Siphon de sol EU Ø50", "u", 5, at("RDC"))], settings());
+
+    expect(view(check)).toEqual([["RDC", "Siphon EU · Ø 50", 5, 4, 1, 25, "gap"]]);
+    expect(check.rows[0].unit).toBe("u");
+  });
+});
+
+describe("export", () => {
+  it("writes a CSV a spreadsheet opens as is, and text to paste, each level's note beside its rows", () => {
+    const check = buildModelCheck(MODEL, TAKEOFF, settings());
+    const rows = check.rows.filter(({ levelLabel }) => levelLabel === "SS3");
+    const notes = { [rows[0].levelKey]: "tubes décalés entre plans et maquette" };
+
+    expect(modelCheckCsv(rows, notes)).toBe("\uFEFFNiveau;Réseau et diamètre;Unité;Métré MergeOne;Maquette;Écart;Écart (%);Statut;"
+      + "Postes MergeOne;Note du niveau\r\nSS3;Tube EUH · Ø 100;m;40;50;-10;-20;Écart au-delà du seuil;Chute EUH PVC Ø100;"
+      + "tubes décalés entre plans et maquette\r\n");
+    expect(modelCheckTsv(rows, notes).split("\n")[1]).toBe(
+      "SS3\tTube EUH · Ø 100\tm\t40\t50\t-10\t-20\tÉcart au-delà du seuil\tChute EUH PVC Ø100\ttubes décalés entre plans et maquette");
+  });
+});

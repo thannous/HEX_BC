@@ -1,0 +1,219 @@
+import { resolveNetworkSize } from "@/lib/takeoff/rules/network-diameters";
+import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
+import { NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { networkOfLegendText, networkOfSegments, normalizeToken, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
+
+/**
+ * What a row of the BIM model and a poste of the list name, read the same way so that they can be compared (« Comparer à la
+ * maquette »): a network, a diameter and a kind of element. The network and the size of a designation are read by the
+ * takeoff's own readers (vocabulary.ts, network-diameters.ts); a network code they do not know (« EUH ») is kept as
+ * printed, in capitals, and only ever matches the same code. Nothing is guessed: two networks, or no network, is no network.
+ */
+
+/** A network: a code of the takeoff vocabulary (« EU », « SPK »), or a code as printed (« EUH »). */
+export type ModelNetwork = { key: string; label: string };
+
+export type ElementKind = "tube" | "insulation" | "other";
+
+export type ModelKey = {
+  /** The identity of a network and diameter of the model, every level together. */
+  key: string;
+  /** As the model writes it: « Tube EUH · Ø 100 ». */
+  label: string;
+  category: string;
+  kind: ElementKind;
+  network: ModelNetwork | null;
+  diameter: number | null;
+};
+
+export type PosteMeasure = "length" | "count" | "other";
+
+export type PosteIdentity = {
+  /** Networks the designation names (else its closest section): one is a network, several are an ambiguity. */
+  networks: ModelNetwork[];
+  networkSource: "label" | "section" | null;
+  /** The size as printed (« Ø 100 » → 100), null without one. */
+  printed: number | null;
+  /** The other diameters the printed size names in its material's series (outer diameter, nominal DN). */
+  equivalents: number[];
+  measure: PosteMeasure;
+  /** Metres per unit of the poste for a length (1 for m and ml), null otherwise. */
+  metres: number | null;
+  words: Set<string>;
+};
+
+const TUBE_WORDS = new Set(["TUBE", "TUBES", "TUYAU", "TUYAUX", "TUYAUTERIE", "TUYAUTERIES", "CANALISATION", "CANALISATIONS",
+  "CONDUITE", "CONDUITES", "CANA", "PIPE", "PIPES"]);
+const INSULATION_WORDS = new Set(["CALORIFUGE", "CALORIFUGES", "CALORIFUGEAGE", "ISOLANT", "ISOLANTS", "ISOLATION", "CALO"]);
+/** Words of a designation that say it is no pipe run, whatever its size: never compared to a model's tube. */
+const NOT_A_TUBE = new Set([...INSULATION_WORDS, "RACCORD", "RACCORDS", "COUDE", "COUDES", "TE", "TES", "MANCHON", "MANCHONS",
+  "REDUCTION", "REDUCTIONS", "VANNE", "VANNES", "ROBINET", "ROBINETS", "CLAPET", "CLAPETS", "COLLIER", "COLLIERS", "SUPPORT",
+  "SUPPORTS", "FOURREAU", "FOURREAUX", "SIPHON", "SIPHONS", "REGARD", "REGARDS", "TAMPON", "TAMPONS", "BOUCHON", "BOUCHONS",
+  "TRAVERSEE", "TRAVERSEES", "CALFEUTREMENT", "ESSAI", "ESSAIS", "DESINFECTION"]);
+
+/** Words of a text, in capitals without accents, apostrophes and punctuation. */
+export function modelWords(text: string) {
+  return normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9+]+/).filter((word) => word.length > 0);
+}
+
+const singular = (word: string) => word.length > 3 ? word.replace(/[SX]$/, "") : word;
+
+function vocabularyNetwork(code: NetworkCode): ModelNetwork {
+  return { key: code, label: code };
+}
+
+/**
+ * The network a model's text names: a code or a name of the takeoff vocabulary (« EF », « Eau froide », « Sprinkler »), else
+ * a code as printed, one word of capitals and digits (« EUH »). Null for anything else.
+ */
+export function modelNetworkOf(text: string): ModelNetwork | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const known = networkOfLegendText(trimmed);
+  if (known) return vocabularyNetwork(known);
+  const compact = normalizeToken(trimmed).replace(/\s+/g, "");
+  if (/^[A-Z][A-Z0-9]{0,5}(?:[/+-][A-Z0-9]{1,6})?$/.test(compact) && /^[^a-z]+$/.test(trimmed)) return { key: compact, label: compact };
+  return null;
+}
+
+/** Category and network of the model's « categorie_ou_reseau » (« Tube EUH »): the longest ending that names a network. */
+export function splitModelLabel(label: string): { category: string; network: ModelNetwork | null } {
+  const words = label.trim().split(/\s+/);
+  for (let start = 0; start < words.length; start += 1) {
+    const network = modelNetworkOf(words.slice(start).join(" "));
+    if (network) return { category: words.slice(0, start).join(" "), network };
+  }
+  return { category: label.trim(), network: null };
+}
+
+export function elementKindOf(category: string): ElementKind {
+  const words = modelWords(category);
+  if (words.some((word) => INSULATION_WORDS.has(word))) return "insulation";
+  if (!words.length || words.some((word) => TUBE_WORDS.has(word))) return "tube";
+  return "other";
+}
+
+const formatDiameter = (value: number) => `Ø ${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}`;
+
+export function modelKeyOf(row: { label: string; category: string | null; network: string | null; diameter: number | null }): ModelKey {
+  const split = row.network !== null || row.category !== null
+    ? { category: row.category ?? "", network: modelNetworkOf(row.network ?? "") }
+    : splitModelLabel(row.label);
+  const network = split.network;
+  const category = split.category.trim();
+  const kind = elementKindOf(category);
+  const categoryKey = modelWords(category).map(singular).join(" ");
+  const named = network ? `${category ? `${category} ` : ""}${network.label}` : row.label;
+  return {
+    key: `${categoryKey}|${network?.key ?? `?${normalizeToken(row.label)}`}|${row.diameter ?? ""}`,
+    label: row.diameter === null ? named : `${named} · ${formatDiameter(row.diameter)}`,
+    category,
+    kind,
+    network,
+    diameter: row.diameter,
+  };
+}
+
+const LENGTH_METRES: Record<string, number> = { m: 1, ml: 1, mm: 0.001, cm: 0.01 };
+
+/** Networks a text names by their codes (one, or several: an ambiguity kept as such), a code of the model included. */
+function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
+  const words = modelWords(text);
+  const networks = new Map<string, ModelNetwork>();
+  const known = parsePipeLabel(text).network ?? networkOfSegments(words);
+  if (known) networks.set(known, vocabularyNetwork(known));
+  else {
+    for (const word of words) {
+      const code = networkOfSegments([word]);
+      if (code) networks.set(code, vocabularyNetwork(code));
+    }
+  }
+  for (const network of modelNetworks) {
+    if (networks.has(network.key) || (NETWORKS as Record<string, unknown>)[network.key]) continue;
+    const parts = modelWords(network.key.replace(/[/+-]/g, " "));
+    if (parts.length && words.some((_, index) => parts.every((part, offset) => words[index + offset] === part))) {
+      networks.set(network.key, network);
+    }
+  }
+  return { known, networks };
+}
+
+/**
+ * Network, size and kind of measure of a poste, from its designation and unit. A designation that names no network takes
+ * the one its closest section names (« Eaux usées », « Réseau EU »), the poste's own words first.
+ */
+export function posteIdentityOf(label: string, unit: string, modelNetworks: readonly ModelNetwork[],
+  sections: readonly string[] = []): PosteIdentity {
+  // « ép. 19 », « Ep 13 mm »: a thickness, never the network EP.
+  const text = label.replace(/(?<![\p{L}\p{N}])[ée]p(?:aisseur)?\.?\s*(?=\d)/giu, " ");
+  const words = modelWords(text);
+  const pipe = parsePipeLabel(text);
+  let { known, networks } = networksNamedBy(text, modelNetworks);
+  let networkSource: PosteIdentity["networkSource"] = networks.size ? "label" : null;
+  // The closest section that names a network gives it, when it names one only: « EF / ECS » gives none.
+  for (const title of networks.size ? [] : [...sections].reverse()) {
+    const named = networkOfLegendText(title);
+    const found = named ? { known: named, networks: new Map([[named, vocabularyNetwork(named)]]) } : networksNamedBy(title, modelNetworks);
+    if (!found.networks.size) continue;
+    if (found.networks.size === 1) {
+      ({ known, networks } = found);
+      networkSource = "section";
+    }
+    break;
+  }
+  const printed = pipe.dn;
+  const equivalents = new Set<number>();
+  if (printed !== null) {
+    const size = resolveNetworkSize(`${pipe.notation ?? "DN"} ${printed}`, known, pipe.material);
+    if (size.status === "resolved") {
+      equivalents.add(size.size.od_mm);
+      if (size.size.nominal_dn !== null) equivalents.add(size.size.nominal_dn);
+    }
+    equivalents.delete(printed);
+  }
+  const token = toUnitToken(unit);
+  const metres = LENGTH_METRES[token] ?? null;
+  return { networks: [...networks.values()], networkSource, printed, equivalents: [...equivalents], words: new Set(words.map(singular)),
+    measure: metres !== null ? "length" : isTakeoffCountUnit(unit) ? "count" : "other", metres };
+}
+
+export type MatchVerdict =
+  | { status: "matched"; key: string; how: "printed" | "series"; network: "label" | "section" }
+  /** Several keys of the model fit the designation: none is chosen. */
+  | { status: "ambiguous"; keys: string[]; reason: "networks" | "keys" }
+  /** The designation names a network or a size that no key of the model has. */
+  | { status: "absent" }
+  /** Neither network nor size, or a network without size no key fits: no pipe run of the model to compare to. */
+  | { status: "unread" };
+
+function kindFits(key: ModelKey, poste: PosteIdentity) {
+  if (key.kind === "tube") return poste.measure === "length" && ![...poste.words].some((word) => NOT_A_TUBE.has(word));
+  // An insulation's size is its thickness: the designation's pipe size says nothing of it. Matched by hand only.
+  if (key.kind === "insulation") return false;
+  const category = modelWords(key.category).map(singular);
+  return poste.measure !== "other" && category.length > 0 && category.every((word) => poste.words.has(word));
+}
+
+/**
+ * The key of the model a poste is compared to, by its designation: the same network, the same kind of element and the
+ * same printed size; failing a printed size, the outer diameter or DN that size names in its material's series. A poste
+ * that names two networks, or fits several keys, stays unmatched: it is never guessed.
+ */
+export function matchPoste(poste: PosteIdentity, keys: readonly ModelKey[]): MatchVerdict {
+  if (!poste.networks.length && poste.printed === null) return { status: "unread" };
+  if (poste.networks.length > 1) return { status: "ambiguous", keys: [], reason: "networks" };
+  const network = poste.networks[0];
+  // A size without network: a pipe the model may hold, under a network the designation does not say.
+  if (!network) return { status: "absent" };
+  const fitting = [...new Map(keys.map((key) => [key.key, key])).values()]
+    .filter((key) => key.network?.key === network.key && kindFits(key, poste));
+  const printed = fitting.filter((key) => key.diameter === poste.printed);
+  const via = poste.networkSource ?? "label";
+  if (printed.length === 1) return { status: "matched", key: printed[0].key, how: "printed", network: via };
+  if (printed.length > 1) return { status: "ambiguous", keys: printed.map(({ key }) => key), reason: "keys" };
+  const series = fitting.filter((key) => key.diameter !== null && poste.equivalents.includes(key.diameter));
+  if (series.length === 1) return { status: "matched", key: series[0].key, how: "series", network: via };
+  if (series.length > 1) return { status: "ambiguous", keys: series.map(({ key }) => key), reason: "keys" };
+  // A fitting or an appliance of a network, without size: nothing of the model's pipes to say it is absent from.
+  return { status: poste.printed === null ? "unread" : "absent" };
+}
