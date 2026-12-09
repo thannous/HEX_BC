@@ -34,11 +34,16 @@ import styles from "./item-detail.module.css";
 const SHOWN = 6;
 
 type Pointed =
-  | { kind: "trait"; page: number; polylines: PlanTracePoint[][]; anchor: PlanTracePoint; useAxis?: boolean; chosenAmong: boolean }
+  | { kind: "trait"; page: number; polylines: PlanTracePoint[][]; anchor: PlanTracePoint; useAxis?: boolean; chosenAmong: boolean; single: boolean }
   | { kind: "label"; page: number; point: PlanTracePoint }
   | { kind: "stroke"; page: number; polylines: PlanTracePoint[][]; measure: PreselectionMeasure };
 
 const SOURCE_WORDS: Record<Pointed["kind"], string> = { trait: "près du trait sélectionné", label: "libellé pointé", stroke: "près du tracé en cours" };
+/**
+ * A path between two taps (« Autre chemin » included) or « Tous les traits de ce style » is not carried: the poste would
+ * select it again from one point as a single run, and its length would change in silence. The member selects it again there.
+ */
+const NOT_CARRIED = "Un chemin entre deux points ou des traits de même style ne se reportent pas : refaites la sélection dans le poste.";
 
 /** A choice made in « Postes compatibles », and what the poste opens with. */
 export type PreselectionChoice = {
@@ -48,6 +53,8 @@ export type PreselectionChoice = {
   /** Where it was read: « « EU - PVC Ø100 » près du trait sélectionné, page 2 ». */
   source: string;
   carry: Pick<HandCarry, "page" | "tool" | "anchor" | "useAxis" | "points"> | null;
+  /** Why what was pointed is not carried, when it is not. */
+  note?: string;
 };
 export type PreselectionDecision = Omit<PreselectionChoice, "carry">;
 
@@ -117,7 +124,8 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
   // The stroke's points laid, never its tip following the pointer.
   const laid = hand?.tool === "trace" && hand.measure === "length" && hand.laid >= 2 ? JSON.stringify(hand.draft.slice(0, hand.laid)) : null;
   const pointed = useMemo<Pointed | null>(() => (shown ? { kind: "trait", page, polylines: shown.polylines, anchor: shown.anchor,
-    useAxis: shown.axis?.taken, chosenAmong: (shown.kind === "run" || shown.kind === "axis") && shown.candidate > 0 }
+    useAxis: shown.axis?.taken, chosenAmong: (shown.kind === "run" || shown.kind === "axis") && shown.candidate > 0,
+    single: shown.kind === "run" || shown.kind === "axis" }
     : tappedAt ? { kind: "label", page, point: tappedAt }
       : laid ? { kind: "stroke", page, polylines: [JSON.parse(laid) as PlanTracePoint[]], measure: "length" } : null), [laid, page, shown, tappedAt]);
 
@@ -158,12 +166,17 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
     const inside = pointed.kind === "trait" && polylines && tapped ? pointed.chosenAmong ? interiorAwayFrom(polylines, tapped)
       : nearestOnPolylines(polylines, tapped) : null;
     const anchor = inside && size ? toNormal(inside, size) : null;
+    if (pointed.kind === "trait" && !pointed.single) {
+      onChoose({ itemId: match.itemId, label: labelOf.get(match.itemId) ?? "Poste", reasons: match.reasons, source, carry: null,
+        ...(match.itemId !== itemId ? { note: NOT_CARRIED } : {}) });
+      return;
+    }
     const carry = pointed.kind === "trait" ? { page: pointed.page, tool: "follow" as const, anchor: anchor ?? pointed.anchor,
       useAxis: pointed.useAxis, points: [] }
       : pointed.kind === "label" ? { page: pointed.page, tool: "follow" as const, anchor: null, points: [] }
         : { page: pointed.page, tool: "trace" as const, anchor: null, points: pointed.polylines[0] ?? [] };
     onChoose({ itemId: match.itemId, label: labelOf.get(match.itemId) ?? "Poste", reasons: match.reasons, source, carry });
-  }, [clue, labelOf, onChoose, pointed, size]);
+  }, [clue, itemId, labelOf, onChoose, pointed, size]);
 
   // O: the preselected poste, from the plan or the list, as its button does (a field, a dialog or a modifier keep it).
   const first = matches[0] ?? null;
@@ -210,6 +223,7 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
           <p className="m-0 min-w-0 flex-1 text-muted-foreground">
             <span className="font-medium text-foreground">Choisi : {decision.label}</span>
             {decision.itemId === itemId ? " (affiché)" : null} · {decision.reasons} · d’après {decision.source}
+            {decision.note ? <span className="block">{decision.note}</span> : null}
           </p>
           <Button variant="ghost" size="xs" onClick={onClear}>Effacer</Button>
         </div>
@@ -238,6 +252,7 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
               ))}
             </ul>
           ) : null}
+          {matches.length && pointed.kind === "trait" && !pointed.single ? <p className="m-0 px-2 text-xs text-muted-foreground">{NOT_CARRIED}</p> : null}
           {matches.length > SHOWN ? <p className="m-0 px-2 text-xs text-muted-foreground">et {matches.length - SHOWN} autres postes compatibles</p> : null}
         </section>
       ) : null}

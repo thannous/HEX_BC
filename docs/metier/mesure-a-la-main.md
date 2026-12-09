@@ -70,8 +70,10 @@ chacun à part.
 
 Chaque poste dit pourquoi (« EU Ø100 · PVC · ml · R+1 »). Le premier,
 présélectionné, s'ouvre par son bouton ou O sur la même page avec le même trait
-(son bord s'il était choisi) ou le tracé en cours, sans rien prendre. Le choix
-reste affiché jusqu'à « Effacer » ; une page illisible le dit.
+(son bord s'il était choisi) ou le tracé en cours, sans rien prendre. Un chemin
+entre deux tapes ou des traits de même style ne sont pas reportés : la
+sélection est à refaire dans le poste, sa longueur ne change pas en silence. Le
+choix reste affiché jusqu'à « Effacer » ; une page illisible le dit.
 
 ## Un poste en m²
 
@@ -252,8 +254,8 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 ## Limites connues
 
 - « Postes compatibles » : postes chargés, poste en mètres ; ni libellé sur une
-  longue ligne de rappel, ni calque masqué, ni repère ; d'un chemin entre deux
-  tapes, seul le premier trait est reporté, et rien sur une page qui demande son
+  longue ligne de rappel, ni calque masqué, ni repère ; ni chemin entre deux
+  tapes ni traits de même style reportés, et rien sur une page qui demande son
   échelle.
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
   Deux surfaces qui se recouvrent sont comptées deux fois.

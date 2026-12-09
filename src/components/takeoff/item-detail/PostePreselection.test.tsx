@@ -79,6 +79,22 @@ describe("PostePreselection", () => {
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ carry: { page: 2, tool: "follow", anchor: at(120, 55), points: [] } }));
   });
 
+  it("never carries a path between two taps or the runs of one style as a single run: the poste opens without them, and says so", async () => {
+    for (const kind of ["path", "style"] as const) {
+      const value = hand({ polylines: [[at(50, 100), at(300, 100)], [at(300, 100), at(300, 300)]], anchor: at(120, 100) });
+      Object.assign((value as unknown as { follow: { shown: Record<string, unknown> } }).follow.shown, { kind, paths: kind === "path" ? 2 : 0 });
+      const { onChoose } = show(value);
+      const group = await screen.findByRole("region", { name: "Postes compatibles" });
+      expect(within(group).getByText(/ne se reportent pas/)).toHaveTextContent(
+        "Un chemin entre deux points ou des traits de même style ne se reportent pas : refaites la sélection dans le poste.");
+      fireEvent.click(await screen.findByTestId("poste-preselectionne"));
+      expect(onChoose).toHaveBeenCalledWith({ itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 · PVC · ml · R+1",
+        source: "« EU - PVC Ø100 » près du trait sélectionné, page 2", carry: null,
+        note: "Un chemin entre deux points ou des traits de même style ne se reportent pas : refaites la sélection dans le poste." });
+      cleanup();
+    }
+  });
+
   it("reads nothing in labels printed over each other: a tap on them says so, a run reads the others", async () => {
     const overlapping = [...texts, { str: "EU - PVC Ø100", x: 400, y: 250, width: 60, height: 3, angle: 0 },
       { str: "EF - Cuivre 20/22", x: 404, y: 250, width: 60, height: 3, angle: 0 }];
