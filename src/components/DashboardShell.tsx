@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 import type { PageNavigation } from "@/components/shell/page-navigation";
 
 import styles from "./DashboardShell.module.css";
+import type { DevVersion } from "@/app/dev-version-badge";
 
 const KeyboardShortcutsModal = dynamic(
   () => import("@/components/navigation/KeyboardShortcutsModal").then((module) => module.KeyboardShortcutsModal),
@@ -121,12 +122,15 @@ export function DashboardShell({
   appBuildId,
   appVersion,
   children,
+  devVersion = null,
   displayName,
   tenantName = null,
 }: Readonly<{
   appBuildId: string | null;
   appVersion: string;
   children: React.ReactNode;
+  /** On a development server, the running version and its news (dev-version-badge.tsx), in place of the version. */
+  devVersion?: DevVersion | null;
   displayName: string;
   /** Active organisation, in the account's menu and under a space's name in its sidebar. */
   tenantName?: string | null;
@@ -471,7 +475,7 @@ export function DashboardShell({
           </main>
         </div>
         {/* After the column, not in it: the column is a size container, and from 64rem the bar is held to the screen. */}
-        <AppStatusBar agentScope={tenantId && profile ? tenantId + "/" + profile.id : null} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts}
+        <AppStatusBar agentScope={tenantId && profile ? tenantId + "/" + profile.id : null} appVersion={appVersion} appBuildId={appBuildId} devVersion={devVersion} onShowShortcuts={openShortcuts}
           status={pageStatusHost.status} />
 
         {shortcutsOpen ? (

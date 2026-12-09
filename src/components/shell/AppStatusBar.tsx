@@ -7,6 +7,8 @@ import { KeyboardIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import type { DevVersion } from "@/app/dev-version-badge";
+import { DevVersionMenu } from "@/components/DevVersionMenu";
 import type { PageStatus } from "./page-status";
 
 import styles from "../DashboardShell.module.css";
@@ -24,10 +26,12 @@ function DesktopAgentButton({ scope }: { scope: string }) {
 /** The status bar: the product's name and the facts of the document on screen on the left; the desktop agent, the
  *  shortcuts and the version on the right. The page's trail is the page head's, at the top of the page, at every width.
  *  The organisation is in the account's menu. */
-export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcuts, status = null, className }: {
+export function AppStatusBar({ agentScope, appVersion, appBuildId, devVersion = null, onShowShortcuts, status = null, className }: {
   agentScope?: string | null;
   appVersion: string;
   appBuildId: string | null;
+  /** On a development server: its version and news replace the application's version. */
+  devVersion?: DevVersion | null;
   onShowShortcuts: () => void;
   /** What the page on screen handed over (page-status.tsx). */
   status?: PageStatus | null;
@@ -53,13 +57,13 @@ export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcu
           <span>Raccourcis</span>
           <kbd className={styles.statusKey}>?</kbd>
         </Button>
-        <p
+        {devVersion ? <DevVersionMenu version={devVersion} /> : <p
           role="note"
           className={styles.statusText}
           aria-label={`Version de l'application ${appVersion}${appBuildId ? `, build ${appBuildId}` : ""}`}
         >
           {`v${appVersion}${appBuildId ? ` · ${appBuildId}` : ""}`}
-        </p>
+        </p>}
       </div>
     </footer>
   );

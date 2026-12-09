@@ -1,0 +1,30 @@
+/* In the footer, in place of the application's version: the bar's own action height. */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: 1.5rem;
+  border-radius: var(--radius-tag);
+  padding-inline: var(--space-1);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  line-height: var(--line-height-dense);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.trigger:hover { color: var(--foreground); }
+
+.trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.tag {
+  border-radius: var(--radius-tag);
+  background: var(--color-warning-light);
+  color: var(--color-warning-foreground);
+  padding-inline: var(--space-1);
+  font-weight: 600;
+}

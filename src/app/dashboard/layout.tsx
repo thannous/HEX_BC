@@ -1,6 +1,7 @@
 import packageMetadata from "../../../package.json";
 
 import { AssistantDock } from "@/components/assistant/AssistantDock";
+import { shownDevVersion } from "@/app/dev-version-badge";
 import { DashboardShell } from "@/components/DashboardShell";
 import { NavigationFeedbackProvider } from "@/components/navigation/NavigationFeedback";
 import { CommandPaletteLoader } from "@/components/navigation/CommandPaletteLoader";
@@ -51,6 +52,7 @@ export default async function DashboardLayout({
           <DashboardShell
             appBuildId={appBuildId}
             appVersion={packageMetadata.version}
+            devVersion={shownDevVersion()}
             displayName={displayName}
             tenantName={tenantName}
           >
