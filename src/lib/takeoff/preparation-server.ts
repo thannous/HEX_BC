@@ -675,7 +675,6 @@ export async function confirmTakeoffPreparation(input: {
     preparationConflict("La préparation a changé. Rechargez-la avant de confirmer.");
   }
   let draft = restorePlanSetOptions(takeoffPreparationSchema.parse(record.draft));
-  const originalScope = draft.scope;
   assertTakeoffPreparationProcessing(draft);
   if (ids) {
     const available = new Set(draft.sources.filter((source) => source.active && source.kind === "plan"
@@ -690,7 +689,6 @@ export async function confirmTakeoffPreparation(input: {
         source.active = false;
       }
     }
-    draft.scope = scopeForSelectedPlans(originalScope, draft.sources);
   }
   if (draft.provenance) {
     assertTakeoffPreparationProcessing(draft, DETAILED_TAKEOFF_PROCESSING);
@@ -719,7 +717,7 @@ export async function confirmTakeoffPreparation(input: {
     if (readiness.blockers.some(({ code }) => code === "source_revision_conflict" || code === "source_revision_mismatch"
         || (requireExplicitConfirmations && code === "source_duplicate"))) {
       await persistPreparationRecord({ context, projectId: input.projectId, expectedRevision: record.revision, revision,
-        draft: { ...draft, scope: originalScope } as unknown as Json, snapshot: null, confirmedAt: null });
+        draft: draft as unknown as Json, snapshot: null, confirmedAt: null });
       return { ...await readPreparationRevision(context, input.projectId, revision, false), retainedPlanFileIds: [] as string[] };
     }
   }
@@ -748,7 +746,7 @@ export async function confirmTakeoffPreparation(input: {
   }
   await persistPreparationRecord({
     context, projectId: input.projectId, expectedRevision: record.revision, revision,
-    draft: { ...snapshot.preparation, scope: originalScope } as unknown as Json, snapshot: snapshot as unknown as Json, confirmedAt,
+    draft: snapshot.preparation as unknown as Json, snapshot: snapshot as unknown as Json, confirmedAt,
   });
   return { ...await readPreparationRevision(context, input.projectId, revision, true),
     retainedPlanFileIds: snapshot.preparation.sources.filter((source) => source.kind === "plan" && source.active).map((source) => source.document_id) };
@@ -941,7 +939,7 @@ export async function loadTakeoffComparisonAreas(projectId: string) {
     preparationConflict("Le cadrage vient de changer. Relisez le métré.");
   }
   const snapshot = record?.confirmed_at ? storedPreparationSnapshotSchema.parse(record.confirmed_snapshot).preparation : null;
-  const areas = snapshot?.scope.plan_areas ?? [];
+  const areas = snapshot ? scopeForSelectedPlans(snapshot.scope, snapshot.sources).plan_areas ?? [] : [];
   if (!state.confirmedAt && areas.length) return { confirmed: false, areas: [], sheets: [] };
   const sheets = !state.confirmedAt ? [] : (snapshot?.sources ?? []).flatMap((source) =>
     source.kind === "plan" && source.active && source.confirmed && source.content_hash

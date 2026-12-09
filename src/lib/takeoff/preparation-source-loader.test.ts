@@ -53,6 +53,17 @@ describe("confirmed preparation source loading", () => {
     expect(stored.preparation.scope.plan_areas).toBeUndefined();
   });
 
+  it("projects a confirmed scope onto the plan selected by the SQL dispatcher", async () => {
+    const f = await fixture();
+    const keep = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: FILE_ID, source_sha256: digest(f.bytes),
+      page: 2, label: "Local fictif", mode: "exclude" as const, outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.4, y: 0.9 }) };
+    f.snapshot.preparation.scope.plan_areas = [keep, { ...keep, id: "c85115f5-4024-4920-ad2d-241b14a30002", document_id: M3_PLAN_SET_ID }];
+    expect(() => parsePreparationSnapshot(f.snapshot)).toThrow();
+    const scoped = parsePreparationSnapshot({ ...f.snapshot, launch_unit: { request_id: M3_TENANT_ID, key: FILE_ID, ordinal: 0 } });
+    expect(scoped?.preparation.scope.plan_areas).toEqual([keep]);
+    expect(scoped?.review_plan_areas).toBeUndefined();
+  });
+
   it("physically copies only selected pages and retains the original page and document", async () => {
     const f = await fixture();
     const loaded = await loadPreparedPlanSource({ supabase: f.fake.client as never, job: f.job, snapshot: f.snapshot, maxPages: 50 });

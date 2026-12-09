@@ -64,6 +64,12 @@ describe("takeoff preparation business admission", () => {
     expect(seal().preparation.scope.plan_areas).toEqual([area]);
     expect(scopeForSelectedPlans(preparation.scope, [{ ...source, pages: [2] }]).plan_areas).toEqual([]);
     expect(scopeForSelectedPlans(preparation.scope, [{ ...source, content_hash: "b".repeat(64) }]).plan_areas).toEqual([area]);
+    const currentPlan = { ...source, document_id: "plan-b", content_hash: "b".repeat(64), logical_document_id: "PLO-R2" };
+    preparation.sources = [currentPlan, { ...source, active: false, selected_in_plan_set: true }];
+    expect(seal().preparation.scope.plan_areas).toEqual([area]);
+    expect(scopeForSelectedPlans(preparation.scope, preparation.sources).plan_areas).toEqual([]);
+    preparation.sources[1]!.selected_in_plan_set = false;
+    expect(() => seal()).toThrow();
     expect(createTakeoffPreparationProfile({ preparation, id: "plomberie", version: 1, name: "Profil plomberie" }).scope)
       .not.toHaveProperty("plan_areas");
   });

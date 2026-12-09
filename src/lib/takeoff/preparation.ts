@@ -331,9 +331,11 @@ export function evaluateTakeoffPreparation(
 
   const activeSources = preparation.sources.filter((source) => source.active);
   for (const area of scope.plan_areas ?? []) {
-    const source = activeSources.find((entry) => entry.kind === "plan" && entry.document_id === area.document_id);
+    const source = preparation.sources.find((entry) => entry.kind === "plan" && entry.document_id === area.document_id);
+    // A selected launch may leave a plan out while keeping it in the affair's preparation for the next launch.
+    if (source?.selected_in_plan_set && !source.active) continue;
     const lastPage = source?.sealed_page_count ?? source?.page_count;
-    if (!source || (source.pages.length > 0 && !source.pages.includes(area.page)) || (lastPage != null && area.page > lastPage)) {
+    if (!source?.active || (source.pages.length > 0 && !source.pages.includes(area.page)) || (lastPage != null && area.page > lastPage)) {
       block("scope_plan_area_source", "scope.plan_areas", `La zone « ${area.label} » se trouve sur une page qui n’est plus retenue.`, area.document_id);
     } else if (sealed && area.source_sha256 !== source.content_hash?.toLowerCase()) {
       block("scope_plan_area_revision", "scope.plan_areas", `Redessinez la zone « ${area.label} » sur la version retenue du plan.`, area.document_id);
