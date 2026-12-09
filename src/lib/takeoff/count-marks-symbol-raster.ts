@@ -10,6 +10,17 @@ const MAX_PATTERN_EDGE = 96;
 const MIN_PATTERN_EDGE = 5;
 const MAX_TENTATIVE_HITS = 1800;
 const MAX_KEYPOINTS = 6000;
+/**
+ * A scan (or a page whose drawing is unknown) keeps the first tuning. A page drawn from its own vector drawing (too dense
+ * for the vector matcher) has no noise: a copy matches its example almost exactly, while a table's cell, a title or a
+ * crossing of pipes only resembles it (measured on a dense A0 sheet rendered at 4,800 px, a framed « WC » label: 131
+ * places, 7 of them labels, with the first tuning; 9 places, all labels, with this one). There, a copy may hold less
+ * extra ink and must score higher.
+ */
+const SCAN_MIN_CONFIDENCE = 0.86;
+const SCAN_MAX_EXTRA_INK = 2.4;
+const DRAWING_MIN_CONFIDENCE = 0.93;
+const DRAWING_MAX_EXTRA_INK = 1.6;
 
 export function symbolBitmap(width: number, height: number, rgba: Uint8ClampedArray): Bitmap {
   const ink = new Uint8Array(width * height);
@@ -156,10 +167,14 @@ export function collapseSymbolOccurrences<T extends SymbolOccurrence>(hits: T[])
 
 export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
   scale: number; deadline: number; maxHits: number; eligible: (centre: Pixel) => boolean;
+  /** The page is drawn from its own vector drawing (no scan noise): the stricter tuning applies. */
+  drawing?: boolean;
   /** Asked with the deadline: true stops the match as `limited`. */
   aborted?: () => boolean;
 }) {
   const tolerant = spread(page).ink;
+  const minConfidence = options.drawing ? DRAWING_MIN_CONFIDENCE : SCAN_MIN_CONFIDENCE;
+  const maxExtraInk = options.drawing ? DRAWING_MAX_EXTRA_INK : SCAN_MAX_EXTRA_INK;
   const countInk = integral(page);
   const hits: Array<SymbolOccurrence & { method: "symbol_raster" | "symbol_keypoints" }> = [];
   let limited = false;
@@ -185,27 +200,32 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
     const midX = pattern.width / 2, midY = pattern.height / 2;
     const dark = foreground.length;
 
-    const inspect = (x: number, y: number) => {
-      if (x < 0 || y < 0 || x > maxX || y > maxY) return;
+    // A place is kept from the threshold; a coarse place (every other pixel) is refined around from the scan's own
+    // threshold, so a stricter one still finds a copy that only scores on its exact pixel.
+    const kept = anchors ? minConfidence + 0.02 : minConfidence;
+    const seeded = Math.min(kept, anchors ? SCAN_MIN_CONFIDENCE + 0.02 : SCAN_MIN_CONFIDENCE);
+    const inspect = (x: number, y: number): number => {
+      if (x < 0 || y < 0 || x > maxX || y > maxY) return 0;
       const base = y * page.width + x;
       let probe = 0;
       for (const i of probes) probe += tolerant[base + i];
-      if (probe < 8) return;
+      if (probe < 8) return 0;
       const ink = countInk(x, y, pattern.width, pattern.height);
-      if (ink < dark * 0.45 || ink > dark * 2.4) return;
+      if (ink < dark * 0.45 || ink > dark * maxExtraInk) return 0;
       const centre = { x: x + midX, y: y + midY };
-      if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) return;
+      if (!options.eligible({ x: centre.x / page.width, y: centre.y / page.height })) return 0;
       let recalled = 0, exact = 0, explained = 0;
       for (const i of foreground) {
         recalled += tolerant[base + i];
         exact += page.ink[base + i];
       }
-      if (recalled < 0.78 * dark) return;
+      if (recalled < 0.78 * dark) return 0;
       for (const i of near) explained += page.ink[base + i];
       const confidence = 0.49 * recalled / dark + 0.34 * explained / ink + 0.17 * exact / dark;
-      if (confidence >= (anchors ? 0.88 : 0.86)) {
+      if (confidence >= kept) {
         hits.push({ ...centre, box: { x0: x, y0: y, x1: x + pattern.width, y1: y + pattern.height }, confidence, method });
       }
+      return confidence;
     };
 
     const overBudget = () => performance.now() >= options.deadline || hits.length >= MAX_TENTATIVE_HITS || options.aborted?.() === true;
@@ -218,9 +238,7 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
       for (let y = 0; y <= maxY; y += 2) {
         if (overBudget()) { limited = true; break; }
         for (let x = 0; x <= maxX; x += 2) {
-          const before = hits.length;
-          inspect(x, y);
-          if (hits.length === before) continue;
+          if (inspect(x, y) < seeded) continue;
           inspect(x + 1, y);
           inspect(x, y + 1);
           inspect(x + 1, y + 1);

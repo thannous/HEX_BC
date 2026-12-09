@@ -65,6 +65,24 @@ export const markPageCoverageSchema = z
 export const markCoverageSchema = z.array(markPageCoverageSchema).max(6);
 export type MarkCoverage = z.infer<typeof markCoverageSchema>;
 
+/**
+ * A page read by sanitary block (count-mark-blocks.ts), published beside its coverage (provider_meta.count_mark_blocks; the
+ * coverage's own form is the database's): each block's slot of the sealed grid (1-based), its letters, its status, and
+ * whether its render left out a picture that may stand in its image.
+ */
+export const markBlockSchema = z.object({
+  tile: z.number().int().min(1).max(6),
+  letters: z.array(z.string().regex(/^[A-Z]$/)).min(1).max(26),
+  status: tileStatus,
+  render_incomplete: z.literal(true).optional(),
+}).strict();
+export const markBlocksSchema = z.array(z.object({ page: z.number().int().positive(),
+  blocks: z.array(markBlockSchema).min(1).max(6) }).strict()).max(6);
+export type MarkBlocks = z.infer<typeof markBlocksSchema>;
+/** A page's coverage as the screens show it: with its blocks when it was read by block. */
+export const markPageCoverageViewSchema = markPageCoverageSchema.extend({ blocks: z.array(markBlockSchema).max(6).optional() });
+export type MarkPageCoverageView = z.infer<typeof markPageCoverageViewSchema>;
+
 const vectors = {
   read: "Dessin lu",
   no_layer: "Page sans couche vectorielle",
@@ -79,12 +97,41 @@ const tiles = {
   not_read: "non lue",
 };
 
-export function describeMarkCoverage(coverage: MarkCoverage[number]) {
+const blockStates = {
+  read: "lu",
+  truncated: "tronqué",
+  failed: "en échec",
+  unknown: "de consommation inconnue",
+  not_read: "non lu",
+};
+
+/**
+ * The blocks of a page read by block, against its `confirmed` calls: « Blocs H, D, I lus (3 appels sur 6 confirmés) », then
+ * each block not read and why (« Bloc I non lu : image du plan absente du rendu »). A call is a block whose image was sent.
+ */
+export function describeMarkBlocks(blocks: ReadonlyArray<z.infer<typeof markBlockSchema>>, confirmed: number) {
+  const name = (block: z.infer<typeof markBlockSchema>) => block.letters.join("+");
+  const read = blocks.filter((block) => block.status === "read");
+  const calls = blocks.filter((block) => block.status !== "not_read").length;
+  const counted = `(${calls} appel${calls > 1 ? "s" : ""} sur ${confirmed} confirmé${confirmed > 1 ? "s" : ""})`;
+  const parts = [read.length === 0 ? `Aucun bloc lu ${counted}`
+    : `${read.length > 1 ? "Blocs" : "Bloc"} ${read.map(name).join(", ")} ${read.length > 1 ? "lus" : "lu"} ${counted}`];
+  for (const block of blocks) {
+    if (block.status === "read") continue;
+    parts.push(block.render_incomplete ? `Bloc ${name(block)} non lu : image du plan absente du rendu`
+      : `Bloc ${name(block)} ${blockStates[block.status]}`);
+  }
+  return parts.join(" · ");
+}
+
+export function describeMarkCoverage(coverage: MarkPageCoverageView) {
+  const head = `Page ${coverage.page} · ${vectors[coverage.vector_state]}`;
+  if (coverage.blocks?.length) {
+    const tail = coverage.limited ? " · Limite de publication atteinte, une partie des propositions a été écartée" : "";
+    return `${head} · ${describeMarkBlocks(coverage.blocks, coverage.tiles.length)}${tail}`;
+  }
   const read = coverage.tiles.filter((tile) => tile === "read").length;
-  const parts = [
-    `Page ${coverage.page} · ${vectors[coverage.vector_state]}`,
-    `${read} tuiles lues sur ${coverage.tiles.length}`,
-  ];
+  const parts = [head, `${read} tuiles lues sur ${coverage.tiles.length}`];
   coverage.tiles.forEach((status, index) => {
     if (status !== "read") parts.push(`Tuile ${index + 1} ${tiles[status]}`);
   });
@@ -92,7 +139,14 @@ export function describeMarkCoverage(coverage: MarkCoverage[number]) {
   return parts.join(" · ");
 }
 
-export function publishedMarkCoverage(value: unknown): MarkCoverage | undefined {
+/** The published coverage, each page with its blocks when it was read by block (`blocks`: provider_meta.count_mark_blocks). */
+export function publishedMarkCoverage(value: unknown, blocks?: unknown): MarkPageCoverageView[] | undefined {
   const result = markCoverageSchema.safeParse(value);
-  return result.success ? result.data : undefined;
+  if (!result.success) return undefined;
+  const byBlock = markBlocksSchema.safeParse(blocks ?? []);
+  const pages = byBlock.success ? byBlock.data : [];
+  return result.data.map((sheet) => {
+    const read = pages.find((entry) => entry.page === sheet.page)?.blocks;
+    return read ? { ...sheet, blocks: read } : sheet;
+  });
 }

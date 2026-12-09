@@ -164,7 +164,8 @@ export const takeoffPreparationAssistanceTraceSchema = z.object({
     source_fingerprint: z.string().trim().min(1).max(128),
     preparation_fingerprint: z.string().trim().min(1).max(128),
     generated_at: z.iso.datetime({ offset: true }),
-    provider: z.enum(["chatgpt", "gemini"]).nullable(),
+    // « gemini » stays readable in drafts written before it was retired.
+    provider: z.enum(["chatgpt", "openai_api", "gemini"]).nullable(),
     model: optionalTextSchema,
     prompt_version: textSchema,
     token_count: z.number().int().nonnegative().nullable(),

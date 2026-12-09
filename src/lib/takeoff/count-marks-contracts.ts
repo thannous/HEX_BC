@@ -1,5 +1,5 @@
 import { symbolProofSchema, symbolSearchResponseSchema } from "./count-marks-symbol-contracts";
-import { markPageCoverageSchema } from "./count-mark-schedule";
+import { markPageCoverageViewSchema } from "./count-mark-schedule";
 import { z } from "zod";
 
 import {
@@ -215,7 +215,7 @@ export const countMarksViewSchema = z.object({
   nextAfter: uuid.nullable(),
   marks: z.array(markSchema),
   summary: countMarkSummarySchema,
-  coverage: markPageCoverageSchema.optional(),
+  coverage: markPageCoverageViewSchema.optional(),
   symbolSearch: symbolSearchResponseSchema.nullable().optional(),
   edit: z.object({ allowed: z.boolean(), reason: z.enum(TAKEOFF_COUNT_MARKS_READ_ONLY_REASONS).nullable() }).strict(),
   viewerId: uuid,

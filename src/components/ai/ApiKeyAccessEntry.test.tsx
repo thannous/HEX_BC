@@ -83,7 +83,7 @@ describe("ApiKeyAccessEntry", () => {
   it("sends the key once, empties the field and then shows only its masked description", async () => {
     render(<ApiKeyAccessEntry />);
     expect(await screen.findByText(/seront facturées sur votre compte API OpenAI/)).toBeTruthy();
-    expect(screen.getByText("La clé API peut servir aux analyses photo et au labo métré.")).toBeTruthy();
+    expect(screen.getByText("La clé API peut servir à toute demande IA de MergeOne, dès qu’elle est la source choisie.")).toBeTruthy();
     await typeKey(KEY);
     fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
     expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();

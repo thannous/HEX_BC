@@ -237,7 +237,6 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   };
   const before = await read();
   await openAdvancedSettings(dialog);
-  await dialog.getByText("Assistance au cadrage", { exact: true }).click();
   await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
   await expect(dialog.getByText(/Decisions : Classement proposé à confirmer/)).toBeVisible();
   const classifications = dialog.getByRole("list", "Propositions de classement des pièces", { exact: true });
@@ -263,7 +262,7 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
     await setDecisionsControl({ timeoutWriting: true });
     await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
     await expect(dialog.getByText(/L.assistance ChatGPT a dépassé son délai/)).toBeVisible(DEV_SERVER_WORK);
-    await expect(dialog.getByRole("link", "Ouvrir Mon profil", { exact: true })).toHaveAttribute("href", "/dashboard/profile");
+    await expect(dialog.getByRole("link", "Mon profil", { exact: true })).toHaveAttribute("href", "/dashboard/profile");
     await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
     expect(await read()).toEqual(before);
     await setDecisionsControl({ hold: true });

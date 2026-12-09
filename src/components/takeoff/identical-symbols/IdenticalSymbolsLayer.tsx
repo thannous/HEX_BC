@@ -19,7 +19,7 @@ import { IDENTICAL_SYMBOLS_COLOR_TOKENS } from "@/lib/takeoff/identical-symbols-
 import { identicalSymbolAt, identicalSymbolsOffscreen, identicalSymbolsShown } from "@/lib/takeoff/identical-symbols-view";
 
 import { IdenticalSymbolsDisplayPicker, useIdenticalSymbolsDisplay } from "./IdenticalSymbolsDisplayPicker";
-import { IdenticalSymbolsHighlight } from "./IdenticalSymbolsHighlight";
+import { highlightedPage, IdenticalSymbolsHighlight } from "./IdenticalSymbolsHighlight";
 import {
   identicalSymbolsEdgeLabel, identicalSymbolsLabels, identicalSymbolsNotice, identicalSymbolsPosition, identicalSymbolsSentence,
   identicalSymbolsWaiting,
@@ -284,11 +284,8 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
     data-testid="symboles-identiques-annonce">{text}</p>, overlay) : null;
   // The live region first, at the same place whatever is shown, so it is never mounted again.
   if (!attested || state.kind === "idle") return <>{announced("")}</>;
-  const width = frame.size.width * frame.scale, height = frame.size.height * frame.scale;
   // What the frame shows of the page, in its pixels; what the panels leave free of it, normalised, for the edge markers.
-  const shownX = Math.max(0, -frame.offset.x), shownY = Math.max(0, -frame.offset.y);
-  const visible = { x: shownX, y: shownY, width: Math.min(width, frame.frame.width - frame.offset.x) - shownX,
-    height: Math.min(height, frame.frame.height - frame.offset.y) - shownY };
+  const { page: { width, height }, visible } = highlightedPage(frame);
   const free = frame.free;
   const region = { x0: (free.x - frame.offset.x) / width, y0: (free.y - frame.offset.y) / height,
     x1: (free.x + free.width - frame.offset.x) / width, y1: (free.y + free.height - frame.offset.y) / height };

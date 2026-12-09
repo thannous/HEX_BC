@@ -153,7 +153,10 @@ export type CountMarksContextValue = {
   /** A refused read met elsewhere (the history): everything is withdrawn. Returns whether it was one. */
   refuse: (error: unknown) => boolean;
   setPlanFrame: (frame: CountMarksPlanFrame | null) => void;
-  select: (markId: string | null, options?: { centre?: boolean; announce?: boolean }) => void;
+  /** `inspect`: a mark chosen on the plan opens the marks' window and its « Preuve du repère » (proofAsked moves on). */
+  select: (markId: string | null, options?: { centre?: boolean; announce?: boolean; inspect?: boolean }) => void;
+  /** Moves on each time a mark is chosen to be inspected: the foot opens « Preuve du repère » then. */
+  proofAsked: number;
   step: (step: -1 | 1 | "first" | "last") => void;
   startAdd: () => void;
   startMove: (markId?: string | null) => void;

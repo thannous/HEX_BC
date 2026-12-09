@@ -4,6 +4,7 @@ import { MaterialRequestEditor } from "@/components/material-requests/MaterialRe
 
 import { loadMaterialRequestAffaire } from "../_lib/affaire";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
+import { isAffaireId } from "@/lib/affaires/affaire-route";
 
 type Props = {
   params: Promise<{ projectId: string; requestId: string }>;
@@ -11,6 +12,8 @@ type Props = {
 
 export default async function AffaireMaterialRequestPage({ params }: Props) {
   const { projectId, requestId } = await params;
+  // A malformed id names no affaire: answered before any read, which the database would refuse (22P02).
+  if (!isAffaireId(projectId)) notFound();
   if (!UUID.test(requestId)) notFound();
   const project = await loadMaterialRequestAffaire(projectId);
   const listHref = `/dashboard/affaires/${projectId}/demandes-materiel`;

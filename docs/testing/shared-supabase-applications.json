@@ -1785,6 +1785,21 @@
         "Après application, public.publish_takeoff_item_answers a le corps du SQL fusionné (md5 c8b3ffd0dbfbc1a76f18f357f5c28e5c). private.takeoff_count_mark_labels_only n’est exécutable que par son propriétaire ; public.locate_takeoff_answer_count_marks seulement par service_role, comme le prévoit le SQL.",
         "Les conseillers de sécurité sont inchangés : 188 avis dans les mêmes 4 catégories (48 INFO, 140 WARN). La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
       ]
+    },
+    {
+      "date": "2026-12-08",
+      "title": "Métré · libellés lus dans les images du plan (OCR)",
+      "migrations": [
+        "20261208201633_takeoff_count_mark_label_ocr"
+      ],
+      "checks": [
+        "La PR #1123 a été fusionnée dans main au commit d1055f191 avant l’application. https://github.com/thannous/HEX_BC/pull/1123",
+        "Le registre partagé est passé de 533 à 534 entrées ; l’empreinte des entrées antérieures est restée 6eaebb7131158c21136d2bed5ef3ff96a5fe9bc82eca6e809c653460c3a14133.",
+        "La version 20261208215147 contient un seul bloc SQL de 39 951 octets dont le SHA-256 égale le fichier fusionné et son entrée du manifeste : a3b9b471dc24ddbf8bafcc64b5492a1e96821ff1837d2b3be46cc634b96f848a.",
+        "Le prévol a vérifié que 20261208172136_takeoff_count_mark_label_positions était appliquée et 20261208201633_takeoff_count_mark_label_ocr absente, que private.takeoff_count_answer_is_current existait, et que la contrainte de méthode des propositions admet label_ocr. Le md5 de chaque fonction remplacée égalait sa définition de 20261208172136 : private.takeoff_count_mark_labels_only 36e6a74b0a57cb5d54c45747a5cdd31d, public.publish_takeoff_item_answers c8b3ffd0dbfbc1a76f18f357f5c28e5c, public.locate_takeoff_answer_count_marks 8167108c727396272243327196632359. Le SQL ne fait que ces trois CREATE OR REPLACE et les mêmes REVOKE et GRANT : aucune donnée supprimée ni réécrite, aucun droit élargi.",
+        "Après application, les trois fonctions ont le corps du SQL fusionné (md5 8aa9491b3370288c94de8dc9fdd57d86, cfca305844b69a56c71b53244596cc91 et bb2351d9a72c09c90bb3e7c59e612f25) et search_path vide. public.publish_takeoff_item_answers et public.locate_takeoff_answer_count_marks restent SECURITY DEFINER, exécutables par service_role seulement ; private.takeoff_count_mark_labels_only reste une fonction immuable sans SECURITY DEFINER, exécutable par son seul propriétaire, comme le prévoit le SQL.",
+        "Les conseillers de sécurité sont inchangés : les mêmes 188 avis dans les mêmes 4 catégories (48 INFO, 140 WARN). La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
     }
   ]
 }

@@ -52743,6 +52743,49 @@
                   },
                   "limited": {
                     "type": "boolean"
+                  },
+                  "blocks": {
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tile": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 6
+                        },
+                        "letters": {
+                          "minItems": 1,
+                          "maxItems": 26,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Z]$"
+                          }
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "truncated",
+                            "failed",
+                            "unknown",
+                            "not_read"
+                          ]
+                        },
+                        "render_incomplete": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "tile",
+                        "letters",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
@@ -121156,6 +121199,67 @@
           "data": {
             "type": "object",
             "properties": {
+              "preparation": {
+                "type": "object",
+                "properties": {
+                  "plans": {
+                    "description": "Plans retenus, avec les pages quand elles sont restreintes ; null quand la préparation ne le dit pas encore (à choisir).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "measures": {
+                    "description": "Ce que la lecture mesure (comptages, longueurs…) ; null quand la préparation ne le dit pas encore (à choisir).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "method": {
+                    "description": "Base de mesure et traitement d’une quantité incertaine ; null quand la préparation ne le dit pas encore (à choisir).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "scope": {
+                    "type": "string",
+                    "description": "Périmètre, dans les mots de la préparation, ses exclusions comprises."
+                  },
+                  "items": {
+                    "description": "Liste des postes qui sera lue et son nombre de postes ; null tant qu’elle est à choisir ; absent quand la lecture n’en lit aucune (extraction libre).",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "points": {
+                    "description": "Points à préciser tranchés (réponses, réserves) ; null tant qu’un point reste ouvert.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "waiting": {
+                    "description": "Pourquoi la lecture attend, en français ; null sans motif enregistré.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "plans",
+                  "measures",
+                  "method",
+                  "scope",
+                  "points",
+                  "waiting"
+                ],
+                "additionalProperties": false,
+                "description": "Demande lancée mais pas démarrée : ce que dit sa préparation. Absent dès qu’une analyse existe."
+              },
               "methods": {
                 "type": "array",
                 "items": {

@@ -66,6 +66,35 @@ describe("PDF DPGF selection", () => {
     });
   });
 
+  // A DPGF prints the designer's quantity beside an empty one for the bidder (« Q », « Q. Ent »), or a unit price per
+  // nature (« PU fourniture », « PU pose »): a heading that repeated a role was no heading, and the table unreadable.
+  it("reads a heading with the designer's quantity and the bidder's, each in its own column", () => {
+    const repeated = ["N°", "Désignation", "U", "Q", "Q. Ent", "PU fourniture", "PU pose", "Total"];
+    const at = [20, 110, 220, 270, 330, 420, 510, 590];
+    const tokens = [repeated, ["1", "Évacuation", "ml", "12,50", "", "98,76", "10,00", "1 359,50"],
+      ["2", "Ventilation", "u", "3", "4", "x", "", ""]].flatMap((row, i) => row.flatMap((str, j): ZoneToken[] => {
+      const w = str.length * 6;
+      return str ? [{ str, x: at[j] - w / 2, y: 120 + 32 * i, h: 12, w }] : [];
+    }));
+    expect(readDpgfZoneTable(tokens, { left: 0, right: 640 })).toEqual({
+      headers: repeated,
+      rows: [["1", "Évacuation", "ml", "12,50", "", "98,76", "10,00", "1 359,50"], ["2", "Ventilation", "u", "3", "4", "x", "", ""]],
+      // Each repeated column is still read as the number its heading announces.
+      uncertainCells: [{ row: 1, column: 5, reason: "invalid-value", text: "x" }],
+    });
+  });
+
+  it("still refuses a heading that names the designation twice, or two columns alike", () => {
+    const body = ["Évacuation", "Évacuation", "12,50", "3"];
+    const at = [80, 250, 400, 520];
+    for (const heading of [["Désignation", "Libellé", "Quantité", "Total"], ["Désignation", "Type", "Quantité", "Quantité"],
+      ["Désignation", "Type", "QUANTITE", "Quantité"], ["Désignation", "Type", "Q", "Q."], ["Désignation", "U", "Unité", "Quantité"]]) {
+      const tokens = [heading, body].flatMap((row, i) => row.map((str, j): ZoneToken => (
+        { str, x: at[j] - str.length * 3, y: 120 + 32 * i, h: 12, w: str.length * 6 })));
+      expect(readDpgfZoneTable(tokens, { left: 0, right: 620 }), heading.join(" | ")).toBeNull();
+    }
+  });
+
   it("honors cancellation and rejects a region outside the page before reading content", async () => {
     const { file, page } = await nativeTable();
     try {

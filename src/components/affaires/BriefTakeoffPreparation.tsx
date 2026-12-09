@@ -116,6 +116,7 @@ export function BriefTakeoffPreparation({
       estimateVersionId={null}
       analysisOnly
       asPage
+      itemListOrder
       disabled={pageNavigating || confirming}
       launchDisabled={!canConfirm || !eligiblePlans || Boolean(choicesError)}
       // Said above the preparation's steps, from every step: what holds the launch is no field of theirs.

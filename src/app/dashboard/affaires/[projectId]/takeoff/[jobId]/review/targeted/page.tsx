@@ -4,6 +4,7 @@ import { TakeoffTargetedReview } from "@/components/takeoff/review/TakeoffTarget
 import { getUserContext } from "@/lib/auth/server";
 import { resolveTakeoffReviewScope } from "@/lib/takeoff/version-access-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { isAffaireId } from "@/lib/affaires/affaire-route";
 
 export const metadata = { title: "Revue ciblée du métré" };
 
@@ -19,6 +20,8 @@ type Props = {
  */
 export default async function AffaireTakeoffTargetedReviewPage({ params, searchParams }: Props) {
   const [{ projectId, jobId }, { versionId }] = await Promise.all([params, searchParams]);
+  // A malformed id names no affaire: answered before any read, which the database would refuse (22P02).
+  if (!isAffaireId(projectId)) notFound();
   const { tenantId, profile } = await getUserContext();
 
   if (!tenantId) notFound();

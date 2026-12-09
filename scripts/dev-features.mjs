@@ -45,6 +45,11 @@ export const devFeatures = [
     enabled: one, needs: "billed, with MERGEONE_OPENAI_DECISIONS=1",
   },
   {
+    // Runs on the job's own plan or key, never Decisions: reachable only beside the local ChatGPT plan.
+    variable: "MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", name: "AI classification of vector groups", value: "1", enabled: one, chatgpt: true,
+    needs: "spends the job's ChatGPT plan or API key, with MERGEONE_TAKEOFF_VECTORS on",
+  },
+  {
     variable: "MERGEONE_ASSISTANT_CCTP_DECISIONS", name: "Assistant's CCTP treatment suggestion", value: "1",
     enabled: one, needs: "billed, with MERGEONE_OPENAI_DECISIONS=1",
   },

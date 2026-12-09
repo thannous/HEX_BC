@@ -49,6 +49,8 @@ export const TAKEOFF_REASON_COPY = {
   itemListToPrepare: {
     label: "Validez la liste des postes depuis les plans, choisissez le gabarit de repli ou préparez le DPGF dans les détails du métré.",
   },
+  // The same reason on a reading launched but not started, beside what its preparation says.
+  startsOnceItemsChosen: { label: "Démarre dès que les postes sont choisis." },
   evaluationFailed: { label: "La vérification du dossier a échoué plusieurs fois. Reprenez la demande pour réessayer." },
   superseded: {
     label: "Métré automatique remplacé par une relance de l’analyse : une nouvelle analyse se lance depuis les options du métré.",
@@ -57,6 +59,9 @@ export const TAKEOFF_REASON_COPY = {
   stoppedByMember: {
     label: "Métré arrêté à la demande d’un métreur : les plans déjà lus restent disponibles, les autres n’ont pas été lus.",
   },
+  // A launch canceled before it started, by whom when the reader may read that name (« vous » for themselves).
+  canceledByMember: { label: "Lancement annulé avant son démarrage. Le métré se relance depuis ses options." },
+  canceledByMemberNamed: { label: "Lancement annulé par {member} avant son démarrage. Le métré se relance depuis ses options." },
   // The same reasons for a member whose gesture reads « avec ma clé API »: their instruction names no plan to resume with.
   chatgptNotConnectedWithKey: { label: "Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie." },
   chatgptSelectionChangedWithKey: {
@@ -144,6 +149,8 @@ const VALUE: Readonly<Record<string, string>> = {
   expected: NUMBER,
   // A date and time as the browser writes it in French (« 7 déc., 23:53 », « 7 déc. 2026 à 23:53 »): kept as written.
   date: "[\\p{L}\\d .,:\\u00a0\\u202f]{1,40}",
+  // A member as their profile names them (« Jeanne Martin », « vous »): letters, spaces and a name's own punctuation.
+  member: "\\p{L}[\\p{L}\\p{M} .'’-]{0,79}",
 };
 /** Counts and the parts of a list are said only inside a sentence: a whole message is never one of them. */
 const FRAGMENTS = new Set<TakeoffReasonCopyKey>([...ITEMS, ...PLANS, ...READING_CALLS, "readingCallsWithClassifier", ...REMOVED,

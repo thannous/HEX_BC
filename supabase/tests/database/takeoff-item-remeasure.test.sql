@@ -1231,5 +1231,75 @@ select is(pg_temp.publish_one(22, 303, 1, jsonb_set(pg_temp.current_generation()
 select results_eq($$select q.method from public.takeoff_count_mark_proposals q
     where q.job_id = pg_temp.job(22, pg_temp.plan(1))$$, $$values ('tile'::text)$$, 'the paid proposal is published alone');
 select ok(pg_temp.labels_left_out(22), 'and the result says the labels were left out');
+
+-- 8. The same labels read in the plan's images (20261208201633_takeoff_count_mark_label_ocr.sql): label_ocr proposals
+--    follow the rules of label_text, and the locate command checks its answer current again under the marks state's lock.
+select ok(private.takeoff_count_mark_labels_only(pg_temp.labels(method => 'label_ocr')),
+  'a generation of labels read in images is a free label generation');
+select ok(private.takeoff_count_mark_labels_only(jsonb_set(pg_temp.labels(), '{marks,1}',
+    pg_temp.label_mark(0.6, 'label:2:o1:2', 1, 302, 'label_ocr', 'proposed'))),
+  'so is a mix of labels read in the text layer and in images');
+select ok(not private.takeoff_count_mark_labels_only(jsonb_set(pg_temp.labels(method => 'label_ocr'), '{marks,1}',
+    pg_temp.label_mark(0.6, 'tile-1:1', 1, 302, 'tile', 'proposed'))),
+  'a paid proposal mixed into labels read in images still makes a paid generation');
+select ok(not private.takeoff_count_mark_labels_only(pg_temp.labels(method => 'label_ocr', state => 'to_attribute')),
+  'a label read in an image is only ever proposed');
+select ok(not private.takeoff_count_mark_labels_only(pg_temp.labels(method => 'label_ocr')
+    #- '{marks,0,proposals,0,observation_ordinal}'), 'a label read in an image names the observation it locates');
+
+select is((select outcome from pg_temp.detail_measure(null, 23, 302, 1, 320)), 'admitted', 'a fifth reading is admitted');
+select is(pg_temp.claim(pg_temp.job(23, pg_temp.plan(1)), 925), 1, 'it starts');
+select is(pg_temp.publish_labels(23, pg_temp.labels(method => 'label_ocr')), 1,
+  'the answer publishes with labels read in images, without any confirmed schedule');
+select results_eq($$select q.method, q.method_version, q.proposed_state, o.ordinal, o.page
+    from public.takeoff_count_mark_proposals q join public.takeoff_item_answer_observations o on o.id = q.observation_id
+    where q.answer_id = pg_temp.label_answer(23) order by q.source_key$$,
+  $$values ('label_ocr'::text, '1'::text, 'proposed'::text, 1, 2), ('label_ocr', '1', 'proposed', 1, 2)$$,
+  'each label read in an image is proposed, linked to the observation it locates on its page');
+select results_eq($$select a.quantity, s ->> 'quantity', (s ->> 'proposed')::integer
+    from public.takeoff_item_answers a cross join lateral private.takeoff_count_mark_summary(a.id) s
+    where a.id = pg_temp.label_answer(23)$$, $$values (4::numeric, null::text, 2)$$,
+  'they change neither the reading''s quantity nor give a counted one');
+select is(pg_temp.locate(1, answer => pg_temp.label_answer(23)), '{"already":true,"effective":false,"marks":2,"located":1}'::jsonb,
+  'an answer with labels read in images is already located: a request to locate it writes nothing');
+select is((select count(*) from public.takeoff_count_mark_proposals where answer_id = pg_temp.label_answer(23)), 2::bigint,
+  'still its two proposals');
+
+-- TI-798: a reading published while the command waits for the marks state's lock. A trigger on that state's insert (the
+-- statement just before the lock, after every earlier check) makes the answer history, as a concurrent publication would:
+-- the earlier reading of the same poste becomes the latest one (written in replica mode, past the answers' update guard).
+select is((select outcome from pg_temp.detail_measure(null, 24, 302, 1, 320)), 'admitted', 'a sixth reading is admitted');
+select is(pg_temp.claim(pg_temp.job(24, pg_temp.plan(1)), 926), 1, 'it starts');
+select is(pg_temp.publish_labels(24, null), 1, 'it publishes without labels');
+create function pg_temp.replace_while_waiting() returns trigger language plpgsql as $$
+begin
+  if new.answer_id = pg_temp.label_answer(24) then
+    set local session_replication_role = replica;
+    update public.takeoff_item_answers set reading_revision = 1000 where id = pg_temp.label_answer(23);
+    set local session_replication_role = origin;
+  end if;
+  return new;
+end;
+$$;
+create trigger zz_test_replace_while_waiting before insert on public.takeoff_count_answer_states
+  for each row execute function pg_temp.replace_while_waiting();
+select ok(private.takeoff_count_answer_is_current(a), 'the answer is current when the command starts')
+from public.takeoff_item_answers a where a.id = pg_temp.label_answer(24);
+select throws_ok($$select pg_temp.locate(1, pg_temp.labels(method => 'label_ocr'), pg_temp.label_answer(24))$$, '22023',
+  'TAKEOFF_MARKS_ANSWER_REPLACED', 'a reading replaced while the command waited for the marks state''s lock is refused');
+select is((select count(*) from public.takeoff_count_mark_proposals where answer_id = pg_temp.label_answer(24)), 0::bigint,
+  'and takes no proposal');
+drop trigger zz_test_replace_while_waiting on public.takeoff_count_answer_states;
+select is(pg_temp.locate(1, pg_temp.labels(method => 'label_ocr'), pg_temp.label_answer(24)),
+  '{"already":false,"effective":true,"marks":2,"located":1}'::jsonb, 'the current answer is located by labels read in images');
+select results_eq($$select q.method, t.state from public.takeoff_count_mark_proposals q
+    join public.takeoff_count_mark_attributions t on t.mark_id = q.mark_id and t.answer_id = q.answer_id
+    where q.answer_id = pg_temp.label_answer(24)$$, $$values ('label_ocr'::text, 'proposed'::text), ('label_ocr', 'proposed')$$,
+  'its occurrences are proposed marks to verify');
+select results_eq($$select e.after ->> 'label_text', e.after ->> 'label_ocr' from public.takeoff_count_mark_events e
+    where e.answer_id = pg_temp.label_answer(24) and e.after ? 'label_ocr'$$, $$values ('false'::text, 'true'::text)$$,
+  'its page''s event records that the images located it, not the text layer');
+select is(pg_temp.locate(1, answer => pg_temp.label_answer(24)), '{"already":true,"effective":false,"marks":2,"located":1}'::jsonb,
+  'a second request, by the text layer, answers what the images located');
 select * from finish();
 rollback;

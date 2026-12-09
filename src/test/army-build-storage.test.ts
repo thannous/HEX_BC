@@ -31,6 +31,20 @@ describe("Army build storage", () => {
     expect(config.distDir).toBe(".build/tester-army/next-chatgpt-unit");
   });
 
+  it("keeps the routes a development journey compiled for the whole campaign, and only there", async () => {
+    const keptFor = async (army: string, mode: string) => {
+      vi.stubEnv("E2E_ARMY", army);
+      vi.stubEnv("NODE_ENV", mode);
+      vi.resetModules();
+      const { default: config } = await import("../../next.config");
+      return config.onDemandEntries?.maxInactiveAge;
+    };
+    // The longest campaign (the full suite) stops at one hour: no route it compiled is compiled again meanwhile.
+    expect(await keptFor("1", "development")).toBeGreaterThanOrEqual(60 * 60 * 1000);
+    expect(await keptFor("1", "production")).toBeUndefined();
+    expect(await keptFor("", "development")).toBeUndefined();
+  });
+
   it("leaves ordinary Next builds on their default output", async () => {
     vi.stubEnv("E2E_ARMY", "");
     vi.stubEnv("NODE_ENV", "production");

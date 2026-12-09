@@ -12,15 +12,35 @@ déploiement. [Consignes du dépôt](../../AGENTS.md)
 ## Cadrage avant le lancement
 
 Depuis **Dossier → Confirmer le brief** ou **Métrés → Paramètres du métré**,
-confirmez les documents et leurs pages, les objectifs et le périmètre, les
-conventions de mesure, puis la destination et la revue. Les cinq cases sont
-obligatoires. Le serveur vérifie la préparation avant le lancement. Le pointage
-de l’échelle ouvre le plan en plein écran. **Confirmer le brief sans lancer**
-n’analyse rien.
+la page suit les étapes **Mes documents**, **Ce que je veux mesurer**,
+**Postes à mesurer**, **Points à préciser** puis **Vérifier et lancer**.
+L’étape **Postes à mesurer** n’apparaît que si le lancement lit une liste de
+postes. Sans liste retenue, le métré ne démarre pas. La liste vient de la DPGF
+exploitable, d’une proposition des plans validée (un appel à l’IA
+choisie dans Mon profil) ou d’un gabarit (sans IA).
+
+**Vérifier et lancer** récapitule ce que le métré lit et comment. Chaque ligne
+mène à son réglage par **Modifier**. Une seule case, **Je confirme ce
+récapitulatif**, donne les cinq confirmations que le serveur exige : documents
+et pages, objectifs, périmètre, conventions de mesure, destination et revue.
+Toute modification décoche la case. Le serveur vérifie la préparation avant le
+lancement. Le pointage de l’échelle ouvre le plan en plein écran.
+**Confirmer le brief sans lancer** n’analyse rien.
+
+Un lien peut ouvrir la page sur une étape : `metreEtape=plans`, `quantities`,
+`postes`, `questions` ou `launch`.
+
+Si un métré déjà lancé attend, la dernière étape indique **Déjà lancé**. Elle
+explique aussi pourquoi le métré attend, par exemple la liste des postes à
+choisir. Les options restent enregistrées pour ce métré.
 
 ## Inconnues et états
 
-Une réserve engage un responsable sur le périmètre. La revue des résultats
+**Points à préciser** liste ce que les plans ne disent pas. Chaque point
+reçoit une réponse retenue et le nom de qui la décide. Il est ensuite retenu,
+gardé en réserve ou mis hors périmètre. La lecture des plans reçoit chaque
+réponse. L’envoi au devis rappelle chaque réserve. Une réserve engage un
+responsable sur le périmètre. La revue des résultats
 reste nécessaire : le périmètre écrit guide l’analyse sans établir que
 chaque quantité en relève.
 

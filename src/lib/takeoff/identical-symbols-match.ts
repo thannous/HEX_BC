@@ -336,10 +336,10 @@ export async function identicalSymbolsInBox(reading: VectorReading, box: Box, de
  * reads a normalised centre (a scan has no text to place a legend: by default, every copy is on the installation).
  */
 export function identicalRasterSymbols(raster: Parameters<typeof cropRasterSymbol>[0], box: Box, deadline: number,
-  onInstallation: (point: Point) => boolean = () => true, aborted?: () => boolean): IdenticalSymbolsReading {
+  onInstallation: (point: Point) => boolean = () => true, aborted?: () => boolean, drawing = false): IdenticalSymbolsReading {
   const template: RasterSymbol | null = cropRasterSymbol(raster, box);
   if (!template) return { status: "no_symbol", example: null, occurrences: [] };
-  const result = matchRasterSymbol(raster, template, { scale: 1, deadline, maxHits: IDENTICAL_SYMBOLS_LIMITS.occurrences, aborted,
+  const result = matchRasterSymbol(raster, template, { scale: 1, deadline, maxHits: IDENTICAL_SYMBOLS_LIMITS.occurrences, aborted, drawing,
     eligible: (centre) => centre.x >= 0 && centre.x <= 1 && centre.y >= 0 && centre.y <= 1 });
   if (!result.searched) return { status: result.limited ? "limited" : "unreadable", example: null, occurrences: [] };
   const occurrences = collapseSymbolOccurrences(result.occurrences).map((hit) => ({

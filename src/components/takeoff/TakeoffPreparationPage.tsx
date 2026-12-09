@@ -7,9 +7,12 @@ import { ChevronDown } from "lucide-react";
 
 import {
   AnalysisOnlyDestinationNotice, changePreparationSource, DestinationField, ListField, ManualCalibrationFields, PagesField, PlanRevisionChoices,
-  PreparationConfirmation, PreparationUnknownItems, PurchaseConventionsFields, ReviewerField, ScopeFilterFields, type PreparationSourceOption,
+  PurchaseConventionsFields, ReviewerField, ScopeFilterFields, type PreparationSourceOption,
 } from "@/components/takeoff/TakeoffPreparationFields";
+import { describePreparationItemList, TakeoffPreparationItemList } from "@/components/takeoff/TakeoffPreparationItemList";
+import { describePreparationPoints, PreparationPoints } from "@/components/takeoff/TakeoffPreparationPoints";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
+import { confirmPreparation, isPreparationConfirmed, TakeoffPreparationRecap, type RecapRow } from "@/components/takeoff/TakeoffPreparationRecap";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
 import { TakeoffScaleDialog, TakeoffScalePreview } from "@/components/takeoff/TakeoffScaleDialog";
 import { usePreparationHeaderSlot } from "@/components/takeoff/preparation-header-slot";
@@ -31,13 +34,14 @@ import {
   type TakeoffObjective, type TakeoffPreparation, type TakeoffPreparationIssue, type TakeoffSpecificObjective,
 } from "@/lib/takeoff/preparation";
 import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "@/lib/takeoff/preparation-from-dossier";
+import type { PreparationItemList } from "@/lib/takeoff/preparation-item-list-server";
 import { dimensionSpan, formatDenominator } from "@/lib/takeoff/vectors/scale";
 
 import "./takeoff-preparation-page.css";
 
 /** Where a missing piece is set: the launch list leads there, opening the step and the settings that hold it. */
-export type TakeoffPageTarget = "plans" | "quantities" | "scope" | "unit" | "scale" | "questions" | "pages" | "purchase" | "destination" | "ai" | "payment"
-  | "triage" | "conventions" | "launch";
+export type TakeoffPageTarget = "plans" | "quantities" | "scope" | "unit" | "scale" | "postes" | "questions" | "pages" | "purchase" | "destination"
+  | "ai" | "payment" | "triage" | "conventions" | "confirm" | "launch";
 export type TakeoffPageMissing = { key: string; message: string; target: TakeoffPageTarget };
 
 const MEASURES = ["count", "measure_length", "measure_area", "extract_quantities"] as const satisfies readonly TakeoffSpecificObjective[];
@@ -56,29 +60,46 @@ const SHORT_MEASURES: Partial<Record<string, string>> = {
   compare_dpgf: "comparaison à la DPGF", prepare_purchase: "quantités d’achat",
 };
 const GEOMETRY_BASES = [
-  { value: "documentary_evidence", label: "Preuves du dossier, par ouvrage", help: "Reprenez les mesures justifiées par les pièces du dossier. Les mesures sans preuve suffisante restent à vérifier." },
-  { value: "dimensioned", label: "Cotes et échelles des feuilles", help: "Utilisez les cotes écrites sur les plans ou les rapports confirmés dans « Échelles de toutes les feuilles »." },
-  { value: "calibrated", label: "Échelle calculée à partir d’une cote", help: "Pointez un segment de longueur connue sur le PDF ou saisissez ses deux mesures. La calibration s’applique à une seule page du métré." },
+  { value: "documentary_evidence", label: "Preuves du dossier, par ouvrage", help: "Mesures reprises des pièces du dossier." },
+  { value: "dimensioned", label: "Cotes et échelles des feuilles", help: "Échelle lue sur chaque feuille, à vérifier." },
+  { value: "calibrated", label: "Échelle calculée à partir d’une cote", help: "Une cote connue, pointée sur une seule page." },
 ] as const;
 
-const STEP_TITLES = ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"] as const;
-const LAUNCH_STEP = STEP_TITLES.length - 1;
-/** The step that holds each target: the one place that says which step holds what. */
-const STEP_OF: Record<TakeoffPageTarget, number> = {
-  plans: 0, pages: 0, triage: 0, quantities: 1, scope: 1, unit: 1, scale: 1, purchase: 1, conventions: 1, questions: 2,
-  destination: 3, ai: 3, payment: 3, launch: 3,
+/**
+ * The steps, in order. « Postes à mesurer » shows only where a launch reads a list of items (the measuring order). The
+ * address opens the page on one of them: `metreEtape=<step>` (TAKEOFF_PAGE_STEP_PARAM).
+ */
+export const TAKEOFF_PAGE_STEPS = ["plans", "quantities", "postes", "questions", "launch"] as const;
+export type TakeoffPageStep = (typeof TAKEOFF_PAGE_STEPS)[number];
+export const TAKEOFF_PAGE_STEP_PARAM = "metreEtape";
+const STEP_TITLES: Record<TakeoffPageStep, string> = {
+  plans: "Mes documents", quantities: "Ce que je veux mesurer", postes: "Postes à mesurer", questions: "Points à préciser", launch: "Vérifier et lancer",
 };
+/** The step that holds each target: the one place that says which step holds what. */
+const STEP_OF: Record<TakeoffPageTarget, TakeoffPageStep> = {
+  plans: "plans", pages: "plans", triage: "plans", quantities: "quantities", scope: "quantities", unit: "quantities", scale: "quantities",
+  purchase: "quantities", conventions: "quantities", postes: "postes", questions: "questions",
+  destination: "launch", ai: "launch", payment: "launch", confirm: "launch", launch: "launch",
+};
+/** The confirmations the launch asks for: all given by the one « Je confirme ce récapitulatif » of the last step. */
+const CONFIRMATIONS = new Set(["source_confirmation_required", "objective_confirmation_required", "scope_confirmation_required",
+  "conventions_confirmation_required", "destination_confirmation_required"]);
+/** The step an address names (`metreEtape`), read once when the page opens. */
+function requestedStep(): TakeoffPageStep | null {
+  if (typeof window === "undefined") return null;
+  const value = new URLSearchParams(window.location.search).get(TAKEOFF_PAGE_STEP_PARAM);
+  return (TAKEOFF_PAGE_STEPS as readonly string[]).includes(value ?? "") ? value as TakeoffPageStep : null;
+}
 /** Where the assistance's proposed next step lands: the fields it talks about. */
 const ASSISTANCE_TARGETS = { sources: "plans", scope: "scope", conventions: "conventions", questions: "questions", recap: "launch" } as const;
 export type TakeoffAssistancePlace = keyof typeof ASSISTANCE_TARGETS;
 
 function targetOf(issue: TakeoffPreparationIssue): TakeoffPageTarget {
+  if (CONFIRMATIONS.has(issue.code)) return "confirm";
   if (issue.code === "source_pages_invalid") return "pages";
   if (issue.path.startsWith("sources")) return "plans";
   if (issue.path.startsWith("scope")) return "scope";
-  if (issue.code === "conventions_confirmation_required") return "questions";
   if (issue.path.startsWith("unknowns")) return "questions";
-  if (issue.code === "destination_confirmation_required") return "launch";
   if (issue.path.startsWith("destination")) return "destination";
   if (issue.path === "conventions.purchase") return "purchase";
   if (issue.path === "conventions.unit") return "unit";
@@ -133,6 +154,14 @@ export type TakeoffPreparationPageProps = {
   newAnalysis: ReactNode;
   /** How many launches the server refused: each brings the focus back to the plans. */
   refusals?: number;
+  /**
+   * The list of items a launch reads, for « Postes à mesurer »: undefined while it is read (`itemListExpected`), null
+   * where no launch reads one (the step does not show).
+   */
+  itemList?: PreparationItemList | null;
+  itemListExpected?: boolean;
+  /** The plan set the preparation reads: the proposal from the plans starts on it. */
+  planSetId?: string | null;
   launch: {
     summary: string; payer: ReactNode; button: ReactNode; notices: ReactNode; errors: ReactNode;
     /** Why the launch is held when no field of the page can lift it (another analysis, the brief): said from every step. */
@@ -141,6 +170,11 @@ export type TakeoffPreparationPageProps = {
     destination?: ReactNode;
     /** The AI settings a spending launch must show before its click (API key ceiling, payment to connect). */
     payment?: ReactNode;
+    /**
+     * A métré already launched that has not started: the state named on the last step (« Déjà lancé ») and, above the
+     * launch, why it waits: the list of items to choose here, or the request's own reason.
+     */
+    waiting?: { label: string; itemList: boolean; reason: string | null } | null;
   };
 };
 
@@ -157,23 +191,32 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
 }
 
 /**
- * « Préparer le métré » on the affaire, in four numbered steps: the pieces to read, what to measure, the points to
- * clarify, then the check and the launch. One step is shown at a time, the others kept as typed; each ends with its
- * « Continuer » and, folded, its own advanced settings. Beside the steps, « Ce métré » says what the launch will do and
- * what still stops it; what holds the launch beyond any field is said above the steps, whatever the step.
+ * « Préparer le métré » on the affaire, in numbered steps: the pieces to read, what to measure, the items to measure
+ * (where a launch reads a list of them), the points to clarify, then the recap, its one confirmation and the launch. One
+ * step is shown at a time, the others kept as typed; each ends with its « Continuer » and, folded, its own advanced
+ * settings. Beside the steps, « Ce métré » says what the launch will do and
+ * what still stops it, then holds the « Assistance au cadrage »; what holds the launch beyond any field is said above the
+ * steps, whatever the step.
  */
 export function TakeoffPreparationPage({
   projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, unsaved = false,
   onSaveNow, briefPlans, documentControls, destinationControls, planChoice, blockers, extraMissing, launchDisabled, aiAttention, plansNotices,
-  assistance, profiles, triage, aiSettings, newAnalysis, launch, refusals = 0,
+  assistance, profiles, triage, aiSettings, newAnalysis, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
 }: TakeoffPreparationPageProps) {
   const id = useId();
   const ids = {
     plans: `${id}-plans`, quantities: `${id}-quantities`, scope: `${id}-scope`, unit: `${id}-unit`, scale: `${id}-scale`,
     questions: `${id}-questions`, pages: `${id}-pages`, purchase: `${id}-purchase`, destination: `${id}-destination`, ai: `${id}-ai`, payment: `${id}-payment`,
-    triage: `${id}-triage`, conventions: `${id}-conventions`, launch: `${id}-launch`,
+    triage: `${id}-triage`, conventions: `${id}-conventions`, launch: `${id}-launch`, postes: `${id}-postes`, confirm: `${id}-recap-confirm`,
   } satisfies Record<TakeoffPageTarget, string>;
-  const headings = [ids.plans, ids.quantities, ids.questions, ids.launch];
+  const [requested] = useState(requestedStep);
+  // A métré already launched that waits on its list: the step that sets it is shown from the start.
+  const waiting = launchDisabled ? launch.waiting : null;
+  // While the list is read, its step shows only for an address that opens on it or a launch waiting on it; once read,
+  // wherever a launch reads one.
+  const postesShown = Boolean(itemList)
+    || (itemList === undefined && itemListExpected && (requested === "postes" || Boolean(waiting?.itemList)));
+  const shownSteps = TAKEOFF_PAGE_STEPS.filter((key) => key !== "postes" || postesShown);
   const headerSlot = usePreparationHeaderSlot();
   const objectives = getTakeoffObjectives(draft.objective);
   const estimate = draft.objective === "estimate";
@@ -181,12 +224,13 @@ export function TakeoffPreparationPage({
   const hasGeometry = objectives.includes("measure_length") || objectives.includes("measure_area");
   const usageChosen = objectives.some((value) => (USAGES as readonly string[]).includes(value));
 
+  // The confirmations are one, the last step's: one entry leads to it, whatever is left to confirm.
   const pending: TakeoffPageMissing[] = [
     ...extraMissing,
-    ...(blockers.some(({ code }) => code === "source_confirmation_required")
-      ? [{ key: "source-confirmation", message: "Confirmez les documents et les pages à analyser.", target: "plans" as const }] : []),
-    ...blockers.filter(({ code }) => code !== "source_confirmation_required")
+    ...blockers.filter(({ code }) => !CONFIRMATIONS.has(code))
       .map((issue, index) => ({ key: `${issue.code}-${index}`, message: issue.message, target: targetOf(issue) })),
+    ...(blockers.some(({ code }) => CONFIRMATIONS.has(code))
+      ? [{ key: "confirmation", message: "Cochez « Je confirme ce récapitulatif » avant de lancer.", target: "confirm" as const }] : []),
   ];
   // While another analysis holds the launch, the list says nothing: the notice beside the button says why.
   const missing = launchDisabled ? [] : pending;
@@ -197,26 +241,32 @@ export function TakeoffPreparationPage({
   // A page triage proposed and not answered yet: no blocker, as before, but nobody launches every page without seeing it.
   const pendingTriage = draft.sources.some((source) => source.active && source.page_triage && !source.page_triage.accepted);
   // What the member must see in a step's advanced settings: they open by themselves, and close only on the member's click.
-  const advancedNeeded = [
-    missing.some(({ target }) => target === "pages") || blockers.some(({ code }) => code === "source_duplicate"),
-    missing.some(({ target }) => target === "purchase" || (target === "unit" && !estimate)) || usageChosen
+  const advancedNeeded: Record<TakeoffPageStep, boolean> = {
+    plans: missing.some(({ target }) => target === "pages") || blockers.some(({ code }) => code === "source_duplicate"),
+    quantities: missing.some(({ target }) => target === "purchase" || (target === "unit" && !estimate)) || usageChosen
       || draft.conventions.uncertainty_policy === "allow_estimates",
-    false,
-    missing.some(({ target }) => target === "destination" || target === "ai") || destinationMismatch || aiAttention
+    postes: false,
+    questions: false,
+    launch: missing.some(({ target }) => target === "destination" || target === "ai") || destinationMismatch || aiAttention
       || (analysisOnly && draft.destination.kind === "estimate_review"),
-  ];
+  };
   const [advancedOpen, setAdvancedOpen] = useState(advancedNeeded);
   const [advancedWasNeeded, setAdvancedWasNeeded] = useState(advancedNeeded);
-  if (advancedNeeded.some((needed, index) => needed !== advancedWasNeeded[index])) {
+  if (TAKEOFF_PAGE_STEPS.some((key) => advancedNeeded[key] !== advancedWasNeeded[key])) {
     setAdvancedWasNeeded(advancedNeeded);
-    setAdvancedOpen((open) => open.map((value, index) => value || (advancedNeeded[index] && !advancedWasNeeded[index])));
+    setAdvancedOpen((open) => Object.fromEntries(TAKEOFF_PAGE_STEPS.map((key) =>
+      [key, open[key] || (advancedNeeded[key] && !advancedWasNeeded[key])])) as Record<TakeoffPageStep, boolean>);
   }
-  const openAdvanced = (step: number, open: boolean) => setAdvancedOpen((current) => current.map((value, index) => index === step ? open : value));
+  const openAdvanced = (step: TakeoffPageStep, open: boolean) => setAdvancedOpen((current) => ({ ...current, [step]: open }));
 
-  // Open the first step that still needs the member, including unanswered page triage.
-  const [openedOn] = useState(() => Math.min(LAUNCH_STEP, ...pending.map(({ target }) => STEP_OF[target]), ...(pendingTriage ? [STEP_OF.triage] : [])));
-  const [step, setStep] = useState(openedOn);
-  const [openedForTriage] = useState(pendingTriage && openedOn === STEP_OF.triage);
+  // Open the step the address names, else the first step that still needs the member, including unanswered page triage.
+  const [openedOn] = useState<TakeoffPageStep>(() => requested ?? TAKEOFF_PAGE_STEPS[Math.min(TAKEOFF_PAGE_STEPS.length - 1,
+    ...[...pending.map(({ target }) => STEP_OF[target]), ...(pendingTriage ? [STEP_OF.triage] : [])]
+      .map((key) => TAKEOFF_PAGE_STEPS.indexOf(key)))]);
+  const [chosenStep, setStep] = useState<TakeoffPageStep>(openedOn);
+  // A step that no longer shows (the list of items turned out not to apply) leaves the page on the points.
+  const step = shownSteps.includes(chosenStep) ? chosenStep : "questions";
+  const [openedForTriage] = useState(pendingTriage && !requested && openedOn === STEP_OF.triage);
   useEffect(() => {
     // Opened for the proposal: it is brought into view, without taking the focus from where the page was opened.
     if (openedForTriage) document.getElementById(ids.triage)?.scrollIntoView?.({ block: "nearest" });
@@ -227,11 +277,12 @@ export function TakeoffPreparationPage({
     || (!defaultInclusion && scope.inclusions.length > 0);
   const [scopeOpen, setScopeOpen] = useState(filtered);
 
-  const [focus, setFocus] = useState<{ id: string; count: number } | null>(null);
+  // An address that names a step brings its heading into view and the focus to it, as a click on the step would.
+  const [focus, setFocus] = useState<{ id: string; count: number } | null>(() => requested ? { id: ids[requested], count: 1 } : null);
   const [seenRefusals, setSeenRefusals] = useState(refusals);
   if (refusals !== seenRefusals) {
     setSeenRefusals(refusals);
-    setStep(0);
+    setStep("plans");
     setFocus((previous) => ({ id: ids.plans, count: (previous?.count ?? 0) + 1 }));
   }
   useEffect(() => {
@@ -248,9 +299,9 @@ export function TakeoffPreparationPage({
     if (target === "scope") setScopeOpen(true);
     moveFocus(ids[target]);
   }
-  function goToStep(next: number) {
+  function goToStep(next: TakeoffPageStep) {
     setStep(next);
-    moveFocus(headings[next]);
+    moveFocus(ids[next]);
   }
   const goToPlace = (place: TakeoffAssistancePlace) => goTo(ASSISTANCE_TARGETS[place]);
 
@@ -308,33 +359,69 @@ export function TakeoffPreparationPage({
   const scopeSummary = [[...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
     ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || "tous les ouvrages des plans retenus",
   scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : ""].filter(Boolean).join(", ");
+  const calibrated = draft.conventions.measurement_basis === "calibrated";
+  // The cote serves a calibrated basis, and « Tout mesurer », whose calibration turns it into explicit measures.
+  const calibrationShown = calibrated || mode === "measure_all";
+  const calibrationBlock = <section aria-labelledby={`${id}-calibration`} className="takeoff-prep-scale-block">
+    <div className="takeoff-prep-scale-head">
+      <h4 id={`${id}-calibration`} className="text-sm font-semibold">Échelle par une cote</h4>
+      {scaleTarget ? <TakeoffScaleDialog key={`${scaleTarget.documentId}:${scaleTarget.page}:${scaleSource?.content_hash}`}
+        projectId={projectId} target={scaleTarget} calibration={pointedScale} onApply={(reference) => {
+          // A scale holds only for explicit measures: « Tout mesurer » becomes counts, lengths and areas.
+          const prepared = mode === "measure_all" ? changeTakeoffObjective(draft, [...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]) : draft;
+          const sourcesWithPage = scaleTarget.requireSinglePagePdf && scaleSource?.page_count == null
+            ? prepared.sources.map((source) => source.document_id === reference.documentId ? { ...source, pages: [reference.page], confirmed: false } : source)
+            : prepared.sources;
+          onChange({ ...prepared, sources: sourcesWithPage, conventions: { ...prepared.conventions, measurement_basis: "calibrated", confirmed: false,
+            uncertainty_policy: prepared.conventions.uncertainty_policy ?? "report_missing",
+            calibration: { document_id: reference.documentId, page: reference.page, reference_length: reference.referenceLength,
+              reference_unit: reference.referenceUnit, measured_span: dimensionSpan(reference.referenceLine.points),
+              measured_span_unit: "pdf_points", reference_line: reference.referenceLine } } });
+        }} />
+        : <Button type="button" size="sm" variant="outline" className="pointer-coarse:h-11" onClick={() => goTo(scaleSource ? "pages" : "plans")}>
+          {scaleSource ? "Choisir la page à calibrer" : "Choisir le plan à calibrer"}
+        </Button>}
+    </div>
+    <p className="takeoff-prep-note">{scaleTarget ? "Pointez une cote connue, puis saisissez sa longueur réelle."
+      : "Le calcul par cote vaut pour une seule page : retenez-la d’abord."}</p>
+    {calibrated && <details className="space-y-4 text-sm">
+      <summary className="min-h-11 cursor-pointer py-2 font-medium sm:pointer-fine:min-h-0">Saisir une référence déjà mesurée</summary>
+      <div className="space-y-4 pt-1">
+        <p className="takeoff-prep-note">Deux mesures du même segment : sa longueur réelle, par exemple 5 m, et sa longueur sur la feuille à 100 %, par exemple 100 mm au 1/50.</p>
+        <ManualCalibrationFields draft={draft} onChange={onChange} />
+      </div>
+    </details>}
+  </section>;
   const unitField = (
     <label className="takeoff-prep-field"><span>Unité de restitution</span>
       <Input id={ids.unit} className="h-10" value={draft.conventions.unit ?? ""} onChange={(event) => changeConventions({ unit: event.target.value || null })} placeholder="u, m, m²…" />
     </label>
   );
 
-  const heading = (index: number, text: string) =>
-    <h3 id={headings[index]} tabIndex={-1} className="takeoff-prep-heading">{text}</h3>;
+  const heading = (key: TakeoffPageStep, text: string) =>
+    <h3 id={ids[key]} tabIndex={-1} className="takeoff-prep-heading">{text}</h3>;
   // Locked, every step still opens and reads: what only reads or chooses where to look (a plan's preview, the plan set,
   // « Voir le tri proposé », the notices) stays usable, as before the steps; the fields that change what the launch
   // confirms are each in a disabled fieldset (`edits`), or disable themselves (the sources table, the AI settings).
-  const body = (index: number, children: ReactNode) => <div className="takeoff-prep-step-body">{children}</div>;
+  const body = (children: ReactNode) => <div className="takeoff-prep-step-body">{children}</div>;
   const edits = (children: ReactNode) => <fieldset disabled={locked} className="min-w-0 space-y-4">{children}</fieldset>;
-  const advanced = (index: number, children: ReactNode, focusId?: string) => <details open={advancedOpen[index]} className="takeoff-prep-advanced"
-    onToggle={(event) => { const open = event.currentTarget.open; if (open !== advancedOpen[index]) openAdvanced(index, open); }}>
+  const advanced = (key: TakeoffPageStep, children: ReactNode, focusId?: string) => <details open={advancedOpen[key]} className="takeoff-prep-advanced"
+    onToggle={(event) => { const open = event.currentTarget.open; if (open !== advancedOpen[key]) openAdvanced(key, open); }}>
     <summary><span>Réglages avancés</span><ChevronDown aria-hidden="true" className="size-3.5" /></summary>
     <fieldset id={focusId} tabIndex={focusId ? -1 : undefined} disabled={locked} className="takeoff-prep-advanced-body outline-none">{children}</fieldset>
   </details>;
-  const foot = (index: number) => <div className="takeoff-prep-foot">
-    {index > 0 ? <Button type="button" variant="ghost" className="h-10" onClick={() => goToStep(index - 1)}>Retour</Button> : <span />}
-    <Button type="button" className="h-10" onClick={() => goToStep(index + 1)}>Continuer</Button>
-  </div>;
+  const foot = (key: TakeoffPageStep) => {
+    const index = shownSteps.indexOf(key);
+    return <div className="takeoff-prep-foot">
+      {index > 0 ? <Button type="button" variant="ghost" className="h-10" onClick={() => goToStep(shownSteps[index - 1])}>Retour</Button> : <span />}
+      <Button type="button" className="h-10" onClick={() => goToStep(shownSteps[index + 1])}>Continuer</Button>
+    </div>;
+  };
 
   function documentsStep() {
     return <>
-      {body(0, <>
-        {heading(0, planChoice?.relaunch ? "Plans à relancer" : "Plans à lire")}
+      {body(<>
+        {heading("plans", planChoice?.relaunch ? "Plans à relancer" : "Plans à lire")}
         {documentControls}
         {plansNotices}
         {/* While a launch saves and seals the preparation, nothing here may change the sources it confirms. */}
@@ -344,13 +431,9 @@ export function TakeoffPreparationPage({
           : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
         <p className="takeoff-prep-note">Un plan manque ? <Link href={`/dashboard/affaires/${projectId}/plans`} className="text-primary underline">Gérer les plans du dossier</Link></p>
         {edits(<div id={ids.triage} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">{triage}</div>)}
-        {retained.length > 0 && edits(<PreparationConfirmation label="Je confirme les documents et les pages à analyser"
-          checked={retained.every((source) => source.confirmed)} onChange={(confirmed) => onChange({ ...draft,
-            sources: draft.sources.map((source) => retainedIds.has(source.document_id) ? { ...source, confirmed } : source),
-          })} />)}
       </>)}
-      {foot(0)}
-      {retained.length > 0 ? advanced(0, <div id={ids.pages} tabIndex={-1} className="space-y-4 outline-none">
+      {foot("plans")}
+      {retained.length > 0 ? advanced("plans", <div id={ids.pages} tabIndex={-1} className="space-y-4 outline-none">
         <h4 className="text-sm font-semibold">Pages et référence des plans</h4>
         {retained.map((source) => <div key={source.document_id} className="space-y-2">
           <OneLine as="p" className="text-sm font-medium">{source.document_name}</OneLine>
@@ -381,8 +464,8 @@ export function TakeoffPreparationPage({
 
   function quantitiesStep() {
     return <>
-      {body(1, <>
-      {heading(1, "Quantités à relever")}
+      {body(<>
+      {heading("quantities", "Quantités à relever")}
       <fieldset disabled={locked} className="min-w-0">
         <div role="radiogroup" aria-labelledby={ids.quantities} className="takeoff-prep-choices">
           {choiceRow(<input type="radio" name={`${id}-objective`} className="size-4 shrink-0" checked={mode === "measure_all"}
@@ -414,58 +497,29 @@ export function TakeoffPreparationPage({
       {(hasGeometry || mode === "measure_all") && <fieldset id={ids.scale} tabIndex={-1} disabled={locked} className="takeoff-prep-scale">
         <legend>Échelle du plan</legend>
         {measuredScale && <p className="text-sm" role="status">Échelle calculée · 1:{formatDenominator(measuredScale.denominator)} · page {scaleTarget?.page}</p>}
-        <div className="takeoff-prep-scale-row">
-          {hasGeometry && <label className="takeoff-prep-field"><span>Base de mesure</span>
-            <NativeSelect className="h-10" value={draft.conventions.measurement_basis} aria-describedby={basisHelp ? `${id}-scale-basis-help` : undefined} onChange={(event) => {
-              const basis = event.target.value as TakeoffPreparation["conventions"]["measurement_basis"];
-              changeConventions({ measurement_basis: basis, calibration: null,
-                ...(basis === "documentary_evidence" && { uncertainty_policy: draft.conventions.uncertainty_policy ?? "report_missing" }) });
-            }}>
-              {draft.conventions.measurement_basis === "unknown" && <option value="unknown">À choisir</option>}
-              {draft.conventions.measurement_basis === "documented" && <option value="documented">Quantités ou comptage documentaire</option>}
-              {GEOMETRY_BASES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-            </NativeSelect>
-          </label>}
-          {scaleTarget ? <TakeoffScaleDialog key={`${scaleTarget.documentId}:${scaleTarget.page}:${scaleSource?.content_hash}`}
-            projectId={projectId} target={scaleTarget} calibration={pointedScale} onApply={(reference) => {
-              // A scale holds only for explicit measures: « Tout mesurer » becomes counts, lengths and areas.
-              const prepared = mode === "measure_all" ? changeTakeoffObjective(draft, [...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]) : draft;
-              const sourcesWithPage = scaleTarget.requireSinglePagePdf && scaleSource?.page_count == null
-                ? prepared.sources.map((source) => source.document_id === reference.documentId ? { ...source, pages: [reference.page], confirmed: false } : source)
-                : prepared.sources;
-              onChange({ ...prepared, sources: sourcesWithPage, conventions: { ...prepared.conventions, measurement_basis: "calibrated", confirmed: false,
-                uncertainty_policy: prepared.conventions.uncertainty_policy ?? "report_missing",
-                calibration: { document_id: reference.documentId, page: reference.page, reference_length: reference.referenceLength,
-                  reference_unit: reference.referenceUnit, measured_span: dimensionSpan(reference.referenceLine.points),
-                  measured_span_unit: "pdf_points", reference_line: reference.referenceLine } } });
-            }} /> : null}
-        </div>
-        {hasGeometry && basisHelp && <p id={`${id}-scale-basis-help`} className="takeoff-prep-note">{basisHelp}</p>}
-        {(!scaleTarget || (scaleTarget.requireSinglePagePdf && scaleSource?.page_count == null)) &&
-          <TakeoffScalePreview projectId={projectId} plans={retainedPlans} />}
-        {scaleTarget ? <p className="takeoff-prep-note">Pour calibrer l’échelle, pointez les deux extrémités d’une cote connue et indiquez sa longueur réelle. Si la page comporte plusieurs échelles, utilisez les cotes de chaque vue.</p>
-          : <div className="space-y-1">
-              <p className="takeoff-prep-note">Pour appliquer le pointage au métré, retenez uniquement le plan et la page à calibrer, puis revenez à « Ce que je veux mesurer ».</p>
-              <Button type="button" size="sm" variant="outline" onClick={() => goTo(scaleSource ? "pages" : "plans")}>
-                {scaleSource ? "Choisir la page à calibrer" : "Choisir le plan à calibrer"}
-              </Button>
-            </div>}
-        {draft.conventions.measurement_basis === "calibrated" && <details className="space-y-4 text-sm">
-          <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-0">Saisir une référence déjà mesurée</summary>
-          <div className="space-y-4 pt-1">
-            <p className="takeoff-prep-note">Choisissez le plan et le numéro de page du PDF, en commençant à 1. Saisissez deux mesures du même segment.</p>
-            <ul className="takeoff-prep-note list-disc space-y-1 ps-4">
-              <li><strong>Longueur de référence</strong> — la longueur réelle indiquée par la cote, par exemple 5 m.</li>
-              <li><strong>Portée mesurée sur le plan</strong> — la longueur du segment sur la feuille à 100 %, par exemple 100 mm pour cette cote au 1/50. Vous pouvez aussi la renseigner en points du PDF d’origine.</li>
-            </ul>
-            <ManualCalibrationFields draft={draft} onChange={onChange} />
-          </div>
-        </details>}
+        {hasGeometry && <div className="takeoff-prep-field">
+          <label className="grid gap-1"><span>Base de mesure</span>
+          <NativeSelect className="h-10" value={draft.conventions.measurement_basis} aria-describedby={basisHelp ? `${id}-scale-basis-help` : undefined} onChange={(event) => {
+            const basis = event.target.value as TakeoffPreparation["conventions"]["measurement_basis"];
+            changeConventions({ measurement_basis: basis, calibration: null,
+              ...(basis === "documentary_evidence" && { uncertainty_policy: draft.conventions.uncertainty_policy ?? "report_missing" }) });
+          }}>
+            {draft.conventions.measurement_basis === "unknown" && <option value="unknown">À choisir</option>}
+            {draft.conventions.measurement_basis === "documented" && <option value="documented">Quantités ou comptage documentaire</option>}
+            {GEOMETRY_BASES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </NativeSelect></label>
+          {basisHelp && <p id={`${id}-scale-basis-help`} className="takeoff-prep-note font-normal">{basisHelp}</p>}
+        </div>}
+        {/* A calibrated basis leads with its cote; any other leads with the sheets' ratios. « Tout mesurer » offers both. */}
+        {calibrated && calibrationBlock}
         <BatchSheetScales projectId={projectId} sources={draft.sources} onApply={values=>{
           const prepared=mode==="measure_all"?changeTakeoffObjective(draft,[...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]):draft;
           onChange({...prepared,sources:prepared.sources.map(s=>values.has(s.document_id)?{...s,sheet_scales:values.get(s.document_id),confirmed:false}:s),
             conventions:{...prepared.conventions,measurement_basis:prepared.conventions.measurement_basis==="calibrated"?"calibrated":"dimensioned",confirmed:false}});
         }}/>
+        {(!calibrationShown || !scaleTarget || (scaleTarget.requireSinglePagePdf && scaleSource?.page_count == null)) &&
+          <TakeoffScalePreview projectId={projectId} plans={retainedPlans} />}
+        {!calibrated && calibrationShown && calibrationBlock}
       </fieldset>}
 
       <details open={scopeOpen} onToggle={(event) => setScopeOpen(event.currentTarget.open)} className="text-sm">
@@ -483,15 +537,9 @@ export function TakeoffPreparationPage({
           <ScopeFilterFields scope={scope} onChange={changeScope} />
         </fieldset>
       </details>
-      {edits(<div className="space-y-2">
-        <PreparationConfirmation label={objectives.length > 1 ? "Je confirme ces objectifs" : "Je confirme cet objectif"}
-          checked={draft.objective_confirmed} onChange={(confirmed) => onChange({ ...draft, objective_confirmed: confirmed })} />
-        <PreparationConfirmation label="Je confirme ce périmètre" checked={scope.confirmed}
-          onChange={(confirmed) => onChange({ ...draft, scope: { ...scope, confirmed } })} />
-      </div>)}
       </>)}
-      {foot(1)}
-      {advanced(1, <>
+      {foot("quantities")}
+      {advanced("quantities", <>
         {!estimate && draft.objective !== "measure_all" && draft.conventions.unit_mode !== "per_item" && unitField}
         <div className="space-y-4">
           <h4 className="text-sm font-semibold">Usages des quantités</h4>
@@ -519,37 +567,88 @@ export function TakeoffPreparationPage({
     </>;
   }
 
-  function questionsStep() {
+  function postesStep() {
     return <>
-      {body(2, <>
-        {heading(2, "Points à préciser")}
-        {edits(<>
-          {draft.unknowns.length > 0 ? <PreparationUnknownItems draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources}
-            orderedQuestionIds={orderedQuestionIds} effectiveSources={sources} />
-            : <p className="takeoff-prep-note">Aucun point à préciser : le dossier répond à tout ce que le métré demande.</p>}
-          <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
-          <PreparationConfirmation label="Je confirme les conventions de mesure" checked={draft.conventions.confirmed}
-            onChange={(confirmed) => onChange({ ...draft, conventions: { ...draft.conventions, confirmed } })} />
-        </>)}
+      {body(<>
+        {heading("postes", "Postes à mesurer")}
+        {/* A métré already launched waits on this list: launchDisabled leaves it usable, only the launch is held. */}
+        {itemList ? edits(<TakeoffPreparationItemList projectId={projectId} state={itemList} planSetId={planSetId} />)
+          : <p role="status" className="takeoff-prep-note">Lecture de la liste des postes…</p>}
       </>)}
-      {foot(2)}
+      {foot("postes")}
     </>;
   }
 
+  function questionsStep() {
+    return <>
+      {body(<>
+        {heading("questions", "Points à préciser")}
+        <p className="takeoff-prep-note">Ce que les plans ne disent pas. Chaque réponse est transmise à la lecture des plans ; une réserve est rappelée à l’envoi au devis.</p>
+        {edits(<>
+          {draft.unknowns.length > 0 ? <PreparationPoints draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources}
+            orderedQuestionIds={orderedQuestionIds} effectiveSources={sources} />
+            : <p className="takeoff-prep-note">Aucun point ouvert.</p>}
+          <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
+        </>)}
+      </>)}
+      {foot("questions")}
+    </>;
+  }
+
+  const destinationShown = !analysisOnly || draft.destination.kind === "estimate_review" || Boolean(destinationControls);
+  const restrictedPlans = retainedPlans.filter((source) => source.pages.length > 0 && (source.page_count == null || source.pages.length < source.page_count));
+  const sheetScales = retainedPlans.reduce((count, source) => count + (source.sheet_scales?.pages.length ?? 0), 0);
+  const scaleLabel = {
+    documentary_evidence: "Preuves du dossier",
+    dimensioned: sheetScales ? `Échelles des feuilles · ${plural(sheetScales, "feuille à l’échelle", "feuilles à l’échelle")}` : "Échelles des feuilles",
+    calibrated: measuredScale ? `Cote pointée 1:${formatDenominator(measuredScale.denominator)}, page ${scaleTarget?.page}` : "Cote à pointer",
+    documented: "Quantités du dossier",
+    unknown: "À choisir",
+  }[draft.conventions.measurement_basis];
+  const purchase = draft.conventions.purchase;
+  const perItem = draft.objective === "measure_all" || draft.conventions.unit_mode === "per_item";
+  const recap: RecapRow[] = [
+    { term: "Plans", value: [plural(plansToRead, "plan", "plans"),
+      ...restrictedPlans.map((source) => `${source.document_name} : p. ${source.pages.join(", ")}`)].join(" · "), onEdit: () => goTo("plans") },
+    { term: "Quantités", value: `${describeMeasures(draft.objective)}${perItem ? ", dans l’unité de chaque ouvrage"
+      : draft.conventions.unit ? ` · ${draft.conventions.unit}` : ""}`, onEdit: () => goTo("quantities") },
+    ...(hasGeometry || mode === "measure_all" ? [{ term: "Échelle", value: scaleLabel, onEdit: () => goTo("scale") }] : []),
+    { term: "Si incertain", value: draft.conventions.uncertainty_policy === "allow_estimates" ? "Estimée, avec son hypothèse à vérifier"
+      : "Signalée pour vérification, sans chiffre", onEdit: () => goTo("conventions") },
+    ...(objectives.includes("prepare_purchase") ? [{ term: "Achats", onEdit: () => goTo("purchase"), value: purchase
+      ? [`Déductions : ${purchase.deductions || "à préciser"}`, `pertes ${purchase.waste_percent ?? "à préciser"} %`,
+        `arrondi : ${purchase.rounding || "à préciser"}`, `conditionnement : ${purchase.packaging || "à préciser"}`].join(" · ")
+      : "À préciser" }] : []),
+    { term: "Périmètre", value: scopeSummary.charAt(0).toLocaleUpperCase("fr") + scopeSummary.slice(1), onEdit: () => goTo("scope") },
+    ...(postesShown ? [{ term: "Postes", value: itemList ? describePreparationItemList(itemList) : "À choisir", onEdit: () => goTo("postes") }] : []),
+    { term: "Points", value: describePreparationPoints(draft.unknowns), onEdit: () => goTo("questions") },
+    { term: "Résultats", value: draft.destination.kind === "estimate_review"
+      ? `Proposés à la version cible du devis après votre revue${draft.destination.reviewer ? `, relus par ${draft.destination.reviewer}` : ""}`
+      : "En analyse, sans devis : vous les relisez dans la revue avant tout envoi au devis",
+    ...(destinationShown && { onEdit: () => goTo("destination") }) },
+  ];
+
   function launchStep() {
     return <>
-      {body(3, <>
-      {heading(3, "Vérifier et lancer")}
+      {body(<>
+      {heading("launch", "Vérifier et lancer")}
       <section aria-label="Lancement" className="takeoff-prep-launch">
         {pendingTriage && <p className="takeoff-prep-sign-line">
           <StateSign kind="proposed" />
           <span>Un tri des pages proposé attend votre réponse : sans elle, le métré lit toutes les pages retenues.{" "}
             <Button type="button" variant="link" className="h-auto! min-h-11 px-0 align-baseline sm:min-h-0" onClick={() => goTo("triage")}>Voir le tri proposé</Button></span>
         </p>}
+        {waiting?.itemList ? <p className="takeoff-prep-sign-line">
+          <StateSign kind="blocking" />
+          <span>{postesShown ? "Le métré lancé attend la liste des postes : choisissez-la à l’étape Postes à mesurer. "
+            : "Le métré lancé attend la liste des postes."}
+            {postesShown && <Button type="button" variant="link" className="h-auto! min-h-11 px-0 align-baseline sm:min-h-0"
+              onClick={() => goTo("postes")}>Choisir les postes</Button>}</span>
+        </p> : waiting?.reason && waiting.reason !== launch.held ? <p className="takeoff-prep-sign-line"><StateSign kind="blocking" /><span>{waiting.reason}</span></p> : null}
         {launch.notices}
         {launch.payment && <div id={ids.payment} tabIndex={-1} className="space-y-4 outline-none">{launch.payment}</div>}
-        {edits(<PreparationConfirmation label="Je confirme la destination et la revue des résultats" checked={draft.destination.confirmed}
-          onChange={(confirmed) => onChange({ ...draft, destination: { ...draft.destination, confirmed } })} />)}
+        <TakeoffPreparationRecap id={`${id}-recap`} rows={recap} locked={locked} confirmed={isPreparationConfirmed(draft, retainedIds)}
+          onConfirm={(confirmed) => onChange(confirmPreparation(draft, retainedIds, confirmed))} />
         <div className="takeoff-prep-launch-row">
           <div className="min-w-0 text-sm">
             <p className="font-medium">{launch.summary}</p>
@@ -558,13 +657,11 @@ export function TakeoffPreparationPage({
           </div>
           <div className="takeoff-prep-launch-button">{launch.button}</div>
         </div>
-        <p className="takeoff-prep-note">{analysisOnly
-          ? "Les quantités relevées restent à vérifier dans la revue avant tout envoi au devis."
-          : "Les quantités relevées restent à vérifier dans la revue avant toute application au devis."}{estimate ? " Une estimation reste une hypothèse." : ""}</p>
+        {estimate && <p className="takeoff-prep-note">Une estimation reste une hypothèse.</p>}
       </section>
       </>)}
-      {advanced(3, <>
-        {(!analysisOnly || draft.destination.kind === "estimate_review" || destinationControls) && <div id={ids.destination} tabIndex={-1} className="space-y-4 outline-none">
+      {advanced("launch", <>
+        {destinationShown && <div id={ids.destination} tabIndex={-1} className="space-y-4 outline-none">
           <h4 className="text-sm font-semibold">Destination des résultats</h4>
           {destinationControls}
           {destinationMismatch && <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-4">
@@ -584,26 +681,29 @@ export function TakeoffPreparationPage({
     </>;
   }
 
-  const stepMissing = STEP_TITLES.map((_, index) => pending.some(({ target }) => STEP_OF[target] === index));
-  const descriptions = [
-    plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
-    `${describeMeasures(draft.objective)} · ${scopeSummary}`,
-    draft.unknowns.length ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : "Aucun point à préciser",
+  const descriptions: Record<TakeoffPageStep, string> = {
+    plans: plural(plansToRead, planChoice?.relaunch ? "plan à relancer" : "plan à lire", planChoice?.relaunch ? "plans à relancer" : "plans à lire"),
+    quantities: `${describeMeasures(draft.objective)} · ${scopeSummary}`,
+    postes: itemList ? describePreparationItemList(itemList) : "Lecture de la liste…",
+    questions: openPoints ? `${plural(openPoints, "point ouvert", "points ouverts")} sur ${draft.unknowns.length}` : "Aucun point ouvert",
     // Not the launch's own summary: the open step would say it twice.
-    draft.destination.kind === "estimate_review" ? "Résultats en revue du devis" : "Résultats en analyse sans devis",
-  ];
-  const content = [documentsStep, quantitiesStep, questionsStep, launchStep];
-  const toVerify = STEP_TITLES.map((_, index) => pendingTriage && index === STEP_OF.triage);
-  const steps: Step[] = STEP_TITLES.map((title, index) => {
-    const ready = index === LAUNCH_STEP ? !launchDisabled && pending.length === 0 : !stepMissing[index];
+    launch: draft.destination.kind === "estimate_review" ? "Résultats en revue du devis" : "Résultats en analyse sans devis",
+  };
+  const content: Record<TakeoffPageStep, () => ReactNode> = {
+    plans: documentsStep, quantities: quantitiesStep, postes: postesStep, questions: questionsStep, launch: launchStep,
+  };
+  const steps: Step[] = shownSteps.map((key) => {
+    const last = key === "launch";
+    const ready = last ? !launchDisabled && pending.length === 0 : !pending.some(({ target }) => STEP_OF[target] === key);
+    const toVerify = pendingTriage && key === STEP_OF.triage;
     return {
-      id: String(index), title, description: descriptions[index],
-      state: index === step ? "current" : index < LAUNCH_STEP && ready && !toVerify[index] ? "done" : "upcoming",
-      end: index === LAUNCH_STEP && launchDisabled ? <Badge variant="neutral">En attente</Badge>
-        : ready && toVerify[index] ? <Badge variant="warning"><StateSign kind="proposed" className="text-current" />À vérifier</Badge>
+      id: key, title: STEP_TITLES[key], description: descriptions[key],
+      state: key === step ? "current" : !last && ready && !toVerify ? "done" : "upcoming",
+      end: last && launchDisabled ? <Badge variant="neutral">{waiting?.label ?? "En attente"}</Badge>
+        : ready && toVerify ? <Badge variant="warning"><StateSign kind="proposed" className="text-current" />À vérifier</Badge>
         : <Badge variant={ready ? "success" : "warning"}>{ready ? "Prêt" : "À compléter"}</Badge>,
       // Every step stays mounted: what was typed in one survives a change of step.
-      content: <div className="takeoff-prep-step">{content[index]()}</div>,
+      content: <div className="takeoff-prep-step">{content[key]()}</div>,
     };
   });
   // A held launch is said above the steps, so its « En attente » is never read without its reason.
@@ -616,8 +716,7 @@ export function TakeoffPreparationPage({
       <div role="status">{held && <p className="takeoff-prep-sign-line takeoff-prep-held">
         <StateSign kind="blocking" /><span>{held}</span>
       </p>}</div>
-      <Steps mode="select" navigation keepContentMounted label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(Number(next))} />
-      <div className="takeoff-prep-assist">{assistance(goToPlace)}</div>
+      <Steps mode="select" navigation keepContentMounted label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
     </div>
     <aside className="takeoff-prep-aside" aria-labelledby={`${id}-summary`}>
       <h3 id={`${id}-summary`} className="takeoff-prep-aside-title">Ce métré</h3>
@@ -638,6 +737,8 @@ export function TakeoffPreparationPage({
         </div>}
       </div>
       {launch.errors}
+      {/* Once, beside the steps (under them below 80rem), whichever step is open. */}
+      {assistance(goToPlace)}
     </aside>
   </div>;
 }

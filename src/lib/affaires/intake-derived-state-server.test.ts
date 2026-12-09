@@ -14,6 +14,7 @@ vi.mock("@/lib/ai/access/openai-api", async (actual) => ({
 vi.mock("@/lib/ai/request-settings-server", async (actual) => ({
   ...await actual<typeof import("@/lib/ai/request-settings-server")>(),
   readAiRequestOptions: vi.fn(async () => ({ defaultSource: "personal_api_key", options: {} })),
+  readStoredAiRequestDefaultSource: vi.fn(async () => "chatgpt_plan"),
   resolveAiRequest: vi.fn(),
 }));
 vi.mock("@/lib/affaires/intake-brief-store", async (actual) => ({
@@ -38,7 +39,8 @@ import { readLinkedDriveDocument } from "@/lib/affaires/google-drive/content";
 import { syncAffairePlanGap } from "@/lib/affaires/register-sync-server";
 import { hasStoredStandalonePlan } from "@/lib/affaires/plan-presence";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
-import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
+import { readAiRequestOptions, readStoredAiRequestDefaultSource, resolveAiRequest } from "@/lib/ai/request-settings-server";
+import { INTAKE_PROFILE_KEY_NEEDS_LAUNCH } from "@/lib/affaires/intake-ai-settings";
 import { openAiApiKeyAccess } from "@/lib/ai/access/openai-api";
 import { persistAffaireBriefDraft } from "@/lib/affaires/intake-brief-store";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -310,9 +312,9 @@ describe("refreshAffaireIntakeFromActiveDocuments", () => {
   });
 });
 
-it.each(["édition", "suppression", "reprise historique", "reconnexion Drive"])(
-  "recomputes the historical brief on the plan after %s without consulting the current payer preference",
-  async (origin) => {
+// The four gestures that reach a brief without an AI batch: they follow the source of « Mon profil » (2026-12-08).
+describe.each(["édition", "suppression", "reprise historique", "reconnexion Drive"])("historical brief after %s", (origin) => {
+  async function recompute(profileSource: "chatgpt_plan" | "personal_api_key" | null) {
     const owner = { userId: USER_ID, tenantId: TENANT_ID };
     const project = createProjectRow();
     const document = createDocumentRow({ id: "aaaa0000-9999-4000-8000-000000000001", uploadId: FIRST_UPLOAD_ID,
@@ -329,6 +331,7 @@ it.each(["édition", "suppression", "reprise historique", "reconnexion Drive"])(
       throw new Error(`Unexpected query ${name}`);
     }) };
     vi.clearAllMocks();
+    vi.mocked(readStoredAiRequestDefaultSource).mockResolvedValue(profileSource);
     vi.mocked(createServiceRoleClient).mockReturnValue(service as never);
     vi.mocked(callStructuredAi).mockResolvedValue({ data: draft, model: "plan-fictif", reasoningEffort: "high" } as never);
     const supabase = createSupabaseMock([document]) as never;
@@ -339,12 +342,26 @@ it.each(["édition", "suppression", "reprise historique", "reconnexion Drive"])(
       await refreshAffaireBriefFromDocuments({ ...input, documents: [], aiOwner: owner, renewLease: vi.fn(),
         claim: { uploadId: FIRST_UPLOAD_ID, tenantId: TENANT_ID, projectId: PROJECT_ID, leaseToken: "historical", attemptCount: 2 } });
     }
-    expect(callStructuredAi).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: expect.any(String) }), owner);
+    expect(readStoredAiRequestDefaultSource).toHaveBeenCalledWith(owner);
     expect(openAiApiKeyAccess).not.toHaveBeenCalled();
     expect(readAiRequestOptions).not.toHaveBeenCalled();
     expect(resolveAiRequest).not.toHaveBeenCalled();
+    return owner;
+  }
+
+  it("recomputes it on the plan when the profile names the plan", async () => {
+    const owner = await recompute("chatgpt_plan");
+    expect(callStructuredAi).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: expect.any(String) }), owner);
     expect(persistAffaireBriefDraft).toHaveBeenCalledWith(expect.objectContaining({
       aiReceipt: { source: "chatgpt_plan", model: "plan-fictif", reasoningEffort: "high" },
     }));
-  },
-);
+  });
+
+  it.each(["personal_api_key", null] as const)("keeps the rules-only brief and says why when the profile reads %s", async (source) => {
+    await recompute(source);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(persistAffaireBriefDraft).toHaveBeenCalledWith(expect.objectContaining({
+      aiReceipt: undefined, draft: expect.objectContaining({ vigilancePoints: expect.arrayContaining([INTAKE_PROFILE_KEY_NEEDS_LAUNCH]) }),
+    }));
+  });
+});

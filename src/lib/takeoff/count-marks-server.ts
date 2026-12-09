@@ -1,5 +1,5 @@
 import "server-only";
-import { countMarkReaderStatus, publishedMarkCoverage, type MarkCoverage } from "./count-mark-schedule";
+import { countMarkReaderStatus, publishedMarkCoverage, type MarkPageCoverageView } from "./count-mark-schedule";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -93,7 +93,7 @@ export function mayOperate(access: AffaireAccess) {
     || (context.tenantRole === "engineer" && project.user_id === context.userId));
 }
 
-type AnswerFacts = { answerId: string; itemId: string; sent: boolean; replaced: boolean; comparison: boolean; coverage?: MarkCoverage; setting?: { jobId: string; model: string; effort: string | null } };
+type AnswerFacts = { answerId: string; itemId: string; sent: boolean; replaced: boolean; comparison: boolean; coverage?: MarkPageCoverageView[]; setting?: { jobId: string; model: string; effort: string | null } };
 
 /**
  * What decides whether an answer's marks may still be corrected besides the member's right: its plan sent to an estimate
@@ -105,7 +105,7 @@ async function answerFacts(access: AffaireAccess, answerIds: readonly string[]):
   const { context, project } = access;
   const ids = [...new Set(answerIds.map((value) => value.toLowerCase()))];
   const { data: answers, error } = await client.from("takeoff_item_answers")
-    .select("id, item_id, job_id, plan_logical_id, reading_revision, comparison_only, publication:takeoff_item_answer_publications!takeoff_item_answers_publication_fkey(result:takeoff_results!takeoff_item_answer_publications_result_id_fkey(coverage:provider_meta->count_marks))")
+    .select("id, item_id, job_id, plan_logical_id, reading_revision, comparison_only, publication:takeoff_item_answer_publications!takeoff_item_answers_publication_fkey(result:takeoff_results!takeoff_item_answer_publications_result_id_fkey(coverage:provider_meta->count_marks, blocks:provider_meta->count_mark_blocks))")
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).in("id", ids);
   if (error) throw mapSupabaseError(error, READ_FAILURE);
   if (!answers?.length) return new Map();
@@ -129,7 +129,7 @@ async function answerFacts(access: AffaireAccess, answerIds: readonly string[]):
     itemId: answer.item_id,
     sent: applied.has(answer.job_id),
     comparison: answer.comparison_only,
-    coverage: publishedMarkCoverage(answer.publication?.result?.coverage),
+    coverage: publishedMarkCoverage(answer.publication?.result?.coverage, answer.publication?.result?.blocks),
     replaced: answer.comparison_only || (later ?? []).some((other) => other.item_id === answer.item_id && other.plan_logical_id === answer.plan_logical_id
       && other.reading_revision > answer.reading_revision),
   }]));

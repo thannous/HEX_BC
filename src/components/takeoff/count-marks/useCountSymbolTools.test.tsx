@@ -178,7 +178,7 @@ describe("proposer_reperes_metre", () => {
     const result = await call(PROPOSE, input());
     expect(sheet.frame).toHaveBeenCalledExactlyOnceWith({ answerId: ANSWER, page: 2, box: BOX });
     expect(result).toMatchObject({ poste: ITEM, reponse: ANSWER, page: 2, exemple: { cadre: BOX, equipement: false }, etat: "exemple_a_verifier" });
-    expect((result as { message: string }).message).toContain("Rechercher les occurrences");
+    expect((result as { message: string }).message).toContain("« Rechercher »");
 
     const equipment = await call(PROPOSE, input({ exemple: { cadre: BOX, equipement: true } }));
     expect(sheet.frame).toHaveBeenLastCalledWith({ answerId: ANSWER, page: 2, box: BOX, isEquipment: true });
@@ -345,7 +345,7 @@ describe("an assistant's proposal on the counting sheet", () => {
     const run = await screen.findByRole("button", { name: "Rechercher les occurrences" });
     expect(run).toBeEnabled();
     expect(screen.getByRole("button", { name: "Changer d’exemple" })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "L’exemple est un équipement à compter" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Symbole" })).toBeChecked();
     expect(registered.sheet()).toEqual({ itemId: ITEM, answerId: ANSWER, page: 2, example: { box: BOX, isEquipment: true } });
     expect(await desktopTool(READ).execute({}, { signal: new AbortController().signal })).toMatchObject({
       poste: ITEM, reponse: ANSWER, page: 2, exemple: { cadre: BOX, equipement: true },
@@ -361,7 +361,7 @@ describe("an assistant's proposal on the counting sheet", () => {
     });
     expect(proposed).toMatchObject({ etat: "exemple_a_verifier" });
     expect(registered.sheet()).toEqual({ itemId: ITEM, answerId: ANSWER, page: 2, example: { box: other } });
-    expect(screen.getByRole("checkbox", { name: "L’exemple est un équipement à compter" })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Symbole" })).not.toBeChecked();
     expect(fetchSpy.mock.calls.some(isSearch)).toBe(false);
 
     // Only the estimator's click sends the search.
