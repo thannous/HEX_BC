@@ -12865,6 +12865,108 @@
         }
       }
     },
+    "/api/catalogue/workbook-import/kits": {
+      "post": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Importer les kits d’un classeur de chiffrage comme ouvrages",
+        "description": "Lit les onglets « Kits » et « Kits_Lignes » du classeur de chiffrage, tels que SheetJS les lit (cellules brutes), et propose un ouvrage par kit dans la bibliothèque de l’entreprise active. Un kit dont un ouvrage de l’entreprise porte déjà le code (reference_code) est laissé tel quel (already_in_library) ; un nom déjà pris reçoit le code du kit en suffixe (renamed). Chaque ligne garde la désignation, la quantité, le prix fournisseur (arrondi au centime, demi vers le haut), K FO, K MO et les heures du kit pour sa quantité (h MO du classeur par unité × quantité) ; la ligne nomme dans source_metadata l’article actif de l’entreprise dont le code du classeur est la référence ou le code d’import (product_id), et un composant que le catalogue n’a pas est gardé sans article et listé (unresolved_components). Le type de main-d’œuvre est rattaché au rôle de l’utilisateur qui porte son nom ou son abréviation, ou au rôle choisi (labor_roles) ; la famille (Type FO) au type d’approvisionnement de même code. Les lignes dont les heures pour la quantité ne tiennent pas en trois décimales sont listées (hours_inexact). confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et crée les ouvrages un par un (replace_estimate_assembly_contents pour les lignes) ; un ouvrage dont les lignes sont refusées est retiré et listé. Réservé aux administrateurs et aux chiffreurs.",
+        "requestBody": {
+          "description": "Lignes des onglets « Kits » et « Kits_Lignes », rôles choisis par type de main-d’œuvre, et empreinte de l’aperçu à la confirmation.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostingWorkbookKits"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rapport de l’aperçu ou de la création des ouvrages.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiCostingWorkbookKitsReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps invalide ou empreinte manquante.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrateur ou chiffreur requis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aperçu périmé : bibliothèque d’ouvrages ou catalogue modifiés depuis. Actualisez l’aperçu avant de confirmer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corps de plus de 4 Mio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/catalogue/workbook-import/suggestions": {
       "get": {
         "tags": [
@@ -76520,6 +76622,449 @@
               "issues",
               "issue_count",
               "sections"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "CostingWorkbookKits": {
+        "type": "object",
+        "properties": {
+          "kits": {
+            "minItems": 1,
+            "maxItems": 6000,
+            "type": "array",
+            "items": {
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "description": "Lignes de l’onglet « Kits », depuis A1."
+          },
+          "kit_lines": {
+            "minItems": 1,
+            "maxItems": 6000,
+            "type": "array",
+            "items": {
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "description": "Lignes de l’onglet « Kits_Lignes », depuis A1."
+          },
+          "labor_roles": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "labor_type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50
+                },
+                "labor_role_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "labor_type",
+                "labor_role_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "preview_token": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "source_name": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "kits",
+          "kit_lines",
+          "confirm"
+        ],
+        "additionalProperties": false
+      },
+      "ApiCostingWorkbookKitsReport": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "confirmed": {
+                "type": "boolean"
+              },
+              "preview_token": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_create": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "created": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "already_in_library": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "lines": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "missing_headers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "string",
+                      "enum": [
+                        "Kits",
+                        "Kits_Lignes"
+                      ]
+                    },
+                    "headers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "headers"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "proposed": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "row": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "renamed": {
+                      "type": "boolean"
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "unresolved_lines": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "row",
+                    "code",
+                    "name",
+                    "renamed",
+                    "lines",
+                    "unresolved_lines"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "not_imported": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "string",
+                      "enum": [
+                        "Kits",
+                        "Kits_Lignes"
+                      ]
+                    },
+                    "row": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "kit_code": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "kit_without_lines",
+                        "too_many_lines",
+                        "duplicate_kit",
+                        "line_without_kit",
+                        "quantity_unreadable",
+                        "number_unreadable",
+                        "name_taken",
+                        "write_failed"
+                      ]
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "row",
+                    "kit_code",
+                    "reason",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "unresolved_components": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "ambiguous": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "lines",
+                    "ambiguous"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "labor_types": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "labor_role_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "matched_by": {
+                      "type": "string",
+                      "enum": [
+                        "name",
+                        "choice",
+                        "none"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "lines",
+                    "labor_role_id",
+                    "matched_by"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "labor_roles": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "supply_types_unmatched": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "lines"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "hours_inexact": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kit_code": {
+                      "type": "string"
+                    },
+                    "row": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "number"
+                    },
+                    "hours_per_unit": {
+                      "type": "number"
+                    },
+                    "h_mo": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "kit_code",
+                    "row",
+                    "title",
+                    "quantity",
+                    "hours_per_unit",
+                    "h_mo"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "rounded_prices": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "lines_without_price": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "confirmed",
+              "preview_token",
+              "to_create",
+              "created",
+              "already_in_library",
+              "lines",
+              "missing_headers",
+              "proposed",
+              "not_imported",
+              "unresolved_components",
+              "labor_types",
+              "labor_roles",
+              "supply_types_unmatched",
+              "hours_inexact",
+              "rounded_prices",
+              "lines_without_price"
             ],
             "additionalProperties": false
           }

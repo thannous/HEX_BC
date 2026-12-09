@@ -155,6 +155,7 @@ import {
   costingWorkbookSupplierReferenceReportSchema,
   type CostingWorkbookImportReport,
 } from "@/lib/catalogue/costing-workbook-contract";
+import { costingWorkbookKitsReportSchema, costingWorkbookKitsSchema } from "@/lib/catalogue/costing-workbook-kits-contract";
 import { costingWorkbookPurchasesReportSchema, costingWorkbookPurchasesSchema } from "@/lib/catalogue/costing-workbook-purchases-contract";
 import { estimateEmailIdempotencyKeyHeaderParameter, estimateStatusSchema } from "@/lib/openapi/estimate-email-contract";
 import { estimateExportFormatQueryParameter, estimateExportModeQueryParameter } from "@/lib/openapi/estimate-export-contract";
@@ -3173,6 +3174,22 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       "409": jsonResponse("Aperçu périmé. Actualisez-le avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "422": jsonResponse(`Onglet d’une autre forme que celle du classeur de chiffrage, ou annoncé de cette forme (layout=costing) sans « Type_ligne » (${COSTING_WORKBOOK_FORMAT}).`, openApiSharedSchemaDefinitions.apiFailureResponse),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/catalogue/workbook-import/kits",
+    summary: "Importer les kits d’un classeur de chiffrage comme ouvrages",
+    description: "Lit les onglets « Kits » et « Kits_Lignes » du classeur de chiffrage, tels que SheetJS les lit (cellules brutes), et propose un ouvrage par kit dans la bibliothèque de l’entreprise active. Un kit dont un ouvrage de l’entreprise porte déjà le code (reference_code) est laissé tel quel (already_in_library) ; un nom déjà pris reçoit le code du kit en suffixe (renamed). Chaque ligne garde la désignation, la quantité, le prix fournisseur (arrondi au centime, demi vers le haut), K FO, K MO et les heures du kit pour sa quantité (h MO du classeur par unité × quantité) ; la ligne nomme dans source_metadata l’article actif de l’entreprise dont le code du classeur est la référence ou le code d’import (product_id), et un composant que le catalogue n’a pas est gardé sans article et listé (unresolved_components). Le type de main-d’œuvre est rattaché au rôle de l’utilisateur qui porte son nom ou son abréviation, ou au rôle choisi (labor_roles) ; la famille (Type FO) au type d’approvisionnement de même code. Les lignes dont les heures pour la quantité ne tiennent pas en trois décimales sont listées (hours_inexact). confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et crée les ouvrages un par un (replace_estimate_assembly_contents pour les lignes) ; un ouvrage dont les lignes sont refusées est retiré et listé. Réservé aux administrateurs et aux chiffreurs.",
+    tags: ["Catalogue"],
+    requestBody: jsonBody({ name: "CostingWorkbookKits", description: "Lignes des onglets « Kits » et « Kits_Lignes », rôles choisis par type de main-d’œuvre, et empreinte de l’aperçu à la confirmation.", schema: costingWorkbookKitsSchema }),
+    responses: {
+      "200": jsonResponse("Rapport de l’aperçu ou de la création des ouvrages.", successResponseSchemaDefinition("ApiCostingWorkbookKitsReport", costingWorkbookKitsReportSchema)),
+      "400": jsonResponse("Corps invalide ou empreinte manquante.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "403": jsonResponse("Administrateur ou chiffreur requis.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "409": jsonResponse("Aperçu périmé : bibliothèque d’ouvrages ou catalogue modifiés depuis. Actualisez l’aperçu avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {

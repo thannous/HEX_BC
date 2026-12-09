@@ -1,0 +1,273 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+
+import { getAuthenticatedTenantContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import { workbookReferenceKey } from "@/lib/catalogue/costing-workbook";
+import { matchWorkbookLaborRole, readWorkbookKits, type WorkbookKit, type WorkbookKitReading } from "@/lib/catalogue/costing-workbook-kits";
+import type { CostingWorkbookKitsInput, CostingWorkbookKitsReport } from "@/lib/catalogue/costing-workbook-kits-contract";
+import { WORKBOOK_NAMED_PRODUCTS, workbookCodesOfProduct } from "@/lib/catalogue/costing-workbook-server";
+import { computeAssemblyMetrics } from "@/lib/estimates/assemblies-server";
+import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
+import { conflict, mapSupabaseError } from "@/lib/http/api-response";
+import { readAllRows } from "@/lib/supabase/read-all";
+import type { Json } from "@/types/database";
+
+/**
+ * The kits of the costing workbook against the active company's ouvrage library and catalogue (preview), then created
+ * as ouvrages (confirmation): one estimate_assemblies row per kit, its lines written by replace_estimate_assembly_contents
+ * as the ouvrage editor writes them. Every read and write is scoped to the active company; the labour roles are the
+ * user's own, as in the ouvrage editor.
+ *
+ * An ouvrage line has no column for an article: the line names its article in source_metadata (product_id, its
+ * reference, the workbook code), its title and supply cost are the workbook's. A component the catalogue does not hold
+ * is kept as a line without article, and listed. A kit whose code an ouvrage already bears is never changed.
+ *
+ * The ouvrages are created one by one, without an overall transaction: an ouvrage whose lines are refused is removed,
+ * listed, and the others stay; running the same workbook again creates the rest.
+ */
+
+const CATALOGUE_CHANGED = "La bibliothèque d’ouvrages ou le catalogue a changé depuis l’aperçu. Actualisez l’aperçu avant de confirmer.";
+// Few at a time: the shared database is small, and an import must not starve the screens of the office.
+const CONCURRENCY = 4;
+
+type Report = CostingWorkbookKitsReport;
+type Product = { id: string; reference: string | null; designation: string };
+type Plan = Awaited<ReturnType<typeof planKits>>;
+
+const nameWithCode = (name: string, code: string) => `${name.slice(0, Math.max(160 - code.length - 3, 1)).trimEnd()} · ${code}`.slice(0, 160);
+
+async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKitReading, input: CostingWorkbookKitsInput) {
+  const { supabase, tenantId, userId } = context;
+  const [assemblies, products, supplyTypes, laborRoles] = await Promise.all([
+    readAllRows(() => supabase.from("estimate_assemblies").select("id, name, reference_code", { count: "exact" }).eq("tenant_id", tenantId)),
+    readAllRows(() => supabase.from("products").select("id, reference, workbook_source_reference, designation, is_active", { count: "exact" })
+      .eq("tenant_id", tenantId).or(WORKBOOK_NAMED_PRODUCTS), { concurrency: 4 }),
+    readAllRows(() => supabase.from("supply_types").select("id, code, name", { count: "exact" }).eq("tenant_id", tenantId)),
+    readAllRows(() => supabase.from("labor_roles").select("id, name, hourly_rate_cents, position", { count: "exact" })
+      .eq("tenant_id", tenantId).eq("user_id", userId).eq("is_active", true)),
+  ]);
+  if (assemblies.error) throw mapSupabaseError(assemblies.error, "Impossible de lire la bibliothèque d’ouvrages.");
+  if (products.error) throw mapSupabaseError(products.error, "Impossible de lire les articles du catalogue.");
+  if (supplyTypes.error) throw mapSupabaseError(supplyTypes.error, "Impossible de lire les familles.");
+  if (laborRoles.error) throw mapSupabaseError(laborRoles.error, "Impossible de lire les rôles de main-d’œuvre.");
+
+  const existingCodes = new Set((assemblies.data ?? []).flatMap((assembly) => assembly.reference_code ? [assembly.reference_code.trim().toLocaleLowerCase("fr-FR")] : []));
+  const takenNames = new Set((assemblies.data ?? []).map((assembly) => assembly.name));
+  const productsByCode = new Map<string, Product[]>();
+  for (const product of (products.data ?? []).filter((entry) => entry.is_active)) {
+    for (const code of workbookCodesOfProduct(product, "costing")) productsByCode.set(code, [...(productsByCode.get(code) ?? []), product]);
+  }
+  const supplyTypeByCode = new Map<string, string>();
+  const supplyTypeCodes = new Map<string, number>();
+  for (const type of supplyTypes.data ?? []) {
+    const key = type.code.trim().toLocaleLowerCase("fr-FR");
+    supplyTypeCodes.set(key, (supplyTypeCodes.get(key) ?? 0) + 1);
+    supplyTypeByCode.set(key, type.id);
+  }
+  const roles = [...(laborRoles.data ?? [])].sort((left, right) => left.position - right.position);
+  const roleById = new Map(roles.map((role) => [role.id, role]));
+  const laborRatesById = new Map(roles.map((role) => [role.id, role.hourly_rate_cents]));
+  const chosen = new Map((input.labor_roles ?? []).map(({ labor_type, labor_role_id }) => [labor_type.trim().toLocaleLowerCase("fr-FR"), labor_role_id]));
+
+  const notImported: Report["not_imported"] = reading.issues.map(({ sheet, row, kit_code, reason, value }) => ({ sheet, row, kit_code, reason, value }));
+  const toCreate: Array<{ kit: WorkbookKit; name: string; renamed: boolean }> = [];
+  let alreadyInLibrary = 0;
+  for (const kit of reading.kits) {
+    if (existingCodes.has(kit.code.toLocaleLowerCase("fr-FR"))) {
+      alreadyInLibrary += 1;
+      continue;
+    }
+    let name = kit.name;
+    let renamed = false;
+    if (takenNames.has(name)) {
+      name = nameWithCode(kit.name, kit.code);
+      renamed = true;
+    }
+    if (takenNames.has(name)) {
+      notImported.push({ sheet: "Kits", row: kit.row, kit_code: kit.code, reason: "name_taken", value: kit.name });
+      continue;
+    }
+    takenNames.add(name);
+    toCreate.push({ kit, name, renamed });
+  }
+
+  const laborTypes = new Map<string, Report["labor_types"][number]>();
+  const unresolved = new Map<string, Report["unresolved_components"][number]>();
+  const unmatchedSupply = new Map<string, number>();
+  const hoursInexact: Report["hours_inexact"] = [];
+  let roundedPrices = 0;
+  let withoutPrice = 0;
+  const planned = toCreate.map(({ kit, name, renamed }) => {
+    let unresolvedLines = 0;
+    const items = kit.lines.map((line, index) => {
+      const candidates = line.component_code ? productsByCode.get(workbookReferenceKey(line.component_code, "costing")) ?? [] : [];
+      const product = candidates.length === 1 ? candidates[0] : null;
+      if (!product) {
+        unresolvedLines += 1;
+        const code = line.component_code ?? "(sans code)";
+        const entry = unresolved.get(code) ?? { code, lines: 0, ambiguous: candidates.length > 1 };
+        entry.lines += 1;
+        unresolved.set(code, entry);
+      }
+      let laborRoleId: string | null = null;
+      if (line.labor_type) {
+        const key = line.labor_type.toLocaleLowerCase("fr-FR");
+        let entry = laborTypes.get(key);
+        if (!entry) {
+          const choice = chosen.get(key);
+          const auto = matchWorkbookLaborRole(line.labor_type, roles);
+          entry = choice !== undefined && (choice === null || roleById.has(choice))
+            ? { code: line.labor_type, lines: 0, labor_role_id: choice, matched_by: choice ? "choice" : "none" }
+            : { code: line.labor_type, lines: 0, labor_role_id: auto?.id ?? null, matched_by: auto ? "name" : "none" };
+          laborTypes.set(key, entry);
+        }
+        entry.lines += 1;
+        laborRoleId = entry.labor_role_id;
+      }
+      let supplyTypeId: string | null = null;
+      if (line.supply_type_code) {
+        const key = line.supply_type_code.toLocaleLowerCase("fr-FR");
+        if (supplyTypeCodes.get(key) === 1) supplyTypeId = supplyTypeByCode.get(key) ?? null;
+        else unmatchedSupply.set(line.supply_type_code, (unmatchedSupply.get(line.supply_type_code) ?? 0) + 1);
+      }
+      if (line.hours_inexact) {
+        hoursInexact.push({ kit_code: kit.code, row: line.row, title: line.title, quantity: line.quantity, hours_per_unit: line.hours_per_unit, h_mo: line.h_mo });
+      }
+      if (line.rounded_from !== null) roundedPrices += 1;
+      if (line.unit_cost_cents === 0) withoutPrice += 1;
+      return {
+        title: line.title,
+        unit: line.unit,
+        k_fo: line.k_fo,
+        k_mo: line.k_mo,
+        labor_role_id: laborRoleId,
+        supply_type_id: supplyTypeId,
+        default_quantity: line.quantity,
+        h_mo: line.h_mo,
+        position: index + 1,
+        cost_type: "material" as const,
+        unit_cost_ht_cents: line.unit_cost_cents,
+        loss_coeff_bp: 0,
+        yield_value: null,
+        yield_unit: null,
+        source_metadata: {
+          kind: "costing_workbook_kit_line",
+          component_code: line.component_code,
+          product_id: product?.id ?? null,
+          product_reference: product?.reference ?? null,
+          workbook_row: line.row,
+          supply_type_code: line.supply_type_code,
+          labor_type: line.labor_type,
+          hours_per_unit: line.hours_per_unit,
+          ...(line.rounded_from !== null ? { workbook_unit_cost: line.rounded_from } : {}),
+          ...(line.comment ? { comment: line.comment } : {}),
+        },
+      };
+    });
+    const metrics = computeAssemblyMetrics(items, laborRatesById);
+    return {
+      kit, name, renamed, unresolvedLines, items,
+      assembly: {
+        name,
+        description: kit.description,
+        reference_code: kit.code,
+        unit: kit.unit,
+        ds_cents: metrics.directCostCents,
+        avg_time_hours: metrics.laborHours,
+        source_metadata: {
+          kind: "costing_workbook_kit",
+          kit_code: kit.code,
+          workbook_row: kit.row,
+          source_name: input.source_name?.trim() || null,
+          workbook_status: kit.status,
+          workbook_state: kit.state,
+        },
+      },
+    };
+  });
+
+  notImported.sort((left, right) => (left.sheet === "Kits" ? 0 : 1) - (right.sheet === "Kits" ? 0 : 1) || left.row - right.row);
+  return {
+    planned, notImported, alreadyInLibrary, hoursInexact, roundedPrices, withoutPrice,
+    unresolved: [...unresolved.values()].sort((left, right) => right.lines - left.lines),
+    laborTypes: [...laborTypes.values()].sort((left, right) => right.lines - left.lines),
+    supplyUnmatched: [...unmatchedSupply].map(([code, lines]) => ({ code, lines })).sort((left, right) => right.lines - left.lines),
+    roles: roles.map(({ id, name }) => ({ id, name })),
+  };
+}
+
+async function createKits(context: AuthenticatedTenantContext, plan: Plan) {
+  const { supabase, tenantId, userId } = context;
+  const failed: Report["not_imported"] = [];
+  let created = 0;
+  let next = 0;
+  async function worker() {
+    while (next < plan.planned.length) {
+      const { kit, assembly, items } = plan.planned[next];
+      next += 1;
+      const { data, error } = await supabase.from("estimate_assemblies").insert({
+        tenant_id: tenantId, created_by: userId, pricing_source: "manual", indicative_target_price_cents: 0,
+        ...assembly, source_metadata: assembly.source_metadata as NonNullable<Json>,
+      }).select("id").single();
+      if (error || !data) {
+        failed.push({ sheet: "Kits", row: kit.row, kit_code: kit.code, reason: error?.code === "23505" ? "name_taken" : "write_failed", value: error?.message ?? null });
+        continue;
+      }
+      const { error: contentsError } = await supabase.rpc("replace_estimate_assembly_contents", {
+        p_assembly_id: data.id,
+        p_items: items.map((item) => ({ ...item, tenant_id: tenantId, assembly_id: data.id })) as unknown as Json,
+        p_members: [],
+      });
+      if (contentsError) {
+        await supabase.from("estimate_assemblies").delete().eq("tenant_id", tenantId).eq("id", data.id);
+        failed.push({ sheet: "Kits", row: kit.row, kit_code: kit.code, reason: "write_failed", value: contentsError.message });
+        continue;
+      }
+      created += 1;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, plan.planned.length) }, worker));
+  return { created, failed };
+}
+
+export async function importCostingWorkbookKits(input: CostingWorkbookKitsInput): Promise<Report> {
+  const context = await getAuthenticatedTenantContext();
+  assertCanWriteEstimateWorkflows(context.tenantRole);
+
+  const reading = readWorkbookKits({ kits: input.kits, kitLines: input.kit_lines });
+  const plan = await planKits(context, reading, input);
+  const previewToken = createHash("sha256")
+    .update(JSON.stringify([context.tenantId, context.userId, plan.planned.map(({ assembly, items }) => [assembly, items])])).digest("hex");
+
+  let created = 0;
+  const notImported = [...plan.notImported];
+  if (input.confirm) {
+    if (input.preview_token !== previewToken) throw conflict(CATALOGUE_CHANGED);
+    const outcome = await createKits(context, plan);
+    created = outcome.created;
+    notImported.push(...outcome.failed);
+  }
+  const failedCodes = new Set(notImported.filter(({ reason }) => reason === "write_failed" || reason === "name_taken").map(({ kit_code }) => kit_code));
+
+  return {
+    confirmed: input.confirm,
+    preview_token: input.confirm ? null : previewToken,
+    to_create: plan.planned.length,
+    created,
+    already_in_library: plan.alreadyInLibrary,
+    lines: plan.planned.reduce((sum, { items }) => sum + items.length, 0),
+    missing_headers: reading.missing_headers,
+    proposed: plan.planned.filter(({ kit }) => !input.confirm || !failedCodes.has(kit.code)).map(({ kit, name, renamed, items, unresolvedLines }) => ({
+      row: kit.row, code: kit.code, name, renamed, lines: items.length, unresolved_lines: unresolvedLines,
+    })),
+    not_imported: notImported,
+    unresolved_components: plan.unresolved,
+    labor_types: plan.laborTypes,
+    labor_roles: plan.roles,
+    supply_types_unmatched: plan.supplyUnmatched,
+    hours_inexact: plan.hoursInexact,
+    rounded_prices: plan.roundedPrices,
+    lines_without_price: plan.withoutPrice,
+  };
+}

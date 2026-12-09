@@ -79,6 +79,7 @@ import { SkippedCorrections, type SkippedCorrection } from "./costing-workbook/S
 import { formatCount, plural, usePreviewWait, WorkbookEditorProvider, type WorkbookReview } from "./costing-workbook/shared";
 import { SupplierReferenceReview, type SupplierReviewSummary } from "./costing-workbook/SupplierReferenceReview";
 import { useWorkbookColumnPreferences, WorkbookPreviewColumnDialog } from "./costing-workbook/WorkbookPreviewColumns";
+import { WorkbookKitsPanel } from "./costing-workbook/WorkbookKitsPanel";
 import { WorkbookPurchasesPanel } from "./costing-workbook/WorkbookPurchasesPanel";
 
 /**
@@ -1198,7 +1199,10 @@ export function CostingWorkbookImport({
         <Alert variant="warning">Seuls les administrateurs et les ingénieurs peuvent importer un classeur d’articles.</Alert>
       )}
       {canImport && baseRows && sourceFile && fileName ? (
-        <WorkbookPurchasesPanel file={sourceFile} fileName={fileName} disabled={phase === "importing"} />
+        <>
+          <WorkbookPurchasesPanel file={sourceFile} fileName={fileName} disabled={phase === "importing"} />
+          <WorkbookKitsPanel file={sourceFile} fileName={fileName} disabled={phase === "importing"} />
+        </>
       ) : null}
       {canImport && rows && originalRows && inspection ? (
         <RowExclusions key={fileGeneration} rows={rows} originalRows={originalRows} inspection={inspection} visible={visible} disabled={isBusy || editorDirty}
