@@ -31,4 +31,8 @@ export type ProductCatalogueCounters = {
   draft: number;
   /** Archived articles: the list of the « Archivés » status filter. */
   archived: number;
+  /** Articles with a reference price (a validated 0 € among them). */
+  withReferencePrice: number;
+  /** Articles without one (0 €, never validated): the list of the « Sans prix de référence » filter. */
+  withoutReferencePrice: number;
 };

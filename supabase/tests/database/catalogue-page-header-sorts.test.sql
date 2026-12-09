@@ -6,7 +6,8 @@
 --   S3 two articles with the same sort value change places from one read to the next (no stable tie-breaker), so a
 --      page repeats or skips an article;
 --   S4 a sort lists another company's articles;
---   S5 the function's signature or grants change.
+--   S5 the function's signature or grants change (20261209212400_catalogue_reference_price_filter.sql adds
+--      p_reference_price_states).
 -- Fictional companies, members and rows; rolled back at the end.
 begin;
 
@@ -104,12 +105,12 @@ select results_eq(
 
 reset role;
 select ok(
-  not has_function_privilege('anon', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[], uuid)', 'execute'),
+  not has_function_privilege('anon', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[], uuid, text[])', 'execute'),
   'S5 the page stays closed to anonymous callers'
 );
 select ok(
-  has_function_privilege('authenticated', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[], uuid)', 'execute'),
-  'S5 signed-in members still read the page (signature with p_import_batch_id)'
+  has_function_privilege('authenticated', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[], uuid, text[])', 'execute'),
+  'S5 signed-in members still read the page (signature with p_reference_price_states)'
 );
 
 select * from finish();

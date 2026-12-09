@@ -37,6 +37,7 @@ export async function GET(request: Request) {
         supply_type: searchParams.getAll("supply_type"),
         unit: searchParams.getAll("unit"),
         price_status: searchParams.getAll("price_status"),
+        reference_price: searchParams.getAll("reference_price"),
         status: searchParams.getAll("status"),
         catalogue_status: searchParams.getAll("catalogue_status"),
         import_batch: searchParams.get("import_batch") ?? undefined,

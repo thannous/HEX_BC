@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** A filter of the list (its URL parameter) and the single value a counter sets it to. */
-export type ProductQuickFilter = { key: "price_status" | "catalogue_status" | "status"; value: string };
+export type ProductQuickFilter = { key: "reference_price" | "price_status" | "catalogue_status" | "status"; value: string };
 
 type QuickFilterDefinition = ProductQuickFilter & {
   label: string;
@@ -13,11 +13,12 @@ type QuickFilterDefinition = ProductQuickFilter & {
 };
 
 /**
- * The counters above the list, each the size of the list one filter shows: « Sans tarif fournisseur » and « Tarif à
- * revalider » (État des prix), « Brouillons » (Validation) and « Archivés » (Statut). Numbers of the whole base of
- * the active company, from the catalogue summary.
+ * The counters above the list, each the size of the list one filter shows: « Sans prix de référence » (the article's
+ * reference price), « Sans tarif fournisseur » and « Tarif à revalider » (État des prix), « Brouillons » (Validation)
+ * and « Archivés » (Statut). Numbers of the whole base of the active company, from the catalogue summary.
  */
 const QUICK_FILTERS: QuickFilterDefinition[] = [
+  { key: "reference_price", value: "missing", label: "Sans prix de référence", count: (counters) => counters.withoutReferencePrice },
   { key: "price_status", value: "none", label: "Sans tarif fournisseur", count: (counters) => counters.withoutSupplierPrice },
   { key: "price_status", value: "stale", label: "Tarif à revalider", count: (counters) => counters.stale },
   { key: "catalogue_status", value: "draft", label: "Brouillons", count: (counters) => counters.draft },

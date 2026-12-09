@@ -806,6 +806,7 @@ const administrationContracts: RouteContract[] = [
       { name: "supply_type", schema: z.array(z.string().uuid()), description: "Filtres famille repetables : identifiants des types de fourniture." },
       { name: "unit", schema: z.array(z.string()), description: "Filtres unite repetables." },
       { name: "price_status", schema: z.array(z.enum(["fresh", "aging", "stale", "none"])), description: "Filtres fraicheur du prix." },
+      { name: "reference_price", schema: z.array(z.enum(["set", "missing"])), description: "Vue paginee : prix de reference retenu (set) ou manquant (missing : 0 EUR jamais valide), repetable." },
       { name: "status", schema: z.array(z.enum(["active", "archived"])), description: "Filtres statut." },
       { name: "catalogue_status", schema: z.array(z.enum(["draft", "validated"])), description: "Filtres etat de validation (brouillon, valide)." },
       { name: "import_batch", schema: z.string().uuid(), description: "Vue paginee : les articles qu'un import de l'entreprise active a crees (classeur de chiffrage) ou crees et mis a jour (modele produits et tarifs)." },

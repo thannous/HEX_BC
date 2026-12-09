@@ -10,7 +10,8 @@ vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() })
 /**
  * The catalogue page filtered on one import (« voir ces articles », « compléter les M sans prix » of the banner):
  * the import is handed to public.catalogue_products_page, which keeps the active company's articles of that import;
- * an identifier that is not a UUID is refused before any read.
+ * an identifier that is not a UUID is refused before any read. The « Sans prix de référence » filter is handed the
+ * same way, and its counter comes from the same summary as the other counters.
  */
 
 const BASE = "http://localhost:54321";
@@ -26,7 +27,9 @@ function installClient() {
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const name = url.pathname.slice("/rest/v1/rpc/".length);
       rpcBodies.push({ name, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
-      return Response.json(name === "catalogue_products_summary" ? [{ active: 0, covered: 0, without_supplier_price: 0, stale: 0 }] : []);
+      return Response.json(name === "catalogue_products_summary"
+        ? [{ active_count: 2484, draft_count: 0, archived_count: 0, with_reference_price_count: 408, without_reference_price_count: 2076 }]
+        : []);
     }
     return Response.json([]);
   });
@@ -54,6 +57,28 @@ describe("GET /api/catalogue?view=page&import_batch=…", () => {
     await GET(new Request(`${BASE}/api/catalogue?view=page`));
 
     expect(rpcBodies.find(({ name }) => name === "catalogue_products_page")?.body).not.toHaveProperty("p_import_batch_id");
+  });
+
+  it("hands « Sans prix de référence » to the catalogue page and counts it from the summary", async () => {
+    const { rpcBodies } = installClient();
+
+    const response = await GET(new Request(`${BASE}/api/catalogue?view=page&reference_price=missing`));
+    const body = await response.json() as { data: { counters: Record<string, number> } };
+
+    expect(response.status).toBe(200);
+    expect(rpcBodies.find(({ name }) => name === "catalogue_products_page")?.body).toMatchObject({
+      p_reference_price_states: ["missing"],
+    });
+    expect(body.data.counters).toMatchObject({ withReferencePrice: 408, withoutReferencePrice: 2076 });
+  });
+
+  it("refuses a reference price state it does not know before reading anything", async () => {
+    const { fetch } = installClient();
+
+    const response = await GET(new Request(`${BASE}/api/catalogue?view=page&reference_price=none`));
+
+    expect(response.status).toBe(400);
+    expect(fetch.mock.calls.some(([input]) => String(input).includes("/rpc/"))).toBe(false);
   });
 
   it("refuses an import that is not an identifier before reading anything", async () => {

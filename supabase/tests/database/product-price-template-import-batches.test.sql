@@ -1,14 +1,16 @@
 -- History and undo of the « modèle produits et tarifs » (v3) import.
 --
 -- Covers 20261209210000_product_price_template_import_batches.sql and, in section P,
--- 20261209210100_catalogue_products_page_import_batch.sql. Failure modes:
+-- 20261209210100_catalogue_products_page_import_batch.sql and 20261209212400_catalogue_reference_price_filter.sql
+-- (the banner's « compléter les M sans prix »: the import's articles without a reference price). Failure modes:
 --   I  an import is not recorded, records the wrong counts, loses an overwritten value, or is recorded for a member
 --      who may not import;
 --   F  a record is written outside the transaction that started it, or a batch never finished becomes visible or
 --      undoable;
 --   A  an undo is run by a viewer, an engineer who did not import, or a member of another company;
 --   B  an undo destroys later work: an article used or modified since, or a tariff modified since;
---   P  the catalogue page filtered on an import lists another article, or another company's;
+--   P  the catalogue page filtered on an import lists another article, or another company's, or « sans prix » counts
+--      an imported article that has a reference price;
 --   U  a clean undo leaves an article, a tariff or a supplier reference the import created, or does not restore
 --      the article it updated; a second undo changes something; the workbook undo marks a template batch undone.
 -- The whole file is one transaction, where now() never moves: fixtures that must look older than the import, and
@@ -236,15 +238,17 @@ select is(pg_temp.pt_json('admin_b', format(
 -- P. The catalogue page filters on an import (20261209210100_catalogue_products_page_import_batch.sql): the articles
 --    it created or updated, of the active company only; with « sans prix », those that still have no supplier price.
 -- ---------------------------------------------------------------------------
-create function pg_temp.pt_page_sql(p_batch uuid, p_price_statuses text[] default '{}')
+create function pg_temp.pt_page_sql(p_batch uuid, p_price_statuses text[] default '{}',
+  p_reference_price_states text[] default '{}')
 returns text
 language sql
 immutable
 as $$
   select format(
     'select coalesce(jsonb_agg(page.reference order by page.reference), ''[]'') from public.catalogue_products_page('
-      'p_sort => ''designation'', p_page => 1, p_size => 100, p_price_statuses => %L, p_import_batch_id => %L) page',
-    p_price_statuses, p_batch)
+      'p_sort => ''designation'', p_page => 1, p_size => 100, p_price_statuses => %L, p_import_batch_id => %L, '
+      'p_reference_price_states => %L) page',
+    p_price_statuses, p_batch, p_reference_price_states)
 $$;
 
 select is(pg_temp.pt_json('viewer', pg_temp.pt_page_sql(pg_temp.pt_batch())),
@@ -253,6 +257,12 @@ select is(pg_temp.pt_json('viewer', pg_temp.pt_page_sql(pg_temp.pt_batch())),
 select is(pg_temp.pt_json('viewer', pg_temp.pt_page_sql(pg_temp.pt_batch(), '{none}')),
   '["MOD-NEW-2011"]'::jsonb,
   'P: with « sans prix », only the imported articles without a supplier price');
+select is(pg_temp.pt_json('viewer', pg_temp.pt_page_sql(pg_temp.pt_batch(), '{}', '{missing}')),
+  '["MOD-NEW-2011"]'::jsonb,
+  'P: « compléter les M sans prix » lists the imported articles without a reference price');
+select is(pg_temp.pt_json('viewer', pg_temp.pt_page_sql(pg_temp.pt_batch(), '{}', '{set}')),
+  '["MOD-EXISTANT", "MOD-NEW-201"]'::jsonb,
+  'P: the imported articles with a reference price (12,00 € kept, 5,00 € imported) are not among them');
 select ok(pg_temp.pt_json('viewer', pg_temp.pt_page_sql(null)) @> '["MOD-EXISTANT", "MOD-NEW-201", "MOD-NEW-2011"]'::jsonb,
   'P: without an import, the page lists the company''s articles as before');
 select is(pg_temp.pt_json('admin_b', pg_temp.pt_page_sql(pg_temp.pt_batch())),

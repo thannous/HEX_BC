@@ -10857,6 +10857,15 @@
             }
           },
           {
+            "name": "reference_price",
+            "in": "query",
+            "description": "Vue paginee : prix de reference retenu (set) ou manquant (missing : 0 EUR jamais valide), repetable.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ListCatalogueReferencePriceParameter"
+            }
+          },
+          {
             "name": "status",
             "in": "query",
             "description": "Filtres statut.",
@@ -72227,6 +72236,16 @@
             "aging",
             "stale",
             "none"
+          ]
+        }
+      },
+      "ListCatalogueReferencePriceParameter": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "set",
+            "missing"
           ]
         }
       },

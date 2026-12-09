@@ -117,6 +117,8 @@ export const cataloguePageQuerySchema = z.object({
   supply_type: z.array(z.string().uuid(UUID_ERROR_MESSAGE)).max(100).default([]),
   unit: repeatedFilterSchema,
   price_status: z.array(z.enum(["fresh", "aging", "stale", "none"])).max(4).default([]),
+  /** The article's reference price: retained (set) or missing (0 € never validated). */
+  reference_price: z.array(z.enum(["set", "missing"])).max(2).default([]),
   status: z.array(z.enum(["active", "archived"])).max(2).default([]),
   catalogue_status: z.array(z.enum(PRODUCT_CATALOGUE_STATUSES)).max(2).default([]),
   /** One import of the company: the articles it created, or created and updated (products and prices template). */

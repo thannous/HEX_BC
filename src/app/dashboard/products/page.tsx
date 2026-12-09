@@ -137,6 +137,8 @@ const EMPTY_COUNTERS: ProductCatalogueCounters = {
   stale: 0,
   draft: 0,
   archived: 0,
+  withReferencePrice: 0,
+  withoutReferencePrice: 0,
 };
 
 function toOptions(values: string[]) {
@@ -203,6 +205,8 @@ export default function ProductsPage() {
   const supplyTypeFilters = searchParams.getAll("supply_type");
   const unitFilters = searchParams.getAll("unit");
   const priceStatusFilters = searchParams.getAll("price_status");
+  /** The article's reference price: « Sans prix de référence » (missing). */
+  const referencePriceFilters = searchParams.getAll("reference_price");
   const statusFilters = searchParams.getAll("status");
   const catalogueStatusFilters = searchParams.getAll("catalogue_status");
   /** One import of the company: « voir ces articles » of the banner, or of the history. */
@@ -281,6 +285,7 @@ export default function ProductsPage() {
     supplyTypeFilters.forEach((value) => query.append("supply_type", value));
     unitFilters.forEach((value) => query.append("unit", value));
     priceStatusFilters.forEach((value) => query.append("price_status", value));
+    referencePriceFilters.forEach((value) => query.append("reference_price", value));
     statusFilters.forEach((value) => query.append("status", value));
     catalogueStatusFilters.forEach((value) => query.append("catalogue_status", value));
     if (importBatchFilter) query.set("import_batch", importBatchFilter);
@@ -295,6 +300,7 @@ export default function ProductsPage() {
     pageSize,
     priceStatusFilters,
     querySearch,
+    referencePriceFilters,
     sort,
     statusFilters,
     unitFilters,
@@ -667,6 +673,7 @@ export default function ProductsPage() {
             material: null,
             unit: null,
             price_status: null,
+            reference_price: null,
             status: null,
             catalogue_status: null,
             import_batch: null,
@@ -720,7 +727,12 @@ export default function ProductsPage() {
 
         <ProductsQuickFilters
           counters={data?.counters}
-          filterValues={{ price_status: priceStatusFilters, catalogue_status: catalogueStatusFilters, status: statusFilters }}
+          filterValues={{
+            reference_price: referencePriceFilters,
+            price_status: priceStatusFilters,
+            catalogue_status: catalogueStatusFilters,
+            status: statusFilters,
+          }}
           onToggle={(filter, active) => updateUrl({ [filter.key]: active ? null : [filter.value] })}
         />
 

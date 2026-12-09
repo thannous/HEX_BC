@@ -2,7 +2,8 @@
 -- 20261201103600_perf_read_rpcs_and_indexes.sql:
 --  1. public.get_affaires_counters single-pass aggregation & tenant/owner isolation.
 --  2. public.catalogue_products_page fast-path pagination, price-path filtering/sorting,
---     active-tenant scoping, and cross-tenant isolation.
+--     active-tenant scoping, and cross-tenant isolation; the reference price filter and the suppliers count of
+--     20261209212400_catalogue_reference_price_filter.sql stay on the fast path.
 --  3. Ordered composite index usage on public.estimate_items without an explicit Sort.
 begin;
 
@@ -265,6 +266,25 @@ select results_eq(
     )$$,
   $$values ('PRF-03'::text, null::integer, 'none'::text, 3)$$,
   'fast-path page 2 returns remaining active product cleanly'
+);
+
+-- Fast path: the reference price filter and the count of linked suppliers (20261209212400).
+select results_eq(
+  $$select reference, supplier_count::integer, total_count::integer
+    from public.catalogue_products_page(
+      p_q => 'PRF',
+      p_statuses => array['active'],
+      p_reference_price_states => array['set'],
+      p_sort => 'designation',
+      p_dir => 'asc'
+    )$$,
+  $$values ('PRF-01'::text, 2, 3), ('PRF-02'::text, 1, 3), ('PRF-03'::text, 0, 3)$$,
+  'fast path filters on the reference price and counts each article''s linked suppliers of the active tenant'
+);
+select is(
+  (select count(*)::integer from public.catalogue_products_page(p_q => 'PRF', p_reference_price_states => array['missing'])),
+  0,
+  'every PRF article of the active tenant has a reference price: none listed as missing'
 );
 
 -- Fast path family filter + family-name search.

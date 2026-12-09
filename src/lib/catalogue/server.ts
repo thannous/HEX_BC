@@ -781,6 +781,7 @@ export async function listCataloguePage(input: CataloguePageQueryInput) {
     p_materials: input.material,
     p_units: input.unit,
     p_price_statuses: input.price_status,
+    p_reference_price_states: input.reference_price,
     p_statuses: input.status,
     p_sort: input.sort,
     p_dir: input.dir,
@@ -908,6 +909,8 @@ export async function listCataloguePage(input: CataloguePageQueryInput) {
       stale: asSafeInteger(summary.stale_count),
       draft: asSafeInteger(summary.draft_count),
       archived: asSafeInteger(summary.archived_count),
+      withReferencePrice: asSafeInteger(summary.with_reference_price_count),
+      withoutReferencePrice: asSafeInteger(summary.without_reference_price_count),
     },
     facets: {
       materials: Array.isArray(summary.materials) ? summary.materials : [],
