@@ -81,6 +81,8 @@ export const planLayerItemSummarySchema = z.object({
   listed: z.boolean(),
   /** The poste's totals on this copy of the plan, every page: its retained marks (its answer's), its tracés' sums; null when unknown. */
   retainedCountMarksTotal: z.number().int().nonnegative().nullable(),
+  /** When the poste's current decision accepts its marks: the marks it took over every page (retained, proposed, to attribute). */
+  acceptedCountMarksTotal: z.number().int().nonnegative().nullable(),
   lengthMTotal: z.number().finite().nonnegative().nullable(),
   surfaceM2Total: z.number().finite().nonnegative().nullable(),
 });
@@ -94,6 +96,11 @@ export const planLayersResponseSchema = z.object({
   items: z.array(planLayerItemSummarySchema),
   traces: z.array(planLayerTraceSchema),
   countMarks: z.array(planLayerCountMarkSchema),
+  /**
+   * The answers whose current decision accepts their marks (« Valider 4 u »: accepted on the marks revision still
+   * current): their marks still attributed to them (proposed, to attribute) are taken as retained ones are.
+   */
+  acceptedAnswerIds: z.array(uuidSchema),
   rooms: z.array(planLayerRoomSchema),
   truncated: z.object({
     countMarks: z.boolean(),

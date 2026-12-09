@@ -392,6 +392,7 @@ describe("readPlanLayers", () => {
         surfaceM2: 6.8,
         listed: true,
         retainedCountMarksTotal: null,
+        acceptedCountMarksTotal: null,
         lengthMTotal: 9.46,
         surfaceM2Total: null,
       },
@@ -407,6 +408,7 @@ describe("readPlanLayers", () => {
         surfaceM2: null,
         listed: true,
         retainedCountMarksTotal: null,
+        acceptedCountMarksTotal: null,
         lengthMTotal: null,
         surfaceM2Total: null,
       },
@@ -423,6 +425,7 @@ describe("readPlanLayers", () => {
         // Found only in an earlier revision of the list: removed from it.
         listed: false,
         retainedCountMarksTotal: 7,
+        acceptedCountMarksTotal: null,
         lengthMTotal: null,
         surfaceM2Total: null,
       },
@@ -633,5 +636,56 @@ describe("readPlanLayers", () => {
     const result = await readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1 });
     expect(result.countMarks).toEqual([]);
     expect(mockReadAllRows.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  // « Valider 4 u » takes the poste's proposed marks: « Déjà pris » shows them on the other postes. Fictional answers.
+  it("says which answers a current acceptance took, never a stale, set aside or reopened one", async () => {
+    const ANSWER_ACCEPTED = "d0000000-0000-4000-8000-00000000000a";
+    const ANSWER_STALE = "d0000000-0000-4000-8000-00000000000b";
+    const ANSWER_ASIDE = "d0000000-0000-4000-8000-00000000000c";
+    const ANSWER_REOPENED = "d0000000-0000-4000-8000-00000000000d";
+    const answers = [ANSWER_ACCEPTED, ANSWER_STALE, ANSWER_ASIDE, ANSWER_REOPENED];
+    const items = [ITEM_A, ITEM_B, ITEM_C, "b0000000-0000-4000-8000-000000000004"];
+    const proposed = (index: number) => ({
+      mark_id: `e0000000-0000-4000-8000-00000000010${index}`,
+      answer_id: answers[index],
+      state: "proposed" as const,
+      mark: { id: `e0000000-0000-4000-8000-00000000010${index}`, x: 0.1 * (index + 1), y: 0.5, origin: "machine" as const },
+    });
+    const decisions = [
+      { answer_id: ANSWER_ACCEPTED, kind: "accepted", marks_revision: 1 },
+      // Accepted on marks corrected since: a decision to take again.
+      { answer_id: ANSWER_STALE, kind: "accepted", marks_revision: 1 },
+      { answer_id: ANSWER_ASIDE, kind: "set_aside", marks_revision: null },
+      { answer_id: ANSWER_REOPENED, kind: "none", marks_revision: null },
+    ];
+    const asked: MockQueryState[] = [];
+    const { supabase } = createMockSupabase({
+      countPage: { id: COUNT_PAGE_ID, plan_file_id: PLAN_FILE_ID, width: 1000, height: 800, rotation: 0 },
+      // A mark removed from the accepted answer: nobody's, never read.
+      attributions: [...answers.map((_, index) => proposed(index)), { ...proposed(0), mark_id: MARK_1, state: "removed",
+        mark: { id: MARK_1, x: 0.9, y: 0.9, origin: "manual" as const } }],
+      tableRows: {
+        takeoff_item_answers: () => answers.map((id, index) => ({ id, item_id: items[index], plan_file_id: PLAN_FILE_ID,
+          plan_content_sha256: SHA, reading_revision: 1 })),
+        takeoff_item_answer_decisions: (state) => {
+          asked.push(state);
+          return decisions.filter((row) => row.kind === state.eqs.kind && state.ins.answer_id.includes(row.answer_id));
+        },
+      },
+    });
+    const summary = (revision: number) => ({ revision, retained: 0, proposed: 4, toAttribute: 0 });
+    mockReadSummaries.mockResolvedValue({ [ANSWER_ACCEPTED]: summary(1), [ANSWER_STALE]: summary(2), [ANSWER_ASIDE]: summary(1),
+      [ANSWER_REOPENED]: summary(1) });
+    mockRequireAffaireAccess.mockResolvedValue({ context: { supabase, tenantId: TENANT_ID }, project: { id: PROJECT_ID } });
+    mockReadPlanTraces.mockResolvedValue({ pages: [] });
+
+    const result = await readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1 });
+    expect(result.acceptedAnswerIds).toEqual([ANSWER_ACCEPTED]);
+    expect(result.countMarks.map((mark) => mark.id)).not.toContain(MARK_1);
+    expect(result.items.find((entry) => entry.itemId === ITEM_A)?.acceptedCountMarksTotal).toBe(4);
+    expect(result.items.find((entry) => entry.itemId === ITEM_B)?.acceptedCountMarksTotal).toBeNull();
+    // The decisions are read in the session's tenant and affaire.
+    expect(asked.every((state) => state.eqs.tenant_id === TENANT_ID && state.eqs.project_id === PROJECT_ID)).toBe(true);
   });
 });

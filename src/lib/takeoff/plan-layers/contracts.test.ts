@@ -60,6 +60,7 @@ describe("plan-layers contracts", () => {
         surfaceM2: 18.25,
         listed: true,
         retainedCountMarksTotal: null,
+        acceptedCountMarksTotal: null,
         lengthMTotal: null,
         surfaceM2Total: null,
       }),
@@ -78,6 +79,7 @@ describe("plan-layers contracts", () => {
         surfaceM2: null,
         listed: true,
         retainedCountMarksTotal: null,
+        acceptedCountMarksTotal: null,
         lengthMTotal: null,
         surfaceM2Total: null,
       }),
@@ -92,6 +94,7 @@ describe("plan-layers contracts", () => {
       items: [],
       traces: [],
       countMarks: [],
+      acceptedAnswerIds: [],
       rooms: [],
       truncated: { countMarks: false, retainedCountMarks: false, rooms: false },
     });

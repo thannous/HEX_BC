@@ -69,11 +69,13 @@ export function subscribeAlreadyTaken(listener: () => void) {
  * A poste that took something on the page: its designation (null when it is no longer in the current list: a removed
  * poste, which cannot be opened), and what it took, here and over the whole copy of the plan.
  */
-export type AlreadyTakenPoste = { itemId: string; label: string | null; taken: string };
+export type AlreadyTakenPoste = { itemId: string; label: string | null; taken: string;
+  /** Its current decision accepts its marks (« Valider 4 u »): said « Validé pour », not « Déjà pris par ». */
+  accepted: boolean };
 
 /**
- * A retained mark, once per mark: the postes that retained it (most often one). `contested`: the poste shown holds the
- * same mark without having retained it (a proposal, a mark to attribute): retaining it would count it twice.
+ * A taken mark, once per mark: the postes that took it (most often one). `contested`: the poste shown holds the same
+ * mark without having taken it (a proposal, a mark to attribute): retaining it would count it twice.
  */
 export type AlreadyTakenMark = { key: string; x: number; y: number; itemIds: string[]; contested: boolean };
 /** A tracé of another poste. */
@@ -95,31 +97,37 @@ const hereAndTotal = (here: string, total: string | null) => (total === null ? `
 const marksWord = (count: number) => (count === 1 ? "1 repère" : `${count} repères`);
 
 /**
- * What the page holds that other postes took, from the sheet's layers (plan-layers): the retained marks, one per mark
- * whatever the number of postes that retained it, and the tracés, without the poste shown (`shownItemId`) nor any item
- * `skipped` (drawn in colour by « Calques du plan », the member's own choice there). A mark the poste shown retained too
- * is its own and is not drawn again; one it only holds as a proposal stays, `contested`. Each poste is said by its
- * designation and what it took, on this page and in all: « 2 repères ici · 7 au total ».
+ * What the page holds that other postes took, from the sheet's layers (plan-layers): the marks taken, one per mark
+ * whatever the number of postes that took it, and the tracés, without the poste shown (`shownItemId`) nor any item
+ * `skipped` (drawn in colour by « Calques du plan », the member's own choice there). A mark is taken by a poste that
+ * retained it, or whose current decision accepts its marks (`acceptedAnswerIds`) while it is still attributed to it
+ * (proposed, to attribute); a removed mark is nobody's. A mark the poste shown took too is its own and is not drawn
+ * again; one it only holds as a proposal stays, `contested`. Each poste is said by its designation and what it took, on
+ * this page and in all: « 2 repères ici · 7 au total ».
  */
 export function alreadyTakenOnPage(data: PlanLayersResponse, shownItemId: string, skipped: (itemId: string) => boolean = () => false):
   AlreadyTakenPage {
   const shown = shownItemId.toLowerCase();
   const kept = (itemId: string) => itemId !== shown && !skipped(itemId);
   const byMark = new Map<string, AlreadyTakenMark>();
-  const ownRetained = new Set<string>();
+  const accepted = new Set(data.acceptedAnswerIds.map((id) => id.toLowerCase()));
+  const taken = (mark: PlanLayersResponse["countMarks"][number]) => mark.state === "retained" || accepted.has(mark.answerId.toLowerCase());
+  const ownTaken = new Set<string>();
   const ownHeld = new Set<string>();
   for (const mark of data.countMarks) {
     if (mark.itemId.toLowerCase() !== shown) continue;
     ownHeld.add(mark.id.toLowerCase());
-    if (mark.state === "retained") ownRetained.add(mark.id.toLowerCase());
+    if (taken(mark)) ownTaken.add(mark.id.toLowerCase());
   }
   const counts = new Map<string, number>();
+  const acceptedItems = new Set<string>();
   for (const mark of data.countMarks) {
     const itemId = mark.itemId.toLowerCase();
-    if (mark.state !== "retained" || !kept(itemId)) continue;
+    if (!taken(mark) || !kept(itemId)) continue;
     counts.set(itemId, (counts.get(itemId) ?? 0) + 1);
+    if (accepted.has(mark.answerId.toLowerCase())) acceptedItems.add(itemId);
     const id = mark.id.toLowerCase();
-    if (ownRetained.has(id)) continue;
+    if (ownTaken.has(id)) continue;
     const known = byMark.get(id);
     if (known) { if (!known.itemIds.includes(itemId)) known.itemIds.push(itemId); continue; }
     byMark.set(id, { key: id, x: mark.x, y: mark.y, itemIds: [itemId], contested: ownHeld.has(id) });
@@ -148,7 +156,7 @@ export function alreadyTakenOnPage(data: PlanLayersResponse, shownItemId: string
     const item = items.get(itemId);
     const parts: string[] = [];
     const count = counts.get(itemId) ?? 0;
-    const countTotal = item?.retainedCountMarksTotal ?? null;
+    const countTotal = (acceptedItems.has(itemId) ? item?.acceptedCountMarksTotal : item?.retainedCountMarksTotal) ?? null;
     if (count) parts.push(hereAndTotal(marksWord(count), countTotal === null || countTotal < count ? null : String(countTotal)));
     const length = lengths.get(itemId);
     const lengthTotal = item?.lengthMTotal ?? null;
@@ -158,14 +166,16 @@ export function alreadyTakenOnPage(data: PlanLayersResponse, shownItemId: string
     const surfaceTotal = item?.surfaceM2Total ?? null;
     if (surface) parts.push(surface.complete ? hereAndTotal(`${NUMBER.format(surface.squareMetres)} m²`,
       surfaceTotal === null ? null : `${NUMBER.format(surfaceTotal)} m²`) : "surface sans échelle");
-    postes.set(itemId, { itemId, label: item?.listed ? item.label : null, taken: parts.join(" ; ") });
+    postes.set(itemId, { itemId, label: item?.listed ? item.label : null, taken: parts.join(" ; "), accepted: acceptedItems.has(itemId) });
   }
   return { page: data.page, marks: [...byMark.values()], traces, postes, incomplete: data.truncated.retainedCountMarks };
 }
 
 /** What a grey element says: who took it (or that its poste left the list), and what that poste took. */
 export function alreadyTakenSaying(poste: AlreadyTakenPoste) {
-  return `${poste.label === null ? ALREADY_TAKEN_WORDS.removed : `Déjà pris par « ${poste.label} »`} · ${poste.taken}`;
+  const who = poste.label === null ? ALREADY_TAKEN_WORDS.removed
+    : poste.accepted ? `Validé pour « ${poste.label} »` : `Déjà pris par « ${poste.label} »`;
+  return `${who} · ${poste.taken}`;
 }
 
 /** What the layer says of the page, for assistive technology, once read. */
@@ -182,7 +192,7 @@ export const ALREADY_TAKEN_WORDS = {
   close: "Fermer",
   element: "Élément déjà pris",
   removed: "Déjà pris par un poste retiré de la liste",
-  /** On the poste shown's own proposal that another poste retained. */
+  /** On the poste shown's own proposal that another poste retained or validated. */
   contested: "Proposé aussi pour ce poste : le retenir le compterait deux fois.",
   incomplete: "lecture incomplète : la page porte trop de repères retenus",
 } as const;

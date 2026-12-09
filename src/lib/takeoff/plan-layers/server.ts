@@ -554,24 +554,50 @@ async function readSheetRoomOutlines(
   return { rooms, truncated };
 }
 
+type DecisionRow = { answer_id: string; kind: string; marks_revision: number | null };
+
 /**
- * Per poste, its retained marks over every page of its current answer (the marks' own summaries). A total is a help
- * beside the page's figure: when the summaries cannot be read, the layers still answer, without totals.
+ * What the answers holding marks on the page decided, read as the item table reads it (item-table-server.ts,
+ * markedQuantities): an acceptance stands for the marks it was taken on, its marks revision (none recorded: 0) being the
+ * answer's current one (the marks' summary); a later correction of the marks, a set aside or a reopening (« none ») is no
+ * acceptance. An accepted answer took its marks still attributed to it (proposed, to attribute) as a retained one does.
+ * Per poste, its totals over every page of its answer: the marks retained, and the marks an acceptance took.
  */
-async function readRetainedTotals(access: AffaireAccess, answerIds: readonly string[], answerToItem: ReadonlyMap<string, string>) {
-  const totals = new Map<string, number>();
-  if (!answerIds.length) return totals;
-  let summaries: Awaited<ReturnType<typeof readCountMarkSummariesForAccess>>;
-  try {
-    summaries = await readCountMarkSummariesForAccess(access, answerIds);
-  } catch {
-    return totals;
+async function readCountDecisions(access: AffaireAccess, answerIds: readonly string[], answerToItem: ReadonlyMap<string, string>) {
+  const acceptedAnswerIds = new Set<string>();
+  const retainedTotals = new Map<string, number>();
+  const acceptedTotals = new Map<string, number>();
+  if (!answerIds.length) return { acceptedAnswerIds, retainedTotals, acceptedTotals };
+  const client = clientOf(access);
+  const { context, project } = access;
+  const decisions = await readAllRowsInChunks<DecisionRow, unknown>(
+    answerIds,
+    (ids) =>
+      client
+        .from("takeoff_item_answer_decisions")
+        .select("answer_id, kind, marks_revision", { count: "exact" })
+        .eq("tenant_id", context.tenantId)
+        .eq("project_id", project.id)
+        .eq("kind", "accepted")
+        .in("answer_id", ids) as never,
+    { primaryKey: "answer_id" },
+  );
+  if (decisions.error) throw mapSupabaseError(decisions.error as never, READ_FAILURE);
+  const summaries = await readCountMarkSummariesForAccess(access, answerIds);
+  const summaryOf = (answerId: string) => Object.entries(summaries).find(([id]) => id.toLowerCase() === answerId)?.[1];
+  for (const row of decisions.data ?? []) {
+    const answerId = row.answer_id.toLowerCase();
+    const summary = summaryOf(answerId);
+    if (row.kind !== "accepted" || !summary || (row.marks_revision ?? 0) !== summary.revision) continue;
+    acceptedAnswerIds.add(answerId);
+    const itemId = answerToItem.get(answerId);
+    if (itemId) acceptedTotals.set(itemId, (acceptedTotals.get(itemId) ?? 0) + summary.retained + summary.proposed + summary.toAttribute);
   }
   for (const [answerId, summary] of Object.entries(summaries)) {
     const itemId = answerToItem.get(answerId.toLowerCase());
-    if (itemId && summary) totals.set(itemId, (totals.get(itemId) ?? 0) + summary.retained);
+    if (itemId && summary) retainedTotals.set(itemId, (retainedTotals.get(itemId) ?? 0) + summary.retained);
   }
-  return totals;
+  return { acceptedAnswerIds, retainedTotals, acceptedTotals };
 }
 
 function isTracesNotFound(error: unknown): boolean {
@@ -649,11 +675,11 @@ export async function readPlanLayers(
   ];
 
   // The answers whose poste retained a mark here: their totals over every page say « 2 ici · 7 au total ».
-  const retainingAnswers = [...new Set(countResult.countMarks.filter((mark) => mark.state === "retained").map((mark) => mark.answerId))];
-  const [labels, roomResult, countTotals] = await Promise.all([
+  const markedAnswers = [...new Set(countResult.countMarks.map((mark) => mark.answerId))];
+  const [labels, roomResult, decided] = await Promise.all([
     readItemLabels(access, allItemIds),
     readSheetRoomOutlines(access, digest, page, candidatePlanFileIds, expectedGeometry),
-    readRetainedTotals(access, retainingAnswers, countResult.answerToItem),
+    readCountDecisions(access, markedAnswers, countResult.answerToItem),
   ]);
   const traceTotals = new Map((tracesView?.totals ?? []).map((entry) => [entry.itemId.toLowerCase(), entry]));
   const sumOf = (sum: PlanTraceSum | null | undefined) => (sum && !("refused" in sum) && sum.leftOut === 0 ? sum.total : null);
@@ -716,7 +742,8 @@ export async function readPlanLayers(
         itemId,
         label: meta?.label ?? "Poste sans libellé",
         listed: meta?.listed ?? false,
-        retainedCountMarksTotal: countTotals.get(itemId) ?? null,
+        retainedCountMarksTotal: decided.retainedTotals.get(itemId) ?? null,
+        acceptedCountMarksTotal: decided.acceptedTotals.get(itemId) ?? null,
         lengthMTotal: lengthTotal === null ? null : round2(lengthTotal),
         surfaceM2Total: surfaceTotal === null ? null : round2(surfaceTotal),
         expectedUnit: meta?.expectedUnit ?? null,
@@ -737,6 +764,7 @@ export async function readPlanLayers(
     items,
     traces,
     countMarks: countResult.countMarks,
+    acceptedAnswerIds: [...decided.acceptedAnswerIds].sort(),
     rooms: roomResult.rooms,
     truncated: {
       countMarks: countResult.truncated,

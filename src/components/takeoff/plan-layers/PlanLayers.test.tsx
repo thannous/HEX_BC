@@ -39,6 +39,7 @@ const MOCK_RESPONSE: PlanLayersResponse = {
       surfaceM2: null,
       listed: true,
       retainedCountMarksTotal: null,
+      acceptedCountMarksTotal: null,
       lengthMTotal: null,
       surfaceM2Total: null,
     },
@@ -54,6 +55,7 @@ const MOCK_RESPONSE: PlanLayersResponse = {
       surfaceM2: null,
       listed: true,
       retainedCountMarksTotal: null,
+      acceptedCountMarksTotal: null,
       lengthMTotal: null,
       surfaceM2Total: null,
     },
@@ -69,6 +71,7 @@ const MOCK_RESPONSE: PlanLayersResponse = {
       surfaceM2: null,
       listed: true,
       retainedCountMarksTotal: null,
+      acceptedCountMarksTotal: null,
       lengthMTotal: null,
       surfaceM2Total: null,
     },
@@ -108,6 +111,7 @@ const MOCK_RESPONSE: PlanLayersResponse = {
       y: 0.5,
     },
   ],
+  acceptedAnswerIds: [],
   rooms: [
     {
       itemId: ROOM_ID,

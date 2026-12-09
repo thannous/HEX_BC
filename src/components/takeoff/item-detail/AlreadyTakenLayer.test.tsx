@@ -23,12 +23,15 @@ const LAVABO = "b0000000-0000-4000-8000-000000000002";
 const RESEAU = "c0000000-0000-4000-8000-000000000003";
 const RETIRE = "c0000000-0000-4000-8000-000000000004";
 const OTHER_SHOWN = "c0000000-0000-4000-8000-000000000005";
+const INCENDIE = "c0000000-0000-4000-8000-000000000006";
+const REOUVERT = "c0000000-0000-4000-8000-000000000007";
 const ANSWER = (n: number) => `d0000000-0000-4000-8000-00000000000${n}`;
 const MARK = (n: number) => `e0000000-0000-4000-8000-00000000000${n}`;
 
 const item = (itemId: string, label: string, part: Partial<PlanLayerItemSummary>): PlanLayerItemSummary => ({
   itemId, label, expectedUnit: "u", countMarks: 0, retainedCountMarks: 0, lengthTraceCount: 0, lengthM: null, surfaceTraceCount: 0,
-  surfaceM2: null, listed: true, retainedCountMarksTotal: null, lengthMTotal: null, surfaceM2Total: null, ...part,
+  surfaceM2: null, listed: true, retainedCountMarksTotal: null, acceptedCountMarksTotal: null, lengthMTotal: null, surfaceM2Total: null,
+  ...part,
 });
 
 const LAYERS: PlanLayersResponse = {
@@ -39,6 +42,9 @@ const LAYERS: PlanLayersResponse = {
     item(RESEAU, "Réseau fictif EU", { expectedUnit: "ml", lengthTraceCount: 1, lengthM: 5, lengthMTotal: 12.5 }),
     // Removed from the current list since it retained its mark.
     item(RETIRE, "Ancien poste fictif", { countMarks: 1, retainedCountMarks: 1, listed: false }),
+    // Validated (« Valider 4 u »): its marks stay proposed. Another one reopened: its proposals are nobody's.
+    item(INCENDIE, "Prise incendie fictive", { countMarks: 2, acceptedCountMarksTotal: 4 }),
+    item(REOUVERT, "Poste rouvert fictif", { countMarks: 1 }),
   ],
   traces: [
     { id: "f0000000-0000-4000-8000-000000000001", itemId: RESEAU, kind: "length", origin: "hand",
@@ -58,7 +64,13 @@ const LAYERS: PlanLayersResponse = {
     { id: MARK(5), itemId: SHOWN, answerId: ANSWER(1), state: "proposed", origin: "machine", x: 0.3, y: 0.6 },
     // The removed poste's.
     { id: MARK(6), itemId: RETIRE, answerId: ANSWER(3), state: "retained", origin: "manual", x: 0.85, y: 0.6 },
+    // The validated poste's proposals; one the poste shown proposes too.
+    { id: MARK(7), itemId: INCENDIE, answerId: ANSWER(4), state: "proposed", origin: "machine", x: 0.15, y: 0.15 },
+    { id: MARK(8), itemId: INCENDIE, answerId: ANSWER(4), state: "to_attribute", origin: "machine", x: 0.6, y: 0.3 },
+    { id: MARK(8), itemId: SHOWN, answerId: ANSWER(1), state: "proposed", origin: "machine", x: 0.6, y: 0.3 },
+    { id: MARK(9), itemId: REOUVERT, answerId: ANSWER(5), state: "proposed", origin: "machine", x: 0.95, y: 0.95 },
   ],
+  acceptedAnswerIds: [ANSWER(4)],
   rooms: [],
   truncated: { countMarks: false, retainedCountMarks: false, rooms: false },
 };
@@ -131,7 +143,7 @@ describe("« Déjà pris »", () => {
   it("reads the page once and says which other postes took something there", async () => {
     await shownLayer();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("img", { name: "Déjà pris sur cette page par 3 autres postes" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Déjà pris sur cette page par 4 autres postes" })).toBeInTheDocument();
   });
 
   it("names the poste that retained a mark, here and in all, and opens it from the keyboard", async () => {
@@ -190,6 +202,26 @@ describe("« Déjà pris »", () => {
     expect(card()).toHaveTextContent("Déjà pris par un poste retiré de la liste · 1 repère ici");
     expect(within(card()!).queryByRole("button", { name: /Ouvrir le poste/ })).toBeNull();
     await waitFor(() => expect(within(card()!).getByRole("button", { name: "Fermer" })).toHaveFocus());
+  });
+
+  it("greys the marks of a validated poste, even proposed, and names it « Validé pour »", async () => {
+    await shownLayer();
+    tapAt(0.15, 0.15);
+    expect(card()).toHaveTextContent("Validé pour « Prise incendie fictive » · 2 repères ici · 4 au total");
+    expect(within(card()!).getByRole("button", { name: "Ouvrir le poste « Prise incendie fictive »" })).toBeInTheDocument();
+  });
+
+  it("warns on the poste shown's own proposal that another poste validated", async () => {
+    await shownLayer();
+    tapAt(0.6, 0.3);
+    expect(card()).toHaveTextContent("Validé pour « Prise incendie fictive »");
+    expect(card()).toHaveTextContent("Proposé aussi pour ce poste : le retenir le compterait deux fois.");
+  });
+
+  it("leaves out the proposals of a poste whose decision was reopened", async () => {
+    await shownLayer();
+    tapAt(0.95, 0.95);
+    expect(card()).toBeNull();
   });
 
   it("says when the page holds more retained marks than were read", async () => {
