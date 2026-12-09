@@ -70,8 +70,19 @@ describe("Liaisons verticales reprises dans un poste", () => {
     const address = () => browser.evaluate(() => location.pathname + location.search);
     const before = await address();
 
-    // « Liaisons verticales » in « Obtenir la quantité » opens in place: the poste's EU PVC Ø100 ticked, EV, EP left out.
-    await detail.getByTestId("poste-obtenir").getByRole("button", "Reprendre les liaisons verticales", exact).click();
+    // « Liaisons verticales » in « Obtenir la quantité », its two words on one line, never cut; it opens in place: the
+    // poste's EU PVC Ø100 ticked, EV, EP left out.
+    const tool = detail.getByTestId("poste-obtenir").getByRole("button", "Reprendre les liaisons verticales", exact);
+    await expect(tool).toBeVisible();
+    expect(await browser.evaluate(() => {
+      const word = [...document.querySelectorAll("[data-testid='poste-obtenir'] button span")]
+        .find((span) => span.textContent === "Liaisons verticales");
+      if (!word) return -1;
+      const range = document.createRange();
+      range.selectNodeContents(word);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    })).toBe(1);
+    await tool.click();
     const dialog = screen.getByTestId("poste-liaisons-verticales");
     await expect(dialog.getByRole("heading", "Reprendre les liaisons verticales", exact)).toBeVisible();
     await expect(dialog.getByRole("checkbox", /^EU · PVC · Ø100/)).toBeChecked();

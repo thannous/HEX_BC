@@ -67,8 +67,9 @@ export function usePosteObtain(unit: string | null | undefined): PosteObtain {
 
 /**
  * « Obtenir la quantité »: Tracer (L), Suivre un trait (U) on a length poste, Ajouter un repère (N) on a count poste, and
- * Saisir (Q, or F2) wherever an entry is offered, each a labelled button of the same width, with one line of how; beside
- * Saisir, « Liaisons verticales » (no key) where the affaire's rubric may give the poste its quantity (PosteVerticalLinks).
+ * Saisir (Q, or F2) wherever an entry is offered, each a labelled button of the same width, with one line of how; under
+ * them, on a row of its own so its two words are never cut, « Liaisons verticales » (no key) where the affaire's rubric
+ * may give the poste its quantity (PosteVerticalLinks).
  */
 export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { obtain: PosteObtain; onEnter: (() => void) | null;
   onVerticalLinks?: (() => void) | null }) {
@@ -82,7 +83,7 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
   // « Remplir une zone » on a page whose strokes cannot be read: dimmed, still focusable, its reason in the line of how.
   const fillRefusal = hand?.gestures.includes("fill") && hand.tool !== "fill" ? hand.fill.refusal : null;
   const tools: Array<{ key: string; label: string; name: string; shortcut?: string; icon: ReactNode; pressed?: boolean; disabled?: boolean;
-    refused?: boolean; opens?: true; onClick: () => void }> = [
+    refused?: boolean; opens?: true; wide?: true; onClick: () => void }> = [
     // The gestures of the poste's measure (« Tracer une longueur » and « Suivre un trait du plan », or « Tracer une
     // surface » and « Remplir une zone » on a poste in m²), named as the toolbar names them.
     ...(hand ? hand.gestures.map((gesture) => ({ key: gesture, label: HAND_GESTURE_TOOLS[gesture].text,
@@ -93,9 +94,10 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
       disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
     ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "Q", icon: <Keyboard />, opens: true as const, onClick: onEnter }] : []),
     ...(onEnter && onVerticalLinks ? [{ key: "vertical", label: "Liaisons verticales", name: "Reprendre les liaisons verticales",
-      icon: <ArrowUpDown />, opens: true as const, onClick: onVerticalLinks }] : []),
+      icon: <ArrowUpDown />, opens: true as const, wide: true as const, onClick: onVerticalLinks }] : []),
   ];
   if (!tools.length) return null;
+  const columns = Math.max(1, tools.filter((tool) => !tool.wide).length);
   const how = hand ? hand.measure === "surface" ? fillRefusal ? `Touchez le plan point par point autour de la surface. ${fillRefusal}`
     : "Touchez le plan point par point autour de la surface, ou l’intérieur d’une pièce fermée pour la remplir."
     : "Touchez le plan point par point, ou un trait dessiné."
@@ -103,10 +105,13 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="poste-obtenir">
       <h3 id={headingId} className="typo-meta">Obtenir la quantité</h3>
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tools.length}, minmax(0, 1fr))` }}>
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {tools.map((tool) => (
           // Stacked, its icon and key over its word, so a narrow window (a tablet held sideways) never cuts the word.
-          <Button key={tool.key} size="sm" variant="outline" className="h-auto min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2"
+          // A wide tool takes the whole row, its icon beside its words.
+          <Button key={tool.key} size="sm" variant="outline" style={tool.wide ? { gridColumn: "1 / -1" } : undefined}
+            className={tool.wide ? "h-auto min-h-11 min-w-0 gap-2 whitespace-normal px-2 py-2"
+              : "h-auto min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2"}
             aria-label={tool.name} aria-keyshortcuts={tool.shortcut}
             aria-pressed={tool.opens ? undefined : Boolean(tool.pressed)} disabled={tool.disabled}
             focusableWhenDisabled={tool.refused} aria-describedby={tool.refused && how ? howId : undefined} onClick={tool.onClick}>
