@@ -5,6 +5,10 @@ import { SWRConfig, type SWRConfiguration } from "swr";
 import { UiLanguageProvider } from "@/components/i18n/ui-copy";
 import { ConfirmProvider } from "@/components/feedback/confirm-provider";
 import { ToastProvider } from "@/components/feedback/toast-provider";
+import { installKeylessKeyEventGuard } from "@/lib/keyless-key-events";
+
+// At this module's evaluation, before any component's listener: the window's capture phase sees key events first.
+installKeylessKeyEventGuard();
 
 // Disable focus-switch refetch storms globally and dedupe reads started by a
 // mount, a focus or a reconnection within 4 s, leaving keepPreviousData /
