@@ -45,6 +45,9 @@ const styles = StyleSheet.create({
     fontWeight: 700,
   },
   payable: { fontWeight: 700, color: BUSINESS_DOCUMENT_THEME.colors.ink },
+  /** Corps et fin d'une carte coupée : jointifs, ils dessinent une seule carte quand ils tiennent sur la même page. */
+  body: { borderBottomWidth: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
+  end: { marginTop: 0, borderTopWidth: 0, borderTopLeftRadius: 0, borderTopRightRadius: 0 },
 });
 
 // Helvetica (WinAnsi) n'encode ni l'espace fine insécable de Intl ni le signe moins U+2212.
@@ -52,21 +55,42 @@ function pdfText(value: string): string {
   return value.replace(/[  ]/g, " ").replace(/−/g, "-");
 }
 
+/**
+ * Au-delà de ce nombre de lignes (dès cinq taux de TVA avec remise et arrondi, sept sans), la carte se coupe entre
+ * deux lignes au lieu de rester entière : plus haute qu'une page, une carte insécable serait tronquée (lignes, total
+ * TTC, pied de page perdus). En deçà, la page « Conditions, précisions et accord » la garde avec l'accord.
+ */
+export const PDF_V3_TOTALS_UNBREAKABLE_ROWS = 10;
+
+/** Lignes de la fin d'une carte coupée (Total TVA et Total TTC), qui restent ensemble. */
+const END_ROWS = 2;
+
+/**
+ * Carte coupée : deux cartes jointives rendues dans le flux du parent, le corps, qui se coupe entre deux lignes, puis
+ * la fin, insécable, que `keepEndWithNext` garde avec ce qui suit (une fenêtre `minPresenceAhead` ne joue qu'entre
+ * frères d'un même niveau). Carte entière sinon.
+ */
 export function PdfEstimateTotalsV3({
   footer,
   currency,
+  keepEndWithNext,
 }: {
   footer: EstimateV3DocumentFooter;
   currency: SupportedEstimateCurrency;
+  keepEndWithNext?: { minPresenceAhead: number; marginBottom: number };
 }) {
-  return (
-    <View style={styles.card} wrap={false}>
-      {buildEstimateV3FooterRows(footer, currency).map((row) => (
-        <View key={row.key} style={row.emphasis === "net" ? styles.net : [styles.row, ...(row.emphasis === "payable" ? [styles.payable] : [])]}>
-          <Text>{pdfText(row.label)}</Text>
-          <Text>{pdfText(formatEstimateV3FooterAmount(row, currency, "-"))}</Text>
-        </View>
-      ))}
+  const rows = buildEstimateV3FooterRows(footer, currency).map((row) => (
+    <View key={row.key} style={row.emphasis === "net" ? styles.net : [styles.row, ...(row.emphasis === "payable" ? [styles.payable] : [])]} wrap={false}>
+      <Text>{pdfText(row.label)}</Text>
+      <Text>{pdfText(formatEstimateV3FooterAmount(row, currency, "-"))}</Text>
     </View>
+  ));
+  if (rows.length <= PDF_V3_TOTALS_UNBREAKABLE_ROWS) return <View style={styles.card} wrap={false}>{rows}</View>;
+  return (
+    <>
+      <View style={[styles.card, styles.body]}>{rows.slice(0, -END_ROWS)}</View>
+      <View style={[styles.card, styles.end, { marginBottom: keepEndWithNext?.marginBottom ?? 0 }]} wrap={false}
+        {...(keepEndWithNext ? { minPresenceAhead: keepEndWithNext.minPresenceAhead } : {})}>{rows.slice(-END_ROWS)}</View>
+    </>
   );
 }

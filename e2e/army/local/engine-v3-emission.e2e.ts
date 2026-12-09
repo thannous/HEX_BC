@@ -1367,8 +1367,14 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await settleOneLineV3(browser, army, record, "V3M02-unpriced", unpriced, { unitCode: "u", pricingStatus: "included" });
       await generatePdf(browser, record, "unpriced", unpriced.versionId);
       const unpricedText = await pdfText(await storedPdfBytes(browser, unpriced.versionId));
-      const header = { versionRate: /Valable jusqu’au \d{2}\/\d{2}\/\d{4} TVA 20 %/u.test(unpricedText.text) };
-      await record("unpriced-header", { versionId: unpriced.versionId, sha256: unpricedText.sha256, expected: { versionRate: true },
+      // Fin de validité exacte : date d'émission de la fixture + 30 jours, calculée ici en UTC.
+      const { version: emitted } = await readEstimate(browser, unpriced.versionId);
+      const emission = String(emitted.date_devis);
+      expect([/^\d{4}-\d{2}-\d{2}$/u.test(emission), emitted.validite_jours]).toEqual([true, 30]);
+      const [year, month, day] = new Date(Date.parse(`${emission}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10).split("-");
+      const expected = `Valable jusqu’au ${day}/${month}/${year} TVA 20 %`;
+      const header = { versionRate: unpricedText.text.includes(expected) };
+      await record("unpriced-header", { versionId: unpriced.versionId, sha256: unpricedText.sha256, expected: { versionRate: true, text: expected },
         actual: { ...header, excerpt: /Valable jusqu’au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
       expect(header).toEqual({ versionRate: true });
     });
