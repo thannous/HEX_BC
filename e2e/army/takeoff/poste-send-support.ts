@@ -63,6 +63,8 @@ export async function seedItemSendAffaire(owner: DedicatedOwner, input: { name: 
   dpgfLabels?: string[]; referenceQuantities?: Record<string, number>; dpgfReferences?: Record<string, string>;
   sectionPaths?: Record<string, string[]>; unit?: "u" | "m" | "m2"; itemUnits?: Record<string, "u" | "ens" | "m" | "m2">; shippedTemplateSource?: boolean; initiallyDistinct?: readonly [string, string];
   shippedTemplateEntries?: boolean;
+  /** An item's network, material and diameter, as its list entry states them (none by default). */
+  qualifiers?: Record<string, { network?: string; material?: string; diameter?: string }>;
   pages?: number[];
   calibration?: { planName: string; page: number; referenceMetres: number; paperMillimetres: number };
 }): Promise<SeededSend> {
@@ -248,14 +250,16 @@ insert into public.takeoff_list_revisions (id, tenant_id, project_id, revision, 
 values ('${ids.revision}', '${owner.tenantId}', '${ids.project}', 1, 'item_added', ${literal(listSource)}, ${input.labels.length}, repeat('1', 64), repeat('a', 64),
   '${ids.listIntent}', '${owner.userId}');
 insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label, expected_unit,
-  sections, origin_kind, origin, reference_quantity)
+  sections, origin_kind, origin, reference_quantity, qualifiers)
 select '${ids.revision}', '${owner.tenantId}', '${ids.project}', (entry ->> 'id')::uuid, (position - 1)::integer, entry ->> 'sourceKey',
-  entry ->> 'label', entry ->> 'unit', entry -> 'sections', entry #>> '{origin,kind}', entry -> 'origin', (entry ->> 'reference')::numeric
+  entry ->> 'label', entry ->> 'unit', entry -> 'sections', entry #>> '{origin,kind}', entry -> 'origin', (entry ->> 'reference')::numeric,
+  coalesce(entry -> 'qualifiers', '{}'::jsonb)
 from jsonb_array_elements(${literal(input.labels.map(label => {
     const template = templateEntries.get(label);
     const origin = originOf(label, randomUUID());
     return {
       id: items[label], label, unit: input.itemUnits?.[label] ?? template?.expectedUnit ?? unit, reference: input.referenceQuantities?.[label],
+      qualifiers: input.qualifiers?.[label],
       sourceKey: template ? posteOriginKey(origin) : `manual:${items[label]}`, origin,
       sections: template?.sections ?? input.sectionPaths?.[label]?.map((title, index) => ({ id: title, title, order: index + 1 }))
         ?? [{ id: "appareils", title: "Appareils sanitaires", order: 1 }],
