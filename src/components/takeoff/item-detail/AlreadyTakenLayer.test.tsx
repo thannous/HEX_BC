@@ -1,14 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The plan's tools as the layer reads them: idle unless a case arms one.
-const { tools } = vi.hoisted(() => ({ tools: { marks: null as null | { mode: { kind: string } } } }));
+// The plan's tools as the layers read them: idle unless a case arms one. pdfjs draws a one-page fictional sheet.
+const { tools, getDocument } = vi.hoisted(() => ({ tools: { marks: null as null | { mode: { kind: string } } }, getDocument: vi.fn() }));
+vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 vi.mock("@/components/takeoff/count-marks/CountMarksScope", () => ({ useCountMarks: () => tools.marks }));
+vi.mock("@/components/takeoff/count-marks/countMarksContext", async (original) => ({
+  ...(await original<typeof import("@/components/takeoff/count-marks/countMarksContext")>()), useCountMarks: () => tools.marks }));
 vi.mock("@/components/takeoff/count-marks/CountSymbolSearch", () => ({ useCountSymbolSearch: () => null }));
 vi.mock("@/components/takeoff/hand-measures/handMeasuresContext", () => ({ useHandMeasures: () => null }));
 
+import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { AlreadyTakenLayer, AlreadyTakenToggle } from "@/components/takeoff/item-detail/AlreadyTakenLayer";
-import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPageFrame, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PLAN_LAYERS_STALE_MS, PlanLayersScope } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { WorkspaceToolbar } from "@/components/workspace";
 import type { PlanLayerItemSummary, PlanLayersResponse } from "@/lib/takeoff/plan-layers/contracts";
@@ -98,12 +102,11 @@ function Screen({ itemId = SHOWN }: { itemId?: string }) {
 const toggle = () => screen.getByRole("button", { name: /Déjà pris/ });
 const layer = () => screen.queryByTestId("deja-pris");
 const card = () => screen.queryByRole("group", { name: "Élément déjà pris" });
-/** A tap of the pen at a point of the page (normalised), on the grey targets. */
-function tapAt(x: number, y: number) {
-  const targets = layer()!.querySelector("[data-plan-tap-ignore]")!;
+/** A tap of the pen at a point of the page (normalised): what lies there, under the layer's drawing, receives it. */
+function tapAt(x: number, y: number, pointerType = "pen") {
   const at = { clientX: x * 1000, clientY: y * 800 };
-  fireEvent.pointerDown(targets, { ...at, pointerType: "pen" });
-  fireEvent.click(targets, at);
+  fireEvent.pointerDown(layer()!, { ...at, pointerType });
+  fireEvent.click(layer()!, at);
 }
 async function shownLayer() {
   render(<Screen />);
@@ -168,9 +171,7 @@ describe("« Déjà pris »", () => {
 
   it("names the poste of a tracé laid by hand, with its total on the plan", async () => {
     await shownLayer();
-    const line = layer()!.querySelector("[data-deja-pris-trace]")!;
-    fireEvent.pointerDown(line, { clientX: 300, clientY: 640, pointerType: "touch" });
-    fireEvent.click(line, { clientX: 300, clientY: 640 });
+    tapAt(0.3, 0.8, "touch");
     expect(card()).toHaveTextContent(/Déjà pris par « Réseau fictif EU » · 5\sml ici · 12,5\sml au total/);
     fireEvent.click(within(card()!).getByRole("button", { name: "Fermer" }));
     expect(card()).toBeNull();
@@ -185,7 +186,9 @@ describe("« Déjà pris »", () => {
     tapAt(0.4, 0.4); // retained by both: the poste shown's own
     expect(card()).toBeNull();
     // The poste shown's surface takes no press here either.
-    expect(layer()!.querySelectorAll("[data-deja-pris-trace]")).toHaveLength(1);
+    expect(screen.getAllByTestId("deja-pris-trace")).toHaveLength(1);
+    tapAt(0.85, 0.1);
+    expect(card()).toBeNull();
   });
 
   it("warns on the poste shown's own proposal that another poste already retained", async () => {
@@ -240,7 +243,8 @@ describe("« Déjà pris »", () => {
     await act(async () => { rerender(<Screen />); });
     expect(card()).toBeNull();
     expect(screen.getByRole("img", { name: /Déjà pris sur cette page/ })).toBeInTheDocument();
-    expect(layer()!.querySelector("[data-plan-tap-ignore]")).toBeNull();
+    tapAt(0.2, 0.3);
+    expect(card()).toBeNull();
   });
 
   it("reads the page again on another poste or the window's return only when its read is old", async () => {
@@ -261,5 +265,91 @@ describe("« Déjà pris »", () => {
     now += PLAN_LAYERS_STALE_MS + 1_000;
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  });
+});
+
+// On the plan's real frame, under « Symboles identiques »: a tap on a taken mark is the layer's, a drag still pans.
+const JOB = "f0000000-0000-4000-8000-0000000000aa";
+const A3 = { width: 1190.55, height: 841.89 };
+const READY = { state: "ready", view: {
+  plan: { key: FILE, name: "Plan fictif R+1", planFileId: FILE, generation: null, contentSha256: SHA, pageCount: 1, pagesRead: [1] },
+  reading: { jobId: JOB, status: "completed", finishedAt: null },
+  document: { kind: "attested", href: `/api/takeoff/jobs/${JOB}/vector-plans/${FILE}` },
+} } as unknown as ItemDetailPlanResolution;
+
+function PlanScreen() {
+  const plan = useItemDetailPlan({ resolution: READY, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined });
+  return (
+    <PlanLayersScope projectId={PROJECT} sheet={{ planLogicalId: PLAN, planContentSha256: SHA, planFileId: FILE, page: 1 }}
+      activeItemId={SHOWN} panelOpen={false} alsoWanted>
+      <div data-workspace="">
+        <ItemDetailPlanFrame plan={plan} layer={(frame) => <>
+          <AlreadyTakenLayer frame={frame} itemId={SHOWN} onOpenItem={onOpenItem} />
+          <IdenticalSymbolsLayer frame={frame} projectId={PROJECT} />
+        </>} />
+      </div>
+    </PlanLayersScope>
+  );
+}
+
+describe("« Déjà pris » on the plan's frame", () => {
+  const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
+  const img = () => screen.getByRole("img", { name: "Plan fictif R+1, page 1" });
+  const sheet = () => img().parentElement!.style.transform;
+  const symbolsAsked = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("identical-symbols")).length;
+  /** Where a point of the page is on screen (the frame's boxes are at the origin here). */
+  const onScreen = (x: number, y: number) => ({ clientX: x * parseFloat(layer()!.style.width), clientY: y * parseFloat(layer()!.style.height) });
+
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(700);
+    getDocument.mockImplementation(() => ({
+      promise: Promise.resolve({ numPages: 1, getPage: () => Promise.resolve({
+        getViewport: ({ scale }: { scale: number }) => ({ width: A3.width * scale, height: A3.height * scale }),
+        render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
+      }) }),
+      destroy: () => Promise.resolve(),
+    }));
+    fetchMock.mockImplementation(async (url: string) => (String(url).includes("plan-layers") ? answer(LAYERS)
+      : { ok: false, status: 500, json: async () => ({ ok: false, error: { message: "Indisponible" } }) }));
+  });
+
+  async function drawn() {
+    render(<PlanScreen />);
+    await waitFor(() => expect(layer()).not.toBeNull());
+    for (let index = 0; index < 4; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  }
+
+  it("opens the card of a taken mark on a tap, and « Symboles identiques » does not search there", async () => {
+    await drawn();
+    // Elsewhere on the plan, a tap is « Symboles identiques »' quiet search: the channel is live.
+    fireEvent.pointerDown(img(), { ...mouse, ...onScreen(0.5, 0.9) });
+    await act(async () => { fireEvent.click(img(), onScreen(0.5, 0.9)); });
+    const before = symbolsAsked();
+    expect(before).toBeGreaterThan(0);
+
+    fireEvent.pointerDown(img(), { ...mouse, ...onScreen(0.15, 0.15) });
+    await act(async () => { fireEvent.click(img(), onScreen(0.15, 0.15)); });
+    expect(card()).toHaveTextContent("Validé pour « Prise incendie fictive »");
+    expect(symbolsAsked()).toBe(before);
+  });
+
+  it("shows the card's words while a mouse hovers a taken mark", async () => {
+    await drawn();
+    fireEvent.pointerMove(img(), { ...mouse, buttons: 0, ...onScreen(0.2, 0.3) });
+    expect(card()).toHaveTextContent("Déjà pris par « Lavabo fictif »");
+    expect(within(card()!).queryByRole("button")).toBeNull();
+  });
+
+  it("lets a drag that starts on a taken mark pan the plan", async () => {
+    await drawn();
+    const before = sheet();
+    const start = onScreen(0.15, 0.15);
+    fireEvent.pointerDown(img(), { ...mouse, ...start });
+    fireEvent.pointerMove(img(), { ...mouse, buttons: 1, clientX: start.clientX + 80, clientY: start.clientY + 40 });
+    fireEvent.pointerUp(img(), { ...mouse, clientX: start.clientX + 80, clientY: start.clientY + 40 });
+    await act(async () => { fireEvent.click(img(), { clientX: start.clientX + 80, clientY: start.clientY + 40 }); });
+    expect(sheet()).not.toBe(before);
+    expect(card()).toBeNull();
   });
 });

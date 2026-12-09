@@ -1,8 +1,8 @@
 "use client";
 
 import { CheckCheck } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
@@ -23,14 +23,21 @@ import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
 
 /**
  * « Déjà pris » (already-taken.ts) over the plan of a poste's detail: what other postes already took on the page shown,
- * retained marks and tracés, in one neutral grey, laid above the highlight's veil and under the poste's own elements
- * (which keep their look). The sheet's layers (PlanLayersScope) read the page once, and again after a mark's or a
- * tracé's command. Everything is drawn in one SVG: one path for every mark's disc, one for their ticks, one line per
- * tracé; no state per element. A touch, a pen's tap or a click on a grey element (a finger's reach around a mark, a
- * line's width along a tracé) says which poste took it and what it took on the page, with « Ouvrir le poste »; a mouse
- * hovering one says it without a click. A press that slid is the plan's (it pans). While another tool of the plan takes
- * the presses (a mark placed, a tracé, a search), the grey stays drawn, so what is taken still shows while counting,
- * but takes no press. The toggle (on by default) is kept per device and member.
+ * marks and tracés, in one neutral grey, laid above the highlight's veil and under the poste's own elements (which keep
+ * their look). The sheet's layers (PlanLayersScope) read the page once, and again after a mark's or a tracé's command.
+ *
+ * Drawn to be read at any zoom: each taken mark is a pastille of a constant size on screen (16 px, a 2 px halo of the
+ * paper, a tick), each tracé a thick grey line cased in the paper's colour; with more contrast asked, the ink of the
+ * text. Everything is one SVG: one path for every pastille, one for their ticks, one line per tracé; no state per element.
+ *
+ * Its presses are its own first: the layer hears the plan's presses as they come down (capture on the plan's frame),
+ * whatever layer lies on top, so a tap, a pen's tap or a click within reach of a grey element (a finger's 22 px, a
+ * mouse's 10, a line's half width) opens its card, « Validé pour » or « Déjà pris par » with « Ouvrir le poste », and
+ * goes no further: « Symboles identiques »' quiet search, the plan's tap, nothing else sees it. A control laid over the
+ * plan (a mark of the poste shown, a button) keeps its own press. A press that slid is the plan's: it pans. A mouse
+ * hovering an element shows its card's words. While another tool of the plan takes the presses (a mark placed, a tracé,
+ * a search), the grey stays drawn, so what is taken still shows while counting, but takes no press. The toggle (on by
+ * default) is kept per device and member.
  */
 
 /** The member's choice on this device, and how to change it. Read on the server and at hydration as the default. */
@@ -53,14 +60,19 @@ export function AlreadyTakenToggle({ rail = false }: { rail?: boolean }) {
 
 const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
-const GREY = "var(--color-muted-foreground)";
+/** The grey and its casing, as classes: the theme's tokens (dark mode included), the text's ink when more contrast is asked. */
+const INK = "fill-muted-foreground contrast-more:fill-foreground";
+const LINE = "stroke-muted-foreground contrast-more:stroke-foreground";
 const HALO = "var(--trace-halo)";
-/** On screen, in CSS pixels: a mark's disc, how far around it a press reaches it (a finger's, 44 px across), a line's. */
-const DISC = 6;
-/** The ring around a mark of the poste shown that another poste retained: outside its 16 px sign. */
+/** On screen, in CSS pixels whatever the zoom: a pastille's radius (16 px across, its halo outside). */
+const PASTILLE = 8;
+/** The ring around a mark of the poste shown that another poste took: outside its 16 px sign. */
 const CONTESTED = 13;
+/** How far a press reaches a mark (a finger's 44 px across), a tracé's line (its whole width). */
 const REACH = { fine: 10, coarse: 22 } as const;
 const LINE_REACH = { fine: 14, coarse: 28 } as const;
+/** What lies over the plan and keeps its own press: a mark of the poste shown, a button, a link, a field, the card. */
+const KEEPS_ITS_PRESS = "button, a[href], input, select, textarea, [role='button'], [role='dialog'], [data-mark]";
 
 const pointsOf = (points: readonly PlanLayerPoint[], width: number, height: number) =>
   points.map((point) => `${point.x * width},${point.y * height}`).join(" ");
@@ -68,23 +80,41 @@ const pointsOf = (points: readonly PlanLayerPoint[], width: number, height: numb
 const discsPath = (marks: AlreadyTakenPage["marks"], width: number, height: number, r: number) =>
   marks.map(({ x, y }) => `M${x * width - r} ${y * height}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join("");
 const ticksPath = (marks: AlreadyTakenPage["marks"], width: number, height: number) =>
-  marks.map(({ x, y }) => `M${x * width - 2.6} ${y * height}l1.8 1.9l3.4 -3.8`).join("");
+  marks.map(({ x, y }) => `M${x * width - 3.5} ${y * height + 0.2}l2.4 2.5l4.6 -5`).join("");
 
-/** The mark nearest a point of the sheet (pixels) within `reach`, or null. */
-function markAt(marks: AlreadyTakenPage["marks"], at: { x: number; y: number }, width: number, height: number, reach: number) {
-  let found: AlreadyTakenPage["marks"][number] | null = null;
-  let best = reach;
-  for (const mark of marks) {
-    const distance = Math.hypot(mark.x * width - at.x, mark.y * height - at.y);
-    if (distance <= best) { best = distance; found = mark; }
-  }
-  return found;
-}
+type Pixel = { x: number; y: number };
+const segmentDistance = (p: Pixel, a: Pixel, b: Pixel) => {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+};
 
 /** A grey element under the member's hand: which one, where (normalised), and whether a press pinned it. */
 type Pointed = { key: string; itemIds: readonly string[]; at: { x: number; y: number }; pinned: boolean; place: string;
-  /** A mark the poste shown holds without having retained it. */
+  /** A mark the poste shown holds without having taken it. */
   contested: boolean };
+
+/** The grey element at a point of the sheet (pixels): a mark within reach first, else a tracé whose line is within reach. */
+function elementAt(shown: AlreadyTakenPage, at: Pixel, sheet: { width: number; height: number }, reach: number, lineReach: number) {
+  let mark: AlreadyTakenPage["marks"][number] | null = null;
+  let best = reach;
+  for (const each of shown.marks) {
+    const distance = Math.hypot(each.x * sheet.width - at.x, each.y * sheet.height - at.y);
+    if (distance <= best) { best = distance; mark = each; }
+  }
+  if (mark) return { key: `m:${mark.key}`, itemIds: mark.itemIds, contested: mark.contested };
+  for (const trace of shown.traces) {
+    const pixels = trace.points.map((point) => ({ x: point.x * sheet.width, y: point.y * sheet.height }));
+    const ring = trace.kind === "surface" ? [...pixels, pixels[0]] : pixels;
+    for (let index = 1; index < ring.length; index += 1) {
+      if (segmentDistance(at, ring[index - 1], ring[index]) <= lineReach / 2) {
+        return { key: `t:${trace.key}`, itemIds: trace.itemIds, contested: false };
+      }
+    }
+  }
+  return null;
+}
 
 export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
   frame: ItemDetailPageFrame;
@@ -118,68 +148,85 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
 
   const [pointed, setPointed] = useState<Pointed | null>(null);
   const current = pointed && pointed.place === place && visible && !inert ? pointed : null;
-  const layer = useRef<HTMLDivElement>(null);
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const card = useRef<HTMLDivElement>(null);
-  const down = useRef<{ x: number; y: number; slop: number } | null>(null);
 
-  /** The grey element under a point of the screen: a mark within reach, else a tracé whose line takes the event. */
-  const hit = useCallback((event: { clientX: number; clientY: number; target: EventTarget | null }, pinned: boolean): Pointed | null => {
-    const bounds = layer.current?.getBoundingClientRect();
-    if (!shown || !bounds) return null;
-    const at = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
-    const at01 = { x: at.x / width, y: at.y / height };
-    const mark = markAt(shown.marks, at, width, height, reach);
-    if (mark) return { key: `m:${mark.key}`, itemIds: mark.itemIds, at: at01, pinned, place, contested: mark.contested };
-    const traceKey = event.target instanceof Element ? event.target.getAttribute("data-deja-pris-trace") : null;
-    const trace = traceKey ? shown.traces.find((entry) => entry.key === traceKey) : undefined;
-    return trace ? { key: `t:${trace.key}`, itemIds: trace.itemIds, at: at01, pinned, place, contested: false } : null;
-  }, [height, place, reach, shown, width]);
+  // What a press reads when it comes: the page's elements, the scale, whether the layer takes presses now.
+  const latest = useRef({ shown, width, height, reach, lineReach, place, live: visible && !inert });
+  useLayoutEffect(() => { latest.current = { shown, width, height, reach, lineReach, place, live: visible && !inert }; });
+  const hitAt = useCallback((clientX: number, clientY: number): Omit<Pointed, "pinned"> | null => {
+    const now = latest.current;
+    if (!now.live || !now.shown || !root) return null;
+    const bounds = root.getBoundingClientRect();
+    const at = { x: clientX - bounds.left, y: clientY - bounds.top };
+    const found = elementAt(now.shown, at, now, now.reach, now.lineReach);
+    return found ? { ...found, at: { x: at.x / now.width, y: at.y / now.height }, place: now.place } : null;
+  }, [root]);
 
-  const press = {
-    onPointerDown: (event: ReactPointerEvent) => {
-      down.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[event.pointerType === "pen" ? "pen" : event.pointerType === "touch" ? "touch" : "mouse"] };
-    },
-    onClick: (event: ReactMouseEvent) => {
-      const start = down.current;
-      down.current = null;
+  // The plan's frame hears every press before the layers over the page: the layer takes there what falls on its elements.
+  const host = frame.overlay?.parentElement ?? root?.parentElement ?? null;
+  useEffect(() => {
+    if (!host) return;
+    let down: { x: number; y: number; slop: number } | null = null;
+    const keepsItsPress = (target: EventTarget | null) => target instanceof Element && target.closest(KEEPS_ITS_PRESS) !== null;
+    const onDown = (event: PointerEvent) => {
+      down = { x: event.clientX, y: event.clientY,
+        slop: PLAN_POINTER_SLOP[event.pointerType === "pen" ? "pen" : event.pointerType === "touch" ? "touch" : "mouse"] };
+    };
+    const onClick = (event: MouseEvent) => {
+      const start = down;
+      down = null;
       // A press that slid moved the plan: it is the plan's.
       if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= start.slop) return;
-      const found = hit(event, true);
+      if (keepsItsPress(event.target)) return;
+      const found = hitAt(event.clientX, event.clientY);
       if (!found) return;
       event.stopPropagation();
-      setPointed((value) => (value?.pinned && value.key === found.key && value.place === found.place ? null : found));
-    },
-    onPointerMove: (event: ReactPointerEvent) => {
+      event.preventDefault();
+      setPointed((value) => (value?.pinned && value.key === found.key && value.place === found.place ? null : { ...found, pinned: true }));
+    };
+    const onMove = (event: PointerEvent) => {
       if (event.pointerType !== "mouse" || event.buttons !== 0) return;
-      const found = hit(event, false);
+      const found = keepsItsPress(event.target) ? null : hitAt(event.clientX, event.clientY);
       setPointed((value) => {
         if (value?.pinned) return value;
         if (!found) return value ? null : value;
-        return value?.key === found.key && value.place === found.place ? value : found;
+        return value?.key === found.key && value.place === found.place ? value : { ...found, pinned: false };
       });
-    },
-    onPointerLeave: () => setPointed((value) => (value?.pinned ? value : null)),
-  };
+    };
+    const onLeave = () => setPointed((value) => (value?.pinned ? value : null));
+    host.addEventListener("pointerdown", onDown, true);
+    host.addEventListener("click", onClick, true);
+    host.addEventListener("pointermove", onMove, { passive: true });
+    host.addEventListener("pointerleave", onLeave);
+    return () => {
+      host.removeEventListener("pointerdown", onDown, true);
+      host.removeEventListener("click", onClick, true);
+      host.removeEventListener("pointermove", onMove);
+      host.removeEventListener("pointerleave", onLeave);
+    };
+  }, [hitAt, host]);
 
-  // A pinned card closes on a press anywhere else, and with Escape from inside it.
+  // A pinned card closes on a press anywhere else (not on it, not on a grey element), and with Escape from inside it.
   const pinned = current?.pinned ?? false;
   useEffect(() => {
     if (!pinned) return;
     const away = (event: PointerEvent) => {
       const target = event.target instanceof Node ? event.target : null;
-      if (target && (card.current?.contains(target) || layer.current?.contains(target))) return;
+      if (target && card.current?.contains(target)) return;
+      if (hitAt(event.clientX, event.clientY)) return;
       setPointed(null);
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
-  }, [pinned]);
+  }, [hitAt, pinned]);
   // A pinned card takes the keyboard (its « Ouvrir le poste » first); closing it gives the keyboard back to the plan.
   const pinnedKey = pinned ? current?.key ?? null : null;
   useEffect(() => {
     if (pinnedKey) card.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }, [pinnedKey]);
   const close = () => {
-    const back = card.current?.contains(document.activeElement) ? layer.current?.closest<HTMLElement>("[role=region]") : null;
+    const back = card.current?.contains(document.activeElement) ? root?.closest<HTMLElement>("[role=region]") : null;
     setPointed(null);
     back?.focus({ preventScroll: true });
   };
@@ -192,59 +239,42 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
   // The drawing depends on what the page holds and on the scale only: hovering one element redraws none.
   const drawing = useMemo(() => {
     if (!shown) return null;
+    const contested = shown.marks.filter((mark) => mark.contested);
     return (
       <>
-        {shown.traces.map((trace) => (trace.kind === "surface" ? (
-          <polygon key={trace.key} points={pointsOf(trace.points, width, height)} fill={GREY} fillOpacity={0.08} stroke={GREY}
-            strokeOpacity={0.6} strokeWidth={2} strokeDasharray="6 4" strokeLinejoin="round" pointerEvents="none" />
-        ) : (
-          <g key={trace.key} pointerEvents="none">
-            <polyline points={pointsOf(trace.points, width, height)} fill="none" stroke={HALO} strokeWidth={6} strokeOpacity={0.7}
-              strokeLinecap="round" strokeLinejoin="round" />
-            <polyline points={pointsOf(trace.points, width, height)} fill="none" stroke={GREY} strokeWidth={3} strokeOpacity={0.6}
-              strokeLinecap="round" strokeLinejoin="round" />
-          </g>
-        )))}
+        {shown.traces.map((trace) => {
+          const points = pointsOf(trace.points, width, height);
+          const Shape = trace.kind === "surface" ? "polygon" : "polyline";
+          return (
+            <g key={trace.key} data-testid="deja-pris-trace">
+              {trace.kind === "surface" ? <polygon points={points} className={INK} fillOpacity={0.1} stroke="none" /> : null}
+              <Shape points={points} fill="none" stroke={HALO} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" />
+              <Shape points={points} fill="none" className={LINE} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round"
+                strokeDasharray={trace.kind === "surface" ? "10 5" : undefined} />
+            </g>
+          );
+        })}
         {shown.marks.length ? <>
-          <path d={discsPath(shown.marks, width, height, DISC)} fill={GREY} fillOpacity={0.6} stroke={HALO} strokeWidth={1.5} pointerEvents="none" />
-          <path d={ticksPath(shown.marks, width, height)} fill="none" stroke={HALO} strokeWidth={1.4} strokeLinecap="round"
-            strokeLinejoin="round" pointerEvents="none" />
-          {/* Around the poste shown's own proposal that another poste retained: a dashed grey ring, wider than its sign. */}
-          {shown.marks.some((mark) => mark.contested) ? <path data-testid="deja-pris-conteste"
-            d={discsPath(shown.marks.filter((mark) => mark.contested), width, height, CONTESTED)} fill="none" stroke={GREY}
-            strokeWidth={2.5} strokeDasharray="3 2" pointerEvents="none" /> : null}
+          <path data-testid="deja-pris-pastilles" d={discsPath(shown.marks, width, height, PASTILLE)} className={INK} stroke={HALO}
+            strokeWidth={2} paintOrder="stroke" />
+          <path d={ticksPath(shown.marks, width, height)} fill="none" stroke={HALO} strokeWidth={2} strokeLinecap="round"
+            strokeLinejoin="round" />
+          {/* Around the poste shown's own proposal that another poste took: a dashed grey ring, wider than its sign. */}
+          {contested.length ? <path data-testid="deja-pris-conteste" d={discsPath(contested, width, height, CONTESTED)} fill="none"
+            className={LINE} strokeWidth={2.5} strokeDasharray="3 2" /> : null}
         </> : null}
       </>
     );
   }, [height, shown, width]);
-  // Where a press reaches a grey element: around each mark, along each tracé's line (never a surface's inside, which
-  // may cover a room and what is in it).
-  const targets = useMemo(() => {
-    if (!shown) return null;
-    return (
-      <>
-        {shown.traces.map((trace) => {
-          const common = { "data-deja-pris-trace": trace.key, fill: "none", stroke: "transparent", strokeWidth: lineReach,
-            strokeLinejoin: "round" as const, pointerEvents: "stroke" as const, className: "cursor-pointer" };
-          return trace.kind === "surface"
-            ? <polygon key={trace.key} {...common} points={pointsOf(trace.points, width, height)} />
-            : <polyline key={trace.key} {...common} strokeLinecap="round" points={pointsOf(trace.points, width, height)} />;
-        })}
-        {shown.marks.length ? <path d={discsPath(shown.marks, width, height, reach)} fill="transparent" pointerEvents="all"
-          className="cursor-pointer" /> : null}
-      </>
-    );
-  }, [height, lineReach, reach, shown, width]);
 
   if (!visible || !shown) return null;
   const postes = current ? current.itemIds.flatMap((id) => shown.postes.get(id) ?? []) : [];
   return (
-    <div ref={layer} className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="deja-pris"
+    <div ref={setRoot} className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="deja-pris"
       data-inert={inert ? "" : undefined}>
-      <svg className="absolute inset-0 overflow-visible" width={width} height={height} role="img" aria-label={alreadyTakenSummary(shown)}>
+      <svg className="pointer-events-none absolute inset-0 overflow-visible" width={width} height={height} role="img"
+        aria-label={alreadyTakenSummary(shown)}>
         {drawing}
-        {/* Marked as not the plan: a tap here is the layer's, never the plan's own (« Symboles identiques »'s quiet search). */}
-        {inert ? null : <g data-plan-tap-ignore="" {...press}>{targets}</g>}
       </svg>
       {shown.incomplete ? <p className="absolute left-2 top-2 rounded-control border border-border bg-surface px-2 py-1 text-xs text-muted-foreground">
         {`${WORDS.tool} : ${WORDS.incomplete}`}</p> : null}
