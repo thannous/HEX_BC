@@ -7,7 +7,7 @@ import { ChevronDown } from "lucide-react";
 
 import {
   AnalysisOnlyDestinationNotice, changePreparationSource, DestinationField, ListField, ManualCalibrationFields, PagesField, PlanRevisionChoices,
-  PurchaseConventionsFields, ReviewerField, ScopeFilterFields, type PreparationSourceOption,
+  PurchaseConventionsFields, ReviewerField, ScopeFilterFields, type PreparationPageEntry, type PreparationSourceOption,
 } from "@/components/takeoff/TakeoffPreparationFields";
 import { describePreparationItemList, TakeoffPreparationItemList } from "@/components/takeoff/TakeoffPreparationItemList";
 import { describePreparationPoints, PreparationPoints } from "@/components/takeoff/TakeoffPreparationPoints";
@@ -29,6 +29,7 @@ import { checkBriefTakeoffScale, type BriefTakeoffCalibration } from "@/lib/take
 import { BatchSheetScales } from "./BatchSheetScales";
 import { withConfirmedSheetScale, type SheetScales } from "@/lib/takeoff/sheet-scale-retained";
 import { TakeoffBuildingLevels } from "./TakeoffBuildingLevels";
+import { formatPageSelection } from "@/lib/takeoff/page-selection";
 import { getDeclaredPlanReference } from "@/lib/takeoff/plan-revision-identity";
 import {
   changeTakeoffObjective, getTakeoffObjectives, TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS,
@@ -144,6 +145,9 @@ export type TakeoffPreparationPageProps = {
   /** What stops the launch on the current draft. */
   blockers: TakeoffPreparationIssue[];
   extraMissing: TakeoffPageMissing[];
+  /** Page entries refused by their field, by piece (the panel holds the launch while one is left). */
+  pageEntries: Readonly<Record<string, PreparationPageEntry>>;
+  onPageEntry: (documentId: string, entry: PreparationPageEntry | null) => void;
   launchDisabled: boolean;
   /** The AI settings need the member's attention (unreadable, stale): they open with the advanced settings. */
   aiAttention: boolean;
@@ -211,7 +215,7 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
  */
 export function TakeoffPreparationPage({
   projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, unsaved = false,
-  onSaveNow, briefPlans, documentControls, destinationControls, planChoice, blockers, extraMissing, launchDisabled, aiAttention, plansNotices,
+  onSaveNow, briefPlans, documentControls, destinationControls, planChoice, blockers, extraMissing, pageEntries, onPageEntry, launchDisabled, aiAttention, plansNotices,
   assistance, profiles, triage, aiSettings, newAnalysis, launch, refusals = 0, itemList, itemListExpected = false, planSetId = null,
 }: TakeoffPreparationPageProps) {
   const id = useId();
@@ -459,7 +463,9 @@ export function TakeoffPreparationPage({
         {retained.map((source) => <div key={source.document_id} className="space-y-2">
           <OneLine as="p" className="text-sm font-medium">{source.document_name}</OneLine>
           <div className="grid gap-4 sm:grid-cols-2">
-            <PagesField name={source.document_name} pages={source.pages_before_deduplication ?? source.pages} onChange={(pages) => changeSource(source.document_id, { pages })} />
+            <PagesField name={source.document_name} pages={source.pages_before_deduplication ?? source.pages} pageCount={source.page_count ?? null}
+              entry={pageEntries[source.document_id] ?? null} onEntry={(entry) => onPageEntry(source.document_id, entry)}
+              onChange={(pages) => changeSource(source.document_id, { pages })} />
             {source.kind === "plan" && <label className="block space-y-1 text-sm"><span>Référence du plan (facultative)</span>
               <Input aria-label={`Référence du plan de ${source.document_name}`} value={getDeclaredPlanReference(source) ?? ""}
                 placeholder="Commune à plusieurs indices" onChange={(event) => {
@@ -632,7 +638,7 @@ export function TakeoffPreparationPage({
   const perItem = draft.objective === "measure_all" || draft.conventions.unit_mode === "per_item";
   const recap: RecapRow[] = [
     { term: "Plans", value: [plural(plansToRead, "plan", "plans"),
-      ...restrictedPlans.map((source) => `${source.document_name} : p. ${source.pages.join(", ")}`)].join(" · "), onEdit: () => goTo("plans") },
+      ...restrictedPlans.map((source) => `${source.document_name} : p. ${formatPageSelection(source.pages)}`)].join(" · "), onEdit: () => goTo("plans") },
     { term: "Quantités", value: `${describeMeasures(draft.objective)}${perItem ? ", dans l’unité de chaque ouvrage"
       : draft.conventions.unit ? ` · ${draft.conventions.unit}` : ""}`, onEdit: () => goTo("quantities") },
     ...(hasGeometry || mode === "measure_all" ? [{ term: "Échelle", value: scaleLabel, onEdit: () => goTo("scale") }] : []),

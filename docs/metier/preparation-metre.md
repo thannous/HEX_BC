@@ -50,11 +50,12 @@ le plan pour établir la présence de l’ouvrage.
 
 ## Tri des pages
 
-Le tri retient les pages utiles. Vérifier
-la sélection proposée avant de l’accepter, et compléter les pages à la main si
-nécessaire. Après avoir enregistré des préparations avec le tri, maintenir des
-versions compatibles de l’application et de son worker pour relire les
-brouillons et leurs instantanés.
+Le tri retient les pages utiles : vérifier sa sélection avant de l’accepter, la
+compléter à la main si besoin, par pages ou plages (« 1-3, 5 »). Une saisie
+sans pages valides n’est pas retenue ; elle bloque le lancement et la sortie de
+la préparation jusqu’à sa correction. Après avoir enregistré des préparations
+avec le tri, maintenir des versions compatibles de l’application et de son
+worker pour relire les brouillons et leurs instantanés.
 
 [Plans CAO et indices](plans-cao-et-indices.md)
 
