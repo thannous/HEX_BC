@@ -1800,6 +1800,21 @@
         "Après application, les trois fonctions ont le corps du SQL fusionné (md5 8aa9491b3370288c94de8dc9fdd57d86, cfca305844b69a56c71b53244596cc91 et bb2351d9a72c09c90bb3e7c59e612f25) et search_path vide. public.publish_takeoff_item_answers et public.locate_takeoff_answer_count_marks restent SECURITY DEFINER, exécutables par service_role seulement ; private.takeoff_count_mark_labels_only reste une fonction immuable sans SECURITY DEFINER, exécutable par son seul propriétaire, comme le prévoit le SQL.",
         "Les conseillers de sécurité sont inchangés : les mêmes 188 avis dans les mêmes 4 catégories (48 INFO, 140 WARN). La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · annuler un lancement qui n’a pas démarré",
+      "migrations": [
+        "20261208222200_takeoff_launch_request_cancel"
+      ],
+      "checks": [
+        "La PR #1130 a été fusionnée dans main au commit 62d45771a avant l’application. https://github.com/thannous/HEX_BC/pull/1130",
+        "Le registre partagé est passé de 534 à 535 entrées ; l’empreinte des entrées antérieures est restée 862d11b39901942ac30630d58812ac89a16d27106565eb816c381b21a357d433.",
+        "La version 20261209010219 contient un seul bloc SQL de 8 322 octets dont le SHA-256 égale le fichier fusionné et son entrée du manifeste : a5adc947334913d9a7133c51afc866561a669d8cd94ebed3f9e0598078552244.",
+        "Le prévol a vérifié que 20261208201633_takeoff_count_mark_label_ocr était la dernière migration appliquée et 20261208222200_takeoff_launch_request_cancel absente, que public.cancel_takeoff_launch_request et public.takeoff_launch_request_can_cancel n’existaient pas, et que private.takeoff_launch_payer_eligible, private.lock_takeoff_launch_commands, private.takeoff_launch_request_open et private.record_takeoff_launch_audit existaient. Les trois contraintes remplacées (takeoff_launch_requests_reason_check, takeoff_launch_requests_superseded_check, audit_logs_action_check) admettaient chacune un sous-ensemble strict de leur nouvelle définition : le SQL ne fait que les élargir. Les 5 demandes de lancement étaient toutes closes. Aucune donnée supprimée ni réécrite, aucune colonne ni table retirée.",
+        "Après application, les deux contraintes de takeoff_launch_requests sont validées et admettent CANCELED_BY_MEMBER ; audit_logs_action_check admet takeoff.request.canceled et reste NOT VALID comme avant. Les deux fonctions sont SECURITY DEFINER, avec un search_path vide, exécutables par service_role seulement.",
+        "Les conseillers de sécurité sont inchangés : les mêmes 188 avis dans les mêmes 4 catégories (48 INFO, 140 WARN). La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
     }
   ]
 }
