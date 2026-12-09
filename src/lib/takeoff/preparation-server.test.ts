@@ -10,13 +10,16 @@ import { resolveTakeoffPayment, sealTakeoffPayment, takeoffSelectionFingerprint 
 import { createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { applyTakeoffPreparationProposal, attachTakeoffPreparationAssistanceProvenance, type TakeoffPreparationAssistance, type TakeoffPreparationProposal } from "@/lib/takeoff/preparation-assistance";
 import { confirmedPreparationFixture, fictionalPlanPdf } from "@/lib/takeoff/preparation.test-utils";
-import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, confirmTakeoffPreparation, loadTakeoffExecutionPreview, loadTakeoffPreparation, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
+import { isTakeoffHandAnalysisEnabled } from "@/lib/takeoff/feature-flags";
+import { assertConfirmedTakeoffPreparation as assertConfirmedTakeoffPreparationServer, confirmTakeoffPreparation, confirmTakeoffPreparationForHandMeasure, loadTakeoffExecutionPreview, loadTakeoffPreparation, saveTakeoffPreparation } from "@/lib/takeoff/preparation-server";
 import type { PreparationRecordRow } from "@/lib/takeoff/preparation-repository";
 import { toPreparationPlanSource, toPreparationIntakeSource, type PreparationPlanFile, type PreparationIntakeDocument } from "@/lib/takeoff/preparation-sources";
 import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy-provenance-server";
 import { authenticatedContext, createSupabaseFake, filterValue, M3_PLAN_SET_ID, M3_PROJECT_ID, M3_TENANT_ID, M3_USER_ID, M3_VERSION_ID } from "@/lib/takeoff/metre-m3.test-utils";
 
 vi.mock("@/lib/ai/chatgpt-takeoff", () => ({ getTakeoffExecutionSelection: vi.fn() }));
+vi.mock("@/lib/takeoff/feature-flags", async (original) => ({
+  ...await original<typeof import("@/lib/takeoff/feature-flags")>(), isTakeoffHandAnalysisEnabled: vi.fn() }));
 vi.mock("@/lib/pdf/page-render-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/pdf/page-render-server")>(), renderPdfPages: vi.fn() }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
@@ -137,6 +140,7 @@ function launchPlanSet(f: ReturnType<typeof fixture>, planSetId: string, prepara
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getTakeoffExecutionSelection).mockResolvedValue(selection);
+  vi.mocked(isTakeoffHandAnalysisEnabled).mockResolvedValue(true);
   vi.mocked(renderPdfPages).mockImplementation(pagesPrinting("Canalisations en PVC, pose en apparent."));
 });
 
@@ -726,6 +730,55 @@ async function pdfOfPages(count: number) {
 
 // Written before the shared sealing (lot 2, before the automatic start is activated): a confirmation hashed a
 // reference's bytes without reading them as the worker does, so the worker refused, after the launch, what was confirmed.
+describe("« Confirmer sans lancer », to measure plans by hand", () => {
+  /** The plan set's deduced preparation, answered in full and saved, as the page confirms it. */
+  async function answeredPlanSet() {
+    const { draft, revision } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    return saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: {
+      ...draft, objective_confirmed: true, scope: { ...draft.scope, confirmed: true },
+      sources: draft.sources.map((source) => ({ ...source, confirmed: true })),
+      conventions: { ...draft.conventions, confirmed: true }, destination: { ...draft.destination, confirmed: true },
+    }, expectedRevision: revision });
+  }
+
+  it("seals the plans' bytes without any subscription, payment or launch; a launch confirms it again with its own", async () => {
+    const f = fixture();
+    const saved = await answeredPlanSet();
+    const confirmed = await confirmTakeoffPreparationForHandMeasure({ projectId: M3_PROJECT_ID, expectedRevision: saved.revision! });
+    expect(confirmed.retainedPlanFileIds).toEqual([f.file.id]);
+    const sealed = f.getRecord()?.confirmed_snapshot as Record<string, unknown>;
+    expect(sealed).toMatchObject({ preparation: { sources: [expect.objectContaining({ document_id: f.file.id, active: true,
+      content_hash: createHash("sha256").update(f.content).digest("hex") })] } });
+    expect(sealed).not.toHaveProperty("execution_selection");
+    expect(getTakeoffExecutionSelection).not.toHaveBeenCalled();
+    expect(resolveTakeoffPayment).not.toHaveBeenCalled();
+    expect(sealTakeoffPayment).not.toHaveBeenCalled();
+    // Read as confirmed for the hand only: the panel's launch confirms it again.
+    await expect(loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID)).resolves.toMatchObject({
+      confirmedAt: expect.any(String), confirmedWithoutExecution: true });
+    // The same confirmation again changes nothing.
+    await confirmTakeoffPreparationForHandMeasure({ projectId: M3_PROJECT_ID, expectedRevision: confirmed.revision! });
+    expect(f.getRecord()?.revision).toBe(confirmed.revision);
+
+    const launched = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: confirmed.revision!,
+      requireExplicitConfirmations: true });
+    expect(launched.revision).toBe(confirmed.revision! + 1);
+    expect(f.getRecord()?.confirmed_snapshot).toMatchObject({ execution_selection: expect.objectContaining({
+      authorizationId: selection.authorizationId }) });
+    const reloaded = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    expect(reloaded.confirmedWithoutExecution).toBe(false);
+  });
+
+  it("is refused without the company's flag, and writes nothing", async () => {
+    const f = fixture();
+    const saved = await answeredPlanSet();
+    vi.mocked(isTakeoffHandAnalysisEnabled).mockResolvedValue(false);
+    await expect(confirmTakeoffPreparationForHandMeasure({ projectId: M3_PROJECT_ID, expectedRevision: saved.revision! }))
+      .rejects.toMatchObject({ status: 403, code: "TAKEOFF_HAND_ANALYSIS_DISABLED" });
+    expect(f.getRecord()?.confirmed_snapshot).toBeNull();
+  });
+});
+
 describe("the sealing of a member's confirmation", () => {
   it("tells the member a CCTP of more than 200 selected pages, though under 20 MB, and confirms nothing", async () => {
     const f = fixture();

@@ -273,8 +273,13 @@ aucun coût. ». Le plan devient une analyse « Mesure à la main » : chaque po
 la liste y est « À mesurer à la main », jamais « introuvable », et repères,
 tracés, « Retenir », revue et envoi s'y appliquent comme après une lecture.
 
+Un plan pas encore confirmé se confirme dans cette section par « Confirmer sans
+lancer » : la même vérification des octets, sans forfait, paiement ni lecture.
+« Lancer le métré » reconfirme ensuite avec son forfait.
+
 Le serveur n'ouvre que la copie et les octets que la préparation confirmée
-nomme, avec ses pages ; il compte les pages dans les octets. Sont refusés, une
+nomme, avec ses pages ; il compte les pages dans les octets. Sous le verrou du
+dossier, il revérifie que la copie est toujours la courante. Sont refusés, une
 phrase par cause : drapeau éteint pour la société, membre qui n'est ni
 administrateur ni ingénieur de l'affaire, plan non confirmé tel quel, pages ou
 copie changées depuis, plan déjà analysé (l'écran mène à son analyse), affaire

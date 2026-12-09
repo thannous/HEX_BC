@@ -49,6 +49,8 @@
 --    another gesture under the key is a conflict. The pages sealed are those the confirmed preparation retains, and a last
 --    page it knows must be the one the server counted in the bytes. The snapshot names the confirmed preparation's
 --    revision, checked under its lock.
+--    After the rows it holds, as the launch command, it takes the dossier's key exclusively and checks the copy is
+--    still its piece's current one.
 -- 6. private.launch_manual_takeoff_command: a hand job is no analysis for the first launch's rule (the affaire's first
 --    reading may follow a hand analysis).
 --
@@ -450,6 +452,15 @@ begin
   select x.pages into read_pages from private.takeoff_item_answer_plans(manifest, private.takeoff_launch_unit(manifest, unit_key)) x;
   if read_pages is null then
     raise exception 'TAKEOFF_HAND_ANALYSIS_INVALID' using errcode = '22023';
+  end if;
+
+  -- The dossier's key exclusively, after the rows it holds (the plan copy, the automatic request), as the launch command
+  -- takes it: a piece deleted, reclassified or replaced meanwhile (its change holds the key shared until it commits) is
+  -- read here, and a copy no longer current is not opened.
+  perform pg_catalog.pg_advisory_xact_lock(private.takeoff_dossier_lock_key(p_project_id));
+  if not exists (select 1 from private.resolve_takeoff_plan_location_source(p_tenant_id, p_project_id, p_plan_file_id) s
+      where s.current_copy and s.source_id is not distinct from source.source_id) then
+    raise exception 'TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED' using errcode = '40001';
   end if;
 
   perform pg_catalog.set_config('mergeone.takeoff_hand_analysis', p_intent_key::text, true);

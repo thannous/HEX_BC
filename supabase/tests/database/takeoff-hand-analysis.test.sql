@@ -428,6 +428,11 @@ select throws_ok($$insert into public.takeoff_item_answers (tenant_id, project_i
   from public.takeoff_item_answers where job_id = (select job_id from opened) and item_id = pg_temp.f(301)$$, '23514', null,
   'a hand answer never carries a quantity of its own');
 
+-- Last of its locks, the dossier's key exclusively, then the copy checked current again (a piece changed meanwhile).
+select ok(pg_catalog.pg_get_functiondef('public.open_takeoff_hand_analysis(uuid, uuid, uuid, uuid, uuid, text, integer, integer[], jsonb)'::regprocedure)
+  ~ 'pg_advisory_xact_lock\(private\.takeoff_dossier_lock_key\(p_project_id\)\);\s+if not exists \(select 1 from private\.resolve_takeoff_plan_location_source',
+  'the command takes the dossier key last and checks the copy current under it');
+
 -- A hand analysis read nothing: the affaire's first reading is still its first one (the launch command's rule).
 select ok(pg_catalog.pg_get_functiondef('private.launch_manual_takeoff_command(uuid, uuid, uuid, uuid, text, uuid, text, jsonb, jsonb, jsonb, jsonb, uuid, integer, boolean, text, boolean)'::regprocedure)
   like '%j.execution_provider <> ''hand''%', 'the first launch does not count a hand job as an analysis');

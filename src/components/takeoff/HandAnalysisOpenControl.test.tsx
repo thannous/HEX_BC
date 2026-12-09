@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
-import type { HandAnalysisPlan } from "@/lib/takeoff/hand-analysis-contracts";
+import { HAND_ANALYSIS_REFUSALS, type HandAnalysisPlan } from "@/lib/takeoff/hand-analysis-contracts";
 
 const client = vi.hoisted(() => ({ read: vi.fn(), open: vi.fn() }));
 vi.mock("@/lib/takeoff/hand-analysis-client", () => ({ readHandAnalysisPlans: client.read, openHandAnalysis: client.open }));
@@ -96,6 +96,28 @@ describe("TakeoffPreparationHandAnalysis", () => {
     expect(section.textContent).toContain("Aucune lecture automatique, aucun coût.");
     expect(section.textContent).not.toContain("Plan fictif R+1");
     expect(within(section).getAllByRole("button", { name: "Mesurer ce plan à la main" })).toHaveLength(1);
+  });
+
+  it("confirms the plans not confirmed yet without launching anything, then lists them", async () => {
+    const unconfirmed = plan({ state: "unavailable", reason: HAND_ANALYSIS_REFUSALS.TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED });
+    client.read.mockResolvedValue({ offered: true, plans: [unconfirmed] });
+    const run = vi.fn(async () => undefined);
+    const { rerender } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={{ disabled: false, busy: false, run }} />);
+    const section = await screen.findByRole("region", { name: "Mesure à la main" });
+    expect(section.textContent).toContain("Un plan n’est pas encore confirmé.");
+    expect(section.textContent).toContain("sans lancer le métré");
+    expect(section.textContent).toContain("Aucune lecture automatique, aucun coût.");
+    expect(within(section).queryByRole("button", { name: "Mesurer ce plan à la main" })).toBeNull();
+    fireEvent.click(within(section).getByRole("button", { name: "Confirmer sans lancer" }));
+    expect(run).toHaveBeenCalledTimes(1);
+    // While the panel confirms or may not confirm, the action waits.
+    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={{ disabled: false, busy: true, run }} />);
+    expect((screen.getByRole("button", { name: "Confirmer sans lancer" }) as HTMLButtonElement).disabled).toBe(true);
+    // Without the panel's confirmation (an item's detail), a plan not confirmed is not offered here.
+    cleanup();
+    const { container } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} />);
+    await waitFor(() => expect(client.read).toHaveBeenCalledTimes(2));
+    expect(container.textContent).toBe("");
   });
 
   it("shows nothing when the hand analysis is not offered to the member", async () => {
