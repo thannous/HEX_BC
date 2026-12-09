@@ -3,6 +3,7 @@
 import { createContext, useContext } from "react";
 
 import type { PlanTraceShown } from "@/components/plan-traces/PlanTracesLayer";
+import type { ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
 import type { ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
 import type { WorkspacePanelState } from "@/components/workspace";
 import type { PlanTracesPageView, PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
@@ -73,6 +74,8 @@ export type HandMeasuresFrame = {
   /** The part of the page the frame shows now, normalised; null when none. */
   visible: () => { x0: number; y0: number; x1: number; y1: number } | null;
   drawnStrokes?: ReadShownPageStrokes;
+  /** Reads the printed labels of the page (« Postes compatibles »). */
+  printedLabels?: ReadShownPageLabels;
 };
 
 export type HandStrokes =
@@ -145,6 +148,8 @@ export type HandMeasuresContextValue = {
   follow: {
     shown: FollowShown | null;
     value: PlanTraceValue | null;
+    /** The tool's last tap, normalised, whatever it found (a printed label where no stroke is), while the tool is on. */
+    tappedAt: PlanTracePoint | null;
     /** What the page can still hold at most, in tracés and points; null before the page is read. */
     room: { traces: number; points: number } | null;
     take: () => void;

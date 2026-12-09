@@ -51,6 +51,8 @@ export type FollowShown = {
   paths: number;
   path: number;
   reading: boolean;
+  /** Where the first tap selected it, normalised to the page (« Postes compatibles » selects it again from there). */
+  anchor: PlanTracePoint;
 };
 
 type Outcome = { kind: "selected" } | { kind: "take" } | { kind: "said"; sentence: string };
@@ -67,6 +69,9 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
   const [held, setHeld] = useState<{ index: DrawnSelectionIndex | null; selection: FollowSelection | null }>({ index: null, selection: null });
   if (!active && held.selection) setHeld({ index: held.index, selection: null });
   const selection = active && held.index === index ? held.selection : null;
+  // The last tap of the tool, whatever it found (a printed label, where no stroke is): « Postes compatibles » reads there.
+  const [tapped, setTapped] = useState<{ index: DrawnSelectionIndex; point: PlanPagePoint } | null>(null);
+  if (!active && tapped) setTapped(null);
   const setSelection = useCallback((next: Update) => setHeld((current) => ({ index,
     selection: typeof next === "function" ? next(current.index === index ? current.selection : null) : next })), [index]);
   const reading = useRef<AbortController | null>(null);
@@ -90,6 +95,7 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     reading.current?.abort();
     reading.current = null;
     setSelection(null);
+    setTapped(null);
   }, [setSelection]);
   // A reading of the same style stops with its tool or its strokes (its answer, late, would belong to neither).
   useEffect(() => {
@@ -135,6 +141,7 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
   /** A tap of the tool on the plan, in page points: select, take, or the way between two taps. */
   const tap = useCallback((point: PlanPagePoint, tolerance: number): Outcome => {
     if (!index) return { kind: "said", sentence: SAY.readingStrokes };
+    setTapped({ index, point });
     if (!selection || selection.kind === "style") return selectAt(point, tolerance);
     if (onSelection(point, tolerance)) return { kind: "take" };
     const found = index.path(selection.anchor, point, tolerance);
@@ -215,6 +222,8 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
    */
   const letGo = useCallback((taken: readonly PlanTracePoint[][]) => {
     if (!taken.length) return;
+    // What was taken is no longer pointed: its last tap goes with it.
+    setTapped(null);
     const isTaken = (points: readonly PlanPagePoint[]) => {
       const trace = toTrace(points);
       return taken.some((other) => sameTrace(trace, other));
@@ -241,6 +250,7 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     const polylines = polylinesOf(selection).map(toTrace);
     const base = selection.kind === "run" ? selection : selection.base;
     const axisTaken = selection.kind === "run" && selection.axis !== null && selection.useAxis;
+    const pageSize = index?.strokes.pageSize;
     return {
       kind: selection.kind === "style" ? "style" : selection.kind === "path" ? "path" : axisTaken ? "axis" : "run",
       polylines,
@@ -250,8 +260,11 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
       paths: selection.kind === "path" ? selection.paths.length : 0,
       path: selection.kind === "path" ? selection.index : 0,
       reading: selection.kind === "style" && selection.status === "reading",
+      anchor: pageSize ? { x: base.anchor.x / pageSize.width, y: base.anchor.y / pageSize.height } : { x: 0, y: 0 },
     };
-  }, [polylinesOf, selection, toTrace]);
+  }, [index, polylinesOf, selection, toTrace]);
+  const tappedAt = useMemo(() => (active && tapped && tapped.index === index
+    ? { x: tapped.point.x / index.strokes.pageSize.width, y: tapped.point.y / index.strokes.pageSize.height } : null), [active, index, tapped]);
 
   /** The run or the axis under a hovering pointer, before any tap: what a tap there would select. */
   const previewAt = useCallback((point: PlanPagePoint, tolerance: number): PlanTracePoint[] | null => {
@@ -260,5 +273,9 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     return picked && !picked.unfit ? toTrace(picked.points) : null;
   }, [index, size, toTrace]);
 
-  return { selection, shown, tap, nextCandidate, toggleAxis, nextPath, sameStyle, back, clear, letGo, previewAt };
+  // `select`: a selection made for the member (a poste chosen in « Postes compatibles »), never a take: a selection already
+  // there is left as it is.
+  const select = useCallback((point: PlanPagePoint, tolerance: number): Outcome | null => (selection ? null : selectAt(point, tolerance)),
+    [selectAt, selection]);
+  return { selection, shown, tappedAt, tap, select, nextCandidate, toggleAxis, nextPath, sameStyle, back, clear, letGo, previewAt };
 }

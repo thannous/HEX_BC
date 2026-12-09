@@ -63,6 +63,7 @@ import {
   type HandTool,
 } from "./handMeasuresContext";
 import { HandMeasuresRemoveDialog } from "./HandMeasuresRemoveDialog";
+import { useHandCarry, type HandCarry } from "./useHandCarry";
 import { useHandFollow } from "./useHandFollow";
 import { useHandStrokes } from "./useHandStrokes";
 
@@ -122,7 +123,8 @@ type Take = { page: number; adds: Array<{ id: string; points: PlanTracePoint[] }
 type After = { kind: "trace" } | { kind: "fill" } | { kind: "take"; ids: string[]; take: Take; through: number }
   | { kind: "remove"; restore: HandNotice["restore"] | null; said: string } | { kind: "restore" } | { kind: "scale" };
 
-export function HandMeasuresScope({ projectId, target, page, showPage, retain = null, client: given, onRefused, children }: {
+export function HandMeasuresScope({ projectId, target, page, showPage, retain = null, client: given, onRefused, carry = null, onCarried,
+  children }: {
   projectId: string;
   /** The poste and its plan's sealed copy; null where the screen offers no hand measure. */
   target: HandMeasuresTarget | null;
@@ -133,6 +135,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   client?: PlanTracesClient;
   /** Told of a read refused for the member's right: the screen withdraws itself. Returns whether it was one. */
   onRefused?: (caught: unknown) => boolean;
+  /** What a poste chosen in « Postes compatibles » opens with (useHandCarry), and who is told once it is applied. */
+  carry?: HandCarry | null;
+  onCarried?: (key: string) => void;
   children: ReactNode;
 }) {
   const client = useMemo(() => given ?? createPlanTracesClient(projectId), [given, projectId]);
@@ -386,6 +391,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // « Remplir une zone » finds the zone in the page's strokes: not offered where they are known not to be read.
   const fillRefusal = gestures.includes("fill") ? handFillRefusal(pageStrokes) : null;
   const followTool = useHandFollow({ index, size, active: tool === "follow" });
+  const sayCarried = useCallback((text: string) => { setNotice({ text, tone: "neutral" }); setAnnouncement(text); }, []);
+  const layCarried = useCallback((points: PlanTracePoint[]) => setDraft({ page, points }), [page]);
 
   // The tools and the marks' pointing exclude each other.
   const toolRef = useRef(tool);
@@ -429,6 +436,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setScaleFirst(null);
     applyTool(next);
   }, [applyTool, identity, page, scaleFirst]);
+  useHandCarry({ carry, itemId, plan: target ? `${target.plan.logicalId}|${target.plan.contentSha256}` : null, page,
+    ready: status === "ready" && canEdit, tool, setTool, index, strokesRefused: pageStrokes.status === "refused", select: followTool.select,
+    scale, layDraft: layCarried, say: sayCarried, onCarried });
   const marksPointing = marks ? marks.mode.kind !== "idle" : false;
   useEffect(() => {
     if (marksPointing) applyTool(null);
@@ -1089,7 +1099,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setScaleFirst(null);
     },
     follow: {
-      shown: followShown, value: followValue, room,
+      shown: followShown, value: followValue, room, tappedAt: followTool.tappedAt,
       take: () => void take(followShown?.polylines ?? []),
       nextCandidate: followTool.nextCandidate, toggleAxis: followTool.toggleAxis, nextPath: followTool.nextPath,
       sameStyle: () => void followTool.sameStyle().then((refusal) => {

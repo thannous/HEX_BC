@@ -47,6 +47,7 @@ import {
 import { posteVerticalMeasure, readRubricNote, RUBRIC_POSTE_SENTENCES, type RubricNote, type RubricPrefill } from "@/lib/takeoff/vertical-register-poste";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
+import { PostePreselection, usePreselectionChoice, type PreselectionChoice } from "./PostePreselection";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
@@ -970,6 +971,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const handTarget = useMemo<HandMeasuresTarget | null>(() => (handOn && handPlan && handUnit ? { itemId, unit: handUnit,
     plan: { logicalId: handPlan.key, planFileId: handPlan.planFileId!, generation: handPlan.generation, contentSha256: handPlan.contentSha256! } }
     : null), [handOn, handPlan, handUnit, itemId]);
+  // « Postes compatibles »: a poste chosen opens on this page of this copy with what the plan pointed (PostePreselection).
+  const preselection = usePreselectionChoice(itemId);
+  const choosePoste = (choice: PreselectionChoice) => {
+    preselection.choose(choice, handTarget ? `${handTarget.plan.logicalId}|${handTarget.plan.contentSha256}` : null);
+    if (choice.itemId !== itemId) openItemOnSheet(choice.itemId);
+  };
   const entryOffered = Boolean(line && offer("enter_quantity").offered);
   const retainLatest = useRef<(prefill: HandMeasurePrefill) => void>(() => undefined);
   retainLatest.current = (prefill) => {
@@ -1245,6 +1252,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       loading={load.state === "loading"} showList={visibleLines.length > 0 || !analysis}
       note={analysis && analysis.initial.withdrawnCount > 0 ? analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste"
         : `${analysis.initial.withdrawnCount} postes retirés de la liste` : null}
+      preselection={<PostePreselection lines={visibleLines} itemId={itemId} decision={preselection.decision} onChoose={choosePoste}
+        planName={(shownPlan && planNames[shownPlan]) || (choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null)}
+        onClear={preselection.clear} onReveal={() => panels.set("postes", true)} />}
       notFound={analysis ? { count: notFoundCount, open: showNonFound, rows: nonFound.map((entry) => ({ itemId: entry.itemId,
         label: entry.label, state: "", sign: null, quantity: null })), firstItemId: firstNotFoundItemId,
       onToggle: (open) => {
@@ -1399,6 +1409,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           onPage={(plan, page) => go({ planKey: plan.planKey, jobId: plan.jobId, page, answerId: plan.answerId, observationId: null, source: null },
             tableScope.kind === "plan" && tableScope.planKey !== plan.planKey ? tableQueryForPlan(tableQuery, plan.planKey) : undefined)}>
           <HandMeasuresScope projectId={projectId} target={handTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
+            carry={preselection.carry} onCarried={preselection.carried}
             showPage={(next) => go({ page: next, observationId: null })}>
             <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
               refreshVersion={layersRefresh + version} onRefused={onRefused}>

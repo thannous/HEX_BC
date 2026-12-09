@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  agreedClue, clueFromLabel, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
+  type PreselectionPoste,
+} from "@/lib/takeoff/poste-preselection";
+import { labelAt, labelsAlong, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
+
+// A fictional plumbing bordereau: one zone of a plan, its sections and its look-alike lines (diameter, material, service).
+let next = 0;
+const poste = (label: string, expectedUnit: string | null, sectionPath: string[] = []): PreselectionPoste => ({
+  itemId: `poste-${++next}`, label, expectedUnit, sectionPath,
+});
+const EVACUATION = ["LOT 12 PLOMBERIE", "Réseaux d'évacuation"];
+const ALIMENTATION = ["LOT 12 PLOMBERIE", "Réseaux d'alimentation"];
+const list = {
+  euPvc100: poste("Tube PVC EU Ø100", "ml", EVACUATION),
+  euPvc110: poste("Tube PVC EU Ø110", "ml", EVACUATION),
+  euPvc40: poste("Tube PVC EU Ø40", "ml", EVACUATION),
+  euFonte100: poste("Tube fonte SMU EU DN100", "ml", EVACUATION),
+  evPvc100: poste("Tube PVC EV Ø100", "ml", EVACUATION),
+  epPvc100: poste("Tube PVC EP Ø100", "ml", EVACUATION),
+  euCoude100: poste("Coude PVC EU Ø100", "u", EVACUATION),
+  euCalo100: poste("Calorifuge EU Ø100", "ml", EVACUATION),
+  eu100Bare: poste("Canalisation Ø100", "ml", [...EVACUATION, "Eaux usées EU"]),
+  efCuivre22: poste("Tube cuivre EF 20/22", "ml", ALIMENTATION),
+  ecsCuivre22: poste("Tube cuivre ECS 20/22", "ml", ALIMENTATION),
+  essais: poste("Essais et mise en service", "Ft", ["LOT 12 PLOMBERIE"]),
+};
+const all = Object.values(list);
+
+const clue = (overrides: Partial<PlanClue>): PlanClue => ({
+  network: null, material: null, materialLabel: null, size: null, measure: null, places: [], printed: null, ...overrides,
+});
+
+describe("rankPostesForClue", () => {
+  it("puts the poste of the run's label first, with why in a few words, and leaves out every look-alike that differs", () => {
+    const ranked = rankPostesForClue(clueFromLabel("EU - PVC Ø100", { measure: "length", places: [] }), all);
+    expect(ranked[0]).toEqual({ itemId: list.euPvc100.itemId, score: 11, reasons: "EU Ø100 · PVC · ml" });
+    const proposed = ranked.map(({ itemId }) => itemId);
+    // Another diameter, material or network (EV is not EU), a fitting counted in units, an insulation, a lump sum.
+    for (const other of [list.euPvc110, list.euPvc40, list.euFonte100, list.evPvc100, list.epPvc100, list.euCoude100, list.euCalo100,
+      list.essais]) {
+      expect(proposed).not.toContain(other.itemId);
+    }
+    // A poste that names its network in its section and no material still goes, after the one that names everything.
+    expect(proposed).toEqual([list.euPvc100.itemId, list.eu100Bare.itemId]);
+    expect(ranked.find(({ itemId }) => itemId === list.eu100Bare.itemId)?.reasons).toBe("EU Ø100 · ml");
+  });
+
+  it("reads EU and EV printed together as holding both, after a poste of that same confounded network", () => {
+    const confounded = poste("Tube PVC EU/EV Ø100", "ml", EVACUATION);
+    const ranked = rankPostesForClue(clueFromLabel("EU/EV - PVC Ø100", { measure: "length", places: [] }), [list.evPvc100, list.euPvc100, confounded,
+      list.epPvc100]);
+    expect(ranked.map(({ itemId }) => itemId)).toEqual([confounded.itemId, list.evPvc100.itemId, list.euPvc100.itemId]);
+    expect(ranked[1]?.reasons).toBe("EU/EV Ø100 · PVC · ml");
+  });
+
+  it("gives a mark to a poste counted in units, never to one in metres", () => {
+    const ranked = rankPostesForClue(clue({ network: "EU", size: "Ø 100", material: "pvc", materialLabel: "PVC", measure: "count" }), all);
+    expect(ranked.map(({ itemId }) => itemId)).toEqual([list.euCoude100.itemId]);
+    expect(ranked[0]?.reasons).toBe("EU Ø100 · PVC · u");
+  });
+
+  it("tells cold from hot water at the same size and material", () => {
+    const ranked = rankPostesForClue(clueFromLabel("EF - Cuivre 20/22", { measure: "length", places: [] }), all);
+    expect(ranked.map(({ itemId }) => itemId)).toEqual([list.efCuivre22.itemId]);
+    expect(ranked[0]?.reasons).toBe("EF 20/22 · Cuivre · ml");
+  });
+
+  it("matches a size printed as a DN to the same tube printed by its outer diameter", () => {
+    const fonte = [poste("Tube fonte SMU EU Ø110", "ml", EVACUATION)];
+    expect(rankPostesForClue(clue({ network: "EU", size: "DN 100", material: "fonte", materialLabel: "fonte SMU", measure: "length" }), fonte))
+      .toEqual([{ itemId: fonte[0]!.itemId, score: 11, reasons: "EU DN100 · Fonte SMU · ml" }]);
+  });
+
+  it("ranks the level of the sheet first and leaves out a poste of another level", () => {
+    const r1 = poste("Tube PVC EU Ø100", "ml", ["LOT 12 PLOMBERIE", "R+1"]);
+    const r2 = poste("Tube PVC EU Ø100", "ml", ["LOT 12 PLOMBERIE", "R+2"]);
+    const anywhere = poste("Tube PVC EU Ø100", "ml", ["LOT 12 PLOMBERIE"]);
+    const ranked = rankPostesForClue(clueFromLabel("EU - PVC Ø100", { measure: "length", places: ["R+1"] }), [anywhere, r2, r1]);
+    expect(ranked.map(({ itemId }) => itemId)).toEqual([r1.itemId, anywhere.itemId]);
+    expect(ranked[0]?.reasons).toBe("EU Ø100 · PVC · ml · R+1");
+  });
+
+  it("ranks nothing when nothing is readable: a unit alone, or no clue", () => {
+    expect(rankPostesForClue(clue({ measure: "length" }), all)).toEqual([]);
+    expect(rankPostesForClue(null, all)).toEqual([]);
+    expect(rankPostesForClue(clueFromLabel("Voir détail 3", { measure: "length", places: [] }), all)).toEqual([]);
+  });
+
+  it("keeps the list's order between equal scores", () => {
+    const first = poste("Tube PVC EU Ø100", "ml", EVACUATION);
+    const second = poste("Tube PVC EU Ø100", "ml", EVACUATION);
+    expect(rankPostesForClue(clue({ network: "EU" }), [second, first]).map(({ itemId }) => itemId)).toEqual([second.itemId, first.itemId]);
+  });
+});
+
+describe("readers", () => {
+  it("reads a poste's network in its sections when its designation names none", () => {
+    expect(readPosteKey(list.eu100Bare)).toMatchObject({ networks: ["EU"], measure: "length" });
+    expect(readPosteKey(list.essais)).toMatchObject({ networks: [], measure: null });
+  });
+
+  it("reads the network of a label anywhere in it when its head names none", () => {
+    expect(clueFromLabel("Ø100 PVC EU", { measure: null, places: [] })).toMatchObject({ network: "EU", size: "Ø 100", material: "pvc" });
+  });
+
+  it("reads units: metres, square metres, units; a lump sum measures nothing", () => {
+    expect(["ml", "m", "M.L.", "m²", "U", "pce", "Ft", "ens", null].map(preselectionMeasureOf))
+      .toEqual(["length", "length", "length", "surface", "count", "count", null, null, null]);
+  });
+
+  it("takes the sheet's places from its plan's name, else from the one level its page prints", () => {
+    expect(placesOf(["Plomberie R+1 zone 2"])).toEqual(["R+1", "Z2"]);
+    expect(sheetPlaces("PLB - R+1.pdf", ["RDC"])).toEqual(["R+1"]);
+    expect(sheetPlaces("Plomberie", ["PLAN DU R+1", "Échelle 1/50"])).toEqual(["R+1"]);
+    expect(sheetPlaces("Plomberie", ["PLAN DU R+1", "Vers R+2"])).toEqual([]);
+  });
+
+  it("keeps what labels along a run agree on", () => {
+    const along = [clueFromLabel("EU - PVC Ø100", { measure: "length", places: [] }), clueFromLabel("EU - PVC Ø125", { measure: "length", places: [] })];
+    expect(agreedClue(along)).toMatchObject({ network: "EU", material: "pvc", size: null, printed: "EU - PVC Ø100 / EU - PVC Ø125" });
+    const apart = [clueFromLabel("EU Ø100", { measure: null, places: [] }), clueFromLabel("EP Ø125", { measure: null, places: [] })];
+    expect(agreedClue(apart)).toBeNull();
+  });
+});
+
+describe("labels near what was pointed", () => {
+  const label = (text: string, x0: number, y0: number) => ({ text, height: 2.5, box: { x0, y0, x1: x0 + 30, y1: y0 + 2.5 } });
+  const near = label("EU - PVC Ø100", 100, 95);
+  const far = label("EF - Cuivre 20/22", 100, 160);
+  const crossing = label("EP Ø100", 140, 98);
+
+  it("reads the labels beside a run, nearest first, and leaves those out of reach", () => {
+    const run = [{ x: 50, y: 100 }, { x: 200, y: 100 }];
+    expect(labelsAlong([far, near, crossing], [run]).map(({ text }) => text)).toEqual(["EP Ø100", "EU - PVC Ø100"]);
+    expect(labelsAlong([far], [run])).toEqual([]);
+  });
+
+  it("reads the label under a tap, or the nearest within one and a half line heights", () => {
+    expect(labelAt([near, far], { x: 110, y: 96 })?.text).toBe("EU - PVC Ø100");
+    expect(labelAt([near, far], { x: 110, y: 101 })?.text).toBe("EU - PVC Ø100");
+    expect(labelAt([near, far], { x: 110, y: 130 })).toBeNull();
+  });
+
+  it("finds the point of a run nearest a tap, to select that run again", () => {
+    expect(nearestOnPolylines([[{ x: 100, y: 100 }, { x: 400, y: 100 }, { x: 400, y: 300 }]], { x: 250, y: 110 })).toEqual({ x: 250, y: 100 });
+    expect(nearestOnPolylines([[{ x: 100, y: 100 }, { x: 400, y: 100 }, { x: 400, y: 300 }]], { x: 420, y: 250 })).toEqual({ x: 400, y: 250 });
+  });
+});
