@@ -112,6 +112,10 @@ La précision et le rappel des repères demandent des positions vérifiées par 
 lecture indépendante. Deux DN intervertis peuvent donner deux totaux exacts
 avec des repères mal typés.
 
+Les copies fictives du banc jugent chaque règle de comparaison d’une copie à son
+modèle. Un réglage n’est retenu que s’il fait baisser les faux comptes sans
+faire baisser les vrais, sur le corpus comme sur les copies.
+
 ## Plans fictifs à vérité calculée
 
 Faire varier un seul choix de dessin par rapport au témoin pour isoler la

@@ -5,6 +5,7 @@ import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { JourneySectionHeader } from "@/components/journey/JourneyPage";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { AffaireAddManualPosteButton } from "@/components/takeoff/AddManualPosteDialog";
+import { ModelCheckButton } from "@/components/takeoff/model-check/ModelCheckButton";
 import TakeoffActivityCenter from "@/components/takeoff/TakeoffActivityCenter";
 import { TakeoffEarlierAnalysesPanel } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { TakeoffFlowHierarchyPanel } from "@/components/takeoff/TakeoffFlowHierarchyPanel";
@@ -126,6 +127,8 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     <>
       {canAddManualPoste ? <AffaireAddManualPosteButton projectId={projectId} size="sm" /> : null}
       <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
+      {/* After measuring: the BIM model's quantities, read in the browser only, beside what the list retains. */}
+      <ModelCheckButton projectId={projectId} />
       <Link href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`} className={buttonVariants({ variant: "outline", size: "sm" })}>Liaisons verticales</Link>
       {embedded && <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
         className={buttonVariants({ variant: "link", size: "sm" })}>

@@ -358,6 +358,24 @@ function retainedOf(readings: readonly LineReading[], entry: ScopedQuantity | nu
     source: sources.size > 1 ? "mixed" : parts[0].source, partial: undecided || !complete };
 }
 
+/**
+ * What a line retains, plan by plan: the parts retainedOf adds, unchanged, added here per plan (the comparison with a BIM
+ * model reads it per level). Empty when the line retains nothing. Null when no plan holds the retained quantity on its own
+ * (an entry for the whole affaire) or when the plans' sums would not give the line's retained total: nothing is then split.
+ */
+export function itemRetainedByPlan(line: Pick<ItemTableLine, "readings" | "retained" | "entry" | "wholeEntry">) {
+  const { retained } = line;
+  if (!retained) return [];
+  if (line.wholeEntry || line.entry) return null;
+  const plans = line.readings.flatMap((reading) => {
+    const { parts } = partsOf([reading], false);
+    return parts.length ? [{ planKey: reading.planKey, location: reading.location, unit: parts[0].unit,
+      quantity: itemPartsTotal(parts.map(({ quantity }) => quantity)) }] : [];
+  });
+  const sameUnit = plans.every(({ unit }) => toUnitToken(unit) === toUnitToken(retained.unit));
+  return sameUnit && itemPartsTotal(plans.map(({ quantity }) => quantity)) === retained.quantity ? plans : null;
+}
+
 /** What an acceptance of the line's measured answers would retain: the basis of the DPGF gap and of the unit conflict. */
 function prospectOf(readings: readonly LineReading[], entry: ScopedQuantity | null) {
   if (setAsideAll(readings)) return { total: null, unitConflict: false };

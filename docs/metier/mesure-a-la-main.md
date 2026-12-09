@@ -2,11 +2,13 @@
 
 Le métré automatique peut laisser un poste sans quantité (« Incertain », « Non
 trouvé »). Le chiffreur mesure alors lui-même, sur la copie exacte du plan que la
-lecture a scellée, ce qui manque. L'outil sert les postes dont l'unité attendue
-est une longueur métrique (m, ml, cm, mm ou km), mesurés en longueurs, et les
-postes en m², mesurés en surfaces (« Un poste en m² », plus bas). Un poste en
-« Ft » est un forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent
-déjà par les repères (« Ajouter un repère »).
+lecture a scellée, ce qui manque. Sans lecture du poste sur le plan (analyses en
+échec), il mesure sur la copie du dossier que la préparation confirmée du métré
+nomme, avec son empreinte. L'outil sert les postes dont l'unité attendue est une
+longueur métrique (m, ml, cm, mm ou km), mesurés en longueurs, et les postes en
+m², mesurés en surfaces (« Un poste en m² », plus bas). Un poste en « Ft » est un
+forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent déjà par les
+repères (« Ajouter un repère »).
 
 ## Les outils
 
@@ -20,7 +22,7 @@ On les trouve à trois endroits, chacun nommé en toutes lettres :
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
   mêmes deux gestes.
 
-Lorsque le tracé ou un autre outil du plan n'est pas utilisable sur le poste ou la copie affichée (unité incompatible, poste pas encore lu sur ce plan, lecture antérieure, métré envoyé en devis, rôle en lecture seule, plan indisponible ou page illisible), l'icône reste visible et grisée dans la colonne de gauche ou la barre d'outils : sa raison apparaît dans son infobulle au survol ou au focus clavier, et s'affiche à l'écran au clic ou au toucher sur bureau comme sur tablette.
+Lorsque le tracé ou un autre outil du plan n'est pas utilisable sur le poste ou la copie affichée (unité incompatible, poste pas encore lu sur ce plan et plan non confirmé dans la préparation, lecture antérieure, métré envoyé en devis, rôle en lecture seule, plan indisponible ou page illisible), l'icône reste visible et grisée dans la colonne de gauche ou la barre d'outils : sa raison apparaît dans son infobulle au survol ou au focus clavier, et s'affiche à l'écran au clic ou au toucher sur bureau comme sur tablette.
 
 Les gestes :
 
@@ -60,20 +62,19 @@ message qui suit offre « Rétablir ».
 ## Postes compatibles
 
 En tête de la « Liste des postes », « Postes compatibles » range les postes
-chargés où peut aller ce que le chiffreur pointe (trait de « Suivre un trait »,
-tracé en cours, libellé touché), d'après les libellés de tuyau imprimés à côté
-(« EU - PVC Ø100 ») et la désignation puis les sections des postes. Un poste est
+chargés où va ce que le chiffreur pointe (trait de « Suivre un trait »,
+tracé en cours, libellé touché), d'après les libellés de tuyau voisins
+(« EU - PVC Ø100 ») et la désignation puis les sections du poste. Un poste est
 proposé si son réseau, son diamètre ou son matériau concorde et qu'aucun critère
 lu des deux côtés ne diffère : réseau (EU n'est pas EV), diamètre (DN et Ø du
-même tube), matériau, unité (un trait va à un poste en mètres), niveau et zone,
+même tube), matériau, unité (un trait va à un poste en m), niveau et zone,
 chacun à part.
 
 Chaque poste dit pourquoi (« EU Ø100 · PVC · ml · R+1 »). Le premier,
 présélectionné, s'ouvre par son bouton ou O sur la même page avec le même trait
-(son bord s'il était choisi) ou le tracé en cours, sans rien prendre. Un chemin
-entre deux tapes ou des traits de même style ne sont pas reportés : la
-sélection est à refaire dans le poste, sa longueur ne change pas en silence. Le
-choix reste affiché jusqu'à « Effacer » ; une page illisible le dit.
+(son bord s'il était choisi) ou le tracé en cours, sans rien prendre ; un chemin
+ou un style entier se resélectionne dans le poste. Le choix reste jusqu'à
+« Effacer » ; une page illisible le dit.
 
 ## Un poste en m²
 
@@ -277,9 +278,11 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 ## Limites connues
 
 - « Postes compatibles » : postes chargés, poste en mètres ; ni libellé sur une
-  longue ligne de rappel, ni calque masqué, ni repère ; ni chemin entre deux
-  tapes ni traits de même style reportés, et rien sur une page qui demande son
-  échelle.
+  longue ligne de rappel, ni calque masqué, ni repère ; un seul trait reporté ;
+  rien sur une page à l'échelle à poser.
+- Sans lecture, une préparation modifiée non reconfirmée ou une nouvelle copie du
+  plan suspend les nouveaux tracés ; ceux posés restent. L'échelle s'y pose à la
+  main.
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
   Deux surfaces qui se recouvrent sont comptées deux fois.
 - « Remplir une zone » ne distingue pas une porte ouverte d'un mur (l'aperçu montre

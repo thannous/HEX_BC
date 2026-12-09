@@ -129,7 +129,9 @@ export function readDeterministic(sheet: Sheet) {
   }
   const seen = new Map<string, number>(),
     first: Pin[] = [],
-    both: Pin[] = [];
+    both: Pin[] = [],
+    firstDoubts: Pin[] = [],
+    bothDoubts: Pin[] = [];
   for (const [i, seed] of sheet.examples.entries()) {
     const n = seen.get(seed.organ) ?? 0;
     if (n === 2) continue;
@@ -152,9 +154,10 @@ export function readDeterministic(sheet: Sheet) {
     const axis = (p: Point) => (horizontal ? p.x : p.y);
     const verticesByAxis = vertices.sort((a, b) => axis(a) - axis(b));
     const ends = [verticesByAxis[0], verticesByAxis.at(-1)!];
-    const pins = index
-      .match(seed.paths)
-      .filter(field)
+    // A copy the matcher doubts (symbol-doubts.ts) is a question, never a pin counted.
+    const hits = index.match(seed.paths).filter(field);
+    const pins = hits
+      .filter((hit) => !hit.doubts.length)
       .map((hit) => {
         const cos = Math.cos(hit.angle),
           sin = Math.sin(hit.angle);
@@ -176,8 +179,16 @@ export function readDeterministic(sheet: Sheet) {
           evidence: ["example-" + i],
         };
       });
-    if (!n) first.push(...pins);
+    const questions = hits.filter((hit) => hit.doubts.length).map((hit): Pin => ({
+      x: hit.x, y: hit.y, sheet: sheet.id, generation: sheet.generation, page: e.page, organ: seed.organ, dn: null,
+      method: "example-question", evidence: ["example-" + i, ...hit.doubts],
+    }));
+    if (!n) {
+      first.push(...pins);
+      firstDoubts.push(...questions);
+    }
     both.push(...pins);
+    bothDoubts.push(...questions);
   }
   const cluster = clusters(e, sheet.id, sheet.generation).filter(field);
   const namedExamples = union([both], 0.15);
@@ -231,15 +242,29 @@ export function readDeterministic(sheet: Sheet) {
     const set = names.get(p.evidence[1]);
     return set?.size === 1 ? [{ ...p, organ: [...set][0], method: "named-cluster" }] : [];
   });
+  const allDeterministic = combine(det, named, 4).filter(onInstallation);
+  const labelExample = combine(namedExamples, labels, 4);
+  const doubts2 = union([bothDoubts], 0.15);
+  // A method's questions: the copies doubted that it does not count otherwise (another reader's pin within 4 points).
+  const unanswered = (questions: Pin[], counted: Pin[]) => questions.filter((question) => !counted.some((pin) =>
+    pin.organ === question.organ && distance(pin, question) <= 4));
   return {
     label: labels,
     example1: union([first], 0.15),
     example2: namedExamples,
     cluster,
     pipe: pipes,
-    "label+example": combine(namedExamples, labels, 4),
+    "label+example": labelExample,
     "label+pipe": det,
-    "all-deterministic": combine(det, named, 4).filter(onInstallation),
+    "all-deterministic": allDeterministic,
     onInstallation,
+    questions: {
+      example1: union([firstDoubts], 0.15),
+      example2: doubts2,
+      pipe: unanswered(doubts2, pipes),
+      "label+example": unanswered(doubts2, labelExample),
+      "label+pipe": unanswered(doubts2, det),
+      "all-deterministic": unanswered(doubts2, allDeterministic).filter(onInstallation),
+    } as Record<string, Pin[]>,
   };
 }

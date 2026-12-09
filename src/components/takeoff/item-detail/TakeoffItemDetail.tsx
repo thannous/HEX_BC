@@ -969,13 +969,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
     emptyMessage: choice.kind === "none" && line ? ITEM_NEVER_READ_MESSAGE : "Aucun plan n’est associé à ce poste pour le moment.", insets });
   // The hand measures of a poste in a metric length (lengths laid or followed on the plan) or in m² (surfaces traced):
-  // on the exact copy a reading sealed, from the table as in a review, never on an earlier reading or on a sent
+  // on the exact copy a reading sealed (or, on a plan no reading answered, the dossier's copy the confirmed preparation
+  // names), from the table as in a review, never on an earlier reading or on a sent
   // revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
   const handUnit = line?.expectedUnit ?? null;
   const handOn = handMeasuresOffered({ earlierReading: olderReading,
     sentRevision: address.marksRevision !== undefined, blocked, hidden: hideItem, unit: handUnit,
-    documentUnavailable: view?.document.kind === "unavailable", contentSha256: handPlan?.contentSha256, planFileId: handPlan?.planFileId });
+    documentUnavailable: view?.document.kind === "unavailable", contentSha256: handPlan?.contentSha256, planFileId: handPlan?.planFileId,
+    dossier: view?.document.kind === "dossier", pageCount: handPlan?.pageCount });
   const handTarget = useMemo<HandMeasuresTarget | null>(() => (handOn && handPlan && handUnit ? { itemId, unit: handUnit,
     plan: { logicalId: handPlan.key, planFileId: handPlan.planFileId!, generation: handPlan.generation, contentSha256: handPlan.contentSha256! } }
     : null), [handOn, handPlan, handUnit, itemId]);
@@ -1191,6 +1193,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     documentUnavailable: view?.document.kind === "unavailable",
     contentSha256: handPlan?.contentSha256,
     planFileId: handPlan?.planFileId,
+    dossier: view?.document.kind === "dossier",
+    pageCount: handPlan?.pageCount,
     unread: choice.kind === "none" ? "any" : choice.kind === "dossier" || choice.kind === "source" ? "plan" : null,
   }) : null;
   const handUnavailable: HandMeasuresUnavailable | null = handReason

@@ -24,6 +24,7 @@ import {
   type SymbolArea, type SymbolExample, type SymbolSearchPageStatus, type SymbolSearchResponse,
 } from "@/lib/takeoff/count-marks-symbol-contracts";
 import type { ItemDetailReading } from "@/lib/takeoff/item-detail";
+import { symbolDoubtSummary } from "@/lib/takeoff/symbol-doubt-words";
 import type { Box } from "@/lib/takeoff/vectors/geometry";
 
 type AreaKind = "example" | "exclusion";
@@ -529,13 +530,19 @@ export function CountSymbolSearchSummary() {
   const priorityPlans = report.plans.map((plan) => ({ plan, pages: plan.pages.filter(needsInspection) })).filter(({ pages }) => pages.length);
   const addMissing = marks?.canEdit && canInspect(state) && sheet && needsInspection(sheet) && !state.selecting
     && !marks.pointingBlocked && marks.planFrame?.painted && marks.planFrame.drawing?.answerId === state.current?.answerId;
-  const pageButton = (plan: Plan, page: SearchPage) => (
-    <Button size="xs" variant="ghost" key={page.page} onClick={() => state.openPage(plan, page.page)}
-      aria-current={sameSymbolPage(state.current, { answerId: plan.answerId, page: page.page }) ? "page" : undefined}>
-      Page {page.page}{searchedSymbolPage(page) ? ` · ${page.matches} ${page.matches === 1 ? "détection" : "détections"}` : ""}
-      {` · ${COVERAGE[page.status]}`}
-    </Button>
-  );
+  const pageButton = (plan: Plan, page: SearchPage) => {
+    // What the search doubted on the page: the questions among its detections, the others only announced or set aside.
+    const doubts = searchedSymbolPage(page)
+      ? symbolDoubtSummary({ doubtful: page.doubtful ?? 0, unpresented: page.unpresented, setAside: page.setAside }) : "";
+    return (
+      <Button size="xs" variant="ghost" key={page.page} onClick={() => state.openPage(plan, page.page)}
+        aria-current={sameSymbolPage(state.current, { answerId: plan.answerId, page: page.page }) ? "page" : undefined}>
+        Page {page.page}{searchedSymbolPage(page) ? ` · ${page.matches} ${page.matches === 1 ? "détection" : "détections"}` : ""}
+        {doubts ? ` · dont ${doubts}` : ""}
+        {` · ${COVERAGE[page.status]}`}
+      </Button>
+    );
+  };
   return (
     <section className="space-y-1 border-b border-border px-4 py-2 text-xs" aria-label="Recherche par exemple" data-testid="symbol-search-report">
       {state.previousSearch ? <p role="status" className="font-medium text-warning" data-testid="symbol-search-stale">

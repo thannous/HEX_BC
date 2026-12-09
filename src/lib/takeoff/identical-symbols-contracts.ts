@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { SYMBOL_DOUBTS } from "./bench/count-pins/symbol-doubts";
 import { SYMBOL_SEARCH_LIMITS } from "./count-marks-symbol-contracts";
 
 /**
@@ -63,6 +64,8 @@ export type IdenticalSymbolsStatus = z.infer<typeof identicalSymbolsStatusSchema
 export const identicalSymbolOccurrenceSchema = z.strictObject({
   box: identicalSymbolsBoxSchema,
   legend: z.boolean().describe("La copie est dans une légende ou un détail type : montrée, jamais comptée."),
+  doubts: z.array(z.enum(SYMBOL_DOUBTS)).min(1).max(SYMBOL_DOUBTS.length).optional()
+    .describe("Ce qui fait douter que la copie soit le même symbole (autre plume, autre taille, rempli ou creux, texte) : montrée à part, jamais comptée."),
 });
 export type IdenticalSymbolOccurrence = z.infer<typeof identicalSymbolOccurrenceSchema>;
 
@@ -70,7 +73,11 @@ export const identicalSymbolsResponseSchema = z.strictObject({
   status: identicalSymbolsStatusSchema,
   example: identicalSymbolsBoxSchema.nullable().describe("Le symbole touché ou encadré, tel que la recherche l’a lu."),
   occurrences: z.array(identicalSymbolOccurrenceSchema).max(IDENTICAL_SYMBOLS_LIMITS.occurrences)
-    .describe("Le symbole lui-même d’abord, puis ses copies dans l’ordre de lecture (rangées de haut en bas, de gauche à droite)."),
+    .describe("Le symbole lui-même d’abord, puis ses copies dans l’ordre de lecture (rangées de haut en bas, de gauche à droite), puis les copies douteuses, les plus probables d’abord (40 au plus)."),
+  setAside: z.number().int().nonnegative().optional()
+    .describe("Copies de même contour écartées : leur texte intérieur diffère de celui du symbole."),
+  unpresented: z.number().int().nonnegative().optional()
+    .describe("Copies douteuses au-delà des 40 montrées, les moins probables : annoncées, jamais montrées."),
   elapsedMs: z.number().int().nonnegative(),
 });
 export type IdenticalSymbolsResponse = z.infer<typeof identicalSymbolsResponseSchema>;
