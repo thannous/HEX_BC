@@ -36,6 +36,7 @@ import type {
   EstimateStructureDraftDialogProps,
   GeneratedOuvrageDialogProps,
   ImportFromEstimateDialogProps,
+  PriceProposalDialogProps,
   PriceReuseDialogProps,
   SupplierPreselectionDialogProps,
   VersionZeroDraftDialogProps,
@@ -198,6 +199,7 @@ export type EstimateEditorStateModel = {
         supplierPreselectionDialogProps: SupplierPreselectionDialogProps;
         importFromEstimateDialogProps: ImportFromEstimateDialogProps | null;
         priceReuseDialogProps: PriceReuseDialogProps | null;
+        priceProposalDialogProps: PriceProposalDialogProps | null;
         estimateStructureDraftDialogProps: EstimateStructureDraftDialogProps | null;
         generatedOuvrageDialogProps: GeneratedOuvrageDialogProps | null;
         versionZeroDraftDialogProps: VersionZeroDraftDialogProps | null;
@@ -1076,6 +1078,7 @@ export function useEstimateEditorState({
     isImportFromEstimateDialogOpen,
     isEstimateStructureDraftDialogOpen,
     isPriceReuseDialogOpen,
+    isPriceProposalDialogOpen,
     importSummaryMessage,
   } = importController.state;
   const {
@@ -1091,12 +1094,19 @@ export function useEstimateEditorState({
     openPriceReuseDialog: openPriceReuseDialogAction,
     closePriceReuseDialog,
     confirmPriceReuse: handleConfirmPriceReuse,
+    openPriceProposalDialog,
+    closePriceProposalDialog,
+    confirmPriceProposal,
     clearImportSummary,
   } = importController.actions;
   const handleOpenPriceReuseDialog = useCallback(() => {
     clearImportSummary();
     openPriceReuseDialogAction();
   }, [clearImportSummary, openPriceReuseDialogAction]);
+  const handleOpenPriceProposalDialog = useCallback(() => {
+    clearImportSummary();
+    openPriceProposalDialog();
+  }, [clearImportSummary, openPriceProposalDialog]);
   const {
     hasLinkedDpgfSource,
     isImportDpgfSourceDisabled: isImportControllerDpgfSourceDisabled,
@@ -1601,6 +1611,8 @@ export function useEstimateEditorState({
       onOpenImportFromEstimateDialog: handleOpenImportFromEstimateDialog,
       // Reprise des prix d'un devis de référence : écrivain de lot v3 seulement (docs/metier/reprise-des-prix.md).
       onOpenPriceReuseDialog: isV3 ? handleOpenPriceReuseDialog : undefined,
+      // « Proposer les prix » (TI-808) : même écrivain de lot v3.
+      onOpenPriceProposalDialog: isV3 ? handleOpenPriceProposalDialog : undefined,
       onOpenEstimateStructureDraftDialog: handleOpenEstimateStructureDraftDialog,
       onOpenGeneratedOuvrageDialog: handleOpenGeneratedOuvrageDialog,
       onDeleteItem: handleDeleteItem,
@@ -1654,6 +1666,7 @@ export function useEstimateEditorState({
       handleConvertItems,
       handleOpenImportFromEstimateDialog,
       handleOpenPriceReuseDialog,
+      handleOpenPriceProposalDialog,
       handleOpenEstimateStructureDraftDialog,
       handleOpenGeneratedOuvrageDialog,
       handleApplyCellPatches,
@@ -2208,6 +2221,14 @@ export function useEstimateEditorState({
     [closePriceReuseDialog, ensureGroupedActionCanProceed, handleConfirmPriceReuse, isPriceReuseDialogOpen, version]
   );
 
+  const priceProposalDialogProps = useMemo<PriceProposalDialogProps | null>(
+    () => isPriceProposalDialogOpen && version
+      ? { isOpen: true, targetVersionId: version.id, onClose: closePriceProposalDialog, onConfirm: confirmPriceProposal,
+          prepareSearch: () => ensureGroupedActionCanProceed("proposer les prix") }
+      : null,
+    [closePriceProposalDialog, confirmPriceProposal, ensureGroupedActionCanProceed, isPriceProposalDialogOpen, version]
+  );
+
   const estimateStructureDraftDialogProps = useMemo<EstimateStructureDraftDialogProps | null>(
     () => {
       if (!isEstimateStructureDraftDialogOpen || !version) {
@@ -2366,6 +2387,7 @@ export function useEstimateEditorState({
       supplierPreselectionDialogProps,
       importFromEstimateDialogProps,
       priceReuseDialogProps,
+      priceProposalDialogProps,
       estimateStructureDraftDialogProps,
       generatedOuvrageDialogProps,
       versionZeroDraftDialogProps,

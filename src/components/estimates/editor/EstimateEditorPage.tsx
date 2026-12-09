@@ -93,6 +93,10 @@ const PriceReuseDialog = dynamic(
     })),
   { ssr: false, loading: () => null }
 );
+const PriceProposalDialog = dynamic(
+  () => import("@/components/estimates/PriceProposalDialog").then((module) => ({ default: module.PriceProposalDialog })),
+  { ssr: false, loading: () => null }
+);
 const EstimateSendGatingDialog = dynamic(
   () =>
     import("@/components/estimates/EstimateSendGatingDialog").then((module) => ({
@@ -468,6 +472,11 @@ export function EstimateEditorPage({
       {readyMeta.priceReuseDialogProps ? (
         <div data-testid="estimate-editor-price-reuse-dialog-region">
           <PriceReuseDialog {...readyMeta.priceReuseDialogProps} />
+        </div>
+      ) : null}
+      {readyMeta.priceProposalDialogProps ? (
+        <div data-testid="estimate-editor-price-proposal-dialog-region">
+          <PriceProposalDialog {...readyMeta.priceProposalDialogProps} />
         </div>
       ) : null}
       {readyMeta.estimateStructureDraftDialogProps ? (

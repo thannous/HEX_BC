@@ -27,6 +27,7 @@ import type {
   EstimateOutlierMethod,
 } from "@/lib/estimates/outlier-detection";
 import type { PriceReuseApplyInput } from "@/lib/estimates/price-reuse-contracts";
+import type { PriceProposalApplyInput } from "@/lib/estimates/price-proposal-contracts";
 import type { EstimateSendGatingLine, EstimateSendGatingReserveLine } from "@/lib/estimates/offer-choice-lines";
 import type { EstimateVersionEvent } from "@/lib/estimates/schemas";
 import type { ImportEstimateSectionsPayload } from "@/lib/estimates/section-copy-client";
@@ -266,6 +267,7 @@ export type EstimateEditorTableProps = {
   onOpenSupplierPreselectionDialog: () => void;
   onOpenImportFromEstimateDialog?: () => void;
   onOpenPriceReuseDialog?: () => void;
+  onOpenPriceProposalDialog?: () => void;
   onOpenEstimateStructureDraftDialog?: () => void;
   onOpenGeneratedOuvrageDialog?: () => void;
   onReorder: (parentId: string | null, orderedIds: string[]) => void;
@@ -431,6 +433,16 @@ export type PriceReuseDialogProps = {
   /** Saves the editor's pending edits first, so the comparison reads what the user sees. */
   prepareComparison: () => Promise<boolean>;
   onConfirm: (input: PriceReuseApplyInput) => Promise<void>;
+};
+
+/** « Proposer les prix » d'un brouillon (TI-808) : recherche en lecture seule, application des seuls prix cochés. */
+export type PriceProposalDialogProps = {
+  isOpen: boolean;
+  targetVersionId: string;
+  onClose: () => void;
+  /** Saves the editor's pending edits first, so the search reads what the user sees. */
+  prepareSearch: () => Promise<boolean>;
+  onConfirm: (input: PriceProposalApplyInput) => Promise<void>;
 };
 
 export type EstimateStructureDraftDialogProps = {
