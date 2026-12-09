@@ -1,5 +1,6 @@
 import "server-only";
 
+import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { openAnalysisReview } from "@/lib/takeoff/analysis-review-server";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
@@ -61,6 +62,11 @@ export type AnalysisPerimeterOpening = {
  */
 export async function openAnalysisPerimeter(input: { projectId: string; jobId: string; planKey: string;
   versionId: string | undefined; search: URLSearchParams }): Promise<AnalysisPerimeterOpening | null> {
+  // The affaire's access check the analysis's opening makes (once per request), started with the review's own checks
+  // instead of after them; its answer counts only once they pass.
+  if (takeoffJobIdSchema.safeParse(input.projectId).success) {
+    requireAffaireAccess(input.projectId.toLowerCase(), "read").catch(() => undefined);
+  }
   const access = await readTakeoffReviewAccess(input);
   if (!access) return null;
   // The takeoff page's own parameters (`view=takeoff` of the affaire's hub) name no view of the review here.
@@ -72,13 +78,14 @@ export async function openAnalysisPerimeter(input: { projectId: string; jobId: s
   const navigation = readPlanReviewContext(link.projectId, link.jobId, input.search);
   const explicit = requested[0]?.toLowerCase() ?? null;
   const restored = explicit ? null : navigation?.resumedItemId ?? null;
-  let analysis = await openAnalysisReview(link.projectId, link.jobId, planKey, scope.versionId, explicit ?? restored);
+  const own = (opened: AnalysisReview) => navigation && (navigation.selectionKey === `request:${opened.requestId}`
+    || navigation.selectionKey === `job:${opened.jobId}`) ? navigation : null;
+  // The resumed poste keeps its page for the suivi's own selection, when the analysis holds it; else the analysis opens
+  // at its start (its first page read again, not the whole analysis).
+  const analysis = await openAnalysisReview(link.projectId, link.jobId, planKey, scope.versionId, explicit ?? restored,
+    restored ? (opened) => (Boolean(own(opened)) && opened.initial.page.focusFound) || opened.initial.page.offset === 0 : undefined);
   if (explicit && !analysis.initial.page.focusFound) return null;
-  const ownNavigation = navigation && (navigation.selectionKey === `request:${analysis.requestId}`
-    || navigation.selectionKey === `job:${analysis.jobId}`) ? navigation : null;
-  if (restored && (!ownNavigation || !analysis.initial.page.focusFound) && analysis.initial.page.offset !== 0) {
-    analysis = await openAnalysisReview(link.projectId, link.jobId, planKey, scope.versionId, null);
-  }
+  const ownNavigation = own(analysis);
   return { analysis, navigation: ownNavigation && { selectionKey: ownNavigation.selectionKey, returnHref: ownNavigation.returnHref,
     resumeItemId: analysis.initial.page.focusFound ? restored : null } };
 }

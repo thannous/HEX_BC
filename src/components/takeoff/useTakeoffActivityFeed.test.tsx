@@ -1,9 +1,10 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TAKEOFF_ACTIVITY_MARKER_PATH, type TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 
-import { useTakeoffActivityFeed } from "./useTakeoffActivityFeed";
+import type { TakeoffActivityState } from "./takeoff-activity-feed";
+import { useFollowTakeoffActivity, useTakeoffActivityFeed } from "./useTakeoffActivityFeed";
 
 // The screens of one tab share one feed per member and affaire (the affaire's hub keeps its zone mounted while the
 // « Métrés » section mounts the activity centre). The marker route is a fake whose answer the test moves; fictional ids.
@@ -56,4 +57,92 @@ it("checks once when another screen of the tab starts following an idle feed, th
   rerender(<><Screen name="zone" /><Screen name="centre" /><Screen name="card" /></>);
   await advance(10_000);
   expect(server.checks).toHaveLength(settled);
+});
+
+// Review (2026-12-09): a check whose marker cannot vouch is read at most once per its pace's cadence since the key's last
+// read; the read put off kept a slower pace's time, was lost when the screen held or the tab was hidden at its time, and
+// stayed on the key the screen no longer read.
+describe("a read put off for an unvouched check", () => {
+  let checks = 0;
+  const check = (pace: TakeoffActivityPace): TakeoffActivityState =>
+    ({ check: `tab:${++checks}`, marker: null, pace, failed: false, refused: false, checkedAt: Date.now() });
+  const refresh = vi.fn();
+  function Follower({ state, hold = false, readKey = "zone" }: { state: TakeoffActivityState | null; hold?: boolean; readKey?: string }) {
+    useFollowTakeoffActivity({ state, marker: null, refresh, busy: false, hold, readKey });
+    return null;
+  }
+  let visibility: ReturnType<typeof vi.spyOn> | null = null;
+  const setVisibility = (state: DocumentVisibilityState) => {
+    visibility?.mockRestore();
+    visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  };
+  beforeEach(() => refresh.mockReset());
+  afterEach(() => {
+    visibility?.mockRestore();
+    visibility = null;
+  });
+
+  it("is read at the latest check's cadence from the key's last read", async () => {
+    const { rerender } = render(<Follower state={null} />);
+    await advance(1_000);
+    rerender(<Follower state={check("waiting")} />);
+    await advance(4_000);
+    // From 5 s the zone's result is awaited: the read is due 15 s after the key's, not 30 s.
+    rerender(<Follower state={check("watching")} />);
+    await advance(9_999);
+    expect(refresh).not.toHaveBeenCalled();
+    await advance(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await advance(30_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("is put off again when the screen follows again before its time, and read at once after it", async () => {
+    const { rerender } = render(<Follower state={null} />);
+    await advance(1_000);
+    const first = check("watching");
+    rerender(<Follower state={first} />);
+    await advance(4_000);
+    rerender(<Follower state={first} hold />);
+    await advance(5_000);
+    rerender(<Follower state={first} />);
+    await advance(4_999);
+    expect(refresh).not.toHaveBeenCalled();
+    await advance(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // Put off at 20 s until 30 s, the screen holding from then until 40 s.
+    await advance(5_000);
+    const second = check("watching");
+    rerender(<Follower state={second} />);
+    rerender(<Follower state={second} hold />);
+    await advance(20_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    rerender(<Follower state={second} />);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("is read once the tab is shown when its time passed in a hidden tab", async () => {
+    const { rerender } = render(<Follower state={null} />);
+    await advance(1_000);
+    rerender(<Follower state={check("watching")} />);
+    setVisibility("hidden");
+    await advance(20_000);
+    expect(refresh).not.toHaveBeenCalled();
+    setVisibility("visible");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("is put off again for the key the screen reads next, from when it started to read it", async () => {
+    const { rerender } = render(<Follower state={null} readKey="k1" />);
+    await advance(1_000);
+    const first = check("watching");
+    rerender(<Follower state={first} readKey="k1" />);
+    await advance(4_000);
+    rerender(<Follower state={first} readKey="k2" />);
+    await advance(14_999);
+    expect(refresh).not.toHaveBeenCalled();
+    await advance(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 });

@@ -21,7 +21,8 @@ export const TAKEOFF_ACTIVITY_READ_DEADLINE_MS = 60_000;
 /**
  * What a check found. `check` names each check, in every tab: a screen compares its own answer's marker with `marker`
  * once per check. A failed check (`failed`) or a marker that cannot vouch for the affaire (`marker` null) counts as a
- * change: the screens read their own answers, which report their own failure. `refused`: the member may not read the
+ * change: the screens read their own answers, which report their own failure (an unvouched one at each check while a
+ * plan is read, otherwise at most once per the pace's cadence: useFollowTakeoffActivity). `refused`: the member may not read the
  * affaire (any more); the screens read once to withdraw what they show, and nothing is checked on a timer.
  */
 export type TakeoffActivityState = {

@@ -42,6 +42,12 @@ const DEFAULT_PREFERENCES: PlanLayersPreferences = {
 };
 
 const STORAGE_PREFIX = "mergeone:plan-layers:v1:";
+/**
+ * The layers are the sheet's (every poste's), read once per sheet: another poste of the same sheet filters them here. A
+ * switch of poste reads them again only once they are this old, so that a colleague's changes still show; the member's
+ * own changes refresh them at once (`refreshVersion`, the hand measures' revision).
+ */
+const LAYERS_FRESH_MS = 30_000;
 
 function readStoredPreferences(projectId: string): PlanLayersPreferences {
   if (typeof window === "undefined") return DEFAULT_PREFERENCES;
@@ -171,6 +177,16 @@ export function PlanLayersScope({
         ? handMeasures.pageView.revision
         : 0
       : null;
+  // A switch of poste reads the sheet's layers again only once they are no longer fresh (LAYERS_FRESH_MS).
+  const readAt = useRef(0);
+  const shownPoste = useRef(activeItemId);
+  const [posteTick, setPosteTick] = useState(0);
+  useEffect(() => {
+    if (shownPoste.current === activeItemId) return;
+    shownPoste.current = activeItemId;
+    if (Date.now() - readAt.current >= LAYERS_FRESH_MS) setPosteTick((value) => value + 1);
+  }, [activeItemId]);
+
   const seenHandRevisionRef = useRef<{ sheetKey: string; revision: number } | null>(null);
   useEffect(() => {
     if (!sheetKey || handPageRevision === null) return;
@@ -225,6 +241,7 @@ export function PlanLayersScope({
         }
         const parsed = planLayersResponseSchema.parse(body?.data);
         if (!active) return;
+        readAt.current = Date.now();
         setState({ sheetKey, data: parsed, loading: false, error: null });
       })
       .catch((cause) => {
@@ -241,7 +258,7 @@ export function PlanLayersScope({
       active = false;
       controller.abort();
     };
-  }, [activeItemId, manualTick, planContentSha256, planFileId, planLogicalId, projectId, refreshVersion, sheetKey, sheetPage, shouldFetch]);
+  }, [manualTick, planContentSha256, planFileId, planLogicalId, posteTick, projectId, refreshVersion, sheetKey, sheetPage, shouldFetch]);
 
   const data = state.sheetKey === sheetKey ? state.data : null;
   const loading = shouldFetch && state.sheetKey === sheetKey ? state.loading : false;

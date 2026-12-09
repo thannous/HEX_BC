@@ -128,6 +128,8 @@ async function openFindings(found: FindsView = FOUND) {
   );
   const { rerender } = render(analysis(PLAN), { wrapper: FreshCache });
   await user.click(await screen.findByRole("button", { name: "Autres ouvrages repérés" }));
+  // Each plan's ouvrages are read on their own (the reading and its plan, sorted out by the server): another plan's arrive
+  // with their read.
   return { user, showPlan: (planKey: string) => rerender(analysis(planKey)) };
 }
 
@@ -148,6 +150,8 @@ describe("the finds to sort", () => {
     expect(panel().queryByText(OTHER_PLAN.designation)).not.toBeInTheDocument();
     expect(panel().queryByText(OTHER_JOB.designation)).not.toBeInTheDocument();
     expect(toSort()).toHaveAccessibleDescription("3 à trier");
+    // This reading's ouvrages are asked for, not the whole affaire's.
+    expect(client.fetchUnlistedFinds).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, { jobId: JOB, planKey: PLAN });
     expect(screen.getByRole("status", { name: "Ouvrages à trier" })).toHaveTextContent("3");
     expect(panel().getAllByRole("checkbox")).toHaveLength(3);
     expect(panel().queryByRole("checkbox", { name: /Tout sélectionner/ })).not.toBeInTheDocument();
@@ -361,7 +365,7 @@ describe("adding a find as postes", () => {
 
     showPlan(OTHER_PLAN.planKey);
     expect(panel().queryByRole("button", { name: "Reprendre l’ajout" })).not.toBeInTheDocument();
-    await user.click(panel().getByRole("button", { name: OTHER_PLAN.designation }));
+    await user.click(await panel().findByRole("button", { name: OTHER_PLAN.designation }));
     expect(rowOf(OTHER_PLAN).getByRole("textbox", { name: "Désignation" })).toBeEnabled();
 
     showPlan(PLAN);
@@ -470,7 +474,7 @@ describe("an add whose answer was lost", () => {
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Unité" })).getByRole("button", { name: "u" }));
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
     showPlan(OTHER_PLAN.planKey);
-    await user.click(panel().getByRole("button", { name: OTHER_PLAN.designation }));
+    await user.click(await panel().findByRole("button", { name: OTHER_PLAN.designation }));
     expect(rowOf(OTHER_PLAN).getByRole("button", { name: "Ajouter au métré" })).toBeDisabled();
     answer(decide(sentCommands()[0]));
     await vi.waitFor(() => expect(rowOf(OTHER_PLAN).getByRole("button", { name: "Ajouter au métré" })).toBeEnabled());
@@ -481,7 +485,7 @@ describe("an add whose answer was lost", () => {
     await user.click(panel().getByRole("button", { name: SIPHON.designation }));
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Unité" })).getByRole("button", { name: "u" }));
     showPlan(OTHER_PLAN.planKey);
-    await user.click(panel().getByRole("button", { name: OTHER_PLAN.designation }));
+    await user.click(await panel().findByRole("button", { name: OTHER_PLAN.designation }));
     await user.click(within(rowOf(OTHER_PLAN).getByRole("group", { name: "Unité" })).getByRole("button", { name: "u" }));
     await user.click(rowOf(OTHER_PLAN).getByRole("button", { name: "Ajouter au métré" }));
     await panel().findByText(/sont triés|est trié/);

@@ -210,19 +210,29 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   expect(directorPlan.inked).toBeGreaterThan(0);
   await ui.app.open(targeted);
   await expect(ui.screen.getByRole("heading", "Revue ciblée", { exact: true })).toBeVisible();
-  const readPlan = () => ui.browser.evaluate(async ({ job, file }) => {
-    const response = await fetch(`/api/takeoff/jobs/${job}/vector-plans/${file}`);
+  // Read through the browser's cache, or with the copy's tag as the browser sends it when it revalidates (`tag`).
+  const readPlan = (tag?: string) => ui.browser.evaluate(async ({ job, file, tag }) => {
+    const response = await fetch(`/api/takeoff/jobs/${job}/vector-plans/${file}`,
+      tag ? { cache: "no-store", headers: { "If-None-Match": tag } } : {});
     const sha256 = response.ok
       ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await response.arrayBuffer())),
         byte => byte.toString(16).padStart(2, "0")).join("") : null;
-    return { status: response.status, sha256, cache: response.headers.get("cache-control") };
-  }, { job: jobId, file: planFileId });
-  expect(await readPlan()).toEqual({ status: 200, sha256: hash, cache: "private, no-store" });
+    return { status: response.status, sha256, cache: response.headers.get("cache-control"), etag: response.headers.get("etag") };
+  }, { job: jobId, file: planFileId, tag: tag ?? null });
+  const served = await readPlan();
+  expect(served).toMatchObject({ status: 200, sha256: hash, cache: "private, no-cache" });
+  expect(served.etag).toMatch(new RegExp(`^"${hash}-[0-9a-f]{32}"$`));
+  // The browser's copy is current: 304, nothing sent again; the browser's own read serves it from its cache.
+  expect(await readPlan(served.etag!)).toMatchObject({ status: 304, sha256: null, etag: served.etag });
+  expect(await readPlan()).toMatchObject({ status: 200, sha256: hash });
   const rejected = await apiRequest<{ ok: boolean }>(ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, { items: [] });
   expect(rejected.status).toEqual(403);
   await assertOwnedAdmissionRecovery(owner, admit);
   expect((await user.storage.from("plan-files").update(filePath, await buildVectorPlanPdf({ printedScale: false }),
     { contentType: "application/pdf" })).error).toBeNull();
+  // The object replaced under the same sealed digest: the copy the browser holds vouches for nothing any more, whether
+  // it revalidates with its tag or reads through its warm cache.
+  expect(await readPlan(served.etag!)).toMatchObject({ status: 404, sha256: null });
   expect(await readPlan()).toMatchObject({ status: 404, sha256: null });
   for (const review of [full, targeted]) {
     await ui.app.open(review);

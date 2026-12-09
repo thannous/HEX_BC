@@ -1,6 +1,7 @@
 import "server-only";
 
-import { getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
+import { getAuthenticatedTakeoffContext, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
+import { readAnalysisJobRow } from "@/lib/takeoff/analysis-job-rows-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import {
   TakeoffError,
@@ -94,7 +95,14 @@ export async function resolveTakeoffReviewScope(input: {
   const versionId = input.versionId?.toLowerCase();
   const auth = await getAuthenticatedTakeoffContext();
   try {
-    const job = await getTakeoffJobDetailByIdOrThrow({ ...auth, projectId, jobId });
+    // The job row the link's facts and the analysis's opening read too, shared within the request (analysis-job-rows-server.ts).
+    const { data: row, error: jobError } = await readAnalysisJobRow(auth.supabase, auth.tenantId, jobId);
+    if (jobError) {
+      throw toTakeoffError(mapSupabaseError(jobError, "Impossible de charger le job takeoff."),
+        { fallbackCode: TakeoffErrorCode.INTERNAL_ERROR, retryable: false, jobId });
+    }
+    const job = row?.project_id === projectId ? row : null;
+    if (!job) return null;
     if (versionId !== undefined && versionId !== job.estimate_version_id) {
       if (job.estimate_version_id === null) return null;
       if (await getEstimateVersionProjectIdOrThrow({ ...auth, versionId }) !== projectId) return null;

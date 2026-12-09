@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
 import type { Database } from "@/types/database";
+import { readAnalysisJobRow, readAnalysisLaunchRequestRow } from "./analysis-job-rows-server";
 import type { TakeoffLinkJobFacts } from "./review-link";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
 
@@ -79,9 +80,17 @@ export async function readTakeoffRequestsReadingList(supabase: Client, tenantId:
  */
 export async function readTakeoffReviewLinkFacts(input: { supabase: Client; tenantId: string; projectId: string; jobId: string;
   versionId: string | null; line: string | null }): Promise<TakeoffLinkJobFacts> {
-  const { supabase, tenantId, projectId, jobId } = input;
-  const reading = await readTakeoffJobsReadingList(supabase, tenantId, [jobId]);
-  if (!reading.has(jobId.toLowerCase())) return { readsList: false };
+  const { supabase, tenantId, projectId } = input;
+  if (!UUID.test(input.jobId)) return { readsList: false };
+  const jobId = input.jobId.toLowerCase();
+  // The rows the review's scope and the analysis's opening read too, shared within the request (analysis-job-rows-server.ts).
+  const { data: job, error: jobError } = await readAnalysisJobRow(supabase, tenantId, jobId);
+  if (jobError) readFailure(jobError);
+  if (!job?.launch_request_id) return { readsList: false };
+  const { data: request, error: requestError } = await readAnalysisLaunchRequestRow(supabase, tenantId,
+    job.launch_request_id.toLowerCase());
+  if (requestError) readFailure(requestError);
+  if (!request?.item_list_revision_id) return { readsList: false };
   const { data: answers, error } = await supabase.from("takeoff_item_answers").select("plan_logical_id")
     .eq("tenant_id", tenantId).eq("project_id", projectId).eq("job_id", jobId).limit(1);
   if (error) readFailure(error);

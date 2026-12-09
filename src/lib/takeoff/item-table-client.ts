@@ -122,8 +122,11 @@ export function fetchItemMeasureReadings(projectId: string, item: string, plan: 
     itemMeasureReadingsSchema, "Impossible de lire la dernière mesure de ce poste.", TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
 
-export function fetchUnlistedFinds(projectId: string) {
-  return call(`${base(projectId)}/finds`, { method: "GET", cache: "no-store" }, findsViewSchema, READ_FAILURE, TAKEOFF_READ_REQUEST_TIMEOUT_MS);
+/** The ouvrages seen outside the list: the whole affaire's, or one reading's of one plan (the poste's detail). */
+export function fetchUnlistedFinds(projectId: string, reading?: { jobId: string; planKey: string }) {
+  const query = reading ? `?${new URLSearchParams({ lecture: reading.jobId, plan: reading.planKey })}` : "";
+  return call(`${base(projectId)}/finds${query}`, { method: "GET", cache: "no-store" }, findsViewSchema, READ_FAILURE,
+    TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
 export function sendFindDecision(projectId: string, command: FindCommand) {
   return call(`${base(projectId)}/finds`, { method: "POST", body: JSON.stringify(command) }, findReceiptSchema, WRITE_FAILURE, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);

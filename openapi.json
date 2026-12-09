@@ -6981,7 +6981,7 @@
             }
           },
           "409": {
-            "description": "Le poste, ses feuilles ou ses révisions ont changé.",
+            "description": "Le poste, ses feuilles ou ses révisions ont changé, ou la recherche a été interrompue.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7006,6 +7006,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Le serveur mène déjà autant de recherches qu’il en accepte à la fois (SYMBOL_SEARCH_BUSY) : relancer dans quelques secondes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
                 }
               }
             }
@@ -8283,7 +8293,7 @@
           "Takeoff"
         ],
         "summary": "Consulter les ouvrages vus hors liste",
-        "description": "Sources lisibles par le membre, décisions et faits de la lecture.",
+        "description": "Sources lisibles par le membre, décisions et faits de la lecture. Avec « lecture » et « plan » (les deux ensemble), ceux de cette lecture de ce plan seulement : ses ouvrages et ses décisions, les avis du plan.",
         "parameters": [
           {
             "name": "projectId",
@@ -8292,6 +8302,24 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/GetTakeoffUnlistedFindsProjectIdParameter"
+            }
+          },
+          {
+            "name": "lecture",
+            "in": "query",
+            "description": "Lecture (métré) dont lire les ouvrages ; avec « plan ».",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetTakeoffUnlistedFindsLectureParameter"
+            }
+          },
+          {
+            "name": "plan",
+            "in": "query",
+            "description": "Identité logique du plan de cette lecture ; avec « lecture ».",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetTakeoffUnlistedFindsPlanParameter"
             }
           }
         ],
@@ -8352,6 +8380,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "« lecture » ou « plan » n’est pas un identifiant, ou l’un est donné sans l’autre.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
                 }
               }
             }
@@ -36778,7 +36816,7 @@
           "Takeoff"
         ],
         "summary": "Lire le PDF attesté par un métré sans devis",
-        "description": "Renvoie le PDF complet si le métré est lisible, si sa préparation atteste le plan et si les octets actuels correspondent au SHA-256 attesté.",
+        "description": "Renvoie le PDF complet si le métré est lisible, si sa préparation atteste le plan et si les octets actuels correspondent au SHA-256 attesté. L'ETag joint le SHA-256 attesté à la version de l'objet stocké : le navigateur garde le PDF et le redemande à chaque usage ; une copie à jour reçoit 304 sans nouveau téléchargement, une fois les droits recontrôlés et l'objet trouvé inchangé. Un objet remplacé ou supprimé répond comme une première lecture ; un membre sans accès reçoit le même refus qu'en l'absence d'en-tête conditionnel. Le repli sur la pièce du dossier (projectId, decisionId) ne garde rien : ni ETag ni 304. Pas de réponse partielle : Accept-Ranges: none.",
         "parameters": [
           {
             "name": "jobId",
@@ -36797,16 +36835,60 @@
             "schema": {
               "$ref": "#/components/schemas/TakeoffPlanFileIdPathParameter"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "ETag d'une copie déjà reçue (forme faible et liste acceptées ; « * » ne vaut pas copie).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffVectorPlanIfNoneMatchHeader"
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Octets PDF vérifiés.",
+            "headers": {
+              "ETag": {
+                "description": "SHA-256 attesté du plan et empreinte de la version de l'objet lu, entre guillemets ; absent quand rien ne garantit la copie (repli sur la pièce du dossier, objet sans version).",
+                "required": false,
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoffVectorPlanETagHeader"
+                }
+              },
+              "Cache-Control": {
+                "description": "Copie privée du navigateur, revalidée à chaque usage ; sans étiquette, rien n'est gardé.",
+                "required": true,
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoffVectorPlanCacheControlHeader"
+                }
+              }
+            },
             "content": {
               "application/pdf": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "La copie du navigateur porte le SHA-256 attesté et la version actuelle de l'objet, vérifiée par la lecture qui l'a envoyée : rien n'est renvoyé.",
+            "headers": {
+              "ETag": {
+                "description": "Étiquette de la copie que le navigateur détient, toujours actuelle.",
+                "required": true,
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoffVectorPlanNotModifiedETagHeader"
+                }
+              },
+              "Cache-Control": {
+                "description": "Copie privée du navigateur, revalidée à chaque usage.",
+                "required": true,
+                "schema": {
+                  "$ref": "#/components/schemas/TakeoffVectorPlanNotModifiedCacheControlHeader"
                 }
               }
             }
@@ -60999,6 +61081,16 @@
         "additionalProperties": false
       },
       "GetTakeoffUnlistedFindsProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "GetTakeoffUnlistedFindsLectureParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "GetTakeoffUnlistedFindsPlanParameter": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -153905,6 +153997,28 @@
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "TakeoffVectorPlanIfNoneMatchHeader": {
+        "type": "string"
+      },
+      "TakeoffVectorPlanETagHeader": {
+        "type": "string",
+        "pattern": "^\"[0-9a-f]{64}-[0-9a-f]{32}\"$"
+      },
+      "TakeoffVectorPlanCacheControlHeader": {
+        "type": "string",
+        "enum": [
+          "private, no-cache",
+          "private, no-store"
+        ]
+      },
+      "TakeoffVectorPlanNotModifiedETagHeader": {
+        "type": "string",
+        "pattern": "^\"[0-9a-f]{64}-[0-9a-f]{32}\"$"
+      },
+      "TakeoffVectorPlanNotModifiedCacheControlHeader": {
+        "type": "string",
+        "const": "private, no-cache"
       },
       "ApiTakeoffMappingRulesResponse": {
         "type": "object",

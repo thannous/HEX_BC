@@ -25,10 +25,12 @@ import { countMarkPageFrames } from "@/lib/takeoff/count-mark-geometry-server";
 import { fictionalSheets } from "@/lib/takeoff/bench/count-pins/fiction";
 import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
 import { denseFictionalSheet } from "@/lib/takeoff/identical-symbols-dense.test-utils";
-import { identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
+import { IDENTICAL_SYMBOLS_LIMITS, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { forgetIdenticalSymbolPages } from "@/lib/takeoff/identical-symbols-server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { checkAttestedTakeoffPlan, readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
+import { IDENTICAL_ABORT_GRACE_MS, setSymbolThreadFactory } from "@/lib/takeoff/symbol-thread-server";
+import { computeSymbolsInProcess } from "@/lib/takeoff/symbol-thread.test-utils";
 
 import { POST } from "./route";
 
@@ -88,6 +90,8 @@ const tapOnPump = (extra: Record<string, unknown> = {}) => ({ jobId: JOB, planFi
   at: { x: pump().x / sheets[0].size.width, y: pump().y / sheets[0].size.height, tolerance: 0.0125 }, ...extra });
 
 beforeAll(async () => {
+  // The symbol thread's work in this process, where the doubles below hold or fail its page reads.
+  computeSymbolsInProcess();
   sheets = await fictionalSheets();
 }, 30_000);
 
@@ -222,6 +226,48 @@ describe("POST identical-symbols", () => {
     release();
     expect((await Promise.all(answers.map(async (response) => (await answerOf(await response)).status)))).toEqual(Array(6).fill("vector"));
   }, 30_000);
+
+  // Review (2026-12-09): a thread held by a step it cannot interrupt kept every tap's place until it answered.
+  it("frees the places of taps a held thread cannot answer by their deadline, then stops that thread past its grace", async () => {
+    const stopped: boolean[] = [];
+    let calls = 0;
+    // Threads held for good: they never answer.
+    setSymbolThreadFactory(() => {
+      const index = stopped.push(false) - 1;
+      return { postMessage: (message) => { if ((message as { kind: string }).kind === "call") calls++; }, on: () => undefined,
+        onExit: () => undefined, terminate: () => { stopped[index] = true; } };
+    });
+    const reached = async (count: number) => {
+      for (let turn = 0; calls < count && turn < 500; turn++) await new Promise((resolve) => setImmediate(resolve));
+      expect(calls).toBe(count);
+    };
+    const statusOf = async (response: Promise<Response>) => (await answerOf(await response)).status;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const held = Array.from({ length: 6 }, () => post(PROJECT, tapOnPump()));
+      await reached(6);
+      expect(await statusOf(post(PROJECT, tapOnPump()))).toBe("busy");
+      // At their deadline the six answer, and leave their places; the thread is still held.
+      await vi.advanceTimersByTimeAsync(IDENTICAL_SYMBOLS_LIMITS.elapsedMs + 250);
+      expect(await Promise.all(held.map(statusOf))).toEqual(Array(6).fill("limited"));
+      expect(stopped).toEqual([false]);
+      // A tap has a place again; the held thread is stopped past its grace, and the tap told to try again.
+      const next = post(PROJECT, tapOnPump());
+      await reached(7);
+      await vi.advanceTimersByTimeAsync(IDENTICAL_ABORT_GRACE_MS);
+      expect(stopped).toEqual([true]);
+      expect(await statusOf(next)).toBe("busy");
+      // The next tap starts another thread.
+      const fresh = post(PROJECT, tapOnPump());
+      await reached(8);
+      expect(stopped).toEqual([true, false]);
+      forgetIdenticalSymbolPages();
+      expect(await statusOf(fresh)).toBe("busy");
+    } finally {
+      vi.useRealTimers();
+      computeSymbolsInProcess();
+    }
+  });
 
   it("keeps the newer tap of a tab when the older one's rights are checked last", async () => {
     const check = hold(), read = hold();

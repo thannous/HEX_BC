@@ -819,11 +819,17 @@ function pdfjsLocation() {
   };
 }
 
-/** Extracts one page (1-based) in a child process killed at the deadline; throws VectorExtractionError, never a partial page. */
-export async function extractVectorPage(bytes: Uint8Array, page: number, options: { timeoutMs?: number; clock?: () => number; includeFilledSymbols?: boolean } = {}) {
+/**
+ * Extracts one page (1-based) in a child process killed at the deadline, or when `signal` aborts (as a time out); throws
+ * VectorExtractionError, never a partial page.
+ */
+export async function extractVectorPage(bytes: Uint8Array, page: number,
+  options: { timeoutMs?: number; clock?: () => number; includeFilledSymbols?: boolean; signal?: AbortSignal } = {}) {
   if (bytes.byteLength === 0 || bytes.byteLength > VECTOR_EXTRACTION_LIMITS.maxInputBytes) {
     throw new VectorExtractionError("too_large", "Le PDF est vide ou dépasse la taille lue par l’extraction vectorielle.");
   }
+  const interrupted = () => new VectorExtractionError("timeout", `Extraction vectorielle de la page ${page} interrompue.`);
+  if (options.signal?.aborted) throw interrupted();
   const clock = options.clock ?? (() => performance.now());
   const timeoutMs = options.timeoutMs ?? VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE;
   const { spawn } = await import("node:child_process");
@@ -847,6 +853,7 @@ export async function extractVectorPage(bytes: Uint8Array, page: number, options
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      options.signal?.removeEventListener("abort", abort);
       child.kill("SIGKILL");
       if ("value" in outcome) resolve(outcome.value);
       else reject(outcome.error);
@@ -855,6 +862,8 @@ export async function extractVectorPage(bytes: Uint8Array, page: number, options
     const timer = setTimeout(() => finish({
       error: new VectorExtractionError("timeout", `Extraction vectorielle de la page ${page} interrompue après ${deadline}.`),
     }), timeoutMs);
+    const abort = () => finish({ error: interrupted() });
+    options.signal?.addEventListener("abort", abort, { once: true });
     child.stdout.on("data", (chunk: Buffer) => {
       size += chunk.byteLength;
       if (size > VECTOR_EXTRACTION_LIMITS.maxOutputBytes) {

@@ -116,8 +116,9 @@ async function readingPlan(context: Context, projectId: string, jobId: string, k
 
   // The one rule of the attested bytes' route (with the generation of the copy as the member reads it), then whether the
   // copy's row still exists, to tell a copy the plan centre hides from this member from a copy gone.
+  // The job's row read above, with its preparation, is the one the check reads: not read again.
   const [attested, { data: copy, error: copyError }] = await Promise.all([
-    checkAttestedTakeoffPlan(context.supabase, context.tenantId, jobId, source.document_id),
+    checkAttestedTakeoffPlan(context.supabase, context.tenantId, jobId, source.document_id, job),
     service.from("plan_files").select("id").eq("tenant_id", context.tenantId).eq("id", fileId).maybeSingle(),
   ]);
   if (copyError) readFailure(copyError, "Impossible de lire le plan de cette lecture.");
