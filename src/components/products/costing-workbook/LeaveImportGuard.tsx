@@ -17,7 +17,14 @@ import { Button } from "@/components/ui/button";
  * is caught here before Next's own click handler, which leaves alone a click whose default is prevented. Back and
  * forward, and navigations started from code, are not caught.
  */
-export function LeaveImportGuard({ warn, guardLinks }: Readonly<{ warn: boolean; guardLinks: boolean }>) {
+export function LeaveImportGuard({ warn, guardLinks, title = "Quitter l’import ?",
+  description = "Les corrections, lignes écartées et familles choisies seront perdues. Exportez les corrections pour les garder." }: Readonly<{
+  warn: boolean;
+  guardLinks: boolean;
+  /** The question and what is lost, for another page that holds work of its own (the import's by default). */
+  title?: string;
+  description?: string;
+}>) {
   const [leaving, setLeaving] = useState<HTMLAnchorElement | null>(null);
   const leavingRef = useRef(false);
   // Left by « Quitter », the page is not asked about again, even when Next falls back to a full navigation. Only a
@@ -69,10 +76,8 @@ export function LeaveImportGuard({ warn, guardLinks }: Readonly<{ warn: boolean;
   return (
     <AlertDialog open={leaving !== null} onOpenChange={(open) => { if (!open) setLeaving(null); }}>
       <AlertDialogContent>
-        <AlertDialogTitle>Quitter l’import ?</AlertDialogTitle>
-        <AlertDialogDescription>
-          Les corrections, lignes écartées et familles choisies seront perdues. Exportez les corrections pour les garder.
-        </AlertDialogDescription>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel>Rester</AlertDialogCancel>
           <Button variant="danger" onClick={leave}>Quitter</Button>

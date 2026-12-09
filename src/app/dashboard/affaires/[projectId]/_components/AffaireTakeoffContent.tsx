@@ -126,6 +126,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     <>
       {canAddManualPoste ? <AffaireAddManualPosteButton projectId={projectId} size="sm" /> : null}
       <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
+      <Link href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`} className={buttonVariants({ variant: "outline", size: "sm" })}>Liaisons verticales</Link>
       {embedded && <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
         className={buttonVariants({ variant: "link", size: "sm" })}>
         {details ? "Retour aux métrés" : "Suivi par plan"}
