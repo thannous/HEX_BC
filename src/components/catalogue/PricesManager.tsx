@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ServerTableFilterBar } from "@/components/TableFilterBar";
 import type {
@@ -79,6 +79,9 @@ const PRICES_SORT_OPTIONS: SortOption[] = [
 
 const PRICE_PAGE_SIZES = [25, 50, 100] as const;
 
+/** Query flag set by « Ajouter un tarif » in the Produits row menu. */
+const NEW_TARIFF_PARAM = "new_tariff";
+
 export function PricesManager({
   embedded = false,
   productId = null,
@@ -89,7 +92,9 @@ export function PricesManager({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  // « Ajouter un tarif » from the Produits row menu lands here with this flag: the form opens on the product
+  // at mount, and the flag leaves the address so a reload or « Précédent » does not reopen it.
+  const [isFormOpen, setIsFormOpen] = useState(() => searchParams.get(NEW_TARIFF_PARAM) === "1");
   const [editingItem, setEditingItem] = useState<EnrichedPrice | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EnrichedPrice | null>(null);
 
@@ -141,6 +146,14 @@ export function PricesManager({
     },
     [pathname, router, searchParams]
   );
+
+  const hasNewTariffFlag = searchParams.has(NEW_TARIFF_PARAM);
+  const newTariffFlagDropped = useRef(false);
+  useEffect(() => {
+    if (!hasNewTariffFlag || newTariffFlagDropped.current) return;
+    newTariffFlagDropped.current = true;
+    updateUrl({ [NEW_TARIFF_PARAM]: null }, { replace: true, resetPage: false });
+  }, [hasNewTariffFlag, updateUrl]);
 
   useEffect(() => {
     if (searchInput === querySearch) return;
@@ -219,9 +232,17 @@ export function PricesManager({
     setIsFormOpen(true);
   }
 
-  const handleImported = useCallback(() => {
-    void refresh().catch(() => undefined);
+  // Bumped whenever this page creates, changes or removes offers: the reference price panel recomputes its
+  // proposal on the basis already entered, instead of showing the offers as they were before.
+  const [offersRevision, setOffersRevision] = useState(0);
+  const handleOffersChanged = useCallback(async () => {
+    setOffersRevision((current) => current + 1);
+    await refresh();
   }, [refresh]);
+
+  const handleImported = useCallback(() => {
+    void handleOffersChanged().catch(() => undefined);
+  }, [handleOffersChanged]);
 
 
   const content = (
@@ -242,7 +263,7 @@ export function PricesManager({
         </div>
       ) : null}
 
-      {productId ? <ProductReferencePricePanel key={productId} productId={productId} /> : null}
+      {productId ? <ProductReferencePricePanel key={productId} productId={productId} offersRevision={offersRevision} /> : null}
 
       {!embedded ? (
         <section
@@ -394,7 +415,7 @@ export function PricesManager({
           onProductQueryChange={searchProducts}
           defaultProductId={productId}
           onClose={closeForm}
-          onSaved={refresh}
+          onSaved={handleOffersChanged}
         />
       ) : null}
 
@@ -403,7 +424,7 @@ export function PricesManager({
           open
           target={deleteTarget}
           onClose={() => setDeleteTarget(null)}
-          onDeleted={refresh}
+          onDeleted={handleOffersChanged}
         />
       ) : null}
 
@@ -412,7 +433,7 @@ export function PricesManager({
           open={isTemplateImportOpen}
           onClose={() => setIsTemplateImportOpen(false)}
           onImported={async () => {
-            await Promise.all([refresh(), reloadLookups()]);
+            await Promise.all([handleOffersChanged(), reloadLookups()]);
           }}
         />
       ) : null}

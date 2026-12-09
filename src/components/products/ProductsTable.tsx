@@ -476,6 +476,17 @@ export function ProductsTable({
                           <TagsIcon aria-hidden="true" />
                           Voir les tarifs
                         </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="min-h-10 px-2"
+                          render={
+                            <Link
+                              href={`/dashboard/prices?product_id=${encodeURIComponent(product.id)}&new_tariff=1`}
+                            />
+                          }
+                        >
+                          <PlusIcon aria-hidden="true" />
+                          Ajouter un tarif
+                        </DropdownMenuItem>
                         {isDraft ? (
                           <DropdownMenuItem
                             className="min-h-10 px-2"

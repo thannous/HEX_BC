@@ -134,6 +134,21 @@ describe("ProductsTable, drafts", () => {
     expect(menu.queryByRole("menuitem", { name: "Valider" })).not.toBeInTheDocument();
   });
 
+  it("adds a tariff to the article straight from its row, on the prices page with the form open", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderTable();
+
+    const menu = await openActions(user, VALIDATED);
+    expect(menu.getByRole("menuitem", { name: "Ajouter un tarif" })).toHaveAttribute(
+      "href",
+      `/dashboard/prices?product_id=${VALIDATED.id}&new_tariff=1`,
+    );
+    expect(menu.getByRole("menuitem", { name: "Voir les tarifs" })).toHaveAttribute(
+      "href",
+      `/dashboard/prices?product_id=${VALIDATED.id}`,
+    );
+  });
+
   it("does not send a second validation while the row is updating", async () => {
     const user = userEvent.setup({ delay: null });
     const { onValidate } = renderTable(DRAFT.id);
