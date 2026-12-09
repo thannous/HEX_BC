@@ -73,10 +73,18 @@ export type TemplateProductChange = {
 };
 
 export type TemplateSupplierPricePreview = {
-  kind: "create" | "skip" | "blocked";
+  /** « excluded »: the line names a supplier, or a product whose family, the catalogue does not have; it is not imported. */
+  kind: "create" | "skip" | "blocked" | "excluded";
   current_cents: number | null;
   current_unit: string | null;
   message: string | null;
+};
+
+/** A name of the file the active company's catalogue does not have, and how many lines it leaves out. */
+export type TemplateUnresolvedName = {
+  name: string;
+  product_lines: number;
+  price_lines: number;
 };
 
 export type ProductPriceTemplatePreview = {
@@ -84,12 +92,34 @@ export type ProductPriceTemplatePreview = {
   products: Array<{
     reference: string;
     designation: string;
-    kind: "create" | "update" | "unchanged";
+    /** « excluded »: its family is not in the catalogue; the product and its supplier prices are not imported. */
+    kind: "create" | "update" | "unchanged" | "excluded";
     changes: TemplateProductChange[];
     price_proposal: { current_cents: number; proposed_cents: number } | null;
+    /** Why the product is not imported, for an excluded one. */
+    message?: string;
   }>;
   price_count: number;
   prices: TemplateSupplierPricePreview[];
+  /** What the import leaves out. Creating these names, then comparing again, brings their lines back. */
+  unresolved: {
+    suppliers: TemplateUnresolvedName[];
+    families: TemplateUnresolvedName[];
+  };
+  /** Same rules as POST /api/suppliers (administrators and engineers) and POST /api/catalogue/supply-types (administrators). */
+  can_create_suppliers: boolean;
+  can_create_families: boolean;
+};
+
+export type ProductPriceTemplateImportSummary = {
+  created_products: number;
+  updated_products: number;
+  created_prices: number;
+  /** Supplier prices of the file already in the catalogue (same date and threshold), kept as they are. */
+  skipped_prices: number;
+  /** Lines left out because the catalogue has no such family or supplier, as listed by the preview. */
+  excluded_products: number;
+  excluded_prices: number;
 };
 
 /** The key that matches a product reference of the template with a catalogue product: trimmed, lower case (fr-FR). */

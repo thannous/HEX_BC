@@ -340,6 +340,13 @@ const templateImportSummarySchema = z.object({
   updated_products: z.number().int().nonnegative(),
   created_prices: z.number().int().nonnegative(),
   skipped_prices: z.number().int().nonnegative(),
+  excluded_products: z.number().int().nonnegative(),
+  excluded_prices: z.number().int().nonnegative(),
+});
+const templateUnresolvedName = z.object({
+  name: z.string(),
+  product_lines: z.number().int().nonnegative(),
+  price_lines: z.number().int().nonnegative(),
 });
 const templateDiffValue = z.union([z.string(), z.number()]).nullable();
 const templateImportPreviewSchema = z.object({
@@ -347,17 +354,21 @@ const templateImportPreviewSchema = z.object({
   products: z.array(z.object({
     reference: z.string(),
     designation: z.string(),
-    kind: z.enum(["create", "update", "unchanged"]),
+    kind: z.enum(["create", "update", "unchanged", "excluded"]),
     changes: z.array(z.object({ field: z.string(), before: templateDiffValue, after: templateDiffValue })),
     price_proposal: z.object({ current_cents: z.number().int(), proposed_cents: z.number().int() }).nullable(),
+    message: z.string().optional(),
   })),
   price_count: z.number().int().nonnegative(),
   prices: z.array(z.object({
-    kind: z.enum(["create", "skip", "blocked"]),
+    kind: z.enum(["create", "skip", "blocked", "excluded"]),
     current_cents: z.number().int().nullable(),
     current_unit: z.string().nullable(),
     message: z.string().nullable(),
   })),
+  unresolved: z.object({ suppliers: z.array(templateUnresolvedName), families: z.array(templateUnresolvedName) }),
+  can_create_suppliers: z.boolean(),
+  can_create_families: z.boolean(),
 });
 
 const currencyRateCreateSchema = z.object({

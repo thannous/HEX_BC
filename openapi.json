@@ -75553,13 +75553,25 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "excluded_products": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "excluded_prices": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "created_products",
               "updated_products",
               "created_prices",
-              "skipped_prices"
+              "skipped_prices",
+              "excluded_products",
+              "excluded_prices"
             ],
             "additionalProperties": false
           }
@@ -75829,7 +75841,8 @@
                       "enum": [
                         "create",
                         "update",
-                        "unchanged"
+                        "unchanged",
+                        "excluded"
                       ]
                     },
                     "changes": {
@@ -75889,6 +75902,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "message": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -75916,7 +75932,8 @@
                       "enum": [
                         "create",
                         "skip",
-                        "blocked"
+                        "blocked",
+                        "excluded"
                       ]
                     },
                     "current_cents": {
@@ -75952,13 +75969,86 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "unresolved": {
+                "type": "object",
+                "properties": {
+                  "suppliers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "product_lines": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "price_lines": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "product_lines",
+                        "price_lines"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "families": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "product_lines": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "price_lines": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "product_lines",
+                        "price_lines"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "suppliers",
+                  "families"
+                ],
+                "additionalProperties": false
+              },
+              "can_create_suppliers": {
+                "type": "boolean"
+              },
+              "can_create_families": {
+                "type": "boolean"
               }
             },
             "required": [
               "fingerprint",
               "products",
               "price_count",
-              "prices"
+              "prices",
+              "unresolved",
+              "can_create_suppliers",
+              "can_create_families"
             ],
             "additionalProperties": false
           }

@@ -168,6 +168,9 @@ describe("ProductPriceTemplateImport", () => {
           ], price_proposal: null }],
           price_count: prices.length,
           prices: prices.map(() => ({ kind: "create", current_cents: null, message: null })),
+          unresolved: { suppliers: [], families: [] },
+          can_create_suppliers: true,
+          can_create_families: false,
         }
         : { created_products: 0, updated_products: 1, created_prices: 1, skipped_prices: 0 };
       return Response.json({ data });
@@ -234,6 +237,9 @@ describe("ProductPriceTemplateImport", () => {
       products: [{ reference: "TUBE-001", designation: "Tube inox 15 mm", kind: "create", changes: [], price_proposal: null }],
       price_count: 1,
       prices: [{ kind: "create", current_cents: null, current_unit: null, message: null }],
+      unresolved: { suppliers: [], families: [] },
+      can_create_suppliers: true,
+      can_create_families: false,
     };
     const request = vi.mocked(fetch)
       .mockResolvedValueOnce(Response.json(
@@ -255,5 +261,95 @@ describe("ProductPriceTemplateImport", () => {
     expect(request.mock.calls[1][0]).toBe("/api/catalogue/template-import/preview");
     // The comparison can be run again once it succeeded, after a change made elsewhere.
     expect(screen.getByRole("button", { name: "Revérifier" })).toBeEnabled();
+  });
+
+  it("montre ce qui ne sera pas importé, crée les familles manquantes, revérifie puis compte les lignes non importées", async () => {
+    const user = userEvent.setup();
+    const initial = buildResult();
+    mocks.parseWorkbook.mockResolvedValue({
+      ...initial,
+      products: [initial.products[0], { ...initial.products[0], reference: "POMPE-1", family: "Pompes" }],
+      prices: [initial.prices[0], { ...initial.prices[0], supplier_name: "ARCUS" }],
+    });
+    const unresolvedPreview = {
+      fingerprint: "avant",
+      products: [
+        { reference: "TUBE-001", designation: "Tube inox 15 mm", kind: "create", changes: [], price_proposal: null },
+        { reference: "POMPE-1", designation: "Tube inox 15 mm", kind: "excluded", changes: [], price_proposal: null,
+          message: "Famille « Pompes » absente du catalogue : produit non importé." },
+      ],
+      price_count: 2,
+      prices: [
+        { kind: "create", current_cents: null, current_unit: null, message: null },
+        { kind: "excluded", current_cents: null, current_unit: null,
+          message: "Fournisseur « ARCUS » absent du catalogue : tarif non importé." },
+      ],
+      unresolved: {
+        suppliers: [{ name: "ARCUS", product_lines: 0, price_lines: 1 }],
+        families: [{ name: "Pompes", product_lines: 1, price_lines: 0 }],
+      },
+      can_create_suppliers: true,
+      can_create_families: true,
+    };
+    const familiesCreated = {
+      ...unresolvedPreview,
+      fingerprint: "après",
+      products: [unresolvedPreview.products[0], { ...unresolvedPreview.products[1], kind: "create", message: undefined }],
+      unresolved: { ...unresolvedPreview.unresolved, families: [] },
+    };
+    const request = vi.mocked(fetch).mockImplementation(async (url) => {
+      if (url === "/api/catalogue/supply-types") return Response.json({ data: { item: { id: "f", code: "pompes", name: "Pompes" } } }, { status: 201 });
+      if (url === "/api/catalogue/template-import/preview") {
+        const created = request.mock.calls.some(([called]) => called === "/api/catalogue/supply-types");
+        return Response.json({ data: created ? familiesCreated : unresolvedPreview });
+      }
+      return Response.json({ data: {
+        created_products: 2, updated_products: 0, created_prices: 1, skipped_prices: 0, excluded_products: 0, excluded_prices: 1,
+      } }, { status: 201 });
+    });
+
+    render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+
+    const unresolved = await screen.findByRole("region", { name: "Lignes non importées" });
+    expect(within(unresolved).getByText(/1 produit\(s\) et 1 tarif\(s\) ne seront pas importés/)).toBeInTheDocument();
+    expect(within(unresolved).getByRole("list", { name: "Familles absentes du catalogue" })).toHaveTextContent("Pompes — 1 produit(s)");
+    expect(within(unresolved).getByRole("list", { name: "Fournisseurs absents du catalogue" })).toHaveTextContent("ARCUS — 1 tarif(s)");
+    expect(screen.getByText("Fournisseur « ARCUS » absent du catalogue : tarif non importé.")).toBeInTheDocument();
+    // Nothing unresolved blocks: the lines are left out, as shown.
+    expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeEnabled();
+
+    await user.click(within(unresolved).getByRole("button", { name: "Créer la famille manquante" }));
+
+    await vi.waitFor(() => expect(screen.queryByRole("list", { name: "Familles absentes du catalogue" })).not.toBeInTheDocument());
+    const creation = request.mock.calls.find(([url]) => url === "/api/catalogue/supply-types");
+    expect(JSON.parse(String(creation?.[1]?.body))).toEqual({ name: "Pompes" });
+    expect(screen.getByRole("button", { name: "Créer le fournisseur manquant" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Confirmer l'import" }));
+    await screen.findByText(/1 tarif\(s\) non importé\(s\)/);
+    const confirmation = request.mock.calls.find(([url]) => url === "/api/catalogue/template-import");
+    expect(JSON.parse(String(confirmation?.[1]?.body)).preview_fingerprint).toBe("après");
+  });
+
+  it("ne propose pas de créer les familles à qui ne peut pas les créer", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetch).mockResolvedValue(Response.json({ data: {
+      fingerprint: "aperçu",
+      products: [{ reference: "TUBE-001", designation: "Tube inox 15 mm", kind: "excluded", changes: [], price_proposal: null,
+        message: "Famille « Tuyauterie » absente du catalogue : produit non importé." }],
+      price_count: 1,
+      prices: [{ kind: "excluded", current_cents: null, current_unit: null, message: "Produit non importé." }],
+      unresolved: { suppliers: [], families: [{ name: "Tuyauterie", product_lines: 1, price_lines: 1 }] },
+      can_create_suppliers: true,
+      can_create_families: false,
+    } }));
+
+    render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+
+    const unresolved = await screen.findByRole("region", { name: "Lignes non importées" });
+    expect(within(unresolved).getByText("Seul un administrateur peut créer les familles.")).toBeInTheDocument();
+    expect(within(unresolved).queryByRole("button")).not.toBeInTheDocument();
   });
 });
