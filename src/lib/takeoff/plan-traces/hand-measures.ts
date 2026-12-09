@@ -598,7 +598,11 @@ export function handMeasuresOffered(input: { earlierReading: boolean; sentRevisi
     && !dossierWithoutBound(input);
 }
 
-/** A dossier's copy whose last page no source records: the database writer refuses a tracé on it at every page. */
+/**
+ * A dossier's copy whose last page no source records (the confirmed source carries the dossier's count, which a launch
+ * requires, and no launch's manifest counted it): the database writer refuses a tracé on it at every page. A launch of
+ * its analysis records its count.
+ */
 function dossierWithoutBound(input: { dossier?: boolean; pageCount?: number | null }) {
   return input.dossier === true && !input.pageCount;
 }
@@ -607,7 +611,7 @@ function dossierWithoutBound(input: { dossier?: boolean; pageCount?: number | nu
  * Why the detail of a poste cannot offer hand measures on the plan right now, in priority order; returns `null` when
  * `handMeasuresOffered(input)` is true. `dossier`: the plan shown is the dossier's current copy (no reading of the poste
  * on it), whose digest is known only when the affaire's confirmed preparation names that copy, and whose `pageCount` is its
- * last page as the database writer resolves it (none: a preparation confirmed before it recorded a count, to confirm again).
+ * last page as the database writer resolves it (none: no source counted it, until a launch of its analysis does).
  */
 export function handMeasuresUnavailableReason(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
   hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
@@ -635,7 +639,7 @@ export function handMeasuresUnavailableReason(input: { earlierReading: boolean; 
       : "Le plan source de ce poste n’est pas disponible pour le tracé.";
   }
   if (dossierWithoutBound(input)) {
-    return "Le nombre de pages de ce plan n’est pas connu : confirmez de nouveau le plan dans « Paramètres du métré » pour tracer dessus.";
+    return "Le nombre de pages de ce plan n’est pas connu : lancez son analyse depuis « Préparer le métré », puis tracez dessus.";
   }
   if (!isHandMeasureUnit(input.unit)) {
     const unit = input.unit?.trim();

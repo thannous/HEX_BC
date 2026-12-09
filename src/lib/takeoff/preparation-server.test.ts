@@ -954,20 +954,17 @@ describe("the sealing of a member's confirmation", () => {
     expect(f.getRecord()?.confirmed_snapshot).toBeNull();
   });
 
-  // A plan confirmed without any count in the dossier or a launch: the count read on its bytes is recorded in the confirmed
-  // source, the last page a hand tracé takes when no reading answered (private.takeoff_plan_trace_confirmed_copy reads it
-  // first): page 2 of a two-page PDF within it, page 3 past it.
-  it("records in the confirmed source the pages counted on a plan's bytes when the dossier knows none", async () => {
+  // A plan confirmed without any count in the dossier: its confirmed source keeps the dossier's count, none, even though
+  // the sealing counted its bytes. A launch refuses a confirmed plan whose count is not the dossier's
+  // (private.enforce_takeoff_job_preparation, TAKEOFF_PREPARATION_SOURCE_STALE, read as « Accès refusé. »).
+  it("keeps the dossier's count, none, in the confirmed source of a plan the dossier counts no pages for", async () => {
     const f = fixture();
     f.file.page_count = null;
     f.contents.set(f.file.file_path, await pdfOfPages(2));
     f.file.file_size_bytes = f.contents.get(f.file.file_path)!.byteLength;
     await confirmPlanSet(M3_PLAN_SET_ID);
     const snapshot = f.getRecord()?.confirmed_snapshot as { preparation: { sources: Array<{ document_id: string; page_count: number | null }> } };
-    const recorded = snapshot.preparation.sources.find((source) => source.document_id === f.file.id)!;
-    expect(recorded.page_count).toBe(2);
-    expect(2).toBeLessThanOrEqual(recorded.page_count!);
-    expect(3).toBeGreaterThan(recorded.page_count!);
+    expect(snapshot.preparation.sources.find((source) => source.document_id === f.file.id)?.page_count).toBeNull();
   });
 
   // A count the dossier already records is the one kept.

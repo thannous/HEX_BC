@@ -633,12 +633,12 @@ describe("where the detail of a poste offers the hand measures", () => {
     // The dossier's copy (no reading of the poste on it): its digest is the confirmed preparation's, or it is not confirmed.
     expect(handMeasuresUnavailableReason({ ...offered, dossier: true, pageCount: 2 })).toBeNull();
     expect(handMeasuresOffered({ ...offered, dossier: true, pageCount: 2 })).toBe(true);
-    // Its last page unknown (a preparation confirmed before it recorded a count): the writer would refuse page 1, so no
-    // tracé is offered, and the member is told to confirm the plan again.
+    // Its last page unknown (no source counted it): the writer would refuse page 1, so no
+    // tracé is offered, and the member is told to launch its analysis, which records its count.
     for (const pageCount of [null, undefined, 0]) {
       expect(handMeasuresOffered({ ...offered, dossier: true, pageCount }), String(pageCount)).toBe(false);
       expect(handMeasuresUnavailableReason({ ...offered, dossier: true, pageCount }), String(pageCount)).toBe(
-        "Le nombre de pages de ce plan n’est pas connu : confirmez de nouveau le plan dans « Paramètres du métré » pour tracer dessus.");
+        "Le nombre de pages de ce plan n’est pas connu : lancez son analyse depuis « Préparer le métré », puis tracez dessus.");
     }
     // A reading's sealed copy keeps its own bound, checked by the writer: no page count is asked of it here.
     expect(handMeasuresOffered({ ...offered, pageCount: null })).toBe(true);

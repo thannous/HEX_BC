@@ -365,7 +365,7 @@ describe("resolveItemDetailPlan, a plan of the dossier", () => {
   });
 
   // The last page of that copy, in the database writer's order: the confirmed source's count, else the largest a launch of
-  // the affaire sealed for these bytes, else the copy's row's; none for a preparation confirmed before it recorded one.
+  // the affaire sealed for these bytes, else the copy's row's; none when no source counted it.
   it("gives the confirmed copy's last page as the writer resolves it, or none", async () => {
     const copies = [{ id: COPY_B, current: true, generation: "2", piece: PIECE }];
     const confirmed = snapshot([{ id: COPY_B, name: "Plan RDC indice B.pdf" }]);

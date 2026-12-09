@@ -56168,7 +56168,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Pages de la copie montrée ; sans lecture, la dernière page qu’un tracé peut prendre sur la copie confirmée (null : à reconfirmer)."
+                    "description": "Pages de la copie montrée ; sans lecture, la dernière page qu’un tracé peut prendre sur la copie confirmée (null : inconnue tant qu’aucune analyse ne l’a comptée)."
                   },
                   "pagesRead": {
                     "type": "array",
