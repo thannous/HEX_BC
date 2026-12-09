@@ -38,7 +38,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TEMPLATE_FILE_URL } from "@/lib/catalogue/product-price-template-client";
+import { MERGEONE_TEMPLATE_URL } from "@/lib/catalogue/mergeone-workbook-contract";
 import { PARIS_DAY_FORMAT } from "@/lib/format/fr";
 import { cn } from "@/lib/utils";
 
@@ -236,11 +236,11 @@ export function ProductsTable({
                   </Button>
                   <a
                     className={buttonVariants({ variant: "outline", size: "md" })}
-                    href={TEMPLATE_FILE_URL}
+                    href={MERGEONE_TEMPLATE_URL}
                     download
                   >
                     <DownloadIcon aria-hidden="true" />
-                    Télécharger le modèle
+                    Télécharger le modèle vide
                   </a>
                   <Button
                     variant="outline"

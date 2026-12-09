@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { PlusIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
 import useSWR from "swr";
 
+import { AssemblyLibraryActionsMenu } from "@/components/catalogue/AssemblyLibraryActionsMenu";
 import {
   AssemblyEditorDialog,
   type AssemblyEditorInput,
@@ -240,14 +241,17 @@ export default function EstimateAssembliesPage() {
         title="Bibliothèque d'ouvrages"
         description="Créez et réutilisez des groupes de lignes préconfigurés dans vos chiffrages."
         actions={
-          <Button
-            variant="primary"
-            size="md"
-            onClick={openCreateModal}
-            leftIcon={<PlusIcon aria-hidden="true" />}
-          >
-            Nouvel ouvrage
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={openCreateModal}
+              leftIcon={<PlusIcon aria-hidden="true" />}
+            >
+              Nouvel ouvrage
+            </Button>
+            <AssemblyLibraryActionsMenu search={search} />
+          </div>
         }
       />
     }>

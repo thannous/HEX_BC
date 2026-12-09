@@ -5,7 +5,6 @@ import {
   BookOpenIcon,
   DatabaseIcon,
   ListChecksIcon,
-  DownloadIcon,
   FileSpreadsheetIcon,
   HistoryIcon,
   InfoIcon,
@@ -15,6 +14,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 
+import { MergeOneWorkbookMenuItems } from "@/components/catalogue/MergeOneWorkbookMenuItems";
 import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import type { ProductCatalogueCounters } from "@/components/products/product-view";
 import {
@@ -23,7 +23,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { TEMPLATE_FILE_URL } from "@/lib/catalogue/product-price-template-client";
 
 function formatCount(value: number) {
   return value.toLocaleString("fr-FR");
@@ -37,6 +36,7 @@ export function ProductCatalogueMenu({
   supplierBasePreviewHref,
   onSupplyTypes,
   onImportHistory,
+  exportUrl,
 }: {
   stats: ProductCatalogueCounters;
   onTemplateImport: () => void;
@@ -48,6 +48,8 @@ export function ProductCatalogueMenu({
   onSupplyTypes?: () => void;
   /** Opens the recent imports of the catalogue, from where an import can be undone. */
   onImportHistory?: () => void;
+  /** The articles of the list as currently filtered, as a MergeOne workbook (mergeOneExportUrl). */
+  exportUrl: string;
 }) {
   return (
     <PageActionsMenu label="Ouvrir les actions du catalogue">
@@ -119,11 +121,10 @@ export function ProductCatalogueMenu({
             <ListChecksIcon aria-hidden="true" />
             Références fournisseur à vérifier
           </DropdownMenuItem>
-          <DropdownMenuItem className="min-h-10 px-2" render={<a download href={TEMPLATE_FILE_URL} />}>
-            <DownloadIcon aria-hidden="true" />
-            Télécharger le modèle
-          </DropdownMenuItem>
         </DropdownMenuGroup>
+
+        <DropdownMenuSeparator />
+        <MergeOneWorkbookMenuItems exportUrl={exportUrl} exportFileName="mergeone-articles.xlsx" />
 
         <DropdownMenuSeparator />
         {onSupplyTypes ? (

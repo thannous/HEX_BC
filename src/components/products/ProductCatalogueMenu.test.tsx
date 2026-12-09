@@ -20,6 +20,7 @@ describe("ProductCatalogueMenu, État du catalogue", () => {
         onTemplateImport={vi.fn()}
         onCsvImport={vi.fn()}
         workbookImportHref="/dashboard/products/import-workbook"
+        exportUrl="/api/catalogue/mergeone-workbook?scope=articles"
       />,
     );
     await user.click(screen.getByRole("button", { name: "Ouvrir les actions du catalogue" }));
@@ -29,5 +30,35 @@ describe("ProductCatalogueMenu, État du catalogue", () => {
     expect(terms).toEqual(["Actifs", "Avec prix", "Sans prix"]);
     expect(values).toEqual(["2 484", "408", "2 076"]);
     expect(menu.queryByText(/Couverts|Sans tarif|À revalider/)).not.toBeInTheDocument();
+  });
+});
+
+describe("ProductCatalogueMenu, Excel", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("exports the filtered list and downloads the empty workbook, instead of the static v3 template", async () => {
+    const user = userEvent.setup({ delay: null });
+    const fetchMock = vi.fn(async () => new Response(new Blob(["xlsx"]), {
+      status: 200, headers: { "Content-Disposition": 'attachment; filename="mergeone-articles-2026-12-09.xlsx"' },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <ProductCatalogueMenu
+        stats={{ active: 1, covered: 0, withoutSupplierPrice: 0, stale: 0, draft: 0, archived: 0, withReferencePrice: 0, withoutReferencePrice: 1 }}
+        onTemplateImport={vi.fn()}
+        onCsvImport={vi.fn()}
+        workbookImportHref="/dashboard/products/import-workbook"
+        exportUrl="/api/catalogue/mergeone-workbook?scope=articles&q=tube"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Ouvrir les actions du catalogue" }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Importer produits et tarifs" })).toBeInTheDocument();
+    expect(menu.queryByRole("menuitem", { name: "Télécharger le modèle" })).not.toBeInTheDocument();
+    await user.click(menu.getByRole("menuitem", { name: "Exporter vers Excel" }));
+    expect(fetchMock).toHaveBeenCalledWith("/api/catalogue/mergeone-workbook?scope=articles&q=tube", { credentials: "same-origin" });
   });
 });

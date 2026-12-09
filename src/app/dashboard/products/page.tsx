@@ -25,6 +25,7 @@ import type {
   SortOption,
 } from "@/components/TableFilterBar";
 import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu";
+import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-contract";
 import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
 import { ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
@@ -598,6 +599,7 @@ export default function ProductsPage() {
               supplierBasePreviewHref={tenantRole && canAddToCatalogue(tenantRole) ? "/dashboard/products/import-supplier-base" : undefined}
               onSupplyTypes={() => setIsSupplyTypesOpen(true)}
               onImportHistory={() => setIsImportHistoryOpen(true)}
+              exportUrl={mergeOneExportUrl("articles", apiUrl.split("?")[1] ?? "")}
             />
           </div>
         }

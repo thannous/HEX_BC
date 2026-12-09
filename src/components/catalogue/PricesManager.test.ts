@@ -261,8 +261,8 @@ describe("PricesManager, même présentation que Produits", () => {
     await user.click(screen.getByRole("button", { name: "Ouvrir les actions des prix fournisseurs" }));
     const items = (await screen.findAllByRole("menuitem")).map((entry) => entry.textContent);
     expect(items).toEqual(expect.arrayContaining([
-      "Importer le modèle produits + tarifs", "Importer un CSV de prix", "Mode avancé (JSON)", "Télécharger le modèle",
-      "Historique des imports",
+      "Importer le modèle produits + tarifs", "Importer un CSV de prix", "Mode avancé (JSON)", "Historique des imports",
+      "Exporter vers Excel", "Télécharger le modèle vide",
     ]));
     await user.click(screen.getByRole("menuitem", { name: "Importer un CSV de prix" }));
     expect(await screen.findByTestId("csv-import")).toBeInTheDocument();

@@ -6,7 +6,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BracesIcon,
-  DownloadIcon,
   FileSpreadsheetIcon,
   HistoryIcon,
   PackageIcon,
@@ -31,6 +30,7 @@ import { PRICE_COLUMNS, PRICE_COLUMNS_CONFIG, PRICES_TABLE_ID } from "@/componen
 import type { EnrichedPrice, SupplierPricesCounters } from "@/components/catalogue/prices-manager/types";
 import { usePriceLookups } from "@/components/catalogue/prices-manager/usePriceLookups";
 import { useSupplierPricesList } from "@/components/catalogue/prices-manager/useSupplierPricesList";
+import { MergeOneWorkbookMenuItems } from "@/components/catalogue/MergeOneWorkbookMenuItems";
 import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import { QuickFilterChips, isQuickFilterValueActive, type QuickFilterChip } from "@/components/data-table/QuickFilterChips";
 import { nextSortDirection } from "@/components/data-table/SortableHeader";
@@ -50,7 +50,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
-import { TEMPLATE_FILE_URL } from "@/lib/catalogue/product-price-template-client";
+import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-contract";
 import {
   SUPPLIER_OFFER_VALIDITY_LABELS,
   SUPPLIER_OFFER_VALIDITY_STATES,
@@ -368,15 +368,13 @@ export function PricesManager({
           <BracesIcon aria-hidden="true" />
           Mode avancé (JSON)
         </DropdownMenuItem>
-        <DropdownMenuItem className="min-h-10 px-2" render={<a download href={TEMPLATE_FILE_URL} />}>
-          <DownloadIcon aria-hidden="true" />
-          Télécharger le modèle
-        </DropdownMenuItem>
         <DropdownMenuItem className="min-h-10 px-2" onSelect={() => setIsImportHistoryOpen(true)}>
           <HistoryIcon aria-hidden="true" />
           Historique des imports
         </DropdownMenuItem>
       </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <MergeOneWorkbookMenuItems exportUrl={mergeOneExportUrl("tariffs", queryString)} exportFileName="mergeone-tarifs.xlsx" />
       <DropdownMenuSeparator />
       <DropdownMenuItem className="min-h-10 px-2" render={<Link href="/dashboard/suppliers" />}>
         <UsersIcon aria-hidden="true" />

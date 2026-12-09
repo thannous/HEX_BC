@@ -11777,6 +11777,262 @@
         }
       }
     },
+    "/api/catalogue/mergeone-workbook": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Exporter un classeur MergeOne ou télécharger le modèle vide",
+        "description": "Classeur Excel MergeOne (modèle 4.0) aux feuilles fixes : Lisez-moi, Articles, Tarifs fournisseurs, Kits, Lignes de kit, Listes. scope=articles écrit les articles de la page Produits, scope=tariffs les tarifs de la page Prix fournisseurs, scope=kits les ouvrages de la bibliothèque et leurs lignes, chacun filtré avec les paramètres de liste de sa page, sans pagination ; scope=template écrit le modèle vide (en-têtes, listes, consignes). Les autres feuilles sont présentes et vides ; Listes est toujours remplie (unités, familles et fournisseurs actifs de l’entreprise active, rôles de main-d’œuvre actifs de l’appelant). Chaque ligne porte son identifiant MergeOne (colonne grisée). Un texte commençant par =, +, - ou @ est écrit derrière une apostrophe. Lecture seule, ouverte à tout membre qui peut lire la page.",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Contenu du classeur.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookScopeParameter"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Recherche de la page Produits ou Prix fournisseurs.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookQParameter"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Recherche de la bibliothèque d’ouvrages (scope=kits).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookSearchParameter"
+            }
+          },
+          {
+            "name": "material",
+            "in": "query",
+            "description": "Filtre matière de la page Produits.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookMaterialParameter"
+            }
+          },
+          {
+            "name": "supply_type",
+            "in": "query",
+            "description": "Filtre famille de la page Produits.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookSupplyTypeParameter"
+            }
+          },
+          {
+            "name": "unit",
+            "in": "query",
+            "description": "Filtre unité de la page Produits ou Prix fournisseurs.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookUnitParameter"
+            }
+          },
+          {
+            "name": "price_status",
+            "in": "query",
+            "description": "Filtre historique de la page Produits.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookPriceStatusParameter"
+            }
+          },
+          {
+            "name": "reference_price",
+            "in": "query",
+            "description": "Filtre prix de référence de la page Produits.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookReferencePriceParameter"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filtre actif ou archivé de la page Produits.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookStatusParameter"
+            }
+          },
+          {
+            "name": "catalogue_status",
+            "in": "query",
+            "description": "Filtre brouillon ou validé de la page Produits.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookCatalogueStatusParameter"
+            }
+          },
+          {
+            "name": "import_batch",
+            "in": "query",
+            "description": "Articles d’un import de l’entreprise active (page Produits).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookImportBatchParameter"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "État du tarif (page Prix fournisseurs).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookStateParameter"
+            }
+          },
+          {
+            "name": "missing_supplier_reference",
+            "in": "query",
+            "description": "Tarifs sans référence fournisseur (page Prix fournisseurs).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookMissingSupplierReferenceParameter"
+            }
+          },
+          {
+            "name": "supplier_id",
+            "in": "query",
+            "description": "Fournisseur (page Prix fournisseurs).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookSupplierIdParameter"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "description": "Article (page Prix fournisseurs).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookProductIdParameter"
+            }
+          },
+          {
+            "name": "freshness",
+            "in": "query",
+            "description": "Ancien filtre d’ancienneté (page Prix fournisseurs).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookFreshnessParameter"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Tri de la page.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookSortParameter"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "description": "Sens du tri.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExportMergeoneWorkbookDirParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Classeur .xlsx en pièce jointe.",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Plus de 5 000 lignes à exporter (MERGEONE_EXPORT_TOO_LARGE) : affinez les filtres de la liste.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/catalogue/reference-price": {
       "get": {
         "tags": [
@@ -74659,6 +74915,139 @@
           "data"
         ],
         "additionalProperties": false
+      },
+      "ExportMergeoneWorkbookScopeParameter": {
+        "type": "string",
+        "enum": [
+          "articles",
+          "tariffs",
+          "kits",
+          "template"
+        ]
+      },
+      "ExportMergeoneWorkbookQParameter": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "ExportMergeoneWorkbookSearchParameter": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "ExportMergeoneWorkbookMaterialParameter": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "ExportMergeoneWorkbookSupplyTypeParameter": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "ExportMergeoneWorkbookUnitParameter": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "ExportMergeoneWorkbookPriceStatusParameter": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "fresh",
+            "aging",
+            "stale",
+            "none"
+          ]
+        }
+      },
+      "ExportMergeoneWorkbookReferencePriceParameter": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "set",
+            "missing"
+          ]
+        }
+      },
+      "ExportMergeoneWorkbookStatusParameter": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "active",
+            "archived"
+          ]
+        }
+      },
+      "ExportMergeoneWorkbookCatalogueStatusParameter": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "ExportMergeoneWorkbookImportBatchParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ExportMergeoneWorkbookStateParameter": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "current",
+            "watch",
+            "expired",
+            "upcoming"
+          ]
+        }
+      },
+      "ExportMergeoneWorkbookMissingSupplierReferenceParameter": {
+        "type": "string",
+        "enum": [
+          "0",
+          "1",
+          "true",
+          "false"
+        ]
+      },
+      "ExportMergeoneWorkbookSupplierIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ExportMergeoneWorkbookProductIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ExportMergeoneWorkbookFreshnessParameter": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "fresh",
+            "aging",
+            "stale"
+          ]
+        }
+      },
+      "ExportMergeoneWorkbookSortParameter": {
+        "type": "string",
+        "maxLength": 40
+      },
+      "ExportMergeoneWorkbookDirParameter": {
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ]
       },
       "ReferencePriceProductId": {
         "type": "string",
