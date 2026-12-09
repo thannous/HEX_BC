@@ -172,7 +172,7 @@ export type CataloguePlan = {
   price_creates: PriceCreatePayload[];
   price_updates: PriceUpdatePayload[];
   /** Articles of the file (created or existing) by reference key: the kit lines name them too. */
-  articleIdsByReference: Map<string, { id: string; unit_price_cents: number; unit: string; inError: boolean }>;
+  articleIdsByReference: Map<string, { id: string; designation: string; unit_price_cents: number; unit: string; inError: boolean }>;
 };
 
 export type CataloguePlanInput = {
@@ -327,7 +327,7 @@ const header = <Key extends string>(columns: readonly MergeOneColumn<Key>[], key
 
 const NOT_IN_COMPANY = "Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne.";
 
-type ArticleOutcome = { id: string; reference: string; unit_price_cents: number; unit: string; inError: boolean };
+type ArticleOutcome = { id: string; reference: string; designation: string; unit_price_cents: number; unit: string; inError: boolean };
 
 function planArticles(
   rows: readonly MergeOneRawRow[],
@@ -400,7 +400,7 @@ function planArticles(
       previews.push({ row: line.row, label, notes, ...preview });
       if (reference) {
         out.articleIdsByReference.set(normalizedReference(reference), outcome ?? {
-          id: resolvedId ?? "", reference, unit_price_cents: 0, unit: unit ?? "", inError: true,
+          id: resolvedId ?? "", reference, designation: designation ?? "", unit_price_cents: 0, unit: unit ?? "", inError: true,
         });
       }
     };
@@ -421,7 +421,7 @@ function planArticles(
         material, grade, dimensions, standard, unit, unit_price_cents: referencePrice ?? 0, is_active: !archived,
       });
       finish({ status: "create", changes: [], errors: [] }, {
-        id: createdId, reference, unit_price_cents: referencePrice ?? 0, unit, inError: false,
+        id: createdId, reference, designation, unit_price_cents: referencePrice ?? 0, unit, inError: false,
       });
       continue;
     }
@@ -444,7 +444,7 @@ function planArticles(
         storedPrice === null ? "aucun" : displayCents(storedPrice)} enregistré. Le prix de référence se valide sur la fiche article.`);
     }
 
-    const outcome = { id: existing.id, reference, unit_price_cents: existing.unit_price_cents, unit: existing.unit, inError: false };
+    const outcome = { id: existing.id, reference, designation, unit_price_cents: existing.unit_price_cents, unit: existing.unit, inError: false };
     if (changes.length === 0) {
       unchanged += 1;
       if (notes.length > 0) previews.push({ row: line.row, label, status: "unchanged", changes, errors: [], notes });

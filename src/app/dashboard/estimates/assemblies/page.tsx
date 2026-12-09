@@ -250,7 +250,7 @@ export default function EstimateAssembliesPage() {
             >
               Nouvel ouvrage
             </Button>
-            <AssemblyLibraryActionsMenu search={search} />
+            <AssemblyLibraryActionsMenu search={search} onChanged={async () => { await mutate(); }} />
           </div>
         }
       />

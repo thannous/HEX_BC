@@ -42,6 +42,8 @@ import {
 
 export type ProductPriceTemplateImportProps = {
   open: boolean;
+  /** The dialog's title: the products and tariffs pages keep « Importer des produits et tarifs ». */
+  title?: string;
   onClose: () => void;
   /**
    * With what the import did, and its batch in the history (the page's banner and filter name it): a file of the
@@ -68,6 +70,7 @@ const currencyFormatter = new Intl.NumberFormat("fr-FR", {
 
 export function ProductPriceTemplateImport({
   open,
+  title = "Importer des produits et tarifs",
   onClose,
   onImported,
 }: Readonly<ProductPriceTemplateImportProps>) {
@@ -331,7 +334,7 @@ export function ProductPriceTemplateImport({
     >
       <DialogContent size="full" className="sm:max-w-6xl">
         <DialogHeader>
-          <DialogTitle>Importer des produits et tarifs</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             Importez un classeur MergeOne (export ou modèle vide complété) : il est comparé au catalogue avant tout import.
           </DialogDescription>

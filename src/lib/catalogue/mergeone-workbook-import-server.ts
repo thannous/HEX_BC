@@ -27,6 +27,7 @@ import {
   type KitPlan,
   type KitPlanSnapshot,
 } from "@/lib/catalogue/mergeone-workbook-plan-kits";
+import { workbookKey } from "@/lib/catalogue/mergeone-workbook-format";
 import {
   mergeOneImportResultSchema,
   mergeOneWorkbookImportSchema,
@@ -181,27 +182,28 @@ async function loadKitSnapshot(
   tenantRole: string,
   lookups: ReturnType<typeof kitSheetsLookups>,
 ): Promise<KitPlanSnapshot> {
-  if (lookups.kitIds.length === 0 && lookups.kitCodes.length === 0 && lookups.kitNames.length === 0 && !lookups.hasRows) {
-    return { kits: [], items: [], members: [], laborRoles: [], canWrite: true, productsById: new Map() };
-  }
-  const [byId, byCode, byName, roles] = await Promise.all([
-    readAllRowsInChunks(lookups.kitIds, (ids) => supabase.from("estimate_assemblies")
-      .select("id, name, reference_code, unit, description, updated_at", { count: "exact" }).eq("tenant_id", tenantId).in("id", ids)),
-    readAllRowsInChunks(lookups.kitCodes, (codes) => supabase.from("estimate_assemblies")
-      .select("id, name, reference_code, unit, description, updated_at", { count: "exact" }).eq("tenant_id", tenantId).in("reference_code", codes)),
-    readAllRowsInChunks(lookups.kitNames, (names) => supabase.from("estimate_assemblies")
-      .select("id, name, reference_code, unit, description, updated_at", { count: "exact" }).eq("tenant_id", tenantId).in("name", names)),
-    // A member reads their own labour roles (a director reads every member's): the export names those only.
+  // The ouvrage write gate (canWriteEstimateWorkflows): admin or engineer.
+  const canWrite = tenantRole === "admin" || tenantRole === "engineer";
+  if (!lookups.hasRows) return { kits: [], items: [], members: [], laborRoles: [], userId, canWrite, productsById: new Map() };
+  const [library, roles] = await Promise.all([
+    // Every ouvrage header of the company (a code or a name of the file matches without regard to case, and a new
+    // name must be free): the library is small. Lines are read for the ouvrages the file names only.
+    readAllRows(() => supabase.from("estimate_assemblies")
+      .select("id, name, reference_code, unit, description, updated_at", { count: "exact" }).eq("tenant_id", tenantId)),
+    // Row policies show a member their own labour roles (a director every member's): the export names those only, and
+    // a line takes one of the member's own.
     readAllRows(() => supabase.from("labor_roles").select("id, name, is_active, user_id", { count: "exact" })
-      .eq("tenant_id", tenantId).eq("user_id", userId)),
+      .eq("tenant_id", tenantId)),
   ]);
-  for (const result of [byId, byCode, byName]) {
-    if (result.error) readFailed(result.error as PostgrestError, "Impossible de lire les ouvrages du fichier.");
-  }
+  if (library.error) readFailed(library.error as PostgrestError, "Impossible de lire les ouvrages du fichier.");
   if (roles.error) readFailed(roles.error as PostgrestError, "Impossible de lire vos rôles de main-d’œuvre.");
   type KitRow = KitPlanSnapshot["kits"][number];
-  const kits = new Map<string, KitRow>();
-  for (const kit of [...(byId.data ?? []), ...(byCode.data ?? []), ...(byName.data ?? [])] as KitRow[]) kits.set(kit.id, kit);
+  const allKits = (library.data ?? []) as unknown as KitRow[];
+  const ids = new Set(lookups.kitIds);
+  const codes = new Set(lookups.kitCodes.map(workbookKey));
+  const kits = new Map(allKits
+    .filter((kit) => ids.has(kit.id) || (kit.reference_code !== null && codes.has(workbookKey(kit.reference_code))))
+    .map((kit) => [kit.id, kit]));
   const kitIds = [...kits.keys()];
   const [items, members] = await Promise.all([
     readAllRowsInChunks(kitIds, (ids) => supabase.from("estimate_assembly_items")
@@ -220,12 +222,12 @@ async function loadKitSnapshot(
     .select("id, reference, designation, unit, unit_price_cents", { count: "exact" }).eq("tenant_id", tenantId).in("id", ids));
   if (linked.error) readFailed(linked.error as PostgrestError, "Impossible de lire les articles des ouvrages.");
   return {
-    kits: byIdOrder(kits.values()),
+    kits: byIdOrder(allKits),
     items: byIdOrder((items.data ?? []) as unknown as KitPlanSnapshot["items"]),
     members: byIdOrder((members.data ?? []) as KitPlanSnapshot["members"]),
     laborRoles: byIdOrder((roles.data ?? []) as KitPlanSnapshot["laborRoles"]),
-    // The ouvrage write gate (canWriteEstimateWorkflows): admin or engineer.
-    canWrite: tenantRole === "admin" || tenantRole === "engineer",
+    userId,
+    canWrite,
     productsById: new Map(((linked.data ?? []) as Array<{ id: string; reference: string | null; designation: string; unit: string; unit_price_cents: number }>)
       .map((product) => [product.id, product])),
   };
