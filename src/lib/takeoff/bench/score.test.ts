@@ -333,6 +333,15 @@ describe("takeoff bench per-key score", () => {
     expect(insulation.false_positives).toEqual([]);
   });
 
+  it("attaches a mixed inch size written with a hyphen to its whole size: « 1-1/4\" » is DN32, never DN8", () => {
+    const counts = only(score([truth("truth/a-plan-01.json", ["a-plan-01"], [
+      line({ kind: "count", network: "EF", material: null, dn: "DN 8", organ: "vanne", unit: "u", quantity: 1 }),
+      line({ kind: "count", network: "EF", material: null, dn: "DN 32", organ: "vanne", unit: "u", quantity: 2 }),
+    ])], { "a-plan-01": [item("Vanne EF 1/4\"", 1, "u"), item("Vanne EF 1-1/4\"", 2, "u")] }, [Z1]));
+    expect(counts.keys.map((key) => [key.key.dn, key.status, key.actual])).toEqual([["DN 32", "ok", 2], ["DN 8", "ok", 1]]);
+    expect(counts.false_positives).toEqual([]);
+  });
+
   it("keeps out of score a key that adds an observable line and a line the plan cannot give", () => {
     const scope = only(score([truth("truth/a-plan-01.json", ["a-plan-01"], [
       line({ kind: "count", network: "EF", material: null, dn: "DN 20", organ: "vanne", unit: "u", quantity: 3 }),

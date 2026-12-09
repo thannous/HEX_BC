@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HandMeasuresContext, type HandMeasuresContextValue } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { PostePreselection, type PreselectionDecision } from "@/components/takeoff/item-detail/PostePreselection";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
+import { PRESELECTION_LABEL_BLOCKS } from "@/lib/takeoff/poste-preselection";
 import { readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 
 // A fictional sheet of 1000 × 500 points: one run along y = 100, its label printed just above it, another label far away.
@@ -36,13 +37,13 @@ function hand(follow: { polylines: Array<Array<{ x: number; y: number }>>; ancho
   } as unknown as HandMeasuresContextValue;
 }
 
-function show(value: HandMeasuresContextValue, decision: PreselectionDecision | null = null) {
+function show(value: HandMeasuresContextValue, decision: PreselectionDecision | null = null, list: readonly ItemDetailLine[] = lines) {
   const onChoose = vi.fn();
   const onReveal = vi.fn();
   const onClear = vi.fn();
   render(
     <HandMeasuresContext.Provider value={value}>
-      <PostePreselection lines={lines} itemId="p-ef" planName="Plomberie" decision={decision} onChoose={onChoose} onClear={onClear}
+      <PostePreselection lines={list} itemId="p-ef" planName="Plomberie" decision={decision} onChoose={onChoose} onClear={onClear}
         onReveal={onReveal} />
     </HandMeasuresContext.Provider>,
   );
@@ -121,6 +122,77 @@ describe("PostePreselection", () => {
     field.remove();
     fireEvent.keyDown(document.body, { key: "o" });
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ itemId: "p-eu100" }));
+  });
+
+  it("never gives a size the network of another label: printed over it, on a pipe beside, or at the run's other end", async () => {
+    const reading = (printed: typeof texts) => vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(printed, PRESELECTION_LABEL_BLOCKS),
+      lines: printed.map(({ str }) => str) }));
+    const run = { kind: "run", polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100), candidates: 1, candidate: 0, axis: null, paths: 0,
+      path: 0, reading: false };
+    const size = { str: "20/22", x: 100, y: 94, width: 25, height: 3, angle: 0 };
+    // « EF » stacked under the size, then on a pipe running beside it, then at the run's other end.
+    for (const network of [{ str: "EF", x: 100, y: 97.6 }, { str: "EF", x: 103.75, y: 99.6 }, { str: "EF", x: 270, y: 96 }]) {
+      const printedLabels = reading([size, { ...network, width: 10, height: 3, angle: 0 }]);
+      show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels },
+        follow: { shown: run, tappedAt: null } } as unknown as HandMeasuresContextValue);
+      expect(await screen.findByRole("status")).toHaveTextContent("Aucun libellé de réseau ou de diamètre lisible près du trait sélectionné");
+      expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
+      cleanup();
+      // A tap on the size: the postes of that size, its network unread, none preselected.
+      show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels },
+        follow: { shown: null, tappedAt: at(105, 93) } } as unknown as HandMeasuresContextValue);
+      const group = await screen.findByRole("region", { name: "Postes compatibles" });
+      await waitFor(() => expect(within(group).getAllByRole("button")[0]).toHaveTextContent("Tube cuivre EF 20/2220/22 · ml"));
+      expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("preselects nothing without clear evidence: O opens nothing and says to choose in the list", async () => {
+    const run = { kind: "run", polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100), candidates: 1, candidate: 0, axis: null, paths: 0,
+      path: 0, reading: false };
+    const showLabel = (str: string, list: ItemDetailLine[]) => {
+      const printed = [{ str, x: 100, y: 96, width: 60, height: 3, angle: 0 }];
+      const printedLabels = vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(printed, PRESELECTION_LABEL_BLOCKS),
+        lines: printed.map(({ str: text }) => text) }));
+      return show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels },
+        follow: { shown: run, tappedAt: null } } as unknown as HandMeasuresContextValue, null, list);
+    };
+    // A supply and its return printed together, in either order of the list: a tie, none preselected.
+    const supply = line("p-egd", "Tube acier EG-D DN50", "ml", ["CVC"]);
+    const back = line("p-egr", "Tube acier EG-R DN50", "ml", ["CVC"]);
+    for (const list of [[supply, back], [back, supply]]) {
+      const { onChoose } = showLabel("EG-D / EG-R DN50", list);
+      const group = await screen.findByRole("region", { name: "Postes compatibles" });
+      await waitFor(() => expect(within(group).getAllByRole("button")).toHaveLength(2));
+      expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
+      fireEvent.keyDown(document.body, { key: "o" });
+      expect(onChoose).not.toHaveBeenCalled();
+      expect(screen.getByTestId("postes-compatibles-a-choisir")).toHaveTextContent("Plusieurs postes conviennent : choisissez-en un dans la liste.");
+      cleanup();
+    }
+    // A landscape plan: « 12/14 » beside an edging run proposes the copper tube without preselecting it.
+    const { onChoose } = showLabel("12/14", [line("p-bordure", "Bordure béton", "ml", ["Espaces verts"]),
+      line("p-cu14", "Tube cuivre EF 12/14", "ml")]);
+    const group = await screen.findByRole("region", { name: "Postes compatibles" });
+    await waitFor(() => expect(within(group).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tube cuivre EF 12/1412/14 · ml"]));
+    expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "o" });
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("postes-compatibles-a-choisir")).toHaveTextContent("Le plan n'en dit pas assez pour présélectionner");
+    fireEvent.click(within(group).getByRole("button"));
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ itemId: "p-cu14" }));
+  });
+
+  it("reads two complete labels of pipes running side by side each on its own: a tap on EF preselects EF alone", async () => {
+    const side = [{ str: "EF - Cuivre Ø22", x: 100, y: 94, width: 60, height: 3, angle: 0 },
+      { str: "ECS - Cuivre Ø22", x: 100, y: 98.5, width: 60, height: 3, angle: 0 }];
+    const printedLabels = vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(side, PRESELECTION_LABEL_BLOCKS), lines: side.map(({ str }) => str) }));
+    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels },
+      follow: { shown: null, tappedAt: at(110, 93) } } as unknown as HandMeasuresContextValue, null,
+    [line("p-ecs22", "Tube cuivre ECS Ø22", "ml"), line("p-ef22", "Tube cuivre EF Ø22", "ml")]);
+    expect(await screen.findByTestId("poste-preselectionne")).toHaveTextContent("Tube cuivre EF Ø22");
+    expect(within(screen.getByRole("region", { name: "Postes compatibles" })).getAllByRole("button")).toHaveLength(1);
   });
 
   it("leaves the list as it is, and says so, when no label is printed beside the run", async () => {
