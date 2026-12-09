@@ -416,7 +416,8 @@ export function findCotes(texts: readonly VectorText[], index: SegmentIndex, den
   return cotes;
 }
 
-function calibrationDenominator(calibration: PageCalibration) {
+/** The ratio a calibration gives its page (a reference line's length on the sheet against its distance); NaN for none. */
+export function calibrationDenominator(calibration: PageCalibration) {
   if ("denominator" in calibration) return calibration.denominator;
   const sheetMm = Math.hypot(calibration.to.x - calibration.from.x, calibration.to.y - calibration.from.y) * MM_PER_POINT;
   return sheetMm > 0 ? (calibration.distance_m * 1000) / sheetMm : NaN;

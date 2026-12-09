@@ -855,6 +855,39 @@ describe("TakeoffPreparationPanel as a page, its points to clarify", () => {
     expect(recapConfirmation()).not.toBeChecked();
   });
 
+  it("rewrites or removes a point added by hand, and leaves the assistance's points to their decisions", async () => {
+    stored.unknowns = [{ id: "manual:locaux", question: "Locaux technique hors d'eau.", impact: "reservation", status: "answered",
+      answer: "locaux techniques hors lot", responsible: "Max", source_document_id: null, page: null },
+    { id: "assist:gaine", question: "Gaine technique au R+1 ?", impact: "blocking", status: "open", answer: null, responsible: null,
+      source_document_id: null, page: null }];
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    await user.click(step("Points à préciser"));
+    expect(screen.queryByRole("button", { name: "Modifier le point Gaine technique au R+1 ?" })).not.toBeInTheDocument();
+
+    // Échap leaves the wording as it was; Entrée keeps the new one, with the answer and its decision.
+    await user.click(screen.getByRole("button", { name: "Modifier le point Locaux technique hors d'eau." }));
+    await user.type(screen.getByRole("textbox", { name: "Libellé du point Locaux technique hors d'eau." }), " brouillon{Escape}");
+    expect(screen.getByRole("group", { name: "Locaux technique hors d'eau." })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Modifier le point Locaux technique hors d'eau." }));
+    const wording = screen.getByRole("textbox", { name: "Libellé du point Locaux technique hors d'eau." });
+    await user.clear(wording);
+    await user.type(wording, "Locaux techniques hors d'eau ?{Enter}");
+    const point = within(screen.getByRole("group", { name: "Locaux techniques hors d'eau ?" }));
+    expect(point.getByRole("textbox", { name: "Réponse retenue à Locaux techniques hors d'eau ?" })).toHaveValue("locaux techniques hors lot");
+    await waitFor(() => expect(stored.unknowns[0]).toMatchObject({ question: "Locaux techniques hors d'eau ?", status: "answered" }));
+
+    // Removing asks once, on the point; « Garder » keeps it.
+    const confirmation = () => within(screen.getByRole("group", { name: "Confirmer la suppression de Locaux techniques hors d'eau ?" }));
+    await user.click(point.getByRole("button", { name: "Supprimer le point Locaux techniques hors d'eau ?" }));
+    await user.click(confirmation().getByRole("button", { name: "Garder" }));
+    await user.click(point.getByRole("button", { name: "Supprimer le point Locaux techniques hors d'eau ?" }));
+    await user.click(confirmation().getByRole("button", { name: "Supprimer" }));
+    expect(screen.queryByRole("group", { name: "Locaux techniques hors d'eau ?" })).not.toBeInTheDocument();
+    await waitFor(() => expect(stored.unknowns.map((unknown) => unknown.id)).toEqual(["assist:gaine"]));
+  });
+
   it("adds a point from its always shown row, as a reservation on the piece chosen", async () => {
     stored.unknowns = [];
     const user = userEvent.setup();
@@ -1047,6 +1080,44 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     await user.click(launch.getByRole("button", { name: "Choisir les postes" }));
     expect(step("Postes à mesurer")).toHaveAttribute("aria-current", "step");
     expect(within(openStep()).getByRole("link", { name: "Ouvrir le dossier" })).toBeVisible();
+  });
+
+  // « Annuler ce lancement » is said beside why the launch is held, from every step; never once the launch is offered.
+  it("offers the cancel of a launch that waits beside why it waits, whatever the step", async () => {
+    const notice = "Le métré de l’affaire n’a pas encore démarré : il reprendra vos options à son démarrage.";
+    const cancel = <button type="button">Annuler ce lancement</button>;
+    const user = userEvent.setup();
+    const { rerender } = renderFresh(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} launchDisabled launchNotice={notice}
+      launchWaiting={{ label: "Déjà lancé", itemList: false, reason: null, cancel }} />);
+    await steps();
+    expect(screen.getByText(notice)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Annuler ce lancement" })).toBeVisible();
+    await user.click(step("Vérifier et lancer"));
+    expect(screen.getByRole("button", { name: "Annuler ce lancement" })).toBeVisible();
+    // Canceled, the page launches again: nothing is held, nothing is canceled.
+    rerender(<SWRConfig value={{ provider: () => new Map() }}><TakeoffPreparationPanel {...props} onLaunch={vi.fn()} /></SWRConfig>);
+    await steps();
+    expect(screen.queryByRole("button", { name: "Annuler ce lancement" })).not.toBeInTheDocument();
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
+
+  // A métré that runs is said as such from every step, with its stop beside it; the launch row never offers a held
+  // « Lancer le métré » the member could take for one that still launches.
+  it("says a running métré and offers its stop, whatever the step, instead of a held launch", async () => {
+    const stop = <button type="button">Arrêter le reste du métré</button>;
+    const user = userEvent.setup();
+    renderFresh(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} launchDisabled
+      launchNotice="Une analyse de l’affaire est en cours : vos options s’appliqueront à la prochaine analyse."
+      launchWaiting={{ label: "En cours", itemList: false, reason: null, running: { progress: "11 plans à lire", stop } }} />);
+    await steps();
+    expect(screen.getByText(/^Métré en cours · 11 plans à lire\. Les changements faits ici serviront au prochain lancement\.$/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Arrêter le reste du métré" })).toBeVisible();
+    expect(step("Vérifier et lancer")).toHaveAccessibleDescription(expect.stringContaining("En cours"));
+    await user.click(step("Vérifier et lancer"));
+    expect(screen.getByRole("button", { name: "Arrêter le reste du métré" })).toBeVisible();
+    expect(within(openStep()).getByText(/Un métré est en cours : vous pourrez relancer quand il sera terminé ou arrêté/)).toBeVisible();
+    expect(within(openStep()).getByText("Métré en cours")).toBeVisible();
+    expect(within(openStep()).queryByRole("button", { name: /Lancer le métré/ })).not.toBeInTheDocument();
   });
 
   it("shows the step a métré waiting on its list leads to while the list is read", async () => {

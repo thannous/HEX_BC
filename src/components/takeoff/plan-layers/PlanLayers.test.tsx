@@ -37,6 +37,11 @@ const MOCK_RESPONSE: PlanLayersResponse = {
       lengthM: 3,
       surfaceTraceCount: 0,
       surfaceM2: null,
+      listed: true,
+      retainedCountMarksTotal: null,
+      acceptedCountMarksTotal: null,
+      lengthMTotal: null,
+      surfaceM2Total: null,
     },
     {
       itemId: SIBLING_A,
@@ -48,6 +53,11 @@ const MOCK_RESPONSE: PlanLayersResponse = {
       lengthM: 8.5,
       surfaceTraceCount: 0,
       surfaceM2: null,
+      listed: true,
+      retainedCountMarksTotal: null,
+      acceptedCountMarksTotal: null,
+      lengthMTotal: null,
+      surfaceM2Total: null,
     },
     {
       itemId: SIBLING_B,
@@ -59,6 +69,11 @@ const MOCK_RESPONSE: PlanLayersResponse = {
       lengthM: null,
       surfaceTraceCount: 0,
       surfaceM2: null,
+      listed: true,
+      retainedCountMarksTotal: null,
+      acceptedCountMarksTotal: null,
+      lengthMTotal: null,
+      surfaceM2Total: null,
     },
   ],
   traces: [
@@ -96,6 +111,7 @@ const MOCK_RESPONSE: PlanLayersResponse = {
       y: 0.5,
     },
   ],
+  acceptedAnswerIds: [],
   rooms: [
     {
       itemId: ROOM_ID,
@@ -112,7 +128,7 @@ const MOCK_RESPONSE: PlanLayersResponse = {
       holes: [],
     },
   ],
-  truncated: { countMarks: false, rooms: false },
+  truncated: { countMarks: false, retainedCountMarks: false, rooms: false },
 };
 
 const FRAME: ItemDetailPageFrame = {

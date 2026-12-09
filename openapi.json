@@ -9750,7 +9750,7 @@
           "Takeoff"
         ],
         "summary": "Tracer à la main sur une page de plan",
-        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Ajouter un tracé ou enregistrer une nouvelle page demande une copie qu’une lecture de l’affaire a scellée (la page enregistrée garde la copie et la génération de cette lecture) et une page que le plan possède (son nombre de pages scellé, sinon celui de sa copie, sinon les pages que ses lectures ont couvertes : au-delà, refus 400). Sans réponse d’une lecture sur cette copie, la copie que la préparation confirmée du métré de l’affaire nomme (active, confirmée, dans le jeu de plans de l’affaire, avec cette empreinte, la pièce et la génération de la copie, et toujours la copie actuelle de sa pièce) en tient lieu, la préparation tenue jusqu’à la fin de la commande ; sa dernière page est celle de la préparation, sinon celle qu’un lancement de l’affaire a scellée pour ces octets, sinon celle de sa copie ; supprimer un tracé ou retirer l’échelle d’une page déjà enregistrée restent possibles sans elle. Une coordonnée garde au plus 30 décimales. Au plus 300 tracés vivants et 20 000 points par page.",
+        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Ajouter un tracé ou enregistrer une nouvelle page demande une copie qu’une lecture de l’affaire a scellée (la page enregistrée garde la copie et la génération de cette lecture) et une page que le plan possède (son nombre de pages scellé, sinon celui de sa copie, sinon les pages que ses lectures ont couvertes : au-delà, refus 400). Sans réponse d’une lecture sur cette copie, la copie que la préparation confirmée du métré de l’affaire nomme (active, confirmée, dans le jeu de plans de l’affaire, avec cette empreinte, la pièce et la génération de la copie, et toujours la copie actuelle de sa pièce) en tient lieu, la préparation tenue jusqu’à la fin de la commande ; sa dernière page est celle de la préparation, sinon celle qu’un lancement de l’affaire a scellée pour ces octets, sinon celle de sa copie  ; supprimer un tracé ou retirer l’échelle d’une page déjà enregistrée restent possibles sans elle. Une coordonnée garde au plus 30 décimales. Au plus 300 tracés vivants et 20 000 points par page. Chaque ajout est d’abord comparé aux tracés vivants de sa page, de tous les postes, et aux ajouts qui le précèdent : deux longueurs se recouvrent sur au moins 10 mm de papier à moins de 0,5 mm l’une de l’autre, deux surfaces selon la règle de « Remplir une zone ». Un recouvrement que le membre n’a pas accepté dans overlaps_accepted (avec sa raison quand un autre poste est concerné) répond « overlap » sans rien écrire ; une surface, prise au dessin ou tracée à la main, sur une surface de son propre poste est refusée (409).",
         "parameters": [
           {
             "name": "projectId",
@@ -9763,7 +9763,7 @@
           }
         ],
         "requestBody": {
-          "description": "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre.",
+          "description": "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre, recouvrements acceptés.",
           "required": true,
           "content": {
             "application/json": {
@@ -9775,7 +9775,7 @@
         },
         "responses": {
           "200": {
-            "description": "applied (nouvelle révision), stale (révision de la page, rien d’écrit) ou replayed.",
+            "description": "applied (nouvelle révision), stale (révision de la page, rien d’écrit), replayed, ou overlap (les ajouts qui recouvrent un tracé retenu, rien d’écrit).",
             "content": {
               "application/json": {
                 "schema": {
@@ -9825,7 +9825,7 @@
             }
           },
           "409": {
-            "description": "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu : rien n’est écrit.",
+            "description": "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu, surface (prise au dessin ou tracée à la main) sur une surface déjà mesurée pour son poste : rien n’est écrit.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10084,6 +10084,227 @@
           },
           "422": {
             "description": "Charge utile invalide ou géométrie de tracé refusée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/affaires/{projectId}/takeoff/sheet-bands": {
+      "get": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Lire la bande commune des feuilles d’un niveau pour un poste",
+        "description": "Lecteurs de l’affaire, module Métré actif. Pour le poste et l’analyse de la lecture nommée (les métrés de son lancement), chaque paire de feuilles d’un même niveau que l’analyse a lues pour le poste : la bande que les deux feuilles dessinent toutes deux (Z1/Z2), trouvée à chaque lecture par le recalage de leurs lignes de bâtiment (automatique quand il est sans ambiguïté, sinon proposée et à confirmer ; jamais pour deux vues d’une même zone), la décision du membre sur elle, la bande sur chaque feuille en parts de la page, les repères retenus du poste qui tombent au même endroit sur les deux feuilles (doublons de bande, ou gardés distincts par le membre) et le nombre de doublons du niveau à compter une fois (chaque repère au plus une fois, sur toutes les bandes du niveau) tant que la bande est automatique ou confirmée ; la quantité du poste et son envoi ne les déduisent pas encore. Les feuilles sont appariées par jeu de plans, bâtiment et niveau ; deux feuilles de la même zone ne le sont jamais, et une paire dont la zone ou le bâtiment n’est pas connu n’est que proposée. Rien n’est stocké que la parole du membre et les ancres que la bande seule lit ; rien ne va au devis sans sa validation. N’écrit rien.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffSheetBandsProjectIdParameter"
+            }
+          },
+          {
+            "name": "poste",
+            "in": "query",
+            "description": "Poste montré.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffSheetBandsPosteParameter"
+            }
+          },
+          {
+            "name": "lecture",
+            "in": "query",
+            "description": "Métré de la lecture montrée : son lancement est l’analyse.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffSheetBandsLectureParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Les bandes de chaque niveau, leurs doublons et le total du niveau.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffSheetBandsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lecture introuvable dans cette affaire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Confirmer la bande commune de deux feuilles, ou garder deux repères distincts",
+        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Soit la décision sur la bande de deux feuilles qu’une lecture de l’affaire a scellées (confirmée ou refusée, avec la translation et la bande pour lesquelles elle est prise, ou effacée), soit « Ce sont deux éléments différents » sur deux repères de l’affaire posés sur deux pages (gardés distincts, ou de nouveau joints), soit le recalcul gratuit (lecture du PDF attesté sur le serveur, sans appel facturé) des ancres de recalage des feuilles du niveau de la lecture qui n’en ont pas, au plus quatre feuilles. Le tenant et l’auteur viennent de la session.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DecideAffaireTakeoffSheetBandsProjectIdParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Décision sur une bande, ou deux repères gardés distincts.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideAffaireTakeoffSheetBandsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "La décision est enregistrée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffSheetBandsDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Feuilles qu’aucune lecture de l’affaire n’a scellées, ou repère d’une autre affaire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Décision illisible, feuilles dans le mauvais ordre ou deux repères d’une même page.",
             "content": {
               "application/json": {
                 "schema": {
@@ -65695,6 +65916,55 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "listed": {
+                      "type": "boolean"
+                    },
+                    "retainedCountMarksTotal": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "acceptedCountMarksTotal": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lengthMTotal": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "surfaceM2Total": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -65706,7 +65976,12 @@
                     "lengthTraceCount",
                     "lengthM",
                     "surfaceTraceCount",
-                    "surfaceM2"
+                    "surfaceM2",
+                    "listed",
+                    "retainedCountMarksTotal",
+                    "acceptedCountMarksTotal",
+                    "lengthMTotal",
+                    "surfaceM2Total"
                   ],
                   "additionalProperties": false
                 }
@@ -65862,6 +66137,14 @@
                   "additionalProperties": false
                 }
               },
+              "acceptedAnswerIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
               "rooms": {
                 "type": "array",
                 "items": {
@@ -65961,12 +66244,16 @@
                   "countMarks": {
                     "type": "boolean"
                   },
+                  "retainedCountMarks": {
+                    "type": "boolean"
+                  },
                   "rooms": {
                     "type": "boolean"
                   }
                 },
                 "required": [
                   "countMarks",
+                  "retainedCountMarks",
                   "rooms"
                 ],
                 "additionalProperties": false
@@ -65979,6 +66266,7 @@
               "items",
               "traces",
               "countMarks",
+              "acceptedAnswerIds",
               "rooms",
               "truncated"
             ],
@@ -67456,6 +67744,18 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "postes": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Désignation, dans la liste courante de l’affaire, de chaque poste qui a un tracé sur cette copie."
               }
             },
             "required": [
@@ -67467,7 +67767,8 @@
               "sentItemIds",
               "edit",
               "viewerId",
-              "names"
+              "names",
+              "postes"
             ],
             "additionalProperties": false
           }
@@ -67791,6 +68092,40 @@
                 }
               ]
             }
+          },
+          "overlaps_accepted": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "reseau_superpose",
+                        "autre_lot",
+                        "double_compte_voulu"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -67817,13 +68152,57 @@
                 "enum": [
                   "applied",
                   "stale",
-                  "replayed"
+                  "replayed",
+                  "overlap"
                 ]
               },
               "revision": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "overlaps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "description": "Le tracé ajouté qui recouvre."
+                    },
+                    "with": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "traceId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "itemId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "traceId",
+                          "itemId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Les tracés déjà retenus qu’il recouvre, et leur poste."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "with"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -69693,6 +70072,784 @@
               "outcome",
               "revision",
               "appliedCount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "GetAffaireTakeoffSheetBandsProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "GetAffaireTakeoffSheetBandsPosteParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "GetAffaireTakeoffSheetBandsLectureParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApiTakeoffSheetBandsResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "canEdit": {
+                "type": "boolean"
+              },
+              "levels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "level": {
+                      "type": "string"
+                    },
+                    "building": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "planLogicalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "planContentSha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "page": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "zone": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "jobId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "answerId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "retained": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "missingAnchors": {
+                            "type": "boolean"
+                          },
+                          "scan": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "planLogicalId",
+                          "planContentSha256",
+                          "page",
+                          "name",
+                          "zone",
+                          "jobId",
+                          "answerId",
+                          "retained",
+                          "missingAnchors",
+                          "scan"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bands": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "first": {
+                            "type": "object",
+                            "properties": {
+                              "planLogicalId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "planContentSha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "page": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100000
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "zone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "jobId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "answerId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "retained": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "missingAnchors": {
+                                "type": "boolean"
+                              },
+                              "scan": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "planLogicalId",
+                              "planContentSha256",
+                              "page",
+                              "name",
+                              "zone",
+                              "jobId",
+                              "answerId",
+                              "retained",
+                              "missingAnchors",
+                              "scan"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "second": {
+                            "type": "object",
+                            "properties": {
+                              "planLogicalId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "planContentSha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "page": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100000
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "zone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "jobId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "answerId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "retained": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "missingAnchors": {
+                                "type": "boolean"
+                              },
+                              "scan": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "planLogicalId",
+                              "planContentSha256",
+                              "page",
+                              "name",
+                              "zone",
+                              "jobId",
+                              "answerId",
+                              "retained",
+                              "missingAnchors",
+                              "scan"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "registered",
+                              "proposed",
+                              "same_view",
+                              "unregistered"
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "automatic",
+                              "confirmed",
+                              "to_confirm",
+                              "to_confirm_again",
+                              "rejected",
+                              "none"
+                            ]
+                          },
+                          "translation": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "dx": {
+                                    "type": "number"
+                                  },
+                                  "dy": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "dx",
+                                  "dy"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "band": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "items": false,
+                                "minItems": 4,
+                                "maxItems": 4
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "width_m": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "shown": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "first": {
+                                    "anyOf": [
+                                      {
+                                        "type": "array",
+                                        "prefixItems": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          }
+                                        ],
+                                        "items": false,
+                                        "minItems": 4,
+                                        "maxItems": 4
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "second": {
+                                    "anyOf": [
+                                      {
+                                        "type": "array",
+                                        "prefixItems": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          }
+                                        ],
+                                        "items": false,
+                                        "minItems": 4,
+                                        "maxItems": 4
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "first",
+                                  "second"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pairs": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "markId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "markId",
+                                    "x",
+                                    "y"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "second": {
+                                  "type": "object",
+                                  "properties": {
+                                    "markId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "markId",
+                                    "x",
+                                    "y"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "distance_m": {
+                                  "type": "number"
+                                },
+                                "distinct": {
+                                  "type": "boolean"
+                                },
+                                "counted": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "first",
+                                "second",
+                                "distance_m",
+                                "distinct",
+                                "counted"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "first",
+                          "second",
+                          "label",
+                          "status",
+                          "reason",
+                          "state",
+                          "translation",
+                          "band",
+                          "width_m",
+                          "shown",
+                          "pairs"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "retained": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "duplicates": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "sentence": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "level",
+                    "building",
+                    "label",
+                    "sheets",
+                    "bands",
+                    "retained",
+                    "duplicates",
+                    "sentence"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "canEdit",
+              "levels"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "DecideAffaireTakeoffSheetBandsProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "DecideAffaireTakeoffSheetBandsRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "band"
+              },
+              "first": {
+                "type": "object",
+                "properties": {
+                  "planLogicalId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "planContentSha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  }
+                },
+                "required": [
+                  "planLogicalId",
+                  "planContentSha256",
+                  "page"
+                ],
+                "additionalProperties": false
+              },
+              "second": {
+                "type": "object",
+                "properties": {
+                  "planLogicalId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "planContentSha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  }
+                },
+                "required": [
+                  "planLogicalId",
+                  "planContentSha256",
+                  "page"
+                ],
+                "additionalProperties": false
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "rejected",
+                  "cleared"
+                ]
+              },
+              "translation": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "dx": {
+                        "type": "number"
+                      },
+                      "dy": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "dx",
+                      "dy"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "band": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 4,
+                    "maxItems": 4
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "first",
+              "second",
+              "decision",
+              "translation",
+              "band"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "distinct"
+              },
+              "markId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "otherMarkId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "distinct": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "markId",
+              "otherMarkId",
+              "distinct"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "anchors"
+              },
+              "itemId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "jobId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "kind",
+              "itemId",
+              "jobId"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ApiTakeoffSheetBandsDecisionResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "done": {
+                "type": "boolean",
+                "const": true
+              },
+              "computed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "unreadable": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "skipped": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "done"
             ],
             "additionalProperties": false
           }
@@ -122595,6 +123752,10 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "canCancel": {
+                    "description": "Ce membre peut annuler ce lancement (« Annuler ce lancement ») : il peut payer le métré de l’affaire ; absent sinon.",
+                    "type": "boolean"
                   }
                 },
                 "required": [

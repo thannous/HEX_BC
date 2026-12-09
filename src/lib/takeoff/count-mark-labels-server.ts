@@ -14,6 +14,7 @@ import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
 import { extractVectorPage, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, type VectorPageExtraction } from "./vectors/extraction";
+import { isRasterExtraction } from "./vectors/pipeline";
 
 type Frame = Awaited<ReturnType<typeof countMarkPageFrames>>[number];
 /** A machine generation of marks as the publication takes it (public.publish_takeoff_count_marks). */
@@ -39,7 +40,7 @@ export function labelAnswersOf(answers: readonly TakeoffItemAnswer[], items: rea
     const item = byId.get(answer.item_id);
     if (!item) return [];
     const observations = locatableObservations(answer, item.expectedUnit);
-    return observations.length ? [{ itemId: answer.item_id, label: item.label, observations }] : [];
+    return observations.length ? [{ itemId: answer.item_id, label: item.label, quantity: answer.quantity?.value ?? null, observations }] : [];
   });
 }
 
@@ -56,7 +57,8 @@ export type LabelOcrCache = Map<string, Promise<{ texts: OcrText[]; complete: bo
  * The text layer of every page is read first. Then, with the time left, a page where a cited term has no text occurrence
  * has its raster images read by OCR (count-mark-label-ocr.ts), whose words join the matcher as lines of their own (method
  * label_ocr). A page whose images could not all be read keeps what was read, and is named in `unread` only when its text
- * located nothing. Answers which observations were located, by item, with the generation; null when nothing was located.
+ * located nothing. Answers which observations were located, by item, with the generation; null when nothing was located;
+ * and `ocrIncomplete`, the pages whose images were not all read and why (labelLocateTrace logs them).
  */
 export async function locateLabelGeneration(input: { bytes: Uint8Array; answers: readonly LabelAnswer[]; deadline: number;
   clock?: () => number;
@@ -67,16 +69,23 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   const ocrCache: LabelOcrCache = input.ocrCache ?? new Map();
   const clock = input.clock ?? (() => performance.now());
   const located = new Map<string, Set<number>>();
+  const ocrIncomplete: LabelOcrIncomplete[] = [];
   /** The schematics of each page whose images were read (count-mark-blocks.ts). */
   const schematics = new Map<number, Schematic[]>();
   const pages = [...new Set(input.answers.flatMap((answer) => answer.observations.map((observation) => observation.page)))]
     .sort((left, right) => left - right);
-  if (!pages.length) return { generation: null, located, unread: [] as number[], schematics };
+  if (!pages.length) return { generation: null, located, unread: [] as number[], ocrIncomplete, schematics };
   const frames = await countMarkPageFrames(input.bytes, pages, { omitUnreadable: true }).catch(() => [] as Frame[]);
   const unread = pages.filter((page) => !frames.some((frame) => frame.page === page));
-  const marksOf = (read: PageRead, lines: readonly LabelLine[]) => input.answers.map((answer) => ({ answer,
-    marks: labelPageMarks({ extraction: read.extraction, frame: read.frame.geometry, page: read.frame.page, itemId: answer.itemId,
-      label: answer.label, observations: answer.observations, keep: read.keep, lines }).marks }));
+  // The places an answer's fallback terms may still add, across its pages (labelPageMarks): its counted quantity at first.
+  const allowances = () => new Map(input.answers.map((answer) => [answer.itemId, answer.quantity]));
+  const marksOf = (read: PageRead, lines: readonly LabelLine[], left: Map<string, number | null>) => input.answers.map((answer) => {
+    const page = labelPageMarks({ extraction: read.extraction, frame: read.frame.geometry, page: read.frame.page, itemId: answer.itemId,
+      label: answer.label, observations: answer.observations, fallbackAllowance: left.get(answer.itemId) ?? null, keep: read.keep, lines });
+    const allowance = left.get(answer.itemId);
+    if (allowance !== null && allowance !== undefined) left.set(answer.itemId, allowance - page.fallbackAdded);
+    return { answer, marks: page.marks };
+  });
   // 1. The text layer of every page.
   type PageRead = { frame: Frame; extraction: VectorPageExtraction; keep: ReturnType<typeof labelKeep>; lines: LabelLine[] };
   const reads: PageRead[] = [];
@@ -97,8 +106,10 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   // 2. The images of the pages whose text misses a cited term, with the time left.
   let digest: string | null = null;
   for (const read of reads) {
+    // A page covered by images is read by its text only: its pictures are the scan under the drawing, or its tiles.
+    if (isRasterExtraction(read.extraction)) continue;
     if (!labelPageMissesTerms({ lines: read.lines, keep: read.keep, page: read.frame.page, answers: input.answers })) continue;
-    const byText = marksOf(read, read.lines).some(({ marks }) => marks.length);
+    const byText = marksOf(read, read.lines, allowances()).some(({ marks }) => marks.length);
     const left = input.deadline - clock();
     if (left < LABEL_PAGE_MINIMUM_MS) {
       if (!byText) unread.push(read.frame.page);
@@ -113,17 +124,18 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
       ocrCache.set(key, pending);
     }
     const words = await pending;
-    // The server log says why a page's images were not all read: the page and the reason, never the plan's content.
-    if (words.failure) console.warn(`Label OCR incomplete on page ${read.frame.page}: ${words.failure}`);
+    // Why a page's images were not all read (the trace: the page and the reason, never the plan's content).
+    if (words.failure || !words.complete) ocrIncomplete.push({ page: read.frame.page, reason: (words.failure ?? "incomplete").slice(0, 200) });
     read.lines = [...read.lines, ...ocrLabelLines(words.texts)];
     if (words.schematics?.length) schematics.set(read.frame.page, words.schematics);
     if (!words.complete && !byText) unread.push(read.frame.page);
   }
   // 3. The proposals of every page read.
   const generation = { pages: [] as Frame[], marks: [] as LabelMark[] };
+  const left = allowances();
   for (const read of reads) {
     let onPage = 0;
-    for (const { answer, marks } of marksOf(read, read.lines)) {
+    for (const { answer, marks } of marksOf(read, read.lines, left)) {
       const kept = marks.slice(0, Math.max(0, Math.min(GENERATION_LIMITS.pageMarks - onPage, GENERATION_LIMITS.marks - generation.marks.length)));
       if (!kept.length) continue;
       onPage += kept.length;
@@ -137,9 +149,30 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   unread.sort((left, right) => left - right);
   unread.splice(0, unread.length, ...new Set(unread));
   if (!generation.marks.length || jsonbTextBytes(generation) > GENERATION_LIMITS.bytes) {
-    return { generation: null, located: new Map<string, Set<number>>(), unread, schematics };
+    return { generation: null, located: new Map<string, Set<number>>(), unread, ocrIncomplete, schematics };
   }
-  return { generation, located, unread, schematics };
+  return { generation, located, unread, ocrIncomplete, schematics };
+}
+
+/** A page whose images were not all read, and why (a reason, never the plan's content). */
+export type LabelOcrIncomplete = { page: number; reason: string };
+type LabelLocateOutcome = Awaited<ReturnType<typeof locateLabelGeneration>>;
+
+/**
+ * What a locate did, for the server's log (no table holds it): how many answers and observations it was given and how
+ * many it located, the marks it made, the pages it could not read, those whose images were not all read, and the
+ * failure that stopped it. Counts, pages and reasons only, never the plan's content nor an evidence.
+ */
+export function labelLocateTrace(answers: readonly LabelAnswer[], outcome: LabelLocateOutcome | null, failure: string | null = null) {
+  const located = outcome?.located ?? new Map<string, Set<number>>();
+  const answersLocated = answers.filter((answer) => (located.get(answer.itemId)?.size ?? 0) > 0).length;
+  return {
+    answers: answers.length, answersLocated, answersNotLocated: answers.length - answersLocated,
+    observations: answers.reduce((sum, answer) => sum + answer.observations.length, 0),
+    observationsLocated: [...located.values()].reduce((sum, ordinals) => sum + ordinals.size, 0),
+    marks: outcome?.generation?.marks.length ?? 0, unreadPages: outcome?.unread ?? [], ocrIncomplete: outcome?.ocrIncomplete ?? [],
+    failure: failure?.slice(0, 200) ?? null,
+  };
 }
 
 /**

@@ -122,6 +122,7 @@ const REASON_TEXTS: Record<PosteReasonCode, string> = {
   NOT_OBSERVABLE: "Quantité non lisible sur un plan (support, soudure…) : à saisir avec sa justification.",
   QUANTITY_OUT_OF_RANGE: "Quantité lue hors de toute mesure possible : à vérifier sur le plan.",
   VECTOR_READINGS_UNATTACHED: "Trop de lectures vectorielles pour ce poste : elles restent dans le résultat, à vérifier.",
+  SCALE_UNCORROBORATED: "Mesuré à l’échelle par la lecture, non recoupé par le tracé : à vérifier sur le plan.",
 };
 
 /** The reason of an answer, as the table and its detail show it. */

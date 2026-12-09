@@ -243,7 +243,7 @@ describe("following a printed line", () => {
     expect(within(screen.getByTestId("mesures-main-calque")).getAllByText("8,82 m")).toHaveLength(1);
   });
 
-  it("takes for this poste a run another poste already has", async () => {
+  it("takes for this poste a run another poste already has once the member keeps it, with a reason", async () => {
     const { state, client } = double({ pages: [page({ traces: [trace(9, [at(100, 100), at(400, 100), at(400, 300)],
       { itemId: OTHER_ITEM, origin: "drawing" })] })] });
     mount(client);
@@ -251,8 +251,18 @@ describe("following a printed line", () => {
     await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
     tap(250, 110, "touch");
     tap(250, 110, "touch");
+    // Warned first: the other poste named, nothing sent.
+    const choice = await screen.findByRole("group", { name: "Chevauchement avec un tracé déjà retenu" });
+    expect(choice).toHaveTextContent("Réseau ECS fictif · 8,82 m en commun");
+    expect(state.commands).toEqual([]);
+    expect(within(choice).getByRole("button", { name: "Retenir quand même" })).toBeDisabled();
+    fireEvent.click(within(choice).getByRole("button", { name: "Réseau différent superposé" }));
+    fireEvent.click(within(choice).getByRole("button", { name: "Retenir quand même" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
     expect(state.commands[0].gestures[0]).toMatchObject({ type: "add", item_id: ITEM, origin: "drawing" });
+    expect(state.commands[0].overlaps_accepted).toEqual([{ id: state.commands[0].gestures[0].type === "add" ? state.commands[0].gestures[0].id : "",
+      reason: "reseau_superpose" }]);
+    await waitFor(() => expect(state.pages[0].traces).toHaveLength(2));
   });
 
   it("previews the run under a mouse before the click", async () => {

@@ -11,6 +11,7 @@ import { sameCountPage } from "@/lib/takeoff/count-marks-view";
 import {
   PLAN_TRACE_COMMAND_GESTURES,
   PLAN_TRACE_READ_ONLY_LABELS,
+  type PlanTraceAddGesture,
   type PlanTraceCommand,
   type PlanTraceGesture,
   type PlanTracesView,
@@ -67,6 +68,7 @@ import { useHandBandExclusion } from "@/components/takeoff/shared-bands/sharedBa
 import { HandMeasuresRemoveDialog } from "./HandMeasuresRemoveDialog";
 import { useHandCarry, type HandCarry } from "./useHandCarry";
 import { useHandFollow } from "./useHandFollow";
+import { useHandOverlap, type HandOverlapAccepted, type HandOverlapGo } from "./useHandOverlap";
 import { useHandStrokes } from "./useHandStrokes";
 
 export { useHandMeasures, HAND_MEASURES_PANEL_ID } from "./handMeasuresContext";
@@ -390,6 +392,21 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     return followed.find((trace) => distanceToPlanTrace(trace.shape, middle, size) <= SAME_PATH_TOLERANCE_PT) ?? followed[0] ?? null;
   }, [size, traces]);
 
+  // The tracés kept on this page, every poste's (another poste's are not drawn here), with this screen's own not read back
+  // yet: what a tracé about to be kept is compared with (useHandOverlap).
+  const liveHere = useMemo(() => [
+    ...(pageView?.traces ?? []).map((trace) => ({ id: trace.id, itemId: trace.itemId, kind: trace.kind, points: trace.points })),
+    ...justSaved.filter((saved) => saved.page === page && !pageView?.traces.some((trace) => trace.id === saved.id))
+      .map((saved) => ({ id: saved.id, itemId, kind: saved.kind, points: saved.points })),
+  ], [itemId, justSaved, page, pageView]);
+  const overlapContext = useMemo(() => ({ scale: pageScale, hand, size }), [hand, pageScale, size]);
+  const sayOverlap = useCallback((text: string, tone: "warning" | "neutral") => {
+    setNotice({ text, tone });
+    setAnnouncement(text);
+  }, []);
+  const overlap = useHandOverlap({ page, itemId, live: liveHere, labels: view?.postes ?? {}, context: overlapContext, say: sayOverlap,
+    newKey });
+
   // The printed strokes, read once per page, when a tool first needs them.
   const needsStrokes = tool === "follow" || tool === "fill" || ((tool === "trace" || tool === "scale") && snap);
   const { strokes: pageStrokes, retry: retryStrokes } = useHandStrokes(shownFrame?.drawnStrokes ?? null, needsStrokes);
@@ -399,6 +416,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const followTool = useHandFollow({ index, size, active: tool === "follow", page });
   const sayCarried = useCallback((text: string) => { setNotice({ text, tone: "neutral" }); setAnnouncement(text); }, []);
   const layCarried = useCallback((points: PlanTracePoint[]) => setDraft({ page, points }), [page]);
+  // An overlap's warning is about the stroke, the zone or the selection as they stood: any change lets it go, as do the
+  // page, the poste and the tool.
+  const clearOverlap = overlap.clear;
+  const followSelection = followTool.selection;
+  useEffect(() => clearOverlap(), [clearOverlap, draft, fill, followSelection, identity, page, tool]);
 
   // The tools and the marks' pointing exclude each other.
   const toolRef = useRef(tool);
@@ -507,6 +529,16 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     try {
       const result = await client.edit(command);
       if (latest.current.identity !== at) return false;
+      if (result.outcome === "overlap") {
+        // A tracé kept meanwhile, by another member or another screen, under what this one was about to keep: nothing
+        // written, the stroke or the zone kept; read again, the next « Terminer » shows the warning (useHandOverlap).
+        setFailed(settled);
+        lastRefusal.current = SAY.overlapMeanwhile;
+        if (here()) setNotice({ text: SAY.overlapMeanwhile, tone: "warning" });
+        setAnnouncement(SAY.overlapMeanwhile);
+        await read();
+        return false;
+      }
       if (result.outcome === "stale") {
         setFailed(settled);
         lastRefusal.current = SAY.stale;
@@ -601,18 +633,33 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [uiText, client, identity, read, valueOf]);
 
   /** Every command goes through here: its coordinates rounded to 9 decimals (HAND_COORDINATE_DECIMALS). */
-  const commandOf = useCallback((gestures: PlanTraceGesture[]): PlanTraceCommand | null => {
+  const commandOf = useCallback((gestures: PlanTraceGesture[], accepted: HandOverlapAccepted = []): PlanTraceCommand | null => {
     const pageNow = commandPage();
+    // The overlaps the member kept « quand même », for the adds of this very command (a take sends them in batches).
+    const ids = new Set(gestures.flatMap((gesture) => (gesture.type === "add" ? [gesture.id] : [])));
+    const kept = accepted.filter((entry) => ids.has(entry.id));
     return pageNow ? roundPlanTraceCommand({ command_version: 1, intent_key: newKey(), page: pageNow, seen_revision: revisionOf(page),
-      gestures }) : null;
+      gestures, ...(kept.length ? { overlaps_accepted: kept } : {}) }) : null;
   }, [commandPage, page, revisionOf]);
 
-  const send = useCallback((gestures: PlanTraceGesture[], after: After) => {
-    const command = busy ? null : commandOf(gestures);
+  const send = useCallback((gestures: PlanTraceGesture[], after: After, accepted: HandOverlapAccepted = []) => {
+    const command = busy ? null : commandOf(gestures, accepted);
     if (!command) return false;
     void run(command, after);
     return true;
   }, [busy, commandOf, run]);
+  /**
+   * Adds kept through the overlap check (useHandOverlap): sent as they are, cut, or kept « quand même ». A choice made
+   * later sends with the screen as it is then (its revision, whether a command is under way).
+   */
+  const gate = overlap.gate;
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const commandRef = useRef(commandOf);
+  commandRef.current = commandOf;
+  const sendAdds = useCallback((after: After): HandOverlapGo => (adds, accepted) => {
+    sendRef.current(adds, after, accepted);
+  }, []);
 
   /**
    * The end of a take, sent at once or retried: what it wrote and what it found already measured leave the selection,
@@ -666,20 +713,26 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setAnnouncement(SAY.alreadyTaken);
       return;
     }
-    const adds = fresh.map((points) => ({ type: "add" as const, id: newKey(), item_id: target.itemId, kind: "length" as const,
-      origin: "drawing" as const, points }));
-    const record: Take = { page, adds: adds.map(({ id, points }) => ({ id, points })), skipped: polylines.length - fresh.length };
-    let written = 0;
-    for (const batch of inBatches(adds)) {
-      const command = commandOf(batch);
-      if (!command || !(await run(command, { kind: "take", ids: batch.map(({ id }) => id), take: record, through: written + batch.length }))) break;
-      written += batch.length;
-    }
-    const stoppedBy = written === adds.length ? null : lastRefusal.current ?? SAY.noPage;
-    // The runs not taken stay selected, so the estimator sees what is missing; those written or already measured leave.
-    const rest = new Set(fresh.slice(written));
-    await endTake(record, written, polylines.filter((points) => !rest.has(points)), stoppedBy);
-  }, [busy, commandOf, endTake, page, run, takenBy, target]);
+    const adds: PlanTraceAddGesture[] = fresh.map((points) => ({ type: "add" as const, id: newKey(), item_id: target.itemId,
+      kind: "length" as const, origin: "drawing" as const, points }));
+    const sources = new Map(adds.map((add, index) => [add.id, fresh[index]!]));
+    // Through the overlap check: a run over a tracé already kept (another poste's, or this one's in part) waits for the
+    // member's choice; the runs cut keep the run of the selection they come from.
+    gate(adds, (sent, accepted, origins) => void (async () => {
+      const record: Take = { page, adds: sent.map(({ id, points }) => ({ id, points })), skipped: polylines.length - fresh.length };
+      let written = 0;
+      for (const batch of inBatches(sent)) {
+        // The screen as it is when the member chose: its revision now.
+        const command = commandRef.current(batch, accepted);
+        if (!command || !(await run(command, { kind: "take", ids: batch.map(({ id }) => id), take: record, through: written + batch.length }))) break;
+        written += batch.length;
+      }
+      const stoppedBy = written === sent.length ? null : lastRefusal.current ?? SAY.noPage;
+      // The runs not taken stay selected, so the estimator sees what is missing; those written or already measured leave.
+      const rest = new Set(sent.slice(written).map((add) => sources.get(origins.get(add.id) ?? add.id)));
+      await endTake(record, written, polylines.filter((points) => !rest.has(points)), stoppedBy);
+    })());
+  }, [busy, endTake, gate, page, run, takenBy, target]);
 
   const finish = useCallback(() => {
     if (!target || busy) return;
@@ -697,8 +750,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     setFailed(null);
-    send([{ type: "add", id: newKey(), item_id: target.itemId, kind: measure, origin: "hand", points: [...points] }], { kind: "trace" });
-  }, [busy, draft, failed, measure, page, run, send, target]);
+    gate([{ type: "add", id: newKey(), item_id: target.itemId, kind: measure, origin: "hand", points: [...points] }], sendAdds({ kind: "trace" }));
+  }, [busy, draft, failed, gate, measure, page, run, sendAdds, target]);
 
   /**
    * The zone shown on this page, if any; and why the poste already measures it here (handFillTaken: never saved twice).
@@ -757,8 +810,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     setFailed(null);
-    send([{ type: "add", id: newKey(), item_id: target.itemId, kind: "surface", origin: "drawing", points: [...fillHere.points] }], { kind: "fill" });
-  }, [busy, failed, fillHere, fillTaken, page, run, send, target]);
+    // Its own poste's surfaces refused it above (D88); another poste's are a warning the member decides.
+    gate([{ type: "add", id: newKey(), item_id: target.itemId, kind: "surface", origin: "drawing", points: [...fillHere.points] }],
+      sendAdds({ kind: "fill" }));
+  }, [busy, failed, fillHere, fillTaken, gate, page, run, sendAdds, target]);
 
   /** How far apart two points of the page are on the screen, in CSS pixels. */
   const pixelsBetween = useCallback((a: PlanTracePoint, b: PlanTracePoint) => (size && shownFrame
@@ -926,7 +981,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setAnnouncement(uiText(toolRef.current === "fill" ? "Zone annulée." : "Tracé annulé."));
   }, [uiText, abandonFailed, busy, followTool, page, sayBusy]);
 
+  const overlapShown = overlap.shown;
   const escape = useCallback(() => {
+    // An overlap's warning first: the stroke, the zone or the selection stays as it was.
+    if (overlapShown) {
+      overlapShown.cancel();
+      return;
+    }
     if ((tool === "trace" && draft.page === page && draft.points.length) || (tool === "scale" && scaleDraft.from)
       || (tool === "follow" && followTool.selection) || (tool === "fill" && fill?.page === page)) {
       cancelStroke();
@@ -934,7 +995,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
     setScaleFirst(null);
     applyTool(null);
-  }, [applyTool, cancelStroke, draft, fill, followTool.selection, page, scaleDraft.from, tool]);
+  }, [applyTool, cancelStroke, draft, fill, followTool.selection, overlapShown, page, scaleDraft.from, tool]);
 
   const remove = useCallback((id: string) => {
     if (!canEdit) return;
@@ -956,8 +1017,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (!current || !target || busy) return;
     setNotice(null);
     if (current.restore) {
-      send([{ type: "add", id: newKey(), item_id: target.itemId, kind: current.restore.kind, origin: current.restore.origin,
-        points: current.restore.points }], { kind: "restore" });
+      gate([{ type: "add", id: newKey(), item_id: target.itemId, kind: current.restore.kind, origin: current.restore.origin,
+        points: current.restore.points }], sendAdds({ kind: "restore" }));
       return;
     }
     if (!current.undo?.length) return;
@@ -968,7 +1029,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         if (!command || !(await run(command, { kind: "remove", restore: null, said }))) return;
       }
     })();
-  }, [uiText, busy, commandOf, notice, run, send, target]);
+  }, [uiText, busy, commandOf, gate, notice, run, sendAdds, target]);
 
   /**
    * The tool asked before the scale (scaleFirst), turned on once the scale is written, by a dimension, the title block's
@@ -1125,7 +1186,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         abandonFailed(["fill"]);
       },
     },
-    scaleFirst, declineScale,
+    scaleFirst, declineScale, overlap: overlapShown,
     ...summary, total: banded.total, excluded: banded.excluded, showPage, selectedId, select, remove, askRemove: setRemoving, undoNotice, notice,
     dismissNotice: () => setNotice(null), retry,
     inform: (text) => { setNotice({ text, tone: "neutral" }); setAnnouncement(text); },

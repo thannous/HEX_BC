@@ -1,4 +1,5 @@
 import { takeoffAnalysisSelectionKey } from "@/lib/takeoff/atelier-proof";
+import { isTakeoffLaunchRequestCanceled } from "@/lib/takeoff/launch-request";
 import { describeTakeoffRequestActivityCoverage } from "@/lib/takeoff/request-activity";
 import type {
   TakeoffHistoryJob,
@@ -41,7 +42,9 @@ export function describeTakeoffRequestState(request: TakeoffRequestActivity) {
     case "not_eligible": return "En attente du dossier";
     case "blocked": return "Non démarrée";
     case "admitted": return "En cours";
-    case "superseded": return "Remplacée par une relance";
+    case "superseded":
+      // Canceled by a member before it started: never a failure.
+      return isTakeoffLaunchRequestCanceled(request.state, request.reason?.code) ? "Annulée" : "Remplacée par une relance";
     case "closed":
       switch (request.outcome) {
         case "success": return "Terminée";

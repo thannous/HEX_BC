@@ -29,10 +29,12 @@ export function roomOutlineIntersectionArea(first: RoomOutlinePoint[], second: R
 
 /**
  * The pieces two outlines share, each with its area and its perimeter (its holes' edges included), in the outlines'
- * unit: what is shared is told apart by shape, a thin band along an edge from a part of a room (hand-measures' fill).
+ * unit: what is shared is told apart by shape, a thin band along an edge from a part of a room (hand-measures' fill);
+ * `outline`, its outer ring (closed), to show where.
  */
 export function roomOutlineIntersectionPieces(first: RoomOutlinePoint[], second: RoomOutlinePoint[]) {
   return intersection([first], [second]).map((polygon) => ({
+    outline: (polygon[0] ?? []) as RoomOutlinePoint[],
     area: multiPolygonArea([polygon]),
     perimeter: polygon.reduce((sum, ring) => sum + ring.reduce((length, point, index) => {
       const next = ring[(index + 1) % ring.length]!;

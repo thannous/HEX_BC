@@ -4,7 +4,10 @@ const uuidSchema = z.string().uuid();
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/i);
 
 export const PLAN_LAYERS_LIMITS = {
+  /** Proposals and marks to attribute: a dense page (the label locator proposes every occurrence) is cut here. */
   countMarksPerPage: 1500,
+  /** Retained marks, read first and apart, so that proposals never push one out (« Déjà pris »). */
+  retainedCountMarksPerPage: 5000,
   roomsPerPage: 300,
 } as const;
 
@@ -74,6 +77,14 @@ export const planLayerItemSummarySchema = z.object({
   lengthM: z.number().finite().nonnegative().nullable(),
   surfaceTraceCount: z.number().int().nonnegative(),
   surfaceM2: z.number().finite().nonnegative().nullable(),
+  /** Whether the poste is in the affaire's current list (latest revision); false: removed from it. */
+  listed: z.boolean(),
+  /** The poste's totals on this copy of the plan, every page: its retained marks (its answer's), its tracés' sums; null when unknown. */
+  retainedCountMarksTotal: z.number().int().nonnegative().nullable(),
+  /** When the poste's current decision accepts its marks: the marks it took over every page (retained, proposed, to attribute). */
+  acceptedCountMarksTotal: z.number().int().nonnegative().nullable(),
+  lengthMTotal: z.number().finite().nonnegative().nullable(),
+  surfaceM2Total: z.number().finite().nonnegative().nullable(),
 });
 
 export type PlanLayerItemSummary = z.infer<typeof planLayerItemSummarySchema>;
@@ -85,9 +96,16 @@ export const planLayersResponseSchema = z.object({
   items: z.array(planLayerItemSummarySchema),
   traces: z.array(planLayerTraceSchema),
   countMarks: z.array(planLayerCountMarkSchema),
+  /**
+   * The answers whose current decision accepts their marks (« Valider 4 u »: accepted on the marks revision still
+   * current): their marks still attributed to them (proposed, to attribute) are taken as retained ones are.
+   */
+  acceptedAnswerIds: z.array(uuidSchema),
   rooms: z.array(planLayerRoomSchema),
   truncated: z.object({
     countMarks: z.boolean(),
+    /** Retained marks were cut too (beyond retainedCountMarksPerPage): what is shown as taken is incomplete. */
+    retainedCountMarks: z.boolean(),
     rooms: z.boolean(),
   }),
 });

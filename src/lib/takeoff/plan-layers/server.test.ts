@@ -11,6 +11,7 @@ const mockRequireAffaireAccess = vi.fn();
 const mockReadPlanTraces = vi.fn();
 const mockReadAllRows = vi.fn();
 const mockReadAllRowsInChunks = vi.fn();
+const mockReadSummaries = vi.fn();
 
 vi.mock("@/lib/takeoff/job-read-server", () => ({
   getAuthenticatedTakeoffContext: () => mockGetAuth(),
@@ -22,6 +23,10 @@ vi.mock("@/lib/affaires/access-server", () => ({
 
 vi.mock("@/lib/takeoff/plan-traces/server", () => ({
   readPlanTraces: (...args: unknown[]) => mockReadPlanTraces(...args),
+}));
+
+vi.mock("@/lib/takeoff/count-marks-server", () => ({
+  readCountMarkSummariesForAccess: (...args: unknown[]) => mockReadSummaries(...args),
 }));
 
 vi.mock("@/lib/supabase/read-all", () => ({
@@ -103,7 +108,9 @@ function createMockSupabase(handlers: {
         state.range = [fromIndex, toIndex];
         rangeCalls.push([fromIndex, toIndex]);
         if (table === "takeoff_count_mark_attributions") {
-          const rows = handlers.attributions ?? [];
+          const states = state.ins.state;
+          const rows = (handlers.attributions ?? []).filter((row) =>
+            !states || states.includes((row as { state: string }).state));
           return Promise.resolve({ data: rows.slice(fromIndex, toIndex + 1), error: null });
         }
         return Promise.resolve({ data: [], error: null });
@@ -181,6 +188,7 @@ describe("readPlanLayers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetAuth.mockResolvedValue({ tenantId: TENANT_ID });
+    mockReadSummaries.mockResolvedValue({});
   });
 
   it("aggregates sibling traces (including refused values), latest-revision count marks, item labels, and saved room outlines", async () => {
@@ -312,7 +320,13 @@ describe("readPlanLayers", () => {
       project: { id: PROJECT_ID },
     });
 
+    // The poste's totals over every page of the copy (its tracés' sums, its answer's retained marks).
+    mockReadSummaries.mockResolvedValue({ [ANSWER_B_CUR]: { retained: 7 } });
     mockReadPlanTraces.mockResolvedValue({
+      totals: [
+        { itemId: ITEM_A, length: { measure: "length", total: 9.456, counted: 2, leftOut: 0 }, surface: { refused: "Aucune." } },
+        { itemId: ITEM_C, length: { measure: "length", total: 3, counted: 1, leftOut: 1 }, surface: null },
+      ],
       pages: [
         {
           page: 1,
@@ -387,6 +401,11 @@ describe("readPlanLayers", () => {
         lengthM: 4.2,
         surfaceTraceCount: 1,
         surfaceM2: 6.8,
+        listed: true,
+        retainedCountMarksTotal: null,
+        acceptedCountMarksTotal: null,
+        lengthMTotal: 9.46,
+        surfaceM2Total: null,
       },
       {
         itemId: ITEM_C,
@@ -398,6 +417,11 @@ describe("readPlanLayers", () => {
         lengthM: null,
         surfaceTraceCount: 0,
         surfaceM2: null,
+        listed: true,
+        retainedCountMarksTotal: null,
+        acceptedCountMarksTotal: null,
+        lengthMTotal: null,
+        surfaceM2Total: null,
       },
       {
         itemId: ITEM_B,
@@ -409,6 +433,12 @@ describe("readPlanLayers", () => {
         lengthM: null,
         surfaceTraceCount: 0,
         surfaceM2: null,
+        // Found only in an earlier revision of the list: removed from it.
+        listed: false,
+        retainedCountMarksTotal: 7,
+        acceptedCountMarksTotal: null,
+        lengthMTotal: null,
+        surfaceM2Total: null,
       },
     ]);
 
@@ -427,7 +457,7 @@ describe("readPlanLayers", () => {
     });
     expect(result.rooms[0]!.points[1]!.x).toBeCloseTo(0.5, 4);
     expect(result.rooms[0]!.points[2]!.y).toBeCloseTo(0.25, 4);
-    expect(result.truncated).toEqual({ countMarks: false, rooms: false });
+    expect(result.truncated).toEqual({ countMarks: false, retainedCountMarks: false, rooms: false });
 
     // The rooms read the page's size, rotation and scale from its reading, never the whole reading.
     const pages = chunkReads.find((read) => read.table === "takeoff_vector_pages")!;
@@ -528,7 +558,7 @@ describe("readPlanLayers", () => {
     const manyAttributions = Array.from({ length: PLAN_LAYERS_LIMITS.countMarksPerPage + 5 }, (_, index) => ({
       mark_id: `e0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
       answer_id: ANSWER_B_CUR,
-      state: "retained" as const,
+      state: "proposed" as const,
       mark: {
         id: `e0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
         x: 0.5,
@@ -604,6 +634,8 @@ describe("readPlanLayers", () => {
     });
 
     expect(rangeCalls).toEqual([
+      // The retained marks' own read (none here), then the proposals'.
+      [0, 499],
       [0, 499],
       [500, 999],
       [1000, 1499],
@@ -611,6 +643,113 @@ describe("readPlanLayers", () => {
     ]);
     expect(result.countMarks).toHaveLength(PLAN_LAYERS_LIMITS.countMarksPerPage);
     expect(result.truncated.countMarks).toBe(true);
+    expect(result.truncated.retainedCountMarks).toBe(false);
     expect(result.rooms).toEqual([]);
+  });
+
+  it("never lets a page full of proposals push a retained mark out, and says when retained marks are cut", async () => {
+    const attribution = (index: number, state: "retained" | "proposed") => ({
+      mark_id: `e0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      answer_id: ANSWER_B_CUR,
+      state,
+      mark: { id: `e0000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`, x: 0.5, y: 0.5, origin: "manual" as const },
+    });
+    const answers = () => [{ id: ANSWER_B_CUR, item_id: ITEM_B, plan_file_id: PLAN_FILE_ID, plan_content_sha256: SHA, reading_revision: 1 }];
+    const countPage = { id: COUNT_PAGE_ID, plan_file_id: PLAN_FILE_ID, width: 1000, height: 800, rotation: 0 };
+    // Proposals sort before the retained marks: a single capped read would have dropped every retained one.
+    const dense = [
+      ...Array.from({ length: PLAN_LAYERS_LIMITS.countMarksPerPage + 10 }, (_, index) => attribution(index, "proposed")),
+      ...Array.from({ length: 3 }, (_, index) => attribution(9000 + index, "retained")),
+    ];
+    const { supabase } = createMockSupabase({ countPage, attributions: dense, tableRows: { takeoff_item_answers: answers } });
+    mockRequireAffaireAccess.mockResolvedValue({ context: { supabase, tenantId: TENANT_ID }, project: { id: PROJECT_ID } });
+    mockReadPlanTraces.mockResolvedValue({ pages: [] });
+
+    const read = await readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1 });
+    expect(read.countMarks.filter((mark) => mark.state === "retained")).toHaveLength(3);
+    expect(read.truncated).toMatchObject({ countMarks: true, retainedCountMarks: false });
+
+    const tooMany = Array.from({ length: PLAN_LAYERS_LIMITS.retainedCountMarksPerPage + 1 }, (_, index) => attribution(index, "retained"));
+    const second = createMockSupabase({ countPage, attributions: tooMany, tableRows: { takeoff_item_answers: answers } });
+    mockRequireAffaireAccess.mockResolvedValue({ context: { supabase: second.supabase, tenantId: TENANT_ID }, project: { id: PROJECT_ID } });
+    const cut = await readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1 });
+    expect(cut.truncated).toMatchObject({ countMarks: true, retainedCountMarks: true });
+  });
+
+  // « Déjà pris » reads every poste's retained elements through this read: an affaire of another tenant gives nothing.
+  it("refuses an affaire the session's tenant cannot read, before reading any mark or tracé", async () => {
+    createMockSupabase({});
+    const refused = Object.assign(new Error("Affaire introuvable."), { status: 404 });
+    mockRequireAffaireAccess.mockRejectedValue(refused);
+
+    await expect(readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1 })).rejects.toBe(refused);
+    expect(mockRequireAffaireAccess).toHaveBeenCalledWith(PROJECT_ID, "read");
+    expect(mockReadAllRows).not.toHaveBeenCalled();
+    expect(mockReadPlanTraces).not.toHaveBeenCalled();
+  });
+
+  it("reads the marks of the page within the session's tenant only", async () => {
+    const { supabase } = createMockSupabase({ countPage: { id: COUNT_PAGE_ID, plan_file_id: PLAN_FILE_ID, width: 1000, height: 800, rotation: 0 },
+      tableRows: { takeoff_item_answers: (state) => {
+        expect(state.eqs.tenant_id).toBe(TENANT_ID);
+        return [];
+      } } });
+    mockRequireAffaireAccess.mockResolvedValue({ context: { supabase, tenantId: TENANT_ID }, project: { id: PROJECT_ID } });
+    mockReadPlanTraces.mockResolvedValue({ pages: [] });
+
+    const result = await readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1 });
+    expect(result.countMarks).toEqual([]);
+    expect(mockReadAllRows.mock.calls.length).toBeGreaterThan(0);
+  });
+
+  // « Valider 4 u » takes the poste's proposed marks: « Déjà pris » shows them on the other postes. Fictional answers.
+  it("says which answers a current acceptance took, never a stale, set aside or reopened one", async () => {
+    const ANSWER_ACCEPTED = "d0000000-0000-4000-8000-00000000000a";
+    const ANSWER_STALE = "d0000000-0000-4000-8000-00000000000b";
+    const ANSWER_ASIDE = "d0000000-0000-4000-8000-00000000000c";
+    const ANSWER_REOPENED = "d0000000-0000-4000-8000-00000000000d";
+    const answers = [ANSWER_ACCEPTED, ANSWER_STALE, ANSWER_ASIDE, ANSWER_REOPENED];
+    const items = [ITEM_A, ITEM_B, ITEM_C, "b0000000-0000-4000-8000-000000000004"];
+    const proposed = (index: number) => ({
+      mark_id: `e0000000-0000-4000-8000-00000000010${index}`,
+      answer_id: answers[index],
+      state: "proposed" as const,
+      mark: { id: `e0000000-0000-4000-8000-00000000010${index}`, x: 0.1 * (index + 1), y: 0.5, origin: "machine" as const },
+    });
+    const decisions = [
+      { answer_id: ANSWER_ACCEPTED, kind: "accepted", marks_revision: 1 },
+      // Accepted on marks corrected since: a decision to take again.
+      { answer_id: ANSWER_STALE, kind: "accepted", marks_revision: 1 },
+      { answer_id: ANSWER_ASIDE, kind: "set_aside", marks_revision: null },
+      { answer_id: ANSWER_REOPENED, kind: "none", marks_revision: null },
+    ];
+    const asked: MockQueryState[] = [];
+    const { supabase } = createMockSupabase({
+      countPage: { id: COUNT_PAGE_ID, plan_file_id: PLAN_FILE_ID, width: 1000, height: 800, rotation: 0 },
+      // A mark removed from the accepted answer: nobody's, never read.
+      attributions: [...answers.map((_, index) => proposed(index)), { ...proposed(0), mark_id: MARK_1, state: "removed",
+        mark: { id: MARK_1, x: 0.9, y: 0.9, origin: "manual" as const } }],
+      tableRows: {
+        takeoff_item_answers: () => answers.map((id, index) => ({ id, item_id: items[index], plan_file_id: PLAN_FILE_ID,
+          plan_content_sha256: SHA, reading_revision: 1 })),
+        takeoff_item_answer_decisions: (state) => {
+          asked.push(state);
+          return decisions.filter((row) => row.kind === state.eqs.kind && state.ins.answer_id.includes(row.answer_id));
+        },
+      },
+    });
+    const summary = (revision: number) => ({ revision, retained: 0, proposed: 4, toAttribute: 0 });
+    mockReadSummaries.mockResolvedValue({ [ANSWER_ACCEPTED]: summary(1), [ANSWER_STALE]: summary(2), [ANSWER_ASIDE]: summary(1),
+      [ANSWER_REOPENED]: summary(1) });
+    mockRequireAffaireAccess.mockResolvedValue({ context: { supabase, tenantId: TENANT_ID }, project: { id: PROJECT_ID } });
+    mockReadPlanTraces.mockResolvedValue({ pages: [] });
+
+    const result = await readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1 });
+    expect(result.acceptedAnswerIds).toEqual([ANSWER_ACCEPTED]);
+    expect(result.countMarks.map((mark) => mark.id)).not.toContain(MARK_1);
+    expect(result.items.find((entry) => entry.itemId === ITEM_A)?.acceptedCountMarksTotal).toBe(4);
+    expect(result.items.find((entry) => entry.itemId === ITEM_B)?.acceptedCountMarksTotal).toBeNull();
+    // The decisions are read in the session's tenant and affaire.
+    expect(asked.every((state) => state.eqs.tenant_id === TENANT_ID && state.eqs.project_id === PROJECT_ID)).toBe(true);
   });
 });

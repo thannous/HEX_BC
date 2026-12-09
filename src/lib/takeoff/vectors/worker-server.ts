@@ -45,8 +45,8 @@ import {
 import { isRasterExtraction, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
-import { toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
-import { pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
+import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
+import { anchorsReadable, pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
 
 // The vector reading in the takeoff worker (TI-662), opt-in with
@@ -191,6 +191,8 @@ export type VectorPageOutcome = {
   anchors?: PageAnchors | null;
   /** PDF-point evidence for an unscaled detail (TI-757). */
   paperAnchors?: PageAnchors;
+  /** Metre anchors the common band of a level alone reads (a page without rule anchors: on a background image). */
+  bandAnchors?: PageAnchors;
 };
 
 /**
@@ -228,6 +230,16 @@ export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | un
   return Number.isFinite(denominator) && denominator > 0
     ? { page, denominator, span_pt, reference_m: metres, source: "conventions.calibration de la préparation" }
     : null;
+}
+
+/**
+ * The ratio the confirmed preparation retained for a page (its sheet's scale, or its reference calibration), as the vector
+ * reader measures that page with it (`preparationCalibration`); null when it retained none.
+ */
+export function preparationPageScale(snapshot: TakeoffPreparationSnapshot | undefined, documentId: string | null, page: number): number | null {
+  const calibration = preparationCalibration(snapshot, documentId, page);
+  const denominator = calibration ? calibrationDenominator(calibration) : NaN;
+  return Number.isFinite(denominator) && denominator > 0 ? denominator : null;
 }
 
 /** A page's stop: one of classifyVectorGroups, or its document's caps reached (« call_limit »). */
@@ -471,18 +483,24 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
         const { denominator, reason } = reading.scale;
         let anchors: PageAnchors | null = null;
         let paperAnchors: PageAnchors | undefined;
+        let bandAnchors: PageAnchors | undefined;
+        const classes = () => new Map(reading.groups.map((group) => [group.id, isClassified(group) ? group.class : null]));
         if (isTakeoffRulesEnabled() && reading.mode !== "raster"
           && (denominator !== null || reason === "no_scale" || reason === "ambiguous_scale")) {
-          const extracted = pageAnchors(extraction, denominator,
-            new Map(reading.groups.map((group) => [group.id, isClassified(group) ? group.class : null])));
+          const extracted = pageAnchors(extraction, denominator, classes());
           if (denominator === null) paperAnchors = extracted;
           else anchors = extracted;
+        } else if (denominator !== null && anchorsReadable(reading.mode, extraction)) {
+          // A page laid on a background image that keeps a text layer (or read without the rules): anchors for the common
+          // band of its level alone (sheet-band-anchors-server.ts), never for the vector rules, whose results stay as they were.
+          bandAnchors = pageAnchors(extraction, denominator, classes());
         }
         outcomes.push({ document: original.document, fileName: original.fileName, page, record: vectorPageRecord(reading, location, decisions),
           ...(render && (render.dropped_images || render.annotations_omitted) ? { renderOmissions: {
             dropped_images: render.dropped_images, ...(render.annotations_omitted && { annotations_omitted: true as const }),
           } } : {}),
-          items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}) });
+          items: vectorItemRecords(reading, location), error: null, anchors, ...(paperAnchors ? { paperAnchors } : {}),
+          ...(bandAnchors ? { bandAnchors } : {}) });
       } catch (error) {
         if (run?.jobError) throw run.jobError.error;
         const reason = error instanceof VectorExtractionError ? error.reason : "reading_failed";

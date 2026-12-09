@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { buildPdfChunks, ownedChunkPages } from "@/lib/takeoff/chunking";
-import { planPosteExchangeCalls, PosteExchangeOutputSchema, validatePosteExchangeOutput } from "@/lib/takeoff/poste-exchange";
+import {
+  planPosteExchangeCalls, POSTE_EXCHANGE_PROMPT_VERSION, PosteExchangeOutputSchema, validatePosteExchangeOutput,
+} from "@/lib/takeoff/poste-exchange";
 import { mergePosteReadings, remapPosteFragmentReading, type PosteVectorReading } from "@/lib/takeoff/poste-exchange-merge";
 import type { Poste } from "@/lib/takeoff/poste-list";
 
@@ -32,7 +34,7 @@ function candidates(items: Poste[], vectorReadings: PosteVectorReading[]) {
   const calls = planPosteExchangeCalls({ listRevision: 2, items, fragments, ownedPages: ownedChunkPages(fragments) });
   const readings = calls.map((call) => {
     const output = PosteExchangeOutputSchema.parse({
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v6", chunk_id: call.manifest.chunk_id,
+      schema_version: "v4", prompt_version: POSTE_EXCHANGE_PROMPT_VERSION, chunk_id: call.manifest.chunk_id,
       responses: call.manifest.requested_posts.map((entry) => ({ post_id: entry.post_id, outcome: "not_found",
         searched_pages: call.manifest.page_scope.pages, reason_code: "NO_INDICATION", reason_text: "Aucun indice sur les pages lues.", observations: [] })),
       unreadable_pages: [], unlisted_findings: [], warnings: [],
@@ -51,7 +53,7 @@ function answersOf(items: Poste[], vectorReadings: PosteVectorReading[]) {
   const calls = planPosteExchangeCalls({ listRevision: 2, items, fragments, ownedPages: ownedChunkPages(fragments) });
   const readings = calls.map((call) => {
     const output = PosteExchangeOutputSchema.parse({
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v6", chunk_id: call.manifest.chunk_id,
+      schema_version: "v4", prompt_version: POSTE_EXCHANGE_PROMPT_VERSION, chunk_id: call.manifest.chunk_id,
       responses: call.manifest.requested_posts.map((entry) => ({ post_id: entry.post_id, outcome: "not_found",
         searched_pages: call.manifest.page_scope.pages, reason_code: "NO_INDICATION", reason_text: "Aucun indice.", observations: [] })),
       unreadable_pages: [], unlisted_findings: [], warnings: [],

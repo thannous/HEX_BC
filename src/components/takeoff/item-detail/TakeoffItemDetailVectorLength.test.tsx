@@ -115,6 +115,7 @@ function handTraces(laid: boolean) {
         createdBy: JOB_RDC, createdAt: "2026-12-08T09:00:00Z", value }] : [] }],
     totals: laid ? [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }] : [],
     sentItemIds: [], edit: { allowed: true, reason: null }, viewerId: JOB_RDC, names: {},
+    postes: {},
   };
 }
 

@@ -47,6 +47,7 @@ import { manualPosteAllowedSchema, manualPosteRequestSchema, manualPosteResultSc
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
+import { sheetBandCommandResultSchema, sheetBandCommandSchema, sheetBandsViewSchema } from "@/lib/takeoff/sheet-band-contracts";
 import {
   planTraceRevisionTransferApplyResultSchema,
   planTraceRevisionTransferApplySchema,
@@ -876,17 +877,17 @@ const takeoffOperationsContracts: RouteContract[] = [
     method: "post",
     path: "/api/affaires/{projectId}/takeoff/plan-traces",
     summary: "Tracer à la main sur une page de plan",
-    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Ajouter un tracé ou enregistrer une nouvelle page demande une copie qu’une lecture de l’affaire a scellée (la page enregistrée garde la copie et la génération de cette lecture) et une page que le plan possède (son nombre de pages scellé, sinon celui de sa copie, sinon les pages que ses lectures ont couvertes : au-delà, refus 400). Sans réponse d’une lecture sur cette copie, la copie que la préparation confirmée du métré de l’affaire nomme (active, confirmée, dans le jeu de plans de l’affaire, avec cette empreinte, la pièce et la génération de la copie, et toujours la copie actuelle de sa pièce) en tient lieu, la préparation tenue jusqu’à la fin de la commande ; sa dernière page est celle de la préparation, sinon celle qu’un lancement de l’affaire a scellée pour ces octets, sinon celle de sa copie ; supprimer un tracé ou retirer l’échelle d’une page déjà enregistrée restent possibles sans elle. Une coordonnée garde au plus 30 décimales. Au plus 300 tracés vivants et 20 000 points par page.",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Ajouter un tracé ou enregistrer une nouvelle page demande une copie qu’une lecture de l’affaire a scellée (la page enregistrée garde la copie et la génération de cette lecture) et une page que le plan possède (son nombre de pages scellé, sinon celui de sa copie, sinon les pages que ses lectures ont couvertes : au-delà, refus 400). Sans réponse d’une lecture sur cette copie, la copie que la préparation confirmée du métré de l’affaire nomme (active, confirmée, dans le jeu de plans de l’affaire, avec cette empreinte, la pièce et la génération de la copie, et toujours la copie actuelle de sa pièce) en tient lieu, la préparation tenue jusqu’à la fin de la commande ; sa dernière page est celle de la préparation, sinon celle qu’un lancement de l’affaire a scellée pour ces octets, sinon celle de sa copie  ; supprimer un tracé ou retirer l’échelle d’une page déjà enregistrée restent possibles sans elle. Une coordonnée garde au plus 30 décimales. Au plus 300 tracés vivants et 20 000 points par page. Chaque ajout est d’abord comparé aux tracés vivants de sa page, de tous les postes, et aux ajouts qui le précèdent : deux longueurs se recouvrent sur au moins 10 mm de papier à moins de 0,5 mm l’une de l’autre, deux surfaces selon la règle de « Remplir une zone ». Un recouvrement que le membre n’a pas accepté dans overlaps_accepted (avec sa raison quand un autre poste est concerné) répond « overlap » sans rien écrire ; une surface, prise au dessin ou tracée à la main, sur une surface de son propre poste est refusée (409).",
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
-    body: { schema: planTraceCommandSchema, description: "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre." },
-    success: [{ status: "200", description: "applied (nouvelle révision), stale (révision de la page, rien d’écrit) ou replayed.", schema: {
+    body: { schema: planTraceCommandSchema, description: "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre, recouvrements acceptés." },
+    success: [{ status: "200", description: "applied (nouvelle révision), stale (révision de la page, rien d’écrit), replayed, ou overlap (les ajouts qui recouvrent un tracé retenu, rien d’écrit).", schema: {
       schemaName: "ApiTakeoffPlanTracesEditResponse", schema: z.object({ ok: z.literal(true), data: planTraceEditResultSchema }), io: "output",
     } }],
     extraErrors: [
       { status: "400", description: "Page au-delà de la dernière page connue du plan, ou trop de tracés ou de points sur la page : rien n’est écrit." },
       { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée et que sa préparation confirmée ne nomme pas (ou copie remplacée depuis dans le dossier), poste ou tracé introuvable." },
-      { status: "409", description: "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu : rien n’est écrit." },
+      { status: "409", description: "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu, surface (prise au dessin ou tracée à la main) sur une surface déjà mesurée pour son poste : rien n’est écrit." },
       { status: "422", description: "Commande illisible, forme refusée ou échelle à la main non plausible, avec sa phrase." },
     ],
   },
@@ -926,6 +927,40 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "404", description: "Copie cible non scellée dans l’affaire ou poste introuvable." },
       { status: "409", description: "Poste déjà envoyé au devis sur la cible, conflit de géométrie, d’identifiant ou de clé d’intention." },
       { status: "422", description: "Charge utile invalide ou géométrie de tracé refusée." },
+    ],
+  },
+  {
+    id: "get-affaire-takeoff-sheet-bands",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/sheet-bands",
+    summary: "Lire la bande commune des feuilles d’un niveau pour un poste",
+    description: "Lecteurs de l’affaire, module Métré actif. Pour le poste et l’analyse de la lecture nommée (les métrés de son lancement), chaque paire de feuilles d’un même niveau que l’analyse a lues pour le poste : la bande que les deux feuilles dessinent toutes deux (Z1/Z2), trouvée à chaque lecture par le recalage de leurs lignes de bâtiment (automatique quand il est sans ambiguïté, sinon proposée et à confirmer ; jamais pour deux vues d’une même zone), la décision du membre sur elle, la bande sur chaque feuille en parts de la page, les repères retenus du poste qui tombent au même endroit sur les deux feuilles (doublons de bande, ou gardés distincts par le membre) et le nombre de doublons du niveau à compter une fois (chaque repère au plus une fois, sur toutes les bandes du niveau) tant que la bande est automatique ou confirmée ; la quantité du poste et son envoi ne les déduisent pas encore. Les feuilles sont appariées par jeu de plans, bâtiment et niveau ; deux feuilles de la même zone ne le sont jamais, et une paire dont la zone ou le bâtiment n’est pas connu n’est que proposée. Rien n’est stocké que la parole du membre et les ancres que la bande seule lit ; rien ne va au devis sans sa validation. N’écrit rien.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [
+      { name: "poste", schema: uuidSchema, description: "Poste montré.", required: true },
+      { name: "lecture", schema: uuidSchema, description: "Métré de la lecture montrée : son lancement est l’analyse.", required: true },
+    ],
+    success: [{ status: "200", description: "Les bandes de chaque niveau, leurs doublons et le total du niveau.", schema: {
+      schemaName: "ApiTakeoffSheetBandsResponse", schema: z.object({ ok: z.literal(true), data: sheetBandsViewSchema }), io: "output",
+    } }],
+    extraErrors: [{ status: "404", description: "Lecture introuvable dans cette affaire." }],
+  },
+  {
+    id: "decide-affaire-takeoff-sheet-bands",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/sheet-bands",
+    summary: "Confirmer la bande commune de deux feuilles, ou garder deux repères distincts",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Soit la décision sur la bande de deux feuilles qu’une lecture de l’affaire a scellées (confirmée ou refusée, avec la translation et la bande pour lesquelles elle est prise, ou effacée), soit « Ce sont deux éléments différents » sur deux repères de l’affaire posés sur deux pages (gardés distincts, ou de nouveau joints), soit le recalcul gratuit (lecture du PDF attesté sur le serveur, sans appel facturé) des ancres de recalage des feuilles du niveau de la lecture qui n’en ont pas, au plus quatre feuilles. Le tenant et l’auteur viennent de la session.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: sheetBandCommandSchema, description: "Décision sur une bande, ou deux repères gardés distincts." },
+    success: [{ status: "200", description: "La décision est enregistrée.", schema: {
+      schemaName: "ApiTakeoffSheetBandsDecisionResponse", schema: z.object({ ok: z.literal(true), data: sheetBandCommandResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "404", description: "Feuilles qu’aucune lecture de l’affaire n’a scellées, ou repère d’une autre affaire." },
+      { status: "422", description: "Décision illisible, feuilles dans le mauvais ordre ou deux repères d’une même page." },
     ],
   },
   {

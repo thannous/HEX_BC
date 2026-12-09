@@ -64,6 +64,11 @@ function client(scope: "member" | "service") {
           filters.push((row) => row.reason_code !== "ANALYSIS_NOT_REQUESTED");
           return builder;
         }
+        // The latest execution: not set aside by a relaunch, or canceled by a member.
+        if (expression === "state.neq.superseded,reason_code.eq.CANCELED_BY_MEMBER") {
+          filters.push((row) => row.state !== "superseded" || row.reason_code === "CANCELED_BY_MEMBER");
+          return builder;
+        }
         expect(expression).toBe("status.neq.failed,next_retry_at.not.is.null");
         filters.push((row) => row.status !== "failed" || row.next_retry_at != null);
         return builder;

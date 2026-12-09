@@ -71,7 +71,7 @@ async function readSealedList(client: Client, { tenantId, projectId }: Scope, id
 
 /** The settings sealed with the selected execution, read with the member's own client. */
 export async function readTakeoffAnalysisSettings(projectId: string, target: TakeoffAnalysisTarget): Promise<TakeoffAnalysisSettings> {
-  const { context: { supabase, tenantId } } = await requireAffaireAccess(projectId, "read");
+  const { context: { supabase, tenantId, userId } } = await requireAffaireAccess(projectId, "read");
   await assertTakeoffEnabled(tenantId, { supabase });
 
   const requests = () => supabase.from("takeoff_launch_requests").select("id, state, reason_code, item_list_revision_id")
@@ -126,7 +126,7 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
     revisionId ? readSealedList(supabase, scope, revisionId) : null,
     readTakeoffAnalysisReview(supabase, { ...scope, jobIds }, revisionId ?? null),
     revisionId && planJobs.length ? readAnalysisPlanReviews(supabase, scope, revisionId, planJobs) : [],
-    waiting ? readWaitingRequestPreparation(supabase, scope, waiting) : null,
+    waiting ? readWaitingRequestPreparation(supabase, scope, waiting, userId) : null,
   ]);
 
   if (list.status === "rejected") throw list.reason;

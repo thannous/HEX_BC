@@ -27,11 +27,13 @@ import { NewPosteOnPlanProvider, usePendingPointing, type NewPosteOnPlan } from 
 import { MANUAL_POSTE_REASON } from "@/lib/takeoff/manual-poste-contracts";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
+import { AlreadyTakenLayer, useAlreadyTaken } from "@/components/takeoff/item-detail/AlreadyTakenLayer";
 import { PosteHighlightLayer, usePosteHighlight, usePosteHighlightSelection, usePosteHighlightSummary } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
+import { SheetBandLayer, SheetBandNote, shownBand, useSheetBands } from "@/components/takeoff/sheet-band/SheetBands";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
@@ -648,7 +650,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // « Surbrillance du poste »: the poste's choice, held above the plan's frame, and whether the member wants it shown.
   const highlightSelection = usePosteHighlightSelection(itemId);
   const highlightSummaries = usePosteHighlightSummary();
-  const { choice: highlightChoice } = usePosteHighlight();
+  const { choice: highlightChoice, change: changeHighlight } = usePosteHighlight();
+  // « Déjà pris »: what other postes took on the page shown, read with the sheet's layers while the member shows it.
+  const { on: alreadyTakenOn } = useAlreadyTaken();
+  // Choosing a poste shows its elements: a highlight turned off on one poste comes back on the next one chosen.
+  useEffect(() => { changeHighlight({ on: true }); }, [changeHighlight, itemId]);
   const aimAt = useCallback((aimed: Omit<ItemDetailPlanAimRequest, "serial" | "at">) =>
     setAim({ ...aimed, serial: ++aimSerial.current, at: performance.now() }), []);
   // An ouvrage repéré of the plan shown turns its page in place (AnalysisReviewFindings): it has no coordinates.
@@ -947,6 +953,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
   const blocked = Boolean(unconfirmed[itemId]) || load.state === "missing" || gone || load.state === "error" || choice.kind === "mismatch";
+  // « Bande commune Z1/Z2 »: the band the sheet shown shares with the other sheet of its level in this analysis, read again
+  // with the plan's layers (a save of the marks).
+  const sheetBands = useSheetBands({ projectId, itemId, jobId: reading?.answer && !blocked ? reading.answer.jobId : null,
+    refresh: layersRefresh });
+  const sheetBandSheet = reading?.answer && address.marksRevision === undefined
+    ? { answerId: reading.answer.answerId, jobId: reading.answer.jobId, page: opening.page } : null;
+  const sheetBand = shownBand(sheetBands.view, sheetBandSheet);
   // « Nouveau poste » from the plan: offered on the current reading of a plan not sent (the marks' tools show it to an
   // operator only); once created, the poste is shown on the same sheet and its pointing armed (CountMarksScope).
   // The pointing waits for the poste created only while it is the one shown (usePendingPointing).
@@ -1442,7 +1455,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             carry={preselection.carry} onCarried={preselection.carried}
             showPage={(next) => go({ page: next, observationId: null })}>
             <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
-              refreshVersion={layersRefresh + version} onRefused={onRefused}>
+              alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
             <ItemDetailPlanAim implicitYields={Boolean(highlightAnswer) && highlightChoice.on} aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
               jobId={answer?.jobId ?? null} planFileId={view?.plan.planFileId ?? null} viewer={String(readerIdentity(reader))} />
             <ItemDetailKeys plan={plan} on={!narrow && !blocked} root={screen} onAction={onKeyAction} />
@@ -1466,9 +1479,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate}
                       findInRooms={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading && showItem
                         ? () => setMeasureAsk(performance.now()) : undefined} /> : null}
+                    {/* Above the highlight's veil, under the poste's own elements. */}
+                    {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
+                      {sheetBand && sheetBandSheet && frame.page === opening.page
+                        ? <SheetBandLayer frame={frame} shown={sheetBand} sheet={sheetBandSheet} /> : null}
                       {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
                       <SharedBandsLayer frame={frame} />
                       {vectorOffer ? <VectorRunLayer frame={frame} page={vectorOffer.page} run={vectorRun} /> : null}
@@ -1476,14 +1493,17 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     </Fragment>
                   </>
                 )} />
-                {card ? <div key={itemId} className={styles.stateCard}>{card}</div> : null}
+                {card ? <div key={`${itemId}:card`} className={styles.stateCard}>{card}</div> : null}
                 {/* The notes about the item and its plan, at the top of what the panels leave free: inside the plan's
                     region, so a message and its « Réessayer » are read with the plan they are about. */}
-                <div key={itemId} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
+                <div key={`${itemId}:notes`} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
                   {decisionNotice ? <WorkspaceNote tone={decisionNotice.tone === "danger" ? "danger" : "neutral"}>
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
                   {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
+                  {showItem && sheetBand ? <SheetBandNote key={`${itemId}:bande`} shown={sheetBand} itemId={itemId} canEdit={Boolean(sheetBands.view?.canEdit)}
+                    pending={sheetBands.pending} failed={sheetBands.failed} notice={sheetBands.notice}
+                    onDecide={(command) => void sheetBands.decide(command)} /> : null}
                   {showItem ? <SharedBandsBar vectorSentence={vectorBand?.said ?? readingBand} /> : null}
                   {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
                   {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
@@ -1531,14 +1551,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               end={laid(narrow ? [postePanel, apportPanel]
                 : [postesPanel, postePanel, findingsPanel, searchPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
               startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem}
-                posteHighlight={Boolean(highlightAnswer)} handUnavailable={handUnavailable}
+                posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                 countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}
                 posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}
               endRail={mainWindows.length || contextWindows.length || showItem
                 ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows} /> : null}
               onNarrowChange={setNarrow} keepPanels
               bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref}
-                posteHighlight={Boolean(highlightAnswer)} handUnavailable={handUnavailable}
+                posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                 countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}
                 posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} /> : null} />
           </CountSymbolReviewReader>
