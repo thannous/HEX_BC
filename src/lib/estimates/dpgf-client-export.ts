@@ -259,7 +259,7 @@ export function assertDpgfClientExportable(document: EstimateV3ExportDocument) {
       `DPGF client non exporté. ${plural ? "Les lignes" : "La ligne"} ${nameLines(document, kitProvisional)} `
         + `${plural ? "sont des composants" : "est un composant"} de kit, que le DPGF client ne publie pas, et `
         + `${plural ? "portent" : "porte"} une quantité provisionnelle dont la phrase ${plural ? "les" : "le"} décrirait au client. `
-        + "Retirez la déclaration du composant et portez la provision au niveau du kit.",
+        + "Retirez sa quantité provisionnelle, ou sortez ce composant du kit pour l'annoncer sur sa propre ligne.",
       { item_ids: kitProvisional },
       ESTIMATE_DPGF_CLIENT_KIT_COMPONENT_PROVISIONAL,
     );

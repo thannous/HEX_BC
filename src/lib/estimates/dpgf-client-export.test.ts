@@ -439,7 +439,7 @@ describe("DPGF client export", () => {
       expect(refusal).toMatchObject({ status: 409, code: ESTIMATE_DPGF_CLIENT_KIT_COMPONENT_PROVISIONAL });
       expect((refusal as Error).message).toBe("DPGF client non exporté. La ligne 01.1.3.1 « Composant caché Alpha » est un "
         + "composant de kit, que le DPGF client ne publie pas, et porte une quantité provisionnelle dont la phrase le "
-        + "décrirait au client. Retirez la déclaration du composant et portez la provision au niveau du kit.");
+        + "décrirait au client. Retirez sa quantité provisionnelle, ou sortez ce composant du kit pour l'annoncer sur sa propre ligne.");
     }
   });
 
