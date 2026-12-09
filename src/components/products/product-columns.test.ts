@@ -4,6 +4,8 @@ import {
   DEFAULT_PRODUCT_COLUMNS,
   PRODUCT_COLUMNS,
   isDefaultProductColumns,
+  legacyProductColumnsStorageKey,
+  migrateLegacyProductColumns,
   parseProductColumns,
   productColumnsStorageKey,
   serializeProductColumns,
@@ -14,12 +16,16 @@ import {
  *  1. someone who never opens the chooser sees another table than before;
  *  2. a corrupted, foreign or outdated stored value breaks the table or shows columns that no longer exist;
  *  3. Référence or Désignation can be hidden;
- *  4. one person's choice is read by another person, or in another company.
+ *  4. one person's choice is read by another person, or in another company;
+ *  5. a choice saved before the page was refocused on the reference price (v1) hides « Prix de référence » or
+ *     « État du prix », or loses the person's other columns.
  */
 
 describe("product columns", () => {
-  it("shows today's columns by default (1)", () => {
+  it("shows Caractéristiques, Prix de référence and État du prix by default (1)", () => {
     expect([...DEFAULT_PRODUCT_COLUMNS]).toEqual(["characteristics", "price", "freshness"]);
+    expect(DEFAULT_PRODUCT_COLUMNS.map((id) => PRODUCT_COLUMNS.find((column) => column.id === id)?.label))
+      .toEqual(["Caractéristiques", "Prix de référence", "État du prix"]);
     expect(isDefaultProductColumns(new Set(DEFAULT_PRODUCT_COLUMNS))).toBe(true);
     expect(isDefaultProductColumns(new Set(["characteristics", "price"]))).toBe(false);
   });
@@ -27,7 +33,7 @@ describe("product columns", () => {
   it("offers every requested column, Référence and Désignation fixed (3)", () => {
     expect(PRODUCT_COLUMNS.map((column) => column.label)).toEqual([
       "Référence", "Désignation", "Caractéristiques", "Famille", "Type", "Matière", "Nuance", "Dimensions", "Norme",
-      "Unité", "Prix de référence", "Prix", "Tarifs fournisseurs", "État", "Validation", "Statut",
+      "Unité", "Prix de référence", "Tarifs fournisseurs", "État du prix", "Validation", "Statut",
       "Dernière mise à jour",
     ]);
     expect(PRODUCT_COLUMNS.filter((column) => column.fixed).map((column) => column.id)).toEqual(["reference", "designation"]);
@@ -63,8 +69,18 @@ describe("product columns", () => {
   });
 
   it("keys the choice by version, person and company (4)", () => {
-    expect(productColumnsStorageKey("user-1", "tenant-1")).toBe("mergeone:products-columns:v1:user-1:tenant-1");
-    expect(productColumnsStorageKey("user-1", null)).toBe("mergeone:products-columns:v1:user-1:none");
+    expect(productColumnsStorageKey("user-1", "tenant-1")).toBe("mergeone:products-columns:v2:user-1:tenant-1");
+    expect(productColumnsStorageKey("user-1", null)).toBe("mergeone:products-columns:v2:user-1:none");
+    expect(legacyProductColumnsStorageKey("user-1", "tenant-1")).toBe("mergeone:products-columns:v1:user-1:tenant-1");
+    expect(legacyProductColumnsStorageKey()).toBe("mergeone:products-columns:v1");
     expect(productColumnsStorageKey("user-1", "tenant-2")).not.toBe(productColumnsStorageKey("user-1", "tenant-1"));
+  });
+
+  it("keeps a v1 choice where its columns still exist and shows the default ones again (5)", () => {
+    // v1: the plain « Prix de référence » column (referencePrice) beside a hidden « Prix », État hidden.
+    const migrated = migrateLegacyProductColumns(JSON.stringify({ columns: ["material", "referencePrice", "updatedAt", "ghost"] }));
+    expect([...migrated]).toEqual(["characteristics", "material", "price", "freshness", "updatedAt"]);
+    expect([...migrateLegacyProductColumns(null)]).toEqual([...DEFAULT_PRODUCT_COLUMNS]);
+    expect([...migrateLegacyProductColumns("{oops")]).toEqual([...DEFAULT_PRODUCT_COLUMNS]);
   });
 });

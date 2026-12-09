@@ -13,6 +13,7 @@ import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
  * Failure modes guarded here (products table, column chooser):
  *  1. a column chosen in « Colonnes » does not show, or is forgotten at the next visit;
  *  2. corrupted or blocked browser storage breaks the page instead of showing the default columns;
+ *  6. a choice saved before the reference price columns (v1) hides them, or is read again once replaced;
  *  3. « Rétablir les colonnes par défaut » leaves the former choice stored;
  *  4. Référence or Désignation can be hidden;
  *  5. the choice of one person or company is read in another company.
@@ -51,7 +52,8 @@ const PRODUCT: ProductView = {
   _referencePriceSourceDate: null,
 };
 
-const UNSCOPED_KEY = "mergeone:products-columns:v1";
+const UNSCOPED_KEY = "mergeone:products-columns:v2";
+const LEGACY_KEY = "mergeone:products-columns:v1";
 
 function Harness() {
   const columns = useProductColumns();
@@ -106,13 +108,13 @@ describe("products column chooser", () => {
   it("shows the chosen column and remembers it at the next visit (1)", async () => {
     const user = userEvent.setup({ delay: null });
     const first = render(<Harness />);
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix", "État", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions"]);
 
     const menu = await openChooser(user);
     await user.click(menu.getByRole("menuitemcheckbox", { name: "Matière" }));
     await user.click(menu.getByRole("menuitemcheckbox", { name: "Nuance" }));
 
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Matière", "Nuance", "Prix", "État", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Matière", "Nuance", "Prix de référence", "État du prix", "Actions"]);
     const row = within(screen.getByText(PRODUCT.designation).closest("tr")!);
     expect(row.getByText("304L")).toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem(UNSCOPED_KEY)!)).toEqual({
@@ -149,14 +151,14 @@ describe("products column chooser", () => {
     await user.keyboard("{Escape}");
     menu = await openChooser(user);
     await user.click(menu.getByRole("menuitem", { name: "Rétablir les colonnes par défaut" }));
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix", "État", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions"]);
     expect(window.localStorage.getItem(UNSCOPED_KEY)).toBeNull();
   });
 
   it("shows the default columns when the stored value is corrupted, and ignores unknown ids (2)", () => {
     window.localStorage.setItem(UNSCOPED_KEY, "{oops");
     const corrupted = render(<Harness />);
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix", "État", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions"]);
     corrupted.unmount();
 
     window.localStorage.setItem(UNSCOPED_KEY, JSON.stringify({ columns: ["unit", "ghost-column"] }));
@@ -170,7 +172,7 @@ describe("products column chooser", () => {
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("SecurityError"); });
     const user = userEvent.setup({ delay: null });
     render(<Harness />);
-    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix", "État", "Actions"]);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions"]);
 
     const menu = await openChooser(user);
     await user.click(menu.getByRole("menuitemcheckbox", { name: "Unité" }));
@@ -182,7 +184,7 @@ describe("products column chooser", () => {
     const first = render(inCompany("user-1", "tenant-1", <Harness />));
     const menu = await openChooser(user);
     await user.click(menu.getByRole("menuitemcheckbox", { name: "Famille" }));
-    expect(window.localStorage.getItem("mergeone:products-columns:v1:user-1:tenant-1")).not.toBeNull();
+    expect(window.localStorage.getItem("mergeone:products-columns:v2:user-1:tenant-1")).not.toBeNull();
     expect(window.localStorage.getItem(UNSCOPED_KEY)).toBeNull();
     first.unmount();
 
@@ -192,5 +194,19 @@ describe("products column chooser", () => {
 
     render(inCompany("user-1", "tenant-1", <Harness />));
     expect(headers()).toContain("Famille");
+  });
+
+  it("reads a v1 choice once, keeps its columns and shows the reference price columns again (6)", async () => {
+    window.localStorage.setItem(LEGACY_KEY, JSON.stringify({ columns: ["material", "referencePrice"] }));
+    const user = userEvent.setup({ delay: null });
+    render(<Harness />);
+    expect(headers()).toEqual(["Référence", "Désignation", "Caractéristiques", "Matière", "Prix de référence", "État du prix", "Actions"]);
+
+    const menu = await openChooser(user);
+    await user.click(menu.getByRole("menuitemcheckbox", { name: "Unité" }));
+    expect(JSON.parse(window.localStorage.getItem(UNSCOPED_KEY)!)).toEqual({
+      columns: ["characteristics", "material", "unit", "price", "freshness"],
+    });
+    expect(window.localStorage.getItem(LEGACY_KEY)).toBeNull();
   });
 });

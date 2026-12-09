@@ -1,7 +1,7 @@
 /**
  * The columns of the products table and the choice of those shown, kept in the person's browser only (owner's
- * request of 2026-12-09). Référence and Désignation are always shown; the default set is the table as it was before
- * the chooser, so nothing changes for someone who never opens it.
+ * request of 2026-12-09). Référence and Désignation are always shown; by default the table shows the article and its
+ * one reference price: Caractéristiques, Prix de référence (amount, source, « Examiner ») and État du prix.
  */
 
 export type ProductColumnId =
@@ -15,7 +15,6 @@ export type ProductColumnId =
   | "dimensions"
   | "standard"
   | "unit"
-  | "referencePrice"
   | "price"
   | "supplierPrices"
   | "freshness"
@@ -47,10 +46,9 @@ export const PRODUCT_COLUMNS: readonly ProductColumn[] = [
   { id: "dimensions", label: "Dimensions" },
   { id: "standard", label: "Norme" },
   { id: "unit", label: "Unité" },
-  { id: "referencePrice", label: "Prix de référence" },
-  { id: "price", label: "Prix", menuLabel: "Prix (détail et provenance)", sortKey: "unit_price_cents" },
+  { id: "price", label: "Prix de référence", sortKey: "unit_price_cents" },
   { id: "supplierPrices", label: "Tarifs fournisseurs" },
-  { id: "freshness", label: "État", menuLabel: "État du prix" },
+  { id: "freshness", label: "État du prix" },
   { id: "validation", label: "Validation" },
   { id: "status", label: "Statut" },
   { id: "updatedAt", label: "Dernière mise à jour", sortKey: "updated_at" },
@@ -60,16 +58,30 @@ const OPTIONAL_IDS = new Set<ProductColumnId>(
   PRODUCT_COLUMNS.filter((column) => !column.fixed).map((column) => column.id),
 );
 
-/** The optional columns shown until the person chooses: the table before the chooser. */
+/** The optional columns shown until the person chooses. */
 export const DEFAULT_PRODUCT_COLUMNS: readonly ProductColumnId[] = ["characteristics", "price", "freshness"];
 
-/** Bumped when a change of columns would make a stored choice mean something else. */
-const STORAGE_VERSION = 1;
-const STORAGE_PREFIX = `mergeone:products-columns:v${STORAGE_VERSION}`;
+/**
+ * Bumped when a change of columns would make a stored choice mean something else. v2 (2026-12-09): « Prix » became
+ * « Prix de référence » and « État » the reference price's « État du prix »; the plain « Prix de référence » column
+ * (referencePrice) was folded into it.
+ */
+const STORAGE_VERSION = 2;
+const storagePrefix = (version: number) => `mergeone:products-columns:v${version}`;
+
+function storageKey(version: number, profileId?: string, tenantId?: string | null) {
+  const prefix = storagePrefix(version);
+  return profileId === undefined ? prefix : `${prefix}:${profileId}:${tenantId ?? "none"}`;
+}
 
 /** The key of one person's choice in one company; without a session (tests), the unscoped prefix. */
 export function productColumnsStorageKey(profileId?: string, tenantId?: string | null) {
-  return profileId === undefined ? STORAGE_PREFIX : `${STORAGE_PREFIX}:${profileId}:${tenantId ?? "none"}`;
+  return storageKey(STORAGE_VERSION, profileId, tenantId);
+}
+
+/** The key of the same choice saved before v2, read once when no v2 choice is stored. */
+export function legacyProductColumnsStorageKey(profileId?: string, tenantId?: string | null) {
+  return storageKey(1, profileId, tenantId);
 }
 
 /** The given optional ids, known ones only, once each, in the table's order. */
@@ -101,6 +113,26 @@ export function parseProductColumns(raw: string | null): Set<ProductColumnId> {
   } catch {
     return defaultProductColumns();
   }
+}
+
+/**
+ * The optional columns a v1 choice shows now: its columns that still exist (the plain « Prix de référence » as the
+ * one it was folded into), plus the default columns, which changed meaning and must not stay hidden by an old choice.
+ */
+export function migrateLegacyProductColumns(raw: string | null): Set<ProductColumnId> {
+  if (raw === null) return defaultProductColumns();
+  let columns: unknown;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    columns = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as { columns?: unknown }).columns
+      : undefined;
+  } catch {
+    return defaultProductColumns();
+  }
+  if (!Array.isArray(columns)) return defaultProductColumns();
+  const kept = columns.map((id) => (id === "referencePrice" ? "price" : id));
+  return inTableOrder([...kept, ...DEFAULT_PRODUCT_COLUMNS]);
 }
 
 /** The value to store; null (nothing stored) for the default set. */

@@ -110,7 +110,7 @@ describe("ProductsTable, sort by header", () => {
         updatingStatusId={null}
         sort={{ key: "updated_at", direction: "desc" }}
         onSort={onSort}
-        visibleColumns={new Set(["family", "unit", "referencePrice", "price", "updatedAt"])}
+        visibleColumns={new Set(["family", "unit", "validation", "price", "updatedAt"])}
         onCreate={vi.fn()}
         onTemplateImport={vi.fn()}
         onEdit={vi.fn()}
@@ -122,7 +122,7 @@ describe("ProductsTable, sort by header", () => {
     expect(screen.getByRole("columnheader", { name: /Dernière mise à jour/ })).toHaveAttribute("aria-sort", "descending");
     expect(screen.getByRole("columnheader", { name: /Famille/ })).not.toHaveAttribute("aria-sort");
     expect(screen.queryByRole("button", { name: /Unité/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Prix de référence/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Validation/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Famille/ }));
     expect(onSort).toHaveBeenCalledWith("supply_type_name");

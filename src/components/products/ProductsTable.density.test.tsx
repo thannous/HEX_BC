@@ -111,6 +111,8 @@ describe("ProductsTable, compact rows", () => {
     // One line: every visible fact of the cell sits in a single row container.
     expect(cell.children).toHaveLength(1);
     expect(within(cell).getByText("Prix manquant", { exact: true })).toBeInTheDocument();
+    // No source beside a missing price: « Prix manquant · Examiner ».
+    expect(within(cell).queryByText("À définir à partir des offres", { exact: true })).not.toBeInTheDocument();
     expect(within(cell).getByText("Aucun tarif", { exact: true })).toBeInTheDocument();
 
     const review = within(cell).getByRole("button", { name: `Examiner le prix de ${UNPRICED.designation}` });
@@ -119,12 +121,13 @@ describe("ProductsTable, compact rows", () => {
     expect(onReviewPrice).toHaveBeenCalledWith(UNPRICED);
   });
 
-  it("shows the price, its unit and the best supplier tariff on the same line", () => {
+  it("shows the price, its unit, its source and the best supplier tariff on the same line", () => {
     renderTable("compact");
     const cell = priceCellOf(PRICED);
 
     expect(cell.children).toHaveLength(1);
     expect(cell).toHaveTextContent(/12,50\s*€\s*\/m/);
+    expect(within(cell).getByText("Saisie interne", { exact: true })).toBeInTheDocument();
     expect(within(cell).getByText(/Fournisseur 11,00\s*€/)).toBeInTheDocument();
     const review = within(cell).getByRole("button", { name: `Examiner le prix de ${PRICED.designation}` });
     expect(review).toHaveAccessibleDescription(/Saisie interne/);
@@ -141,7 +144,7 @@ describe("ProductsTable, compact rows", () => {
 describe("ProductsTable, compact rows with chosen columns", () => {
   afterEach(cleanup);
 
-  const CHOSEN = new Set<ProductColumnId>(["family", "referencePrice", "price", "supplierPrices", "updatedAt"]);
+  const CHOSEN = new Set<ProductColumnId>(["family", "price", "supplierPrices", "updatedAt"]);
 
   function cellOf(product: ProductView, header: string) {
     const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
@@ -151,11 +154,11 @@ describe("ProductsTable, compact rows with chosen columns", () => {
     return row.children[index] as HTMLElement;
   }
 
-  it("keeps the price block on one line and the reference price a single amount (2)", () => {
+  it("keeps the reference price block on one line among chosen columns (2)", () => {
     renderTable("compact", CHOSEN);
     expect(priceCellOf(PRICED).children).toHaveLength(1);
-    expect(cellOf(PRICED, "Prix de référence")).toHaveTextContent(/^12,50\s*€$/);
-    expect(cellOf(UNPRICED, "Prix de référence")).toHaveTextContent("Prix manquant");
+    expect(cellOf(PRICED, "Prix de référence")).toHaveTextContent(/^12,50\s*€/);
+    expect(cellOf(UNPRICED, "Prix de référence")).toHaveTextContent(/^Prix manquant/);
   });
 
   it("puts the best supplier tariff and its count on one line, who in its title (2)", () => {

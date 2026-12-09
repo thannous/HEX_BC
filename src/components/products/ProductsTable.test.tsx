@@ -230,16 +230,16 @@ describe("ProductsTable, optional columns", () => {
     return within(row.querySelectorAll("td")[index] as HTMLElement);
   }
 
-  it("keeps today's columns when no choice is given", () => {
+  it("shows the article and its reference price when no choice is given", () => {
     renderTable();
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
-      "Référence", "Désignation", "Caractéristiques", "Prix", "État", "Actions",
+      "Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions",
     ]);
   });
 
-  it("shows each characteristic, the price alone, the supplier prices, validation, status and last update", () => {
+  it("shows each characteristic, the reference price, the supplier prices, validation, status and last update", () => {
     renderWith(new Set<ProductColumnId>([
-      "family", "type", "material", "grade", "dimensions", "standard", "unit", "referencePrice",
+      "family", "type", "material", "grade", "dimensions", "standard", "unit", "price",
       "supplierPrices", "validation", "status", "updatedAt",
     ]));
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
@@ -255,7 +255,9 @@ describe("ProductsTable, optional columns", () => {
     expect(cellOf(PRICED, "Dimensions").getByText("DN50")).toBeInTheDocument();
     expect(cellOf(PRICED, "Norme").getByText("EN 10253-4")).toBeInTheDocument();
     expect(cellOf(PRICED, "Unité").getByText("u")).toBeInTheDocument();
-    expect(cellOf(PRICED, "Prix de référence").getByText(/^18,90\s€$/)).toBeInTheDocument();
+    expect(cellOf(PRICED, "Prix de référence").getByText(/^18,90\s€/)).toBeInTheDocument();
+    expect(cellOf(PRICED, "Prix de référence").getByRole("button", { name: `Examiner le prix de ${PRICED.designation}` }))
+      .toBeInTheDocument();
     // The best supplier price, its supplier and its day in Paris (23:30 UTC is already the next day there).
     expect(cellOf(PRICED, "Tarifs fournisseurs").getByText(/^17,20\s€$/)).toBeInTheDocument();
     expect(cellOf(PRICED, "Tarifs fournisseurs").getByText("Fournisseur Alpha · 01/12/2026")).toBeInTheDocument();

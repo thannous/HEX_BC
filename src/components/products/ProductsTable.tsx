@@ -57,7 +57,7 @@ const COMPACT_HEADER_CLASS: Partial<Record<ProductColumnId, string>> = {
 };
 
 /** Columns read as amounts, aligned on the right. */
-const RIGHT_ALIGNED = new Set<ProductColumnId>(["referencePrice", "price", "supplierPrices"]);
+const RIGHT_ALIGNED = new Set<ProductColumnId>(["price", "supplierPrices"]);
 
 /** A day in Paris from a timestamp; null when there is none or it cannot be read. */
 function formatParisDay(value: string | null | undefined) {
@@ -283,8 +283,6 @@ export function ProductsTable({
             />
           ) : (
             products.map((product) => {
-              const hasReferencePrice =
-                product.unit_price_cents !== 0 || Boolean(product.reference_price_validation_id);
               const isUpdating = updatingStatusId === product.id;
               const isDraft = product.catalogue_status === "draft";
               const marks = (
@@ -398,18 +396,6 @@ export function ProductsTable({
                         return <td key={column.id} className="whitespace-nowrap"><TextValue value={product.standard} /></td>;
                       case "unit":
                         return <td key={column.id} className="whitespace-nowrap"><TextValue value={product.unit} /></td>;
-                      case "referencePrice":
-                        return (
-                          <td key={column.id} className="whitespace-nowrap text-right">
-                            {hasReferencePrice ? (
-                              <span className="font-mono text-sm font-semibold text-foreground">
-                                {formatEUR(product.unit_price_cents)}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">Prix manquant</span>
-                            )}
-                          </td>
-                        );
                       case "price":
                         return (
                           <td key={column.id} className="text-right">

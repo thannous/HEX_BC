@@ -39,9 +39,10 @@ type ProductPriceCellProps = {
 };
 
 /**
- * The reference price of an article and its supplier tariff. Comfortable: the price, its source, the review link
- * and the tariff each on a line. Compact: the price (or « Prix manquant ») and a short tariff hint on one line; the
- * source and the supplier name are the description of the review button, shown on its hover and focus.
+ * The « Prix de référence » cell: the article's reference price (or « Prix manquant »), its source and « Examiner »,
+ * and its supplier tariff. Comfortable: the price, its source, the review link and the tariff each on a line.
+ * Compact: on one line the price and, when there is one, its source (« 5,44 € · Saisie interne »), a short tariff hint
+ * and « Examiner »; the source and the supplier name are also the description of the review button.
  */
 export function ProductPriceCell({ product, density, onReviewPrice, sourceClassName }: ProductPriceCellProps) {
   const hasReferencePrice = product.unit_price_cents !== 0 || Boolean(product.reference_price_validation_id);
@@ -60,6 +61,11 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
             <span className="ml-1 text-micro font-normal text-muted-foreground sm:text-xs">/{product.unit || "u"}</span>
           ) : null}
         </span>
+        {hasReferencePrice ? (
+          <span className="hidden max-w-[28ch] truncate text-xs text-muted-foreground md:inline" title={source}>
+            {source}
+          </span>
+        ) : null}
         {product._bestSupplierPriceCents !== null ? (
           <span className="hidden text-xs text-success md:inline">
             Fournisseur {formatEUR(product._bestSupplierPriceCents)}
