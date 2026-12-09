@@ -32,6 +32,7 @@ import { computeEstimateTotals, computeStoredDiscountCents } from "@/lib/estimat
 import { loadMarginTiersForTotals } from "@/lib/estimates/margin-tiers-loader";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { COMPANY_INFO } from "@/lib/company-info";
+import { offerPdfFilename, offerPdfFilenameFromSnapshot, withDownloadFilename } from "@/lib/estimates/offer-pdf-filename";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 import {
   applyEstimateTermsPolicy,
@@ -200,6 +201,8 @@ type VersionAccess = {
 type PdfReadyPayload = {
   status: "ready";
   download_url: string;
+  /** Name of the saved file, the same as the e-mail attachment (offerPdfFilename). */
+  download_filename: string;
   file_path: string;
   sha256_hash: string;
   file_size_bytes: number;
@@ -221,6 +224,7 @@ type PdfStatusPayload =
   | {
       status: "ready";
       download_url: string;
+      download_filename: string;
       file_path: string;
       sha256_hash?: string;
       generated_at?: string;
@@ -540,6 +544,8 @@ async function loadLogoDataUri() {
 async function createSignedUrlOrThrow(input: {
   supabase: Supabase;
   filePath: string;
+  /** Saved file name: the storage object is named by its hash, the attachment by the frozen reference. */
+  downloadFilename: string;
 }) {
   const { data, error } = await input.supabase.storage
     .from(ESTIMATE_DOCUMENTS_BUCKET)
@@ -557,7 +563,7 @@ async function createSignedUrlOrThrow(input: {
     );
   }
 
-  return browserStorageUrl(data.signedUrl);
+  return withDownloadFilename(await browserStorageUrl(data.signedUrl), input.downloadFilename);
 }
 
 async function getDocumentRow(input: {
@@ -689,14 +695,17 @@ export async function generateEstimatePdfNow(
     }) &&
     existing.generated_at
   ) {
+    const downloadFilename = offerPdfFilenameFromSnapshot(existing.client_contract_snapshot);
     const downloadUrl = await createSignedUrlOrThrow({
       supabase: context.supabase,
       filePath: existing.file_path,
+      downloadFilename,
     });
 
     return {
       status: "ready",
       download_url: downloadUrl,
+      download_filename: downloadFilename,
       file_path: existing.file_path,
       sha256_hash: existing.sha256_hash ?? "",
       file_size_bytes: Number(existing.file_size_bytes ?? 0),
@@ -1134,14 +1143,17 @@ async function renderAndPublishOfferPdf(input: {
     clientContractSnapshot: clientContract,
   });
 
+  const downloadFilename = offerPdfFilename(clientContract.project);
   const downloadUrl = await createSignedUrlOrThrow({
     supabase: context.supabase,
     filePath,
+    downloadFilename,
   });
 
   return {
     status: "ready",
     download_url: downloadUrl,
+    download_filename: downloadFilename,
     file_path: filePath,
     sha256_hash: sha256Hash,
     file_size_bytes: pdfBuffer.byteLength,
@@ -1284,14 +1296,17 @@ export async function getEstimatePdfStatus(
     };
   }
 
+  const downloadFilename = offerPdfFilenameFromSnapshot(row.client_contract_snapshot);
   const downloadUrl = await createSignedUrlOrThrow({
     supabase: context.supabase,
     filePath: row.file_path,
+    downloadFilename,
   });
 
   return {
     status: "ready",
     download_url: downloadUrl,
+    download_filename: downloadFilename,
     file_path: row.file_path,
     sha256_hash: row.sha256_hash ?? undefined,
     generated_at: row.generated_at ?? undefined,

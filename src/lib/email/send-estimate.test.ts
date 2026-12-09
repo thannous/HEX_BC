@@ -214,6 +214,7 @@ describe("sendEstimateEmail transactional workflow", () => {
     vi.mocked(getEstimatePdfStatus).mockResolvedValue({
       status: "ready",
       download_url: "https://storage.example.test/contract.pdf",
+      download_filename: "contract.pdf",
       file_path: `${TENANT_ID}/${VERSION_ID}/contract.pdf`,
       sha256_hash: PDF_HASH,
     });

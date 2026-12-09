@@ -40220,6 +40220,9 @@
                     "type": "string",
                     "format": "uri"
                   },
+                  "download_filename": {
+                    "type": "string"
+                  },
                   "file_path": {
                     "type": "string"
                   },
@@ -40238,6 +40241,7 @@
                 "required": [
                   "status",
                   "download_url",
+                  "download_filename",
                   "file_path"
                 ],
                 "additionalProperties": false

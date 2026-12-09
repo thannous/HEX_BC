@@ -1,6 +1,8 @@
 export const BUSINESS_DOCUMENT_THEME = {
   colors: {
     brandBlue: "#0a3d62",
+    /** Fond des sections de niveau 2 du devis commercial, texte en `brandBlue`. */
+    brandBlueLight: "#dce8f3",
     brandOrange: "#d97706",
     ink: "#182235",
     muted: "#64748b",
