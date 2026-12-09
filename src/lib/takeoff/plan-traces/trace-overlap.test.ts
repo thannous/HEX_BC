@@ -118,11 +118,15 @@ describe("two surfaces", () => {
     expect(check!.trimmed).toBeNull();
   });
 
-  it("refuse a zone filled over its own poste's surface (D88), and only that", () => {
+  it("refuse a surface over its own poste's surface (D88), filled or traced by hand, and only that", () => {
     const own = { ...theirs, itemId: POSTE };
     const zone = room(200, 100, 400, 300);
     expect(checkTraceOverlaps([adding(zone, { kind: "surface", origin: "drawing" })], [own], SIZE)[0]!.refused).toBe(true);
-    expect(checkTraceOverlaps([adding(zone, { kind: "surface", origin: "hand" })], [own], SIZE)[0]!.refused).toBe(false);
+    expect(checkTraceOverlaps([adding(zone, { kind: "surface", origin: "hand" })], [own], SIZE)[0]!.refused).toBe(true);
     expect(checkTraceOverlaps([adding(zone, { kind: "surface", origin: "drawing" })], [theirs], SIZE)[0]!.refused).toBe(false);
+    expect(checkTraceOverlaps([adding(zone, { kind: "surface", origin: "hand" })], [theirs], SIZE)[0]!.refused).toBe(false);
+    // A length traced twice for one poste stays a warning.
+    const run = kept(11, [at(100, 600), at(700, 600)], { itemId: POSTE });
+    expect(checkTraceOverlaps([adding([at(200, 600), at(600, 600)])], [run], SIZE)[0]!.refused).toBe(false);
   });
 });

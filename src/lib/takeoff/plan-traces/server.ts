@@ -346,7 +346,8 @@ type KeptOverlap = { check: TraceOverlapCheck; reason: AcceptedOverlap["reason"]
  * with the member's session and the affaire's read rule (public.read_takeoff_plan_traces), and against the adds before
  * them in the command. Authoritative for what the database's command writes: it runs only when the page is at the
  * revision the command saw, and the command writes nothing at any other (« stale »), so the tracés compared are those the
- * add joins. A zone filled over its own poste's surface is refused (D88); any other overlap the member has not kept
+ * add joins. A surface (filled or traced by hand) over its own poste's surface is refused (D88); any other overlap the
+ * member has not kept
  * « quand même » (with a reason, when another poste's tracé is concerned) answers « overlap », nothing written.
  */
 async function checkOverlaps(access: AffaireAccess, command: DatabaseCommand, accepted: readonly AcceptedOverlap[]):

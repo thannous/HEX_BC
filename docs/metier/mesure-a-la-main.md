@@ -247,8 +247,10 @@ comparaison quand il reçoit le tracé : c'est elle qui décide.
     partie restante) ; offert quand il reste quelque chose et qu'une surface ne
     se retrouve pas trouée ;
   - **Annuler** (ou Échap) : rien n'est enregistré, le tracé en cours reste.
-- Une zone prise au dessin sur une surface déjà mesurée pour son propre poste
-  reste refusée, même « quand même ».
+- Une surface sur une surface déjà mesurée pour son propre poste est refusée,
+  même « quand même », qu'elle soit prise au dessin ou tracée à la main : « Cette
+  zone recouvre une surface déjà mesurée pour ce poste. » Le contour tracé reste
+  à modifier.
 - La raison choisie part avec le tracé et s'écrit dans le journal du serveur
   (`takeoff.plan_traces.overlap_kept`). Elle n'est pas encore gardée dans le
   journal des tracés de la base.
@@ -278,8 +280,9 @@ comparaison quand il reçoit le tracé : c'est elle qui décide.
   peut l'empêcher de compter : une surface qui couvre le bout d'un couloir et
   déborde sur son mur tout du long laisse le couloir se remplir. À l'inverse, une
   surface étroite (moins de 12 points de large) tracée à plus de moitié dans la
-  zone la bloque. « Tracer une surface » n'est pas refusée : tracée sur une
-  surface déjà retenue, elle avertit (voir « Un tracé sur un tracé déjà retenu »).
+  zone la bloque. « Tracer une surface » suit la même règle : refusée sur une
+  surface du poste, elle avertit sur celle d'un autre poste (voir « Un tracé sur
+  un tracé déjà retenu »).
 - Un repère ou un symbole posé sur le bord d'une surface, ou sous l'étiquette de
   sa valeur, est couvert par elle, comme sous le trait d'une longueur.
 - Pas encore de complément à un poste déjà mesuré sur le plan.

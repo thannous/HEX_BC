@@ -173,6 +173,19 @@ describe("a surface over a surface already kept", () => {
     expect(state.commands).toEqual([]);
   });
 
+  it("refuses a surface traced by hand over this poste's own surface, as a zone filled there, the outline kept", async () => {
+    const own = trace(4, [at(100, 300), at(300, 300), at(300, 450), at(100, 450)], { kind: "surface" });
+    const { state, client } = double({ pages: [page({ traces: [own] })] });
+    mount(client, { target: surfaceTarget });
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une surface" }));
+    traceRun([150, 320], [280, 320], [280, 430], [150, 430]);
+    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(SAY.fillOverlap));
+    // No « quand même »: no warning to choose from, nothing sent, the outline still there to change.
+    expect(screen.queryByRole("group", { name: "Chevauchement avec un tracé déjà retenu" })).not.toBeInTheDocument();
+    expect(card()).toHaveTextContent("4 points");
+    expect(state.commands).toEqual([]);
+  });
+
   it("warns of a zone over another poste's surface, and cuts it to what that one does not measure", async () => {
     const half = trace(5, [at(500, 100), at(600, 100), at(600, 200), at(500, 200)], { kind: "surface", itemId: OTHER_ITEM });
     const { state, client } = double({ pages: [page({ traces: [half] })] });

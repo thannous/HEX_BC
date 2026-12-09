@@ -51,8 +51,8 @@ export const PLAN_TRACE_EDIT_REFUSALS = {
   /** The server's own, before the command: a hand scale scale.ts refuses (its sentence is the detail's). */
   TAKEOFF_TRACES_SCALE_REFUSED: "L’échelle posée à la main n’est pas utilisable.",
   /**
-   * The server's own, before the command (trace-overlap.ts, D88): a zone filled from the drawing over a surface its own
-   * poste already measures on the page. Never kept « quand même ».
+   * The server's own, before the command (trace-overlap.ts, D88): a surface, filled from the drawing or traced by hand,
+   * over a surface its own poste already measures on the page. Never kept « quand même ».
    */
   TAKEOFF_TRACES_FILL_OVERLAP: "Cette zone recouvre une surface déjà mesurée pour ce poste.",
 } as const;

@@ -31,8 +31,9 @@ import { roomOutlineIntersectionPieces } from "@/lib/takeoff/vectors/room-outlin
  *   HAND_FILL_OVERLAP_MIN_THICKNESS_PT left aside (a neighbour traced a few points over the wall), unless that piece holds
  *   most of either; overlapping when one surface shares HAND_FILL_OVERLAP_MIN_SHARE of the smaller area, or the surfaces
  *   together that share of the new one.
- * - A zone filled from the drawing (a surface « drawing ») over a surface of its own poste is refused, as D88 refuses it:
- *   never kept, even « quand même ». Every other overlap is a warning the member decides.
+ * - A surface over a surface of its own poste is refused, as D88 refuses a zone filled there, whether filled from the
+ *   drawing or traced by hand (owner's decision, 2026-12-09): never kept, even « quand même ». Every other overlap (a
+ *   length traced twice for one poste, anything over another poste's tracé) is a warning the member decides.
  *
  * Nothing here reaches the plan reader, the assistant or a model: these are the estimator's own measures.
  */
@@ -73,7 +74,7 @@ const EPSILON_PT = 1e-6;
 export type OverlapKind = "length" | "surface";
 /** A tracé already kept on the page (any poste). */
 export type OverlapTrace = { id: string; itemId: string; kind: OverlapKind; points: readonly PlanTracePoint[] };
-/** A tracé about to be kept: how it was laid decides the D88 refusal. */
+/** A tracé about to be kept, and how it was laid. */
 export type OverlapAdd = OverlapTrace & { origin: "hand" | "drawing" };
 
 /** What a tracé about to be kept shares with one tracé already there. */
@@ -95,7 +96,7 @@ export type TraceOverlapCheck = {
   with: TraceOverlapWith[];
   /** What the add shares with all of them, counted once: page points, or square page points. */
   shared: number;
-  /** D88: a zone filled over a surface of its own poste. Never kept. */
+  /** D88: a surface (filled or traced by hand) over a surface of its own poste. Never kept. */
   refused: boolean;
   /**
    * The add without what it shares (one tracé per piece left), or null when nothing would be left or the shape cannot be
@@ -335,7 +336,7 @@ function surfaceCheck(add: OverlapAdd, others: readonly OverlapTrace[], size: Pl
     trimmed = null;
   }
   return { id: add.id, kind: "surface", with: found, shared, trimmed,
-    refused: add.origin === "drawing" && found.some((entry) => entry.samePoste) };
+    refused: found.some((entry) => entry.samePoste) };
 }
 
 /**

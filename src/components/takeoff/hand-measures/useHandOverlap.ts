@@ -21,8 +21,8 @@ import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
  * part of the check the server makes again on the command. A gesture that keeps tracés (« Terminer », « Enregistrer la
  * zone », « Prendre », « Rétablir ») hands its adds and how to send them (`go`) to `gate`: sent at once when they overlap
  * nothing; else held, shown on the plan and in the stroke card, until the member keeps them « quand même » (a reason
- * when another poste is concerned), keeps them without the common part, or cancels. A zone filled over its own poste's
- * surface is refused (D88), as the server refuses it.
+ * when another poste is concerned), keeps them without the common part, or cancels. A surface, filled or traced by hand,
+ * over its own poste's surface is refused with D88's sentence, as the server refuses it.
  */
 
 export type HandOverlapAccepted = NonNullable<PlanTraceCommand["overlaps_accepted"]>;

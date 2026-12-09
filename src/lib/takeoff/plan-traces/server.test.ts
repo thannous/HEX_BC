@@ -303,15 +303,17 @@ describe("the overlap check of a command's adds", () => {
     expect(edited()).toHaveLength(2);
   });
 
-  it("refuses a zone filled over its own poste's surface (D88), even kept « quand même »", async () => {
+  it("refuses a surface over its own poste's surface (D88), filled or traced by hand, even kept « quand même »", async () => {
     const zone = { type: "add" as const, id: NEW, item_id: SURFACE_ITEM, kind: "surface" as const, origin: "drawing" as const,
       points: [at(110, 110), at(190, 110), at(190, 190), at(110, 190)] };
-    for (const body of [command([zone]), { ...command([zone]), overlaps_accepted: [{ id: NEW, reason: null }] }]) {
+    const traced = { ...zone, origin: "hand" as const };
+    for (const body of [command([zone]), { ...command([zone]), overlaps_accepted: [{ id: NEW, reason: null }] }, command([traced]),
+      { ...command([traced]), overlaps_accepted: [{ id: NEW, reason: null }] }]) {
       await expect(editPlanTraces(PROJECT, body)).rejects.toMatchObject({ status: 409, code: "TAKEOFF_TRACES_FILL_OVERLAP",
         message: "Cette zone recouvre une surface déjà mesurée pour ce poste." });
     }
-    // Traced by hand, the same outline is a warning the member decides.
-    await expect(editPlanTraces(PROJECT, command([{ ...zone, origin: "hand" }]))).resolves.toMatchObject({ outcome: "overlap" });
+    // Over another poste's surface, it is a warning the member decides.
+    await expect(editPlanTraces(PROJECT, command([{ ...traced, item_id: ITEM }]))).resolves.toMatchObject({ outcome: "overlap" });
     expect(edited()).toEqual([]);
   });
 
