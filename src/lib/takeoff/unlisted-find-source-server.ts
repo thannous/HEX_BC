@@ -4,10 +4,12 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { readAffaireDocumentPreview } from "@/lib/affaires/intake-document-preview";
+import { digestEntityTag, ifNoneMatchHits } from "@/lib/http/entity-tag";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { asRecord } from "@/lib/value-guards";
 import { parseTakeoffRequestManifest } from "./request-activity";
+import type { AttestedPlanOpening } from "./vectors/read-server";
 
 const creationMetadata = z.object({
   project_id: z.string().uuid(),
@@ -16,10 +18,14 @@ const creationMetadata = z.object({
 });
 const missing = () => notFound("Le plan d’origine n’est plus disponible.");
 
-/** Fallback for the attested-plan route after its normal read returns 404. */
-export async function readDismissedFindDossierPlan(
-  projectId: string, decisionId: string, jobId: string, fileId: string, signal: AbortSignal,
-): Promise<ArrayBuffer> {
+/**
+ * Fallback for the attested-plan route after its normal read returns 404: the same rights checked first, then nothing read
+ * when `ifNoneMatch` names the digest the launch recorded (the member already holds these bytes).
+ */
+export async function openDismissedFindDossierPlan(
+  projectId: string, decisionId: string, jobId: string, fileId: string,
+  options: { ifNoneMatch?: string | null; signal: AbortSignal },
+): Promise<AttestedPlanOpening> {
   const { context, project } = await requireAffaireAccess(projectId, "read");
   const { data: decision, error } = await context.supabase.from("takeoff_find_decisions")
     .select("intake_document_id").eq("tenant_id", context.tenantId).eq("project_id", project.id)
@@ -45,8 +51,10 @@ export async function readDismissedFindDossierPlan(
   if (!plan?.contentSha256 || plan.planFileId !== fileId || plan.logicalId !== decision.intake_document_id
     || plan.documentId !== decision.intake_document_id) throw missing();
 
-  const document = await readAffaireDocumentPreview(project.id, decision.intake_document_id, false, signal);
+  const contentHash = plan.contentSha256;
+  if (ifNoneMatchHits(options.ifNoneMatch ?? null, digestEntityTag(contentHash))) return { contentHash, notModified: true };
+  const document = await readAffaireDocumentPreview(project.id, decision.intake_document_id, false, options.signal);
   if (document.mimeType !== "application/pdf"
-    || createHash("sha256").update(document.bytes).digest("hex") !== plan.contentSha256) throw missing();
-  return new Uint8Array(document.bytes).buffer;
+    || createHash("sha256").update(document.bytes).digest("hex") !== contentHash) throw missing();
+  return { contentHash, notModified: false, bytes: new Blob([document.bytes as BlobPart]) };
 }

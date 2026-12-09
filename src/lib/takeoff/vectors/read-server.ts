@@ -3,6 +3,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { digestEntityTag, ifNoneMatchHits } from "@/lib/http/entity-tag";
 import { PLAN_FILES_BUCKET, TAKEOFF_FILES_BUCKET } from "@/lib/storage/buckets";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { matchesAttestedPlanFile, sealedTakeoffPlanSources } from "@/lib/takeoff/attested-plan-source";
@@ -148,7 +149,17 @@ export async function checkAttestedTakeoffPlan(supabase: AuthenticatedTakeoffCon
     generation: typeof generation === "string" || typeof generation === "number" ? String(generation) : null };
 }
 
-export async function readAttestedTakeoffPlan(jobId: string, fileId: string): Promise<ArrayBuffer> {
+/** A plan the byte route serves: the attested digest, and its bytes unless the member's copy is already these. */
+export type AttestedPlanOpening = { contentHash: string } & ({ notModified: true } | { notModified: false; bytes: Blob });
+
+/**
+ * The attested bytes of a plan, as the byte route serves them. The member's rights are checked first, as for every read
+ * (checkAttestedTakeoffPlan); then, when `ifNoneMatch` names the attested digest (digestEntityTag), nothing is read from
+ * Storage: the member already holds these very bytes. Otherwise the object is read with `signal`, its digest checked as
+ * it streams, and the bytes kept as one Blob, never copied whole.
+ */
+export async function openAttestedTakeoffPlan(jobId: string, fileId: string,
+  options: { ifNoneMatch?: string | null; signal?: AbortSignal } = {}): Promise<AttestedPlanOpening> {
   jobId = parseWithSchema(takeoffJobIdSchema, jobId, "Identifiant du métré invalide.").toLowerCase();
   fileId = parseWithSchema(takeoffJobIdSchema, fileId, "Identifiant du plan invalide.").toLowerCase();
   const { supabase, tenantId } = await getAuthenticatedTakeoffContext();
@@ -156,20 +167,29 @@ export async function readAttestedTakeoffPlan(jobId: string, fileId: string): Pr
     message: "Le plan d’origine n’est plus disponible.", retryable: false, jobId });
   const attested = await checkAttestedTakeoffPlan(supabase, tenantId, jobId, fileId);
   if (!attested.ok) throw missing();
-  const file = { file_path: attested.filePath };
-  const source = { content_hash: attested.contentHash };
+  const { contentHash } = attested;
+  if (ifNoneMatchHits(options.ifNoneMatch ?? null, digestEntityTag(contentHash))) return { contentHash, notModified: true };
 
   // Return the very bytes we verified. A URL for this key could serve a replacement after the check. The stored size is
   // read first, so that an object larger than a plan may be is never downloaded into memory.
   const storage = createServiceRoleClient().storage.from(PLAN_FILES_BUCKET);
-  const { data: stored, error: infoError } = await storage.info(file.file_path);
+  const { data: stored, error: infoError } = await storage.info(attested.filePath);
   const storedSize = stored?.size ?? 0;
   if (infoError || !(storedSize > 0) || storedSize > PLAN_FILE_MAX_SIZE_BYTES) throw missing();
-  const { data: blob, error: storageError } = await storage.download(file.file_path);
+  const { data: blob, error: storageError } = await storage.download(attested.filePath, undefined, { signal: options.signal });
   if (storageError || !blob || blob.size !== storedSize) throw missing();
-  const bytes = await blob.arrayBuffer();
-  if (createHash("sha256").update(Buffer.from(bytes)).digest("hex") !== source.content_hash) throw missing();
-  return bytes;
+  // Hashed as it streams, a slice at a time: the bytes stay in the one Blob the response then streams.
+  const digest = createHash("sha256");
+  for await (const chunk of blob.stream()) digest.update(chunk);
+  if (digest.digest("hex") !== contentHash) throw missing();
+  return { contentHash, notModified: false, bytes: blob };
+}
+
+/** The attested bytes of a plan, for the server's own readers (searches, outlines, traces): always read and verified. */
+export async function readAttestedTakeoffPlan(jobId: string, fileId: string): Promise<ArrayBuffer> {
+  const opened = await openAttestedTakeoffPlan(jobId, fileId);
+  if (opened.notModified) throw new Error("Lecture du plan attendue.");
+  return opened.bytes.arrayBuffer();
 }
 
 function tooLarge(jobId: string): never {
