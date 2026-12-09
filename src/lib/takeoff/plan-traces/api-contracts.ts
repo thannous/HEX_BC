@@ -50,6 +50,11 @@ export const PLAN_TRACE_EDIT_REFUSALS = {
     "Cette page porte trop de tracés ou des tracés trop détaillés : supprimez-en ou simplifiez-les.",
   /** The server's own, before the command: a hand scale scale.ts refuses (its sentence is the detail's). */
   TAKEOFF_TRACES_SCALE_REFUSED: "L’échelle posée à la main n’est pas utilisable.",
+  /**
+   * The server's own, before the command (trace-overlap.ts, D88): a zone filled from the drawing over a surface its own
+   * poste already measures on the page. Never kept « quand même ».
+   */
+  TAKEOFF_TRACES_FILL_OVERLAP: "Cette zone recouvre une surface déjà mesurée pour ce poste.",
 } as const;
 export type PlanTraceEditRefusal = keyof typeof PLAN_TRACE_EDIT_REFUSALS;
 
@@ -108,10 +113,26 @@ export const planTraceGestureSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("clear_scale") }),
 ]);
 export type PlanTraceGesture = z.infer<typeof planTraceGestureSchema>;
+export type PlanTraceAddGesture = Extract<PlanTraceGesture, { type: "add" }>;
+
+/**
+ * Why a member keeps a tracé that overlaps another poste's (trace-overlap.ts): one of a few words, picked by a chip.
+ * The same poste's needs none (a run traced twice is the member's own call).
+ */
+export const PLAN_TRACE_OVERLAP_REASONS = ["reseau_superpose", "autre_lot", "double_compte_voulu"] as const;
+export type PlanTraceOverlapReason = (typeof PLAN_TRACE_OVERLAP_REASONS)[number];
+export const PLAN_TRACE_OVERLAP_REASON_LABELS: Record<PlanTraceOverlapReason, string> = {
+  reseau_superpose: "Réseau différent superposé",
+  autre_lot: "Autre lot",
+  double_compte_voulu: "Compté deux fois exprès",
+};
 
 /**
  * The command: up to 50 gestures in order on one page, under the revision the client saw (0 for a page without tracés),
  * replayed by its intention key. A hand scale the page's size makes implausible is refused with scale.ts's sentence.
+ * `overlaps_accepted`: the adds the member keeps although they overlap a tracé already kept on the page (« Retenir quand
+ * même »), each with its reason when another poste is concerned. Read by the server's overlap check only, never sent to
+ * the database's command.
  */
 export const planTraceCommandSchema = z.strictObject({
   command_version: z.literal(1),
@@ -119,10 +140,15 @@ export const planTraceCommandSchema = z.strictObject({
   page: planTraceCommandPageSchema,
   seen_revision: z.number().int().min(0).max(999_999),
   gestures: z.array(planTraceGestureSchema).min(1).max(PLAN_TRACE_COMMAND_GESTURES),
+  overlaps_accepted: z.array(z.strictObject({ id: uuid, reason: z.enum(PLAN_TRACE_OVERLAP_REASONS).nullable() }))
+    .max(PLAN_TRACE_COMMAND_GESTURES).optional(),
 }).superRefine((command, context) => {
   const adds = command.gestures.flatMap((gesture) => (gesture.type === "add" ? [gesture.id.toLowerCase()] : []));
   if (new Set(adds).size !== adds.length) {
     context.addIssue({ code: "custom", path: ["gestures"], message: "Deux tracés ajoutés portent le même identifiant." });
+  }
+  if ((command.overlaps_accepted ?? []).some((accepted) => !adds.includes(accepted.id.toLowerCase()))) {
+    context.addIssue({ code: "custom", path: ["overlaps_accepted"], message: "Un chevauchement accepté ne nomme aucun tracé ajouté." });
   }
   const size = { width: command.page.geometry.width, height: command.page.geometry.height };
   command.gestures.forEach((gesture, index) => {
@@ -135,9 +161,14 @@ export type PlanTraceCommand = z.infer<typeof planTraceCommandSchema>;
 
 export const planTraceEditResultSchema = z.strictObject({
   /** applied: the page's new revision; stale: the revision seen is not the page's (nothing written: reload);
-   * replayed: the same intention key with the same content (nothing written again). */
-  outcome: z.enum(["applied", "stale", "replayed"]),
+   * replayed: the same intention key with the same content (nothing written again); overlap: an add overlaps a tracé
+   * kept on the page and the member has not kept it « quand même » (nothing written: `overlaps` says which). */
+  outcome: z.enum(["applied", "stale", "replayed", "overlap"]),
   revision: count,
+  overlaps: z.array(z.strictObject({
+    id: uuid.describe("Le tracé ajouté qui recouvre."),
+    with: z.array(z.strictObject({ traceId: uuid, itemId: uuid })).describe("Les tracés déjà retenus qu’il recouvre, et leur poste."),
+  })).optional(),
 });
 export type PlanTraceEditResult = z.infer<typeof planTraceEditResultSchema>;
 
@@ -210,6 +241,8 @@ export const planTracesViewSchema = z.strictObject({
   edit: z.strictObject({ allowed: z.boolean(), reason: z.enum(PLAN_TRACE_READ_ONLY_REASONS).nullable() }),
   viewerId: uuid,
   names: z.record(uuid, z.string()),
+  postes: z.record(uuid, z.string())
+    .describe("Désignation, dans la liste courante de l’affaire, de chaque poste qui a un tracé sur cette copie."),
 });
 export type PlanTracesView = z.infer<typeof planTracesViewSchema>;
 export type PlanTracesPageView = z.infer<typeof planTracesPageViewSchema>;

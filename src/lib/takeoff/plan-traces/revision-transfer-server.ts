@@ -637,7 +637,8 @@ export async function applyPlanTracesRevisionTransfer(
       seen_revision: currentRevision,
     };
 
-    const result = await editPlanTraces(projectId, command);
+    // The tracés already on the new copy are shown by this transfer's own preview, confirmed there: no overlap gate here.
+    const result = await editPlanTraces(projectId, command, { overlapCheck: false });
     if (result.outcome === "stale") {
       return {
         outcome: "stale",

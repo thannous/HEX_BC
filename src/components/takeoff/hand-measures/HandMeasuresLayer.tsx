@@ -285,6 +285,27 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
           <polygon data-testid="mesures-main-zone" points={polylineOf(zone.points, width, height)} fill="var(--trace-measure-tint)"
             stroke="var(--trace-measure)" strokeWidth={2.5} strokeDasharray="7 6" strokeLinejoin="round" strokeOpacity={0.9} />
         ) : null}
+        {/* What is about to be kept over a tracé already kept (useHandOverlap): the tracés overlapped, another poste's
+            included, outlined in the warning's colour, and the common part drawn over them, thick, so the member sees
+            where before choosing. */}
+        {hand.overlap ? (
+          <g data-testid="mesures-main-chevauchement">
+            {hand.overlap.others.map((other, index) => (other.kind === "surface" ? (
+              <polygon key={`o${index}`} points={polylineOf(other.points, width, height)} fill="none" stroke="var(--warning)"
+                strokeWidth={1.5} strokeDasharray="4 3" strokeLinejoin="round" />
+            ) : (
+              <polyline key={`o${index}`} points={polylineOf(other.points, width, height)} fill="none" stroke="var(--warning)"
+                strokeWidth={1.5} strokeDasharray="4 3" strokeLinecap="round" strokeLinejoin="round" />
+            )))}
+            {hand.overlap.pieces.map((piece, index) => (piece.kind === "surface" ? (
+              <polygon key={`p${index}`} data-testid="mesures-main-chevauchement-part" points={polylineOf(piece.points, width, height)}
+                fill="color-mix(in oklab, var(--warning) 35%, transparent)" stroke="var(--warning)" strokeWidth={2} strokeLinejoin="round" />
+            ) : (
+              <polyline key={`p${index}`} data-testid="mesures-main-chevauchement-part" points={polylineOf(piece.points, width, height)}
+                fill="none" stroke="var(--warning)" strokeWidth={6} strokeOpacity={0.7} strokeLinecap="round" strokeLinejoin="round" />
+            )))}
+          </g>
+        ) : null}
         {/* The poste's tracés take a tap where no tool is on: a wide invisible line along a length, along a surface's edge. */}
         {targets.map(({ trace }) => (trace.shape.kind === "surface" ? (
           <polygon key={trace.id} {...edge(trace.id)} points={polylineOf(trace.shape.points, width, height)} />

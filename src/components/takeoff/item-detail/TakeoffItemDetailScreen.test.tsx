@@ -1861,7 +1861,7 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
       traces: [{ id: "e0000000-0000-4000-8000-000000000001", itemId: ITEMS.notFound, kind: "length", origin: "hand", points,
         createdBy: JOB_RDC, createdAt: "2026-12-08T09:00:00Z", value }] }],
     totals: [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }],
-    sentItemIds: [], edit: { allowed: true, reason: null }, viewerId: JOB_RDC, names: {},
+    sentItemIds: [], edit: { allowed: true, reason: null }, viewerId: JOB_RDC, names: {}, postes: {},
   };
 
   beforeEach(() => {

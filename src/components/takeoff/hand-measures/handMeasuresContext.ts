@@ -14,6 +14,7 @@ import type { HandFillTaken, HandGesture, HandMeasure, HandMeasurePointer, HandS
   from "@/lib/takeoff/plan-traces/hand-measures";
 
 import type { FollowShown } from "./useHandFollow";
+import type { HandOverlapShown } from "./useHandOverlap";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
 
@@ -164,6 +165,11 @@ export type HandMeasuresContextValue = {
     confirm: () => void;
     clear: () => void;
   };
+  /**
+   * What is about to be kept overlaps a tracé already kept on this page (any poste): the warning, the common part shown on
+   * the plan, and the member's choices; null otherwise (useHandOverlap).
+   */
+  overlap: HandOverlapShown | null;
   /** A tool asked on a page without a usable scale: the scale is posed first, unless the member declines. */
   scaleFirst: HandTool | null;
   declineScale: () => void;

@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 
 import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue } from "./handMeasuresContext";
 import { useCaughtWords } from "./HandMeasuresLayer";
+import { HandOverlapChoice } from "./HandMeasuresOverlap";
 import { cardOffersScale, HandScaleChoice, HandScaleLengthForm, scaleEntryAsked } from "./HandScaleParts";
 
 /**
@@ -180,7 +181,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
   const hostScaleEntry = hand?.hostScaleEntry;
   useEffect(() => hostScaleEntry?.(), [hostScaleEntry]);
   const entry = Boolean(hand && scaleEntryAsked(hand));
-  if (!hand || hand.status !== "ready" || (!hand.tool && !hand.notice && !entry)) return null;
+  if (!hand || hand.status !== "ready" || (!hand.tool && !hand.notice && !entry && !hand.overlap)) return null;
   const { tool, notice, laid, busy, follow } = hand;
   const says = instruction(hand, uiText, caughtWords);
   const shown = tool === "follow" ? follow.shown : null;
@@ -255,6 +256,8 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
           <Button size="sm" variant="ghost" className={touch} disabled={busy} onClick={hand.fill.clear}>Annuler</Button>
         </>
       ) : null}
+      {/* What is about to be kept overlaps a tracé already kept on the page: the member decides, the plan shows where. */}
+      {hand.overlap ? <HandOverlapChoice key={hand.overlap.serial} overlap={hand.overlap} busy={busy} /> : null}
       {tool && hand.strokes.status === "refused" && hand.strokes.retry ? (
         <Button size="sm" variant="outline" className={touch} onClick={hand.retryStrokes}>Réessayer</Button>
       ) : null}

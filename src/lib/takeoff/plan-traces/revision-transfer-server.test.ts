@@ -100,6 +100,7 @@ function makeView(
     edit,
     viewerId: MEMBER,
     names: {},
+    postes: {},
   };
 }
 
@@ -485,6 +486,7 @@ describe("applyPlanTracesRevisionTransfer", () => {
           }),
         ],
       }),
+      { overlapCheck: false },
     );
   });
 

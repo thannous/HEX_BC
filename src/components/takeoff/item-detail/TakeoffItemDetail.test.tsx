@@ -2637,6 +2637,7 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
       points, createdBy: MEMBER, createdAt: "2026-12-08T09:00:00Z", value }] : [] }, { ...page, page: 2 }],
     totals: laid ? [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }] : [],
     sentItemIds: [], edit: allowed ? { allowed: true, reason: null } : { allowed: false, reason: "reader" }, viewerId: MEMBER, names: {},
+    postes: {},
   });
   // Length postes (« ml »): one the analysis of the ground floor did not find, one it measured (not decided yet).
   const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound || item.id === ITEMS.basin ? { ...item, expectedUnit: "ml" } : item));
