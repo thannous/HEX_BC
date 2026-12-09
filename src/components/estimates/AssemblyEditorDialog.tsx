@@ -78,6 +78,8 @@ type AssemblyDraftItem = {
    * Null once the hours are typed, or without a copy. Not saved: the line stores its hours (h_mo).
    */
   laborHoursPerUnit: number | null;
+  /** The linked article names a labour role of another member: it was not copied, the line says so. Not saved. */
+  articleRoleNotTaken: boolean;
 };
 
 type AssemblyDraftMember = {
@@ -144,6 +146,7 @@ function createEmptyItem(sequence: number): AssemblyDraftItem {
     productId: null,
     linkedArticle: null,
     laborHoursPerUnit: null,
+    articleRoleNotTaken: false,
   };
 }
 
@@ -189,6 +192,7 @@ function toDraftItems(
       productId: item.product_id ?? null,
       linkedArticle: item.linked_article ?? null,
       laborHoursPerUnit: null,
+      articleRoleNotTaken: false,
     };
   });
 }
@@ -238,9 +242,9 @@ function copyLayingValues(
   if (laying.labor_hours_per_unit !== null) {
     patch.laborHours = String(laborHoursForQuantity(laying.labor_hours_per_unit, readLineQuantity(item)).hours);
   }
-  if (laying.labor_role_id && laborRoles.some((role) => role.id === laying.labor_role_id)) {
-    patch.laborRoleId = laying.labor_role_id;
-  }
+  const roleTaken = Boolean(laying.labor_role_id) && laborRoles.some((role) => role.id === laying.labor_role_id);
+  if (roleTaken && laying.labor_role_id) patch.laborRoleId = laying.labor_role_id;
+  patch.articleRoleNotTaken = Boolean(laying.labor_role_id) && !roleTaken;
   if (laying.default_k_fo !== null) patch.kFo = String(laying.default_k_fo);
   if (laying.default_k_mo !== null) patch.kMo = String(laying.default_k_mo);
   return patch;
@@ -273,22 +277,32 @@ function isBlankItem(item: AssemblyDraftItem) {
   return (
     item.title.trim() === "" &&
     item.productId === null &&
+    item.unit.trim() === "" &&
+    item.laborRoleId === "" &&
+    item.supplyTypeId === "" &&
+    readFiniteNumber(item.kFo, 1) === 1 &&
+    readFiniteNumber(item.kMo, 1) === 1 &&
     readFiniteNumber(item.unitCostEuros, 0) === 0 &&
     readFiniteNumber(item.laborHours, 0) === 0
   );
 }
 
-/** The line's hours were rounded from the article's hours per unit: a v3 estimate refuses the ouvrage. */
-function hasRoundedArticleHours(item: AssemblyDraftItem) {
-  return (
-    item.productId !== null &&
-    item.laborHoursPerUnit !== null &&
-    laborHoursForQuantity(item.laborHoursPerUnit, readLineQuantity(item)).inexact
-  );
+/**
+ * The line's hours were rounded from the article's hours per unit: says the hours per unit the line really keeps
+ * (h_mo / quantity), which is what an estimate reads. Null when nothing was rounded.
+ */
+function roundedArticleHoursNote(item: AssemblyDraftItem) {
+  if (item.productId === null || item.laborHoursPerUnit === null) return null;
+  const quantity = readLineQuantity(item);
+  const { hours, inexact } = laborHoursForQuantity(item.laborHoursPerUnit, quantity);
+  if (!inexact) return null;
+  const format = (value: number) => value.toLocaleString("fr-FR", { maximumFractionDigits: 4 });
+  if (quantity === 0) return "Quantité 0 : le temps de pose de l’article n’est pas repris.";
+  return `Temps MO arrondi au millième d’heure : ${format(hours / quantity)} h par unité au lieu de ${format(item.laborHoursPerUnit)}. Ajustez la quantité ou les heures.`;
 }
 
 /** « Délier »: a free line that keeps the values it had. */
-const UNLINKED: Partial<AssemblyDraftItem> = { productId: null, linkedArticle: null, laborHoursPerUnit: null };
+const UNLINKED: Partial<AssemblyDraftItem> = { productId: null, linkedArticle: null, laborHoursPerUnit: null, articleRoleNotTaken: false };
 
 function toDraftMembers(
   initialValue: EstimateAssemblyDetail | null | undefined
@@ -1180,9 +1194,12 @@ export function AssemblyEditorDialog({
                           onUnlink={() => updateItem(index, UNLINKED)}
                         />
                       ) : null}
-                      {hasRoundedArticleHours(item) ? (
+                      {roundedArticleHoursNote(item) ? (
+                        <p className="px-2 pb-1 text-xs font-medium text-warning">{roundedArticleHoursNote(item)}</p>
+                      ) : null}
+                      {item.articleRoleNotTaken && item.laborRoleId === "" ? (
                         <p className="px-2 pb-1 text-xs font-medium text-warning">
-                          Temps MO arrondi au millième d’heure : un devis au moteur 3 refusera cette ligne sans correction.
+                          Rôle de main-d’œuvre de l’article non repris : il n’est pas dans votre liste. Choisissez un rôle.
                         </p>
                       ) : null}
                     </div>

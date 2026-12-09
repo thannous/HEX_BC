@@ -327,6 +327,9 @@ async function writeDrafts(
       batchFailure = IMPORT_UNDO_STARTED;
     } else if (error.code === "23503" && error.message.includes('"products_import_batch_fkey"')) {
       batchFailure = `L’import s’est arrêté car le lot et les articles ne sont pas rattachés à la même entreprise. ${IMPORT_TENANT_REFUSAL}`;
+    } else if (error.code === "23503" && error.message.includes('"products_labor_role_tenant_fkey"')) {
+      // A labour role read for the plan was deleted before its chunk was written.
+      batchFailure = "L’import s’est arrêté car un rôle de main-d’œuvre a changé entre-temps. Relancez l’import.";
     } else if (error.code === "42501" && error.message === "Tenant access denied.") {
       batchFailure = `L’import s’est arrêté car l’entreprise prévue n’est plus accessible. ${IMPORT_TENANT_REFUSAL}`;
     }

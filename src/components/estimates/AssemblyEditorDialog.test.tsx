@@ -437,7 +437,7 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByLabelText("Rôle de main-d’œuvre")).toHaveValue("");
     // 0.0125 h × 3 = 0.0375 h, kept at 0.038 h on the line.
     expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.038);
-    expect(screen.getByText("Temps MO arrondi au millième d’heure : un devis au moteur 3 refusera cette ligne sans correction.")).toBeInTheDocument();
+    expect(screen.getByText("Temps MO arrondi au millième d’heure : 0,0127 h par unité au lieu de 0,0125. Ajustez la quantité ou les heures.")).toBeInTheDocument();
 
     await user.clear(screen.getByLabelText("Quantité par défaut"));
     await user.type(screen.getByLabelText("Quantité par défaut"), "4");
