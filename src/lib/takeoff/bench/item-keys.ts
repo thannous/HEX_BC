@@ -22,7 +22,7 @@ import { toUnitToken } from "@/lib/takeoff/units";
 //   French designation, wins (« calorifuge sur tube cuivre » is an insulation).
 // - Organ: the aliases of ORGANS, leftmost wins (« mitigeur de lavabo »).
 // - DN: inch sizes first, read with their mark (« 3/4" », « 3/4 pouce »,
-//   « 1"1/4 », « 1 1/4" », « 2" »), which DIMENSION_PATTERNS would read as a
+//   « 1"1/4 », « 1 1/4" », « 1-1/4" », « 2" »), which DIMENSION_PATTERNS would read as a
 //   bare fraction; then the DN, size, ID/OD pair, Ø and mm values
 //   DIMENSION_PATTERNS reads (price-reuse-matching.ts), each resolved by
 //   findDiameterEntries with the item's material; a thickness (« ép. 32 mm »)
@@ -227,7 +227,7 @@ function diameterText(kind: string, value: string) {
 
 // « 1"1/4 » and « 1 1/4" » (one-digit whole part), « 3/4" », « 2" »; the mark touches the number, so that a
 // closing quote after a word or a space (« DN 20 "EF" ») is no inch mark.
-const INCH_SIZE = /(?<![\w./"])(?:(\d)"\s*(\d+\/\d+)|(\d)\s+(\d+\/\d+)"|(\d+\/\d+)"|(\d+)")(?![\w/])/g;
+const INCH_SIZE = /(?<![\w./"])(?:(\d)"\s*(\d+\/\d+)|(\d)(?:\s+|-)(\d+\/\d+)"|(\d+\/\d+)"|(\d+)")(?![\w/])/g;
 
 function inchText(match: readonly string[]) {
   const [, whole, fraction, spacedWhole, spacedFraction, alone, inches] = match;

@@ -147,6 +147,35 @@ describe("rankPostesForClue", () => {
     expect(readPosteKey(poste("Tube cuivre EF 20/22", "ml", ALIMENTATION)).sizes).toEqual([{ printed: "20/22", outer: [22] }]);
   });
 
+  it("reads a mixed number of inches as one size: « 1 1/4\" », « 1-1/4\" », « 1\"1/4 » are DN32", () => {
+    const count = (printed: string, postes: PreselectionPoste[]) => rankPostesForClue(clueFromLabel(printed, { measure: "count", places: [] }), postes)
+      .map(({ itemId }) => itemId);
+    const reducer = poste('Réduction acier EF 1 1/4" 1/2"', "u", ALIMENTATION);
+    expect(count("EF DN32", [reducer])).toEqual([reducer.itemId]);
+    expect(count("EF DN15", [reducer])).toEqual([reducer.itemId]);
+    expect(count("EF DN50", [reducer])).toEqual([]);
+    expect(readPosteKey(reducer).sizes).toEqual([{ printed: '1"1/4', outer: [42.4] }, { printed: '1/2"', outer: [21.3] }]);
+    for (const label of ['Tube acier EF 1-1/4"', 'Tube acier EF 1"1/4', 'Tube acier EF 1 1/4"']) {
+      expect(readPosteKey(poste(label, "ml", ALIMENTATION)).sizes.map(({ outer }) => outer)).toEqual([[42.4]]);
+    }
+    const tube = poste('Tube acier 1-1/4"', "ml", ALIMENTATION);
+    expect(rankPostesForClue(clueFromLabel("EF DN32", { measure: "length", places: [] }), [tube]).map(({ itemId }) => itemId)).toEqual([tube.itemId]);
+    // An inch size the table does not have restricts nothing, never another size.
+    const odd = poste('Raccord acier EF 7 5/8"', "u", ALIMENTATION);
+    expect(count("EF DN15", [odd])).toEqual([odd.itemId]);
+  });
+
+  it("compares an outer diameter printed outside the table with a poste's resolved one, in mm", () => {
+    const copper = poste("Tube cuivre EF 20/22", "ml", ALIMENTATION);
+    expect(rankPostesForClue(clueFromLabel("EF cuivre Ø37", { measure: "length", places: [] }), [copper])).toEqual([]);
+    const at22 = rankPostesForClue(clueFromLabel("EF cuivre Ø22", { measure: "length", places: [] }), [copper]);
+    expect(preselectedMatch(at22)?.itemId).toBe(copper.itemId);
+    // Not comparable (an inch no series resolves against a DN): neither agrees nor differs.
+    const fitting = poste('Raccord EF 5/16"', "u", ALIMENTATION);
+    expect(rankPostesForClue(clueFromLabel("EF DN15", { measure: "count", places: [] }), [fitting]).map(({ itemId }) => itemId))
+      .toEqual([fitting.itemId]);
+  });
+
   it("keeps the size the generic reader resolves when a poste prints one tube twice (« 20/22 Ø22 », « DN100 Ø100 »)", () => {
     const copper = poste("Tube cuivre EF 20/22 Ø22", "ml", ALIMENTATION);
     const ranked = (printed: string, postes: PreselectionPoste[]) => rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), postes)

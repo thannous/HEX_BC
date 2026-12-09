@@ -96,12 +96,12 @@ export function sheetPlaces(planName: string | null, pageTexts: readonly string[
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /**
- * A size as printed: inches with their mark (« 1/2" », « 1"1/4 », « 3/4 pouce », never a pair), a DN, a diameter, an
+ * A size as printed: inches with their mark (« 1/2" », « 1"1/4 », « 1 1/4" », « 1-1/4" », « 3/4 pouce », never a pair), a DN, a diameter, an
  * ID/OD pair (« 20/22 »). « 400x200 » (a duct) or « 3x2,5 » (a cable) are the dimensions of other trades, never a pipe's.
  */
 const INCH_MARK = String.raw`(?:"|''|″|”|\s*pouces?\b)`;
 const PRINTED_SIZE = new RegExp([
-  String.raw`(?<![\d.,/])(?:\d+(?:"|'')\d+\/\d+(?:"|'')?|\d+(?:\s*\/\s*\d+)?${INCH_MARK})`,
+  String.raw`(?<![\d.,/])(?:\d{1,2}(?:\s+|-)\d{1,2}\/\d{1,2}${INCH_MARK}|\d+(?:"|'')\d+\/\d+(?:"|'')?|\d+(?:\s*\/\s*\d+)?${INCH_MARK})`,
   String.raw`(?:\bdn|[øφ⌀])\s*\d+(?:[.,]\d+)?`,
   String.raw`(?<![\d.,/])\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?(?![\d.,]|${INCH_MARK})`,
 ].join("|"), "gu");
@@ -172,6 +172,9 @@ type PrintedSize = { printed: string; generic: readonly number[] };
 /** The sizes a text prints, each once, as a label prints them (« Ø 100 », « DN 100 », « 20/22 »). */
 function printedSizes(text: string) {
   const found = (fold(text).match(PRINTED_SIZE) ?? []).map((size) => {
+    // A mixed number of inches is one size, as the table writes it: « 1 1/4" », « 1-1/4" » are « 1"1/4 ».
+    const mixed = /^(\d+)(?:\s+|-)(\d+\/\d+)/.exec(size);
+    if (mixed) return `${mixed[1]}"${mixed[2]}`;
     const compacted = size.replace(/\s+/g, "");
     const value = /\d+(?:[.,]\d+)?$/.exec(compacted)?.[0] ?? compacted;
     if (compacted.startsWith("dn")) return `DN ${value}`;
@@ -235,10 +238,16 @@ function sizeFacet(clue: PlanClue, poste: PosteKey): Facet {
   const outer = resolve(clue.size);
   // Each size of the poste on its own (a reducer agrees with either end); a poste naming no network, or a size no series
   // of its own has, read in the label's (« Tube inox Ø125 » under EU). Two sizes no series tells are compared by their
-  // number in one notation only (Ø37 is not Ø110); in two (an inch, a DN), they neither agree nor differ.
+  // number in one notation only (Ø37 is not Ø110); in two not comparable (an inch, a DN), they neither agree nor differ.
   const scores = poste.sizes.map((size) => {
     const theirs = size.outer.length ? size.outer : resolve(size.printed);
     if (outer.length && theirs.length) return outer.some((value) => theirs.includes(value)) ? 4 : 0;
+    // An outer diameter printed (Ø, in mm) against one resolved on the other side: the same tube only at that diameter,
+    // known to the table or not (« Ø37 » is not the 22 mm of « 20/22 »).
+    const explicit = (printed: string, resolved: readonly number[]) => notationOf(printed) === "diameter" && resolved.length > 0
+      ? (resolved.some((value) => Math.abs(value - Number(number(printed))) <= 0.5) ? 3 : 0) : null;
+    const across = explicit(clue.size!, theirs) ?? explicit(size.printed, outer);
+    if (across !== null) return across;
     if (notationOf(clue.size!) !== notationOf(size.printed)) return null;
     return number(clue.size!) === number(size.printed) ? 3 : 0;
   });

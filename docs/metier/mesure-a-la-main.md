@@ -62,19 +62,19 @@ message qui suit offre « Rétablir ».
 ## Postes compatibles
 
 En tête de la « Liste des postes », « Postes compatibles » range les postes
-chargés où va ce que le chiffreur pointe (trait suivi, tracé en cours, libellé
-touché), d'après les libellés de tuyau voisins, la désignation puis les
+chargés où va ce que l'on pointe (trait suivi, tracé en cours, libellé
+touché), d'après les libellés voisins, la désignation puis les
 sections du poste. Un poste est proposé si réseau, diamètre ou matériau concorde
-et qu'aucun critère lu des deux côtés ne diffère : réseau (EU n'est pas EV),
-diamètre (DN et Ø du même tube), matériau, unité (un trait va en m), niveau et
+et si aucun critère lu des deux côtés ne diffère : réseau (EU n'est pas EV),
+diamètre (DN et Ø d'un tube), matériau, unité (un trait va en m), niveau et
 zone, chacun à part.
 
-Chaque poste dit pourquoi (« EU Ø100 · PVC · ml · R+1 ») et s'ouvre par son
+Chaque poste dit pourquoi (« EU Ø100 · PVC · ml ») et s'ouvre par son
 bouton sur la même page avec le même trait (son bord s'il est choisi) ou le
 tracé en cours, sans rien prendre ; un chemin ou un style se resélectionne dans
-le poste. Le premier n'est présélectionné (O) que s'il mène seul sur deux
-critères : réseau, diamètre, matériau. Le choix reste jusqu'à « Effacer » ;
-une page illisible le dit.
+le poste. Le premier est présélectionné (O) s'il est seul ou devance le
+suivant, et si deux critères concordent : réseau, diamètre, matériau. Le choix
+reste jusqu'à « Effacer » ; une page illisible le dit.
 
 ## Un poste en m²
 

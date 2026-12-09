@@ -125,7 +125,7 @@ describe("takeoff bench item key reader", () => {
       expect(key(read(printed, "u"))).toMatchObject({ kind: "count", organ: "vanne", dn: ["acier:26.9"] });
     }
     expect(key(read("Robinet de puisage 1/2\"", "u"))).toMatchObject({ organ: "robinet-puisage", dn: ["acier:21.3"] });
-    for (const printed of ["Vanne 1\"1/4", "Vanne 1\" 1/4", "Vanne 1 1/4\""]) expect(key(read(printed, "u")).dn).toEqual(["acier:42.4"]);
+    for (const printed of ["Vanne 1\"1/4", "Vanne 1\" 1/4", "Vanne 1 1/4\"", "Vanne 1-1/4\""]) expect(key(read(printed, "u")).dn).toEqual(["acier:42.4"]);
     expect(key(read("Vanne 2\"", "u")).dn).toEqual(["acier:60.3"]);
     expect(read("Vanne 7/8\"", "u")).toMatchObject({ status: "unreadable", reason: "dn_unknown" });
     expect(key(read("Vanne 1/4 de tour EF DN 15", "u")).dn).toEqual(key(read("Vanne EF DN 15", "u")).dn);
