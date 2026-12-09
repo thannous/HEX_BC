@@ -239,6 +239,14 @@ describe("totals by sub-network", () => {
     ]);
   });
 
+  it("cuts one straight run at a sub-network printed without DN, its part taking the size from the other (PR review 7)", () => {
+    const reading = read(page([pipe(100, 500, 300)], [text("EF-Sud - cuivre DN 22", 120, 297), text("EF-Nord - cuivre", 380, 297)]));
+    const totals = totalsOf(reading);
+    expect(totals.map(({ subNetwork, dn }) => [subNetwork, dn])).toEqual([["EF-Nord", 22], ["EF-Sud", 22]]);
+    expect(totals.every((total) => total.length_pt > 100)).toBe(true);
+    expect(totals.reduce((sum, total) => sum + total.length_pt, 0)).toBeCloseTo(400, 1);
+  });
+
   it("cuts one straight run where its labels change sub-network, or doubts it when they share a place (PR review 2)", () => {
     // One 400-point pipe, labelled EF-Nord on its first half and EF-Sud on its second.
     const split = totalsOf(read(page([pipe(100, 500, 300)], [text("EF-Nord - cuivre DN 22", 120, 297), text("EF-Sud - cuivre DN 22", 380, 297)])));
