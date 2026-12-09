@@ -223,14 +223,15 @@ export async function updateAffaireBrief(input: {
 
 export async function readAffaireBriefChoices(input: { projectId: string; paymentChoice?: TakeoffPaymentChoice }) {
   const { context, project } = await requireAffaireAccess(input.projectId, "read");
-  const [{ readBriefConfirmationPayerNotice }, { readBriefPlanOptions }, { headers }] = await Promise.all([
+  const [{ readBriefConfirmationPayerNotice }, { readBriefPlanOptions, readBriefPlanLaunchUnavailable }, { headers }] = await Promise.all([
     import("@/lib/takeoff/launch-payer-server"), import("@/lib/takeoff/brief-plan-choice-server"), import("next/headers"),
   ]);
   const plans = await readBriefPlanOptions(context, project.id);
-  if (!plans.length) return { plans, notice: null };
+  // No plan offered: said with its cause when the launch itself is off, so the member is not told to look at their plans.
+  if (!plans.length) return { plans, notice: null, unavailable: await readBriefPlanLaunchUnavailable(context) };
   const host = (await headers()).get("host");
   const notice = await readBriefConfirmationPayerNotice(context, project, host, input.paymentChoice);
-  return { plans, notice };
+  return { plans, notice, unavailable: null };
 }
 
 export async function confirmAffaireBrief(input: { projectId: string; expectedUpdatedAt: string; plans: BriefPlanSelection; payerNotice?: string | null; paymentChoice?: TakeoffPaymentChoice;

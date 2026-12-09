@@ -61,7 +61,7 @@ import { AffaireCreatedOnboardingBanner } from "./AffaireCreatedOnboardingBanner
 import { AffaireHubActionBar, AffaireHubFirstVersionActionBar } from "./AffaireHubActionBar";
 import { DpgfSourceCard, FinancialSummaryCard, VersionTimelineCard } from "./AffaireHubSections";
 import { affaireEstimateSectionHasInk } from "./affaire-hub-ink";
-import { getAffaireDossierState } from "@/lib/affaires/intake";
+import { getAffaireDossierState, isAffaireIntakeDocumentAwaitingLaunch } from "@/lib/affaires/intake";
 import { AFFAIRE_TAKEOFF_ZONE_ID, affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import type { CockpitCommandPreference, CockpitIntent, CockpitSuggestion } from "@/lib/cockpit/suggestions";
@@ -610,6 +610,11 @@ export function AffaireHub({
   }, [knownCriticalCount, projectId]);
   // The dossier's pieces, as the hub already holds them: the affaire's column counts them beside « Dossier ».
   const affaireDocumentCount = intakeWorkspace?.documents.filter((document) => !document.isBeingDeleted).length;
+  // The pieces the brief's confirmation waits for, named in the takeoff's preparation before the gesture it refuses: the
+  // database's own rule, which still counts a piece whose deletion has not finished.
+  const waitingPieceNames = useMemo(() => (intakeWorkspace?.documents ?? [])
+    .filter(isAffaireIntakeDocumentAwaitingLaunch)
+    .map((document) => document.fileName ?? "Pièce sans nom"), [intakeWorkspace?.documents]);
   const showTakeoffSection = affaireShowsTakeoff({ takeoffEnabled, readOnlyReview: isReadOnlyReview, active: activeSection });
   const affaireNavigation = useMemo(() => affairePageNavigation({
     route: { projectId, onHub: true, current: activeSection, currentIsPage: true }, showTakeoff: showTakeoffSection,
@@ -1343,6 +1348,7 @@ export function AffaireHub({
                 onRegisterPreparationExit={registerPreparationExit}
                 onReviewBrief={reviewBrief}
                 onOpenDocuments={openDocuments}
+                waitingPieces={waitingPieceNames}
                 onAddDocuments={addDocuments}
                 onChanged={() => { router.refresh(); void dossier.reload(); }}
               />
