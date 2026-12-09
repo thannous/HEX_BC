@@ -3,8 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { finalizeAssemblyCalculation } from "@/lib/estimates/assembly-calculation";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
+import { countLinesWithoutReferencePrice } from "@/lib/estimates/assembly-article-link";
 import {
-  loadAssemblyItemCountByAssemblyId,
+  attachLinkedArticles,
+  loadAssemblyItemCountsByAssemblyId,
   loadAssemblyMemberCountByAssemblyId,
   loadEstimateAssemblyItems,
   loadEstimateAssemblyMembers,
@@ -114,7 +116,7 @@ export async function listEstimateAssemblies(
   }
 
   const assemblies = (data ?? []) as EstimateAssemblyRow[];
-  const itemCountByAssemblyId = await loadAssemblyItemCountByAssemblyId({
+  const itemCountsByAssemblyId = await loadAssemblyItemCountsByAssemblyId({
     supabase,
     tenantId,
     assemblyIds: assemblies.map((assembly) => assembly.id),
@@ -152,8 +154,9 @@ export async function listEstimateAssemblies(
     assemblies: assemblies.map((assembly) =>
       toAssemblySummary(
         assembly,
-        itemCountByAssemblyId.get(assembly.id) ?? 0,
-        memberCountByAssemblyId.get(assembly.id) ?? 0
+        itemCountsByAssemblyId.get(assembly.id)?.items ?? 0,
+        memberCountByAssemblyId.get(assembly.id) ?? 0,
+        itemCountsByAssemblyId.get(assembly.id)?.withoutReferencePrice ?? 0
       )
     ),
     labor_roles: (laborRoles ?? []) as LaborRoleRow[],
@@ -169,10 +172,10 @@ export async function getEstimateAssembly(assemblyId: string) {
     tenantId,
     assemblyId,
   });
-  const items = await loadEstimateAssemblyItems({
+  const items = await attachLinkedArticles({
     supabase,
     tenantId,
-    assemblyId,
+    items: await loadEstimateAssemblyItems({ supabase, tenantId, assemblyId }),
   });
   const members = await loadEstimateAssemblyMembers({
     supabase,
@@ -182,7 +185,7 @@ export async function getEstimateAssembly(assemblyId: string) {
 
   return {
     assembly: {
-      ...toAssemblySummary(assembly, items.length, members.length),
+      ...toAssemblySummary(assembly, items.length, members.length, countLinesWithoutReferencePrice(items)),
       items,
       members,
     },
@@ -331,6 +334,7 @@ export async function createEstimateAssembly(input: CreateEstimateAssemblyInput)
     yield_value: item.yield_value ?? null,
     yield_unit: toNonEmptyString(item.yield_unit),
     source_metadata: (item.source_metadata ?? {}) as NonNullable<Json>,
+    product_id: item.product_id ?? null,
   }));
 
   const membersPayload: EstimateAssemblyMemberInsert[] = input.members.map(
@@ -373,7 +377,7 @@ export async function createEstimateAssembly(input: CreateEstimateAssemblyInput)
       supabase,
       tenantId,
       assemblyId: assembly.id,
-    }),
+    }).then((items) => attachLinkedArticles({ supabase, tenantId, items })),
     loadEstimateAssemblyMembers({
       supabase,
       tenantId,
@@ -386,7 +390,8 @@ export async function createEstimateAssembly(input: CreateEstimateAssemblyInput)
       ...toAssemblySummary(
         savedAssembly,
         insertedItems.length,
-        insertedMembers.length
+        insertedMembers.length,
+        countLinesWithoutReferencePrice(insertedItems)
       ),
       items: insertedItems,
       members: insertedMembers,
@@ -473,6 +478,7 @@ export async function updateEstimateAssembly(
       yield_value: item.yield_value ?? null,
       yield_unit: toNonEmptyString(item.yield_unit),
       source_metadata: (item.source_metadata ?? {}) as Json,
+      product_id: item.product_id ?? null,
     }));
 
     const requestedMembers =
@@ -512,10 +518,10 @@ export async function updateEstimateAssembly(
     });
   }
 
-  const items = await loadEstimateAssemblyItems({
+  const items = await attachLinkedArticles({
     supabase,
     tenantId,
-    assemblyId,
+    items: await loadEstimateAssemblyItems({ supabase, tenantId, assemblyId }),
   });
   const members = await loadEstimateAssemblyMembers({
     supabase,
@@ -525,7 +531,7 @@ export async function updateEstimateAssembly(
 
   return {
     assembly: {
-      ...toAssemblySummary(updatedAssembly, items.length, members.length),
+      ...toAssemblySummary(updatedAssembly, items.length, members.length, countLinesWithoutReferencePrice(items)),
       items,
       members,
     },

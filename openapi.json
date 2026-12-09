@@ -116030,6 +116030,12 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "items_without_reference_price": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Lignes directes liées à un article sans prix de référence (chiffrées à 0)."
                     }
                   },
                   "required": [
@@ -116048,7 +116054,8 @@
                     "created_at",
                     "updated_at",
                     "item_count",
-                    "member_count"
+                    "member_count",
+                    "items_without_reference_price"
                   ],
                   "additionalProperties": {}
                 }
@@ -116263,6 +116270,18 @@
                     "type": "string"
                   },
                   "additionalProperties": {}
+                },
+                "product_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -116407,6 +116426,12 @@
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
                   },
+                  "items_without_reference_price": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "Lignes directes liées à un article sans prix de référence (chiffrées à 0)."
+                  },
                   "items": {
                     "type": "array",
                     "items": {
@@ -116519,6 +116544,72 @@
                             "type": "string"
                           },
                           "additionalProperties": {}
+                        },
+                        "product_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Article de la ligne (même entreprise). Une ligne liée est chiffrée au prix de référence courant de l’article ; null : ligne libre, coût saisi."
+                        },
+                        "linked_article": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "reference": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "designation": {
+                                  "type": "string"
+                                },
+                                "unit": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "unit_price_cents": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "has_reference_price": {
+                                  "type": "boolean"
+                                },
+                                "is_active": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "reference",
+                                "designation",
+                                "unit",
+                                "unit_price_cents",
+                                "has_reference_price",
+                                "is_active"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -116538,7 +116629,8 @@
                         "loss_coeff_bp",
                         "yield_value",
                         "yield_unit",
-                        "source_metadata"
+                        "source_metadata",
+                        "product_id"
                       ],
                       "additionalProperties": {}
                     }
@@ -116654,6 +116746,7 @@
                   "updated_at",
                   "item_count",
                   "member_count",
+                  "items_without_reference_price",
                   "items",
                   "members"
                 ],
@@ -116817,6 +116910,18 @@
                     "type": "string"
                   },
                   "additionalProperties": {}
+                },
+                "product_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [

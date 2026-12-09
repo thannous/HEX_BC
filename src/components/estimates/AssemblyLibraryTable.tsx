@@ -131,6 +131,10 @@ function formatContentCount(lineCount: number, memberCount: number) {
   return `${formatLineCount(lineCount)} · ${members}`;
 }
 
+function formatLinesWithoutReferencePrice(count: number) {
+  return `${count} sans prix de référence`;
+}
+
 function formatLegacyGeneratedText(value: string) {
   return value
     .replace(
@@ -293,6 +297,17 @@ function AssemblyContentPreview({
                   <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={item.id} role="row">
                     <td role="cell" className="font-medium text-foreground">
                       {formatLegacyGeneratedText(item.title)}
+                      {item.product_id ? (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          <span className="font-mono">{item.linked_article?.reference ?? "Article lié"}</span>
+                          {" · "}
+                          {item.linked_article && !item.linked_article.has_reference_price ? (
+                            <span className="font-medium text-warning">Sans prix de référence</span>
+                          ) : (
+                            "Prix de référence"
+                          )}
+                        </span>
+                      ) : null}
                     </td>
                     <td role="cell" data-label="Type">
                       {formatCostType(item.cost_type)}
@@ -311,7 +326,9 @@ function AssemblyContentPreview({
                       )} h`}
                     </td>
                     <td role="cell" data-label="Coût unitaire" className="font-mono">
-                      {formatCurrency(item.unit_cost_ht_cents)}
+                      {item.linked_article && !item.linked_article.has_reference_price
+                        ? "Sans prix"
+                        : formatCurrency(item.unit_cost_ht_cents)}
                     </td>
                     <td role="cell" data-label="Rôle MO">
                       {laborRoles.find((role) => role.id === item.labor_role_id)?.name ??
@@ -484,6 +501,11 @@ export function AssemblyLibraryTable({
                     </td>
                     <td role="cell" data-label="Contenu">
                       {formatContentCount(assembly.itemCount, assembly.memberCount ?? 0)}
+                      {assembly.itemsWithoutReferencePrice ? (
+                        <Badge variant="warning" size="sm" className="ml-2">
+                          {formatLinesWithoutReferencePrice(assembly.itemsWithoutReferencePrice)}
+                        </Badge>
+                      ) : null}
                     </td>
                     <td role="cell" data-label="Créé le" className="whitespace-nowrap">{formatDate(assembly.createdAt)}</td>
                     <td role="cell">

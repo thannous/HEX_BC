@@ -497,6 +497,7 @@
     "20261209203800_catalogue_page_header_sorts.sql": "eb76a923272f44061e10a20d00c6f25058a93872acac173f8e954002e5316152",
     "20261209210000_product_price_template_import_batches.sql": "26210a295dc8bfcc0982e948b1f243892bdc670c1ebeb29e35c8acc8d3b97ff3",
     "20261209210100_catalogue_products_page_import_batch.sql": "0965b9511c30c5d9da6fc38a1f258190f2e520d5edba69a52839c5fc4f42c8d3",
-    "20261209212400_catalogue_reference_price_filter.sql": "9b15ec50c6f1596d2981782e521ca5e6bcf4b41c33c5a5dc7ec8103e5ff93534"
+    "20261209212400_catalogue_reference_price_filter.sql": "9b15ec50c6f1596d2981782e521ca5e6bcf4b41c33c5a5dc7ec8103e5ff93534",
+    "20261209220109_estimate_assembly_items_article_link.sql": "f003aef55cb161a4fe7966468f2ac2422d5acec98f94754f30ec32493f657deb"
   }
 }

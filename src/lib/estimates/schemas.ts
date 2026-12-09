@@ -1430,6 +1430,7 @@ const estimateAssemblyItemSchema = z.preprocess(
       yield_value: record.yield_value ?? record.yieldValue,
       yield_unit: record.yield_unit ?? record.yieldUnit,
       source_metadata: record.source_metadata ?? record.sourceMetadata,
+      product_id: record.product_id ?? record.productId,
     };
   },
   z.object({
@@ -1449,6 +1450,8 @@ const estimateAssemblyItemSchema = z.preprocess(
     yield_value: nullableNonNegativeNumberSchema.optional(),
     yield_unit: optionalNullableTextSchema.optional(),
     source_metadata: z.record(z.string(), z.unknown()).optional(),
+    /** The line's article: the database prices the line at its reference price. */
+    product_id: nullableUuidSchema.optional(),
   })
 );
 

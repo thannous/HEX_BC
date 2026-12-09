@@ -1,0 +1,239 @@
+-- Kits built from articles, lot A (20261209220109): an ouvrage line linked to an article (product_id) is priced at
+-- the article's current reference price, follows it when it changes, stays inside its company, and carries the
+-- article into an estimate at insertion with the copied cost. Free lines keep their manual cost.
+-- Identities: ...0001 admin of company A, and engineer of company B (member of two companies, A active);
+-- ...0002 admin of company B. Fictional fixtures.
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = extensions, public, pg_catalog;
+select no_plan();
+
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, email_change, email_change_token_new, recovery_token
+)
+values
+  ('00000000-0000-0000-0000-000000000000', '72100000-0000-4000-8000-000000000001',
+   'authenticated', 'authenticated', 'kit-article-a@example.test',
+   crypt('test-password', gen_salt('bf')), now(),
+   '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now(), '', '', '', ''),
+  ('00000000-0000-0000-0000-000000000000', '72100000-0000-4000-8000-000000000002',
+   'authenticated', 'authenticated', 'kit-article-b@example.test',
+   crypt('test-password', gen_salt('bf')), now(),
+   '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now(), '', '', '', '');
+
+select set_config('test.tenant_a', (select tenant_id::text from public.tenant_memberships
+  where user_id = '72100000-0000-4000-8000-000000000001' limit 1), true);
+select set_config('test.tenant_b', (select tenant_id::text from public.tenant_memberships
+  where user_id = '72100000-0000-4000-8000-000000000002' limit 1), true);
+update public.tenant_memberships set role = 'admin', is_default = true
+where user_id = '72100000-0000-4000-8000-000000000001';
+insert into public.tenant_memberships (tenant_id, user_id, role, is_default)
+values (current_setting('test.tenant_b')::uuid, '72100000-0000-4000-8000-000000000001', 'engineer', false);
+
+create function pg_temp.activate(p_user uuid)
+returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', p_user::text, true);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+end;
+$$;
+
+-- Articles: A priced 12,34 €, A without reference price, B priced 9,99 €.
+insert into public.products (id, tenant_id, designation, unit, unit_price_cents) values
+  ('72100000-0000-4000-8000-000000000101', current_setting('test.tenant_a')::uuid, 'Tube fictif DN20', 'ml', 1234),
+  ('72100000-0000-4000-8000-000000000102', current_setting('test.tenant_a')::uuid, 'Collier fictif', 'u', 0),
+  ('72100000-0000-4000-8000-000000000103', current_setting('test.tenant_b')::uuid, 'Vanne fictive', 'u', 999);
+
+insert into public.estimate_assemblies (id, tenant_id, created_by, name) values
+  ('72100000-0000-4000-8000-000000000201', current_setting('test.tenant_a')::uuid,
+   '72100000-0000-4000-8000-000000000001', 'Kit fictif A'),
+  ('72100000-0000-4000-8000-000000000202', current_setting('test.tenant_a')::uuid,
+   '72100000-0000-4000-8000-000000000001', 'Kit parent fictif A'),
+  ('72100000-0000-4000-8000-000000000203', current_setting('test.tenant_b')::uuid,
+   '72100000-0000-4000-8000-000000000002', 'Kit fictif B');
+
+-- Schema.
+select has_column('public', 'estimate_assembly_items', 'product_id', 'an ouvrage line can name its article');
+select col_is_fk('public', 'estimate_assembly_items', array['product_id', 'tenant_id'],
+  'the article is referenced with the line''s company');
+select is((select confdeltype from pg_constraint where conname = 'estimate_assembly_items_product_tenant_fkey'),
+  'r'::"char", 'an article used by a kit line cannot be deleted (archived instead)');
+select has_index('public', 'estimate_assembly_items', 'estimate_assembly_items_product_id_idx', 'linked lines are found by article');
+select ok(not has_function_privilege('authenticated', 'private.price_estimate_assembly_item_from_product()', 'execute'),
+  'the pricing trigger function is not callable');
+select ok(not has_function_privilege('authenticated', 'private.sync_estimate_assembly_items_reference_price()', 'execute'),
+  'the sync trigger function is not callable');
+
+-- The write path, as the member of two companies (company A active).
+set local role authenticated;
+do $$ begin perform pg_temp.activate('72100000-0000-4000-8000-000000000001'); end $$;
+
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000201',
+  '[{"title":"Tube","unit":"ml","default_quantity":2.5,"k_fo":1.1,"position":1,"cost_type":"material",
+     "unit_cost_ht_cents":1,"product_id":"72100000-0000-4000-8000-000000000101"},
+    {"title":"Collier","unit":"u","default_quantity":4,"position":2,"cost_type":"material",
+     "unit_cost_ht_cents":500,"product_id":"72100000-0000-4000-8000-000000000102"},
+    {"title":"Petites fournitures","unit":"ens","default_quantity":1,"position":3,"cost_type":"material",
+     "unit_cost_ht_cents":350}]'::jsonb, '[]'::jsonb)$$,
+  'a kit is written with linked and free lines');
+
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 1), 1234,
+  'a linked line is priced at its article''s reference price, not at the sent cost');
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 2), 0,
+  'a linked article without reference price prices its line at 0');
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 3), 350,
+  'a free line keeps its manual cost');
+-- round(2.5 × 1234 × 1.1) = round(3393.5) = 3394; + 0 + 350.
+select is((select ds_cents from public.estimate_assemblies where id = '72100000-0000-4000-8000-000000000201'), 3744,
+  'the kit''s direct cost uses the reference price (one rounding per line)');
+
+select throws_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000201',
+  '[{"title":"Vanne","default_quantity":1,"position":1,"product_id":"72100000-0000-4000-8000-000000000103"}]'::jsonb,
+  '[]'::jsonb)$$, '23514', 'ESTIMATE_ASSEMBLY_ITEM_PRODUCT_TENANT_MISMATCH',
+  'a kit of company A cannot use an article of company B, even for a member of both');
+select is((select count(*)::integer from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201'), 3, 'the refused write left the kit as it was');
+select throws_ok($$insert into public.estimate_assembly_items (assembly_id, title, position, product_id)
+  values ('72100000-0000-4000-8000-000000000201', 'Vanne', 9, '72100000-0000-4000-8000-000000000103')$$,
+  '23514', 'ESTIMATE_ASSEMBLY_ITEM_PRODUCT_TENANT_MISMATCH', 'a direct line insert is held to the same company');
+select throws_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000203',
+  '[{"title":"Tube","default_quantity":1,"position":1,"product_id":"72100000-0000-4000-8000-000000000101"}]'::jsonb,
+  '[]'::jsonb)$$, '23514', 'ESTIMATE_ASSEMBLY_ITEM_PRODUCT_TENANT_MISMATCH',
+  'a kit of company B cannot use an article of company A either');
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000203',
+  '[{"title":"Vanne","default_quantity":1,"position":1,"product_id":"72100000-0000-4000-8000-000000000103"}]'::jsonb,
+  '[]'::jsonb)$$, 'a kit of company B uses an article of company B');
+select is((select ds_cents from public.estimate_assemblies where id = '72100000-0000-4000-8000-000000000203'), 999,
+  'company B''s kit is priced at its own article');
+
+select throws_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000201',
+  '[{"title":"Pose","default_quantity":1,"h_mo":1,"position":1,"cost_type":"labor",
+     "product_id":"72100000-0000-4000-8000-000000000101"}]'::jsonb, '[]'::jsonb)$$,
+  '23514', null, 'a labour line cannot be linked to an article');
+
+update public.estimate_assembly_items set unit_cost_ht_cents = 1
+where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 1;
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 1), 1234,
+  'a linked line''s cost cannot be typed over');
+
+-- A parent kit containing the kit follows its cost.
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000202',
+  '[]'::jsonb, '[{"child_assembly_id":"72100000-0000-4000-8000-000000000201","quantity":2,"position":1}]'::jsonb)$$,
+  'a parent kit contains the kit');
+select is((select ds_cents from public.estimate_assemblies where id = '72100000-0000-4000-8000-000000000202'), 7488,
+  'the parent kit''s cost is twice the kit''s');
+
+-- The reference price changes: validated by the admin of company A.
+select lives_ok($$select public.validate_product_reference_price('72100000-0000-4000-8000-000000000101', 100, 'excluded',
+  public.product_reference_price_proposal('72100000-0000-4000-8000-000000000101', 100, 'excluded')->>'fingerprint',
+  2000, 'Justification fictive')$$, 'the admin validates a new reference price');
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 1), 2000,
+  'the linked line follows the new reference price');
+-- round(2.5 × 2000 × 1.1) = 5500; + 0 + 350.
+select is((select ds_cents from public.estimate_assemblies where id = '72100000-0000-4000-8000-000000000201'), 5850,
+  'the kit''s stored direct cost follows');
+select is((select ds_cents from public.estimate_assemblies where id = '72100000-0000-4000-8000-000000000202'), 11700,
+  'the parent kit''s stored direct cost follows');
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 3), 350,
+  'a free line does not move');
+
+select lives_ok($$select public.validate_product_reference_price('72100000-0000-4000-8000-000000000102', 100, 'excluded',
+  public.product_reference_price_proposal('72100000-0000-4000-8000-000000000102', 100, 'excluded')->>'fingerprint',
+  75, 'Justification fictive')$$, 'the article without price receives one');
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 2), 75,
+  'its line is priced as soon as the article is');
+select lives_ok($$select public.withdraw_product_reference_price('72100000-0000-4000-8000-000000000102',
+  (select updated_at from public.products where id = '72100000-0000-4000-8000-000000000102'),
+  (select reference_price_validation_id from public.products where id = '72100000-0000-4000-8000-000000000102'))$$,
+  'the admin withdraws that reference price');
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 2), 0,
+  'a withdrawn reference price leaves the line at 0');
+select is((select ds_cents from public.estimate_assemblies where id = '72100000-0000-4000-8000-000000000201'), 5850,
+  'and the kit back to its cost without it');
+
+-- Insertion into an estimate copies the current cost and carries the article.
+reset role;
+select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '', true);
+insert into public.estimate_projects (id, tenant_id, user_id, name) values
+  ('72100000-0000-4000-8000-000000000301', current_setting('test.tenant_a')::uuid,
+   '72100000-0000-4000-8000-000000000001', 'Affaire fictive');
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version)
+values ('72100000-0000-4000-8000-000000000302', current_setting('test.tenant_a')::uuid,
+  '72100000-0000-4000-8000-000000000301', 1, 1);
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth,
+  currency, status, margin_mode, margin_multiplier, margin_bp, global_coefficient, discount_bp, discount_mode, tax_rate_bp,
+  rounding_mode, rounding_step_cents, sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents,
+  commercial_rounding_cents, total_ht_cents, total_tax_cents, total_ttc_cents)
+values ('72100000-0000-4000-8000-000000000303', current_setting('test.tenant_a')::uuid,
+  '72100000-0000-4000-8000-000000000301', 2, 3, 3, 'EUR', 'draft', 'fixed', 1, 0, 1, 0, 'simple', 2000, 'none', 1,
+  1.3, 1.2, 0, 0, 0, 0, 0, 0);
+set local role authenticated;
+do $$ begin perform pg_temp.activate('72100000-0000-4000-8000-000000000001'); end $$;
+
+select lives_ok($$select count(*) from public.insert_estimate_assembly_into_version(
+  '72100000-0000-4000-8000-000000000302', '72100000-0000-4000-8000-000000000201', null)$$,
+  'the kit is inserted into a draft estimate');
+select results_eq($$select title, product_id, unit_price_ht_cents from public.estimate_items
+  where version_id = '72100000-0000-4000-8000-000000000302' and item_type = 'line' order by position$$,
+  $$values ('Tube'::text, '72100000-0000-4000-8000-000000000101'::uuid, 2000),
+           ('Collier'::text, '72100000-0000-4000-8000-000000000102'::uuid, 0),
+           ('Petites fournitures'::text, null::uuid, 350)$$,
+  'estimate lines carry the article and the cost of the moment; the free line carries none');
+
+select lives_ok($$select count(*) from public.insert_estimate_assembly_into_version(
+  '72100000-0000-4000-8000-000000000303', '72100000-0000-4000-8000-000000000201', null)$$,
+  'the kit is inserted into an engine 3 draft');
+select results_eq($$select title, product_id, unit_price_ht_cents, fo_price_origin->>'kind', fo_price_origin->>'source_id'
+  from public.estimate_items
+  where version_id = '72100000-0000-4000-8000-000000000303' and item_type = 'line' order by position$$,
+  $$values ('Tube'::text, '72100000-0000-4000-8000-000000000101'::uuid, 2000, 'reference'::text,
+            '72100000-0000-4000-8000-000000000101'::text),
+           ('Collier'::text, '72100000-0000-4000-8000-000000000102'::uuid, 0, 'reference'::text,
+            '72100000-0000-4000-8000-000000000102'::text),
+           ('Petites fournitures'::text, null::uuid, 350, null::text, null::text)$$,
+  'an engine 3 line records the article as its reference price origin; the free line has none');
+select is((select k_fo from public.estimate_items
+  where version_id = '72100000-0000-4000-8000-000000000303' and title = 'Tube'), 1.1::numeric,
+  'the kit''s explicit K FO is kept');
+
+select lives_ok($$select public.validate_product_reference_price('72100000-0000-4000-8000-000000000101', 100, 'excluded',
+  public.product_reference_price_proposal('72100000-0000-4000-8000-000000000101', 100, 'excluded')->>'fingerprint',
+  2500, 'Justification fictive')$$, 'the reference price changes after the insertion');
+select is((select unit_price_ht_cents from public.estimate_items
+  where version_id = '72100000-0000-4000-8000-000000000302' and title = 'Tube'), 2000,
+  'the estimate line keeps the copied cost (snapshot)');
+select is((select unit_price_ht_cents from public.estimate_items
+  where version_id = '72100000-0000-4000-8000-000000000303' and title = 'Tube'), 2000,
+  'so does the engine 3 line');
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 1), 2500,
+  'the library line follows');
+
+-- Unlinking keeps the values sent: the line becomes free.
+select lives_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000201',
+  '[{"title":"Tube","unit":"ml","default_quantity":2.5,"k_fo":1.1,"position":1,"cost_type":"material",
+     "unit_cost_ht_cents":2500}]'::jsonb, '[]'::jsonb)$$, 'the line is unlinked');
+select lives_ok($$select public.validate_product_reference_price('72100000-0000-4000-8000-000000000101', 100, 'excluded',
+  public.product_reference_price_proposal('72100000-0000-4000-8000-000000000101', 100, 'excluded')->>'fingerprint',
+  3000, 'Justification fictive')$$, 'the article''s price changes again');
+select is((select unit_cost_ht_cents from public.estimate_assembly_items
+  where assembly_id = '72100000-0000-4000-8000-000000000201' and position = 1), 2500,
+  'a free line no longer follows the article');
+
+-- An article a kit line still uses is kept.
+reset role;
+select throws_ok($$delete from public.products where id = '72100000-0000-4000-8000-000000000103'$$,
+  '23503', null, 'an article used by a kit line cannot be deleted');
+
+select * from finish();
+rollback;

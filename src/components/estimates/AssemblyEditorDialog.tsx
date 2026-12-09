@@ -13,6 +13,11 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatEUR } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import {
+  countLinesWithoutReferencePrice,
+  hasArticleReferencePrice,
+  type AssemblyLinkedArticle,
+} from "@/lib/estimates/assembly-article-link";
 import type {
   CreateEstimateAssemblyPayload,
   EstimateAssemblyDetail,
@@ -48,6 +53,9 @@ type AssemblyDraftItem = {
   yieldValue: string;
   yieldUnit: string;
   sourceMetadata: unknown;
+  /** The line's article: its cost is then the article's reference price, not typed. */
+  productId: string | null;
+  linkedArticle: AssemblyLinkedArticle | null;
 };
 
 type AssemblyDraftMember = {
@@ -107,6 +115,8 @@ function createEmptyItem(sequence: number): AssemblyDraftItem {
     yieldValue: "",
     yieldUnit: "",
     sourceMetadata: {},
+    productId: null,
+    linkedArticle: null,
   };
 }
 
@@ -149,9 +159,40 @@ function toDraftItems(
           : String(item.yield_value),
       yieldUnit: item.yield_unit ?? "",
       sourceMetadata: item.source_metadata ?? {},
+      productId: item.product_id ?? null,
+      linkedArticle: item.linked_article ?? null,
     };
   });
 }
+
+/** The article a catalogue suggestion stands for (the search returns validated articles of the company). */
+function toLinkedArticle(item: CatalogueItem): AssemblyLinkedArticle {
+  const unitPriceCents = typeof item.unit_price_cents === "number" ? item.unit_price_cents : 0;
+  const validationId = typeof item.reference_price_validation_id === "string" ? item.reference_price_validation_id : null;
+  return {
+    id: item.id,
+    reference: item.reference?.trim() || null,
+    designation: item.designation,
+    unit: item.unit?.trim() || null,
+    unit_price_cents: unitPriceCents,
+    has_reference_price: hasArticleReferencePrice({ unit_price_cents: unitPriceCents, reference_price_validation_id: validationId }),
+    is_active: item.is_active !== false,
+  };
+}
+
+/** Links the line to the article (or replaces its article): its cost becomes the reference price. */
+function linkToArticle(item: AssemblyDraftItem, article: AssemblyLinkedArticle): Partial<AssemblyDraftItem> {
+  return {
+    title: article.designation,
+    unit: article.unit || item.unit,
+    unitCostEuros: String(article.unit_price_cents / 100),
+    productId: article.id,
+    linkedArticle: article,
+  };
+}
+
+/** « Délier »: a free line that keeps the values it had. */
+const UNLINKED: Partial<AssemblyDraftItem> = { productId: null, linkedArticle: null };
 
 function toDraftMembers(
   initialValue: EstimateAssemblyDetail | null | undefined
@@ -202,6 +243,45 @@ function computeDraftDirectCost(
   );
 
   return supplyCostCents + laborCostCents;
+}
+
+/** Under a linked line's designation: its article, « Prix de référence » or « Sans prix de référence », « Délier ». */
+function LinkedArticleNote({
+  article,
+  lineNumber,
+  disabled,
+  onUnlink,
+}: {
+  article: AssemblyLinkedArticle | null;
+  lineNumber: number;
+  disabled: boolean;
+  onUnlink: () => void;
+}) {
+  const missing = article !== null && !article.has_reference_price;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pb-1 text-xs text-muted-foreground">
+      <span className="font-mono">{article?.reference ?? "Article lié"}</span>
+      {missing ? (
+        <span className="font-medium text-warning">Sans prix de référence</span>
+      ) : (
+        <span>
+          Prix de référence
+          {article ? ` ${formatEUR(article.unit_price_cents)}` : ""}
+        </span>
+      )}
+      {article && !article.is_active ? <span>Article archivé</span> : null}
+      <Button
+        variant="link"
+        size="xs"
+        className="text-xs"
+        onClick={onUnlink}
+        disabled={disabled}
+        aria-label={`Délier l’article de la ligne ${lineNumber}`}
+      >
+        Délier
+      </Button>
+    </div>
+  );
 }
 
 type AssemblyCatalogueInputProps = {
@@ -391,6 +471,7 @@ export function AssemblyEditorDialog({
       .filter(
         ({ item }) =>
           item.costType !== "labor" &&
+          !item.productId &&
           readFiniteNumber(item.unitCostEuros, 0) === 0 &&
           item.title.trim().length >= 2
       );
@@ -424,12 +505,7 @@ export function AssemblyEditorDialog({
           ) {
             return null;
           }
-          return {
-            index,
-            item,
-            catalogueItem: exactMatch,
-            unitPriceCents: exactMatch.unit_price_cents,
-          };
+          return { index, item, catalogueItem: exactMatch };
         } catch {
           return null;
         }
@@ -441,16 +517,19 @@ export function AssemblyEditorDialog({
           const recovery = recoveries.find((entry) => entry?.index === index);
           if (
             !recovery ||
+            item.productId ||
             item.title.trim().toLocaleLowerCase("fr") !==
               recovery.item.title.trim().toLocaleLowerCase("fr") ||
             readFiniteNumber(item.unitCostEuros, 0) !== 0
           ) {
             return item;
           }
+          // The exact designation names the article: the line is linked to it, its title and unit kept.
           return {
             ...item,
+            ...linkToArticle(item, toLinkedArticle(recovery.catalogueItem)),
+            title: item.title,
             unit: item.unit || recovery.catalogueItem.unit?.trim() || "",
-            unitCostEuros: String(recovery.unitPriceCents / 100),
           };
         })
       );
@@ -463,6 +542,9 @@ export function AssemblyEditorDialog({
   }, [initialValue]);
 
   const modalTitle = isEditMode ? "Modifier l'ouvrage" : "Nouvel ouvrage";
+  const linesWithoutReferencePrice = countLinesWithoutReferencePrice(
+    items.map((item) => ({ linked_article: item.linkedArticle }))
+  );
   const assemblyMetricsById = useMemo(() => {
     const metrics = new Map<
       string,
@@ -531,7 +613,8 @@ export function AssemblyEditorDialog({
   }
 
   function updateCostType(index: number, costType: AssemblyCostType) {
-    updateItem(index, { costType });
+    // A labour line carries an hourly rate, never an article price: it is unlinked.
+    updateItem(index, costType === "labor" ? { costType, ...UNLINKED } : { costType });
   }
 
   function addItem() {
@@ -633,6 +716,7 @@ export function AssemblyEditorDialog({
           : null,
         yieldUnit: item.yieldUnit.trim() || null,
         sourceMetadata: item.sourceMetadata,
+        productId: item.productId,
       });
     }
 
@@ -757,6 +841,11 @@ export function AssemblyEditorDialog({
               <dd className="text-base font-semibold text-foreground">
                 {items.length} ligne(s) · {members.length} sous-ouvrage(s)
               </dd>
+              {linesWithoutReferencePrice > 0 ? (
+                <dd className="text-sm font-medium text-warning">
+                  {linesWithoutReferencePrice} {linesWithoutReferencePrice > 1 ? "lignes" : "ligne"} sans prix de référence
+                </dd>
+              ) : null}
             </div>
           </dl>
 
@@ -812,16 +901,17 @@ export function AssemblyEditorDialog({
                         searchEnabled={!isLabor}
                         onChange={(title) => updateItem(index, { title })}
                         onSelect={(suggestion) =>
-                          updateItem(index, {
-                            title: suggestion.designation,
-                            unit: suggestion.unit?.trim() || item.unit,
-                            unitCostEuros:
-                              typeof suggestion.unit_price_cents === "number"
-                                ? String(suggestion.unit_price_cents / 100)
-                                : item.unitCostEuros,
-                          })
+                          updateItem(index, linkToArticle(item, toLinkedArticle(suggestion)))
                         }
                       />
+                      {item.productId ? (
+                        <LinkedArticleNote
+                          article={item.linkedArticle}
+                          lineNumber={index + 1}
+                          disabled={isSubmitting}
+                          onUnlink={() => updateItem(index, UNLINKED)}
+                        />
+                      ) : null}
                     </div>
 
                     <div>
@@ -876,19 +966,40 @@ export function AssemblyEditorDialog({
                     </div>
 
                     <div>
-                      <CellLabel htmlFor={`${rowPrefix}-unit-cost`}>Prix de revient FO (€)</CellLabel>
-                      <Input
-                        id={`${rowPrefix}-unit-cost`}
-                        size="sm"
-                        className={cn(CELL_NUMBER_CLASS, FO_TINT_CLASS)}
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={item.unitCostEuros}
-                        onChange={(event) =>
-                          updateItem(index, { unitCostEuros: event.target.value })
-                        }
-                      />
+                      {item.productId ? (
+                        <>
+                          <CellLabel htmlFor={`${rowPrefix}-unit-cost`}>Prix de référence</CellLabel>
+                          <output
+                            id={`${rowPrefix}-unit-cost`}
+                            aria-label={`Prix de référence de la ligne ${index + 1}`}
+                            className={cn(
+                              "flex h-9 items-center justify-end whitespace-nowrap rounded-control px-2 text-right text-sm tabular-nums ring-1 ring-inset ring-info-border lg:h-10 lg:rounded-none lg:ring-0",
+                              FO_TINT_CLASS,
+                              item.linkedArticle && !item.linkedArticle.has_reference_price && "text-warning"
+                            )}
+                          >
+                            {item.linkedArticle && !item.linkedArticle.has_reference_price
+                              ? "Sans prix"
+                              : formatEUR(Math.round(readFiniteNumber(item.unitCostEuros, 0) * 100))}
+                          </output>
+                        </>
+                      ) : (
+                        <>
+                          <CellLabel htmlFor={`${rowPrefix}-unit-cost`}>Prix de revient FO (€)</CellLabel>
+                          <Input
+                            id={`${rowPrefix}-unit-cost`}
+                            size="sm"
+                            className={cn(CELL_NUMBER_CLASS, FO_TINT_CLASS)}
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={item.unitCostEuros}
+                            onChange={(event) =>
+                              updateItem(index, { unitCostEuros: event.target.value })
+                            }
+                          />
+                        </>
+                      )}
                     </div>
 
                     <div>

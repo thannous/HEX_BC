@@ -888,6 +888,8 @@ const estimateAssemblySummarySchema = z
     updated_at: z.string(),
     item_count: z.number().int(),
     member_count: z.number().int(),
+    items_without_reference_price: z.number().int().nonnegative()
+      .describe("Lignes directes liées à un article sans prix de référence (chiffrées à 0)."),
   })
   .passthrough();
 
@@ -910,6 +912,17 @@ const estimateAssemblyItemSchema = z
     yield_value: z.number().nullable(),
     yield_unit: z.string().nullable(),
     source_metadata: z.record(z.string(), z.unknown()),
+    product_id: uuidSchema.nullable()
+      .describe("Article de la ligne (même entreprise). Une ligne liée est chiffrée au prix de référence courant de l’article ; null : ligne libre, coût saisi."),
+    linked_article: z.object({
+      id: uuidSchema,
+      reference: z.string().nullable(),
+      designation: z.string(),
+      unit: z.string().nullable(),
+      unit_price_cents: z.number().int(),
+      has_reference_price: z.boolean(),
+      is_active: z.boolean(),
+    }).nullable().optional(),
   })
   .passthrough();
 

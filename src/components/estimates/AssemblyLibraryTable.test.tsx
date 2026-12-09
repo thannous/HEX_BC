@@ -34,6 +34,7 @@ function createAssemblyItem(
     yield_value: overrides.yield_value ?? null,
     yield_unit: overrides.yield_unit ?? null,
     source_metadata: overrides.source_metadata ?? {},
+    product_id: overrides.product_id ?? null,
   };
 }
 
@@ -132,5 +133,43 @@ describe("AssemblyLibraryTable", () => {
       screen.queryByText("Main-d’œuvre – Ossature métallique"),
     ).not.toBeInTheDocument();
     expect(loadAssembly).toHaveBeenCalledOnce();
+  });
+
+  it("signale les lignes liées à un article sans prix de référence", async () => {
+    const assembly = { ...createAssemblySummary(), itemCount: 2, itemsWithoutReferencePrice: 1 };
+    const article = {
+      id: "product-1",
+      reference: "COL-020",
+      designation: "Collier fictif",
+      unit: "u",
+      unit_price_cents: 0,
+      has_reference_price: false,
+      is_active: true,
+    };
+    const detail: EstimateAssemblyDetail = {
+      ...assembly,
+      items: [
+        createAssemblyItem({ id: "item-1", title: "Collier fictif", product_id: "product-1", linked_article: article }),
+        createAssemblyItem({ id: "item-2", title: "Tube fictif", position: 2, unit_cost_ht_cents: 1234,
+          product_id: "product-2", linked_article: { ...article, id: "product-2", reference: "TUB-020", unit_price_cents: 1234, has_reference_price: true } }),
+      ],
+    };
+
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [assembly],
+      busyAssemblyId: null,
+      onEdit: vi.fn(),
+      onRename: vi.fn(),
+      laborRoles: [],
+      onDuplicate: vi.fn(),
+      onDelete: vi.fn(),
+      loadAssembly: vi.fn().mockResolvedValue(detail),
+    }));
+
+    expect(screen.getByText("1 sans prix de référence")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Afficher le contenu de Faux plafond/i }));
+    expect(await screen.findByText("Sans prix de référence")).toBeVisible();
+    expect(screen.getByText("Sans prix")).toBeVisible();
+    expect(screen.getByText("TUB-020").parentElement).toHaveTextContent("Prix de référence");
   });
 });
