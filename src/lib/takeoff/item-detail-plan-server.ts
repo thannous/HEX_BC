@@ -129,7 +129,8 @@ async function readingPlan(context: Context, projectId: string, jobId: string, k
     : attested.ok ? { kind: "attested", href: `/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-plans/${encodeURIComponent(fileId)}` }
       : { kind: "unavailable", reason: attested.reason === "copy_unreadable" && copy ? "not_available_to_you" : "original_unavailable" };
   const areas = document.kind === "attested"
-    ? areasForPlan(snapshot?.preparation.scope.plan_areas, source.document_id, source.content_hash?.toLowerCase() ?? null) : [];
+    ? areasForPlan([...(snapshot?.preparation.scope.plan_areas ?? []), ...(snapshot?.review_plan_areas ?? [])],
+      source.document_id, source.content_hash?.toLowerCase() ?? null) : [];
   return {
     plan: {
       key: logical(source.document_id),

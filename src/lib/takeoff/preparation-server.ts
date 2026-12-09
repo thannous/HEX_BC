@@ -719,7 +719,7 @@ export async function confirmTakeoffPreparation(input: {
     if (readiness.blockers.some(({ code }) => code === "source_revision_conflict" || code === "source_revision_mismatch"
         || (requireExplicitConfirmations && code === "source_duplicate"))) {
       await persistPreparationRecord({ context, projectId: input.projectId, expectedRevision: record.revision, revision,
-        draft: draft as unknown as Json, snapshot: null, confirmedAt: null });
+        draft: { ...draft, scope: originalScope } as unknown as Json, snapshot: null, confirmedAt: null });
       return { ...await readPreparationRevision(context, input.projectId, revision, false), retainedPlanFileIds: [] as string[] };
     }
   }

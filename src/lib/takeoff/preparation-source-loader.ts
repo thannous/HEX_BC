@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
+import { takeoffPlanAreasSchema } from "@/lib/takeoff/plan-areas";
 import { createTakeoffPreparationSnapshot, takeoffPreparationSchema, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { getPreparationPlanSourceVersion, type PreparationPlanFile } from "@/lib/takeoff/preparation-sources";
 import { inspectPlanSetResourceBudget } from "@/lib/takeoff/plans";
@@ -16,10 +17,11 @@ export function parsePreparationSnapshot(value: unknown): TakeoffPreparationSnap
   const stored = z.object({
     schema_version: z.literal(1), preparation_revision: z.number().int().positive(),
     confirmed_by: z.string().uuid(), confirmed_at: z.string(), preparation: takeoffPreparationSchema,
+    review_plan_areas: takeoffPlanAreasSchema.optional(),
   }).parse(value);
   return createTakeoffPreparationSnapshot({
     preparation: stored.preparation, revision: stored.preparation_revision,
-    confirmedBy: stored.confirmed_by, confirmedAt: stored.confirmed_at,
+    confirmedBy: stored.confirmed_by, confirmedAt: stored.confirmed_at, reviewPlanAreas: stored.review_plan_areas,
   });
 }
 

@@ -7,6 +7,7 @@ import { loadPreparedPlanSource, parsePreparationSnapshot, assertPreparedUploadB
 import { getPreparationPlanSourceVersion, toPreparationPlanSource, type PreparationPlanFile } from "@/lib/takeoff/preparation-sources";
 import { parseTakeoffJobRow } from "@/lib/takeoff/job-lifecycle";
 import { createSupabaseFake, filterValue, takeoffJobRow, M3_PLAN_SET_ID, M3_TENANT_ID, M3_USER_ID } from "@/lib/takeoff/metre-m3.test-utils";
+import { rectangleOutline } from "@/lib/takeoff/shared-bands/geometry";
 
 const FILE_ID = "77777777-7777-4777-8777-777777777777";
 const digest = (bytes: Uint8Array | ArrayBuffer) => createHash("sha256").update(Buffer.from(bytes as Uint8Array)).digest("hex");
@@ -39,6 +40,19 @@ async function fixture() {
 }
 
 describe("confirmed preparation source loading", () => {
+  it("keeps contours on the other pages of the same copy for review of a page-only reading", async () => {
+    const f = await fixture();
+    const area = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: FILE_ID, source_sha256: digest(f.bytes),
+      page: 1, label: "Local fictif", mode: "exclude" as const, outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.4, y: 0.9 }) };
+    const scoped = createTakeoffPreparationSnapshot({ preparation: f.snapshot.preparation, revision: 3, confirmedBy: M3_USER_ID,
+      confirmedAt: f.snapshot.confirmed_at, reviewPlanAreas: [area,
+        { ...area, id: "c85115f5-4024-4920-ad2d-241b14a30002", source_sha256: "0".repeat(64) }] });
+    const stored = parsePreparationSnapshot(scoped)!;
+    expect(stored.review_plan_areas).toEqual([area]);
+    expect(stored.preparation.sources[0].pages).toEqual([2]);
+    expect(stored.preparation.scope.plan_areas).toBeUndefined();
+  });
+
   it("physically copies only selected pages and retains the original page and document", async () => {
     const f = await fixture();
     const loaded = await loadPreparedPlanSource({ supabase: f.fake.client as never, job: f.job, snapshot: f.snapshot, maxPages: 50 });

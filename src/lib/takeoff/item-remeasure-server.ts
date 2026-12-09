@@ -154,6 +154,7 @@ export async function planTakeoffItemRemeasure(context: Context, input: {
     snapshot = createTakeoffPreparationSnapshot({
       preparation: { ...confirmed.preparation, sources, scope: scopeForSelectedPlans(confirmed.preparation.scope, sources) },
       confirmedBy: context.userId, confirmedAt: new Date().toISOString(), revision: confirmed.preparation_revision,
+      reviewPlanAreas: detail?.page ? confirmed.preparation.scope.plan_areas : undefined,
       ...(input.selection ? { executionSelection: input.selection } : {}), referenceCoverage: confirmed.reference_coverage,
     });
   } catch (caught) {

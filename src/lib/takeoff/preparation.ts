@@ -6,7 +6,7 @@ import { findPlanRevisionConflicts, hasCyclicPlanRevisionDecisions, planIdentity
 import { chatGptPreferencesSchema } from "@/lib/ai/chatgpt-model-preferences";
 import { calibrationLineSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
-import { takeoffPlanAreasSchema } from "@/lib/takeoff/plan-areas";
+import { areasForPlan, takeoffPlanAreasSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
 export const TAKEOFF_PREPARATION_OBJECTIVES = {
   measure_all: "Tout mesurer",
@@ -541,6 +541,8 @@ export type TakeoffPreparationSnapshot = {
   preparation: TakeoffPreparation;
   readiness: TakeoffPreparationReadiness;
   execution_selection?: TakeoffExecutionSelection;
+  /** Contours on the same copy outside a page-only reading, needed by the copy-wide hand trace total. */
+  review_plan_areas?: TakeoffPlanArea[];
   /** Recorded by a member's confirmation only when it has something to say; absent from a snapshot sealed before. */
   reference_coverage?: TakeoffPreparationReferenceCoverage;
 };
@@ -569,6 +571,7 @@ export function createTakeoffPreparationSnapshot(input: {
   confirmedAt: string;
   revision: number;
   executionSelection?: TakeoffExecutionSelection;
+  reviewPlanAreas?: readonly TakeoffPlanArea[];
   /** What the confirmation read of the CCTP; kept by every snapshot derived from the confirmed one. */
   referenceCoverage?: TakeoffPreparationReferenceCoverage;
 }): TakeoffPreparationSnapshot {
@@ -579,6 +582,11 @@ export function createTakeoffPreparationSnapshot(input: {
     throw new Error("L'auteur, la date et la révision de confirmation sont requis.");
   }
   const referenceCoverage = input.referenceCoverage && takeoffPreparationReferenceCoverageSchema.parse(input.referenceCoverage);
+  const reviewAreas = takeoffPlanAreasSchema.parse(input.reviewPlanAreas ?? []);
+  const review_plan_areas = preparation.sources.flatMap((source) => source.kind === "plan" && source.active && source.confirmed
+    ? areasForPlan(reviewAreas, source.document_id, source.content_hash).filter((area) =>
+      source.pages.length > 0 && !source.pages.includes(area.page)
+        && area.page <= (source.sealed_page_count ?? source.page_count ?? Infinity)) : []);
   return {
     schema_version: 1,
     preparation_revision: input.revision,
@@ -587,6 +595,7 @@ export function createTakeoffPreparationSnapshot(input: {
     preparation,
     readiness,
     ...(input.executionSelection ? { execution_selection: takeoffExecutionSelectionSchema.parse(input.executionSelection) } : {}),
+    ...(review_plan_areas.length > 0 && { review_plan_areas }),
     ...(referenceCoverage && (referenceCoverage.references_omitted.length || referenceCoverage.references_withheld.length)
       ? { reference_coverage: referenceCoverage } : {}),
   };
