@@ -83,7 +83,7 @@
 //     or a stroke alone, a stroke over a fill of another shape, the open
 //     pieces of a clipped outline, or a stroke over a fill its clip hid, flagged.
 
-import { countLegendSymbols } from "@/lib/takeoff/bench/count-pins/legend";
+import { countLegendSymbols, DOUBTFUL_COPY } from "@/lib/takeoff/bench/count-pins/legend";
 import {
   degrees, PDFDocument, PDFName, PDFNumber, PDFString, StandardFonts, type PDFFont, type PDFObject, type PDFPage,
 } from "pdf-lib";
@@ -1000,8 +1000,10 @@ it("counts the painted outline when a nested contour shares an outer edge", SPAW
     "140 80 8 8 re 150 82 4 4 re f",
   ].join("\n")), 1, { includeFilledSymbols: true });
   const result = countLegendSymbols(page, { page: 1, legend_boxes: { regard: [14, 25, 26, 36] } });
-  expect(result.counts).toEqual({ regard: 4 });
-  expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([84, 114, 144, 152]);
+  expect(result.counts).toEqual({ regard: 3 });
+  expect(result.proposals.map(({ x }) => Math.round(x)).sort((a, b) => a - b)).toEqual([84, 114, 144]);
+  // The lone square at half the size of the plan's others is another size: a question, never a count.
+  expect(result.ambiguities).toEqual([{ x: 152, y: 116, candidates: ["regard"], reason: DOUBTFUL_COPY, doubts: ["size"] }]);
 });
 
 it("reports interacting fill outlines and keeps symbols that touch at one point", SPAWN, async () => {

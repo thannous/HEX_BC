@@ -3,6 +3,7 @@ import { ORGAN_CODES, type OrganCode } from "../keys";
 import { isNearWhite } from "../../vectors/colors";
 import { boxContains, SegmentIndex, type Box } from "../../vectors/geometry";
 import type { VectorPageExtraction } from "../../vectors/extraction";
+import { referenceScale, withSizeDoubt, type SymbolDoubt } from "./symbol-doubts";
 import { indexSymbolPage } from "./symbols";
 
 const coordinates = z.tuple([z.number(), z.number(), z.number(), z.number()])
@@ -14,6 +15,8 @@ export const legendSymbolExamplesSchema = z.strictObject({
 });
 export type LegendExamples = z.infer<typeof legendSymbolExamplesSchema>;
 export const INTERACTING_FILL_CONTOURS = "interacting_fill_contours";
+/** A copy the matcher doubts (symbol-doubts.ts): another pen, size, fill or lettering to check. Never counted. */
+export const DOUBTFUL_COPY = "doubtful_copy";
 
 const boxOf = ([x0, y0, x1, y1]: [number, number, number, number]): Box => ({ x0, y0, x1, y1 });
 
@@ -37,7 +40,7 @@ export function countLegendSymbols(page: VectorPageExtraction, examples: LegendE
     return bounds ? [{ organ, box: boxOf(bounds) }] : [];
   });
   const excluded = [...seeds.map(({ box }) => box), ...(examples.legend_regions ?? []).map(boxOf)];
-  const found: Array<{ organ: OrganCode; x: number; y: number; pathIds: number[]; ambiguousFill: boolean }> = [];
+  const matched: Array<{ organ: OrganCode; x: number; y: number; pathIds: number[]; ambiguousFill: boolean; doubts: SymbolDoubt[] }> = [];
   const undecodable: string[] = [];
   for (const { organ, box } of seeds) {
     const paths = legendSymbolPaths(page, index, box);
@@ -45,14 +48,18 @@ export function countLegendSymbols(page: VectorPageExtraction, examples: LegendE
       undecodable.push(organ);
       continue;
     }
-    for (const point of index.match(paths, { onePerPathSet: true })) {
+    // The legend sample is no copy of the plan: the plan's copies alone set the size of reference (symbol-doubts.ts).
+    const copies = index.matchPattern(index.pattern(paths), { onePerPathSet: true }).pins
+      .filter((point) => !excluded.some((region) => boxContains(region, point)));
+    for (const point of withSizeDoubt(copies, referenceScale(copies))) {
       const pathIds = point.pathIds ?? [];
-      if (!excluded.some((region) => boxContains(region, point))) {
-        const ambiguousFill = pathIds.some((id) => page.groups[page.paths[id].group].ambiguousFill);
-        found.push({ organ, x: point.x, y: point.y, pathIds, ambiguousFill });
-      }
+      const ambiguousFill = pathIds.some((id) => page.groups[page.paths[id].group].ambiguousFill);
+      matched.push({ organ, x: point.x, y: point.y, pathIds, ambiguousFill, doubts: point.doubts });
     }
   }
+  // A doubtful copy drawn with a sure copy's subpaths (part of another family's symbol) yields to that copy.
+  const sure = new Set(matched.flatMap(({ doubts, pathIds }) => doubts.length ? [] : pathIds));
+  const found = matched.filter(({ doubts, pathIds }) => !doubts.length || !pathIds.some((id) => sure.has(id)));
   const byPath = new Map<number, number[]>();
   for (const [index, point] of found.entries()) {
     for (const id of point.pathIds) {
@@ -62,7 +69,8 @@ export function countLegendSymbols(page: VectorPageExtraction, examples: LegendE
     }
   }
   const spatial = new SegmentIndex(found.map(({ x, y }) => ({ x0: x, y0: y, x1: x, y1: y })), page.width);
-  const ambiguities: Array<{ x: number; y: number; candidates: string[]; reason?: typeof INTERACTING_FILL_CONTOURS }> = [];
+  const ambiguities: Array<{ x: number; y: number; candidates: string[];
+    reason?: typeof INTERACTING_FILL_CONTOURS | typeof DOUBTFUL_COPY; doubts?: SymbolDoubt[] }> = [];
   const accepted: typeof found = [];
   const visited = new Set<number>();
   for (const [position, point] of found.entries()) {
@@ -90,6 +98,8 @@ export function countLegendSymbols(page: VectorPageExtraction, examples: LegendE
       const x = pending.reduce((total, index) => total + found[index].x, 0) / pending.length;
       const y = pending.reduce((total, index) => total + found[index].y, 0) / pending.length;
       ambiguities.push({ x, y, candidates: [...candidates].sort(), ...(ambiguousFill ? { reason: INTERACTING_FILL_CONTOURS } : {}) });
+    } else if (point.doubts.length) {
+      ambiguities.push({ x: point.x, y: point.y, candidates: [point.organ], reason: DOUBTFUL_COPY, doubts: point.doubts });
     } else {
       accepted.push(point);
     }

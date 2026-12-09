@@ -12,7 +12,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { COUNT_MARKS_EDIT_LIMIT } from "@/lib/takeoff/count-marks-contracts";
-import { canRemoveRecordedCountMark, countMarksListKey, symbolSearchProposal, type CountMarkPoint, type CountMarkShown } from "@/lib/takeoff/count-marks-view";
+import {
+  canRemoveRecordedCountMark, countMarksListKey, symbolReviewOrder, symbolSearchProposal, type CountMarkPoint, type CountMarkShown,
+} from "@/lib/takeoff/count-marks-view";
 import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
 import { boxContains } from "@/lib/takeoff/vectors/geometry";
 
@@ -86,7 +88,9 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   const preferredMarkId = review?.preferredMarkId;
   const preferred = ready && preferredMarkId ? marks.shown.find((mark) => mark.markId === preferredMarkId) : undefined;
   const moreForPreferred = ready && preferredMarkId && !preferred && marks.loaded?.nextAfter;
-  const candidate = ready && !moreForPreferred ? (preferred && isCandidate(preferred) ? preferred : marks.shown.find(isCandidate)) : undefined;
+  // The copies without doubt first, then the questions, the most probable first.
+  const candidate = ready && !moreForPreferred ? (preferred && isCandidate(preferred) ? preferred
+    : symbolReviewOrder(marks.shown.filter(isCandidate))[0]) : undefined;
   const proposal = symbolSearchProposal(candidate?.mark);
   const id = candidate?.markId;
   const atEditLimit = (marks?.draft?.entries.length ?? 0) >= COUNT_MARKS_EDIT_LIMIT;

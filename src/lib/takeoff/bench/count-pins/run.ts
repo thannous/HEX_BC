@@ -77,7 +77,8 @@ async function measurePage(fixture: Awaited<ReturnType<typeof fictionalSheets>>[
   const index = indexSymbolPage(symbolExtraction);
   const examples = fixture.examples.map((example) => ({ organ: example.organ, paths: index.inside(example.box) }));
   const vector = fixture.support === "vector" ? readDeterministic({ ...input, examples }) : null;
-  const pinsByMethod = { ...vector, "pipe-unseeded": vector ? readDeterministic({ ...input, examples: [] }).pipe : [] };
+  const { questions: doubted = {}, ...readers } = vector ?? {};
+  const pinsByMethod = { ...readers, "pipe-unseeded": vector ? readDeterministic({ ...input, examples: [] }).pipe : [] };
   const recordings = syntheticRecordings(frame, fixture.replay, fixture.truncateTile);
   const replay = replayTiles(frame, FICTION_TARGETS, recordings);
   const truth = fixture.truth.map((pin) => ({ ...pin, sheet: fixture.id, generation, page, method: "truth", evidence: [] }));
@@ -95,8 +96,14 @@ async function measurePage(fixture: Awaited<ReturnType<typeof fictionalSheets>>[
       fixture.examples.slice(0, i).filter((previous) => previous.organ === example.organ).length < exampleCount,
     );
     const status = readsReplay ? replay.status : vector ? "complete" : "unsupported-raster";
+    // The copies the matcher doubted that the method does not count: asked of the member, never counted.
+    const questions = (method === "fusion-with-replay" ? (doubted["all-deterministic"] ?? []).filter((question) =>
+      !pins.some((pin) => pin.organ === question.organ && samePageInRadius(pin, question, MATCH_RADIUS)))
+      : doubted[method] ?? []).map((question) => ({
+      ...question, onTruth: truth.some((reference) => reference.organ === question.organ && samePageInRadius(question, reference, MATCH_RADIUS)),
+    }));
     return {
-      method, status, tiles: readsReplay ? replay.tiles : null, pins,
+      method, status, tiles: readsReplay ? replay.tiles : null, pins, questions,
       suppliedExamples: supplied,
       score: status === "partial" ? null : scorePage(pins, truth, supplied.map((example) => example.truthIndex), zones, familyOf),
     };
@@ -195,6 +202,12 @@ function summarize(method: Method, pages: MeasuredPage[], common: Set<MeasuredPa
     abstentions: {
       poste: rated.reduce((n, { result }) => n + result.score.abstentions.poste, 0),
       dn: rated.reduce((n, { result }) => n + result.score.abstentions.dn, 0),
+    },
+    // Questions on an installed occurrence (a count lost to a question) and elsewhere (a false count avoided).
+    questions: {
+      total: rated.reduce((n, { result }) => n + result.questions.length, 0),
+      onTruth: rated.reduce((n, { result }) => n + result.questions.filter(({ onTruth }) => onTruth).length, 0),
+      elsewhere: rated.reduce((n, { result }) => n + result.questions.filter(({ onTruth }) => !onTruth).length, 0),
     },
     duplicates: rated.reduce((n, { result }) => n + result.score.duplicates, 0),
     contradictions: rated.reduce((n, { result }) => n + result.score.contradictions, 0),

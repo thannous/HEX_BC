@@ -53372,6 +53372,24 @@
                                         "type": "integer",
                                         "minimum": 0,
                                         "maximum": 9007199254740991
+                                      },
+                                      "doubtful": {
+                                        "description": "Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli ou texte à vérifier.",
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "unpresented": {
+                                        "description": "Copies douteuses au-delà des 40 proposées, les moins probables : annoncées, jamais proposées.",
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "setAside": {
+                                        "description": "Copies de même contour écartées, leur texte intérieur différant de celui de l’exemple.",
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
                                       }
                                     },
                                     "required": [
@@ -54873,6 +54891,22 @@
                     "legend": {
                       "type": "boolean",
                       "description": "La copie est dans une légende ou un détail type : montrée, jamais comptée."
+                    },
+                    "doubts": {
+                      "description": "Ce qui fait douter que la copie soit le même symbole (autre plume, autre taille, rempli ou creux, texte) : montrée à part, jamais comptée.",
+                      "minItems": 1,
+                      "maxItems": 5,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "pen",
+                          "size",
+                          "fill",
+                          "notext",
+                          "text"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -54881,7 +54915,19 @@
                   ],
                   "additionalProperties": false
                 },
-                "description": "Le symbole lui-même d’abord, puis ses copies dans l’ordre de lecture (rangées de haut en bas, de gauche à droite)."
+                "description": "Le symbole lui-même d’abord, puis ses copies dans l’ordre de lecture (rangées de haut en bas, de gauche à droite), puis les copies douteuses, les plus probables d’abord (40 au plus)."
+              },
+              "setAside": {
+                "description": "Copies de même contour écartées : leur texte intérieur diffère de celui du symbole.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "unpresented": {
+                "description": "Copies douteuses au-delà des 40 montrées, les moins probables : annoncées, jamais montrées.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "elapsedMs": {
                 "type": "integer",
@@ -55281,6 +55327,24 @@
                                     ]
                                   },
                                   "matches": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "doubtful": {
+                                    "description": "Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli ou texte à vérifier.",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "unpresented": {
+                                    "description": "Copies douteuses au-delà des 40 proposées, les moins probables : annoncées, jamais proposées.",
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "setAside": {
+                                    "description": "Copies de même contour écartées, leur texte intérieur différant de celui de l’exemple.",
                                     "type": "integer",
                                     "minimum": 0,
                                     "maximum": 9007199254740991
@@ -55856,6 +55920,24 @@
                                 ]
                               },
                               "matches": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "doubtful": {
+                                "description": "Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli ou texte à vérifier.",
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "unpresented": {
+                                "description": "Copies douteuses au-delà des 40 proposées, les moins probables : annoncées, jamais proposées.",
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "setAside": {
+                                "description": "Copies de même contour écartées, leur texte intérieur différant de celui de l’exemple.",
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991

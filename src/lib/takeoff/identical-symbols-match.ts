@@ -1,4 +1,5 @@
 import { symbolSeedPaths } from "./bench/count-pins/legend";
+import { QUESTIONS_PRESENTED } from "./bench/count-pins/symbol-doubts";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { collapseSymbolOccurrences, cropRasterSymbol, matchRasterSymbol, type RasterSymbol } from "./count-marks-symbol-raster";
 import { symbolPatternOrNull, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
@@ -262,7 +263,8 @@ export function inReadingOrder(occurrences: readonly Occurrence[], example: Box 
   return first < 0 ? ordered : [ordered[first], ...ordered.slice(0, first), ...ordered.slice(first + 1)];
 }
 
-export type IdenticalSymbolsReading = { status: IdenticalSymbolsStatus; example: Box | null; occurrences: Occurrence[] };
+export type IdenticalSymbolsReading = { status: IdenticalSymbolsStatus; example: Box | null; occurrences: Occurrence[];
+  setAside?: number; unpresented?: number };
 
 /**
  * The copies as answered: the symbol tapped or framed always among them, added from its own box when the matcher stopped
@@ -292,12 +294,22 @@ async function vectorReading({ page, index, onInstallation }: VectorReading, pat
   const { width, height } = page;
   const found = await vectorSymbolHitsInSlices(page, pattern, deadline, { index, aborted: budget.aborted ?? (() => false),
     keep: (centre) => centre.x >= 0 && centre.x <= width && centre.y >= 0 && centre.y <= height });
-  const limited = found.limited || found.hits.length > IDENTICAL_SYMBOLS_LIMITS.occurrences;
   const legendAt = (x: number, y: number) => onInstallation ? !onInstallation({ x, y }) : false;
-  const occurrences = found.hits.map(({ x, y, box }) => ({ box: normalised(box, width, height), legend: legendAt(x, y) }));
+  // A legend's copy is shown as one, whatever its doubts; the others doubted come after the copies, most probable first.
+  const occurrences = found.hits.map(({ x, y, box, doubts }): Occurrence => {
+    const legend = legendAt(x, y);
+    return { box: normalised(box, width, height), legend, ...(doubts.length && !legend ? { doubts } : {}) };
+  });
+  const questions = occurrences.filter(({ doubts }) => doubts);
+  const presented = questions.slice(0, QUESTIONS_PRESENTED);
+  const copies = occurrences.filter(({ doubts }) => !doubts);
+  const limited = found.limited || copies.length + presented.length > IDENTICAL_SYMBOLS_LIMITS.occurrences;
   const shown = example ? normalised(example, width, height) : null;
   const exampleLegend = example ? legendAt((example.x0 + example.x1) / 2, (example.y0 + example.y1) / 2) : false;
-  return { status: limited ? "limited" : "vector", example: shown, occurrences: withTheExample(occurrences, shown, exampleLegend) };
+  return { status: limited ? "limited" : "vector", example: shown,
+    occurrences: [...withTheExample(copies, shown, exampleLegend), ...presented].slice(0, IDENTICAL_SYMBOLS_LIMITS.occurrences),
+    ...(found.setAside ? { setAside: found.setAside } : {}),
+    ...(questions.length > presented.length ? { unpresented: questions.length - presented.length } : {}) };
 }
 
 /**

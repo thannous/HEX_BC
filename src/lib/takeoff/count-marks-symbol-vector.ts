@@ -1,6 +1,7 @@
 import { legendSymbolPaths } from "./bench/count-pins/legend";
 import { installationRegions } from "./bench/count-pins/propose";
-import { indexSymbolPage } from "./bench/count-pins/symbols";
+import { copyLikelihood, referenceScale, sizeRatio, withSizeDoubt, type SymbolDoubt } from "./bench/count-pins/symbol-doubts";
+import { indexSymbolPage, type SetAsideCopy } from "./bench/count-pins/symbols";
 import { collapseSymbolOccurrences } from "./count-marks-symbol-raster";
 import type { VectorPageExtraction } from "./vectors/extraction";
 import type { Box, Point } from "./vectors/geometry";
@@ -38,21 +39,45 @@ export function vectorPattern(page: VectorPageExtraction | null, box: Box, index
   return symbolPattern(page, index, legendSymbolPaths(page, index, inPoints(box, page.width, page.height)));
 }
 
+/** A copy as the readers take it: its doubts (none: the same symbol) and how likely it is the symbol (copyLikelihood). */
+export type VectorSymbolHit = { x: number; y: number; box: Box; pathIds: number[]; method: "symbol_vector"; confidence: number;
+  doubts: SymbolDoubt[] };
+type Found = { x: number; y: number; box: Box; pathIds: number[]; scale: number; doubts: SymbolDoubt[]; model?: boolean };
+
 /**
- * Every drawing of the page identical to the pattern, rotated, mirrored or scaled (0.25 to 4 times), each once, by
- * confidence then collapsed (count-marks-symbol-raster.ts). `limited`: the matcher stopped at its budget or deadline.
- * Copies drawn over an ambiguous fill, or whose centre `keep` refuses, are left out before the collapse. Boxes and centres
- * in the page's points. `maxAttempts` bounds the matcher's work besides the deadline: the search across sheets keeps a
- * budget per page (VECTOR_MATCH_ATTEMPTS); a reading of one page may let the deadline alone bound it.
+ * The copies kept, judged and collapsed: those drawn over an ambiguous fill, or whose centre `keep` refuses, left out;
+ * their size judged against the reference of the copies kept (referenceScale), each given its likelihood as its
+ * confidence, so the collapse keeps a copy without doubt over a doubtful one at the same place, and the copies without
+ * doubt come first. `setAside`: the copies kept whose lettering differs (symbol-doubts.ts), each counted once.
+ */
+function judgedHits(vector: VectorPageExtraction, found: readonly Found[], setAside: readonly SetAsideCopy[],
+  keep: (centre: Point) => boolean) {
+  const kept = found.filter(({ x, y, pathIds }) => keep({ x, y })
+    && !pathIds.some((id) => vector.groups[vector.paths[id].group].ambiguousFill));
+  const reference = referenceScale(kept);
+  const candidates = withSizeDoubt(kept, reference).map(({ x, y, box, pathIds, scale, doubts }) => ({
+    x, y, box, pathIds, method: "symbol_vector" as const, confidence: copyLikelihood(doubts, sizeRatio(scale, reference)), doubts,
+  }));
+  // A copy set aside in one slice and kept in another (a symmetric outline, another pose) is kept.
+  const copies = new Set(found.map(({ pathIds }) => pathIds.join(",")));
+  const keys = new Set(setAside.filter(({ key, x, y }) => !copies.has(key) && keep({ x, y })).map(({ key }) => key));
+  return { hits: collapseSymbolOccurrences(candidates) as VectorSymbolHit[], setAside: keys.size };
+}
+
+/**
+ * Every drawing of the page identical to the pattern, rotated, mirrored or scaled (0.25 to 4 times), each once, judged
+ * against the pattern (symbol-doubts.ts) then collapsed, the copies without doubt first (judgedHits). `limited`: the
+ * matcher stopped at its budget or deadline. Boxes and centres in the page's points. `maxAttempts` bounds the matcher's
+ * work besides the deadline: the search across sheets keeps a budget per page (VECTOR_MATCH_ATTEMPTS); a reading of one
+ * page may let the deadline alone bound it.
  */
 export function vectorSymbolHits(vector: VectorPageExtraction, pattern: SymbolPattern, deadline: number,
   options: { index?: SymbolIndex; keep?: (centre: Point) => boolean; maxAttempts?: number; aborted?: () => boolean } = {}) {
   const { index = indexSymbolPage(vector), keep = () => true, maxAttempts = VECTOR_MATCH_ATTEMPTS, aborted } = options;
   const match = index.matchPattern(pattern, { onePerPathSet: true, maxAttempts, maxMatches: 1200, deadline, aborted });
-  const candidates = match.pins.flatMap(({ x, y, box, pathIds }) => box && keep({ x, y })
-    && !pathIds?.some((id) => vector.groups[vector.paths[id].group].ambiguousFill)
-    ? [{ x, y, box, pathIds: pathIds ?? [], method: "symbol_vector" as const, confidence: 1 }] : []);
-  return { hits: collapseSymbolOccurrences(candidates), limited: match.limited || performance.now() >= deadline };
+  const found = match.pins.flatMap(({ x, y, box, pathIds, scale, doubts, model }) => box
+    ? [{ x, y, box, pathIds: pathIds ?? [], scale, doubts, model }] : []);
+  return { ...judgedHits(vector, found, match.setAside, keep), limited: match.limited || performance.now() >= deadline };
 }
 
 /** The longest stretch a cooperative match works before it lets the server's other requests run. */
@@ -62,14 +87,16 @@ const yieldToOthers = () => new Promise<void>((resolve) => setImmediate(resolve)
 /**
  * As `vectorSymbolHits`, in slices of a few milliseconds, letting the process serve other requests between them: each
  * slice traverses the anchors until SLICE_MS is spent and says where it stopped (the anchor and orientation it was
- * trying), the next one resumes there, that orientation tried again, never skipped. The copies found are kept once
- * across slices, and the match stops, `limited`, at the deadline, when `aborted` says so or past `maxMatches`. For one
- * page asked interactively (« Symboles identiques »); the search across sheets keeps the synchronous one.
+ * trying), the next one resumes there, that orientation tried again, never skipped. The copies found, and those set
+ * aside, are kept once across slices, and the match stops, `limited`, at the deadline, when `aborted` says so or past
+ * `maxMatches`. For one page asked interactively (« Symboles identiques »); the search across sheets keeps the
+ * synchronous one.
  */
 export async function vectorSymbolHitsInSlices(vector: VectorPageExtraction, pattern: SymbolPattern, deadline: number,
   options: { index: SymbolIndex; keep?: (centre: Point) => boolean; aborted: () => boolean; maxMatches?: number }) {
   const { index, keep = () => true, aborted, maxMatches = 1200 } = options;
-  const found = new Map<string, { x: number; y: number; box: Box; pathIds: number[] }>();
+  const found = new Map<string, Found>();
+  const setAside = new Map<string, SetAsideCopy>();
   let resume: { id: number; orientation: number } | undefined;
   let limited = false;
   for (;;) {
@@ -79,10 +106,11 @@ export async function vectorSymbolHitsInSlices(vector: VectorPageExtraction, pat
     }
     const slice = index.matchPattern(pattern, { onePerPathSet: true, maxMatches: maxMatches - found.size, deadline, aborted,
       resume, pause: performance.now() + SLICE_MS });
-    for (const { x, y, box, pathIds } of slice.pins) {
+    for (const { x, y, box, pathIds, scale, doubts, model } of slice.pins) {
       const key = (pathIds ?? []).join(",");
-      if (box && !found.has(key)) found.set(key, { x, y, box, pathIds: pathIds ?? [] });
+      if (box && !found.has(key)) found.set(key, { x, y, box, pathIds: pathIds ?? [], scale, doubts, model });
     }
+    for (const copy of slice.setAside) if (!setAside.has(copy.key)) setAside.set(copy.key, copy);
     if (slice.limited) {
       limited = true;
       break;
@@ -91,10 +119,7 @@ export async function vectorSymbolHitsInSlices(vector: VectorPageExtraction, pat
     resume = slice.resume;
     await yieldToOthers();
   }
-  const candidates = [...found.values()].flatMap(({ x, y, box, pathIds }) => keep({ x, y })
-    && !pathIds.some((id) => vector.groups[vector.paths[id].group].ambiguousFill)
-    ? [{ x, y, box, pathIds, method: "symbol_vector" as const, confidence: 1 }] : []);
-  return { hits: collapseSymbolOccurrences(candidates), limited: limited || performance.now() >= deadline };
+  return { ...judgedHits(vector, [...found.values()], [...setAside.values()], keep), limited: limited || performance.now() >= deadline };
 }
 
 /** Whether a point of the page (in points) lies on the installation, not in its legend, a repeated detail or a diagram. */

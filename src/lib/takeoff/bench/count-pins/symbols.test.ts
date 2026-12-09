@@ -21,6 +21,7 @@ it("pins a rotated, reflected and doubled multipart drawing once, ignoring an is
     points: Float32Array.from(strokes.flat()),
     groups: [{ layer: null, color: "#000000" }],
     layers: [],
+    texts: [],
   } as unknown as VectorPageExtraction;
   const pins = indexSymbolPage(page).match([0, 1]);
   expect(pins.map(({ x, y }) => [x, y])).toEqual([
@@ -41,8 +42,65 @@ it("finds a non-orthogonal scaled copy and rejects the same bounding box with a 
     points: Float32Array.from([...triangle, ...copy, [22, 2], [27, 2], [26, 5]].flat()),
     groups: [{ layer: null, color: "#000000" }],
     layers: [],
+    texts: [],
   } as unknown as VectorPageExtraction;
   const pins = indexSymbolPage(page).match([0]);
   expect(pins).toHaveLength(2);
   expect(pins.some((pin) => Math.abs(pin.scale - 1.5) < 0.001)).toBe(true);
+});
+
+function drawnPage(drawn: { xy: number[]; closed?: boolean; group?: number }[], groups: object[]) {
+  let start = 0;
+  return {
+    paths: drawn.map(({ xy, closed = false, group = 0 }) => {
+      const path = { group, start, count: xy.length / 2, closed };
+      start += path.count;
+      return path;
+    }),
+    points: Float32Array.from(drawn.flatMap(({ xy }) => xy)),
+    groups,
+    layers: [],
+    texts: [],
+  } as unknown as VectorPageExtraction;
+}
+const square = (x: number, y: number, side = 10) => [x, y, x + side, y, x + side, y + side, x, y + side];
+
+it("judges each copy against the model: the model itself, another pen asked, an extra mark inside set aside", () => {
+  const black = { layer: null, color: "#000000" }, grey = { layer: null, color: "#808080" };
+  const symbol = (x: number, group = 0) => [
+    { xy: square(x, 0), closed: true, group },
+    { xy: [x + 5, 2, x + 5, 8], group },
+  ];
+  const page = drawnPage([
+    ...symbol(0), ...symbol(40), ...symbol(80, 1),
+    // The same square and stem, and a bar across: a « 4 » sharing the stem of a « 1 ».
+    ...symbol(120), { xy: [123, 5, 127, 5] },
+  ], [black, grey]);
+  const index = indexSymbolPage(page);
+  const found = index.matchPattern(index.pattern([0, 1]), { onePerPathSet: true });
+  expect(found.pins.map(({ x, doubts, model }) => [x, doubts, model ?? false])).toEqual([
+    [5, [], true], [45, [], false], [85, ["pen"], false],
+  ]);
+  expect(found.setAside.map(({ x }) => x)).toEqual([125]);
+});
+
+it("takes a fill drawn under its own outline for that outline, filled, and asks of a hollow copy", () => {
+  const black = { layer: null, color: "#000000" }, fill = { layer: null, color: "#000000", fill: true };
+  const page = drawnPage([
+    { xy: square(0, 0), closed: true, group: 1 }, { xy: square(0, 0), closed: true },
+    { xy: square(40, 0), closed: true, group: 1 },
+    { xy: square(80, 0), closed: true },
+  ], [black, fill]);
+  const index = indexSymbolPage(page);
+  const pins = index.match(index.inside({ x0: -1, y0: -1, x1: 11, y1: 11 }), { onePerPathSet: true });
+  expect(pins.map(({ x, doubts }) => [x, doubts])).toEqual([[5, []], [45, []], [85, ["fill"]]]);
+});
+
+it("asks of a copy drawn at another size than the model and the copies sharing its size", () => {
+  const page = drawnPage([0, 30, 60, 100].map((x, k) => ({ xy: square(x, 0, k === 3 ? 20 : 10).flatMap((v, i) =>
+    i % 2 ? v : v) })).map((path, k) => k < 3 ? { ...path, xy: [...path.xy.slice(0, 6), path.xy[6] + 2, path.xy[7]] } : {
+    ...path, xy: [...path.xy.slice(0, 6), path.xy[6] + 4, path.xy[7]] }), [{ layer: null, color: "#000000" }]);
+  const index = indexSymbolPage(page);
+  const pins = index.match([0], { onePerPathSet: true });
+  expect(pins.map(({ scale, doubts }) => [Math.round(scale * 100) / 100, doubts])).toEqual([[1, []], [1, []], [1, []], [2, ["size"]]]);
 });

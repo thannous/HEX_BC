@@ -12,6 +12,7 @@ import {
 import type { CountMarkHistoryEvent } from "@/lib/takeoff/count-marks-contracts";
 import { plural } from "@/lib/text/plural";
 
+import { symbolDoubtsOf } from "./bench/count-pins/symbol-doubts";
 import { countMarkBox } from "./plan-bring";
 
 /**
@@ -398,6 +399,20 @@ const who = (actorId: string | null, names: Names, viewerId: string | null) =>
 
 export const symbolSearchProposal = (mark: Pick<TakeoffCountMark, "proposals"> | null | undefined) =>
   mark?.proposals.find(({ method }) => method.startsWith("symbol_"));
+
+/** Why a symbol search doubted the copy it proposed (symbol-doubts.ts), none for a copy without doubt or another mark. */
+export const symbolSearchDoubts = (mark: Pick<TakeoffCountMark, "proposals"> | null | undefined) =>
+  symbolDoubtsOf(symbolSearchProposal(mark)?.methodVersion);
+
+/**
+ * The order a symbol search's candidates are reviewed in: the copies without doubt first, then the questions, the most
+ * probable first (their likelihood is their confidence), the page's order otherwise.
+ */
+export function symbolReviewOrder<T extends Pick<CountMarkShown, "mark">>(candidates: readonly T[]) {
+  const rank = ({ mark }: T) => symbolSearchDoubts(mark).length ? 2 - (symbolSearchProposal(mark)?.confidence ?? 0) : 0;
+  return candidates.map((candidate, index) => ({ candidate, index, rank: rank(candidate) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index).map(({ candidate }) => candidate);
+}
 
 /**
  * How close a symbol search's proposal is to its example, as a whole percent: « 89 % ». None when not measured: a copy

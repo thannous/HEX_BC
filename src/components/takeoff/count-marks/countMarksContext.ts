@@ -166,6 +166,11 @@ export type CountMarksContextValue = {
   answerQuestion: (word: CountMarkObjectAnswer | "cancel") => void;
   remove: (markId: string, reason: TakeoffCountMarkRemovalReason, note: string | null) => void;
   removeLegendMarks: (markIds: readonly string[]) => boolean;
+  /**
+   * Removes these marks of the page shown at once, each with the reason, as one change to save (the legend's marks, a
+   * symbol search's doubtful copies): false, and nothing removed, when one of them cannot be.
+   */
+  removeMarks: (markIds: readonly string[], reason: "legend_or_detail" | "not_this_item") => boolean;
   decide: (op: "retain" | "restore", markId?: string | null) => void;
   reattribute: (markId: string, target: CountMarksTarget) => Promise<void>;
   verifyPage: () => void;

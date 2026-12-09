@@ -1,4 +1,4 @@
-import { countLegendSymbols, INTERACTING_FILL_CONTOURS, type LegendExamples } from "@/lib/takeoff/bench/count-pins/legend";
+import { countLegendSymbols, DOUBTFUL_COPY, INTERACTING_FILL_CONTOURS, type LegendExamples } from "@/lib/takeoff/bench/count-pins/legend";
 import { ORGAN_CODES, ORGANS } from "@/lib/takeoff/bench/keys";
 import type { BenchPageSelection } from "@/lib/takeoff/bench/pages";
 import type { BenchPass, BenchRunResult, BenchStop, ChunkCall, DocumentRun, StopReason } from "@/lib/takeoff/bench/run";
@@ -141,7 +141,7 @@ export type VectorPageSummary = {
   legend_symbols?: {
     counts: ReturnType<typeof countLegendSymbols>["counts"];
     ambiguous: number;
-    ambiguity_reasons?: { interacting_fill_contours: number };
+    ambiguity_reasons?: { interacting_fill_contours: number; doubtful_copies?: number };
     error?: ReturnType<typeof describeError>;
     undecodable: string[];
   };
@@ -482,6 +482,7 @@ export async function runVectorBench(input: {
           assertRuleDataAligned(items, data, `${document.id} p${page}`);
           const symbols = examples && symbolPage ? countLegendSymbols(symbolPage, examples) : null;
           const interactingFills = symbols?.ambiguities.filter(({ reason }) => reason === INTERACTING_FILL_CONTOURS).length ?? 0;
+          const doubtfulCopies = symbols?.ambiguities.filter(({ reason }) => reason === DOUBTFUL_COPY).length ?? 0;
           const symbolItems = ORGAN_CODES.flatMap((organ): TakeoffItem[] => {
             const quantity = symbols?.counts[organ];
             if (!quantity) return [];
@@ -519,7 +520,8 @@ export async function runVectorBench(input: {
           summary.pages.push({ page, status: "ok", error: null, reading: summarize(reading), raster_items_from_baseline: fallback,
             ...(symbols ? { legend_symbols: {
               counts: symbols.counts, ambiguous: symbols.ambiguities.length, undecodable: symbols.undecodable,
-              ...(interactingFills ? { ambiguity_reasons: { interacting_fill_contours: interactingFills } } : {}),
+              ...(interactingFills || doubtfulCopies ? { ambiguity_reasons: { interacting_fill_contours: interactingFills,
+                ...(doubtfulCopies ? { doubtful_copies: doubtfulCopies } : {}) } } : {}),
             } } : symbolError ? { legend_symbols: {
               counts: {}, ambiguous: 0, undecodable: Object.keys(examples?.legend_boxes ?? {}), error: symbolError,
             } } : {}),

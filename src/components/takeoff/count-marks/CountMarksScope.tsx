@@ -593,7 +593,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     setAnnouncement(`Repère retiré page ${page}, non enregistré.`);
   }, [markOf, page, refuseGesture, touchesInFlight, updateDraft]);
 
-  const removeLegendMarks = useCallback((markIds: readonly string[]) => {
+  const removeMarks = useCallback((markIds: readonly string[], reason: "legend_or_detail" | "not_this_item") => {
     if (!markIds.length || refuseGesture() || pointingBlocked || savingRef.current) return false;
     const selected = new Set(markIds);
     const targets = listed.filter(({ markId, mark, state }) => mark && canRemoveRecordedCountMark(state) && selected.has(markId));
@@ -601,17 +601,23 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     if (!session || session.draft.answerId !== answerId || targets.length !== selected.size) return false;
     const intent = newKey();
     const removeAll = (draft: CountMarkDraft) => targets.reduce((next, mark) => draftRemove(next, {
-      id: newKey(), markId: mark.markId, page, state: mark.state, reason: "legend_or_detail", note: null,
+      id: newKey(), markId: mark.markId, page, state: mark.state, reason, note: null,
     }, intent), draft);
     const next = removeAll(session.draft);
     if (!countMarksEditRequestSchema.safeParse(draftCommand(next)).success) {
-      setNotice("Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours ou encadrez une zone plus petite.");
+      setNotice(reason === "legend_or_detail"
+        ? "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours ou encadrez une zone plus petite."
+        : "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours puis recommencez.");
       return false;
     }
     if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return false;
-    setAnnouncement(`${targets.length} repère${targets.length > 1 ? "s retirés" : " retiré"} dans la légende, à enregistrer.`);
+    const removed = `${targets.length} repère${targets.length > 1 ? "s" : ""}`;
+    setAnnouncement(reason === "legend_or_detail"
+      ? `${removed} ${targets.length > 1 ? "retirés" : "retiré"} dans la légende, à enregistrer.`
+      : `${removed} ${targets.length > 1 ? "écartés" : "écarté"} avec le motif Pas ce poste, à enregistrer.`);
     return true;
   }, [answerId, listed, page, pointingBlocked, refuseGesture, updateDraft]);
+  const removeLegendMarks = useCallback((markIds: readonly string[]) => removeMarks(markIds, "legend_or_detail"), [removeMarks]);
 
   const removedMarks = removed?.marks;
   const decide = useCallback((op: "retain" | "restore", markId?: string | null) => {
@@ -937,7 +943,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setAttempt((value) => value + 1);
     },
     dialog, panel, proofAsked, openDialog, closeDialog: () => setDialog(null),
-    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, decide, reattribute,
+    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, decide, reattribute,
     verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, giveDistinct, save, discard, loadMore, showRemoved,
     dismissNotice: () => setNotice(""),
     start, screen, readAgain,
