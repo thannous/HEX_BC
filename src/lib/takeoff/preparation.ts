@@ -81,6 +81,9 @@ export const takeoffPreparationSourceSchema = z.object({
   plan_set_id: optionalTextSchema.default(null),
   file_path: optionalTextSchema.default(null),
   page_count: z.number().int().positive().nullable().default(null),
+  // The pages the confirmation counted on these bytes (`sealPreparationSources`), server-written. `page_count` stays the
+  // dossier's, which a launch compares with the file's row: a hand measure's last page reads this one after it.
+  sealed_page_count: z.number().int().positive().optional(),
   logical_document_id: optionalTextSchema.default(null),
   content_hash: z.string().regex(/^[a-f0-9]{64}$/i).nullable().default(null),
   sheet_scales: z.strictObject({
