@@ -549,4 +549,30 @@ describe("readPlanLayers", () => {
     expect(result.truncated.countMarks).toBe(true);
     expect(result.rooms).toEqual([]);
   });
+
+  // « Déjà pris » reads every poste's retained elements through this read: an affaire of another tenant gives nothing.
+  it("refuses an affaire the session's tenant cannot read, before reading any mark or tracé", async () => {
+    createMockSupabase({});
+    const refused = Object.assign(new Error("Affaire introuvable."), { status: 404 });
+    mockRequireAffaireAccess.mockRejectedValue(refused);
+
+    await expect(readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1 })).rejects.toBe(refused);
+    expect(mockRequireAffaireAccess).toHaveBeenCalledWith(PROJECT_ID, "read");
+    expect(mockReadAllRows).not.toHaveBeenCalled();
+    expect(mockReadPlanTraces).not.toHaveBeenCalled();
+  });
+
+  it("reads the marks of the page within the session's tenant only", async () => {
+    const { supabase } = createMockSupabase({ countPage: { id: COUNT_PAGE_ID, plan_file_id: PLAN_FILE_ID, width: 1000, height: 800, rotation: 0 },
+      tableRows: { takeoff_item_answers: (state) => {
+        expect(state.eqs.tenant_id).toBe(TENANT_ID);
+        return [];
+      } } });
+    mockRequireAffaireAccess.mockResolvedValue({ context: { supabase, tenantId: TENANT_ID }, project: { id: PROJECT_ID } });
+    mockReadPlanTraces.mockResolvedValue({ pages: [] });
+
+    const result = await readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1 });
+    expect(result.countMarks).toEqual([]);
+    expect(mockReadAllRows.mock.calls.length).toBeGreaterThan(0);
+  });
 });

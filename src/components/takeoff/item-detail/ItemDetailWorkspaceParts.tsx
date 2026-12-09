@@ -14,6 +14,7 @@ import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasures
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { usePlanLayers } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { AlreadyTakenToggle } from "@/components/takeoff/item-detail/AlreadyTakenLayer";
 import { PosteHighlightToggle } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
@@ -282,9 +283,12 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
  * search's own commands and messages, the stroke in progress's controls, « Symboles identiques »'s bar (kept in « Plan
  * seul »).
  */
-export function ItemDetailPlanToolbar({ plan, surfaceHref, posteHighlight = false }: { plan: ItemDetailPlan; surfaceHref: string | null;
+export function ItemDetailPlanToolbar({ plan, surfaceHref, posteHighlight = false, alreadyTaken = false }: { plan: ItemDetailPlan;
+  surfaceHref: string | null;
   /** « Surbrillance du poste » is offered for the poste shown: its toggle stands beside « Symboles identiques ». */
-  posteHighlight?: boolean }) {
+  posteHighlight?: boolean;
+  /** « Déjà pris » is offered on the copy shown: its toggle follows « Surbrillance du poste ». */
+  alreadyTaken?: boolean }) {
   const narrow = useWorkspaceNarrow();
   return (
     <div className={styles.stack}>
@@ -303,6 +307,7 @@ export function ItemDetailPlanToolbar({ plan, surfaceHref, posteHighlight = fals
             {plan.symbolTool.available ? <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
               pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction> : null}
             {posteHighlight ? <PosteHighlightToggle /> : null}
+            {alreadyTaken ? <AlreadyTakenToggle /> : null}
           </ToolbarGroup>
           <HandMeasuresToolbarTools />
           <CountMarksToolbarTools />
@@ -411,7 +416,7 @@ export const PLAN_REGION = "[data-workspace] > [data-workspace-pane]";
  * and « Ajuster », then « Plan seul » (M), which the frame adds. Same names, keys and conditions as the toolbar under
  * 64rem. To add a tool, add it to the group: the rail lays it out.
  */
-export function ItemDetailPlanRail({ plan, surfaceHref, roomHref = null, shown, posteHighlight = false }: {
+export function ItemDetailPlanRail({ plan, surfaceHref, roomHref = null, shown, posteHighlight = false, alreadyTaken = false }: {
   plan: ItemDetailPlan;
   surfaceHref: string | null;
   /** The workshop on the reading and the page shown, its room tool asked for; null where it is not offered there. */
@@ -420,6 +425,8 @@ export function ItemDetailPlanRail({ plan, surfaceHref, roomHref = null, shown, 
   shown: boolean;
   /** « Surbrillance du poste » is offered for the poste shown: its toggle follows « Symboles identiques ». */
   posteHighlight?: boolean;
+  /** « Déjà pris » is offered on the copy shown: its toggle follows « Surbrillance du poste ». */
+  alreadyTaken?: boolean;
 }) {
   return (
     <WorkspaceRail label="Outils du plan" foot={shown ? (
@@ -443,6 +450,7 @@ export function ItemDetailPlanRail({ plan, surfaceHref, roomHref = null, shown, 
           {plan.symbolTool.available ? <WorkspaceToolButton label="Symboles identiques" shortcut={SYMBOL_TOOL_KEY.toLowerCase()} icon={<Shapes />}
             pressed={plan.symbolTool.engaged} onClick={plan.symbolTool.toggle} /> : null}
           {posteHighlight ? <PosteHighlightToggle rail /> : null}
+          {alreadyTaken ? <AlreadyTakenToggle rail /> : null}
           <CountMarksToolbarTools rail />
           {surfaceHref ? <WorkspaceToolLink label="Déductions de surface" icon={<SquareMinus />} href={surfaceHref}
             render={<Link href={surfaceHref} />} /> : null}

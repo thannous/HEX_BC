@@ -24,6 +24,7 @@ import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPane
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
+import { AlreadyTakenLayer, useAlreadyTaken } from "@/components/takeoff/item-detail/AlreadyTakenLayer";
 import { PosteHighlightLayer, usePosteHighlight, usePosteHighlightSelection, usePosteHighlightSummary } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
@@ -624,6 +625,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const highlightSelection = usePosteHighlightSelection(itemId);
   const highlightSummaries = usePosteHighlightSummary();
   const { choice: highlightChoice, change: changeHighlight } = usePosteHighlight();
+  // « Déjà pris »: what other postes took on the page shown, read with the sheet's layers while the member shows it.
+  const { on: alreadyTakenOn } = useAlreadyTaken();
   // Choosing a poste shows its elements: a highlight turned off on one poste comes back on the next one chosen.
   useEffect(() => { changeHighlight({ on: true }); }, [changeHighlight, itemId]);
   const aimAt = useCallback((aimed: Omit<ItemDetailPlanAimRequest, "serial" | "at">) =>
@@ -1263,7 +1266,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           <HandMeasuresScope projectId={projectId} target={handTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
             showPage={(next) => go({ page: next, observationId: null })}>
             <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
-              refreshVersion={layersRefresh + version} onRefused={onRefused}>
+              alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
             <ItemDetailPlanAim implicitYields={Boolean(highlightAnswer) && highlightChoice.on} aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
               jobId={answer?.jobId ?? null} planFileId={view?.plan.planFileId ?? null} viewer={String(readerIdentity(reader))} />
             <ItemDetailKeys plan={plan} on={!narrow && !blocked} root={screen} onAction={onKeyAction} />
@@ -1284,6 +1287,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
                       symbolsEngaged={plan.symbolTool.engaged} movedAt={plan.movedAt} aimAt={aim?.observationId ? aim.at : null}
                       onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate} /> : null}
+                    {/* Above the highlight's veil, under the poste's own elements. */}
+                    {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
@@ -1341,11 +1346,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
               end={laid(narrow ? [postePanel, apportPanel]
                 : [postesPanel, postePanel, findingsPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
-              startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem} posteHighlight={Boolean(highlightAnswer)} />}
+              startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem} posteHighlight={Boolean(highlightAnswer)}
+                alreadyTaken={Boolean(layersSheet)} />}
               endRail={mainWindows.length || contextWindows.length || showItem
                 ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows} /> : null}
               onNarrowChange={setNarrow} keepPanels
-              bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref} posteHighlight={Boolean(highlightAnswer)} /> : null} />
+              bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref} posteHighlight={Boolean(highlightAnswer)}
+                alreadyTaken={Boolean(layersSheet)} /> : null} />
           </CountSymbolReviewReader>
             </PlanLayersScope>
           </HandMeasuresScope>

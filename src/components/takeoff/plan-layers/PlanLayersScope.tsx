@@ -107,6 +107,7 @@ export function PlanLayersScope({
   sheet,
   activeItemId,
   panelOpen,
+  alsoWanted = false,
   refreshVersion = 0,
   onRefused,
   children,
@@ -115,6 +116,8 @@ export function PlanLayersScope({
   sheet: PlanLayersSheetTarget | null;
   activeItemId: string;
   panelOpen: boolean;
+  /** Another view of the sheet reads its layers (« Déjà pris »): they are fetched as for the panel. */
+  alsoWanted?: boolean;
   refreshVersion?: number;
   onRefused?: (caught: unknown) => boolean;
   children: ReactNode;
@@ -159,7 +162,7 @@ export function PlanLayersScope({
     planLogicalId && planContentSha256 && sheetPage !== null
       ? `${projectId}:${planLogicalId.toLowerCase()}:${planContentSha256.toLowerCase()}:${sheetPage}:${planFileId?.toLowerCase() ?? ""}`
       : null;
-  const shouldFetch = Boolean(sheetKey) && (panelOpen || prefs.showOtherPostes || prefs.showRooms);
+  const shouldFetch = Boolean(sheetKey) && (panelOpen || alsoWanted || prefs.showOtherPostes || prefs.showRooms);
 
   // HandMeasuresScope shares this page's hand scale and trace revision: whenever a hand-scale
   // or trace command bumps `pageView.revision` on the displayed sheet, refresh sibling layers so
@@ -241,7 +244,9 @@ export function PlanLayersScope({
       active = false;
       controller.abort();
     };
-  }, [activeItemId, manualTick, planContentSha256, planFileId, planLogicalId, projectId, refreshVersion, sheetKey, sheetPage, shouldFetch]);
+    // The sheet's layers hold every poste's: another poste chosen on the same page reads nothing again (a command of
+    // marks or tracés does, through refreshVersion and the hand measures' revision).
+  }, [manualTick, planContentSha256, planFileId, planLogicalId, projectId, refreshVersion, sheetKey, sheetPage, shouldFetch]);
 
   const data = state.sheetKey === sheetKey ? state.data : null;
   const loading = shouldFetch && state.sheetKey === sheetKey ? state.loading : false;
