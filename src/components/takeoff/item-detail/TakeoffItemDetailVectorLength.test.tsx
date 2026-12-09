@@ -139,6 +139,8 @@ let vectorPages = vectorPagesWith(INCLUDED);
 
 let fetched: string[] = [];
 let laid = false;
+/** While set, the vector pages answer only once it resolves (a slow read). */
+let held: Promise<void> | null = null;
 beforeEach(() => {
   vectorPages = vectorPagesWith(INCLUDED);
   // A length poste (« ml »), as written in its list.
@@ -146,6 +148,7 @@ beforeEach(() => {
     items: DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound ? { ...item, label: "Tube cuivre EF-Nord DN 22", expectedUnit: "ml" } : item)) };
   fetched = [];
   laid = false;
+  held = null;
   client.fetchItemTable.mockImplementation(async (_project: string, request: ItemTableAddress) => tableOf(request));
   client.fetchItemLine.mockImplementation(async (projectId: string, itemId: string) => {
     const read = tableOf();
@@ -161,7 +164,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://app.test");
     fetched.push(url.pathname);
-    if (url.pathname.endsWith("/vector-pages")) return Response.json({ ok: true, data: vectorPages });
+    if (url.pathname.endsWith("/vector-pages")) {
+      const answered = Response.json({ ok: true, data: vectorPages });
+      return held ? held.then(() => answered) : answered;
+    }
     if (url.pathname.includes("/takeoff/plan-traces")) return Response.json({ ok: true, data: handTraces(laid) });
     if (url.pathname.includes("/items/measures/")) return Response.json({ ok: true,
       data: fixtureMeasureReview(url.pathname.split("/").at(-1)!, scenario.readings) });
@@ -304,6 +310,32 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
     expect(runOnPlan()).not.toBeInTheDocument();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  it("opens nothing for another poste when the member turns to it before the tap's read answers (PR review 6)", async () => {
+    // A second length poste of the plan, with its own vector length: the entry must never open for it with 12,40 ml.
+    scenario.items = scenario.items.map((item) => (item.id === ITEMS.basin ? { ...item, label: "Tube cuivre EF-Sud DN 22", expectedUnit: "ml" } : item));
+    scenario.readings = scenario.readings.map((reading) => reading.itemId === ITEMS.basin && reading.planKey === PLAN_RDC
+      ? { ...reading, decision: null, decisionRevision: 0, answer: vectorAnswer([run("v-2", 3.1, OTHER_RUN_ITEM)], 3.1) } : reading);
+    open();
+    await settle();
+    const retain = await foot().findByRole("button", { name: "Retenir cette longueur" });
+    let answer = () => undefined as void;
+    held = new Promise<void>((resolve) => { answer = resolve; });
+    fireEvent.click(retain);
+    await settle();
+    const list = () => {
+      const closed = screen.queryByRole("button", { name: "Liste des postes", expanded: false });
+      if (closed) fireEvent.click(closed);
+      return screen.getByRole("listbox", { name: "Liste des postes" });
+    };
+    fireEvent.click(within(list()).getAllByRole("option").find((option) => option.textContent?.startsWith("Tube cuivre EF-Sud"))!);
+    await settle();
+    expect(evidence().getByRole("heading", { name: "Tube cuivre EF-Sud DN 22" })).toBeInTheDocument();
+    await act(async () => { answer(); await held; });
+    await settle();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 

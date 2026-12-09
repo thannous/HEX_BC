@@ -966,6 +966,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     ? vectorLengthOffer(answer, line.expectedUnit) : null;
   const { run: vectorRun, recheck: recheckVectorRun } = useVectorRun(vectorOffer && answer && view?.plan.planFileId
     ? { viewer: String(readerIdentity(reader)), jobId: answer.jobId, planFileId: view.plan.planFileId, offer: vectorOffer, version } : null);
+  // What the offer shown is of: the poste, its answer (its reading), the plan and the vector observation.
+  const vectorOfferShown = vectorOffer ? `${itemId}|${answer?.answerId ?? ""}|${view?.plan.key ?? ""}|${vectorOffer.observationId}` : null;
+  const latestVectorOffer = useRef<string | null>(null);
+  latestVectorOffer.current = vectorOfferShown;
   const showVectorLength = (offer: VectorLengthOffer) => {
     go({ page: offer.page, observationId: offer.observationId, answerId: answer?.answerId ?? null });
     aimAt({ itemId, page: offer.page, observationId: offer.observationId, document: planDocument(answer?.jobId, view?.plan.planFileId) });
@@ -974,9 +978,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onShow={() => showVectorLength(vectorOffer)}
     onRetain={() => {
       showVectorLength(vectorOffer);
-      // The line read again first: one excluded or corrected in the review meanwhile is never prefilled.
+      // The line read again first: one excluded or corrected in the review meanwhile is never prefilled. The offer is the
+      // one of the poste, reading and plan shown at the tap: once the member turned to another, the read opens nothing.
+      const tapped = vectorOfferShown;
       void recheckVectorRun().then((still) => {
-        if (!still) return;
+        if (!still || latestVectorOffer.current !== tapped) return;
         retainLatest.current({ quantity: formatHandFigure(vectorOffer.quantity), unit: vectorOffer.unit,
           note: vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null),
           origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
