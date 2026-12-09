@@ -17,6 +17,7 @@ import {
   offMeasureSentence,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { describePlanTraceValue, formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
+import { exclusionSentence, flaggedSentence } from "@/lib/takeoff/shared-bands/bands";
 import { cn } from "@/lib/utils";
 
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
@@ -211,10 +212,24 @@ function TotalSection({ hand }: { hand: HandMeasuresContextValue }) {
       <KeyFigure size="atelier" value={valued ? formatHandFigure(valued.total) : null} unit={valued ? HAND_MEASURE_UNIT[hand.measure] : undefined}
         note={sum && "refused" in sum ? uiText(sum.refused) : valued?.note ?? (valued ? <UiText value={valued.counted > 1 ? "{count} tracés comptés"
           : "{count} tracé compté"} values={{ count: valued.counted }} /> : null)} />
+      <BandExclusion hand={hand} />
       {hand.offMeasure > 0 ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-hors-total">
         {offMeasureSentence(hand.offMeasure, hand.measure)}</p> : null}
       <Retain hand={hand} />
     </section>
+  );
+}
+
+/** What the shared bands of the plan's sheets left out of the total, and the surfaces they could not cut. */
+function BandExclusion({ hand }: { hand: HandMeasuresContextValue }) {
+  const excluded = hand.excluded;
+  if (!excluded) return null;
+  return (
+    <>
+      {excluded.excluded > 0 ? <p className="text-sm text-warning" data-testid="mesures-main-bande-exclue">{exclusionSentence(excluded)}.</p> : null}
+      {excluded.flagged > 0 ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-bande-signalee">
+        {flaggedSentence(excluded.flagged)}</p> : null}
+    </>
   );
 }
 

@@ -8,6 +8,8 @@ import {
   retainBlocked,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 
+import { exclusionSentence, type SharedBandExclusion } from "@/lib/takeoff/shared-bands/bands";
+
 import type { HandMeasuresContextValue } from "./handMeasuresContext";
 
 /**
@@ -35,6 +37,13 @@ export type HandRetainState =
     open: () => void;
   };
 
+/** The note, with what the shared bands left out of the total said after it (the entry keeps the note's 500 characters). */
+function bandedNote(note: string, excluded: SharedBandExclusion | null) {
+  if (!excluded || !(excluded.excluded > 0)) return note;
+  const said = `${note} ${exclusionSentence(excluded)}.`;
+  return said.length <= 500 ? said : note;
+}
+
 export function handRetainState(hand: HandMeasuresContextValue): HandRetainState {
   const retain = hand.retain;
   const sum = hand.total && !("refused" in hand.total) ? hand.total : null;
@@ -49,6 +58,7 @@ export function handRetainState(hand: HandMeasuresContextValue): HandRetainState
     kind: "offer", shown: formatHandQuantity(quantity, hand.unit), entry, agrees: entry ? entryAgrees(entry, sum.total, hand.unit) : null,
     refusal: retain.refusal, affaireEntry: retain.affaireEntry, settling: hand.settling,
     open: () => retain.onRetain({ quantity: formatHandFigure(quantity), unit: hand.unit,
-      note: handMeasureNote({ counted: sum.counted, pages: hand.measuredPages, provenances: sum.provenances, leftOut: sum.leftOut }) }),
+      note: bandedNote(handMeasureNote({ counted: sum.counted, pages: hand.measuredPages, provenances: sum.provenances, leftOut: sum.leftOut }),
+        hand.excluded) }),
   };
 }

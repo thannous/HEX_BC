@@ -62,6 +62,8 @@ import {
   type HandTraceShown,
   type HandTool,
 } from "./handMeasuresContext";
+import { useHandBandExclusion } from "@/components/takeoff/shared-bands/sharedBandsContext";
+
 import { HandMeasuresRemoveDialog } from "./HandMeasuresRemoveDialog";
 import { useHandFollow } from "./useHandFollow";
 import { useHandStrokes } from "./useHandStrokes";
@@ -1069,6 +1071,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   } : null), [pageView]);
 
   const summary = useMemo(() => handMeasureSummary(view, itemId, measure, page), [itemId, measure, page, view]);
+  // The shared bands of its sheets leave out of the total what another sheet counts (shared-bands), and say it.
+  const banded = useHandBandExclusion(view, itemId, measure, summary.total);
 
   if (!target || !served) return <>{children}</>;
   const value: HandMeasuresContextValue = {
@@ -1106,7 +1110,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       },
     },
     scaleFirst, declineScale,
-    ...summary, showPage, selectedId, select, remove, askRemove: setRemoving, undoNotice, notice,
+    ...summary, total: banded.total, excluded: banded.excluded, showPage, selectedId, select, remove, askRemove: setRemoving, undoNotice, notice,
     dismissNotice: () => setNotice(null), retry,
     inform: (text) => { setNotice({ text, tone: "neutral" }); setAnnouncement(text); },
     readAgain: () => { setStatus((current) => (current === "error" ? "loading" : current)); setAttempt((count) => count + 1); },

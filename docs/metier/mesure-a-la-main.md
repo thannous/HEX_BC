@@ -221,6 +221,41 @@ ou des tracés à la main du poste sur ce plan : rien en un geste. Une longueur
 sous le seuil de confiance ou dont la ligne porte un doute est montrée avec ses
 doutes, sans le bouton.
 
+## Bande commune entre deux feuilles
+
+Quand un niveau est dessiné sur deux feuilles (Z1 et Z2) qui se recouvrent, la
+partie dessinée sur les deux compterait deux fois. Le chiffreur la déclare une
+fois et dit quelle feuille la compte.
+
+- **Déclarer** : au-dessus du plan, « Déclarer une bande commune », puis deux
+  coins opposés (« Rectangle ») ou chaque sommet (« Polygone », fermé sur le
+  premier sommet ou « Fermer la bande »). Il nomme ensuite cette feuille (Z2),
+  l'autre feuille du niveau (Z1) et celle qui compte la bande.
+- **Voir** : la bande est hachurée avec son étiquette, « Bande commune avec Z1 :
+  comptée sur Z1 » ou « … comptée ici ». Sur Z1, « Placer ici : Bande de Z2 avec
+  Z1… » la fait tracer là où Z1 la dessine. Les deux feuilles ne partagent pas
+  leurs coordonnées : chacune porte son propre contour. Une tape sur l'étiquette
+  offre « Compter ici » ou « Compter sur Z1 » et « Retirer la bande », avec
+  « Rétablir ».
+- **Exclure** sur la feuille qui ne la compte pas :
+  - la part d'une longueur dans la bande sort du total du poste, tiretée sur le
+    tracé, qui reste entier et visible ;
+  - une surface est coupée par une bande convexe (un rectangle l'est toujours) ;
+    une bande à angle rentrant la laisse entière et la signale ;
+  - le total le dit : « 12,40 m exclus : bande commune comptée sur Z1 » ;
+    « Retenir » propose le total net et l'écrit dans sa note ;
+  - les repères du poste dans la bande sont nommés, et « Retirer ces repères »
+    les retire comme doublons ; l'enregistrement des repères reste à faire.
+- **Lecture automatique** : quand « Retenir cette longueur » est offert et que sa
+  conduite traverse la bande, la saisie s'ouvre sur la longueur hors bande et sa
+  note dit ce qui est exclu. Les autres longueurs de la lecture du poste qui
+  la traversent sont signalées avec leurs mètres dedans, sans recalcul.
+
+Les bandes sont gardées dans ce navigateur, pour l'affaire. Un autre
+navigateur, un autre profil ou une autre adresse de l'application ne les voit
+pas. Elles ne vont ni en base, ni au devis : seule la saisie confirmée y va,
+avec sa note.
+
 ## Droits et figement
 
 Tout lecteur de l'affaire voit les tracés. Seul un opérateur du métré de
