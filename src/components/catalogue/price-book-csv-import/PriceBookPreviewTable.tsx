@@ -1,6 +1,8 @@
 "use client";
 
-import type { PriceBookValidationResult } from "@/lib/catalogue/csv-import";
+import type { PriceBookPreviewRow, PriceBookValidationResult } from "@/lib/catalogue/csv-import";
+import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
+import { measurementUnitSymbol } from "@/lib/units/normalize";
 
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -11,6 +13,36 @@ function statusBadge(status: string): { label: string; variant: NonNullable<Badg
   if (status === "valid") return { label: "Valide", variant: "success" };
   if (status === "ignored") return { label: "Ignorée (hors périmètre)", variant: "neutral" };
   return { label: "À corriger", variant: "danger" };
+}
+
+/** Said under a price whose unit the file did not give in a unit cell. */
+export const PRICE_UNIT_FROM_DESIGNATION = "Unité lue dans la désignation";
+export const PRICE_UNIT_DEFAULTED = "Unité absente : « u » retenue";
+
+function unitNote(metadata: PriceBookPreviewRow["metadata"]): string | null {
+  if (!metadata?.unit) return PRICE_UNIT_DEFAULTED;
+  return metadata.unitFromDesignation ? PRICE_UNIT_FROM_DESIGNATION : null;
+}
+
+/**
+ * The price with the unit it is for (« 24,00 €/ml »), so that a price is never read in another unit than the one the
+ * offer will carry; an offer written without a unit takes the database's « u ». The amount is the one the validation
+ * read, in cents, never the file's text read again: what is shown is what is sent.
+ */
+function PriceWithUnit({ row }: Readonly<{ row: PriceBookPreviewRow }>) {
+  if (!row.values.unit_price) return <>-</>;
+  const cents = row.unitPriceCents;
+  if (typeof cents !== "number") return <>{row.values.unit_price}</>;
+  const currency = normalizeEstimateCurrency(row.values.currency || "EUR");
+  const price = currency ? formatCurrency(cents, currency) : `${(cents / 100).toFixed(2).replace(".", ",")} ${row.values.currency}`;
+  const unit = row.metadata?.unit;
+  const note = unitNote(row.metadata);
+  return (
+    <>
+      <span className="whitespace-nowrap tabular-nums">{`${price}/${unit ? measurementUnitSymbol(unit) : "u"}`}</span>
+      {note ? <span className="block text-xs text-muted-foreground">{note}</span> : null}
+    </>
+  );
 }
 
 export function PriceBookPreviewTable({
@@ -84,7 +116,7 @@ export function PriceBookPreviewTable({
                         "-"
                       )}
                     </td>
-                    <td>{row.values.unit_price || "-"}</td>
+                    <td><PriceWithUnit row={row} /></td>
                     <td>{row.values.currency || "EUR"}</td>
                     <td>
                       <Badge variant={badge.variant} size="sm">

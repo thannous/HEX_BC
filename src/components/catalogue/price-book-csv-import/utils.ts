@@ -1,8 +1,9 @@
 import type { ParsedImportRow } from "@/hooks/useFileParser";
-import type {
-  PriceBookColumnMapping,
-  PriceBookProfile,
-  PriceBookValidationProgress,
+import {
+  PRICE_BOOK_SOURCE_DESIGNATION,
+  type PriceBookColumnMapping,
+  type PriceBookProfile,
+  type PriceBookValidationProgress,
 } from "@/lib/catalogue/csv-import";
 
 import { fetchApi } from "@/components/catalogue/api";
@@ -18,6 +19,7 @@ export const TARGET_FIELDS = [
   { value: "product_reference", label: "Référence produit" },
   { value: "product_designation", label: "Désignation produit" },
   { value: "unit_price", label: "Prix unitaire", required: true },
+  { value: "unit", label: "Unité" },
   { value: "currency", label: "Devise" },
 ];
 
@@ -141,6 +143,8 @@ export function applyAutomaticResolutions(input: {
       const currentProductDesignation = String(nextRow[productDesignationSource] ?? "").trim();
       const replacementDesignation = productReplacements.get(currentProductDesignation);
       if (replacementDesignation) {
+        // The file's own designation stays where the unit of its price is read: never the article's name.
+        if (!(PRICE_BOOK_SOURCE_DESIGNATION in nextRow)) nextRow[PRICE_BOOK_SOURCE_DESIGNATION] = nextRow[productDesignationSource] ?? "";
         nextRow[productDesignationSource] = replacementDesignation;
       }
     }

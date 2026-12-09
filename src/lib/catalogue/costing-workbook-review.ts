@@ -21,11 +21,12 @@ export type SupplierDecision = CostingWorkbookSupplierReferenceReport["for_decis
 export type SupplierDecisionReason = SupplierDecision["reason"];
 
 /** What the office checks on a proposed draft before importing it. */
-export type ArticleFinding = "price_missing" | "unit_defaulted" | "supply_type_defaulted" | "without_supply_type" | "material_missing" | "material_to_complete" | "unit_unknown" | "reference_repeated" | "possible_duplicate";
+export type ArticleFinding = "price_missing" | "unit_defaulted" | "unit_from_designation" | "supply_type_defaulted" | "without_supply_type" | "material_missing" | "material_to_complete" | "unit_unknown" | "reference_repeated" | "possible_duplicate";
 
 export const ARTICLE_FINDINGS: Record<ArticleFinding, { label: string; short: string }> = {
   price_missing: { label: "Sans prix (0 €)", short: "sans prix" },
   unit_defaulted: { label: "Unité absente, « u » retenue", short: "unité par défaut" },
+  unit_from_designation: { label: "Unité lue dans la désignation", short: "unité lue dans la désignation" },
   supply_type_defaulted: { label: "Classé « divers » par défaut", short: "classé par défaut" },
   without_supply_type: { label: "Sans famille", short: "sans famille" },
   material_missing: { label: "Sans matière", short: "sans matière" },
@@ -48,6 +49,7 @@ export function articleFindings(
   const findings: ArticleFinding[] = [];
   if (article.unit_price_cents === 0) findings.push("price_missing");
   if (article.unit_defaulted) findings.push("unit_defaulted");
+  else if (article.unit_from_designation) findings.push("unit_from_designation");
   else if (!normalizeMeasurementUnit(article.unit).unitCode) findings.push("unit_unknown");
   if (withoutSupplyType) findings.push("without_supply_type");
   else if (article.supply_type_defaulted && !typeChosen) findings.push("supply_type_defaulted");
@@ -60,7 +62,7 @@ export function articleFindings(
 /** What a missing optional column costs the import, said before the import. Columns left out cost nothing to say. */
 const MISSING_COLUMN_EFFECT: Partial<Record<CostingWorkbookColumn, string>> = {
   "PR. FO": "tous les articles seraient importés sans prix (0 €)",
-  "Unité": "tous les articles prendraient l’unité « u »",
+  "Unité": "les articles prendraient l’unité « u », sauf ceux dont la désignation finit par une unité",
   "Matériau": "aucun article n’aurait de matière",
   "Type FO": "la famille serait déduite du libellé seul",
   "Fiabilité (/10)": "aucun article n’aurait de note de fiabilité",

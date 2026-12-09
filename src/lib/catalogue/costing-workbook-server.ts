@@ -4,6 +4,7 @@ import { getAuthenticatedTenantContext, type AuthenticatedTenantContext } from "
 import { canAddToCatalogue } from "@/lib/catalogue/access";
 import {
   CostingWorkbookFormatError,
+  costingWorkbookUnitDeduced as unitDeduced,
   readCostingWorkbookRows,
   workbookReferenceKey,
   type CostingWorkbookArticle,
@@ -192,9 +193,10 @@ function planImport(
         reference: existing.reference, designation: existing.designation,
       });
     }
-    // An empty workbook price says nothing about the catalogue's; a defaulted unit neither.
+    // An empty workbook price says nothing about the catalogue's; a defaulted unit neither, nor one read in the
+    // designation: the row gives no unit, and a guess never stands against the article's own.
     const priceDiffers = article.unit_price_cents > 0 && article.unit_price_cents !== existing.unit_price_cents;
-    const unitDiffers = !article.unit_defaulted && unitKey(article.unit) !== unitKey(existing.unit);
+    const unitDiffers = !unitDeduced(article) && unitKey(article.unit) !== unitKey(existing.unit);
     if (priceDiffers || unitDiffers) {
       differences.push({
         row: article.row, product_id: existing.id, unit_price_cents: existing.unit_price_cents, unit: existing.unit,
