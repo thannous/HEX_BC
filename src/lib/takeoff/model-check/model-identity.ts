@@ -123,12 +123,23 @@ const LENGTH_METRES: Record<string, number> = { m: 1, ml: 1, mm: 0.001, cm: 0.01
 function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
   const words = modelWords(text);
   const networks = new Map<string, ModelNetwork>();
-  const known = parsePipeLabel(text).network ?? networkOfSegments(words);
+  let known = parsePipeLabel(text).network ?? networkOfSegments(words);
   if (known) networks.set(known, vocabularyNetwork(known));
-  // Every network the text names, even when its first words give one (« Tube EF et ECS Ø20 »): two stay an ambiguity.
-  for (const word of words) {
+  // Every network the text names, even when its first words give one (« Tube EF et ECS Ø20 »): two stay an ambiguity. A
+  // code with its direction is one mention (« CHW-S », « HW aller »): its family alone is not a second network.
+  const refined = new Map<NetworkCode, NetworkCode>(), bare = new Set<NetworkCode>();
+  words.forEach((word, index) => {
     const code = networkOfSegments([word]);
-    if (code) networks.set(code, vocabularyNetwork(code));
+    if (!code) return;
+    const directed = index + 1 < words.length ? networkOfSegments([word, words[index + 1]]) ?? code : code;
+    if (directed !== code) refined.set(code, directed);
+    else bare.add(code);
+    networks.set(directed, vocabularyNetwork(directed));
+  });
+  for (const [family, directed] of refined) {
+    if (bare.has(family)) continue;
+    networks.delete(family);
+    if (known === family) known = directed;
   }
   for (const network of modelNetworks) {
     if (networks.has(network.key) || (NETWORKS as Record<string, unknown>)[network.key]) continue;

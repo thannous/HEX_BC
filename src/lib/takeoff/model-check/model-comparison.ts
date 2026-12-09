@@ -276,11 +276,13 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     const hasTakeoff = takeoffTotal !== null && takeoffTotal > 0;
     if (!hasModel && !hasTakeoff && !modelMissing) continue;
     const gap = hasModel && hasTakeoff ? sum([takeoffTotal, -modelTotal]) : null;
-    const gapPercent = gap !== null ? round(gap / modelTotal! * 100, 1) : null;
+    // The threshold reads the exact share; the rounded one is only shown: 10,04 % is beyond 10 %, though shown « 10 ».
+    const exactPercent = gap !== null ? gap / modelTotal! * 100 : null;
+    const gapPercent = exactPercent !== null ? round(exactPercent, 1) : null;
     // A model whose rows lack the value compared has a partial total: its gap is shown, never as within the threshold, and
     // the takeoff is never said absent from it.
     const status: ModelCheckStatus = !hasTakeoff ? "absent_takeoff" : modelMissing ? "model_partial" : !hasModel ? "absent_model"
-      : Math.abs(gapPercent!) > settings.threshold ? "gap" : "ok";
+      : Math.abs(exactPercent!) > settings.threshold ? "gap" : "ok";
     rows.push({ id, levelKey: entry.levelKey, levelLabel: entry.levelLabel, label: key.label, measure,
       unit: measure === "length" ? "m" : "u", takeoff: takeoffTotal, model: modelTotal, gap, gapPercent, status, postes: names,
       partial, modelMissing });

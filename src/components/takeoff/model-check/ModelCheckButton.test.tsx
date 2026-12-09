@@ -90,5 +90,11 @@ describe("ModelCheckButton", () => {
     fireEvent.change(list, { target: { value: "__none" } });
     expect(within(dialog).queryByRole("combobox", { name: /^Ligne de la maquette pour/ })).toBeNull();
     expect(within(dialog).getByRole("button", { name: /^Ligne de la maquette pour Chute EUH PVC Ø100 : Non rapproché\. Changer$/ })).toBeTruthy();
+
+    // Another file: the correspondence chosen for the file replaced goes, the poste is matched afresh.
+    fireEvent.change(dialog.querySelector("input[type=file]")!, {
+      target: { files: [new File([MODEL_CSV.replace("Tube EUH", "Tuyau EUH")], "maquette-fictive-2.csv", { type: "text/csv" })] } });
+    expect(await within(dialog).findByRole("button",
+      { name: /^Ligne de la maquette pour Chute EUH PVC Ø100 : Automatique : Tuyau EUH · Ø 100\. Changer$/ })).toBeTruthy();
   });
 });

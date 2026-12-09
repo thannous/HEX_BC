@@ -80,6 +80,18 @@ describe("model identity", () => {
     expect(matchPoste(posteIdentityOf("Tube EF Ø20", "ml", networks), keys)).toMatchObject({ status: "matched", key: keys[0].key });
   });
 
+  it("reads a code with its direction as one network, never its family as a second one", () => {
+    const keys = [modelKeyOf({ label: "Tube CHW-S", category: null, network: null, diameter: 50 }),
+      modelKeyOf({ label: "Tube CHW-R", category: null, network: null, diameter: 50 })];
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    for (const [label, key] of [["Tube CHW-S Ø50", keys[0].key], ["Tube CHW aller Ø50", keys[0].key], ["CHW-R Ø50", keys[1].key]]) {
+      expect(matchPoste(posteIdentityOf(label, "ml", networks), keys), label).toMatchObject({ status: "matched", key });
+    }
+    expect(posteIdentityOf("Tube HW-R et GLY-S Ø32", "ml", []).networks.map(({ key }) => key).sort()).toEqual(["GLY-S", "HW-R"]);
+    // The family named alone beside its direction stays a second mention.
+    expect(posteIdentityOf("Tube CHW et CHW-S Ø50", "ml", networks).networks.map(({ key }) => key).sort()).toEqual(["CHW", "CHW-S"]);
+  });
+
   it("matches a poste by network and printed size, and never guesses between two", () => {
     const keys = MODEL.map(modelKeyOf);
     const networks = keys.flatMap(({ network }) => network ? [network] : []);
@@ -186,6 +198,17 @@ describe("buildModelCheck", () => {
     const check = buildModelCheck(MODEL, takeoff, settings({ byLevel: false }));
 
     expect(view(check)).toContainEqual(["Tous niveaux", "Tube EUH · Ø 100", 120, 119.3, 0.7, 0.6, "ok"]);
+  });
+
+  it("compares the threshold with the exact gap, the rounded one only shown", () => {
+    const model = readModelCsv("niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur_mm;nombre;longueur_etage_m\n"
+      + "RDC;oui;Tube EU;100;4;10000\n").rows;
+    const beyond = buildModelCheck(model, [retained("Chute EU PVC Ø100", "ml", 11004, at("RDC"))], settings());
+    expect(view(beyond)).toEqual([["RDC", "Tube EU · Ø 100", 11004, 10000, 1004, 10, "gap"]]);
+    const strict = buildModelCheck(model, [retained("Chute EU PVC Ø100", "ml", 10004, at("RDC"))], settings({ threshold: 0 }));
+    expect(view(strict)).toEqual([["RDC", "Tube EU · Ø 100", 10004, 10000, 4, 0, "gap"]]);
+    const within = buildModelCheck(model, [retained("Chute EU PVC Ø100", "ml", 11000, at("RDC"))], settings());
+    expect(view(within)[0].at(-1)).toBe("ok");
   });
 
   it("compares a count with the model's number of elements when the postes count", () => {

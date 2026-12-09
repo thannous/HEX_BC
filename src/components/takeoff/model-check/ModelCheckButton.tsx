@@ -90,6 +90,9 @@ export function ModelCheckButton({ projectId }: { projectId: string }) {
       const csv = readModelCsv(await file.text());
       setModel({ fileName: file.name, csv });
       setExcluded(defaultExcludedNetworks(csv.rows));
+      // A correspondence chosen names a line or a level of the file replaced: the new file is matched afresh.
+      setLevelLinks({});
+      setPosteLinks({});
       setCopied(null);
       if (retained.state !== "ready") readTakeoff();
     } catch (error) {
