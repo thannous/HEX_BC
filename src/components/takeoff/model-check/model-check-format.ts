@@ -19,6 +19,7 @@ export function formatModelGap(value: number | null, unit = "", digits = 2) {
 export const MODEL_CHECK_STATUS_TONES: Record<ModelCheckStatus, NonNullable<BadgeProps["variant"]>> = {
   ok: "success",
   gap: "warning",
+  model_partial: "warning",
   absent_takeoff: "danger",
   absent_model: "danger",
   unmatched: "neutral",

@@ -17,6 +17,7 @@ type Props = {
 
 const ROW_TONES: Partial<Record<ModelCheckRow["status"], string>> = {
   gap: "bg-warning-light/50",
+  model_partial: "bg-warning-light/50",
   absent_takeoff: "bg-danger-subtle/60",
   absent_model: "bg-danger-subtle/60",
   unmatched: "bg-surface-subtle",
@@ -66,7 +67,12 @@ export function ModelCheckTable({ rows, notes, onNoteChange }: Props) {
                     {formatModelQuantity(row.takeoff, row.unit)}
                     {row.partial && <span className="block text-xs text-muted-foreground">métré partiel</span>}
                   </td>
-                  <td className="px-cell-x py-cell-y text-right tabular-nums">{formatModelQuantity(row.model, row.unit)}</td>
+                  <td className="px-cell-x py-cell-y text-right tabular-nums">
+                    {formatModelQuantity(row.model, row.unit)}
+                    {row.modelMissing > 0 && <span className="block text-xs text-muted-foreground">
+                      total partiel : {row.modelMissing} ligne{row.modelMissing > 1 ? "s" : ""} sans {row.measure === "length" ? "longueur" : "nombre"}
+                    </span>}
+                  </td>
                   <td className="px-cell-x py-cell-y text-right tabular-nums">{formatModelGap(row.gap, row.unit)}</td>
                   <td className={cn("px-cell-x py-cell-y text-right tabular-nums", isFlaggedModelRow(row.status) && row.gapPercent !== null
                     && "font-semibold")}>

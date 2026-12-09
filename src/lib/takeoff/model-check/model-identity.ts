@@ -71,7 +71,10 @@ export function modelNetworkOf(text: string): ModelNetwork | null {
   if (!trimmed) return null;
   const known = networkOfLegendText(trimmed);
   if (known) return vocabularyNetwork(known);
-  const compact = normalizeToken(trimmed).replace(/\s+/g, "");
+  // One token, spaces allowed only around its separator (« EF / ECS »): « TUBE EU » is a category and a network, never the
+  // code « TUBEEU ».
+  const compact = normalizeToken(trimmed).replace(/\s*([/+-])\s*/g, "$1");
+  if (/\s/.test(compact)) return null;
   if (/^[A-Z][A-Z0-9]{0,5}(?:[/+-][A-Z0-9]{1,6})?$/.test(compact) && /^[^a-z]+$/.test(trimmed)) return { key: compact, label: compact };
   return null;
 }
@@ -122,11 +125,10 @@ function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
   const networks = new Map<string, ModelNetwork>();
   const known = parsePipeLabel(text).network ?? networkOfSegments(words);
   if (known) networks.set(known, vocabularyNetwork(known));
-  else {
-    for (const word of words) {
-      const code = networkOfSegments([word]);
-      if (code) networks.set(code, vocabularyNetwork(code));
-    }
+  // Every network the text names, even when its first words give one (« Tube EF et ECS Ø20 »): two stay an ambiguity.
+  for (const word of words) {
+    const code = networkOfSegments([word]);
+    if (code) networks.set(code, vocabularyNetwork(code));
   }
   for (const network of modelNetworks) {
     if (networks.has(network.key) || (NETWORKS as Record<string, unknown>)[network.key]) continue;

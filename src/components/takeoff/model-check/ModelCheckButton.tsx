@@ -28,7 +28,7 @@ import { ModelCheckTable } from "./ModelCheckTable";
 type Retained = { state: "idle" } | { state: "loading" } | { state: "ready"; read: RetainedRead } | { state: "failed"; message: string };
 type Links = Record<string, string | null>;
 
-const SUMMARY: ModelCheckStatus[] = ["gap", "absent_takeoff", "absent_model", "unmatched", "unit_mismatch", "ok"];
+const SUMMARY: ModelCheckStatus[] = ["gap", "model_partial", "absent_takeoff", "absent_model", "unmatched", "unit_mismatch", "ok"];
 
 const linkedCount = (count: number) => `${count} poste${count > 1 ? "s" : ""} rapproché${count > 1 ? "s" : ""}`;
 

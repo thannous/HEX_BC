@@ -36,10 +36,17 @@ const valueOf = (links: Links, key: string) => !Object.hasOwn(links, key) ? AUTO
  */
 export function ModelCheckLinks({ keys, levels, locations, postes, levelLinks, posteLinks, onLevelLink, onPosteLink }: Props) {
   const [showUnread, setShowUnread] = useState(false);
+  // One poste's list of model lines at a time: every key in every poste's list would be postes × keys options at once.
+  const [editing, setEditing] = useState<string | null>(null);
   const levelLabel = new Map(levels.map((level) => [level.key, level.label]));
   const keyLabel = new Map(keys.map((key) => [key.key, key.label]));
   const unread = postes.filter((poste) => poste.verdict.status === "unread" && !poste.corrected);
   const shown = showUnread ? postes : postes.filter((poste) => !unread.includes(poste));
+  const autoText = (poste: PosteMatchView) => `Automatique : ${poste.auto ? keyLabel.get(poste.auto) ?? "réseau exclu" : "non rapproché"}`;
+  const choiceText = (poste: PosteMatchView) => {
+    const value = valueOf(posteLinks, poste.itemId);
+    return value === AUTO ? autoText(poste) : value === NONE ? "Non rapproché" : keyLabel.get(value) ?? "Non rapproché";
+  };
   return (
     <div className="space-y-6">
       <section aria-labelledby="model-check-levels-title" className="space-y-2">
@@ -92,13 +99,23 @@ export function ModelCheckLinks({ keys, levels, locations, postes, levelLinks, p
                   <td className="px-cell-x py-cell-y text-right tabular-nums">{formatModelQuantity(poste.total, poste.unit)}</td>
                   <td className="px-cell-x py-cell-y text-xs text-muted-foreground">{verdictText(poste.verdict, poste.excluded)}</td>
                   <td className="px-cell-x py-cell-y">
-                    <NativeSelect size="sm" aria-label={`Ligne de la maquette pour ${poste.label}`}
-                      value={valueOf(posteLinks, poste.itemId)}
-                      onChange={(event) => onPosteLink(poste.itemId, choiceOf(event.target.value))}>
-                      <option value={AUTO}>Automatique : {poste.auto ? keyLabel.get(poste.auto) ?? "réseau exclu" : "non rapproché"}</option>
-                      {keys.map((key) => <option key={key.key} value={key.key}>{key.label}</option>)}
-                      <option value={NONE}>Non rapproché</option>
-                    </NativeSelect>
+                    {editing === poste.itemId ? (
+                      <NativeSelect size="sm" aria-label={`Ligne de la maquette pour ${poste.label}`} autoFocus
+                        value={valueOf(posteLinks, poste.itemId)} onBlur={() => setEditing(null)}
+                        onChange={(event) => {
+                          onPosteLink(poste.itemId, choiceOf(event.target.value));
+                          setEditing(null);
+                        }}>
+                        <option value={AUTO}>{autoText(poste)}</option>
+                        {keys.map((key) => <option key={key.key} value={key.key}>{key.label}</option>)}
+                        <option value={NONE}>Non rapproché</option>
+                      </NativeSelect>
+                    ) : (
+                      <Button variant="outline" size="sm" aria-label={`Ligne de la maquette pour ${poste.label} : ${choiceText(poste)}. Changer`}
+                        onClick={() => setEditing(poste.itemId)}>
+                        {choiceText(poste)}
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}

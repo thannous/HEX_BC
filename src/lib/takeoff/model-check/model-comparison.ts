@@ -40,11 +40,12 @@ export const DEFAULT_EXCLUDED_NETWORKS: readonly string[] = ["SPK"];
 
 export type ModelLevel = { key: string; level: string; tranche: string | null; label: string; code: string };
 
-export type ModelCheckStatus = "ok" | "gap" | "absent_takeoff" | "absent_model" | "unmatched" | "unit_mismatch";
+export type ModelCheckStatus = "ok" | "gap" | "model_partial" | "absent_takeoff" | "absent_model" | "unmatched" | "unit_mismatch";
 
 export const MODEL_CHECK_STATUS_LABELS: Record<ModelCheckStatus, string> = {
   ok: "Dans le seuil",
   gap: "Écart au-delà du seuil",
+  model_partial: "Total partiel de la maquette",
   absent_takeoff: "Absent du métré",
   absent_model: "Absent de la maquette",
   unmatched: "Non rapproché",
@@ -65,6 +66,11 @@ export type ModelCheckRow = {
   status: ModelCheckStatus;
   postes: string[];
   partial: boolean;
+  /**
+   * The model's rows of this line that give no value for the measure compared (a tube without its length): its total is
+   * partial, never an agreement nor an absence.
+   */
+  modelMissing: number;
 };
 
 export type PosteMatchView = {
@@ -128,6 +134,8 @@ const round = (value: number, digits: number) => Math.round(value * 10 ** digits
 type Accumulator = {
   levelKey: string; levelLabel: string; order: number; compare: string;
   modelCount: number[]; modelLength: number[];
+  /** The model's rows without a count, without a length: followed so that a partial total never passes for a match. */
+  modelCountMissing: number; modelLengthMissing: number;
   takeoff: Map<string, { label: string; measure: PosteMeasure; value: number; partial: boolean }>;
 };
 
@@ -194,7 +202,8 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     const id = `${levelKey}\u0000${compare}`;
     let found = groups.get(id);
     if (!found) {
-      found = { levelKey, levelLabel, order, compare, modelCount: [], modelLength: [], takeoff: new Map() };
+      found = { levelKey, levelLabel, order, compare, modelCount: [], modelLength: [], modelCountMissing: 0, modelLengthMissing: 0,
+        takeoff: new Map() };
       groups.set(id, found);
     }
     return found;
@@ -207,7 +216,9 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     const target = settings.byLevel ? group(`model:${level.key}`, level.label, levelOrder(level.code), key.key)
       : group(ALL.key, ALL.label, ALL.order, key.key);
     if (row.count !== null) target.modelCount.push(row.count);
+    else target.modelCountMissing += 1;
     if (row.length !== null) target.modelLength.push(row.length);
+    else target.modelLengthMissing += 1;
   }
   for (const quantity of quantities) {
     const poste = postes.get(quantity.itemId)!;
@@ -249,27 +260,30 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
         unit: measure === "length" ? "m" : poste.unit, takeoff: takeoffTotal, model: null, gap: null, gapPercent: null,
         // A poste the estimator unlinked, or whose designation fits several keys, is not compared: never « absent ».
         status: poste.corrected || poste.verdict.status === "ambiguous" || measure === null ? "unmatched" : "absent_model",
-        postes: names, partial });
+        postes: names, partial, modelMissing: 0 });
       continue;
     }
     const measure = keyMeasure.get(key.key)!;
     if (measure === "mixed") {
       rows.push({ id, levelKey: entry.levelKey, levelLabel: entry.levelLabel, label: key.label, measure: null, unit: "",
-        takeoff: null, model: null, gap: null, gapPercent: null, status: "unit_mismatch", postes: names, partial });
+        takeoff: null, model: null, gap: null, gapPercent: null, status: "unit_mismatch", postes: names, partial, modelMissing: 0 });
       continue;
     }
     const modelValues = measure === "length" ? entry.modelLength : entry.modelCount;
+    const modelMissing = measure === "length" ? entry.modelLengthMissing : entry.modelCountMissing;
     const modelTotal = modelValues.length ? sum(modelValues) : null;
     const hasModel = modelTotal !== null && modelTotal > 0;
     const hasTakeoff = takeoffTotal !== null && takeoffTotal > 0;
-    if (!hasModel && !hasTakeoff) continue;
+    if (!hasModel && !hasTakeoff && !modelMissing) continue;
     const gap = hasModel && hasTakeoff ? sum([takeoffTotal, -modelTotal]) : null;
     const gapPercent = gap !== null ? round(gap / modelTotal! * 100, 1) : null;
-    const status: ModelCheckStatus = !hasTakeoff ? "absent_takeoff" : !hasModel ? "absent_model"
+    // A model whose rows lack the value compared has a partial total: its gap is shown, never as within the threshold, and
+    // the takeoff is never said absent from it.
+    const status: ModelCheckStatus = !hasTakeoff ? "absent_takeoff" : modelMissing ? "model_partial" : !hasModel ? "absent_model"
       : Math.abs(gapPercent!) > settings.threshold ? "gap" : "ok";
     rows.push({ id, levelKey: entry.levelKey, levelLabel: entry.levelLabel, label: key.label, measure,
       unit: measure === "length" ? "m" : "u", takeoff: takeoffTotal, model: modelTotal, gap, gapPercent, status, postes: names,
-      partial });
+      partial, modelMissing });
   }
   const orderOf = new Map([...groups.values()].map((entry) => [entry.levelKey, entry.order]));
   rows.sort((left, right) => (orderOf.get(left.levelKey)! - orderOf.get(right.levelKey)!)
@@ -311,7 +325,14 @@ export function modelCheckCsv(rows: readonly ModelCheckRow[], notes: Readonly<Re
   return `${BYTE_ORDER_MARK}${tableOf(rows, notes).map((cells) => cells.map(cell).join(";")).join("\r\n")}\r\n`;
 }
 
-/** The table as text to paste into a spreadsheet: tabs between cells, one line per row. */
+/**
+ * The table as text to paste into a spreadsheet: tabs between cells, one line per row. A number is pasted as is (a negative
+ * gap is no formula); a text that a spreadsheet would run (« =1+1 », « @… ») is kept as text.
+ */
 export function modelCheckTsv(rows: readonly ModelCheckRow[], notes: Readonly<Record<string, string>>) {
-  return tableOf(rows, notes).map((cells) => cells.map((cell) => cell.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+  const cell = (value: string) => {
+    const flat = value.replace(/[\t\r\n]+/g, " ");
+    return /^-?\d+(?:,\d+)?$/.test(flat) || !/^[=+\-@]/.test(flat) ? flat : `'${flat}`;
+  };
+  return tableOf(rows, notes).map((cells) => cells.map(cell).join("\t")).join("\n");
 }

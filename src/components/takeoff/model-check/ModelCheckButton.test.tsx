@@ -70,4 +70,25 @@ describe("ModelCheckButton", () => {
 
     expect((await within(dialog).findByRole("alert")).textContent).toMatch(/Colonnes introuvables/);
   });
+
+  // Every model line in every poste's list would be postes × lines options at once: one poste's list is mounted at a time.
+  it("mounts a poste's list of model lines only when the estimator changes it", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ ok: true, data: table() }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    render(<ModelCheckButton projectId={PROJECT_ID} />);
+    fireEvent.click(screen.getByRole("button", { name: /Comparer à la maquette/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(dialog.querySelector("input[type=file]")!, {
+      target: { files: [new File([MODEL_CSV], "maquette-fictive.csv", { type: "text/csv" })] } });
+
+    fireEvent.click(await within(dialog).findByRole("button", { name: /^Correspondances/ }));
+    const change = await within(dialog).findByRole("button", { name: /^Ligne de la maquette pour Chute EUH PVC Ø100 : Automatique : Tube EUH · Ø 100\. Changer$/ });
+    expect(within(dialog).queryByRole("combobox", { name: /^Ligne de la maquette pour/ })).toBeNull();
+    fireEvent.click(change);
+    const list = within(dialog).getByRole("combobox", { name: "Ligne de la maquette pour Chute EUH PVC Ø100" });
+    expect(list).toHaveFocus();
+    fireEvent.change(list, { target: { value: "__none" } });
+    expect(within(dialog).queryByRole("combobox", { name: /^Ligne de la maquette pour/ })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: /^Ligne de la maquette pour Chute EUH PVC Ø100 : Non rapproché\. Changer$/ })).toBeTruthy();
+  });
 });

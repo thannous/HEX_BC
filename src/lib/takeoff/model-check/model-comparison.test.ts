@@ -58,6 +58,26 @@ describe("model identity", () => {
     expect(splitModelLabel("Tube Eau froide")).toEqual({ category: "Tube", network: { key: "EF", label: "EF" } });
     expect(splitModelLabel("Sprinkler").network?.key).toBe("SPK");
     expect(splitModelLabel("Tube divers")).toEqual({ category: "Tube divers", network: null });
+    // An uppercase category is never merged into a code: the network is the ending that names one.
+    expect(splitModelLabel("TUBE EU")).toEqual({ category: "TUBE", network: { key: "EU", label: "EU" } });
+    expect(splitModelLabel("TUBE EUH")).toEqual({ category: "TUBE", network: { key: "EUH", label: "EUH" } });
+    expect(splitModelLabel("Tube EF / ECS").network?.key).toBe("EF/ECS");
+  });
+
+  it("matches an uppercase model row as its mixed-case spelling", () => {
+    const keys = [modelKeyOf({ label: "TUBE EU", category: null, network: null, diameter: 100 })];
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    expect(matchPoste(posteIdentityOf("Tube EU Ø100", "ml", networks), keys)).toMatchObject({ status: "matched", key: keys[0].key });
+  });
+
+  it("never gives one network to a designation that names two, though its first words name one", () => {
+    const keys = [modelKeyOf({ label: "Tube EF", category: null, network: null, diameter: 20 }),
+      modelKeyOf({ label: "Tube ECS", category: null, network: null, diameter: 20 })];
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    for (const label of ["Tube EF et ECS Ø20", "EF / ECS Ø20"]) {
+      expect(matchPoste(posteIdentityOf(label, "ml", networks), keys), label).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    }
+    expect(matchPoste(posteIdentityOf("Tube EF Ø20", "ml", networks), keys)).toMatchObject({ status: "matched", key: keys[0].key });
   });
 
   it("matches a poste by network and printed size, and never guesses between two", () => {
@@ -176,6 +196,25 @@ describe("buildModelCheck", () => {
     expect(view(check)).toEqual([["RDC", "Siphon EU · Ø 50", 5, 4, 1, 25, "gap"]]);
     expect(check.rows[0].unit).toBe("u");
   });
+
+  // A tube row without its length: the model's total is partial, never an agreement, nor an absence from the model.
+  it("says a model total partial when rows lack the value compared, never within the threshold", () => {
+    const heading = "niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur_mm;nombre;longueur_etage_m\n";
+    const partial = readModelCsv(`${heading}RDC;oui;Tube EU;100;4;10\nRDC;oui;Tube EU;100;6;\n`).rows;
+    const check = buildModelCheck(partial, [retained("Chute EU PVC Ø100", "ml", 10, at("RDC"))], settings());
+    expect(view(check)).toEqual([["RDC", "Tube EU · Ø 100", 10, 10, 0, 0, "model_partial"]]);
+    expect(check.rows[0].modelMissing).toBe(1);
+
+    const empty = readModelCsv(`${heading}RDC;oui;Tube EU;100;6;\n`).rows;
+    const unknown = buildModelCheck(empty, [retained("Chute EU PVC Ø100", "ml", 10, at("RDC"))], settings());
+    expect(view(unknown)).toEqual([["RDC", "Tube EU · Ø 100", 10, null, null, null, "model_partial"]]);
+
+    // A count compared is not partial for a row without a length.
+    const counted = buildModelCheck(readModelCsv(`${heading}RDC;oui;Siphon EU;50;4;\n`).rows,
+      [retained("Siphon de sol EU Ø50", "u", 4, at("RDC"))], settings());
+    expect(view(counted)).toEqual([["RDC", "Siphon EU · Ø 50", 4, 4, 0, 0, "ok"]]);
+    expect(counted.rows[0].modelMissing).toBe(0);
+  });
 });
 
 describe("export", () => {
@@ -189,5 +228,14 @@ describe("export", () => {
       + "tubes décalés entre plans et maquette\r\n");
     expect(modelCheckTsv(rows, notes).split("\n")[1]).toBe(
       "SS3\tTube EUH · Ø 100\tm\t40\t50\t-10\t-20\tÉcart au-delà du seuil\tChute EUH PVC Ø100\ttubes décalés entre plans et maquette");
+  });
+
+  it("pastes a text a spreadsheet would run as text, numbers and negative gaps as they are", () => {
+    const check = buildModelCheck(MODEL, TAKEOFF, settings());
+    const rows = check.rows.filter(({ levelLabel }) => levelLabel === "SS3").map((row) => ({ ...row, levelLabel: "=1+1" }));
+    const pasted = modelCheckTsv(rows, { [rows[0].levelKey]: "@note\tsur deux\ncolonnes" }).split("\n")[1].split("\t");
+    expect(pasted[0]).toBe("'=1+1");
+    expect(pasted.slice(3, 7)).toEqual(["40", "50", "-10", "-20"]);
+    expect(pasted.at(-1)).toBe("'@note sur deux colonnes");
   });
 });
