@@ -114,7 +114,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { atelierRoomToolHref } from "@/lib/takeoff/atelier-proof";
 import { locatableObservations } from "@/lib/takeoff/count-mark-locate-contracts";
 import { fetchRoomToolPages, roomToolOffered } from "@/lib/takeoff/room-tool-offer";
-import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { ITEM_DECISION_LABELS, describeItemLineState, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 
 import styles from "./item-detail.module.css";
@@ -1167,7 +1167,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     const quantity = earlier ? historicalEntry?.quantity && { quantity: historicalEntry.quantity.value, unit: historicalEntry.quantity.unit }
       : entry.observed;
     const state = earlier ? (historicalEntry ? ITEM_DETAIL_OUTCOME_LABELS[historicalEntry.outcome] : "Lecture antérieure")
-      : analysis && entry.decision !== "none" ? ITEM_DECISION_LABELS[entry.decision] : ITEM_STATE_LABELS[entry.state];
+      : analysis && entry.decision !== "none" ? ITEM_DECISION_LABELS[entry.decision] : describeItemLineState(entry);
     return { itemId: entry.itemId, label: entry.label, quantity: quantity ? formatItemQuantity(quantity.quantity, quantity.unit) : null,
       state: `${state}${!found && !outside?.carried && entry.itemId === outside?.line.itemId ? " · hors du filtre" : ""}`,
       // An earlier reading's quantity is that one plan's; the item's own is its total over the plans it adds up.
@@ -1430,7 +1430,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
       onKeyDown={onPosteKey}>
       <p role="status" aria-live="polite" className="sr-only">
-        {notice || (line && !hideItem ? `${line.label} : ${ITEM_STATE_LABELS[line.state]}` : "")}
+        {notice || (line && !hideItem ? `${line.label} : ${describeItemLineState(line)}` : "")}
       </p>
       <NewPosteOnPlanProvider value={newPoste}>
       <CountMarksScope key={address.marksRevision === undefined ? revisionVersion ?? "plan" : `${address.versionId}:envoye:${address.marksRevision}`}

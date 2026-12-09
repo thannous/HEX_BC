@@ -21,7 +21,7 @@ export const HAND_ANALYSIS_ITEM_NOTE = "Ce plan est ouvert à la mesure à la ma
 /** The sentence of the confirmation that says what opening a plan by hand is not. */
 export const HAND_ANALYSIS_NO_READING = "Aucune lecture automatique, aucun coût.";
 
-/** The pages named in the confirmation: those retained in « Préparer le métré », else the whole plan. */
+/** The pages named in the confirmation: those the confirmed preparation retains, else the whole plan. */
 export function describeHandAnalysisPages(pages: readonly number[] | null, pageCount: number | null) {
   if (pages?.length) {
     return pages.length === 1 ? `sa page ${pages[0]}` : `ses pages ${pages.slice(0, -1).join(", ")} et ${pages.at(-1)}`;
@@ -73,11 +73,12 @@ export const HAND_ANALYSIS_REFUSALS = {
   TAKEOFF_HAND_ANALYSIS_PLAN_NOT_FOUND: "Ce plan n’est plus dans le dossier de l’affaire : rechargez la page.",
   TAKEOFF_HAND_ANALYSIS_PLAN_REPLACED: "Ce plan a été remplacé dans le dossier : rechargez la page pour mesurer sa version actuelle.",
   TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED: "Ce plan a déjà une analyse : mesurez-y vos postes, sans en ouvrir une seconde.",
+  TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED: "Ce plan n’est pas confirmé tel quel dans « Paramètres du métré » : confirmez-le pour le mesurer à la main.",
   TAKEOFF_HAND_ANALYSIS_NO_LIST: "L’affaire n’a pas encore de liste de postes : enregistrez-la avant de mesurer un plan à la main.",
   TAKEOFF_HAND_ANALYSIS_READING_RUNNING: "Une lecture automatique est en cours sur cette affaire : attendez sa fin pour ouvrir un plan à la mesure à la main.",
   TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED: "Le fichier de ce plan a changé pendant l’ouverture : rechargez la page puis recommencez.",
   TAKEOFF_HAND_ANALYSIS_LIST_CHANGED: "La liste des postes a changé pendant l’ouverture : recommencez.",
-  TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED: "Les pages retenues pour ce plan ont changé : vérifiez-les puis confirmez de nouveau.",
+  TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED: "Les pages retenues pour ce plan ont changé : rechargez la page, vérifiez-les puis recommencez.",
   TAKEOFF_HAND_ANALYSIS_UNREADABLE: "Le fichier de ce plan ne s’ouvre pas (PDF illisible, protégé ou absent du stockage) : il ne peut pas être mesuré à la main.",
   TAKEOFF_HAND_ANALYSIS_TOO_LONG: "Ce plan dépasse 2 000 pages : retenez ses pages utiles dans « Préparer le métré » avant de l’ouvrir.",
   TAKEOFF_HAND_ANALYSIS_INTENT_REUSED: "Cette demande a déjà servi pour une autre ouverture : rechargez la page puis recommencez.",

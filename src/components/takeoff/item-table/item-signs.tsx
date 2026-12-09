@@ -1,6 +1,7 @@
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { ItemAggregateState } from "@/lib/takeoff/item-answer-aggregation";
 import type { ItemLineDecision } from "@/lib/takeoff/item-table";
+import { HAND_ANALYSIS_ITEM_STATE } from "@/lib/takeoff/hand-analysis-contracts";
 import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS } from "@/lib/takeoff/item-table-labels";
 
 /**
@@ -35,8 +36,10 @@ function Signed({ sign, children }: { sign: StateSignKind | null; children: stri
   );
 }
 
-export function ItemStateLabel({ state }: { state: ItemAggregateState }) {
-  return <Signed sign={STATE_SIGNS[state]}>{ITEM_STATE_LABELS[state]}</Signed>;
+/** The line's state; a line opened for measuring by hand is said so, unsigned: no reading doubted it. */
+export function ItemStateLabel({ state, hand = false }: { state: ItemAggregateState; hand?: boolean }) {
+  return hand ? <Signed sign={null}>{HAND_ANALYSIS_ITEM_STATE}</Signed>
+    : <Signed sign={STATE_SIGNS[state]}>{ITEM_STATE_LABELS[state]}</Signed>;
 }
 
 export function ItemDecisionLabel({ decision }: { decision: ItemLineDecision }) {

@@ -447,7 +447,9 @@ const GROUPED_STATE: Record<TakeoffUnitState, string> = {
  * attente »); a grouped analysis is one analysis of several plans (« Analyse groupée de 3 plans · en lecture »), never
  * three plans read. Null before admission.
  */
-export function describeTakeoffRequestActivityCoverage(request: Pick<TakeoffRequestActivity, "units" | "groupedPlans">): string | null {
+export function describeTakeoffRequestActivityCoverage(
+  request: Pick<TakeoffRequestActivity, "units" | "groupedPlans"> & Partial<Pick<TakeoffRequestActivity, "intent">>,
+): string | null {
   const units = request.units;
   if (!units || units.units.length === 0) return null;
   if (units.format === "grouped") {
@@ -457,7 +459,7 @@ export function describeTakeoffRequestActivityCoverage(request: Pick<TakeoffRequ
   }
   if (units.units.length === 1) {
     const [plan] = units.units;
-    return `${plan.name} · ${describeTakeoffRequestUnitState(plan, null)}`;
+    return `${plan.name} · ${describeTakeoffRequestUnitState(plan, null, request.intent === HAND_ANALYSIS_INTENT)}`;
   }
   return describeTakeoffCoverage(units.coverage);
 }

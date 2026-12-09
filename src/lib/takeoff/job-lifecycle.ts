@@ -44,7 +44,7 @@ const takeoffJobProcessingSchema = z.object({
   created_by: z.string().uuid().nullable().optional(),
   /** The launch request a job belongs to: its usage and budget are the request's. */
   launch_request_id: z.string().uuid().nullable().optional(),
-  execution_provider: z.enum(["gemini", "chatgpt_local"]).optional(),
+  execution_provider: z.enum(["gemini", "chatgpt_local", "hand"]).optional(),
   execution_host_id: z.string().nullable().optional(),
   preparation_snapshot: z.unknown().nullable().optional(),
 });

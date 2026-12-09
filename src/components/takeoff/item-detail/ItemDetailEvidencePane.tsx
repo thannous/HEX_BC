@@ -45,9 +45,10 @@ import {
   ITEM_ANOMALY_LABELS,
   ITEM_DECISION_LABELS,
   ITEM_SET_ASIDE_REASON_LABELS,
-  ITEM_STATE_LABELS,
   ITEM_UNIT_STATE_LABELS,
+  describeItemLineState,
   formatItemQuantity,
+  isHandMeasureLine,
   itemLineReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
@@ -197,8 +198,9 @@ export function itemDetailTag(line: ItemDetailLine, { earlierOutcome, showPosteD
 }): { label: string; variant: "warning" | "success" | "neutral" } {
   if (earlierOutcome !== undefined) return { label: earlierOutcome ?? "Lecture antérieure", variant: "neutral" };
   const decision = showPosteDecision && line.decision !== "none" ? line.decision : null;
-  const label = decision ? ITEM_DECISION_LABELS[decision] : ITEM_STATE_LABELS[line.state];
-  const variant = decision === "accepted" ? "success" : decision === "pending" || line.state === "uncertain" ? "warning" : "neutral";
+  const label = decision ? ITEM_DECISION_LABELS[decision] : describeItemLineState(line);
+  const variant = decision === "accepted" ? "success"
+    : decision === "pending" || (line.state === "uncertain" && !isHandMeasureLine(line)) ? "warning" : "neutral";
   return { label, variant };
 }
 
@@ -374,7 +376,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         state: stateWord("mesuré", comparison.measured.unit, comparison.measured.quantity), label: observedPlans > 1 ? overPlans(COMPARED.measured, observedPlans) : undefined }
         : traced ? { value: traced.value, unit: traced.unit, state: stateWord("tracé", traced.unit, Number(traced.value.replace(",", "."))) }
           : { value: null, unit: line.expectedUnit, state: comparison.measured.kind === "to_verify" ? "à vérifier"
-            : answer || unavailable ? "rien de mesuré sur ce plan" : ITEM_STATE_LABELS[line.state].toLocaleLowerCase("fr") };
+            : answer || unavailable ? "rien de mesuré sur ce plan" : describeItemLineState(line).toLocaleLowerCase("fr") };
   const figureValue = shown.value === null ? null : typeof shown.value === "number" ? QUANTITY_FORMAT.format(shown.value) : shown.value;
   const figureUnit = [shown.unit, shown.value === null ? "·" : null, shown.state].filter(Boolean).join(" ");
   const reference = earlier ? historical?.reference ?? null
@@ -549,7 +551,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         </Fold>
 
         <Fold title="État">
-          <p>{ITEM_STATE_LABELS[line.state]}{showPosteDecision && line.decision !== "none" ? ` · ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
+          <p>{describeItemLineState(line)}{showPosteDecision && line.decision !== "none" ? ` · ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
           <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
             {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
           {proofObservation ? (

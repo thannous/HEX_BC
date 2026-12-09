@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { buildHandAnalysisSnapshot, retainedHandAnalysisPages, type HandAnalysisPlanFile } from "./hand-analysis";
+import { buildHandAnalysisSnapshot, type HandAnalysisPlanFile } from "./hand-analysis";
 import { describeHandAnalysisPages, HAND_ANALYSIS_REFUSALS } from "./hand-analysis-contracts";
-import { createEmptyTakeoffPreparation } from "./preparation";
 import { parsePreparationSnapshot } from "./preparation-source-loader";
-import { getPreparationPlanSourceVersion, toPreparationPlanSource } from "./preparation-sources";
 
 // The snapshot a hand analysis seals and the pages it opens. Fictional identifiers.
 
@@ -38,24 +36,6 @@ describe("buildHandAnalysisSnapshot", () => {
       confirmedAt: "2026-12-09T09:00:00.000Z" });
     const stored = JSON.parse(JSON.stringify(snapshot)) as unknown;
     expect(parsePreparationSnapshot(stored)?.preparation.sources[0]).toMatchObject({ document_id: FILE, content_hash: SHA, pages: [] });
-  });
-});
-
-describe("retainedHandAnalysisPages", () => {
-  const draft = (pages: number[], version = getPreparationPlanSourceVersion(file)) => ({ ...createEmptyTakeoffPreparation(),
-    sources: [{ ...toPreparationPlanSource(file), source_version: version, pages }] });
-
-  it("opens the whole plan when nothing is retained", () => {
-    expect(retainedHandAnalysisPages(null, file)).toBeNull();
-    expect(retainedHandAnalysisPages(draft([]), file)).toBeNull();
-  });
-
-  it("opens the pages retained for this very copy, in ascending order", () => {
-    expect(retainedHandAnalysisPages(draft([7, 2, 2]), file)).toEqual([2, 7]);
-  });
-
-  it("ignores the pages retained for another copy of the plan", () => {
-    expect(retainedHandAnalysisPages(draft([2], "0".repeat(64)), file)).toBeNull();
   });
 });
 

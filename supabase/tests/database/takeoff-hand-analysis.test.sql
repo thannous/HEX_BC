@@ -1,4 +1,4 @@
--- « Mesurer ce plan à la main » (20261209115928_takeoff_hand_analysis.sql): a member opens a plan of the dossier for
+-- « Mesurer ce plan à la main » (20261209161902_takeoff_hand_analysis.sql): a member opens a plan of the dossier for
 -- measuring without any automatic reading, in one command.
 -- 1. Who may call it: the server only (service role); the company's flag on; the affaire's owner or an admin as its
 --    actor. A director, an engineer who does not own the affaire, another tenant's admin, a member of two companies under

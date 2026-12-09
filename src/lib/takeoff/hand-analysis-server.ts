@@ -15,11 +15,9 @@ import {
   type HandAnalysisRequest,
   type HandAnalysisResult,
 } from "./hand-analysis-contracts";
-import { buildHandAnalysisSnapshot, retainedHandAnalysisPages, type HandAnalysisPlanFile } from "./hand-analysis";
+import { buildHandAnalysisSnapshot, type HandAnalysisPlanFile } from "./hand-analysis";
 import { readPlanCopyBytes } from "./plan-copy-digest-server";
 import { getPlanFileDisplayName } from "./plan-file-display-name";
-import { takeoffPreparationSchema } from "./preparation";
-import { readPreparationRecord } from "./preparation-repository";
 import { openPreparedPlan } from "./preparation-source-loader";
 import { sha256Hex } from "./sha256";
 
@@ -77,27 +75,37 @@ async function readPlanFiles(access: AffaireAccess, ids: readonly string[]): Pro
   return files.filter((file) => own.has(file.plan_set_id));
 }
 
-/** The draft of « Préparer le métré », when the affaire has one: the pages its member retained for each plan. */
-async function readRetainedDraft(access: AffaireAccess) {
-  const record = await readPreparationRecord(access.context, access.project.id);
-  const parsed = record ? takeoffPreparationSchema.safeParse(record.draft) : null;
-  return parsed?.success ? parsed.data : null;
+/** A row of public.read_takeoff_hand_analysis_plans: a copy, the command's refusal, and what the confirmed preparation names. */
+type PlanRow = {
+  plan_file_id: string; plan_logical_id: string | null; refusal: string | null; job_id: string | null;
+  content_sha256: string | null; pages: number[] | null; page_count: number | null;
+};
+
+/** What the command would answer the member of the session for each plan copy of the affaire, read in one statement. */
+async function readPlanRows(access: AffaireAccess): Promise<PlanRow[]> {
+  const { context, project } = access;
+  const { data, error } = await createServiceRoleClient().rpc("read_takeoff_hand_analysis_plans", {
+    p_tenant_id: context.tenantId, p_project_id: project.id, p_actor: context.userId });
+  if (error) throw mapSupabaseError(error, READ_FAILURE);
+  return (data ?? []) as PlanRow[];
+}
+
+/** The pages the confirmed preparation retains, ascending; null for the whole plan. */
+function retainedPages(row: PlanRow): number[] | null {
+  return row.pages?.length ? [...row.pages] : null;
 }
 
 /**
  * The affaire's plans for « Mesurer ce plan à la main », for the member of the session: each current copy with what the
- * command would answer them now (public.read_takeoff_hand_analysis_plans, the command's own rule). Nothing is offered
- * when the company's flag is off or the member is not the affaire's operator: the screens then stay as they were.
+ * command would answer them now (public.read_takeoff_hand_analysis_plans, the command's own rule), and the pages its
+ * confirmed preparation retains. Nothing is offered when the company's flag is off or the member is not the affaire's
+ * operator: the screens then stay as they were.
  */
 export async function readHandAnalysisPlans(projectId: string): Promise<HandAnalysisPlans> {
   const access = await requireAffaireAccess(projectId, "read");
-  const { context, project } = access;
   if (!(await offered(access)) || !mayOperate(access)) return { offered: false, plans: [] };
-  const { data, error } = await createServiceRoleClient().rpc("read_takeoff_hand_analysis_plans", {
-    p_tenant_id: context.tenantId, p_project_id: project.id, p_actor: context.userId });
-  if (error) throw mapSupabaseError(error, READ_FAILURE);
-  const rows = (data ?? []) as Array<{ plan_file_id: string; plan_logical_id: string | null; refusal: string | null; job_id: string | null }>;
-  const [files, draft] = await Promise.all([readPlanFiles(access, rows.map((row) => row.plan_file_id)), readRetainedDraft(access)]);
+  const rows = await readPlanRows(access);
+  const files = await readPlanFiles(access, rows.map((row) => row.plan_file_id));
   const byId = new Map(files.map((file) => [file.id, file]));
   const plans = rows.flatMap((row): HandAnalysisPlan[] => {
     const file = byId.get(row.plan_file_id);
@@ -106,7 +114,7 @@ export async function readHandAnalysisPlans(projectId: string): Promise<HandAnal
     const code = row.refusal && row.refusal in HAND_ANALYSIS_REFUSALS ? row.refusal as HandAnalysisRefusal : null;
     return [{
       plan_file_id: file.id, plan_key: row.plan_logical_id, name: getPlanFileDisplayName(file),
-      page_count: file.page_count, pages: retainedHandAnalysisPages(draft, file),
+      page_count: row.page_count ?? file.page_count, pages: retainedPages(row),
       state: !row.refusal ? "open" : code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED" ? "analysed" : "unavailable",
       job_id: code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED" ? row.job_id : null,
       reason: !row.refusal || code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED" ? null
@@ -118,10 +126,11 @@ export async function readHandAnalysisPlans(projectId: string): Promise<HandAnal
 
 /**
  * « Mesurer ce plan à la main »: the plan copy named opened for measuring without any automatic reading, in one command
- * of the database (public.open_takeoff_hand_analysis). The member is the session's. The server reads the copy's stored
- * bytes itself: their digest seals the copy and their page count bounds its pages; nothing of either comes from the
- * browser. The database checks the right again under its locks, refuses a plan that already has an analysis, and replays
- * the same intention.
+ * of the database (public.open_takeoff_hand_analysis). The member is the session's. Only the copy the affaire's confirmed
+ * preparation names may be opened, with the pages it retains, as a hand tracé is laid on it. The server reads the copy's
+ * stored bytes itself: their digest must be the one the confirmation verified, and their page count bounds the pages;
+ * nothing of either comes from the browser. The database checks all of it again under its locks, refuses a plan that
+ * already has an analysis, and replays the same intention.
  */
 export async function openHandAnalysis(projectId: string, input: HandAnalysisRequest): Promise<HandAnalysisResult> {
   const access = await requireAffaireAccess(projectId, "read");
@@ -129,10 +138,22 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
   if (!(await offered(access))) refusal("TAKEOFF_HAND_ANALYSIS_DISABLED");
   // The marks' operator rule, for what the screen offers; the command reads the right again.
   if (!mayOperate(access)) refusal("TAKEOFF_HAND_ANALYSIS_FORBIDDEN");
-  const [file] = await readPlanFiles(access, [input.plan_file_id.toLowerCase()]);
-  if (!file) refusal("TAKEOFF_HAND_ANALYSIS_PLAN_NOT_FOUND");
+  const planFileId = input.plan_file_id.toLowerCase();
+  const [[file], row] = await Promise.all([readPlanFiles(access, [planFileId]),
+    readPlanRows(access).then((rows) => rows.find((entry) => entry.plan_file_id === planFileId))]);
+  if (!file || !row) refusal("TAKEOFF_HAND_ANALYSIS_PLAN_NOT_FOUND");
+  // What the screen would say now (a plan analysed since, no longer confirmed, a reading started): said before any read.
+  if (row.refusal) {
+    const code = row.refusal in HAND_ANALYSIS_REFUSALS ? row.refusal as HandAnalysisRefusal : "TAKEOFF_HAND_ANALYSIS_INVALID";
+    refusal(code, code === "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED" && row.job_id ? { jobId: row.job_id } : undefined);
+  }
+  // The pages the confirmation named are those the confirmed preparation retains now.
+  const pages = retainedPages(row);
+  if (JSON.stringify(pages) !== JSON.stringify(input.pages)) refusal("TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED");
   const bytes = await readPlanCopyBytes(context, file);
   if (!bytes) refusal("TAKEOFF_HAND_ANALYSIS_UNREADABLE");
+  const contentSha256 = sha256Hex(bytes);
+  if (contentSha256 !== row.content_sha256) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
   let pageCount: number;
   try {
     pageCount = (await openPreparedPlan(bytes, [])).pdf.getPageCount();
@@ -141,12 +162,10 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
   }
   if (pageCount < 1) refusal("TAKEOFF_HAND_ANALYSIS_UNREADABLE");
   if (pageCount > MAX_PAGES) refusal("TAKEOFF_HAND_ANALYSIS_TOO_LONG");
-  // The pages the confirmation named are those retained now, and pages this plan has.
-  const pages = retainedHandAnalysisPages(await readRetainedDraft(access), file);
-  if (JSON.stringify(pages) !== JSON.stringify(input.pages) || pages?.some((page) => page > pageCount)) {
-    refusal("TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED");
+  // A last page the preparation knows is the copy's own; the pages retained are pages it has.
+  if ((row.page_count !== null && row.page_count !== pageCount) || pages?.some((page) => page > pageCount)) {
+    refusal("TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED");
   }
-  const contentSha256 = sha256Hex(bytes);
   const snapshot = buildHandAnalysisSnapshot({ file, contentSha256, pages: pages ?? [], confirmedBy: context.userId,
     confirmedAt: new Date().toISOString() });
   const { data, error } = await createServiceRoleClient().rpc("open_takeoff_hand_analysis", {
@@ -162,8 +181,8 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
     }
     throw mapSupabaseError(error, FAILURE);
   }
-  const [row] = (data ?? []) as Array<{ job_id: string; plan_logical_id: string; answer_count: number; replayed: boolean }>;
-  if (!row) throw internalError(FAILURE);
-  return handAnalysisResultSchema.parse({ job_id: row.job_id, plan_key: row.plan_logical_id, answer_count: row.answer_count,
-    replayed: row.replayed });
+  const [opened] = (data ?? []) as Array<{ job_id: string; plan_logical_id: string; answer_count: number; replayed: boolean }>;
+  if (!opened) throw internalError(FAILURE);
+  return handAnalysisResultSchema.parse({ job_id: opened.job_id, plan_key: opened.plan_logical_id,
+    answer_count: opened.answer_count, replayed: opened.replayed });
 }

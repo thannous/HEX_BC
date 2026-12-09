@@ -1,4 +1,5 @@
 import { takeoffAnalysisSelectionKey } from "@/lib/takeoff/atelier-proof";
+import { HAND_ANALYSIS_INTENT, HAND_ANALYSIS_NAME } from "@/lib/takeoff/hand-analysis-contracts";
 import { isTakeoffLaunchRequestCanceled } from "@/lib/takeoff/launch-request";
 import { describeTakeoffRequestActivityCoverage } from "@/lib/takeoff/request-activity";
 import type {
@@ -46,6 +47,8 @@ export function describeTakeoffRequestState(request: TakeoffRequestActivity) {
       // Canceled by a member before it started: never a failure.
       return isTakeoffLaunchRequestCanceled(request.state, request.reason?.code) ? "Annulée" : "Remplacée par une relance";
     case "closed":
+      // A plan opened for measuring by hand was never read: its request is open to the member's measures.
+      if (request.intent === HAND_ANALYSIS_INTENT) return "Ouverte à la mesure à la main";
       switch (request.outcome) {
         case "success": return "Terminée";
         case "partial": return "Terminée en partie";
@@ -76,9 +79,10 @@ function fromRequest(request: TakeoffRequestActivity): TakeoffReading {
     settingsRevision: [request.state, request.reason?.code, request.admittedAt, request.closedAt,
       ...request.jobs.map((job) => job.lastTransitionAt)].join("|"),
     readsList: request.order === "item_list",
-    order: request.units ? (request.order === "item_list" ? "Lecture sur la liste des postes" : "Lecture libre") : null,
+    order: request.intent === HAND_ANALYSIS_INTENT ? HAND_ANALYSIS_NAME
+      : request.units ? (request.order === "item_list" ? "Lecture sur la liste des postes" : "Lecture libre") : null,
     coverage: describeTakeoffRequestActivityCoverage(request),
-    progress: request.units?.format === "per_plan" && request.units.coverage.expected > 0
+    progress: request.intent !== HAND_ANALYSIS_INTENT && request.units?.format === "per_plan" && request.units.coverage.expected > 0
       ? { read: request.units.coverage.succeeded, total: request.units.coverage.expected } : null,
     planReview: request.order === "item_list" && request.units?.format === "per_plan",
     ...(request.action && HELD_ACTIONS.has(request.action.kind) && { held: { reason: request.reason, action: request.action } }),
