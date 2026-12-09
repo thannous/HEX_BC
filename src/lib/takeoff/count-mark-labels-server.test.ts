@@ -4,7 +4,9 @@ vi.mock("server-only", () => ({}));
 
 import { PDFDocument } from "pdf-lib";
 
-import { labelAnswersOf, locateLabelGeneration, withLabelMarks, type CountMarkGenerationPayload } from "./count-mark-labels-server";
+import {
+  labelAnswersOf, labelLocateTrace, locateLabelGeneration, withLabelMarks, type CountMarkGenerationPayload,
+} from "./count-mark-labels-server";
 import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import type { VectorPageExtraction } from "./vectors/extraction";
@@ -86,7 +88,6 @@ describe("what a reading's job locates", () => {
       return { texts: [{ text: { str: "LAVABO", x: 300, y: 300, width: 36, height: 10, angle: 0 }, confidence: 0.7 }], complete: false,
         failure: "read: deadline" };
     };
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const answers = [{ itemId: "a", label: "Lavabo (fictif)", observations: [
       { ordinal: 1, page: 1, evidence: "« WC »", confidence: 0.9 },
       { ordinal: 2, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
@@ -97,9 +98,10 @@ describe("what a reading's job locates", () => {
     expect(asked).toEqual([[1, 50_000], [2, 50_000]]);
     // Page 1 is located by its text: its images read in part do not make it unread. Page 2 has only what its images gave.
     expect(first.unread).toEqual([2]);
-    expect(warn.mock.calls.map(([message]) => message)).toEqual(["Label OCR incomplete on page 1: read: deadline",
-      "Label OCR incomplete on page 2: read: deadline"]);
-    warn.mockRestore();
+    // The trace says which pages' images were not all read, and why, with what was located.
+    expect(labelLocateTrace(answers, first)).toEqual({ answers: 1, answersLocated: 1, answersNotLocated: 0, observations: 3,
+      observationsLocated: 3, marks: 3, unreadPages: [2],
+      ocrIncomplete: [{ page: 1, reason: "read: deadline" }, { page: 2, reason: "read: deadline" }], failure: null });
     const methods = first.generation?.marks.flatMap((mark) => mark.proposals.map((proposal) => [proposal.observation_ordinal, proposal.method,
       proposal.confidence]));
     expect(methods).toEqual([[1, "label_text", 0.9], [2, "label_ocr", 0.7], [3, "label_ocr", 0.7]]);
@@ -110,5 +112,17 @@ describe("what a reading's job locates", () => {
     await locateLabelGeneration({ bytes, answers: [{ ...answers[0], observations: answers[0].observations.slice(0, 1) }], deadline: 60_000,
       clock: () => 0, extract, readImages });
     expect(asked).toHaveLength(2);
+  });
+
+  it("traces an answer not located and a locate that failed, with counts only", () => {
+    const answers = [{ itemId: "a", label: "WC (fictif)", observations: [{ ordinal: 1, page: 1, evidence: "« WC »", confidence: 0.9 }] },
+      { itemId: "b", label: "Lavabo (fictif)", observations: [{ ordinal: 1, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
+        { ordinal: 2, page: 1, evidence: "« LM »", confidence: 0.9 }] }];
+    const outcome = { generation: { pages: [], marks: [label(0.2, 1, "a")] }, located: new Map([["a", new Set([1])]]), unread: [],
+      ocrIncomplete: [] };
+    expect(labelLocateTrace(answers, outcome)).toMatchObject({ answers: 2, answersLocated: 1, answersNotLocated: 1, observations: 3,
+      observationsLocated: 1, marks: 1 });
+    expect(labelLocateTrace(answers, null, "extraction stopped")).toMatchObject({ answersLocated: 0, answersNotLocated: 2, marks: 0,
+      failure: "extraction stopped" });
   });
 });

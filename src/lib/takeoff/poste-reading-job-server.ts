@@ -1,6 +1,6 @@
 import "server-only";
 
-import { LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, locateLabelGeneration, withLabelMarks } from "./count-mark-labels-server";
+import { LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, labelLocateTrace, locateLabelGeneration, withLabelMarks } from "./count-mark-labels-server";
 import { countMarkExecution, prepareCountMarkReading, produceCountMarkGeneration } from "./count-mark-worker-server";
 import type { StructuredCall } from "@/lib/ai/structured-call";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
@@ -246,9 +246,15 @@ export async function processItemListLevelC(input: {
   // Where each counted observation's cited text stands on its page: free proposals to verify, linked to their observation,
   // located before the lease is renewed. Locating never stops a paid reading: a failure, a scan or nothing found publishes
   // the answers without them. (The vector reading above keeps no page's extraction: each page cited is extracted again.)
-  const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes),
-    deadline: performance.now() + LABEL_LOCATE_JOB_BUDGET_MS,
-    answers: labelAnswersOf(publication.p_answers, items) }).catch(() => null) : null;
+  const labelAnswers = labelAnswersOf(publication.p_answers, items);
+  let labelFailure: string | null = original ? null : "no original PDF";
+  const labels = original && labelAnswers.length ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes),
+    deadline: performance.now() + LABEL_LOCATE_JOB_BUDGET_MS, answers: labelAnswers }).catch((error: unknown) => {
+    labelFailure = error instanceof Error ? error.message : String(error);
+    return null;
+  }) : null;
+  // What the locator did is kept in the server's log, per job: counts, pages and reasons, never the plan's content.
+  if (labelAnswers.length) console.info("Takeoff label locate", { jobId: job.id, ...labelLocateTrace(labelAnswers, labels, labelFailure) });
   if (labels?.generation) {
     const paid = publication.p_result.count_mark_generation;
     publication.p_result.count_mark_generation = paid ? withLabelMarks(paid, labels.generation.marks) : labels.generation;

@@ -6,7 +6,7 @@ import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 import { COUNT_MARK_LABEL_METHOD, COUNT_MARK_LABEL_OCR_METHOD, locatableObservations } from "./count-mark-labels";
-import { LABEL_LOCATE_ROUTE_BUDGET_MS, locateLabelGeneration } from "./count-mark-labels-server";
+import { LABEL_LOCATE_ROUTE_BUDGET_MS, labelLocateTrace, locateLabelGeneration } from "./count-mark-labels-server";
 import type { CountMarksLocateRequest, CountMarksLocateResult } from "./count-mark-locate-contracts";
 import { TAKEOFF_COUNT_MARK_EDIT_REFUSALS } from "./count-marks";
 import { mayOperate, throwMarkEditRefusal } from "./count-marks-server";
@@ -77,8 +77,11 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
   if (!counted.length) return result(false, 0, 0);
 
   const bytes = new Uint8Array(await readAttestedTakeoffPlan(answer.job_id, answer.plan_file_id));
-  const { generation, unread } = await locateLabelGeneration({ bytes, deadline,
-    answers: [{ itemId: answer.item_id, label: entry.data.label, observations: counted }] });
+  const answers = [{ itemId: answer.item_id, label: entry.data.label, observations: counted }];
+  const outcome = await locateLabelGeneration({ bytes, deadline, answers });
+  // The server's log keeps what the locator did (counts, pages and reasons, never the plan's content).
+  console.info("Takeoff label locate", { answerId, ...labelLocateTrace(answers, outcome) });
+  const { generation, unread } = outcome;
   if (!generation) return result(false, 0, 0, unread.length);
   // The command checks the answer is still the current reading both before and after it locks the answer's marks state
   // (TI-798, 20261208201633_takeoff_count_mark_label_ocr.sql): that second check covers the writers that take the same

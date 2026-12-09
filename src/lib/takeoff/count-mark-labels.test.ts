@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  capitalTerms,
   COUNT_MARK_LABEL_METHOD,
   COUNT_MARK_LABEL_OCR_METHOD,
   fallbackTerms,
@@ -146,9 +147,17 @@ describe("the label locator on a vector page", () => {
 
   it("locates nothing on a scan, nor on a page of another size", () => {
     const words = [text("WC", 100, 100)];
-    expect(locate(sheet(words, 0.95), [observation("« WC »")]).marks).toEqual([]);
+    expect(labelPageReadable(sheet([], 1), frame)).toBe(false);
+    expect(locate(sheet([], 1), [observation("« WC »")]).marks).toEqual([]);
     expect(labelPageMarks({ extraction: sheet(words), frame: { width: 600, height: 800 }, page: 1, itemId: "poste-wc", label: "WC",
       observations: [observation("« WC »")] }).marks).toEqual([]);
+  });
+
+  it("reads the text drawn over a picture covering the whole page", () => {
+    // A plan whose background is one full-page image, its labels in the text layer on top.
+    const page = sheet([text("WC", 100, 100), text("WC", 500, 400), text("LAVABO", 300, 200)], 1);
+    expect(labelPageReadable(page, frame)).toBe(true);
+    expect(locate(page, [observation("Deux « WC » fictifs")]).marks).toHaveLength(2);
   });
 
   // Merged lines keep their source runs: a cited term is placed within its own run, never by the merged line's average.
@@ -177,6 +186,60 @@ describe("the label locator on a vector page", () => {
     const centre = textCentre(oblique);
     expect(mark.x * 800).toBeCloseTo(centre.x);
     expect(mark.y * 600).toBeCloseTo(centre.y);
+  });
+
+  // A label written on stacked lines, each a text height and a quarter below the one above (as plans print them).
+  const stacked = (lines: string[], x: number, y: number) => lines.map((str, index) => text(str, x, y + index * 10));
+
+  it("finds a quote written on two or three stacked lines, boxed over the lines it crosses", () => {
+    const page = sheet([...stacked(["Repère", "BECS 15L"], 100, 100), ...stacked(["Repère", "BECS 15L"], 400, 300),
+      text("Repère BECS 15L", 600, 500), ...stacked(["Ballon ECS", "Fictif Modèle", "30L"], 100, 400)]);
+    const fifteen = locate(page, [observation("Trois « Repère BECS 15L » fictifs")]).marks;
+    expect(fifteen).toHaveLength(3);
+    const first = fifteen.find((mark) => mark.box![0] * 800 < 200)!;
+    // The box holds both lines of the first label: from the top of « Repère » to the baseline of « BECS 15L ».
+    expect(first.box![1] * 600).toBeLessThan(100);
+    expect(first.box![3] * 600).toBeCloseTo(110);
+    expect(first.proposals[0].source_ref).toBe("texte:Repère BECS 15L");
+    expect(locate(page, [observation("Un « Ballon ECS Fictif Modèle 30L »")]).marks).toHaveLength(1);
+    // The lines are read from top to bottom: the other order is not what the plan writes.
+    expect(locate(page, [observation("« BECS 15L Repère »")]).marks).toEqual([]);
+  });
+
+  it("joins no lines too far apart, beside each other, or past a label's height of lines", () => {
+    const page = sheet([text("Repère", 100, 100), text("BECS 15L", 100, 125), text("Repère", 300, 100), text("BECS 15L", 400, 110),
+      ...stacked(["Note fictive", "un", "deux", "trois", "Repère", "BECS 15L"], 600, 200)]);
+    expect(locate(page, [observation("« Repère BECS 15L »")]).marks).toEqual([]);
+  });
+
+  it("keeps the stacked labels of distinct fixtures apart", () => {
+    // A schematic prints « WC » above « WC »: two fixtures, two places.
+    const { marks } = locate(sheet(stacked(["WC", "WC"], 100, 100)), [observation("Deux « WC » fictifs")]);
+    expect(marks).toHaveLength(2);
+  });
+
+  it("matches a term only on whole compounds, a hyphen or a slash joining two tokens into one", () => {
+    const page = sheet([text("Tampon de visite EU", 100, 100), text("Tampon de visite EU-EV", 100, 200), text("Tampon de visite EU/EV", 100, 300),
+      ...stacked(["Tampon de visite", "EU-EV"], 400, 100), ...stacked(["Tampon de visite", "EU"], 400, 300)]);
+    expect(locate(page, [observation("Quatre « Tampon de visite EU » fictifs")]).marks.map((mark) => mark.proposals[0].source_ref))
+      .toEqual(["texte:Tampon de visite EU", "texte:Tampon de visite EU"]);
+    expect(locate(page, [observation("Trois « Tampon de visite EU-EV »")]).marks).toHaveLength(3);
+    expect(locate(page, [observation("« EV »")]).marks).toEqual([]);
+  });
+
+  it("reads a quote of a label of three lines whole, and still not a sentence", () => {
+    const page = sheet(stacked(["Tampon de visite", "ht 1.1 m R99"], 100, 100));
+    expect(locate(page, [observation("La flèche « Tampon de visite ht 1.1 m R99 » pointe le réseau fictif")]).marks).toHaveLength(1);
+    expect(quotedTerms("« prévoir un tampon de visite à chaque changement de direction du réseau fictif »")).toEqual([]);
+  });
+
+  it("never searches a lone function word, whether written in capitals or quoted", () => {
+    expect(capitalTerms("Une flèche désigne une ATTENTE AVEC SIPHON DE SOL fictive.")).toEqual(["ATTENTE", "SIPHON", "SOL"]);
+    expect(quotedTerms("Repères « de » et « à la » puis « Siphon de sol »")).toEqual(["Siphon de sol"]);
+    // Every lowercase « de » of a plan is the whole token « DE »: none is proposed.
+    const page = sheet([text("Tampon de visite", 100, 100), text("Siphon de sol", 100, 200), text("descente de EP", 100, 300)]);
+    const { marks } = locate(page, [observation("Une ATTENTE AVEC SIPHON DE SOL fictive")], "Attente fictive");
+    expect(marks.map((mark) => mark.proposals[0].source_ref)).toEqual(["texte:Siphon", "texte:sol"]);
   });
 
   it("follows a turned text run", () => {
@@ -212,6 +275,15 @@ describe("the label locator on the words read in a page's images", () => {
     const { marks } = labelPageMarks({ extraction, frame, page: 1, itemId: "poste-wc", label: "WC suspendu (fictif)",
       observations: [observation("Un « WC » fictif")], lines });
     expect(marks.map((mark) => mark.proposals[0].method)).toEqual([COUNT_MARK_LABEL_METHOD]);
+  });
+
+  it("finds a quote on words read stacked in an image, at the lowest of their confidences", () => {
+    const extraction = sheet([]);
+    const lines = ocrLabelLines([read("Repère", 300, 300, 0.95), read("BECS 15L", 300, 312, 0.7), read("WC", 600, 300, 0.9)]);
+    const { marks } = labelPageMarks({ extraction, frame, page: 1, itemId: "poste-ballon", label: "Ballon (fictif)",
+      observations: [observation("Un « Repère BECS 15L » fictif")], lines });
+    expect(marks).toHaveLength(1);
+    expect(marks[0].proposals[0]).toMatchObject({ method: COUNT_MARK_LABEL_OCR_METHOD, confidence: 0.7, source_ref: "image:Repère BECS 15L" });
   });
 
   it("locates the words of a page whose text layer is empty", () => {

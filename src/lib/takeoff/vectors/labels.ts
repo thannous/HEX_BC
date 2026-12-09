@@ -178,8 +178,13 @@ export function mergeTextLineRuns(texts: readonly VectorText[]): Array<{ line: V
   return lines;
 }
 
-export function readLabelBlocks(texts: readonly VectorText[]): LabelBlock[] {
-  const lines = mergeTextLines(texts);
+/**
+ * The stacks of merged lines that read as one label: lines of one direction and style (same angle and height within
+ * 30 %), the next line 0.9 to 1.7 heights below a line's baseline and overlapping it along that baseline, joined
+ * transitively. `startsAnother` keeps a line out of the stack above it (it may still head its own). Each stack is the
+ * indices of its lines, in the order of their first line; a line alone is a stack of one.
+ */
+export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: (line: VectorText) => boolean): number[][] {
   const parent = lines.map((_, index) => index);
   const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index])));
   // Lines of one direction, ordered across it (the next line of a label is 0.9 to 1.7 heights « below » its baseline).
@@ -207,17 +212,25 @@ export function readLabelBlocks(texts: readonly VectorText[]): LabelBlock[] {
         const down = -dx * fs + dy * fc; // perpendicular, positive below the baseline in page space
         if (down < 0.9 * h || down > 1.7 * h) continue;
         if (along > first.width || along + second.width < 0) continue;
-        // A line that names its own network starts another label (two pipes labelled side by side).
-        const nextLabel = parsePipeLabel(second.str);
-        if (nextLabel.network !== null || nextLabel.unlistedFluid) continue;
+        if (startsAnother?.(second)) continue;
         parent[find(pool[b])] = find(pool[a]);
       }
     }
   }
   const groups = new Map<number, number[]>();
   lines.forEach((_, index) => groups.set(find(index), [...(groups.get(find(index)) ?? []), index]));
+  return [...groups.values()];
+}
+
+export function readLabelBlocks(texts: readonly VectorText[]): LabelBlock[] {
+  const lines = mergeTextLines(texts);
+  // A line that names its own network starts another label (two pipes labelled side by side).
+  const groups = stackedLineGroups(lines, (line) => {
+    const nextLabel = parsePipeLabel(line.str);
+    return nextLabel.network !== null || Boolean(nextLabel.unlistedFluid);
+  });
   const blocks: LabelBlock[] = [];
-  for (const members of groups.values()) {
+  for (const members of groups) {
     const sorted = members.map((index) => lines[index]).sort((left, right) => {
       const c = Math.cos(left.angle), s = Math.sin(left.angle);
       return (-(left.x) * s + left.y * c) - (-(right.x) * s + right.y * c) || left.x - right.x;

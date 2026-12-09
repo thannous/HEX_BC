@@ -3,7 +3,7 @@ import { ORGANS } from "./bench/keys";
 import { readItemKey } from "./bench/item-keys";
 import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
 import { readLegend } from "./vectors/legend";
-import { mergeTextLineRuns, type MergedTextRun } from "./vectors/labels";
+import { mergeTextLineRuns, stackedLineGroups, type MergedTextRun } from "./vectors/labels";
 import { buildPageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
 
@@ -15,12 +15,13 @@ import { isRasterExtraction } from "./vectors/pipeline";
  * a quantity or changes an answer: a proposal is evidence until a member retains it (the marks' summary).
  *
  * The terms: those the evidence quotes (« … », “…”, "…"); else its words written in capitals (« un LAVABO et un LM »),
- * apart from plan vocabulary that names no fixture; an evidence with neither falls back on the poste's own label and the
- * aliases of the organ it names (bench/keys.ts). A quote the plan does not hold locates nothing: the
- * fallback never stands in for what the model said it read. Whole tokens, case and accents ignored, on the page's merged
- * text lines; occurrences in a legend (its frame or the rows under a « Légende » or « Détail type » heading) are not
- * proposed; overlapping occurrences of one observation are one. Every occurrence found is proposed, more than the
- * observation counted included: the member sees all and keeps what is right. A raster page (a scan) locates nothing.
+ * apart from plan vocabulary and function words that name no fixture; an evidence with neither falls back on the poste's
+ * own label and the aliases of the organ it names (bench/keys.ts). A quote the plan does not hold locates nothing: the
+ * fallback never stands in for what the model said it read. Whole tokens and whole compounds (« EU » is not in
+ * « EU-EV »), case and accents ignored, on the page's merged text lines and on the stacks of lines that write one label;
+ * occurrences in a legend (its frame or the rows under a « Légende » or « Détail type » heading) are not proposed;
+ * overlapping occurrences of one observation are one. Every occurrence found is proposed, more than the observation
+ * counted included: the member sees all and keeps what is right. A page without text (a scan) locates nothing.
  */
 
 export const COUNT_MARK_LABEL_METHOD = "label_text";
@@ -65,7 +66,13 @@ export function labelTokens(value: string): Token[] {
 
 const QUOTED = /«\s*([^«»]{1,80}?)\s*»|“([^“”]{1,80})”|"([^"]{1,80})"/gu;
 
-/** The terms an evidence quotes, as written, each once (folded), with a letter and at most six tokens. */
+/**
+ * The most tokens a quote may have to be searched: a label of three lines (« Tampon de visite » / « ht 1.1 m R99 », a
+ * height being two tokens) quoted whole. A longer quote is a sentence, and the evidence's other terms are read instead.
+ */
+const QUOTE_MAX_TOKENS = 12;
+
+/** The terms an evidence quotes, as written, each once (folded), with a letter, at most QUOTE_MAX_TOKENS tokens, not only function words. */
 export function quotedTerms(evidence: string): string[] {
   const seen = new Set<string>();
   const terms: string[] = [];
@@ -73,7 +80,7 @@ export function quotedTerms(evidence: string): string[] {
     const term = (match[1] ?? match[2] ?? match[3] ?? "").trim();
     const tokens = labelTokens(term);
     const key = tokens.map((token) => token.text).join(" ");
-    if (!tokens.length || tokens.length > 6 || !/[a-z]/.test(key) || seen.has(key)) continue;
+    if (!tokens.length || tokens.length > QUOTE_MAX_TOKENS || !/[a-z]/.test(key) || onlyFunctionWords(tokens) || seen.has(key)) continue;
     seen.add(key);
     terms.push(term);
   }
@@ -87,8 +94,9 @@ export function fallbackTerms(label: string): string[] {
   const terms = [label, ...(organ ? ORGANS[organ].aliases : [])];
   const seen = new Set<string>();
   return terms.filter((term) => {
-    const folded = labelTokens(term).map((token) => token.text).join(" ");
-    if (!folded || !/[a-z]/.test(folded) || seen.has(folded)) return false;
+    const tokens = labelTokens(term);
+    const folded = tokens.map((token) => token.text).join(" ");
+    if (!folded || !/[a-z]/.test(folded) || onlyFunctionWords(tokens) || seen.has(folded)) return false;
     seen.add(folded);
     return true;
   });
@@ -96,19 +104,28 @@ export function fallbackTerms(label: string): string[] {
 
 /**
  * Capital words of a plan that never label a fixture: the schematic's own heading (TYPE), sizes and materials (DN, PVC, PE,
- * PER), networks (EF, EC, ECS, EFS, EU, EV, EP), levels (RDC, SS, R), and the abbreviations and conjunctions a sentence may
- * write in capitals (NB, ET, OU).
+ * PER), networks (EF, EC, ECS, EFS, EU, EV, EP), levels (RDC, SS, R), and the abbreviations a sentence may write in
+ * capitals (NB).
  */
 const CAPITAL_STOPWORDS = new Set(["TYPE", "DN", "PVC", "PE", "PER", "EF", "EC", "ECS", "EFS", "EU", "EV", "EP", "RDC", "SS",
-  "R", "NB", "ET", "OU"]);
+  "R", "NB"]);
+/**
+ * French function words (folded): a label written in capitals holds them (« SIPHON DE SOL »), but alone they name
+ * nothing and a plan prints them everywhere (every lowercase « de » is a whole token « DE »). Never a term on their own.
+ */
+const FUNCTION_WORDS = new Set(["a", "au", "aux", "avec", "c", "ce", "d", "dans", "de", "des", "du", "en", "entre", "et", "l",
+  "la", "le", "les", "ou", "par", "pour", "qu", "sans", "selon", "ses", "son", "sa", "sous", "sur", "un", "une", "vers"]);
+/** Whether every token of a term is a function word (« de », « à la », « D' »): such a term locates nothing. */
+const onlyFunctionWords = (tokens: readonly Token[]) => tokens.every((token) => FUNCTION_WORDS.has(token.text));
 const CAPITAL_WORD = /(?<![\p{L}\p{N}])\p{Lu}{2,}(?![\p{L}\p{N}])/gu;
 
 /** The words of an evidence written entirely in capitals (two letters or more, accents allowed), each once, stopwords out. */
 export function capitalTerms(evidence: string): string[] {
   const seen = new Set<string>();
   return [...evidence.matchAll(CAPITAL_WORD)].map((match) => match[0]).filter((word) => {
-    const key = labelTokens(word).map((token) => token.text).join(" ");
-    if (CAPITAL_STOPWORDS.has(word) || !key || seen.has(key)) return false;
+    const tokens = labelTokens(word);
+    const key = tokens.map((token) => token.text).join(" ");
+    if (CAPITAL_STOPWORDS.has(word) || !key || onlyFunctionWords(tokens) || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
@@ -130,7 +147,8 @@ export type LabelHit = { centre: Point; box: Box; text: string; ocr?: { confiden
 
 /**
  * A merged text line and the source runs it was made of (mergeTextLineRuns): where each of its characters comes from. A
- * word read by OCR in an image is a line of its own (`ocr`), never merged with the text layer's runs.
+ * word read by OCR in an image is a line of its own (`ocr`), never merged with the text layer's runs. A stack of lines
+ * (labelLines) is a line too, whose runs are those of its lines.
  */
 export type LabelLine = { line: VectorText; runs: readonly MergedTextRun[]; ocr?: { confidence: number } };
 
@@ -163,15 +181,47 @@ export function lineSpanBox(entry: LabelLine, start: number, end: number): Box |
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 
-/** A page's text runs merged into lines (mergeTextLines' rule), each line with its source runs. */
+/** A label is written on at most this many lines: a taller stack is a paragraph of notes or a table's column. */
+export const LABEL_STACK_MAX_LINES = 4;
+
+/**
+ * A plan writes a label on two or three lines (« Ballon » above « ECS 15L ») that a reading quotes joined. Each stack of
+ * lines that reads as one label (stackedLineGroups: the next line 0.9 to 1.7 heights below, overlapping it, at most
+ * LABEL_STACK_MAX_LINES lines) is also a line of its own: its lines from top to bottom, then along, joined by a space, each
+ * keeping its runs (so a term found across them is boxed over the lines it crosses). Its lines stay separate places: a
+ * schematic stacks the labels of distinct fixtures too (« WC » above « WC »). A word read by OCR is stacked only with other
+ * words read so, at the lowest of their confidences.
+ */
+function withStacks(lines: readonly LabelLine[]): LabelLine[] {
+  const joined = stackedLineGroups(lines.map((entry) => entry.line))
+    .filter((group) => group.length > 1 && group.length <= LABEL_STACK_MAX_LINES).map((group): LabelLine => {
+      const head = lines[group[0]].line;
+      const c = Math.cos(head.angle), s = Math.sin(head.angle);
+      const sorted = group.map((index) => lines[index]).sort((left, right) =>
+        (-left.line.x * s + left.line.y * c) - (-right.line.x * s + right.line.y * c)
+        || (left.line.x * c + left.line.y * s) - (right.line.x * c + right.line.y * s));
+      let str = "";
+      const runs: MergedTextRun[] = [];
+      for (const entry of sorted) {
+        const offset = str ? str.length + 1 : 0;
+        str = str ? `${str} ${entry.line.str}` : entry.line.str;
+        runs.push(...entry.runs.map((run) => ({ text: run.text, start: run.start + offset, end: run.end + offset })));
+      }
+      const confidences = sorted.flatMap((entry) => (entry.ocr ? [entry.ocr.confidence] : []));
+      return { line: { ...sorted[0].line, str }, runs, ...(confidences.length ? { ocr: { confidence: Math.min(...confidences) } } : {}) };
+    });
+  return [...lines, ...joined];
+}
+
+/** A page's text runs merged into lines (mergeTextLines' rule), each line with its source runs, then its stacked lines. */
 export function labelLines(texts: readonly VectorText[]): LabelLine[] {
-  return mergeTextLineRuns(texts);
+  return withStacks(mergeTextLineRuns(texts));
 }
 
 /** The words read in a page's images as lines of their own, after the text layer's (whose occurrences come first). */
 export function ocrLabelLines(words: ReadonlyArray<{ text: VectorText; confidence: number }>): LabelLine[] {
-  return words.filter((word) => word.text.height > 0 && word.text.str.trim())
-    .map((word) => ({ line: word.text, runs: [{ text: word.text, start: 0, end: word.text.str.length }], ocr: { confidence: word.confidence } }));
+  return withStacks(words.filter((word) => word.text.height > 0 && word.text.str.trim())
+    .map((word) => ({ line: word.text, runs: [{ text: word.text, start: 0, end: word.text.str.length }], ocr: { confidence: word.confidence } })));
 }
 
 /**
@@ -191,7 +241,15 @@ function overlapping(left: Box, right: Box) {
   return common > 0 && common >= 0.5 * Math.min(area(left), area(right));
 }
 
-/** The occurrences of the terms on merged text lines, whole tokens only, outside the excluded places, each place once. */
+// A token joined to the next by a hyphen or a slash, without a space (« EU-EV », « EU/EV »): one compound word of the plan.
+const JOINER = /^[-‐‑/]$/u;
+const tokenCharacter = (character: string | undefined) => character !== undefined && /^[a-z0-9]+$/.test(fold(character));
+const joins = (value: string, at: number) => JOINER.test(value[at] ?? "") && tokenCharacter(value[at - 1]) && tokenCharacter(value[at + 1]);
+
+/**
+ * The occurrences of the terms on merged text lines, whole tokens only, outside the excluded places, each place once. A
+ * term matches whole compounds only: « EU » is not the first half of « EU-EV », whose own term is « EU-EV ».
+ */
 export function findLabelHits(lines: readonly LabelLine[], terms: readonly string[], keep: (point: Point) => boolean): LabelHit[] {
   const hits: LabelHit[] = [];
   const wanted = terms.map((term) => labelTokens(term).map((token) => token.text)).filter((tokens) => tokens.length);
@@ -202,6 +260,7 @@ export function findLabelHits(lines: readonly LabelLine[], terms: readonly strin
       for (let first = 0; first + term.length <= tokens.length; first += 1) {
         if (!term.every((word, offset) => sameToken(tokens[first + offset].text, word))) continue;
         const start = tokens[first].start, end = tokens[first + term.length - 1].end;
+        if (joins(line.str, start - 1) || joins(line.str, end)) continue;
         const box = lineSpanBox(entry, start, end);
         if (!box) continue;
         const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
@@ -228,14 +287,17 @@ export function labelKeep(extraction: VectorPageExtraction) {
 }
 
 /**
- * Whether the text of an extraction can be located on the frame's page: its own page (the same visible size), drawn (not a
- * scan), and without a hidden layer. pdf.js gives a page's text whatever the optional content that holds it
- * (getTextContent names no layer), so a page that hides a layer could propose a text nobody sees: it locates nothing.
+ * Whether the text of an extraction can be located on the frame's page: its own page (the same visible size), with a
+ * text layer, and without a hidden layer. A page covered by an image is a scan only when it holds no text: a plan drawn
+ * over a full-page background picture keeps its labels in its text layer. pdf.js gives a page's text whatever the
+ * optional content that holds it (getTextContent names no layer), so a page that hides a layer could propose a text
+ * nobody sees: it locates nothing.
  */
 export function labelPageReadable(extraction: VectorPageExtraction, frame: { width: number; height: number }) {
   return Math.abs(extraction.width - frame.width) <= 1e-6 * frame.width
     && Math.abs(extraction.height - frame.height) <= 1e-6 * frame.height
-    && !isRasterExtraction(extraction) && !extraction.layers.some((layer) => !layer.visible);
+    && (!isRasterExtraction(extraction) || extraction.texts.some((text) => text.str.trim()))
+    && !extraction.layers.some((layer) => !layer.visible);
 }
 
 export type LabelProposal = {
