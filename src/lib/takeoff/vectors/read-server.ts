@@ -120,19 +120,28 @@ async function hasAttestedPlanScope(supabase: AuthenticatedTakeoffContext["supab
   return Boolean(byItem.data);
 }
 
+/** The job's row the attested plan's check reads: its plan set, its whole preparation (validated whole) and its version. */
+export type AttestedPlanJob = { plan_set_id: string | null; preparation_snapshot: unknown; estimate_version_id: string | null } | null;
+
+async function readAttestedPlanJob(supabase: AuthenticatedTakeoffContext["supabase"], tenantId: string, jobId: string) {
+  const { data: job, error } = await supabase.from("takeoff_jobs").select("plan_set_id,preparation_snapshot,estimate_version_id")
+    .eq("id", jobId).eq("tenant_id", tenantId).maybeSingle();
+  if (error) readError(jobId, "Impossible de lire le métré du plan.", error);
+  return job;
+}
+
 /**
  * Whether the attested bytes of a plan a takeoff sealed can be served to this member, and what they must be: the one rule
  * of the byte route below and of the detail of an item (item-detail-plan-server.ts), checked with the member's session up
  * to the object itself. `copy_unreadable`: the sealed copy's row is not readable by this member (gone, or hidden by the
  * plan centre's rule); `not_attested`: the takeoff never attested its plans (launched on a version and never sent), or its
- * plan is not one of its sealed, confirmed plans.
+ * plan is not one of its sealed, confirmed plans. `read`: the job's row as the caller just read it with this member's
+ * session in this tenant (`null` for none), instead of reading it again.
  */
 export async function checkAttestedTakeoffPlan(supabase: AuthenticatedTakeoffContext["supabase"], tenantId: string, jobId: string,
-  fileId: string): Promise<{ ok: true; filePath: string; contentHash: string; generation: string | null }
+  fileId: string, read?: AttestedPlanJob): Promise<{ ok: true; filePath: string; contentHash: string; generation: string | null }
   | { ok: false; reason: "not_attested" | "copy_unreadable" }> {
-  const { data: job, error } = await supabase.from("takeoff_jobs").select("plan_set_id,preparation_snapshot,estimate_version_id")
-    .eq("id", jobId).eq("tenant_id", tenantId).maybeSingle();
-  if (error) readError(jobId, "Impossible de lire le métré du plan.", error);
+  const job = read ?? await readAttestedPlanJob(supabase, tenantId, jobId);
   if (!job?.plan_set_id || !job.preparation_snapshot || !await hasAttestedPlanScope(supabase, tenantId, jobId, job)) {
     return { ok: false, reason: "not_attested" };
   }

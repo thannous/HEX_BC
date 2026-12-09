@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { digestEntityTag } from "@/lib/http/entity-tag";
+import { runInRouteRequestScope } from "@/lib/http/route-request-scope";
 import { TakeoffError, toTakeoffRouteErrorResponse } from "@/lib/takeoff/errors";
 import { openDismissedFindDossierPlan } from "@/lib/takeoff/unlisted-find-source-server";
 import { openAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
@@ -15,14 +16,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ jobI
   try {
     const { jobId, fileId } = await params;
     const options = { ifNoneMatch: request.headers.get("if-none-match"), signal: request.signal };
-    const plan = await openAttestedTakeoffPlan(jobId, fileId, options).catch(error => {
+    // One call is one request scope: the member, read by the attested plan's check and by its fallback, is read once.
+    const plan = await runInRouteRequestScope(() => openAttestedTakeoffPlan(jobId, fileId, options).catch(error => {
       if (!(error instanceof TakeoffError) || error.status !== 404) throw error;
       const query = new URL(request.url).searchParams;
       const fallback = dossierFallback.safeParse({ projectId: query.get("projectId"), decisionId: query.get("decisionId") });
       if (!fallback.success) throw error;
       return openDismissedFindDossierPlan(fallback.data.projectId, fallback.data.decisionId,
         jobId.toLowerCase(), fileId.toLowerCase(), options);
-    });
+    }));
     const cache = { "Cache-Control": "private, no-cache", ETag: digestEntityTag(plan.contentHash) };
     if (plan.notModified) return new Response(null, { status: 304, headers: cache });
     return new Response(plan.bytes, { headers: {

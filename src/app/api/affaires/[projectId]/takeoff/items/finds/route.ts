@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { badRequest, notFound, ok, toErrorResponse, unprocessableEntity } from "@/lib/http/api-response";
 import { parseJsonBody } from "@/lib/http/request";
+import { runInRouteRequestScope } from "@/lib/http/route-request-scope";
 import { findCommandSchema } from "@/lib/takeoff/unlisted-finds";
 import { decideUnlistedFinds, readUnlistedFinds } from "@/lib/takeoff/unlisted-finds-server";
 
@@ -10,8 +11,12 @@ async function project(context: Context) {
   if (!parsed.success) throw notFound("Affaire introuvable.");
   return parsed.data;
 }
+// One call is one request scope: the member and the affaire's check are read once.
 export async function GET(_request: Request, context: Context) {
-  try { return ok(await readUnlistedFinds(await project(context))); }
+  try {
+    const projectId = await project(context);
+    return ok(await runInRouteRequestScope(() => readUnlistedFinds(projectId)));
+  }
   catch (error) { return toErrorResponse(error); }
 }
 export async function POST(request: Request, context: Context) {

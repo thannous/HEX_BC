@@ -256,7 +256,8 @@ describe("resolveItemDetailPlan, a reading", () => {
   // Follow-ups of lot 5: the reading proved the job answered the item on that plan, and names that answer, with the pages
   // it covered (its marks' scope): an earlier reading shows its own marks, read only.
   it("shows the copy the reading sealed, by its piece or its copy, with its digest, pages, attested bytes and answer", async () => {
-    stage({ copies: [{ id: COPY_A, current: false, generation: "1", piece: PIECE }, { id: COPY_B, current: true, generation: "2", piece: PIECE }] });
+    const member = stage({ copies: [{ id: COPY_A, current: false, generation: "1", piece: PIECE },
+      { id: COPY_B, current: true, generation: "2", piece: PIECE }] });
     const expected = {
       plan: { key: PIECE, name: "Plan RDC indice A.pdf", planFileId: COPY_A, generation: "1", contentSha256: DIGEST, pageCount: 9,
         pagesRead: [2, 7] },
@@ -266,6 +267,8 @@ describe("resolveItemDetailPlan, a reading", () => {
     };
     // Superseded since (copy B is the dossier's now): the reading still shows what it read.
     expect(await reading(JOB, PIECE)).toEqual(expected);
+    // The job and its preparation are read once: the attested bytes' rule checks the row just read.
+    expect(member.requests.filter((request) => request.table === "takeoff_jobs")).toHaveLength(1);
     expect(await reading(JOB, COPY_A.toUpperCase())).toEqual(expected);
   });
 
