@@ -26,7 +26,7 @@ const brief = {
 } as unknown as AffaireIntakeBriefDraft;
 
 function show(reviewed: readonly string[], onReviewBrief = vi.fn(), onConfirmed = vi.fn(), analysisAvailable = true,
-  more: { waitingPieces?: string[]; onOpenDocuments?: () => void; launchHold?: "not_activated" | "analysis_running" | "unavailable" } = {}) {
+  more: { waitingPieces?: string[]; onOpenDocuments?: () => void; launchHold?: "not_activated" | "analysis_running" | "no_plan" } = {}) {
   render(<SWRConfig value={{ provider: () => new Map() }}>
     <BriefTakeoffPreparation projectId={PROJECT_ID} profileId="profil-fictif" brief={brief} reviewedSections={[...reviewed] as never}
       planSetId={PLAN_SET_ID} analysisAvailable={analysisAvailable} pageNavigating={false} onRegisterSave={vi.fn()} onBusyChange={vi.fn()}
@@ -55,7 +55,7 @@ describe("BriefTakeoffPreparation", () => {
   it("says why the affaire's takeoff is held when the zone does not open the launch", async () => {
     show(BRIEF_REVIEW_SECTIONS, vi.fn(), vi.fn(), false, { launchHold: "analysis_running" });
     await waitFor(() => expect(panel).toHaveBeenLastCalledWith(expect.objectContaining({ launchDisabled: true,
-      launchNotice: "Une analyse de cette affaire est déjà en cours : un nouveau lancement attend sa fin." })));
+      launchNotice: "Une analyse de cette affaire est déjà en cours : attendez sa fin pour lancer le métré." })));
     expect(readChoices).not.toHaveBeenCalled();
   });
 
@@ -63,8 +63,11 @@ describe("BriefTakeoffPreparation", () => {
   it("names the pieces that wait for their analysis before the launch, with the way to the documents", async () => {
     const onOpenDocuments = vi.fn();
     show(BRIEF_REVIEW_SECTIONS, vi.fn(), vi.fn(), true, { waitingPieces: ["Réseau fictif.pdf"], onOpenDocuments });
-    const notice = await screen.findByText(/« Réseau fictif\.pdf » attend son analyse dans le dossier\./);
+    const notice = await screen.findByText(/« Réseau fictif\.pdf » est encore à classer dans le dossier\./);
     expect(notice).toBeVisible();
+    // The band above no longer says the brief can be confirmed, just over the piece that refuses it.
+    expect(screen.getByText("Le brief se confirme une fois les pièces du dossier classées ou retirées.")).toBeVisible();
+    expect(screen.queryByText("Le brief sera confirmé au lancement.")).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Ouvrir les documents" }));
     expect(onOpenDocuments).toHaveBeenCalledTimes(1);
   });

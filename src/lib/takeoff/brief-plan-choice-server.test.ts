@@ -74,11 +74,10 @@ it("says which cut-off holds the launch with the brief, and offers no plan while
   const fixture = setup("canceled");
   const context = { tenantId: tenant, supabase: {} } as never;
   expect(await readBriefPlanLaunchUnavailable(context)).toBeNull();
-  vi.mocked(isTakeoffPlanDispatchActive).mockResolvedValue(false as never);
+  vi.mocked(isTakeoffPlanDispatchActive).mockResolvedValueOnce(false as never).mockResolvedValueOnce(false as never);
   expect(await readBriefPlanLaunchUnavailable(context)).toBe("plan_launch_inactive");
   expect(await fixture.list()).toEqual([]);
-  vi.mocked(isTakeoffEnabled).mockResolvedValue(false as never);
+  vi.mocked(isTakeoffEnabled).mockResolvedValueOnce(false as never);
   expect(await readBriefPlanLaunchUnavailable(context)).toBe("takeoff_disabled");
-  vi.mocked(isTakeoffPlanDispatchActive).mockReturnValue(true as never);
-  vi.mocked(isTakeoffEnabled).mockReturnValue(true as never);
+  expect(await readBriefPlanLaunchUnavailable(context)).toBeNull();
 });

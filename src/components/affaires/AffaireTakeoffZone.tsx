@@ -5,6 +5,7 @@ import { ArrowLeftIcon, BellIcon, ChevronDownIcon, SlidersHorizontalIcon } from 
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
+import { briefLaunchHold } from "@/components/affaires/brief-launch-notice";
 import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
 import { TakeoffReasonText, uiTakeoffReason, useTakeoffReason } from "@/components/takeoff/TakeoffReasonText";
@@ -213,8 +214,8 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         reviewedSections={props.reviewedBriefSections ?? []}
         planSetId={props.plansContext?.defaultPlanSetId ?? null}
         analysisAvailable={Boolean(shown?.active && options && !shown.unrequestedRunning && shown.request?.state !== "admitted")}
-        launchHold={!shown ? "unavailable" : !shown.active ? "not_activated"
-          : shown.unrequestedRunning || shown.request?.state === "admitted" ? "analysis_running" : options ? null : "unavailable"}
+        launchHold={briefLaunchHold(shown ? { active: shown.active, hasOptions: Boolean(options),
+          analysisRunning: shown.unrequestedRunning || shown.request?.state === "admitted" } : null)}
         waitingPieces={props.waitingPieces}
         onOpenDocuments={() => void leavePreparation(props.onOpenDocuments)}
         pageNavigating={leaving}

@@ -1007,7 +1007,7 @@ describe("confirmAffaireBriefWithTakeoff", () => {
   it("says where the waiting pieces are and what to do with them, for the gesture just made", async () => {
     gesture({ staleBrief: { foundPlans: [], hint: "Lancez l’analyse ou retirez les pièces en attente avant de confirmer." } });
     expect(await confirm("engineer")).toEqual({ outcome: "analysis_pending", takeoff: null, message:
-      "Des pièces du dossier attendent leur analyse. Dans les documents, lancez l’analyse du dossier ou retirez ces pièces, puis confirmez." });
+      "Des pièces du dossier sont encore à classer. Elles doivent être classées ou retirées, dans les documents, avant la confirmation." });
   });
 });
 
