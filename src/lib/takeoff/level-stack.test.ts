@@ -268,4 +268,3 @@ describe("the proposal's bound", () => {
     expect(proposeLevelStack(kept).find((level) => level.level === "R+7")).toMatchObject({ altitude_source: "unknown", plans: [expect.anything()] });
   });
 });
-

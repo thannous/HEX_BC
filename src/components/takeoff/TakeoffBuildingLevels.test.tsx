@@ -327,4 +327,3 @@ describe("Niveaux du bâtiment: the reading's proposal", () => {
     expect(await screen.findByText(/Altitudes lues non attribuées : R\+1/)).toBeTruthy();
   });
 });
-
