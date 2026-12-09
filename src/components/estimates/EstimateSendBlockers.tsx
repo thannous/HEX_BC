@@ -64,11 +64,13 @@ export function EstimateSendBlockers({
   onPdfReady,
 }: Readonly<EstimateSendBlockersProps>) {
   const count = flags.length;
-  const title = `Envoi bloqué : ${count === 1 ? "une anomalie" : `${count} anomalies`} à lever avant l’envoi.`;
+  // « Points bloquants », never « anomalies »: the editor counts the lines' anomalies next to this alert, warnings
+  // included, and two counts of « anomalies » that differ read as a contradiction.
+  const title = `Envoi bloqué : ${count === 1 ? "un point bloquant" : `${count} points bloquants`} à lever avant l’envoi.`;
   const presented = presentClientSendBlockerFlags(flags, { versionId, projectId, lines });
   const list = (
     <>
-      <ul className="space-y-2" aria-label="Anomalies bloquant l’envoi">
+      <ul className="space-y-2" aria-label="Points bloquant l’envoi">
         {flags.map((flag, index) => {
           const category = flag.category ?? resolveEstimateReadinessCategoryFromGatingFlagKey(flag.key);
           const registerAction = formatSendBlockerRegisterAction(flag);

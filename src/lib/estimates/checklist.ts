@@ -59,16 +59,30 @@ export type ComputeEstimateChecklistInput = {
 type ChecklistCriterionDefinition = {
   key: EstimateChecklistCriterionKey;
   label: string;
+  /** What the criterion checks: the sentence of a met criterion. */
   description: string;
+  /** What is missing: the sentence of an unmet criterion, which never reads as the met one. */
+  unmetDescription: (missingCount: number, totalCount: number) => string;
   severity: EstimateChecklistSeverity;
   qualityFlag: EstimateQualityFlagKey | null;
 };
+
+const NO_LINE_DESCRIPTION = "Le chiffrage ne contient aucune ligne.";
+
+function linesAmong(missingCount: number, totalCount: number, one: string, several: string) {
+  if (totalCount <= 0) return NO_LINE_DESCRIPTION;
+  return missingCount === 1
+    ? `1 ligne sur ${totalCount} ${one}.`
+    : `${missingCount} lignes sur ${totalCount} ${several}.`;
+}
 
 const CHECKLIST_CRITERION_DEFINITIONS: ChecklistCriterionDefinition[] = [
   {
     key: "prices",
     label: "Prix",
     description: "Toutes les lignes ont un prix FO valide.",
+    unmetDescription: (missing, total) =>
+      linesAmong(missing, total, "n’a pas de prix FO valide", "n’ont pas de prix FO valide"),
     severity: "blocking",
     qualityFlag: "missing_price",
   },
@@ -76,6 +90,8 @@ const CHECKLIST_CRITERION_DEFINITIONS: ChecklistCriterionDefinition[] = [
     key: "quantities",
     label: "Quantités",
     description: "Toutes les lignes ont une quantité valide.",
+    unmetDescription: (missing, total) =>
+      linesAmong(missing, total, "n’a pas de quantité valide", "n’ont pas de quantité valide"),
     severity: "blocking",
     qualityFlag: "missing_quantity",
   },
@@ -83,6 +99,8 @@ const CHECKLIST_CRITERION_DEFINITIONS: ChecklistCriterionDefinition[] = [
     key: "labor_roles",
     label: "Rôles MO",
     description: "Chaque ligne avec du temps MO a un rôle sélectionné.",
+    unmetDescription: (missing, total) =>
+      linesAmong(missing, total, "a du temps MO sans rôle sélectionné", "ont du temps MO sans rôle sélectionné"),
     severity: "warning",
     qualityFlag: "missing_labor_role",
   },
@@ -90,13 +108,15 @@ const CHECKLIST_CRITERION_DEFINITIONS: ChecklistCriterionDefinition[] = [
     key: "margin_defined",
     label: "Marge définie",
     description: "Le multiplicateur de marge est renseigné.",
+    unmetDescription: () => "La marge n’est pas renseignée dans le paramétrage.",
     severity: "blocking",
     qualityFlag: null,
   },
   {
     key: "validity_dates",
     label: "Dates de validité",
-    description: "Date devis et validité (jours) sont renseignees.",
+    description: "La date du devis et la validité (jours) sont renseignées.",
+    unmetDescription: () => "La date du devis ou la validité (jours) n’est pas renseignée.",
     severity: "warning",
     qualityFlag: null,
   },
@@ -164,7 +184,7 @@ export function computeEstimateChecklist({
 }: ComputeEstimateChecklistInput): EstimateChecklistResult {
   const lineCount = countLines(items);
 
-  const criteria = CHECKLIST_CRITERION_DEFINITIONS.map((definition) => {
+  const criteria = CHECKLIST_CRITERION_DEFINITIONS.map(({ unmetDescription, ...definition }) => {
     if (definition.qualityFlag) {
       const { missingCount, targetItemId } = collectFlagStats({
         items,
@@ -176,6 +196,7 @@ export function computeEstimateChecklist({
 
       return {
         ...definition,
+        description: isComplete ? definition.description : unmetDescription(missingCount, lineCount),
         status: toCriterionStatus(isComplete, definition.severity),
         isComplete,
         missingCount,
@@ -188,6 +209,7 @@ export function computeEstimateChecklist({
       const isComplete = hasDefinedMargin(settings);
       return {
         ...definition,
+        description: isComplete ? definition.description : unmetDescription(1, 1),
         status: toCriterionStatus(isComplete, definition.severity),
         isComplete,
         missingCount: isComplete ? 0 : 1,
@@ -201,6 +223,7 @@ export function computeEstimateChecklist({
       isPositiveNumber(settings?.validite_jours);
     return {
       ...definition,
+      description: hasValidityDate ? definition.description : unmetDescription(1, 1),
       status: toCriterionStatus(hasValidityDate, definition.severity),
       isComplete: hasValidityDate,
       missingCount: hasValidityDate ? 0 : 1,

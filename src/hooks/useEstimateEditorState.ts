@@ -1725,6 +1725,8 @@ export function useEstimateEditorState({
             isCollapsed: isChecklistCollapsed,
             anomalyCount: qualityCounts.totalFlagsCount,
             affectedLineCount: qualityCounts.linesWithAnomaliesCount,
+            // The alert's own condition and count (EstimateEditorAlerts): the panel never says otherwise.
+            sendBlockerCount: canSend && isSendBlockedForCurrentUser ? sendBlockingFlags.length : 0,
             onToggleCollapsed: handleToggleChecklistCollapsed,
             onCriterionClick: handleChecklistCriterionClick,
             onShowAnomalies: handleShowChecklistAnomalies,
@@ -1739,6 +1741,9 @@ export function useEstimateEditorState({
       isFinalizationPanelOpen,
       qualityCounts.linesWithAnomaliesCount,
       qualityCounts.totalFlagsCount,
+      canSend,
+      isSendBlockedForCurrentUser,
+      sendBlockingFlags.length,
     ]
   );
 
