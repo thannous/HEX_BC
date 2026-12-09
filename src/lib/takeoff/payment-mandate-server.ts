@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { TAKEOFF_PAYMENT_CHOICE_REQUIRED, TAKEOFF_PAYMENT_SETTINGS_CHANGED } from "@/lib/takeoff/payment-choice";
 import type { TakeoffExecutionSelection } from "@/lib/takeoff/preparation";
+import { TAKEOFF_API_CONNECTION_CHANGED } from "@/lib/takeoff/visible-status";
 
 type Service = ReturnType<typeof createServiceRoleClient>;
 export type TakeoffPaymentScope = ChatGptOwner & { projectId: string };
@@ -40,8 +41,7 @@ export function takeoffPaymentChoiceRequired(message: string) {
   return new ApiError({ status: 422, code: TAKEOFF_PAYMENT_CHOICE_REQUIRED, message });
 }
 
-export const TAKEOFF_API_CONNECTION_CHANGED =
-  "La clé API OpenAI du payeur a été remplacée ou retirée. Les résultats déjà enregistrés sont conservés.";
+export { TAKEOFF_API_CONNECTION_CHANGED };
 
 export function takeoffPaymentHostId(hostId: string) {
   // The installation ID is UUIDv4. UUIDv8 identifies its explicit-payment queue.

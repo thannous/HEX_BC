@@ -42,6 +42,8 @@ export type EstimateV3ExportDocument = {
   prepared: EstimateDocumentV3PreparedData;
   /** Faux pour l'aperçu d'un brouillon modifié depuis son gel. */
   frozen: boolean;
+  /** Lignes au choix d'offre illisible, comme les lit le contrôle de l'envoi (le DPGF client refuse un brouillon qui en a). */
+  unreadableOfferChoiceIds?: readonly string[];
 };
 
 export type EstimateV3ExportIdentity = {
@@ -69,7 +71,8 @@ export async function loadEstimateV3ExportDocument(versionId: string): Promise<E
     calcEngineVersion: 3, items: source.items, version: source.version,
     currency: source.version.currency, validiteJours: source.version.validite_jours,
   });
-  return { version: source.version, items: source.items, prepared, frozen: source.frozen };
+  return { version: source.version, items: source.items, prepared, frozen: source.frozen,
+    unreadableOfferChoiceIds: source.unreadableOfferChoiceIds };
 }
 
 export function euros(cents: number | null | undefined): number | null {

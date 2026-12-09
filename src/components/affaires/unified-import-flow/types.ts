@@ -108,7 +108,7 @@ export type PreviewStepResult = {
   saleCoefficients?: { fo: number; mo: number };
 };
 
-/** Targets whose values the line preview explains: hours, majoration, parameters, controls. */
+/** Targets whose values the line preview explains: hours, majoration, parameters, controls, imposed sale prices. */
 export function mappingNeedsLinesPreview(mapping: Record<string, string>) {
   return Object.values(mapping).some(
     (target) =>
@@ -116,6 +116,7 @@ export function mappingNeedsLinesPreview(mapping: Record<string, string>) {
       target === "labor_hours_per_unit" ||
       target.startsWith("h_mo_majoration") ||
       target.startsWith("param_") ||
-      target === "control_unit_price"
+      target === "control_unit_price" ||
+      target === "imposed_pu_ht"
   );
 }

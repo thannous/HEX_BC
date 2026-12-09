@@ -34,6 +34,7 @@ export type EstimateEditorExportController = {
     exportExcel: () => Promise<void>;
     exportCsv: () => Promise<void>;
     exportDpgf: () => Promise<void>;
+    exportDpgfClient: () => Promise<void>;
     exportBdc: () => Promise<void>;
   };
   meta: {
@@ -44,9 +45,15 @@ export type EstimateEditorExportController = {
      * écrit par le serveur depuis le document pour une v3 (GET …/export?format=csv, sous-lot 2.7b), comme Excel.
      */
     isCsvDisabled: boolean;
+    /** DPGF client : moteur 3 seulement (le serveur refuse une v1). */
+    isDpgfClientDisabled: boolean;
+    /** Pourquoi le DPGF client n'est pas proposé, affiché dans son entrée ; null quand il l'est. */
+    dpgfClientUnavailableReason: string | null;
     loadingLabel: string;
   };
 };
+
+export const DPGF_CLIENT_V3_ONLY_HINT = "Disponible pour les devis moteur 3";
 
 export function useEstimateEditorExportController(input: {
   versionId: string;
@@ -62,6 +69,11 @@ export function useEstimateEditorExportController(input: {
   isLaborSplitEnabled: boolean;
   /** Moteur 3 : CSV écrit par le serveur depuis le document v3, jamais recalculé dans le navigateur. */
   isV3?: boolean;
+  /**
+   * Enregistre les modifications en attente ; faux si elles n'ont pas pu l'être. Le DPGF client relit la version
+   * enregistrée : sans elle, il pourrait remettre au client un montant que l'éditeur n'affiche plus.
+   */
+  flushBeforeClientExport?: () => Promise<boolean>;
   reportError: (message: string) => void;
   resolveErrorMessage: (message: string) => string;
 }): EstimateEditorExportController {
@@ -78,6 +90,7 @@ export function useEstimateEditorExportController(input: {
     qualityCounts,
     isLaborSplitEnabled,
     isV3 = false,
+    flushBeforeClientExport,
     reportError,
     resolveErrorMessage,
   } = input;
@@ -224,6 +237,23 @@ export function useEstimateEditorExportController(input: {
     });
   }, [runStreamingExport]);
 
+  // An issued version (sent, accepted, archived) exports its frozen document: it has no pending change to save, and its
+  // save is blocked. Only an editable draft is saved first.
+  const isDraft = version?.status === "draft";
+  const exportDpgfClient = useCallback(async () => {
+    if (isExporting || !isV3) return;
+    if (isDraft && flushBeforeClientExport && !(await flushBeforeClientExport())) {
+      reportError("Enregistrez les modifications du devis avant d'exporter le DPGF client.");
+      return;
+    }
+    await runStreamingExport({
+      mode: "dpgf_client",
+      includeModeQueryParam: true,
+      logMessage: "Erreur lors de l'export DPGF client.",
+      fallbackMessage: "Impossible d'exporter le DPGF client.",
+    });
+  }, [flushBeforeClientExport, isDraft, isExporting, isV3, reportError, runStreamingExport]);
+
   const exportBdc = useCallback(async () => {
     await runStreamingExport({
       mode: "bdc",
@@ -307,13 +337,15 @@ export function useEstimateEditorExportController(input: {
     [activeMode, isExporting]
   );
   const actions = useMemo(
-    () => ({ exportExcel, exportCsv, exportDpgf, exportBdc }),
-    [exportBdc, exportCsv, exportDpgf, exportExcel]
+    () => ({ exportExcel, exportCsv, exportDpgf, exportDpgfClient, exportBdc }),
+    [exportBdc, exportCsv, exportDpgf, exportDpgfClient, exportExcel]
   );
 
   let loadingLabel = "Export XLSX...";
   if (activeMode === "dpgf") {
     loadingLabel = "Export DPGF...";
+  } else if (activeMode === "dpgf_client") {
+    loadingLabel = "Export DPGF client...";
   } else if (activeMode === "bdc") {
     loadingLabel = "Export BDC V1.1...";
   } else if (activeMode === "csv") {
@@ -330,6 +362,8 @@ export function useEstimateEditorExportController(input: {
       isCsvDisabled: isV3
         ? isExporting || !version
         : isExporting || !version || !settings || !totals,
+      isDpgfClientDisabled: isExporting || !version || !isV3,
+      dpgfClientUnavailableReason: version && !isV3 ? DPGF_CLIENT_V3_ONLY_HINT : null,
       loadingLabel,
     }),
     [isExporting, isV3, loadingLabel, settings, totals, version]

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -324,6 +325,103 @@ describe("AddManualPosteDialog on a plan", () => {
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ itemId: CREATED_ID, answerId: ANSWER, label: "Siphon de sol" }));
     expect(posted).toEqual([{ url: `/api/affaires/${PROJECT_ID}/takeoff/manual-postes`, body: expect.objectContaining({
       job_id: JOB, label: "Siphon de sol", unit: "u", section_of_item_id: ITEM_1, measurement_basis: null, qualifiers: {} }) }]);
+  });
+
+  it("proposes the unit the name says, says so, and stops once the member touches the unit", async () => {
+    const posted: Array<{ url: string; body: Record<string, unknown> }> = [];
+    stub(false, posted);
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter un poste manuel" }));
+    const label = await screen.findByLabelText("Désignation du poste");
+    const unit = screen.getByLabelText<HTMLInputElement>("Unité (vide : à préciser)");
+    expect(unit.value).toBe("");
+
+    fireEvent.change(label, { target: { value: "Plinthes bois" } });
+    expect(unit.value).toBe("ml");
+    expect(unit).toHaveAccessibleDescription("Proposée d’après le nom");
+    fireEvent.change(label, { target: { value: "Carrelage grès" } });
+    expect(unit.value).toBe("m²");
+    // Two families, or none: the field stays empty, as without a proposal.
+    fireEvent.change(label, { target: { value: "Peinture des portes" } });
+    expect(unit.value).toBe("");
+    expect(screen.queryByTestId("poste-manuel-unite-proposee")).toBeNull();
+
+    // A unit the member gives is never replaced, even by a name that says another.
+    fireEvent.change(label, { target: { value: "Radiateur" } });
+    expect(unit.value).toBe("u");
+    fireEvent.change(unit, { target: { value: "ens" } });
+    fireEvent.change(label, { target: { value: "Tube cuivre" } });
+    expect(unit.value).toBe("ens");
+    expect(screen.queryByTestId("poste-manuel-unite-proposee")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter au métré" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]!.body).toEqual(expect.objectContaining({ label: "Tube cuivre", expected_unit: "ens" }));
+  });
+
+  it("keeps a quick unit chosen before the name", async () => {
+    stub(false, []);
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter un poste manuel" }));
+    const label = await screen.findByLabelText("Désignation du poste");
+    fireEvent.click(within(screen.getByRole("group", { name: "Unités rapides" })).getByRole("button", { name: "Ft" }));
+    fireEvent.change(label, { target: { value: "Béton de propreté" } });
+    expect(screen.getByLabelText<HTMLInputElement>("Unité (vide : à préciser)").value).toBe("Ft");
+  });
+
+  it("on a plan, fills the unit the name says over « u »: a length is added to the list, a name that says nothing keeps « u »", async () => {
+    stub(true, []);
+    openOnPlan();
+    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    const label = screen.getByLabelText("Désignation du poste");
+    const unit = screen.getByLabelText<HTMLInputElement>("Unité (vide : à préciser)");
+    expect(unit.value).toBe("u");
+    // The estimator's gesture: the name typed in one go on a plan.
+    fireEvent.change(label, { target: { value: "Tuyauterie PVC EU Ø125" } });
+    expect(unit.value).toBe("ml");
+    expect(unit).toHaveAccessibleDescription("Proposée d’après le nom");
+    expect(create).toBeDisabled();
+    expect(screen.getByTestId("poste-manuel-unite-comptee")).toBeVisible();
+    for (const [name, expected] of [["Carrelage grès", "m²"], ["Béton", "m³"], ["Lavabo", "u"], ["Peinture des portes", "u"]] as const) {
+      fireEvent.change(label, { target: { value: name } });
+      expect(unit.value).toBe(expected);
+    }
+    // A name that says no family, or two, gives the plan's default back: counted, pointed.
+    expect(screen.queryByTestId("poste-manuel-unite-proposee")).toBeNull();
+    expect(create).toBeEnabled();
+  });
+
+  it("follows the name while the member only visits the unit at the keyboard, and never replaces a unit they typed", async () => {
+    const user = userEvent.setup();
+    stub(true, []);
+    openOnPlan();
+    await screen.findByRole("button", { name: "Créer et pointer" });
+    const label = screen.getByLabelText("Désignation du poste");
+    const unit = screen.getByLabelText<HTMLInputElement>("Unité (vide : à préciser)");
+    await user.click(label);
+    await user.type(label, "Tuyauterie PVC EU Ø125");
+    expect(unit.value).toBe("ml");
+    // Tab into the unit: the proposal is what it shows, focus changes nothing.
+    await user.tab();
+    expect(unit).toHaveFocus();
+    expect(unit.value).toBe("ml");
+    expect(unit).toHaveAccessibleDescription("Proposée d’après le nom");
+    // Back to the name without choosing: the proposal still follows it.
+    await user.tab({ shift: true });
+    await user.clear(label);
+    await user.type(label, "Lavabo");
+    expect(unit.value).toBe("u");
+    await user.clear(label);
+    await user.type(label, "Goulotte");
+    expect(unit.value).toBe("ml");
+    // Typed in the field, the unit is the member's: no name moves it again.
+    await user.clear(unit);
+    await user.type(unit, "ens");
+    expect(unit.value).toBe("ens");
+    expect(screen.queryByTestId("poste-manuel-unite-proposee")).toBeNull();
+    await user.tab({ shift: true });
+    await user.clear(label);
+    await user.type(label, "Carrelage grès");
+    expect(unit.value).toBe("ens");
   });
 
   it("asks a counted unit to point the poste, and adds to the list only with another one", async () => {

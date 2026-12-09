@@ -36,6 +36,12 @@ import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasur
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
+import { SharedBandsBar } from "@/components/takeoff/shared-bands/SharedBandsBar";
+import { SharedBandsLayer } from "@/components/takeoff/shared-bands/SharedBandsLayer";
+import { SharedBandsScope } from "@/components/takeoff/shared-bands/SharedBandsScope";
+import { useReadingBandSignal } from "@/components/takeoff/shared-bands/useReadingBandSignal";
+import { useVectorOfferBand } from "@/components/takeoff/shared-bands/useVectorOfferBand";
+import { noteWithBandSentence } from "@/lib/takeoff/shared-bands/bands";
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
@@ -1001,6 +1007,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     ? { viewer: String(readerIdentity(reader)), jobId: answer.jobId, planFileId: view.plan.planFileId, offer: vectorOffer, version } : null);
   // What the offer shown is of: the poste, its answer (its reading), the plan and the vector observation.
   const vectorOfferShown = vectorOffer ? `${itemId}|${answer?.answerId ?? ""}|${view?.plan.key ?? ""}|${vectorOffer.observationId}` : null;
+  // A shared band this sheet does not count leaves the part of the run inside it out of the entry it opens.
+  const vectorBand = useVectorOfferBand(projectId, view?.plan.contentSha256 ?? null, vectorOffer, vectorRun);
+  // The other lengths of the reading only say what of them lies in such a band: they are not recalculated.
+  const readingBand = useReadingBandSignal({ projectId, planContentSha256: view?.plan.contentSha256 ?? null, viewer: String(readerIdentity(reader)),
+    jobId: answer?.jobId ?? null, planFileId: view?.plan.planFileId ?? null, observations: answer?.observations ?? null, skip: Boolean(vectorBand) });
   const latestVectorOffer = useRef<string | null>(null);
   latestVectorOffer.current = vectorOfferShown;
   const showVectorLength = (offer: VectorLengthOffer) => {
@@ -1016,8 +1027,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       const tapped = vectorOfferShown;
       void recheckVectorRun().then((still) => {
         if (!still || latestVectorOffer.current !== tapped) return;
-        retainLatest.current({ quantity: formatHandFigure(vectorOffer.quantity), unit: vectorOffer.unit,
-          note: vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null),
+        const note = vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null);
+        retainLatest.current({ quantity: formatHandFigure(vectorBand?.quantity ?? vectorOffer.quantity), unit: vectorOffer.unit,
+          note: vectorBand ? noteWithBandSentence(note, vectorBand.sentence) : note,
           origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
       });
     }} /> : null;
@@ -1402,6 +1414,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           onScopeRead={updateSymbolCountRead}
           onPage={(plan, page) => go({ planKey: plan.planKey, jobId: plan.jobId, page, answerId: plan.answerId, observationId: null, source: null },
             tableScope.kind === "plan" && tableScope.planKey !== plan.planKey ? tableQueryForPlan(tableQuery, plan.planKey) : undefined)}>
+          <SharedBandsScope projectId={projectId} canEdit={canReview}
+            sheet={layersSheet ? { planContentSha256: layersSheet.planContentSha256, page: layersSheet.page } : null}
+            suggestedName={`${view?.plan.name ?? "Cette feuille"}${(plan.pageCount ?? 1) > 1 ? ` · p. ${opening.page}` : ""}`}>
           <HandMeasuresScope projectId={projectId} target={handTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
             showPage={(next) => go({ page: next, observationId: null })}>
             <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
@@ -1431,6 +1446,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
+                      {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
+                      <SharedBandsLayer frame={frame} />
                       {vectorOffer ? <VectorRunLayer frame={frame} page={vectorOffer.page} run={vectorRun} /> : null}
                       <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
                     </Fragment>
@@ -1444,6 +1461,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
                   {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
+                  {showItem ? <SharedBandsBar vectorSentence={vectorBand?.said ?? readingBand} /> : null}
                   {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
                   {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
                     <Spinner aria-label="Chargement" />Chargement du plan…
@@ -1503,6 +1521,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           </CountSymbolReviewReader>
             </PlanLayersScope>
           </HandMeasuresScope>
+          </SharedBandsScope>
         </CountSymbolSearchScope>
       </CountMarksScope>
       </NewPosteOnPlanProvider>

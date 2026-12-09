@@ -56,6 +56,9 @@ import {
   priceReuseApplyInputSchema, priceReuseApplySchema, priceReuseArbitrationInputSchema, priceReuseArbitrationSchema,
   priceReusePreviewInputSchema, priceReusePreviewSchema,
 } from "@/lib/estimates/price-reuse-contracts";
+import {
+  priceProposalApplyInputSchema, priceProposalApplySchema, priceProposalPreviewSchema,
+} from "@/lib/estimates/price-proposal-contracts";
 import { z } from "zod";
 
 import { purchaseOrderItemHistorySchema } from "@/lib/purchase-orders/schemas";
@@ -89,6 +92,8 @@ import {
   purchaseOrderUpdateSchema,
   routeContractUuidSchema as uuidSchema,
   takeoffPlanSetUpdateSchema,
+  draftLockSessionHeaderParameter,
+  ifMatchRequiredHeaderParameter,
   versionIdParameter,
   type RouteContract,
 } from "@/lib/openapi/route-contracts";
@@ -458,6 +463,31 @@ const estimateWorkflowContracts: RouteContract[] = [
     body: { schema: priceReuseApplyInputSchema, description: "Reference a son jeton de comparaison, cle et lignes retenues." },
     success: [{ status: "200", description: "Prix repris et PU de vente obtenus.",
       schema: { schemaName: "ApplyEstimatePriceReuseResponse", schema: z.object({ ok: z.literal(true), data: priceReuseApplySchema }), io: "output" } }],
+  },
+  {
+    id: "preview-estimate-price-proposals",
+    method: "post",
+    path: "/api/estimates/{versionId}/price-proposals/preview",
+    summary: "Proposer les prix des lignes sans prix",
+    description: "Sans ecriture (TI-808, docs/metier/reprise-des-prix.md). Avant toute recherche : droit d'ecrire les devis (403 ESTIMATE_WRITE_ROLE_REQUIRED) et bail de page actif du brouillon (409 LOCK_REQUIRED). Brouillon moteur 3 seulement (409 PRICE_PROPOSAL_ENGINE_UNSUPPORTED ; version non brouillon 403 READ_ONLY). Pour chaque ligne chiffrable (priced, not_priced) sans PR FO, heures, PU impose, offre retenue ni origine FO, cherche un prix dans l'entreprise active : offres fournisseurs eligibles et prix de reference des articles trouves par la recherche du menu de la ligne, et lignes chiffrees des devis envoyes ou acceptes moteur 3 que le membre peut ouvrir, dans la devise du brouillon (les 10 plus recents admissibles, liste parcourue jusqu'au bout au besoin ; sources.unreadable_previous_estimates compte les devis illisibles hors refus d'acces : recherche partielle). Toujours dans l'unite de la ligne (conversion d'achat 2.9 seulement) ; une cote contraire exclut un article ; une pose seule ne prend que le prix d'une pose seule. Chaque proposition donne sa source, ce qu'elle comprend (fourniture seule, fourni pose, pose seule), une confiance (high, medium, low), le PR FO ecrit, le PU que l'ecrivain de lot v3 ecrirait (sa simulation dry_run au jeton de la version : K FO automatique, provision et regles d'offre comprises) et le brut HT de la ligne a ce PU. Une proposition que la simulation refuse n'est pas proposee. explicit_choice_required signale une fourniture seule sur une ligne qui ne se dit pas fourniture seule : aucune pose comptee, jamais cochee d'office. Aucune ecriture.",
+    tags: ["Estimates"],
+    pathParameters: [versionIdParameter],
+    headerParameters: [draftLockSessionHeaderParameter],
+    success: [{ status: "200", description: "Propositions par ligne, a confirmer.",
+      schema: { schemaName: "PreviewEstimatePriceProposalsResponse", schema: z.object({ ok: z.literal(true), data: priceProposalPreviewSchema }), io: "output" } }],
+  },
+  {
+    id: "apply-estimate-price-proposals",
+    method: "post",
+    path: "/api/estimates/{versionId}/price-proposals",
+    summary: "Appliquer les prix proposes confirmes",
+    description: "Ecriture atomique du brouillon moteur 3 par l'ecrivain de lot v3, au jeton If-Match exact, avec un bail de page actif et la cle operation_key. Les propositions des lignes choisies sont recalculees et simulees par l'ecrivain : seule une proposition courante, au PR FO et au PU montres (expected_supply_cost_cents, expected_pu_ht_cents), est ecrite. La designation, l'unite, la quantite et la TVA de la ligne ne changent pas. Refus nommes, rien n'est ecrit : brouillon modifie depuis la recherche 409 PRICE_PROPOSAL_TARGET_CHANGED, ligne qui a pris un prix 409 PRICE_PROPOSAL_LINE_ALREADY_PRICED, proposition disparue 409 PRICE_PROPOSAL_STALE, prix change 409 PRICE_PROPOSAL_PRICE_CHANGED, recu de plus de 2 Mio 413 PRICE_PROPOSAL_TOO_LARGE ; version non brouillon 403 READ_ONLY. Rejeu : If-Match doit etre present, puis le recu est lu avant la comparaison du jeton. La cle d'ecriture derive de operation_key et de l'empreinte canonique de la demande (route, version, target_updated_at a la microseconde, puis pour chaque ligne proposal_id, PR FO et PU confirmes) : seule la meme demande retrouve son recu et renvoie son succes d'origine, meme avec un jeton devenu ancien. Une autre demande sous la meme operation_key n'est jamais rejouee : elle repasse toutes les verifications. Deux envois simultanes de la meme demande n'ecrivent qu'une fois (sinon 409 PRICE_PROPOSAL_IDEMPOTENCY_CONFLICT).",
+    tags: ["Estimates"],
+    pathParameters: [versionIdParameter],
+    headerParameters: [ifMatchRequiredHeaderParameter, draftLockSessionHeaderParameter],
+    body: { schema: priceProposalApplyInputSchema, description: "Jeton de recherche, cle et propositions retenues." },
+    success: [{ status: "200", description: "Prix appliques et PU de vente obtenus.",
+      schema: { schemaName: "ApplyEstimatePriceProposalsResponse", schema: z.object({ ok: z.literal(true), data: priceProposalApplySchema }), io: "output" } }],
   },
   {
     id: "duplicate-estimate-section",

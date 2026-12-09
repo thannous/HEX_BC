@@ -299,6 +299,49 @@ describe("readCostingWorkbookRows", () => {
     ]);
   });
 
+  it("reads the unit a designation ends with when the row gives none, and keeps the designation as written", () => {
+    const result = read(
+      article({ "ID": "D.1", "Caractéristique": "Tube cuivre 14/16 (ml)", "Unité": "" }),
+      article({ "ID": "D.2", "Caractéristique": "Coude PVC 100 /u", "Unité": "" }),
+      article({ "ID": "D.3", "Caractéristique": "Carrelage grès (m²)", "Unité": "" }),
+      // A size is never a unit: « u » stays a default to check.
+      article({ "ID": "D.4", "Caractéristique": "Tube PVC DN 100", "Unité": "" }),
+      article({ "ID": "D.5", "Caractéristique": "Câble souple (2,5 mm)", "Unité": "" }),
+      // The row's own unit always wins over its designation.
+      article({ "ID": "D.6", "Caractéristique": "Gaine (ml)", "Unité": "u" }),
+      // A flow is a ratio, a lone capital a male thread; a slash after a word is a unit.
+      article({ "ID": "D.7", "Caractéristique": "Circulateur 25 m³ / h", "Unité": "" }),
+      article({ "ID": "D.8", "Caractéristique": "Coude fileté mâle (M)", "Unité": "" }),
+      article({ "ID": "D.9", "Caractéristique": "Plinthe/ml", "Unité": "" }),
+      article({ "ID": "D.10", "Caractéristique": "Tube PER 16 le ml", "Unité": "" }),
+    );
+    expect(result.articles.map(({ designation, unit, unit_defaulted, unit_from_designation }) =>
+      [designation, unit, unit_defaulted, unit_from_designation])).toEqual([
+      ["Tube cuivre 14/16 (ml)", "ml", false, true],
+      ["Coude PVC 100 /u", "u", false, true],
+      ["Carrelage grès (m²)", "m2", false, true],
+      ["Tube PVC DN 100", "u", true, false],
+      ["Câble souple (2,5 mm)", "u", true, false],
+      ["Gaine (ml)", "u", false, false],
+      ["Circulateur 25 m³ / h", "u", true, false],
+      ["Coude fileté mâle (M)", "u", true, false],
+      ["Plinthe/ml", "ml", false, true],
+      ["Tube PER 16 le ml", "ml", false, true],
+    ]);
+    expect(result.issues.filter(({ message }) => message.startsWith("Unité absente")).map(({ reference, message }) => [reference, message]))
+      .toEqual([
+        ["D.1", "Unité absente : « ml » lue dans la désignation."],
+        ["D.2", "Unité absente : « u » lue dans la désignation."],
+        ["D.3", "Unité absente : « m2 » lue dans la désignation."],
+        ["D.4", "Unité absente : « u » retenue."],
+        ["D.5", "Unité absente : « u » retenue."],
+        ["D.7", "Unité absente : « u » retenue."],
+        ["D.8", "Unité absente : « u » retenue."],
+        ["D.9", "Unité absente : « ml » lue dans la désignation."],
+        ["D.10", "Unité absente : « ml » lue dans la désignation."],
+      ]);
+  });
+
   it("keeps the grade of a stainless material (10)", () => {
     const result = read(
       article({ "ID": "A.1", "Caractéristique": "Té", "Matériau": "Inox 316L serti" }),

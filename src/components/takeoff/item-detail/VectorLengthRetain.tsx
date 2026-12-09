@@ -27,7 +27,10 @@ import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
  * The run of the offer on its page: being read; placed (its label as the plan prints it, its segments, the doubts that
  * keep it from one tap); or not offered (not placeable, its line excluded or corrected since).
  */
-export type VectorRun = { status: "reading" } | { status: "located"; label: string | null; segments: PlanBox[]; doubts: string[] }
+export type VectorRun = { status: "reading" }
+  | { status: "located"; label: string | null; segments: PlanBox[]; doubts: string[];
+    /** The page's size in points, as the reading kept it: a share of the run's length is measured on it. */
+    size: { width: number; height: number } }
   | { status: "missing" };
 
 type RunRequest = { viewer: string; jobId: string; planFileId: string; page: number; itemId: string; metres: number };
@@ -41,7 +44,8 @@ async function readRun({ viewer, jobId, planFileId, page, itemId, metres }: RunR
   const shown = places?.find((entry) => entry.plan_file_id === planFileId && entry.source_page === page);
   const item = shown?.located.find((entry) => entry.takeoff_item_id.toLowerCase() === itemId.toLowerCase());
   const segments = item && shown && vectorLineStillSays({ metres }, item) ? vectorGeometrySegments(item.geometry, shown.reading) : null;
-  return item && segments ? { status: "located", label: item.dxf_label?.trim() || null, segments, doubts: vectorLineDoubts(item) }
+  return item && shown && segments ? { status: "located", label: item.dxf_label?.trim() || null, segments, doubts: vectorLineDoubts(item),
+    size: { width: shown.reading.size_pt[0], height: shown.reading.size_pt[1] } }
     : { status: "missing" };
 }
 

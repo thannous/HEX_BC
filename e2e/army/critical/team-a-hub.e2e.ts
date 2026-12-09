@@ -197,7 +197,7 @@ async function pricedDraftWithoutPdf({ app, browser, army }: ArmyUi, label: stri
 
 /** The blockers a send-blocked list names: title, then description, for each. */
 const namedBlockers = (browser: ArmyUi["browser"]) => browser.evaluate(() => Array.from(
-  document.querySelectorAll("[aria-label='Anomalies bloquant l’envoi'] > li"),
+  document.querySelectorAll("[aria-label='Points bloquant l’envoi'] > li"),
   (item) => Array.from(item.querySelectorAll("p"), (line) => line.textContent?.trim() ?? ""),
 ));
 const MISSING_PDF = ["PDF absent", "Aucun document PDF n'est généré pour cette version. Lancez une génération avant l'envoi."];
@@ -231,10 +231,10 @@ armyTest("HUB14 the affaire leads to its draft's estimate page, which names the 
 
   // Named as the page opens, beside « Marquer envoyé », before any status request.
   await expect(screen.getByRole("button", "Marquer envoyé", { exact: true })).toBeVisible();
-  const blockers = screen.getByRole("list", "Anomalies bloquant l’envoi", { exact: true });
+  const blockers = screen.getByRole("list", "Points bloquant l’envoi", { exact: true });
   await expect(blockers).toBeVisible({ timeout: 30_000 });
   expect(await namedBlockers(browser)).toEqual([MISSING_PDF]);
-  await expect(screen.getByText("Envoi bloqué : une anomalie à lever avant l’envoi.", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Envoi bloqué : un point bloquant à lever avant l’envoi.", { exact: true })).toBeVisible();
   await app.screenshot("HUB14-send-blocked-named");
   expect((await readEstimate(browser, estimate.versionId)).version.status).toBe("draft");
 
@@ -265,9 +265,9 @@ armyTest("HUB13 the editor names the missing PDF among the send's blockers, and 
   const alert = screen.getByTestId("estimate-editor-alert-send-blocked");
   await expect(alert).toBeVisible({ timeout: 30_000 });
   // One line whatever the blockers (the grid under it never moves); the detail opens on demand.
-  await expect(alert.getByText("Envoi bloqué : une anomalie à lever avant l’envoi.", { exact: true })).toBeVisible();
+  await expect(alert.getByText("Envoi bloqué : un point bloquant à lever avant l’envoi.", { exact: true })).toBeVisible();
   await alert.getByText("Voir le détail", { exact: true }).click();
-  await expect(alert.getByRole("list", "Anomalies bloquant l’envoi", { exact: true })).toBeVisible();
+  await expect(alert.getByRole("list", "Points bloquant l’envoi", { exact: true })).toBeVisible();
   expect(await namedBlockers(browser)).toEqual([MISSING_PDF]);
   // « PDF absent » may be forced by an administrator: the alert says so, and no more.
   await expect(alert.getByText("Un administrateur peut aussi forcer l’envoi.", { exact: true })).toBeVisible();

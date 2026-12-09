@@ -288,3 +288,62 @@ describe("useEstimateEditorExportController CSV export", () => {
     });
   });
 });
+
+describe("useEstimateEditorExportController client DPGF export", () => {
+  it("saves pending changes, then requests the client DPGF", async () => {
+    const order: string[] = [];
+    const flushBeforeClientExport = vi.fn(async () => { order.push("flush"); return true; });
+    mocks.exportEstimate.mockImplementation(async () => { order.push("export"); return { filename: "DPGF.xlsx", size: 1 }; });
+    const { result } = renderHook(() => useEstimateEditorExportController(createInput({ isV3: true, flushBeforeClientExport })));
+
+    await act(async () => { await result.current.actions.exportDpgfClient(); });
+
+    expect(order).toEqual(["flush", "export"]);
+    expect(mocks.exportEstimate).toHaveBeenCalledWith("version-1", "xlsx", { mode: "dpgf_client" });
+  });
+
+  it("does not export when the pending changes could not be saved", async () => {
+    const reportError = vi.fn();
+    const { result } = renderHook(() => useEstimateEditorExportController(createInput({
+      isV3: true, reportError, flushBeforeClientExport: async () => false,
+    })));
+
+    await act(async () => { await result.current.actions.exportDpgfClient(); });
+
+    expect(mocks.exportEstimate).not.toHaveBeenCalled();
+    expect(reportError).toHaveBeenCalledWith("Enregistrez les modifications du devis avant d'exporter le DPGF client.");
+  });
+
+  it("exports an issued version's frozen document without saving first", async () => {
+    for (const status of ["sent", "accepted", "archived"]) {
+      mocks.exportEstimate.mockClear();
+      const flushBeforeClientExport = vi.fn(async () => false);
+      const reportError = vi.fn();
+      const { result } = renderHook(() => useEstimateEditorExportController(createInput({
+        isV3: true, reportError, flushBeforeClientExport,
+        version: { id: "version-1", version_number: 2, status } as EstimateVersionRow,
+      })));
+
+      await act(async () => { await result.current.actions.exportDpgfClient(); });
+
+      expect(flushBeforeClientExport).not.toHaveBeenCalled();
+      expect(reportError).not.toHaveBeenCalled();
+      expect(mocks.exportEstimate).toHaveBeenCalledWith("version-1", "xlsx", { mode: "dpgf_client" });
+    }
+  });
+
+  it("keeps the entry inactive on an engine 1 version, with the reason shown in it", async () => {
+    const flushBeforeClientExport = vi.fn(async () => true);
+    const engine1 = renderHook(() => useEstimateEditorExportController(createInput({ isV3: false, flushBeforeClientExport })));
+
+    expect(engine1.result.current.meta.isDpgfClientDisabled).toBe(true);
+    expect(engine1.result.current.meta.dpgfClientUnavailableReason).toBe("Disponible pour les devis moteur 3");
+    await act(async () => { await engine1.result.current.actions.exportDpgfClient(); });
+    expect(flushBeforeClientExport).not.toHaveBeenCalled();
+    expect(mocks.exportEstimate).not.toHaveBeenCalled();
+
+    const engine3 = renderHook(() => useEstimateEditorExportController(createInput({ isV3: true })));
+    expect(engine3.result.current.meta.isDpgfClientDisabled).toBe(false);
+    expect(engine3.result.current.meta.dpgfClientUnavailableReason).toBeNull();
+  });
+});

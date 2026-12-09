@@ -29,12 +29,15 @@ import {
 } from "@/lib/imports/payload";
 import {
   EMPTY_CELL_SENTINELS,
+  readImposedPuField,
+  RESERVE_MENTION,
   resolveImportRowTitle,
   resolveImportStructure,
   type ImportStructureDecision,
   type ImportStructureLevel,
   type ImportStructureRow,
 } from "@/lib/imports/structure";
+import { IMPOSED_PU_MAPPING_TARGET } from "@/lib/mappings/target-fields";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { asRecord } from "@/lib/value-guards";
 
@@ -69,8 +72,8 @@ export type ImportFlowLineValuesContext = {
 };
 
 export const IMPORT_PREVIEW_REQUIRED_MESSAGE =
-  "Ce DPGF porte des heures par unité ou une ligne de paramètres de classeur (OPTIMA) : importez-le depuis " +
-  "l’affaire (« Importer la DPGF ») pour vérifier l’aperçu h/u × Q et choisir le rôle MO.";
+  "Ce DPGF porte des heures par unité, une ligne de paramètres de classeur (OPTIMA) ou des PU de vente imposés : " +
+  "importez-le depuis l’affaire (« Importer la DPGF ») pour vérifier l’aperçu (h/u × Q, rôle MO, PU imposés).";
 
 export type ImportFlowMappedRowInput = {
   id: string;
@@ -98,6 +101,9 @@ export type ValidImportFlowLine = {
   // Engine 3 only (2.8, D9): unit code of the shared referential and pricing status of the line.
   unitCode?: string | null;
   pricingStatus?: EstimateV3PricingStatus;
+  // Engine 3 only: the line's PU de vente imposé (integer cents, > 0) read from « PU de vente imposé HT »; absent
+  // when the column is not mapped, so the payload of such an import stays the one it was.
+  imposedPuHtCents?: number;
   hMoMajoration: number;
   kMo: number;
   laborRoleId?: string | null;
@@ -131,6 +137,7 @@ export type InvalidImportFlowLineReason =
   | "undeclared_majoration_unit"
   | "preview_required"
   | "line_hours_require_hours_per_unit"
+  | "invalid_imposed_pu"
   | "invalid_row_payload";
 
 export type InvalidImportFlowLine = {
@@ -155,6 +162,28 @@ export type ImportWorkbookParameters = {
   majorationCoefficient: number | null;
 };
 
+/** A line the import keeps « Non chiffrée », named for the preview. */
+export type ImportImposedPuRow = { rowIndex: number; title: string };
+
+/**
+ * « PU de vente imposé HT » mapped, on an engine 3 import: what the lines receive. The total is the sum of the
+ * engine's line totals (⌈Q × PU⌋ for each line) before the version's discount and commercial rounding.
+ */
+export type ImportImposedPuSummary = {
+  imposedLines: number;
+  imposedTotalHtCents: number;
+  // Lines « Non chiffrée » because their PU is empty or absent, explicit zeros included.
+  withoutPuLines: number;
+  // Explicit PU at 0 read as empty: the preview names them (the preview sends the first ones).
+  zeroPuLines: number;
+  zeroPuRows: ImportImposedPuRow[];
+  // Lines marked « Réserve » in the PU column: « Non chiffrée », marked dpgf_reserve in their source metadata.
+  reserveLines: number;
+  reserveRows: ImportImposedPuRow[];
+  // Lines whose PU cell or unit is a status mention (Inclus, PM, HL, SO, NC): that status, no imposed PU.
+  statusLines: number;
+};
+
 export type NormalizeImportFlowRowsResult = {
   totalRows: number;
   validLines: ValidImportFlowLine[];
@@ -165,6 +194,8 @@ export type NormalizeImportFlowRowsResult = {
   zeroPriceRows: number;
   workbookParameters: ImportWorkbookParameters | null;
   unitPriceChecks: ImportUnitPriceCheck[];
+  // Null when « PU de vente imposé HT » is not mapped or the import is not for engine 3.
+  imposedPu: ImportImposedPuSummary | null;
 };
 
 export type NormalizeImportFlowRowsOptions = {
@@ -311,6 +342,7 @@ function computeImportLineV3(
     laborRateCents: number | null;
     pricingStatus: EstimateV3PricingStatus;
     unitCode: string | null;
+    imposedPuHtCents: number | null;
   },
   context: ImportFlowLineValuesContext
 ) {
@@ -345,6 +377,7 @@ function computeImportLineV3(
       labor_rate_cents: line.laborRateCents,
       labor_rate_atelier_cents: null,
       labor_rate_chantier_cents: null,
+      imposed_pu_ht_cents: line.imposedPuHtCents,
       pricing_status: line.pricingStatus,
       tax_rate_bp: line.taxRateBp,
       unit_code: line.unitCode,
@@ -445,6 +478,7 @@ export function normalizeMappedRowsForEstimateCreation(
   const preparedRows: PreparedImportFlowRow[] = [];
   const unitPriceChecks: ImportUnitPriceCheck[] = [];
   let zeroPriceRows = 0;
+  const isV3 = context.engine === 3;
 
   rows.forEach((row, index) => {
     const payload = asRecord(row.payload);
@@ -497,6 +531,20 @@ export function normalizeMappedRowsForEstimateCreation(
   );
   const detectStructure =
     options.detectStructure || (options.structureDecisions?.length ?? 0) > 0;
+  // A mapped « PU de vente imposé HT » is on every mapped row (null where the file has no cell).
+  const imposedPuColumn = preparedRows.some((row) => Object.hasOwn(row.mappedRow, IMPOSED_PU_MAPPING_TARGET));
+  const imposedPu: ImportImposedPuSummary | null = imposedPuColumn && isV3
+    ? {
+        imposedLines: 0,
+        imposedTotalHtCents: 0,
+        withoutPuLines: 0,
+        zeroPuLines: 0,
+        zeroPuRows: [],
+        reserveLines: 0,
+        reserveRows: [],
+        statusLines: 0,
+      }
+    : null;
 
   for (const row of preparedRows) {
     if (structure.footerRowIndexes.has(row.rowIndex)) {
@@ -559,9 +607,10 @@ export function normalizeMappedRowsForEstimateCreation(
       continue;
     }
 
+    // Imposed sale prices too: only the affaire's import, with its preview, carries them to the lines.
     if (
       context.entry !== "preview" &&
-      (workbookParameters !== null || !isMissingNumericValue(row.mappedRow.labor_hours_per_unit))
+      (workbookParameters !== null || !isMissingNumericValue(row.mappedRow.labor_hours_per_unit) || imposedPuColumn)
     ) {
       reject("preview_required");
       continue;
@@ -632,7 +681,6 @@ export function normalizeMappedRowsForEstimateCreation(
     }
     const hoursPerUnit = hoursPerUnitField.value;
     // 2.8 (D16): a v3 stores hours per unit, never a line total; such a column is chosen as h/u.
-    const isV3 = context.engine === 3;
     if (isV3 && (lineHoursField.value ?? 0) > 0) {
       reject("line_hours_require_hours_per_unit");
       continue;
@@ -662,7 +710,31 @@ export function normalizeMappedRowsForEstimateCreation(
     if (isV3) {
       // D9: the unit through the shared referential; a status mention gives a line at 0 €.
       const unit = normalizeMeasurementUnit(normalizeOptionalText(row.mappedRow.unit));
-      const pricingStatus = unit.pricingStatus ?? "priced";
+      let pricingStatus: EstimateV3PricingStatus = unit.pricingStatus ?? "priced";
+      // « PU de vente imposé HT » mapped: a priced line takes it as its PU de vente imposé; without one (empty,
+      // absent or 0) it is « Non chiffrée », never a PU at 0. « Réserve » in the PU cell is « Non chiffrée » whatever
+      // the unit says, the status a written reserve belongs to (offer-choice.ts), and stays marked in its source
+      // metadata. Otherwise a status mention of the unit wins over the PU cell, as before.
+      const imposedField = imposedPu ? readImposedPuField(row.mappedRow[IMPOSED_PU_MAPPING_TARGET]) : null;
+      // An unreadable PU is refused by name, unless the unit already gives the line another status.
+      if (imposedField?.status === "invalid" && pricingStatus === "priced") {
+        reject("invalid_imposed_pu");
+        continue;
+      }
+      let imposedPuHtCents: number | null = null;
+      // « Réserve » in the PU cell, or a priced line without a PU whose notes start with it (« Réserve : … »).
+      let reserveText: string | null = null;
+      if (imposedField?.status === "reserve") {
+        pricingStatus = "not_priced";
+        reserveText = imposedField.text;
+      } else if (imposedField && pricingStatus === "priced") {
+        if (imposedField.status === "value") imposedPuHtCents = imposedField.cents;
+        else if (imposedField.status === "mention") pricingStatus = imposedField.pricingStatus;
+        else {
+          pricingStatus = "not_priced";
+          if (notes !== null && RESERVE_MENTION.test(notes)) reserveText = notes;
+        }
+      }
       const priced = pricingStatus === "priced";
       const v3LaborRole = priced && (hoursPerUnit ?? 0) > 0 ? (context.laborRole ?? null) : null;
       let v3Line: ReturnType<typeof computeImportLineV3>;
@@ -678,6 +750,7 @@ export function normalizeMappedRowsForEstimateCreation(
           laborRateCents: v3LaborRole?.hourlyRateCents ?? null,
           pricingStatus,
           unitCode: unit.unitCode,
+          imposedPuHtCents,
         }, context);
       } catch (error) {
         if (!(error instanceof EstimateV3Error)) throw error;
@@ -692,7 +765,10 @@ export function normalizeMappedRowsForEstimateCreation(
         description: normalizeOptionalText(row.mappedRow.unit),
         notes,
         sourcePage,
-        sourceMetadata: lineSourceMetadata,
+        // A « Réserve » of the file stays identifiable on the line, with the text of its cell.
+        sourceMetadata: reserveText === null
+          ? lineSourceMetadata
+          : { ...lineSourceMetadata, dpgf_reserve: true, dpgf_reserve_text: reserveText },
         quantity: roundedQuantity,
         unitPriceHtCents,
         taxRateBp,
@@ -701,6 +777,7 @@ export function normalizeMappedRowsForEstimateCreation(
         hoursPerUnit,
         unitCode: unit.unitCode,
         pricingStatus,
+        ...(imposedPuHtCents !== null ? { imposedPuHtCents } : {}),
         hMoMajoration,
         kMo,
         laborRoleId: v3LaborRole?.id ?? null,
@@ -711,7 +788,25 @@ export function normalizeMappedRowsForEstimateCreation(
       };
       validLines.push(v3ImportLine);
       validItems.push(v3ImportLine);
-      if (priced && unitPriceHtCents === 0) zeroPriceRows += 1;
+      // A line at an imposed PU is not a line at 0 €, even without a supply price.
+      if (priced && unitPriceHtCents === 0 && imposedPuHtCents === null) zeroPriceRows += 1;
+      if (imposedPu && imposedField) {
+        if (imposedPuHtCents !== null) {
+          imposedPu.imposedLines += 1;
+          imposedPu.imposedTotalHtCents += v3Line.line_total_ht_cents;
+        } else if (reserveText !== null) {
+          imposedPu.reserveLines += 1;
+          imposedPu.reserveRows.push({ rowIndex: row.rowIndex, title });
+        } else if (imposedField.status === "mention" || unit.pricingStatus) {
+          imposedPu.statusLines += 1;
+        } else {
+          imposedPu.withoutPuLines += 1;
+          if (imposedField.status === "zero") {
+            imposedPu.zeroPuLines += 1;
+            imposedPu.zeroPuRows.push({ rowIndex: row.rowIndex, title });
+          }
+        }
+      }
       // D11 self-check: the v3 PU (an integer of cents) against « Prix Unitaire » to the cent.
       const expectedUnitPriceCents = priced ? readControlCentsForV3(row.mappedRow.control_unit_price) : null;
       if (expectedUnitPriceCents !== null && roundedQuantity > 0 && v3Line.pu_ht_cents !== null) {
@@ -794,6 +889,7 @@ export function normalizeMappedRowsForEstimateCreation(
     zeroPriceRows,
     workbookParameters,
     unitPriceChecks,
+    imposedPu,
   };
 }
 

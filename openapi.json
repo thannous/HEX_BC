@@ -15452,7 +15452,7 @@
           {
             "name": "mode",
             "in": "query",
-            "description": "Vue XLSX a produire : devis standard, DPGF ou BDC 1.1.",
+            "description": "Vue XLSX a produire : devis standard, DPGF de chiffrage, DPGF client (dpgf_client : N°, designation, quantite, unite, PU HT et montant HT, sous-totaux par section et total HT, sans donnee interne) ou BDC 1.1. Le DPGF client d'une version v1 recoit 409 ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY ; celui d'un brouillon dont les precisions n'annoncent pas une quantite provisionnelle, ou en gardent une phrase perimee, recoit 409 ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED, et un choix d'offre illisible 409 ESTIMATE_DPGF_CLIENT_OFFER_CHOICE_UNREADABLE. Une quantite provisionnelle sur un composant de kit, que le DPGF client ne publie pas, recoit 409 ESTIMATE_DPGF_CLIENT_KIT_COMPONENT_PROVISIONAL, quel que soit le statut.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExportModeQueryParameter"
@@ -18322,6 +18322,228 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiEstimatePdfLayoutConfigurationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/estimates/{versionId}/price-proposals": {
+      "post": {
+        "tags": [
+          "Estimates"
+        ],
+        "summary": "Appliquer les prix proposes confirmes",
+        "description": "Ecriture atomique du brouillon moteur 3 par l'ecrivain de lot v3, au jeton If-Match exact, avec un bail de page actif et la cle operation_key. Les propositions des lignes choisies sont recalculees et simulees par l'ecrivain : seule une proposition courante, au PR FO et au PU montres (expected_supply_cost_cents, expected_pu_ht_cents), est ecrite. La designation, l'unite, la quantite et la TVA de la ligne ne changent pas. Refus nommes, rien n'est ecrit : brouillon modifie depuis la recherche 409 PRICE_PROPOSAL_TARGET_CHANGED, ligne qui a pris un prix 409 PRICE_PROPOSAL_LINE_ALREADY_PRICED, proposition disparue 409 PRICE_PROPOSAL_STALE, prix change 409 PRICE_PROPOSAL_PRICE_CHANGED, recu de plus de 2 Mio 413 PRICE_PROPOSAL_TOO_LARGE ; version non brouillon 403 READ_ONLY. Rejeu : If-Match doit etre present, puis le recu est lu avant la comparaison du jeton. La cle d'ecriture derive de operation_key et de l'empreinte canonique de la demande (route, version, target_updated_at a la microseconde, puis pour chaque ligne proposal_id, PR FO et PU confirmes) : seule la meme demande retrouve son recu et renvoie son succes d'origine, meme avec un jeton devenu ancien. Une autre demande sous la meme operation_key n'est jamais rejouee : elle repasse toutes les verifications. Deux envois simultanes de la meme demande n'ecrivent qu'une fois (sinon 409 PRICE_PROPOSAL_IDEMPOTENCY_CONFLICT).",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "description": "Identifiant UUID de la version de devis.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ApplyEstimatePriceProposalsVersionIdParameter"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "description": "Jeton de concurrence obligatoire (updated_at).",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ApplyEstimatePriceProposalsIfMatchParameter"
+            }
+          },
+          {
+            "name": "x-estimate-draft-lock-session-id",
+            "in": "header",
+            "description": "Identifiant UUID stable de la page d'edition qui tient le verrou du brouillon.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ApplyEstimatePriceProposalsXEstimateDraftLockSessionIdParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Jeton de recherche, cle et propositions retenues.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyEstimatePriceProposalsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Prix appliques et PU de vente obtenus.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyEstimatePriceProposalsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/estimates/{versionId}/price-proposals/preview": {
+      "post": {
+        "tags": [
+          "Estimates"
+        ],
+        "summary": "Proposer les prix des lignes sans prix",
+        "description": "Sans ecriture (TI-808, docs/metier/reprise-des-prix.md). Avant toute recherche : droit d'ecrire les devis (403 ESTIMATE_WRITE_ROLE_REQUIRED) et bail de page actif du brouillon (409 LOCK_REQUIRED). Brouillon moteur 3 seulement (409 PRICE_PROPOSAL_ENGINE_UNSUPPORTED ; version non brouillon 403 READ_ONLY). Pour chaque ligne chiffrable (priced, not_priced) sans PR FO, heures, PU impose, offre retenue ni origine FO, cherche un prix dans l'entreprise active : offres fournisseurs eligibles et prix de reference des articles trouves par la recherche du menu de la ligne, et lignes chiffrees des devis envoyes ou acceptes moteur 3 que le membre peut ouvrir, dans la devise du brouillon (les 10 plus recents admissibles, liste parcourue jusqu'au bout au besoin ; sources.unreadable_previous_estimates compte les devis illisibles hors refus d'acces : recherche partielle). Toujours dans l'unite de la ligne (conversion d'achat 2.9 seulement) ; une cote contraire exclut un article ; une pose seule ne prend que le prix d'une pose seule. Chaque proposition donne sa source, ce qu'elle comprend (fourniture seule, fourni pose, pose seule), une confiance (high, medium, low), le PR FO ecrit, le PU que l'ecrivain de lot v3 ecrirait (sa simulation dry_run au jeton de la version : K FO automatique, provision et regles d'offre comprises) et le brut HT de la ligne a ce PU. Une proposition que la simulation refuse n'est pas proposee. explicit_choice_required signale une fourniture seule sur une ligne qui ne se dit pas fourniture seule : aucune pose comptee, jamais cochee d'office. Aucune ecriture.",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "description": "Identifiant UUID de la version de devis.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PreviewEstimatePriceProposalsVersionIdParameter"
+            }
+          },
+          {
+            "name": "x-estimate-draft-lock-session-id",
+            "in": "header",
+            "description": "Identifiant UUID stable de la page d'edition qui tient le verrou du brouillon.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PreviewEstimatePriceProposalsXEstimateDraftLockSessionIdParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Propositions par ligne, a confirmer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewEstimatePriceProposalsResponse"
                 }
               }
             }
@@ -86195,6 +86417,7 @@
         "enum": [
           "standard",
           "dpgf",
+          "dpgf_client",
           "bdc"
         ]
       },
@@ -94085,6 +94308,556 @@
               "sectionCountsByLevel",
               "hasConditions",
               "terms"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ApplyEstimatePriceProposalsVersionIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApplyEstimatePriceProposalsIfMatchParameter": {
+        "type": "string",
+        "minLength": 1
+      },
+      "ApplyEstimatePriceProposalsXEstimateDraftLockSessionIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApplyEstimatePriceProposalsRequest": {
+        "type": "object",
+        "properties": {
+          "target_updated_at": {
+            "type": "string"
+          },
+          "operation_key": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "selections": {
+            "minItems": 1,
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "line_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "proposal_id": {
+                  "type": "string",
+                  "pattern": "^(?:offer|article|estimate-line):[0-9a-f-]{36}$"
+                },
+                "expected_supply_cost_cents": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "expected_pu_ht_cents": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "line_id",
+                "proposal_id",
+                "expected_supply_cost_cents",
+                "expected_pu_ht_cents"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "target_updated_at",
+          "operation_key",
+          "selections"
+        ],
+        "additionalProperties": false
+      },
+      "ApplyEstimatePriceProposalsResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "applied_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "line_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "proposal_id": {
+                      "type": "string",
+                      "pattern": "^(?:offer|article|estimate-line):[0-9a-f-]{36}$"
+                    },
+                    "pu_ht_cents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "line_id",
+                    "title",
+                    "proposal_id",
+                    "pu_ht_cents"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "version": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "updated_at": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "updated_at"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "applied_count",
+              "lines",
+              "version"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "PreviewEstimatePriceProposalsVersionIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "PreviewEstimatePriceProposalsXEstimateDraftLockSessionIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "PreviewEstimatePriceProposalsResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "updated_at": {
+                    "type": "string"
+                  },
+                  "total_ht_cents": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "currency": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "updated_at",
+                  "total_ht_cents",
+                  "currency"
+                ],
+                "additionalProperties": false
+              },
+              "searched_line_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "line_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "unit_code": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "quantity": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "section_path": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "line_nature": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "current_gross_ht_cents": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "proposals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "proposal_id": {
+                            "type": "string",
+                            "pattern": "^(?:offer|article|estimate-line):[0-9a-f-]{36}$"
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "previous_estimate",
+                              "supplier_offer",
+                              "catalogue_reference"
+                            ]
+                          },
+                          "confidence": {
+                            "type": "string",
+                            "enum": [
+                              "high",
+                              "medium",
+                              "low"
+                            ]
+                          },
+                          "exact": {
+                            "type": "boolean"
+                          },
+                          "score": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "differences": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "designation": {
+                            "type": "string"
+                          },
+                          "supply_cost_cents": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hours_per_unit": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "pu_ht_cents": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "line_gross_ht_cents": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "scope": {
+                            "type": "string",
+                            "enum": [
+                              "supply_only",
+                              "supply_and_labor",
+                              "labor_only",
+                              "unknown"
+                            ]
+                          },
+                          "explicit_choice_required": {
+                            "type": "boolean"
+                          },
+                          "price_date": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "is_stale": {
+                            "type": "boolean"
+                          },
+                          "supplier_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "supplier_reference": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "product_reference": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "transport_mode": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "included",
+                                  "excluded"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "origin_estimate": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "version_id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "project_name": {
+                                    "type": "string"
+                                  },
+                                  "version_number": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "status": {
+                                    "type": "string"
+                                  },
+                                  "sold_pu_ht_cents": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "version_id",
+                                  "project_name",
+                                  "version_number",
+                                  "status",
+                                  "sold_pu_ht_cents"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "proposal_id",
+                          "source",
+                          "confidence",
+                          "exact",
+                          "score",
+                          "differences",
+                          "designation",
+                          "supply_cost_cents",
+                          "hours_per_unit",
+                          "pu_ht_cents",
+                          "line_gross_ht_cents",
+                          "scope",
+                          "explicit_choice_required",
+                          "price_date",
+                          "is_stale",
+                          "supplier_name",
+                          "supplier_reference",
+                          "product_reference",
+                          "transport_mode",
+                          "origin_estimate"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "line_id",
+                    "title",
+                    "unit_code",
+                    "quantity",
+                    "section_path",
+                    "line_nature",
+                    "current_gross_ht_cents",
+                    "proposals"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "sources": {
+                "type": "object",
+                "properties": {
+                  "catalogue_searches": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "catalogue_failures": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "previous_estimates": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "version_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "project_name": {
+                          "type": "string"
+                        },
+                        "version_number": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "status": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version_id",
+                        "project_name",
+                        "version_number",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "unreadable_previous_estimates": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "catalogue_searches",
+                  "catalogue_failures",
+                  "previous_estimates",
+                  "unreadable_previous_estimates"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "version",
+              "searched_line_count",
+              "lines",
+              "sources"
             ],
             "additionalProperties": false
           }
@@ -122783,7 +123556,7 @@
                               ]
                             },
                             "failureMessage": {
-                              "description": "Motif public fixe : réponse du fournisseur inexploitable, ou arrêt d’une demande payée avec la clé API OpenAI (plafond en dollars atteint, appels payants confirmés tous utilisés, appel plus coûteux que le montant réservé).",
+                              "description": "Motif public fixe : réponse du fournisseur inexploitable, ou arrêt d’une demande payée avec la clé API OpenAI (plafond en dollars atteint, appels payants confirmés tous utilisés, appel plus coûteux que le montant réservé, clé du payeur remplacée, retirée ou introuvable sur ce Mac, aucun résultat exploitable enregistré pour l’appel).",
                               "type": "string"
                             },
                             "retryCount": {
@@ -123469,7 +124242,7 @@
                             ]
                           },
                           "failureMessage": {
-                            "description": "Motif public fixe : réponse du fournisseur inexploitable, ou arrêt d’une demande payée avec la clé API OpenAI (plafond en dollars atteint, appels payants confirmés tous utilisés, appel plus coûteux que le montant réservé).",
+                            "description": "Motif public fixe : réponse du fournisseur inexploitable, ou arrêt d’une demande payée avec la clé API OpenAI (plafond en dollars atteint, appels payants confirmés tous utilisés, appel plus coûteux que le montant réservé, clé du payeur remplacée, retirée ou introuvable sur ce Mac, aucun résultat exploitable enregistré pour l’appel).",
                             "type": "string"
                           },
                           "retryCount": {

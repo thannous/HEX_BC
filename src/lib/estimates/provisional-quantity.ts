@@ -145,6 +145,25 @@ export function countStaleProvisionalQuantityMentions(
   return stale;
 }
 
+/** A declared provisional quantity: its line and its sentence as the line is now (null without a quantity). */
+export type ProvisionalQuantityMentionEntry = { itemId: string; mention: string | null };
+
+/**
+ * The limits text against the declared provisional quantities: the lines whose sentence it lacks (a line without a
+ * quantity has no sentence, so it lacks it too), the current sentences, and how many « quantité provisionnelle de »
+ * sentences match no current line. Shared by the send control (gating.ts) and the client DPGF export.
+ */
+export function checkProvisionalQuantityMentions(
+  exclusions: string | null | undefined,
+  entries: readonly ProvisionalQuantityMentionEntry[],
+) {
+  const missingItemIds = entries
+    .filter(({ mention }) => mention === null || !hasProvisionalQuantityMention(exclusions, mention))
+    .map(({ itemId }) => itemId);
+  const currentMentions = entries.flatMap(({ mention }) => (mention === null ? [] : [mention]));
+  return { missingItemIds, currentMentions, staleCount: countStaleProvisionalQuantityMentions(exclusions, currentMentions) };
+}
+
 /**
  * The insertion of the missing sentences: the text it would write, the sentences it adds, and by how many characters
  * that text would exceed the limits text bound once trimmed as it is saved (0 when it fits). Nothing is truncated.

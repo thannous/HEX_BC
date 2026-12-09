@@ -45,7 +45,7 @@ import {
 import { V3StatusReasonDialog } from "@/components/estimates/v3/V3StatusReasonDialog";
 import { V3OfferProvisionalQuantityDialog } from "@/components/estimates/v3/V3OfferProvisionalQuantityDialog";
 import { V3OfferReserveDialog } from "@/components/estimates/v3/V3OfferReserveDialog";
-import { readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
+import { readImportedReserveMark, readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
 import { readTakeoffProvision } from "@/lib/estimates/takeoff-provision";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
 
@@ -607,6 +607,8 @@ export function V3LineStateControls({
   const requestOfferReserve = useContext(OfferReserveRequestContext);
   const canDeclareReserve = canDeclareOfferReserve && !isReadOnly;
   const reserve = readOfferReserve(item);
+  // A « Réserve » read in the imported DPGF stays visible until the written reserve is declared.
+  const importedReserve = readImportedReserveMark(item);
   const showsReserve = status === "not_priced" && (reserve !== null || canDeclareReserve);
   // PR 5 : une ligne chiffrée dont la quantité repose sur une hypothèse du métré peut annoncer une quantité provisionnelle.
   const provisional = readOfferProvisionalQuantity(item);
@@ -659,6 +661,15 @@ export function V3LineStateControls({
         >
           {reserve ? "Réservée" : "Réserve"}
         </button>
+      ) : null}
+      {importedReserve !== null ? (
+        <span
+          className="shrink-0 whitespace-nowrap rounded-tag border border-warning-border bg-warning-subtle px-2 text-xs text-warning"
+          title={`Réserve indiquée dans le DPGF importé (« ${importedReserve} ») : la réserve écrite de l'offre reste à déclarer`}
+          data-testid="estimate-v3-imported-reserve"
+        >
+          Réserve du fichier
+        </span>
       ) : null}
       {showsProvisional ? (
         <button

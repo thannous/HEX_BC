@@ -30,6 +30,8 @@ export type EstimateV3DocumentSource = {
   items: EstimateItem[];
   /** Vrai si les montants sont ceux du gel stocké (version émise ou gel à jour). */
   frozen: boolean;
+  /** Lignes dont le choix d'offre stocké est illisible (le lecteur le rend nul) : le contrôle de l'envoi les bloque. */
+  unreadableOfferChoiceIds: readonly string[];
 };
 
 export async function loadEstimateV3DocumentSource(input: {
@@ -58,10 +60,12 @@ export async function loadEstimateV3DocumentSource(input: {
     discount_applied_cents: row.discount_applied_cents ?? null,
     commercial_rounding_cents: row.commercial_rounding_cents ?? null,
   };
-  const items = await readAllEstimateItems(input);
+  const unreadable = new Set<string>();
+  const items = await readAllEstimateItems({ ...input, unreadableOfferChoiceIds: unreadable });
+  const unreadableOfferChoiceIds = [...unreadable];
   if (resolveEstimateAmountsSource(engine, stored) === "frozen") {
     await assertEstimateVersionUnchanged({ supabase: input.supabase, version: data });
-    return { version: stored, items, frozen: true };
+    return { version: stored, items, frozen: true, unreadableOfferChoiceIds };
   }
   const project = resolveEmbeddedOne(embedded);
   if (!project) throw notFound("Version de chiffrage introuvable.");
@@ -128,5 +132,6 @@ export async function loadEstimateV3DocumentSource(input: {
     },
     items: previewItems,
     frozen: false,
+    unreadableOfferChoiceIds,
   };
 }

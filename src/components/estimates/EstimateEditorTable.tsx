@@ -560,6 +560,7 @@ export function EstimateEditorTable({
   onOpenSupplierPreselectionDialog,
   onOpenImportFromEstimateDialog,
   onOpenPriceReuseDialog,
+  onOpenPriceProposalDialog,
   onOpenEstimateStructureDraftDialog,
   onOpenGeneratedOuvrageDialog,
   onReorder,
@@ -2328,6 +2329,7 @@ export function EstimateEditorTable({
                 onOpenAssemblyPicker={() => openAssemblyPicker()}
                 onOpenImportFromEstimateDialog={onOpenImportFromEstimateDialog}
                 onOpenPriceReuseDialog={onOpenPriceReuseDialog}
+                onOpenPriceProposalDialog={onOpenPriceProposalDialog}
                 onOpenEstimateStructureDraftDialog={
                   onOpenEstimateStructureDraftDialog
                 }

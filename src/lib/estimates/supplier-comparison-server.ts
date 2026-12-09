@@ -443,7 +443,8 @@ export async function suggestEstimateCataloguePrices(
   versionId: string,
   query: string,
   // A deliberate search (the "associate an article" panel) may reach drafts; it shows them labelled.
-  options: { includeDrafts?: boolean } = {}
+  // « Proposer les prix » also keeps the reference price of an article that has supplier offers.
+  options: { includeDrafts?: boolean; withReferencePrices?: boolean } = {}
 ) {
   const includeDrafts = options.includeDrafts === true;
   const normalizedQuery = query.trim();
@@ -636,6 +637,7 @@ export async function suggestEstimateCataloguePrices(
     stalePriceDays,
     products,
     supplierSuggestions,
+    withReferencePrices: options.withReferencePrices === true,
   });
 
   return {

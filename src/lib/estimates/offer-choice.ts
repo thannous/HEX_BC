@@ -259,6 +259,23 @@ export function readOfferReserve(line: OfferChoiceLine): EstimateOfferReserve | 
 }
 
 /**
+ * The reserve a DPGF import read in the file (« Réserve » in « PU de vente imposé HT »): the cell's text on a
+ * « Non chiffrée » line that has no written reserve yet, else null. A mark of the source, never a reserve of the offer:
+ * an administrator still declares the written reserve, with its basis, before the line leaves.
+ */
+export function readImportedReserveMark(line: OfferChoiceLine & { source_metadata?: unknown }): string | null {
+  if (line.item_type === "section" || line.pricing_status !== ESTIMATE_OFFER_CHOICE_LINE_STATUS.reserve) return null;
+  if (readOfferReserve(line) !== null) return null;
+  const metadata = line.source_metadata;
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return null;
+  const record = metadata as Record<string, unknown>;
+  if (record.dpgf_reserve !== true) return null;
+  return typeof record.dpgf_reserve_text === "string" && record.dpgf_reserve_text.trim() !== ""
+    ? record.dpgf_reserve_text.trim()
+    : "Réserve";
+}
+
+/**
  * The provisional quantity a line leaves with: a readable one on a priced line (the database clears it when the line
  * leaves « Chiffrée » or loses its hypothesis marker), else null.
  */
@@ -268,6 +285,20 @@ export function readOfferProvisionalQuantity(line: OfferChoiceLine): EstimateOff
   }
   const choice = readEstimateOfferChoice(line.offer_choice);
   return choice?.kind === "provisional_quantity" ? choice : null;
+}
+
+/**
+ * A line whose declared choice the application cannot read (send gate `offer_choice_unreadable`, client DPGF export):
+ * read as unreadable by the line reader (`unreadableIds`, whose choice it hands over as null), or a choice that is no
+ * readable provisional quantity on a line that is not « Non chiffrée » (one is already blocked until classified).
+ * Engine 3 only: the caller checks the engine.
+ */
+export function hasUnreadableOfferChoice(
+  line: OfferChoiceLine & { id: string },
+  unreadableIds: ReadonlySet<string>,
+): boolean {
+  if (line.item_type === "section" || (line.pricing_status ?? "priced") === "not_priced") return false;
+  return unreadableIds.has(line.id) || (line.offer_choice != null && readOfferProvisionalQuantity(line) === null);
 }
 
 /**
