@@ -27,6 +27,7 @@ import {
 } from "@/lib/imports/tabular-normalization";
 
 import {
+  IMPOSED_PU_MAPPING_TARGET,
   REQUIRED_MAPPING_TARGET_FIELDS,
   filterMappingToSourceColumns,
   mappingRecordSchema,
@@ -555,7 +556,12 @@ function applyMappingToPayload(payload: JsonRecord, mapping: SourceToTargetMappi
   const mapped: JsonRecord = {};
 
   for (const [sourceColumn, targetField] of Object.entries(mapping)) {
-    if (!(sourceColumn in payload)) continue;
+    if (!(sourceColumn in payload)) {
+      // A mapped imposed sale price column is on every row, empty where the file has no cell: the normalisation
+      // reads its presence to give a row without a PU the status « Non chiffrée » (never a PU at 0).
+      if (targetField === IMPOSED_PU_MAPPING_TARGET) mapped[targetField] = null;
+      continue;
+    }
     mapped[targetField] = payload[sourceColumn];
   }
 
@@ -778,6 +784,12 @@ function guessTargetFieldWithScore(sourceColumn: string): TargetGuess | null {
       target: "quantity",
       score: phrase === "qt" || phrase === "qte" ? 0.58 : 0.56,
     };
+  }
+
+  // An imposed sale unit price (« PU de vente imposé HT », « Prix de vente imposé ») is named as such: a generic
+  // « PU vente HT » stays the check column below, never an imposed price by default.
+  if (!isTotal && !isSupply && !isLabor && hasWordPrefix("impos") && (isUnitPrice || has("prix", "vente"))) {
+    return { target: IMPOSED_PU_MAPPING_TARGET, score: 0.62 };
   }
 
   if (isSupply && isTotal) {

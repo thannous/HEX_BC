@@ -1,4 +1,5 @@
 import type {
+  ImportImposedPuSummary,
   ImportLaborRoleCandidate,
   ImportLaborRoleResolution,
   ImportWorkbookParameters,
@@ -88,4 +89,6 @@ export type ImportFlowLinesPreview = {
   // Lot 2, sous-lot 2.8: engine of the estimate the import creates, and the v3 sale coefficients.
   engine: 3;
   saleCoefficients: ImportSaleCoefficients | null;
+  // « PU de vente imposé HT » mapped: lines with an imposed PU, without a PU, and the engine's total of the first.
+  imposedPu: ImportImposedPuSummary | null;
 };

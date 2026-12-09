@@ -24,6 +24,62 @@ function formatEurosFromCents(cents: number) {
   return `${centsFormatter.format(cents / 100)} €`;
 }
 
+function countLines(count: number) {
+  return `${count} ligne${count > 1 ? "s" : ""}`;
+}
+
+function listRowNumbers(rows: ReadonlyArray<{ rowIndex: number }>, total: number) {
+  const shown = rows.slice(0, 12).map((row) => row.rowIndex + 1);
+  return `${shown.join(", ")}${total > shown.length ? "…" : ""}`;
+}
+
+/**
+ * « PU de vente imposé HT » mapped: what the draft receives. The total is the engine's (each line ⌈Q × PU⌋), summed
+ * by the server before confirmation; the screen only formats it.
+ */
+function ImposedPuSummary({ summary }: { summary: NonNullable<ImportFlowLinesPreview["imposedPu"]> }) {
+  return (
+    <div className="space-y-2 text-xs" data-testid="import-imposed-pu-summary">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
+        PU de vente imposés
+      </h3>
+      <p className="text-foreground">
+        {`${countLines(summary.imposedLines)} avec un PU imposé · ${countLines(summary.withoutPuLines)} sans PU, créée${
+          summary.withoutPuLines > 1 ? "s" : ""} « Non chiffrée »`}
+        {summary.reserveLines > 0 ? ` · ${countLines(summary.reserveLines)} en réserve` : ""}
+        {summary.statusLines > 0
+          ? ` · ${countLines(summary.statusLines)} au statut lu dans le fichier (Inclus, PM, HL, SO ou NC)`
+          : ""}
+      </p>
+      <p className="font-medium text-foreground" data-testid="import-imposed-pu-total">
+        {`Total HT des PU imposés : ${formatEurosFromCents(summary.imposedTotalHtCents)}`}
+      </p>
+      <p className="text-muted-foreground">
+        Somme des lignes calculée par le moteur 3 (quantité × PU imposé, arrondie au centime ligne par ligne), avant la
+        remise et l’arrondi commercial du devis. Une ligne sans PU n’est jamais créée à 0 € : elle reste « Non
+        chiffrée » et se chiffre ensuite dans le devis.
+      </p>
+      {summary.zeroPuLines > 0 ? (
+        <Alert variant="warning">
+          <AlertTitle>PU à 0 lu comme vide</AlertTitle>
+          <AlertDescription>
+            {`${countLines(summary.zeroPuLines)} ${summary.zeroPuLines > 1 ? "portent" : "porte"} un PU de vente à 0 : ${
+              summary.zeroPuLines > 1 ? "elles sont créées" : "elle est créée"} « Non chiffrée », pas à 0 €. Ligne${
+              summary.zeroPuLines > 1 ? "s" : ""} ${listRowNumbers(summary.zeroPuRows, summary.zeroPuLines)}.`}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {summary.reserveLines > 0 ? (
+        <p className="text-foreground-secondary">
+          {`Réserves du fichier : ${countLines(summary.reserveLines)} créée${summary.reserveLines > 1 ? "s" : ""} « Non chiffrée », marquée${
+            summary.reserveLines > 1 ? "s" : ""} « Réserve du fichier » dans le devis pour que la réserve écrite y soit déclarée. Ligne${
+            summary.reserveLines > 1 ? "s" : ""} ${listRowNumbers(summary.reserveRows, summary.reserveLines)}.`}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 const INVALID_REASON_LABELS: Record<InvalidImportFlowLineReason, string> = {
   missing_title: "sans désignation",
   invalid_quantity: "quantité invalide (trois décimales au plus)",
@@ -35,9 +91,11 @@ const INVALID_REASON_LABELS: Record<InvalidImportFlowLineReason, string> = {
   invalid_majoration: "majoration invalide (format refusé ou coefficient hors [0 ; 10])",
   undeclared_majoration_unit:
     "majoration sans unité déclarée : choisissez « Majoration MO (%) », « (coefficient) » ou « additive OPTIMA » dans le mapping",
-  preview_required: "heures par unité ou paramètres de classeur à vérifier dans l’aperçu",
+  preview_required: "heures par unité, paramètres de classeur ou PU de vente imposés à vérifier dans l’aperçu",
   line_hours_require_hours_per_unit:
     "heures de ligne : un chiffrage moteur 3 porte des heures par unité, choisissez « Heures MO par unité » dans le mapping",
+  invalid_imposed_pu:
+    "PU de vente imposé illisible (montant positif à deux décimales au plus, ou Réserve, Inclus, PM, HL, SO, NC)",
   invalid_row_payload: "ligne illisible",
 };
 
@@ -160,7 +218,7 @@ export function ImportLinesPreview({
     );
   }
 
-  const { hours, workbookParameters, laborRole, unitPriceChecks, saleCoefficients } = preview;
+  const { hours, workbookParameters, laborRole, unitPriceChecks, saleCoefficients, imposedPu } = preview;
   const isV3 = preview.engine === 3;
   const hasHours = hours.lines.length > 0;
   const invalidByReason = preview.invalidLines.reduce<Map<InvalidImportFlowLineReason, number[]>>(
@@ -213,7 +271,9 @@ export function ImportLinesPreview({
     >
       <div>
         <h2 id="import-lines-preview-title" className="text-sm font-semibold text-foreground">
-          Lignes importées : heures, paramètres et contrôles
+          {imposedPu
+            ? "Lignes importées : PU imposés, heures, paramètres et contrôles"
+            : "Lignes importées : heures, paramètres et contrôles"}
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
           {preview.validLineCount} ligne{preview.validLineCount > 1 ? "s" : ""} prête
@@ -327,6 +387,8 @@ export function ImportLinesPreview({
           />
         </div>
       ) : null}
+
+      {imposedPu ? <ImposedPuSummary summary={imposedPu} /> : null}
 
       {laborRole.status !== "not_needed" ? (
         <div className="space-y-2">

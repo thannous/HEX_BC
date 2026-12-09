@@ -55,6 +55,8 @@ export type RpcImportLinesPayload = {
   unit_code?: string | null;
   pricing_status?: EstimateV3PricingStatus;
   h_mo_per_unit?: number | null;
+  // Engine 3, « PU de vente imposé HT » mapped: the line's PU de vente imposé (integer cents > 0), absent otherwise.
+  imposed_pu_ht_cents?: number;
 };
 
 export type RpcImportSectionPayload = {
@@ -335,6 +337,9 @@ export function toRpcImportLines(lines: ValidImportFlowLine[]): RpcImportLinesPa
     line_total_ttc_cents: line.lineTotalTtcCents,
     ...(line.pricingStatus !== undefined
       ? { unit_code: line.unitCode ?? null, pricing_status: line.pricingStatus, h_mo_per_unit: line.hoursPerUnit ?? null }
+      : {}),
+    ...(line.pricingStatus !== undefined && line.imposedPuHtCents !== undefined
+      ? { imposed_pu_ht_cents: line.imposedPuHtCents }
       : {}),
   }));
 }
