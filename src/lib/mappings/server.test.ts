@@ -588,6 +588,30 @@ describe("mapping server workflows", () => {
     expect(result.suggestions["Code article"]).toBe("hex_code");
     expect(result.suggestions.Reference).toBeUndefined();
   });
+
+  it("never proposes an imposed PU beside a supply cost or hours, as on a re-imported MergeOne export", async () => {
+    const suggest = async (payload: Record<string, unknown>) => {
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(
+        createSupabaseMock({ rawRows: [{ row_index: 1, payload }] }) as never);
+      return (await suggestMapping({ import_id: IMPORT_ID })).suggestions;
+    };
+    const line = { Désignation: "Coude cuivre DN 20", Quantité: 2, Unité: "u" };
+    // The header of a MergeOne DPGF export (fictional values): its PU imposé column stays unmapped, the price comes
+    // from the supply cost and the hours, the sale price is a check.
+    const exported = await suggest({
+      Type: "Ligne", AID: "P1", ...line, Statut: "Chiffrée", "TVA (%)": 20, "Prix unitaire HT EUR": 10, "Famille FO": null,
+      "K FO": 1.3, "h MO / unité": 1, "K MO": 1.2, "Majoration MO (%)": 100, "Rôle MO": "Tuyauteur", Catégorie: null,
+      "h MO Atelier / unité": null, "K MO Atelier": null, "Rôle MO Atelier": null, "h MO Chantier / unité": null,
+      "K MO Chantier": null, "Rôle MO Chantier": null, "PU vente HT EUR": 67.7, "Total HT brut EUR": 135.4,
+      "Transport FO": null, "PU imposé HT EUR": null,
+    });
+    expect(exported).toMatchObject({ "Prix unitaire HT EUR": "unit_price_ht", "h MO / unité": "labor_hours_per_unit",
+      "PU vente HT EUR": "control_unit_price" });
+    expect(exported["PU imposé HT EUR"]).toBeUndefined();
+    expect(await suggest({ ...line, "PU de vente imposé HT": 120, "h MO": 3 })).not.toHaveProperty("PU de vente imposé HT");
+    // A client DPGF priced outside the tool, without cost nor hours: the imposed PU is proposed.
+    expect(await suggest({ ...line, "PU de vente imposé HT": 120 })).toMatchObject({ "PU de vente imposé HT": "imposed_pu_ht" });
+  });
 });
 
 // Sub-lot 2.3 (F17, U-03, D11): the column heuristic is shared by CSV, XLS, XLSX and PDF

@@ -7,6 +7,7 @@ client et à la préparation des achats.
 
 Le registre conserve les décisions humaines et les pièces, questions ou hypothèses à résoudre avant émission.
 À l'import DPGF, ne pas assimiler les heures de ligne à des heures par unité.
+Seule la colonne « PU de vente imposé HT » fixe un PU de vente ; « Prix unitaire de vente » reste un contrôle.
 Une fiche client se réutilise d'une affaire à l'autre. Tant qu'une affaire y est liée, son client porte le nom de la fiche, et renommer la fiche renomme toutes ses affaires. Délier l'affaire garde ce nom en texte libre.
 
 ## Chiffrage et bibliothèque

@@ -571,6 +571,10 @@ function createImportItems(source: Extract<CanonicalCreationSource, { kind: "imp
             h_mo_per_unit: sourceItem.h_mo_per_unit ?? null,
           }
         : {}),
+      // « PU de vente imposé HT » of the file: the line's PU de vente imposé (engine 3), absent otherwise.
+      ...(sourceItem.pricing_status !== undefined && sourceItem.imposed_pu_ht_cents !== undefined
+        ? { imposed_pu_ht_cents: sourceItem.imposed_pu_ht_cents }
+        : {}),
     });
     insertedLineCount += 1;
   });
@@ -889,6 +893,8 @@ export async function prepareCanonicalEstimateCreation(input: PersistCanonicalEs
       h_mo_per_unit: item.h_mo_per_unit ?? null,
       h_mo_atelier_per_unit: item.h_mo_atelier_per_unit ?? null,
       h_mo_chantier_per_unit: item.h_mo_chantier_per_unit ?? null,
+      // An imported line's PU de vente imposé: the engine prices it as the creation stores it.
+      imposed_pu_ht_cents: item.imposed_pu_ht_cents ?? null,
     }));
   const calculated = await calculateEstimateV3SnapshotForItems({
     supabase: input.supabase,

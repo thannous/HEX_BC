@@ -55,6 +55,8 @@ export type RpcImportLinesPayload = {
   unit_code?: string | null;
   pricing_status?: EstimateV3PricingStatus;
   h_mo_per_unit?: number | null;
+  // Engine 3, « PU de vente imposé HT » mapped: the line's PU de vente imposé (integer cents > 0), absent otherwise.
+  imposed_pu_ht_cents?: number;
 };
 
 export type RpcImportSectionPayload = {
@@ -311,6 +313,14 @@ export const IMPORT_MAPPING_CHANGED_MESSAGE =
 export const IMPORT_DECISIONS_NOT_RECORDED_MESSAGE =
   "Le mappage est enregistré, mais pas les choix de structure de l’import : confirmez de nouveau pour les enregistrer.";
 
+/**
+ * What the member reads when the database's engine 3 check refuses the created amounts of an import carrying imposed
+ * sale prices: the creation of the draft is cancelled (one transaction), typically before the creation learns them.
+ */
+export const IMPORT_IMPOSED_PU_NOT_RECORDED_MESSAGE =
+  "Création annulée : les montants calculés n'ont pas pu être enregistrés tels quels. Vérifiez d'abord que la " +
+  "migration de l'import à PU imposés est appliquée ; si elle l'est, l'écart vient d'une autre ligne (TVA ou total).";
+
 export function toRpcImportLines(lines: ValidImportFlowLine[]): RpcImportLinesPayload[] {
   return lines.map((line) => ({
     item_type: "line",
@@ -335,6 +345,9 @@ export function toRpcImportLines(lines: ValidImportFlowLine[]): RpcImportLinesPa
     line_total_ttc_cents: line.lineTotalTtcCents,
     ...(line.pricingStatus !== undefined
       ? { unit_code: line.unitCode ?? null, pricing_status: line.pricingStatus, h_mo_per_unit: line.hoursPerUnit ?? null }
+      : {}),
+    ...(line.pricingStatus !== undefined && line.imposedPuHtCents !== undefined
+      ? { imposed_pu_ht_cents: line.imposedPuHtCents }
       : {}),
   }));
 }
