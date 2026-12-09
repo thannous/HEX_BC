@@ -22,7 +22,9 @@ const sheets: Stamp[][] = [
   [{ value: "DPGF fictive - lot plomberie", x: 76, y: 120, size: 15, heading: true },
     ...table,
     { value: OUTSIDE_ZONE, x: 136, y: 381, size: 12 },
-    { value: "999,99", x: 526, y: 381, size: 12 }],
+    // Printed between the designations and the units, under no heading: the automatic reading cannot place this
+    // amount, so the native table stays to be read by hand.
+    { value: "999,99", x: 300, y: 381, size: 12 }],
 ];
 
 /** Page 1 is image-only in both files. Page 2 has text in the mixed control and one raster image in the scan. */

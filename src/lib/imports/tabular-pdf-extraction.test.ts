@@ -9,7 +9,7 @@ import {
   detectTabularPdfTablesFromLayout,
 } from "@/lib/imports/tabular-pdf-extraction";
 
-import { buildApprovedTabularPdfRows } from "@/lib/imports/tabular-pdf";
+import { buildApprovedTabularPdfRows, buildTabularPdfImportReview } from "@/lib/imports/tabular-pdf";
 
 const headings = ["N", "Désignation", "Unité", "Qté", "PU HT", "Total HT"];
 const article = ["B01", "Lavabo en céramique", "u", "3", "11,15", "33,45"];
@@ -50,25 +50,123 @@ describe("detectTabularPdfTablesFromLayout", () => {
       ["", "Sous-total", "", "", "44,60", ""],
     ]);
     expect(table.rows[1]).toEqual({ row_index: 1, cells: ["", "Sous-total", "", "", "", "55,75"] });
-    expect(table.rows[2].position_uncertain).toBe(true);
+    expect(table.rows[2]).toEqual({ row_index: 2, cells: ["", "Sous-total", "", "", "44,60", ""] });
   });
 
-  it.each(["€", "234,56"])("refuses a missing quantity even when a separate %s fills the fragment count", async extra => {
+  // A DPGF sent out to be priced: no price is printed, so no line is as long as the heading. Every line went to
+  // manual review, and a heading followed by a blank line gave no table at all.
+  it("reads a DPGF without prices, each cell under the heading it is printed below", async () => {
     const tables = await extractPositionedTables([
-      headings, article, ["A02", "Réserve", "ml", "", "7,25", "120,00", extra],
+      headings, [], ["B01", "Lavabo en céramique", "u", "3"], ["", "Mitigeur", "u"], ["B03", "Évier", "", "1"],
+    ]);
+    expect(tables).toEqual([{
+      source_page: 1, table_index: 0, title: null, headers: headings,
+      rows: [
+        { row_index: 0, cells: ["B01", "Lavabo en céramique", "u", "3", "", ""] },
+        { row_index: 1, cells: ["", "Mitigeur", "u", "", "", ""] },
+        { row_index: 2, cells: ["B03", "Évier", "", "1", "", ""] },
+      ],
+    }]);
+    expect(buildTabularPdfImportReview({ tables }).suggested_approved_tables).toEqual([{ sourcePage: 1, tableIndex: 0 }]);
+  });
+
+  it("joins the lines of a designation whose number is printed mid-height and whose quantity closes it", async () => {
+    const [table] = await extractPositionedTables([
+      headings, [],
+      ["", "Lavabo-plan 60 x 52 comprenant :"], ["B01"], ["", "- un siphon chromé", "ens", "1"], [],
+      ["", "Corbeille murale en inox"], ["B02", "poli brillant"], ["", "à fixation renforcée", "u", "2"], [],
+      ["", "Tube PVC D.32", "ml"], ["", "Tube PVC D.40", "ml", "5"],
+    ]);
+    expect(table.rows.map(({ cells }) => cells)).toEqual([
+      ["B01", "Lavabo-plan 60 x 52 comprenant : - un siphon chromé", "ens", "1", "", ""],
+      ["B02", "Corbeille murale en inox poli brillant à fixation renforcée", "u", "2", "", ""],
+      ["", "Tube PVC D.32", "ml", "", "", ""],
+      ["", "Tube PVC D.40", "ml", "5", "", ""],
+    ]);
+    expect(buildTabularPdfImportReview({ tables: [table] }).suggested_approved_tables).toHaveLength(1);
+  });
+
+  it("joins the lines that continue a designation whose quantity is printed on its first line", async () => {
+    const [table] = await extractPositionedTables([
+      headings, ["B01", "Lavabo en céramique", "u", "3"], ["", "y compris siphon"], ["", "et bonde"], [],
+      ["B02", "Évier inox", "u", "1"], ["", "à poser"], ["", "sur meuble"],
+    ]);
+    expect(table.rows.map(({ cells }) => cells)).toEqual([
+      ["B01", "Lavabo en céramique y compris siphon et bonde", "u", "3", "", ""],
+      ["B02", "Évier inox à poser sur meuble", "u", "1", "", ""],
+    ]);
+  });
+
+  // What the line-by-line reading already reads in full is never read again: a footer under its columns stays out.
+  it.each([
+    ["under a complete table", [article, ["B02", "Évier", "u", "1", "20,00", "20,00"]]],
+    ["under a table without prices", [["B01", "Lavabo en céramique", "u", "3", "", ""], ["B02", "Évier", "u", "1", "", ""]]],
+  ])("leaves out a page footer printed %s", async (_, rows) => {
+    const [table, ...others] = await extractPositionedTables([
+      headings, ...rows, [], [], [], [], ["", "DPGF lot 05 - indice B", "", "", "", "Page 1/2"],
+    ]);
+    expect(table.rows.map(({ cells }) => cells)).toEqual(rows);
+    expect(others.every(({ headers }) => headers[0] !== "N")).toBe(true);
+  });
+
+  it("leaves a table without prices to manual review when a footer prints a number under its columns", async () => {
+    const tables = await extractPositionedTables([
+      headings, ["B01", "Lavabo en céramique", "u", "3"], ["B02", "Évier", "u", "1"], [], [], [], [],
+      ["", "DPGF lot 05 - indice B", "", "3"],
+    ]);
+    expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
+  });
+
+  // The runs of lines decide where a table starts, as before: the reading by position starts no table of its own.
+  it("keeps the heading of a complete table whose first row reads as a heading too", async () => {
+    const first = ["A01", "Prestations de plomberie", "PT", "2", "11,15", "22,30"];
+    const tables = await extractPositionedTables([headings, first, article, article]);
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toMatchObject({ headers: headings, rows: [{ cells: first }, { cells: article }, { cells: article }] });
+  });
+
+  it("starts no table at a heading the runs of lines read as a row", async () => {
+    const tables = await extractPositionedTables([["Lot 05", "Plomberie"], headings, ["B01", "Lavabo en céramique", "u", "3"]]);
+    expect(tables).toHaveLength(1);
+    expect(tables[0].headers).toEqual(["Lot 05", "Plomberie"]);
+    expect(tables[0].rows[0]).toMatchObject({ cells: headings });
+  });
+
+  it("leaves a table to manual review when one designation is printed over the next columns", async () => {
+    const tables = await extractPositionedTables([
+      headings, ["B01", "Lavabo en céramique", "u", "3"],
+      ["B02", "Fourniture et pose d'un ensemble de robinetterie thermostatique complet avec tous ses accessoires", "", "2"],
+    ]);
+    expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
+  });
+
+  // The quantity is missing on the page: the row is read as printed, and no price moves under « Qté ».
+  it("reads a missing quantity as empty, a currency sign printed apart being no value", async () => {
+    const tables = await extractPositionedTables([
+      headings, article, ["A02", "Réserve", "ml", "", "7,25", "120,00", "€"],
+      ["", "Sous-total", "", "", "", "55,75"],
+    ]);
+    expect(tables[0].rows[1]).toEqual({ row_index: 1, cells: ["A02", "Réserve", "ml", "", "7,25", "120,00"] });
+  });
+
+  it("refuses a missing quantity when a second amount is printed past the last column", async () => {
+    const tables = await extractPositionedTables([
+      headings, article, ["A02", "Réserve", "ml", "", "7,25", "120,00", "234,56"],
       ["", "Sous-total", "", "", "", "55,75"],
     ]);
     expect(tables[0].rows[1].cells).toHaveLength(6);
     expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
   });
 
-  it("rejects a shifted amount under a free-form price heading", async () => {
+  it("keeps an amount under the total it is printed below when the price heading is free-form", async () => {
     const tables = await extractPositionedTables([
       ["N", "Désignation", "Unité", "Qté", "Prix fourniture", "Total HT"],
       article, ["A02", "Réserve", "ml", "3", "", "120,00", "€"],
       ["", "Sous-total", "", "", "", "55,75"],
     ]);
-    expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
+    expect(tables[0].rows[1]).toEqual({ row_index: 1, cells: ["A02", "Réserve", "ml", "3", "", "120,00"] });
+    const rows = buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) });
+    expect(rows[1]).toMatchObject({ "Qté": "3", "Prix fourniture": null, "Total HT": "120,00" });
   });
 
   it("binds a printed subtotal to its own table when two headings touch", async () => {
@@ -290,6 +388,12 @@ describe("detectTabularPdfTablesFromLayout", () => {
         runner
       )
     ).rejects.toThrow(/texte extrait du PDF depasse la limite autorisee/);
+  });
+
+  it("keeps up to three blank lines for a wide vertical gap, so a page footer can be told from the table", () => {
+    const item = (str: string, y: number) => ({ str, transform: [1, 0, 0, 1, 40, y], width: 24, height: 12, hasEOL: false });
+    const layoutText = __testing__.buildPageLayoutText({ items: [item("A", 220), item("B", 200), item("C", 180), item("Page 1", 40)] });
+    expect(layoutText).toBe("A\nB\nC\n\n\n\nPage 1");
   });
 
   it("preserves blank lines between same-page tables in rebuilt layout text", () => {
