@@ -34,7 +34,11 @@ export type HandMeasuresTarget = {
  * note the tool writes; the screen adds this plan as the scope and « Calcul documenté » as what it rests on. All stays
  * the member's to change or cancel; nothing is sent before the entry's own confirmation.
  */
-export type HandMeasurePrefill = { quantity: string; unit: string; note: string };
+export type HandMeasurePrefill = {
+  quantity: string; unit: string; note: string;
+  /** What the entry says its quantity is, when not the hand tracés' total (« Retenir cette longueur »: a vector length). */
+  origin?: string;
+};
 
 /** Whether the entry gesture is offered for the poste on this plan, and the entry it already carries there. */
 export type HandMeasuresRetain = {

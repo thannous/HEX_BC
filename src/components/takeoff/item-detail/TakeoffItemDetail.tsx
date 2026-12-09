@@ -34,7 +34,9 @@ import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, ty
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
-import { handMeasureRetain, handMeasuresOffered } from "@/lib/takeoff/plan-traces/hand-measures";
+import { formatHandFigure, handMeasureRetain, handMeasuresOffered } from "@/lib/takeoff/plan-traces/hand-measures";
+import { vectorLengthNote, vectorLengthOffer, type VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
+import { useVectorRun, VectorLengthRetainAction, VectorRunLayer } from "@/components/takeoff/item-detail/VectorLengthRetain";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
@@ -956,6 +958,26 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     ...handMeasureRetain({ line, planKey: handPlan.key, canReview: canReview && Boolean(onGesture), offered: entryOffered }),
     onRetain: (prefill) => retainLatest.current(prefill),
   } : null), [canReview, entryOffered, handPlan, handTarget, line, onGesture]);
+  // « Retenir cette longueur »: the one vector length of this plan the poste may retain in one tap (vector-length-offer.ts),
+  // where the hand measures may retain here, on the current reading shown, not yet decided nor sent. Its run is drawn on
+  // the plan while it is offered; the tap brings it into view and opens the same entry as the hand measures' « Retenir ».
+  const vectorOffer = handRetain && !handRetain.refusal && line && !line.retained && choice.kind === "reading" && choice.current
+    && !choice.reading.sent && !choice.reading.decision && answer && view?.reading?.jobId === answer.jobId && view.plan.planFileId
+    ? vectorLengthOffer(answer, line.expectedUnit) : null;
+  const vectorRun = useVectorRun(vectorOffer && answer && view?.plan.planFileId
+    ? { viewer: String(readerIdentity(reader)), jobId: answer.jobId, planFileId: view.plan.planFileId, offer: vectorOffer } : null);
+  const showVectorLength = (offer: VectorLengthOffer) => {
+    go({ page: offer.page, observationId: offer.observationId, answerId: answer?.answerId ?? null });
+    aimAt({ itemId, page: offer.page, observationId: offer.observationId, document: planDocument(answer?.jobId, view?.plan.planFileId) });
+  };
+  const vectorLength = vectorOffer ? <VectorLengthRetainAction offer={vectorOffer} run={vectorRun} primary={!reviewAction}
+    onShow={() => showVectorLength(vectorOffer)}
+    onRetain={() => {
+      showVectorLength(vectorOffer);
+      retainLatest.current({ quantity: formatHandFigure(vectorOffer.quantity), unit: vectorOffer.unit,
+        note: vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null),
+        origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
+    }} /> : null;
   // The plan and its page on the table, for the shell's status bar.
   usePageStatus(!blocked && !hideItem && plan.view ? { sheet: plan.view.plan.name, page: pagePosition(plan.page, plan.pageCount) } : null);
   const surfaceHref = surfaceId && answer ? takeoffReviewHref({
@@ -1160,6 +1182,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
             onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
           showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
+          vectorLength={vectorLength}
           measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading ? (
             <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line} ask={measureAsk}
               plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
@@ -1289,6 +1312,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
+                      {vectorOffer ? <VectorRunLayer frame={frame} page={vectorOffer.page} run={vectorRun} /> : null}
                       <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
                     </Fragment>
                   </>

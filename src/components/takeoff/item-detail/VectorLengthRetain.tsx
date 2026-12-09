@@ -1,0 +1,91 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+
+import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { Button } from "@/components/ui/button";
+import { vectorGeometrySegments, type PlanBox } from "@/lib/takeoff/plan-bring";
+import { formatHandQuantity } from "@/lib/takeoff/plan-traces/hand-measures";
+import type { VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
+import { cn } from "@/lib/utils";
+
+import { posteOwnTraceCount } from "./ItemDetailObtainQuantity";
+import { vectorReading } from "./ItemDetailPlanAim";
+import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
+
+/**
+ * « Retenir cette longueur » (vector-length-offer.ts): the one vector length a length poste may retain in one tap. Its run
+ * is drawn on the plan as long as the offer stands, so the member sees what they would retain before anything opens; the
+ * tap brings it into view and opens the hand measures' entry prefilled (« Calcul documenté », its note), which the member
+ * confirms, changes or cancels. Offered once the run is placed on its page: a length whose geometry cannot be shown is not
+ * retained in one tap. Hand tracés of the poste on this plan take its place (their own « Retenir »).
+ */
+
+/** The run of the offer on its page: being read, placed (its label as the plan prints it, its segments), or not placeable. */
+export type VectorRun = { status: "reading" } | { status: "located"; label: string | null; segments: PlanBox[] } | { status: "missing" };
+
+export function useVectorRun(request: { viewer: string; jobId: string; planFileId: string; offer: VectorLengthOffer } | null): VectorRun | null {
+  const viewer = request?.viewer ?? null, jobId = request?.jobId ?? null, planFileId = request?.planFileId ?? null;
+  const page = request?.offer.page ?? null, itemId = request?.offer.vectorItemId ?? null;
+  const key = viewer && jobId && planFileId && page !== null && itemId ? `${viewer}|${jobId}|${planFileId}|${page}|${itemId}` : null;
+  const [read, setRead] = useState<{ key: string; run: VectorRun } | null>(null);
+  useEffect(() => {
+    if (!key || !viewer || !jobId || !planFileId || page === null || !itemId) return;
+    let live = true;
+    void vectorReading(viewer, jobId).then((places) => {
+      if (!live) return;
+      const shown = places?.find((entry) => entry.plan_file_id === planFileId && entry.source_page === page);
+      const item = shown?.located.find((entry) => entry.takeoff_item_id.toLowerCase() === itemId.toLowerCase());
+      const segments = item && shown ? vectorGeometrySegments(item.geometry, shown.reading) : null;
+      setRead({ key, run: item && segments ? { status: "located", label: item.dxf_label?.trim() || null, segments } : { status: "missing" } });
+    });
+    return () => { live = false; };
+  }, [itemId, jobId, key, page, planFileId, viewer]);
+  if (!key) return null;
+  return read?.key === key ? read.run : { status: "reading" };
+}
+
+/** Whether the offer is the window's to show: none while the poste has hand tracés of its own on this plan. */
+export function useVectorLengthShown() {
+  return posteOwnTraceCount(useHandMeasures()) === 0;
+}
+
+/** The run on the plan, over the page in its own frame (it pans and zooms with it), on the offer's page only. */
+export function VectorRunLayer({ frame, page, run }: { frame: ItemDetailPageFrame; page: number; run: VectorRun | null }) {
+  const shown = useVectorLengthShown();
+  if (!shown || run?.status !== "located" || frame.page !== page) return null;
+  const width = frame.size.width * frame.scale, height = frame.size.height * frame.scale;
+  const path = run.segments.map((segment) => `M${segment.x0 * width} ${segment.y0 * height}L${segment.x1 * width} ${segment.y1 * height}`).join("");
+  return (
+    <svg role="img" aria-label="Longueur proposée, surlignée sur le plan" data-testid="vector-length-run"
+      className="pointer-events-none absolute left-0 top-0 overflow-visible" width={width} height={height}>
+      <path d={path} fill="none" stroke="var(--paper)" strokeOpacity={0.85} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={path} fill="none" stroke="var(--brand-accent)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * The offer at the window's foot: the length, its label and page, then « Retenir cette longueur » (the entry prefilled) and
+ * « Voir sur le plan » (the run brought into view, nothing opened).
+ */
+export function VectorLengthRetainAction({ offer, run, primary, onRetain, onShow }: {
+  offer: VectorLengthOffer; run: VectorRun | null; primary: boolean; onRetain: () => void; onShow: () => void;
+}) {
+  const describedBy = useId();
+  const shown = useVectorLengthShown();
+  if (!shown || run?.status !== "located") return null;
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1" data-testid="poste-retenir-longueur">
+      <p id={describedBy} className="text-xs text-foreground-secondary">
+        <span className="font-medium text-foreground">Longueur lue sur le plan : {formatHandQuantity(offer.quantity, offer.unit)}</span>
+        {run.label ? ` · ${run.label}` : ""} · page {offer.page}. Seule longueur du plan pour ce poste, surlignée sur le plan.
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" variant={primary ? "primary" : "outline"} className={cn("min-w-0 flex-1", "pointer-coarse:h-11")}
+          aria-describedby={describedBy} onClick={onRetain}>Retenir cette longueur</Button>
+        <Button size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={onShow}>Voir sur le plan</Button>
+      </div>
+    </div>
+  );
+}

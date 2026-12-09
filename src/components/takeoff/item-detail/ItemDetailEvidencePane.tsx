@@ -96,6 +96,11 @@ type Props = {
   measureRetention?: ReactNode;
   /** « Mesurer ce poste », under the quantities. */
   measure?: ReactNode;
+  /**
+   * « Retenir cette longueur » (VectorLengthRetain), offered at the foot where the poste has nothing to retain or accept
+   * yet and no hand tracés of its own here.
+   */
+  vectorLength?: ReactNode;
   showPosteDecision: boolean;
   /** Accepting is the screen's next step (the ink button); a review has its own, the send. */
   primaryAccept: boolean;
@@ -285,7 +290,7 @@ function firstSentence(text: string | null | undefined) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, measure, vectorLength = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -562,7 +567,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         <div className="flex shrink-0 flex-col gap-2 border-t border-border-subtle px-4 py-2">
           <ItemDetailDecisionGroup line={line} decide={decide} countScope={countScope} primaryAccept={primaryAccept}
             accepted={acceptedText}
-            lead={retainHere ? <PosteRetainAction obtain={obtain} primary={primaryAccept} /> : null}
+            lead={retainHere ? <PosteRetainAction obtain={obtain} primary={primaryAccept} />
+              : toObtain && !obtain.traces.length ? vectorLength : null}
             enterAbove={Boolean(enterHere && showTools)} />
         </div>
       ) : null}
