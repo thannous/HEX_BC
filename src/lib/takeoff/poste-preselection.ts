@@ -108,17 +108,29 @@ export function readPosteKey(poste: PreselectionPoste): PosteKey {
 }
 
 function readKey(poste: PreselectionPoste): PosteKey {
-  const category = [...poste.sectionPath].reverse().join(" — ") || null;
-  // Read as a length whatever its unit: a fitting counted in units names its network and size the same way.
-  const reading = readItemKey({ designation: poste.label, category, unit: "ml" }, { rooms: [] });
-  const key = reading.status === "out_of_score" ? null : reading.key;
-  const networks = key?.network ? [key.network]
-    : reading.status === "unreadable" && reading.reason === "network_ambiguous" ? reading.among as NetworkCode[] : [];
-  const material = key?.material ?? null;
+  // Read as a length whatever its unit: a fitting counted in units names its network and size the same way. The
+  // designation first, then each section on its own, the nearest first: an attribute the designation leaves out is the
+  // nearest section's that names it, never a further one's (« EU » under « EU/EV » is EU alone). A section naming two
+  // networks gives them as an ambiguity, and none further up is read for the network.
+  const read = (category: string | null) => {
+    const reading = readItemKey({ designation: poste.label, category, unit: "ml" }, { rooms: [] });
+    const key = reading.status === "out_of_score" ? null : reading.key;
+    const networks = key?.network ? [key.network]
+      : reading.status === "unreadable" && reading.reason === "network_ambiguous" ? reading.among as NetworkCode[] : [];
+    return { networks, material: key?.material ?? null, dn: key?.dn ?? null };
+  };
+  let { networks, material, dn } = read(null);
+  for (const section of [...poste.sectionPath].reverse()) {
+    if (networks.length && material && dn) break;
+    const found = read(section);
+    if (!networks.length) networks = found.networks;
+    material ??= found.material;
+    dn ??= found.dn;
+  }
   // The size read in the series of the poste's network and material, as the label's is (sizeFacet): the generic reader
   // leaves out some series (stainless drainage), which would make an identical label and poste disagree.
-  const series = key?.dn && networks.length === 1 ? outerDiameters(key.dn.printed, networks[0]!, material) : [];
-  const size = key?.dn ? { printed: key.dn.printed, outer: series.length ? series : [...new Set(key.dn.entries.map((entry) => entry.od_mm))] } : null;
+  const series = dn && networks.length === 1 ? outerDiameters(dn.printed, networks[0]!, material) : [];
+  const size = dn ? { printed: dn.printed, outer: series.length ? series : [...new Set(dn.entries.map((entry) => entry.od_mm))] } : null;
   return { networks, material, size, measure: preselectionMeasureOf(poste.expectedUnit), places: placesOf([poste.label, ...poste.sectionPath]) };
 }
 

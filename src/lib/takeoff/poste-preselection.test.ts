@@ -120,6 +120,18 @@ describe("readers", () => {
     expect(readPosteKey(list.essais)).toMatchObject({ networks: [], measure: null });
   });
 
+  it("reads each attribute in the nearest section that names it, never a broader one over it", () => {
+    // « EU » under « EU/EV »: EU alone, so an EV run proposes nothing of it.
+    const scoped = poste("Tube PVC Ø100", "ml", ["EU/EV", "EU"]);
+    expect(readPosteKey(scoped)).toMatchObject({ networks: ["EU"], material: "pvc" });
+    expect(rankPostesForClue(clue({ network: "EV", size: "Ø 100", measure: "length" }), [scoped])).toEqual([]);
+    // A nearer section without network leaves a further one to give it; one naming two keeps the ambiguity.
+    expect(readPosteKey(poste("Tube PVC Ø100", "ml", ["Eaux usées EU", "Sous dallage"]))).toMatchObject({ networks: ["EU"] });
+    expect(readPosteKey(poste("Tube Ø100", "ml", ["Eaux usées EU", "EF / ECS"])).networks.toSorted()).toEqual(["ECS", "EF"]);
+    // The material the designation leaves out is the nearest section's.
+    expect(readPosteKey(poste("Tube EU Ø100", "ml", ["Fonte SMU", "PVC"]))).toMatchObject({ material: "pvc" });
+  });
+
   it("reads the network of a label anywhere in it when its head names none", () => {
     expect(clueFromLabel("Ø100 PVC EU", { measure: null, places: [] })).toMatchObject({ network: "EU", size: "Ø 100", material: "pvc" });
   });
