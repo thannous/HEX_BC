@@ -19,10 +19,10 @@ export type SymbolCopy = { x: number; y: number; scale: number; angle: number; m
   doubts: SymbolDoubt[];
   /** The copy is the model itself (its own subpaths). */
   model?: boolean };
-/** A copy set aside, its lettering differing from the model's: the key of its subpaths, and its centre. */
+/** A copy set aside, its lettering differing from the model's: the key of its subpaths as a copy's (paintedWith), its centre. */
 export type SetAsideCopy = { key: string; x: number; y: number };
 type Shape = { closed: boolean; paint: string; negative: boolean; n: number; cx: number; cy: number; xy: number[];
-  color: string; filled: boolean; fillColor: string | null };
+  color: string; filled: boolean; fillColor: string | null; fillRule: string | null };
 
 function mapX(t: Pose, x: number, y: number) {
   return t.x + t.a * x - t.parity * t.b * y;
@@ -151,6 +151,9 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   /** The colour a subpath is filled with: its own fill, or the fill its outline stands for; null when hollow. */
   const fillColorOf = (id: number) => fill[paths[id].group] ? page.groups[paths[id].group].color
     : outlineFill[id] >= 0 ? page.groups[outlineFill[id]].color : null;
+  /** The rule a subpath is filled by (« even_odd », « nonzero », « fill » when it does not cross itself), null when hollow. */
+  const fillRuleOf = (id: number) => fill[paths[id].group] ? paint[paths[id].group]
+    : outlineFill[id] >= 0 ? paint[outlineFill[id]] : null;
   const span = (i: number) => Math.hypot(bounds[4 * i + 2] - bounds[4 * i], bounds[4 * i + 3] - bounds[4 * i + 1]);
 
   // The page's texts by the cell of their centre.
@@ -256,6 +259,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       color: page.groups[paths[id].group].color,
       filled: filled(id),
       fillColor: fillColorOf(id),
+      fillRule: fillRuleOf(id),
     });
     const shapes = [anchor, ...seed.filter((i) => i !== anchor)].map(shapeOf);
     const first = shapes[0];
@@ -323,13 +327,11 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     }
     return true;
   }
-  // A negative shape (a knockout, a paper-coloured fill) keeps its exact paint, and two fills their rule (a star filled
-  // even-odd is hollow at its heart). A fill and a closed stroke match: filled against hollow is a doubt (judge).
-  const paints = (s: Shape, group: number) => s.negative === negative[group]
-    && (s.paint === paint[group] || (!s.negative && (s.paint === "stroke" || paint[group] === "stroke")));
+  // A negative shape (a knockout, a paper-coloured fill) keeps its exact paint. Any other matches whatever its paint: a
+  // fill and a closed stroke, or two fills by another rule, are a doubt (judge), never a copy dropped without a word.
+  const paints = (s: Shape, group: number) => s.negative === negative[group] && (!s.negative || s.paint === paint[group]);
   function fits(s: Shape, id: number, t: Pose) {
-    const { group, closed } = paths[id];
-    if (s.closed !== closed || !paints(s, group)) return false;
+    if (s.closed !== paths[id].closed || !paints(s, paths[id].group)) return false;
     for (let j = 0; j < (s.closed ? s.n : 1); j++) {
       if (aligned(s, id, t, j, 1) || aligned(s, id, t, s.n - 1 - j, -1)) return true;
     }
@@ -350,7 +352,10 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       // A fill under its outline is a paint of its own: a blue square outlined in black is not a red one outlined in black.
       const fillColor = fillColorOf(id);
       if (s.fillColor && fillColor && penDifference(s.fillColor, fillColor) > PEN_DIFFERENCE) doubts.add("pen");
-      if (s.closed && !s.negative && s.filled !== filled(id)) doubts.add("fill");
+      // Two fills by another rule (« even_odd », « nonzero ») may differ where the contour crosses itself (a star's heart,
+      // hollow or full), or not (a bow tie): a doubt, a fill under its outline included.
+      const rule = fillRuleOf(id);
+      if (s.closed && !s.negative && (s.filled !== filled(id) || (s.fillRule && rule && s.fillRule !== rule))) doubts.add("fill");
     }
     let setAside = false;
     let marks = false;
@@ -476,7 +481,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
           const box = boxOf(matched);
           const verdict = judge(p, t, assigned, box);
           if (verdict.setAside) {
-            if (!setAside.has(key)) setAside.set(key, { key, x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
+            if (!setAside.has(key)) setAside.set(key, { key: paintedWith(matched).join(","), x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 });
             continue;
           }
           kept.add(key);
@@ -496,7 +501,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
         }
       }
     }
-    return { pins, limited, resume: cursor, setAside: [...setAside.values()].filter(({ key }) => !kept.has(key)) };
+    return { pins, limited, resume: cursor, setAside: [...setAside].flatMap(([key, copy]) => kept.has(key) ? [] : [copy]) };
   }
 
   /** The copies of the drawing made of these subpaths on this page, their size judged against the page's reference. */
