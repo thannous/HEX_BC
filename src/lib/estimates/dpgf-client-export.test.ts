@@ -15,6 +15,7 @@ import {
   DPGF_CLIENT_RESERVE,
   DPGF_CLIENT_TO_SPECIFY,
   ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY,
+  ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED,
   streamEstimateVersionDpgfClientXlsx,
 } from "@/lib/estimates/dpgf-client-export";
 import { computeEstimateV3Breakdown, projectEstimateV3Snapshot } from "@/lib/estimates/engine-v3";
@@ -24,24 +25,32 @@ import { prepareEstimateV3DocumentData, type EstimateItem } from "@/lib/estimate
 import { loadEstimateV3ExportDocument, type EstimateV3ExportDocument } from "@/lib/estimates/v3-export";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 
-// Fictional plumbing estimate: two levels and zones, then networks, every line status, internal costs that must never
-// reach the client file (FO coefficient, labour hours and rate, sale coefficients, a reserve's basis and note).
+// Fictional plumbing estimate: two levels and zones, then networks, every line status, a trade kit, a POSE SEULE line,
+// internal costs that must never reach the client file (FO coefficient, labour hours and rate, sale coefficients, a
+// reserve's basis and note, the kit's components).
 
 const VERSION_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const LEVEL_1 = "a0000000-0000-4000-8000-000000000001";
 const NETWORK_COLD = "a0000000-0000-4000-8000-000000000002";
 const NETWORK_HOT = "a0000000-0000-4000-8000-000000000003";
 const LEVEL_2 = "a0000000-0000-4000-8000-000000000004";
+const KIT = "a0000000-0000-4000-8000-000000000005";
+const DECIDED = { decided_by: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", decided_at: "2026-12-08T10:00:00.000Z" };
+const PROVISIONAL = { kind: "provisional_quantity", basis: "private_estimate", note: null,
+  established_on: "plans indice B", to_confirm_by: "métré contradictoire", ...DECIDED };
+const PROVISIONAL_SENTENCE =
+  "Tube cuivre Ø 14 : quantité provisionnelle de 12,5 ml, établie sur plans indice B, à confirmer selon métré contradictoire.";
 const RESERVE_NOTE = "RÉSERVE CONFIDENTIELLE : attendre le relevé du gainage";
 
-type Section = { id: string; parent: string | null; position: number; title: string };
+type Section = { id: string; parent: string | null; position: number; title: string; metadata?: Record<string, unknown> };
 type Line = { n: number; parent: string; position: number; title: string; input: Partial<EstimateV3ItemInput>;
-  offer_choice?: unknown };
+  offer_choice?: unknown; line_nature?: EstimateItem["line_nature"] };
 
 const SECTIONS: Section[] = [
   { id: LEVEL_1, parent: null, position: 0, title: "Niveau R+1 · Zone Nord" },
   { id: NETWORK_COLD, parent: LEVEL_1, position: 0, title: "Réseau eau froide" },
   { id: NETWORK_HOT, parent: LEVEL_1, position: 1, title: "Réseau eau chaude" },
+  { id: KIT, parent: NETWORK_COLD, position: 2, title: "Kit nourrice collective", metadata: { kit_metier: true } },
   { id: LEVEL_2, parent: null, position: 1, title: "Niveau R+2 · Zone Sud" },
 ];
 
@@ -52,18 +61,26 @@ const LINES: Line[] = [
     input: { quantity: "3", unit_price_ht_cents: 333, unit_code: "u" } },
   { n: 3, parent: NETWORK_HOT, position: 0, title: "Calorifuge des colonnes",
     input: { quantity: "40", unit_price_ht_cents: 900, unit_code: "ml", pricing_status: "not_priced" },
-    offer_choice: { kind: "reserve", basis: "private_estimate", code: "pending_survey", note: RESERVE_NOTE,
-      decided_by: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", decided_at: "2026-12-08T10:00:00.000Z" } },
+    offer_choice: { kind: "reserve", basis: "private_estimate", code: "pending_survey", note: RESERVE_NOTE, ...DECIDED } },
   { n: 4, parent: NETWORK_HOT, position: 1, title: "Colliers de fixation",
     input: { quantity: "10", unit_price_ht_cents: 120, unit_code: "u", pricing_status: "included" } },
   { n: 5, parent: LEVEL_2, position: 0, title: "Nourrice sanitaire",
     input: { quantity: "1", unit_price_ht_cents: 0, unit_code: "u", pricing_status: "not_priced" } },
+  // Priced without any price: to be specified.
   { n: 6, parent: LEVEL_2, position: 1, title: "Vanne d'arrêt Ø 20",
-    input: { quantity: "0", unit_price_ht_cents: 2150, unit_code: "u" } },
+    input: { quantity: "2", unit_price_ht_cents: 0, unit_code: "u" } },
   { n: 7, parent: LEVEL_2, position: 2, title: "Essais d'étanchéité",
     input: { quantity: "1", unit_price_ht_cents: 5000, unit_code: "fft", pricing_status: "for_memory" } },
   { n: 8, parent: LEVEL_2, position: 3, title: "Ballon d'eau chaude 200 L",
     input: { quantity: "1", unit_price_ht_cents: 48999, k_fo: "1.08", h_mo_per_unit: "3", labor_rate_cents: 4000, unit_code: "u" } },
+  // A positive PU whose amount rounds to 0,00 €: priced, not to be specified.
+  { n: 9, parent: LEVEL_2, position: 4, title: "Bouchon de purge",
+    input: { quantity: "0.001", unit_price_ht_cents: 10, unit_code: "u" } },
+  { n: 10, parent: KIT, position: 0, title: "Composant caché Alpha", input: { quantity: "1", unit_price_ht_cents: 2500, unit_code: "u" } },
+  { n: 11, parent: KIT, position: 1, title: "Composant caché Bêta",
+    input: { quantity: "1", unit_price_ht_cents: 0, unit_code: "u", pricing_status: "not_priced" } },
+  { n: 12, parent: LEVEL_2, position: 5, title: "Pose de radiateur fourni", line_nature: "pose_only",
+    input: { quantity: "2", unit_price_ht_cents: 0, h_mo_per_unit: "1.5", labor_rate_cents: 4000, unit_code: "u" } },
 ];
 
 function documentItem(overrides: Partial<EstimateItem>): EstimateItem {
@@ -85,7 +102,9 @@ function documentItem(overrides: Partial<EstimateItem>): EstimateItem {
 }
 
 /** The document the server prepares from a version frozen by the pure engine (same path as the PDF and exports). */
-function frozenDocument(options: { params?: Partial<EstimateV3Params>; status?: string; exclusions?: string | null } = {}) {
+function frozenDocument(options: {
+  params?: Partial<EstimateV3Params>; status?: string; exclusions?: string | null; provisional?: boolean;
+} = {}) {
   const inputs = LINES.map((line) => v3Line(line.n, { parent_id: line.parent, ...line.input }));
   const breakdown = computeEstimateV3Breakdown({
     params: v3Params({ sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.1, ...options.params }), items: inputs,
@@ -93,7 +112,8 @@ function frozenDocument(options: { params?: Partial<EstimateV3Params>; status?: 
   const projection = projectEstimateV3Snapshot(breakdown);
   const items: EstimateItem[] = [
     ...SECTIONS.map((section) => documentItem({ id: section.id, parent_id: section.parent, position: section.position,
-      item_type: "section", line_nature: null, title: section.title, tax_rate_bp: null })),
+      item_type: "section", line_nature: null, title: section.title, tax_rate_bp: null,
+      source_metadata: (section.metadata ?? {}) as EstimateItem["source_metadata"] })),
     ...LINES.map((line, index) => {
       const snapshot = projection.items[index];
       const input = inputs[index];
@@ -103,7 +123,8 @@ function frozenDocument(options: { params?: Partial<EstimateV3Params>; status?: 
         k_fo: Number(input.k_fo), h_mo_per_unit: input.h_mo_per_unit === null ? null : Number(input.h_mo_per_unit),
         pricing_status: breakdown.lines[index].pricing_status, tax_rate_bp: breakdown.lines[index].tax_rate_bp,
         was_not_priced: breakdown.lines[index].pricing_status === "not_priced",
-        offer_choice: (line.offer_choice ?? null) as EstimateItem["offer_choice"],
+        offer_choice: ((options.provisional && line.n === 1 ? PROVISIONAL : line.offer_choice) ?? null) as EstimateItem["offer_choice"],
+        ...(line.line_nature ? { line_nature: line.line_nature } : {}),
         pu_ht_cents: snapshot.pu_ht_cents, snapshot_pu_ht_cents: snapshot.snapshot_pu_ht_cents,
         snapshot_gross_ht_cents: snapshot.snapshot_gross_ht_cents, snapshot_gross_fo_ht_cents: snapshot.snapshot_gross_fo_ht_cents,
         line_total_ht_cents: snapshot.line_total_ht_cents, line_tax_cents: snapshot.line_tax_cents,
@@ -139,7 +160,8 @@ async function exportWorkbook(document: EstimateV3ExportDocument) {
   mockVersion(3);
   vi.mocked(loadEstimateV3ExportDocument).mockResolvedValue(document);
   const exported = await streamEstimateVersionDpgfClientXlsx(VERSION_ID);
-  const buffer = Buffer.from(await new Response(exported.stream).arrayBuffer());  const workbook = new Workbook();
+  const buffer = Buffer.from(await new Response(exported.stream).arrayBuffer());
+  const workbook = new Workbook();
   await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   return { workbook, filename: exported.filename };
 }
@@ -199,6 +221,8 @@ describe("DPGF client export", () => {
     expect(allText).not.toMatch(/achat|coef|temps|heure|déboursé|marge|famille|rôle|atelier|chantier|majoration|transport/i);
     // The reserve's basis, code and note stay internal (offer-choice.ts): the client reads only that it is not priced.
     expect(allText).not.toMatch(/RÉSERVE CONFIDENTIELLE|Devis privé|relevé|private_estimate|pending_survey/);
+    // A trade kit is presented by its aggregate only, as in the client document: no component reaches the file.
+    expect(allText).not.toMatch(/Composant caché/);
     for (const name of ["1,3", "1.3", "1,1", "1.1", "1,15", "1.15", "1,08", "1.08"]) expect(texts).not.toContain(name);
 
     expect(workbook.creator).toBe("");
@@ -238,15 +262,15 @@ describe("DPGF client export", () => {
     const cents = (row: Row) => Math.round((row.values[5] as number) * 100);
     const gross = (...lines: number[]) => lines.reduce((sum, n) => sum + lineGross(breakdown, n).gross_ht_cents, 0);
 
-    expect(cents(findRow(rows, "Sous-total HT Réseau eau froide"))).toBe(gross(1, 2));
+    expect(cents(findRow(rows, /^Sous-total HT Réseau eau froide — Total partiel : 1 poste à préciser$/))).toBe(gross(1, 2, 10));
     expect(cents(findRow(rows, /^Sous-total HT Réseau eau chaude — Total partiel : 1 poste à préciser$/))).toBe(0);
-    expect(cents(findRow(rows, /^Sous-total HT Niveau R\+1 · Zone Nord — Total partiel : 1 poste à préciser$/))).toBe(gross(1, 2));
-    expect(cents(findRow(rows, /^Sous-total HT Niveau R\+2 · Zone Sud — Total partiel : 2 postes à préciser$/))).toBe(gross(8));
+    expect(cents(findRow(rows, /^Sous-total HT Niveau R\+1 · Zone Nord — Total partiel : 2 postes à préciser$/))).toBe(gross(1, 2, 10));
+    expect(cents(findRow(rows, /^Sous-total HT Niveau R\+2 · Zone Sud — Total partiel : 2 postes à préciser$/))).toBe(gross(8, 9, 12));
 
-    const total = findRow(rows, /^Total HT — Total partiel : 3 postes à préciser$/);
+    const total = findRow(rows, /^Total HT — Total partiel : 4 postes à préciser$/);
     expect(cents(total)).toBe(projection.version.total_ht_cents);
-    expect(cents(total)).toBe(gross(1, 2, 8));
-    expect(findRow(rows, /^Total partiel : 3 postes à préciser, non compris/).values[5]).toBeUndefined();
+    expect(cents(total)).toBe(gross(1, 2, 10, 8, 9, 12));
+    expect(findRow(rows, /^Total partiel : 4 postes à préciser, non compris/).values[5]).toBeUndefined();
     expect(rows.some((row) => /TVA|TTC/.test(row.designation))).toBe(false);
   });
 
@@ -266,11 +290,48 @@ describe("DPGF client export", () => {
     expectMention("Colliers de fixation", "Inclus");
     expectMention("Essais d'étanchéité", "Pour mémoire");
     expect(DPGF_CLIENT_RESERVE).toBe("Réserve : non chiffrée dans la présente offre");
-    // No line writes 0; a zero subtotal only where every line is still to be specified, and it says so.
+    // A 0,00 € amount only under a positive published PU, or on a subtotal that says it is partial.
     for (const row of rows.slice(1)) {
-      if (row.values[5] === 0) expect(row.designation).toMatch(/^Sous-total HT .* — Total partiel : \d+ postes? à préciser$/);
+      if (row.values[5] !== 0) continue;
+      if (row.values[0]) expect(row.values[4]).toBeGreaterThan(0);
+      else expect(row.designation).toMatch(/^Sous-total HT .* — Total partiel : \d+ postes? à préciser$/);
     }
-    expect(rows.filter((row) => row.values[0] && row.values[5] === 0)).toEqual([]);
+  });
+
+  it("keeps the published PU and 0,00 € of a priced line whose amount rounds to zero, without counting it", async () => {
+    const { document, breakdown } = frozenDocument();
+    const { workbook } = await exportWorkbook(document);
+    const rows = readRows(workbook.worksheets[0]);
+
+    const plug = lineGross(breakdown, 9);
+    expect(plug.pu_ht_cents).toBeGreaterThan(0);
+    expect(plug.gross_ht_cents).toBe(0);
+    expect(findRow(rows, "Bouchon de purge").values).toEqual(["02.5", "Bouchon de purge", 0.001, "u", plug.pu_ht_cents! / 100, 0]);
+    // Without any price, the priced line stays to be specified (and is the second of R+2's two).
+    expect(lineGross(breakdown, 6).pu_ht_cents).toBe(0);
+    expect(findRow(rows, "Vanne d'arrêt Ø 20").values.slice(4)).toEqual([DPGF_CLIENT_TO_SPECIFY]);
+    findRow(rows, /^Sous-total HT Niveau R\+2 · Zone Sud — Total partiel : 2 postes à préciser$/);
+  });
+
+  it("writes a trade kit on one line at its aggregate amount, counting its components to be specified", async () => {
+    const { document, breakdown } = frozenDocument();
+    const { workbook } = await exportWorkbook(document);
+    const rows = readRows(workbook.worksheets[0]);
+
+    const kit = findRow(rows, /^Kit nourrice collective/);
+    expect(kit.values).toEqual(["01.1.3", "Kit nourrice collective — Total partiel : 1 poste à préciser", undefined, undefined,
+      undefined, lineGross(breakdown, 10).gross_ht_cents / 100]);
+    expect(rows.filter((row) => /Kit nourrice collective|Composant caché/.test(row.designation))).toEqual([kit]);
+    expect(rows.some((row) => typeof row.values[0] === "string" && row.values[0].startsWith("01.1.3."))).toBe(false);
+  });
+
+  it("prints the POSE SEULE mention with the designation, as the client document does", async () => {
+    const { document, breakdown } = frozenDocument();
+    const { workbook } = await exportWorkbook(document);
+    const rows = readRows(workbook.worksheets[0]);
+
+    const pose = findRow(rows, "Pose de radiateur fourni POSE SEULE");
+    expect(pose.values.slice(4)).toEqual([lineGross(breakdown, 12).pu_ht_cents! / 100, lineGross(breakdown, 12).gross_ht_cents / 100]);
   });
 
   it("exports an issued version from its frozen snapshot, whatever the line inputs say since", async () => {
@@ -296,7 +357,7 @@ describe("DPGF client export", () => {
     expect(projection.version.discount_applied_cents).toBeGreaterThan(0);
     expect(cents(findRow(rows, "Total HT brut"))).toBe(projection.version.gross_ht_cents);
     expect(cents(findRow(rows, "Remise commerciale (5 %)"))).toBe(-projection.version.discount_applied_cents);
-    expect(cents(findRow(rows, /^Total HT net — Total partiel : 3 postes à préciser$/))).toBe(projection.version.total_ht_cents);
+    expect(cents(findRow(rows, /^Total HT net — Total partiel : 4 postes à préciser$/))).toBe(projection.version.total_ht_cents);
   });
 
   it("writes the service limits text the client document prints", async () => {
@@ -306,6 +367,35 @@ describe("DPGF client export", () => {
     const heading = rows.findIndex((row) => row.designation === "Précisions et limites de prestation");
     expect(rows.slice(heading + 1).map((row) => row.designation))
       .toEqual(["Les prestations suivantes ne sont pas chiffrées :", "- Calorifuge des colonnes"]);
+  });
+
+  it("refuses a draft whose limits text does not announce a provisional quantity, naming the line", async () => {
+    mockVersion(3);
+    vi.mocked(loadEstimateV3ExportDocument).mockResolvedValue(frozenDocument({ provisional: true }).document);
+
+    const refusal = await streamEstimateVersionDpgfClientXlsx(VERSION_ID).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({ status: 409, code: ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED });
+    expect((refusal as Error).message).toBe("DPGF client non exporté. Le texte « Précisions et limites de prestation » doit "
+      + "annoncer la quantité provisionnelle de la ligne 01.1.1 « Tube cuivre Ø 14 » : insérez sa phrase, relisez, enregistrez.");
+  });
+
+  it("refuses a draft whose limits text keeps a stale provisional quantity sentence", async () => {
+    mockVersion(3);
+    vi.mocked(loadEstimateV3ExportDocument).mockResolvedValue(frozenDocument({
+      exclusions: "Raccord à sertir Ø 14 : quantité provisionnelle de 5 u, établie sur plans indice A, à confirmer selon visite.",
+    }).document);
+
+    const refusal = await streamEstimateVersionDpgfClientXlsx(VERSION_ID).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({ status: 409, code: ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED });
+    expect((refusal as Error).message).toMatch(/une phrase « quantité provisionnelle » qui ne correspond plus à aucune ligne/);
+  });
+
+  it("exports a draft whose provisional quantity is announced, and an issued version on its snapshot", async () => {
+    const announced = await exportWorkbook(frozenDocument({ provisional: true, exclusions: PROVISIONAL_SENTENCE }).document);
+    expect(readRows(announced.workbook.worksheets[0]).at(-1)?.designation).toBe(PROVISIONAL_SENTENCE);
+
+    const issued = await exportWorkbook(frozenDocument({ provisional: true, status: "sent" }).document);
+    findRow(readRows(issued.workbook.worksheets[0]), "Tube cuivre Ø 14");
   });
 
   it("names the file DPGF_<affaire>_<version>.xlsx without forbidden characters", async () => {

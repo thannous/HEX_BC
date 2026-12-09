@@ -313,4 +313,19 @@ describe("useEstimateEditorExportController client DPGF export", () => {
     expect(mocks.exportEstimate).not.toHaveBeenCalled();
     expect(reportError).toHaveBeenCalledWith("Enregistrez les modifications du devis avant d'exporter le DPGF client.");
   });
+
+  it("keeps the entry inactive on an engine 1 version, with the reason shown in it", async () => {
+    const flushBeforeClientExport = vi.fn(async () => true);
+    const engine1 = renderHook(() => useEstimateEditorExportController(createInput({ isV3: false, flushBeforeClientExport })));
+
+    expect(engine1.result.current.meta.isDpgfClientDisabled).toBe(true);
+    expect(engine1.result.current.meta.dpgfClientUnavailableReason).toBe("Disponible pour les devis moteur 3");
+    await act(async () => { await engine1.result.current.actions.exportDpgfClient(); });
+    expect(flushBeforeClientExport).not.toHaveBeenCalled();
+    expect(mocks.exportEstimate).not.toHaveBeenCalled();
+
+    const engine3 = renderHook(() => useEstimateEditorExportController(createInput({ isV3: true })));
+    expect(engine3.result.current.meta.isDpgfClientDisabled).toBe(false);
+    expect(engine3.result.current.meta.dpgfClientUnavailableReason).toBeNull();
+  });
 });

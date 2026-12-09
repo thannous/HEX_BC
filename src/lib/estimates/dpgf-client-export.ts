@@ -9,9 +9,16 @@ import {
   type EstimateExportStreamResult,
   type WorkbookWriterFactory,
 } from "@/lib/estimates/export-stream";
+import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import { sanitizeFilenameSegment } from "@/lib/estimates/legacy-export-projection";
-import { readOfferReserve } from "@/lib/estimates/offer-choice";
+import { isPoseOnlyLine, poseOnlyDesignation } from "@/lib/estimates/line-nature";
+import { readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
 import type { EstimateItem } from "@/lib/estimates/prepare-estimate-document-data";
+import {
+  checkProvisionalQuantityMentions,
+  composeProvisionalQuantityMention,
+  type ProvisionalQuantityMentionEntry,
+} from "@/lib/estimates/provisional-quantity";
 import {
   buildEstimateV3FooterRows,
   ESTIMATE_V3_STATUS_DOCUMENT_LABELS,
@@ -38,9 +45,13 @@ import { conflict } from "@/lib/http/api-response";
  * ici, aucune formule ne peut s'en écarter. Une ligne sans prix reste visible, montant vide, et le total la compte
  * (« Total partiel : n postes à préciser ») : jamais un zéro silencieux. Le motif, la base et la note d'une réserve
  * restent internes (offer-choice.ts) : le client lit seulement qu'elle n'est pas chiffrée dans l'offre.
+ * Comme le document client (CommercialEstimateDocument.tsx) : un kit métier tient sur une ligne, au montant agrégé, sans
+ * ses composants ; une ligne POSE SEULE porte sa mention. Un brouillon ne part pas sans la phrase publique de chaque
+ * quantité provisionnelle dans les précisions (même contrôle que l'envoi, gating.ts).
  */
 
 export const ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY = "ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY";
+export const ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED = "ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED";
 
 export const DPGF_CLIENT_COLUMNS = ["N°", "Désignation", "Quantité", "Unité", "PU HT", "Montant HT"] as const;
 export const DPGF_CLIENT_SHEET_NAME = "DPGF";
@@ -76,14 +87,14 @@ function partial(label: string, toSpecify: number): string {
 type LineCell = { pu: Cell; amount: number | null; toSpecify: boolean };
 
 /**
- * Prix d'une ligne pour le client : PU et montant publiés d'une ligne chiffrée de montant non nul ; sinon la mention
- * que lit le client et un montant vide. Une ligne chiffrée à 0 (quantité ou prix nul) est à préciser, comme une ligne
- * « Non chiffrée » sans réserve.
+ * Prix d'une ligne pour le client : PU et montant publiés d'une ligne chiffrée de PU non nul, même quand son montant
+ * s'arrondit à 0,00 € ; sinon la mention que lit le client et un montant vide. Une ligne chiffrée sans prix (PU nul)
+ * est à préciser, comme une ligne « Non chiffrée » sans réserve.
  */
 function lineCell(document: EstimateV3ExportDocument, item: EstimateItem): LineCell {
   const line = document.prepared.v3.linesById[item.id];
   if (line.pricingStatus === "priced") {
-    if (line.saleHtCents !== 0 && line.unitSaleHtCents !== null) {
+    if (line.unitSaleHtCents !== null && line.unitSaleHtCents !== 0) {
       return { pu: euros(line.unitSaleHtCents), amount: euros(line.saleHtCents), toSpecify: false };
     }
     return { pu: DPGF_CLIENT_TO_SPECIFY, amount: null, toSpecify: true };
@@ -104,25 +115,37 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
     children.set(item.parent_id, siblings);
   }
   for (const siblings of children.values()) siblings.sort((left, right) => left.position - right.position);
+  // Composants d'un kit métier : comptés (postes à préciser compris), jamais publiés.
+  const hidden = kitComponentIds(document.items);
 
   const rows: DpgfClientRow[] = [];
   const visit = (parentId: string | null, depth: number): number => {
     let toSpecify = 0;
     for (const item of children.get(parentId) ?? []) {
       const numero = prepared.numberingById[item.id] ?? "";
+      const shown = !hidden.has(item.id);
       if (item.item_type === "section") {
-        rows.push({ cells: [numero, item.title, null, null, null, null], style: "section", amounts: false, depth });
+        const kit = shown && isKitSection(item);
+        if (shown && !kit) {
+          rows.push({ cells: [numero, item.title, null, null, null, null], style: "section", amounts: false, depth });
+        }
         const inner = visit(item.id, depth + 1);
-        const subtotal = euros(prepared.sectionTotalsById[item.id]?.totalHtCents ?? 0);
-        rows.push({ cells: [null, partial(`Sous-total HT ${item.title}`, inner), null, null, null, subtotal],
-          style: "subtotal", amounts: true, depth });
+        const total = euros(prepared.sectionTotalsById[item.id]?.totalHtCents ?? 0);
+        if (kit) {
+          rows.push({ cells: [numero, partial(item.title, inner), null, null, null, total], style: "line", amounts: true, depth });
+        } else if (shown) {
+          rows.push({ cells: [null, partial(`Sous-total HT ${item.title}`, inner), null, null, null, total],
+            style: "subtotal", amounts: true, depth });
+        }
         toSpecify += inner;
         continue;
       }
       const priced = lineCell(document, item);
       if (priced.toSpecify) toSpecify += 1;
+      if (!shown) continue;
       const unit = prepared.v3.linesById[item.id]?.unitLabel ?? "";
-      rows.push({ cells: [numero, item.title, item.quantity ?? null, unit, priced.pu, priced.amount],
+      const designation = isPoseOnlyLine(item) ? poseOnlyDesignation(item.title) : item.title;
+      rows.push({ cells: [numero, designation, item.quantity ?? null, unit, priced.pu, priced.amount],
         style: "line", amounts: typeof priced.pu === "number", depth });
     }
     return toSpecify;
@@ -201,6 +224,41 @@ export async function writeDpgfClientWorkbook(input: {
   await workbook.commit();
 }
 
+/**
+ * Un brouillon annonce chaque quantité provisionnelle dans les précisions, par la phrase écrite d'après la ligne
+ * actuelle, et n'y garde aucune phrase périmée (même contrôle que l'envoi, gating.ts). Une version émise est exportée
+ * sur son gel : son texte est celui qui est parti.
+ */
+export function assertDpgfClientProvisionalMentions(document: EstimateV3ExportDocument) {
+  if (document.version.status !== "draft") return;
+  const entries: ProvisionalQuantityMentionEntry[] = [];
+  for (const item of document.items) {
+    const provisional = readOfferProvisionalQuantity(item);
+    if (provisional) entries.push({ itemId: item.id, mention: composeProvisionalQuantityMention(item, provisional) });
+  }
+  const exclusions = (document.version as { exclusions?: string | null }).exclusions ?? null;
+  const { missingItemIds, staleCount } = checkProvisionalQuantityMentions(exclusions, entries);
+  if (missingItemIds.length === 0 && staleCount === 0) return;
+  const byId = new Map(document.items.map((item) => [item.id, item]));
+  const named = missingItemIds.map((id) => {
+    const numero = document.prepared.numberingById[id];
+    const title = `« ${byId.get(id)?.title ?? ""} »`;
+    return numero ? `${numero} ${title}` : title;
+  });
+  const messages = [
+    ...(named.length > 0 ? [`Le texte « ${ESTIMATE_SERVICE_LIMITS_TITLE} » doit annoncer la quantité provisionnelle `
+      + `${named.length > 1 ? "des lignes" : "de la ligne"} ${named.join(", ")} : insérez ${named.length > 1 ? "leurs phrases" : "sa phrase"}, `
+      + "relisez, enregistrez."] : []),
+    ...(staleCount > 0 ? [`Le texte « ${ESTIMATE_SERVICE_LIMITS_TITLE} » contient ${staleCount > 1 ? `${staleCount} phrases` : "une phrase"} `
+      + `« quantité provisionnelle » qui ne correspond plus à aucune ligne : ${staleCount > 1 ? "retirez-les ou corrigez-les" : "retirez-la ou corrigez-la"}.`] : []),
+  ];
+  throw conflict(
+    `DPGF client non exporté. ${messages.join(" ")}`,
+    { item_ids: missingItemIds, stale_mentions: staleCount },
+    ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED,
+  );
+}
+
 /** `DPGF_<affaire>_v<n>.xlsx`, ASCII sans caractère interdit (il voyage dans Content-Disposition). */
 export function buildDpgfClientFilename(input: { projectName: string | null; projectReference: string | null; versionNumber: number }) {
   const source = input.projectName?.trim() ? input.projectName : input.projectReference;
@@ -222,6 +280,7 @@ export async function streamEstimateVersionDpgfClientXlsx(
     );
   }
   const document = await loadEstimateV3ExportDocument(versionId);
+  assertDpgfClientProvisionalMentions(document);
   const filename = buildDpgfClientFilename({
     projectName: details.version.estimate_projects.name,
     projectReference: details.version.estimate_projects.reference,

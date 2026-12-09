@@ -35,9 +35,8 @@ import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-eng
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { hasOfferLineLabourInput, hasOfferLimitsText, readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
 import {
+  checkProvisionalQuantityMentions,
   composeProvisionalQuantityMention,
-  countStaleProvisionalQuantityMentions,
-  hasProvisionalQuantityMention,
   OFFER_LIMITS_MAX_LENGTH,
   planProvisionalQuantityMentions,
 } from "@/lib/estimates/provisional-quantity";
@@ -528,18 +527,14 @@ function flagOfferLimitsText(input: {
   }
   // The sentence written from the line as it is now is in the limits text, whatever its blanks and line breaks: a new
   // quantity, title or unit asks the new sentence. A line without a quantity has no sentence and stays blocked.
-  for (const { itemId, mention } of provisionalMentions) {
-    if (mention === null || !hasProvisionalQuantityMention(version.exclusions, mention)) {
-      itemIdsByFlag.provisional_quantity_mention_missing.add(itemId);
-    }
-  }
+  const mentions = checkProvisionalQuantityMentions(version.exclusions, provisionalMentions);
+  mentions.missingItemIds.forEach((itemId) => itemIdsByFlag.provisional_quantity_mention_missing.add(itemId));
   // When the limits text can no longer receive the missing sentences, the flag says by how much: the issuer reads what
   // unblocks the offer instead of a refusal without a way out.
-  const currentMentions = provisionalMentions.flatMap(({ mention }) => (mention === null ? [] : [mention]));
-  const mentionsOverflow = planProvisionalQuantityMentions(version.exclusions, currentMentions).overflow;
+  const mentionsOverflow = planProvisionalQuantityMentions(version.exclusions, mentions.currentMentions).overflow;
   // A « quantité provisionnelle » sentence that matches no current line (a quantity changed, a choice withdrawn or
   // cleared) still reaches the client: listed for the issuer, never blocked.
-  if (isEngine3 && countStaleProvisionalQuantityMentions(version.exclusions, currentMentions) > 0) {
+  if (isEngine3 && mentions.staleCount > 0) {
     itemIdsByFlag.provisional_quantity_mention_stale.add(version.id);
   }
   return { itemIdsByFlag, mentionsOverflow };

@@ -102,6 +102,7 @@ type MoreActionsDropdownProps = {
   isCsvExportDisabled: boolean;
   isDpgfExportDisabled: boolean;
   isDpgfClientExportDisabled: boolean;
+  dpgfClientExportHint: string | null;
   isBdcExportDisabled: boolean;
   activeExportMode: EstimateExportMode | "csv" | null;
   versionId: string;
@@ -168,6 +169,7 @@ function MoreActionsDropdown({
   isCsvExportDisabled,
   isDpgfExportDisabled,
   isDpgfClientExportDisabled,
+  dpgfClientExportHint,
   isBdcExportDisabled,
   activeExportMode,
   versionId,
@@ -487,9 +489,16 @@ function MoreActionsDropdown({
             disabled={isDpgfClientExportDisabled}
             data-testid="estimate-page-toolbar-export-dpgf-client-button"
           >
-            {isExporting && activeExportMode === "dpgf_client"
-              ? "Export DPGF client…"
-              : "DPGF client (Excel)"}
+            <span className="flex flex-col items-start">
+              <span>
+                {isExporting && activeExportMode === "dpgf_client"
+                  ? "Export DPGF client…"
+                  : "DPGF client (Excel)"}
+              </span>
+              {dpgfClientExportHint ? (
+                <span className="text-xs font-normal text-muted-foreground">{dpgfClientExportHint}</span>
+              ) : null}
+            </span>
           </Button>
           <button
             type="button"
@@ -587,6 +596,7 @@ export function EstimateEditorToolbar({
   isCsvExportDisabled,
   isDpgfExportDisabled,
   isDpgfClientExportDisabled,
+  dpgfClientExportHint,
   isBdcExportDisabled,
   isExporting,
   exportLoadingLabel,
@@ -696,6 +706,7 @@ export function EstimateEditorToolbar({
             isCsvExportDisabled={isCsvExportDisabled}
             isDpgfExportDisabled={isDpgfExportDisabled}
             isDpgfClientExportDisabled={isDpgfClientExportDisabled}
+            dpgfClientExportHint={dpgfClientExportHint}
             isBdcExportDisabled={isBdcExportDisabled}
             activeExportMode={activeExportMode}
             versionId={versionId}

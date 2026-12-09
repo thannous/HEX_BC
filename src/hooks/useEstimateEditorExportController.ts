@@ -45,9 +45,15 @@ export type EstimateEditorExportController = {
      * écrit par le serveur depuis le document pour une v3 (GET …/export?format=csv, sous-lot 2.7b), comme Excel.
      */
     isCsvDisabled: boolean;
+    /** DPGF client : moteur 3 seulement (le serveur refuse une v1). */
+    isDpgfClientDisabled: boolean;
+    /** Pourquoi le DPGF client n'est pas proposé, affiché dans son entrée ; null quand il l'est. */
+    dpgfClientUnavailableReason: string | null;
     loadingLabel: string;
   };
 };
+
+export const DPGF_CLIENT_V3_ONLY_HINT = "Disponible pour les devis moteur 3";
 
 export function useEstimateEditorExportController(input: {
   versionId: string;
@@ -232,7 +238,7 @@ export function useEstimateEditorExportController(input: {
   }, [runStreamingExport]);
 
   const exportDpgfClient = useCallback(async () => {
-    if (isExporting) return;
+    if (isExporting || !isV3) return;
     if (flushBeforeClientExport && !(await flushBeforeClientExport())) {
       reportError("Enregistrez les modifications du devis avant d'exporter le DPGF client.");
       return;
@@ -243,7 +249,7 @@ export function useEstimateEditorExportController(input: {
       logMessage: "Erreur lors de l'export DPGF client.",
       fallbackMessage: "Impossible d'exporter le DPGF client.",
     });
-  }, [flushBeforeClientExport, isExporting, reportError, runStreamingExport]);
+  }, [flushBeforeClientExport, isExporting, isV3, reportError, runStreamingExport]);
 
   const exportBdc = useCallback(async () => {
     await runStreamingExport({
@@ -353,6 +359,8 @@ export function useEstimateEditorExportController(input: {
       isCsvDisabled: isV3
         ? isExporting || !version
         : isExporting || !version || !settings || !totals,
+      isDpgfClientDisabled: isExporting || !version || !isV3,
+      dpgfClientUnavailableReason: version && !isV3 ? DPGF_CLIENT_V3_ONLY_HINT : null,
       loadingLabel,
     }),
     [isExporting, isV3, loadingLabel, settings, totals, version]
