@@ -70,6 +70,37 @@ describe("retainedQuantitiesOf", () => {
       sections: ["Plomberie", "Appareils sanitaires"] }]);
   });
 
+  // Codex review of #1184: a vertical part belongs to no plan; it is « not located » beside the plans' locations, which
+  // keep what they retain.
+  it("keeps each plan's location when a vertical part is counted, the part not located", () => {
+    const part = { id: "66666666-6666-4666-8666-000000000001", revision: 1, active: true, measure: "length" as const, quantity: 6.4,
+      unit: "ml", scope: { kind: "all" as const }, lines: [{ nature: "EU", materialKey: "pvc", diameterKey: "ø:100", material: "PVC",
+        diameter: "Ø100" }], verticals: 2, leftOut: 0, registerRevision: 1, stackRevision: 1, listRevision: 1, setBy: FIXTURE_MEMBER,
+      setAt: "2026-12-09T08:00:00.000Z" };
+    const table = fixtureItemTable({ items: [fixturePoste(1, "Chute EUH PVC Ø100", { expectedUnit: "ml" })],
+      readings: [fixtureReading(1, "plan-rdc", measured(10.25, 2), accepted), fixtureReading(1, "plan-r1", measured(7.1), accepted)],
+      verticalParts: { [fixtureItemId(1)]: part } });
+    const [line] = table.page.lines;
+    const base = { itemId: fixtureItemId(1), label: "Chute EUH PVC Ø100", unit: "ml", partial: false,
+      sections: ["Plomberie", "Appareils sanitaires"] };
+
+    expect(line.retained).toMatchObject({ quantity: 25.75, unit: "ml" });
+    expect(itemRetainedByPlan(line)).toEqual([
+      { planKey: "plan-rdc", location: "A · RDC", unit: "ml", quantity: 12.25 },
+      { planKey: "plan-r1", location: "A · R+1", unit: "ml", quantity: 7.1 },
+    ]);
+    expect(retainedQuantitiesOf([line], FACETS)).toEqual([
+      { ...base, quantity: 12.25, location: { key: "A|RDC", building: "A", level: "RDC", label: "A · RDC" } },
+      { ...base, quantity: 7.1, location: { key: "A|R+1", building: "A", level: "R+1", label: "A · R+1" } },
+      { ...base, quantity: 6.4, location: null },
+    ]);
+    // A part alone: no plan quantity, the part not located.
+    const alone = fixtureItemTable({ items: [fixturePoste(1, "Chute EUH PVC Ø100", { expectedUnit: "ml" })], readings: [],
+      verticalParts: { [fixtureItemId(1)]: part } }).page.lines[0];
+    expect(itemRetainedByPlan(alone)).toEqual([]);
+    expect(retainedQuantitiesOf([alone], FACETS)).toEqual([{ ...base, quantity: 6.4, location: null }]);
+  });
+
   it("reads a location without facet from its label", () => {
     expect(takeoffLocationOf("B · SS4", [])).toEqual({ key: "B|SS4", building: "B", level: "SS4", label: "B · SS4" });
     expect(takeoffLocationOf("SS4", [])).toEqual({ key: "|SS4", building: null, level: "SS4", label: "SS4" });

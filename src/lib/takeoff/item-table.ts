@@ -424,11 +424,13 @@ function retainedOf(readings: readonly LineReading[], entry: ScopedQuantity | nu
 
 /**
  * What a line retains, plan by plan: the parts retainedOf adds, unchanged, added here per plan (the comparison with a BIM
- * model reads it per level). Empty when the line retains nothing. Null when no plan holds the retained quantity on its own
- * (an entry for the whole affaire) or when the plans' sums would not give the line's retained total: nothing is then split.
+ * model reads it per level). A vertical part counted belongs to no plan: the plans' sums give the retained total less it
+ * (itemPlansRetained), and the caller places it apart. Empty when no plan quantity is retained. Null when no plan holds
+ * the retained quantity on its own (an entry for the whole affaire) or when the plans' sums would not give it: nothing is
+ * then split.
  */
-export function itemRetainedByPlan(line: Pick<ItemTableLine, "readings" | "retained" | "entry" | "wholeEntry">) {
-  const { retained } = line;
+export function itemRetainedByPlan(line: Pick<ItemTableLine, "readings" | "retained" | "entry" | "wholeEntry" | "verticalPart">) {
+  const retained = itemPlansRetained(line);
   if (!retained) return [];
   if (line.wholeEntry || line.entry) return null;
   const plans = line.readings.flatMap((reading) => {
