@@ -967,7 +967,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const handUnit = line?.expectedUnit ?? null;
   const handOn = handMeasuresOffered({ earlierReading: olderReading,
     sentRevision: address.marksRevision !== undefined, blocked, hidden: hideItem, unit: handUnit,
-    documentUnavailable: view?.document.kind === "unavailable", contentSha256: handPlan?.contentSha256, planFileId: handPlan?.planFileId });
+    documentUnavailable: view?.document.kind === "unavailable", contentSha256: handPlan?.contentSha256, planFileId: handPlan?.planFileId,
+    dossier: view?.document.kind === "dossier", pageCount: handPlan?.pageCount });
   const handTarget = useMemo<HandMeasuresTarget | null>(() => (handOn && handPlan && handUnit ? { itemId, unit: handUnit,
     plan: { logicalId: handPlan.key, planFileId: handPlan.planFileId!, generation: handPlan.generation, contentSha256: handPlan.contentSha256! } }
     : null), [handOn, handPlan, handUnit, itemId]);
@@ -1172,6 +1173,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     contentSha256: handPlan?.contentSha256,
     planFileId: handPlan?.planFileId,
     dossier: view?.document.kind === "dossier",
+    pageCount: handPlan?.pageCount,
   }) : null;
   const handUnavailable: HandMeasuresUnavailable | null = handReason
     ? { measure: handMeasureOf(handUnit), reason: handReason }

@@ -245,26 +245,35 @@ async function dossierPlan(context: Context, projectId: string, input: { key: st
   const signed = await signForMember(context, service, file);
   if ("reason" in signed) return unavailable(planKey, planName, signed.reason);
   const url = signed.url;
+  const confirmed = await confirmedCopy(service, context, projectId, shown);
   return {
     plan: { key: planKey, name: planName, planFileId: shown.id, generation: pieces.has(shown.id) ? generationOf(shown) : null,
-      contentSha256: await confirmedDigest(service, context, projectId, shown), pageCount: shown.page_count, pagesRead: [] },
+      contentSha256: confirmed?.digest ?? null, pageCount: confirmed ? confirmed.pageCount : shown.page_count, pagesRead: [] },
     reading: null,
     document: { kind: "dossier", planSetId: shown.plan_set_id, planFileId: shown.id, url },
   };
 }
 
 const confirmedSnapshotSchema = z.object({ preparation: z.object({ sources: z.array(z.unknown()) }) });
+/** A page count as the database writer accepts one (private.takeoff_item_answer_is_number(…, 1, 100000, true)). */
+const boundPageCount = z.number().int().min(1).max(100000);
 const confirmedPlanSourceSchema = z.object({ kind: z.literal("plan"), active: z.literal(true), confirmed: z.literal(true),
-  document_id: z.string(), plan_set_id: z.string(), content_hash: z.string().regex(/^[0-9a-f]{64}$/i) });
+  document_id: z.string(), plan_set_id: z.string(), content_hash: z.string().regex(/^[0-9a-f]{64}$/i),
+  page_count: z.unknown().optional() });
+const launchManifestSchema = z.object({ plans: z.array(z.unknown()) });
+const manifestPlanSchema = z.object({ plan_file_id: z.string(), content_sha256: z.string(), page_count: boundPageCount });
 
 /**
- * The digest of the dossier's copy shown, as the affaire's current confirmed takeoff preparation gives it (a plan source,
- * active and confirmed, naming this copy in its plan set), or null: the copy a tracé may be laid on when no reading
- * answered on the plan, under the database writer's own rule (private.takeoff_plan_trace_confirmed_copy, which checks the
- * copy's affaire, its recorded piece and its generation as this module names them). Read by the service once the member
- * may read the copy: nothing else of the preparation is returned.
+ * The dossier's copy shown as the affaire's current confirmed takeoff preparation gives it (a plan source, active and
+ * confirmed, naming this copy in its plan set), or null: the copy a tracé may be laid on when no reading answered on the
+ * plan, under the database writer's own rule (private.takeoff_plan_trace_confirmed_copy, which checks the copy's affaire,
+ * its recorded piece and its generation as this module names them). Its digest, and its last page in the writer's order:
+ * the confirmed source's count, else the largest a launch of the affaire sealed for these bytes, else the copy's row's;
+ * null when none is known, a plan the writer refuses at every page until it is confirmed again. Read by the service once
+ * the member may read the copy: nothing else of the preparation is returned.
  */
-async function confirmedDigest(service: Service, context: Context, projectId: string, copy: FileRow): Promise<string | null> {
+async function confirmedCopy(service: Service, context: Context, projectId: string, copy: FileRow):
+  Promise<{ digest: string; pageCount: number | null } | null> {
   const { data, error } = await service.from("takeoff_preparations").select("confirmed_snapshot")
     .eq("tenant_id", context.tenantId).eq("project_id", projectId).maybeSingle();
   if (error) readFailure(error, "Impossible de lire la préparation du métré de l’affaire.");
@@ -272,10 +281,34 @@ async function confirmedDigest(service: Service, context: Context, projectId: st
   if (!snapshot.success) return null;
   for (const entry of snapshot.data.preparation.sources) {
     const source = confirmedPlanSourceSchema.safeParse(entry);
-    if (source.success && source.data.document_id.toLowerCase() === copy.id
-      && source.data.plan_set_id.toLowerCase() === copy.plan_set_id) return source.data.content_hash.toLowerCase();
+    if (!source.success || source.data.document_id.toLowerCase() !== copy.id
+      || source.data.plan_set_id.toLowerCase() !== copy.plan_set_id) continue;
+    const digest = source.data.content_hash.toLowerCase();
+    const recorded = boundPageCount.safeParse(source.data.page_count);
+    if (recorded.success) return { digest, pageCount: recorded.data };
+    const launched = await launchedPageCount(service, context, projectId, copy.id, digest);
+    const row = boundPageCount.safeParse(copy.page_count);
+    return { digest, pageCount: launched ?? (row.success ? row.data : null) };
   }
   return null;
+}
+
+/** The largest page count a launch of the affaire sealed for this copy's bytes, or null. */
+async function launchedPageCount(service: Service, context: Context, projectId: string, copyId: string, digest: string) {
+  const { data, error } = await service.from("takeoff_launch_requests").select("manifest")
+    .eq("tenant_id", context.tenantId).eq("project_id", projectId);
+  if (error) readFailure(error, "Impossible de lire les lancements du métré de l’affaire.");
+  let largest: number | null = null;
+  for (const row of data ?? []) {
+    const manifest = launchManifestSchema.safeParse(row.manifest);
+    for (const entry of manifest.success ? manifest.data.plans : []) {
+      const plan = manifestPlanSchema.safeParse(entry);
+      if (plan.success && plan.data.plan_file_id.toLowerCase() === copyId && plan.data.content_sha256 === digest) {
+        largest = Math.max(largest ?? 0, plan.data.page_count);
+      }
+    }
+  }
+  return largest;
 }
 
 /**

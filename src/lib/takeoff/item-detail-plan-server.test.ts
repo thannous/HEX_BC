@@ -127,7 +127,7 @@ const ANSWERED: Answer[] = [JOB, VERSION_JOB].flatMap((job) => [PIECE, COPY_A].m
 type Preparation = { project?: string; confirmed: unknown };
 
 function stage(input: { copies: Copy[]; sent?: boolean; itemSend?: boolean; signing?: "ok" | "missing" | "denied" | "transport"; stored?: boolean;
-  answers?: Answer[]; preparations?: Preparation[] }) {
+  answers?: Answer[]; preparations?: Preparation[]; launches?: unknown[]; filePageCount?: number | null }) {
   const jobs = [
     { id: JOB, tenant_id: TENANT, project_id: PROJECT, plan_set_id: SET, estimate_version_id: null, status: "succeeded",
       completed_at: "2026-11-20T11:00:00.000Z", preparation_snapshot: snapshot([{ id: COPY_A, name: "Plan RDC indice A.pdf", pages: [7, 2] }]) },
@@ -172,10 +172,13 @@ function stage(input: { copies: Copy[]; sent?: boolean; itemSend?: boolean; sign
   });
   const sources = createInMemoryRestApi({
     plan_sets: [set],
-    plan_files: present.map(planFileRow),
+    plan_files: present.map((copy) => ({ ...planFileRow(copy),
+      ...(input.filePageCount !== undefined ? { page_count: input.filePageCount } : {}) })),
     takeoff_plan_location_sources: input.copies.filter((copy) => !copy.foreignPiece).map((copy) => ({ plan_file_id: copy.id,
       tenant_id: TENANT, plan_set_id: SET, project_id: PROJECT, source_kind: copy.piece ? "intake_document" : "plan_file",
       source_id: copy.piece ?? copy.id, recorded_at: STAMP })),
+    takeoff_launch_requests: (input.launches ?? []).map((manifest, index) => ({ id: `launch-${index}`, tenant_id: TENANT,
+      project_id: PROJECT, manifest })),
     takeoff_preparations: (input.preparations ?? []).map((preparation) => ({ tenant_id: TENANT,
       project_id: preparation.project ?? PROJECT, confirmed_snapshot: preparation.confirmed })),
   }, {}, (url) => (input.stored === false
@@ -359,6 +362,27 @@ describe("resolveItemDetailPlan, a plan of the dossier", () => {
       contentSha256: DIGEST, pageCount: 9, pagesRead: [] });
     stage({ copies: [{ id: UPLOAD, current: true }], answers: [], preparations: [{ confirmed: snapshot([{ id: UPLOAD, name: "Plan déposé.pdf" }]) }] });
     expect((await dossier(UPLOAD)).plan).toMatchObject({ key: UPLOAD, planFileId: UPLOAD, generation: null, contentSha256: DIGEST });
+  });
+
+  // The last page of that copy, in the database writer's order: the confirmed source's count, else the largest a launch of
+  // the affaire sealed for these bytes, else the copy's row's; none for a preparation confirmed before it recorded one.
+  it("gives the confirmed copy's last page as the writer resolves it, or none", async () => {
+    const copies = [{ id: COPY_B, current: true, generation: "2", piece: PIECE }];
+    const confirmed = snapshot([{ id: COPY_B, name: "Plan RDC indice B.pdf" }]);
+    const source = (confirmed.preparation.sources as Array<Record<string, unknown>>)[0]!;
+    const counted = (pageCount: number | null) => ({ ...confirmed, preparation: { ...confirmed.preparation,
+      sources: [{ ...source, page_count: pageCount }] } });
+    const launch = (pageCount: number, digest = DIGEST, planFileId = COPY_B.toUpperCase()) =>
+      ({ plans: [{ plan_file_id: planFileId, content_sha256: digest, page_count: pageCount }] });
+    stage({ copies, answers: [], filePageCount: null, preparations: [{ confirmed: counted(2) }], launches: [launch(5)] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 2 });
+    stage({ copies, answers: [], filePageCount: 9, preparations: [{ confirmed: counted(null) }],
+      launches: [launch(3), launch(4), launch(7, "d".repeat(64)), launch(8, DIGEST, COPY_A), { plans: "none" }] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 4 });
+    stage({ copies, answers: [], filePageCount: 9, preparations: [{ confirmed: counted(null) }] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 9 });
+    stage({ copies, answers: [], filePageCount: null, preparations: [{ confirmed: counted(null) }] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: null });
   });
 
   it("gives no digest for a copy the preparation does not confirm, or names in another plan set or another affaire", async () => {

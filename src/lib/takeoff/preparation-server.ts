@@ -697,6 +697,14 @@ export async function confirmTakeoffPreparation(input: {
       || !(await isTakeoffPlanDispatchActive().catch(() => false))) throw error;
     sealed.assertReadPlans(draft, { maxPages, perPlan: true });
   }
+  // A plan the dossier records no count for keeps, in the confirmed source, the pages counted on the bytes sealed: the
+  // last page a hand tracé on this copy may take when no reading answered it (private.takeoff_plan_trace_confirmed_copy
+  // reads it first). Its pages were checked against that count just above.
+  for (const source of draft.sources) {
+    if (source.active && source.kind === "plan" && source.page_count === null) {
+      source.page_count = sealed.planPageCounts.get(source.document_id) ?? null;
+    }
+  }
   const confirmedAt = new Date().toISOString();
   // What the reading receives of the CCTP, as the sealing read it: recorded in the snapshot (only when there is something
   // to say), so that the member's command that follows tells it in its coverage as an automatic start does.

@@ -592,19 +592,26 @@ export function retainBlocked(sum: { leftOut: number }, quantity: number | null)
  */
 export function handMeasuresOffered(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
   hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
-  planFileId: string | null | undefined }) {
+  planFileId: string | null | undefined; dossier?: boolean; pageCount?: number | null }) {
   return !input.earlierReading && !input.sentRevision && !input.blocked && !input.hidden
-    && isHandMeasureUnit(input.unit) && !input.documentUnavailable && Boolean(input.contentSha256 && input.planFileId);
+    && isHandMeasureUnit(input.unit) && !input.documentUnavailable && Boolean(input.contentSha256 && input.planFileId)
+    && !dossierWithoutBound(input);
+}
+
+/** A dossier's copy whose last page no source records: the database writer refuses a tracé on it at every page. */
+function dossierWithoutBound(input: { dossier?: boolean; pageCount?: number | null }) {
+  return input.dossier === true && !input.pageCount;
 }
 
 /**
  * Why the detail of a poste cannot offer hand measures on the plan right now, in priority order; returns `null` when
  * `handMeasuresOffered(input)` is true. `dossier`: the plan shown is the dossier's current copy (no reading of the poste
- * on it), whose digest is known only when the affaire's confirmed preparation names that copy.
+ * on it), whose digest is known only when the affaire's confirmed preparation names that copy, and whose `pageCount` is its
+ * last page as the database writer resolves it (none: a preparation confirmed before it recorded a count, to confirm again).
  */
 export function handMeasuresUnavailableReason(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
   hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
-  planFileId: string | null | undefined; dossier?: boolean }): string | null {
+  planFileId: string | null | undefined; dossier?: boolean; pageCount?: number | null }): string | null {
   if (input.sentRevision) {
     return "Ce métré a été envoyé en devis : le tracé sur le plan est verrouillé.";
   }
@@ -626,6 +633,9 @@ export function handMeasuresUnavailableReason(input: { earlierReading: boolean; 
     return input.dossier
       ? "Ce plan n’est pas confirmé dans la préparation du métré : confirmez-le dans « Paramètres du métré » pour tracer dessus."
       : "Le plan source de ce poste n’est pas disponible pour le tracé.";
+  }
+  if (dossierWithoutBound(input)) {
+    return "Le nombre de pages de ce plan n’est pas connu : confirmez de nouveau le plan dans « Paramètres du métré » pour tracer dessus.";
   }
   if (!isHandMeasureUnit(input.unit)) {
     const unit = input.unit?.trim();

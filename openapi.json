@@ -56167,7 +56167,8 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "Pages de la copie montrée ; sans lecture, la dernière page qu’un tracé peut prendre sur la copie confirmée (null : à reconfirmer)."
                   },
                   "pagesRead": {
                     "type": "array",
