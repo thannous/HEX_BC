@@ -120,6 +120,24 @@ describe("TakeoffPreparationHandAnalysis", () => {
     expect(container.textContent).toBe("");
   });
 
+  it("reads the plans again when the preparation is saved, so a cleared confirmation offers « Confirmer sans lancer »", async () => {
+    const confirmation = { disabled: false, busy: false, run: vi.fn(async () => undefined) };
+    client.read.mockResolvedValueOnce({ offered: true, plans: [plan()] });
+    const { rerender } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={confirmation} refreshKey="0:3:2026-12-09T10:00:00Z" />);
+    const section = await screen.findByRole("region", { name: "Mesure à la main" });
+    expect(within(section).getByRole("button", { name: "Mesurer ce plan à la main" })).toBeTruthy();
+    // The same revision and confirmation: nothing is read again.
+    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={confirmation} refreshKey="0:3:2026-12-09T10:00:00Z" />);
+    expect(client.read).toHaveBeenCalledTimes(1);
+    // A save (revision 4) clears the confirmation: the plan is no longer confirmed, and the section says so.
+    client.read.mockResolvedValueOnce({ offered: true,
+      plans: [plan({ state: "unavailable", reason: HAND_ANALYSIS_REFUSALS.TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED })] });
+    rerender(<TakeoffPreparationHandAnalysis projectId={PROJECT} confirmation={confirmation} refreshKey="0:4:" />);
+    expect(await within(section).findByRole("button", { name: "Confirmer sans lancer" })).toBeTruthy();
+    expect(within(section).queryByRole("button", { name: "Mesurer ce plan à la main" })).toBeNull();
+    expect(client.read).toHaveBeenCalledTimes(2);
+  });
+
   it("shows nothing when the hand analysis is not offered to the member", async () => {
     client.read.mockResolvedValue({ offered: false, plans: [] });
     const { container } = render(<TakeoffPreparationHandAnalysis projectId={PROJECT} />);

@@ -29,11 +29,12 @@ import { cn } from "@/lib/utils";
 export type HandAnalysisOpened = { jobId: string; planKey: string | null };
 
 /**
- * The affaire's plans for « Mesurer ce plan à la main », read once for the member of the session (nothing when the
+ * The affaire's plans for « Mesurer ce plan à la main », read for the member of the session (nothing when the
  * company's flag is off or the member is not the affaire's operator). Not read while `enabled`
- * is false: a screen that would show none of it asks nothing.
+ * is false: a screen that would show none of it asks nothing. Read again when `refreshKey` changes (a preparation
+ * saved or confirmed again changes which plans may be opened); the previous answer stays shown until the new one.
  */
-export function useHandAnalysisPlans(projectId: string, enabled = true) {
+export function useHandAnalysisPlans(projectId: string, enabled = true, refreshKey: string | number | null = null) {
   const [read, setRead] = useState<HandAnalysisPlans | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -43,7 +44,7 @@ export function useHandAnalysisPlans(projectId: string, enabled = true) {
       if (!controller.signal.aborted) setRead({ offered: false, plans: [] });
     });
     return () => controller.abort();
-  }, [enabled, projectId]);
+  }, [enabled, projectId, refreshKey]);
   return { offered: read?.offered ?? false, plans: read?.offered ? read.plans : [] };
 }
 

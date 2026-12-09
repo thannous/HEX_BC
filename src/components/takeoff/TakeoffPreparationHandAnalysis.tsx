@@ -24,10 +24,12 @@ export type PreparationHandConfirmation = { disabled: boolean; busy: boolean; ru
  * confirmed preparation names that no analysis has read yet, with its own action, and « Confirmer sans lancer » for the
  * plans it does not confirm yet. Nothing when the hand analysis is not offered to this member or no plan may be opened. A plan opened goes to its review, where its postes are measured.
  */
-export function TakeoffPreparationHandAnalysis({ projectId, confirmation }: {
+export function TakeoffPreparationHandAnalysis({ projectId, confirmation, refreshKey = null }: {
   projectId: string; confirmation?: PreparationHandConfirmation;
+  /** Changes with the saved preparation's revision and confirmation: the plans are read again. */
+  refreshKey?: string | null;
 }) {
-  const { plans } = useHandAnalysisPlans(projectId);
+  const { plans } = useHandAnalysisPlans(projectId, true, refreshKey);
   const open = plans.filter((plan) => plan.state === "open");
   // A plan the preparation does not confirm yet is confirmed here first, without launching anything.
   const toConfirm = confirmation ? plans.filter((plan) => plan.state === "unavailable"
