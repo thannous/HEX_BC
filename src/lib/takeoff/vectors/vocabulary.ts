@@ -362,8 +362,10 @@ const LEVEL_WORD = /^(?:[RN][+-]\d{1,2}|SS\d{1,2}|SOUS-SOL)$/i;
 const HEAD_STOP = new RegExp([
   String.raw`\bDN\s*-?\s*\d`, "[Øø⌀∅]", String.raw`(?<![\p{L}\p{N}])[Oo]\s*\d`,
   String.raw`(?<![\p{N}.,])\d+(?:[.,]\d+)?\s*(?:[x×]\s*\d|\/\s*\d|mm\b|["”″])`,
-  String.raw`\bpouces?\b`, String.raw`\b[EeÉé]p(?:ais|aisseur)?\b`, String.raw`(?<![\p{L}\p{N}])L\s*=`, String.raw`\+(?!\d)`, "[(,;:]",
-].join("|"), "u");
+  String.raw`\bpouces?\b`, String.raw`(?<![\p{L}\p{N}])L\s*=`, String.raw`\+(?!\d)`, "[(,;:]",
+].join("|"), "iu");
+// A thickness (« ép. », « Ép. 1 », « épaisseur »): its lowercase « p » keeps it from a network code such as « EP ».
+const HEAD_THICKNESS_STOP = /(?<![\p{L}\p{N}])[EeÉé]p(?:ais|aisseur)?(?![\p{L}\p{N}])/u;
 // Materials a plan prints in a head that the vocabulary's patterns do not read, in any case: a trade name of multilayer
 // tube (« Fluxo »), copper with its size (« Cu22 »), PVC with a suffix (« PVCP »), a lone « PE ».
 const HEAD_MATERIAL_STOP = /(?<![\p{L}\p{N}])(?:fluxo|pvc[a-z]*|cu\s*\d|pe)(?![\p{L}])/iu;
@@ -411,11 +413,16 @@ function isDirected(network: NetworkCode) {
     || Object.values(DIRECTED).some((directed) => directed?.supply === network || directed?.return === network);
 }
 
+// The materials as a head stops at them: in any case (« dn 22 », « CUIVRE », « cu », « Pehd »), as plans print them.
+const anyCase = (pattern: RegExp) => new RegExp(pattern.source, pattern.flags.includes("i") ? pattern.flags : `${pattern.flags}i`);
+const HEAD_MATERIAL_PATTERNS = MATERIAL_PATTERNS.map(({ pattern }) => anyCase(pattern));
+const HEAD_MATERIAL_ALIAS_PATTERNS = MATERIAL_ALIAS_PATTERNS.map(({ pattern }) => anyCase(pattern));
+
 /** The first index where a head stops (HEAD_STOP), its length when it never does. */
 function headStop(text: string) {
-  const stops = [HEAD_STOP.exec(text)?.index, HEAD_MATERIAL_STOP.exec(text)?.index, ...MATERIAL_PATTERNS.map(({ pattern }) => pattern.exec(text)?.index)];
+  const stops = [HEAD_STOP.exec(text)?.index, HEAD_THICKNESS_STOP.exec(text)?.index, HEAD_MATERIAL_STOP.exec(text)?.index, ...HEAD_MATERIAL_PATTERNS.map((pattern) => pattern.exec(text)?.index)];
   const plain = stripAccents(text);
-  for (const { pattern } of MATERIAL_ALIAS_PATTERNS) for (const found of plain.matchAll(pattern)) stops.push(found.index);
+  for (const pattern of HEAD_MATERIAL_ALIAS_PATTERNS) for (const found of plain.matchAll(pattern)) stops.push(found.index);
   // A bare number is a size only right after a network's code or alias (« EF 22 », « EU 100 PVC »): after another word it
   // belongs to it (« EF Lot 2 », « EF Bât 1 »).
   for (const found of text.matchAll(BARE_NUMBER)) {

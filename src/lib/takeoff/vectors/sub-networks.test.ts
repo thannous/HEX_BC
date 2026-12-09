@@ -133,6 +133,14 @@ describe("sub-network of a label head", () => {
     expect(networkOfHead("EF-Lot 2 - cuivre DN 22".split(" - ")[0]!)?.subNetwork).toBe("EF-Lot 2");
   });
 
+  it.each([
+    "EF-Nord DN 22", "EF-Nord dn 22", "EF-Nord Dn 22", "EF-Nord dN22", "EF-Nord ø 22", "EF-Nord o22", "EF-Nord 22 MM", "EF-Nord 16X2",
+    "EF-Nord CUIVRE", "EF-Nord cu", "EF-Nord Pehd", "EF-Nord per", "EF-Nord Inox", "EF-Nord FLUXO", "EF-Nord Ép. 1", "EF-Nord l=12m",
+  ])("stops « %s » at its marker in any case (PR review 8)", (head) => {
+    expect(networkOfHead(head)).toEqual({ network: "EF", subNetwork: "EF-Nord" });
+    expect(subNetworkOfLabel(`${head} - cuivre DN 22`, "EF")).toBe("EF-Nord");
+  });
+
   it("keeps a sub-network followed by a size, a level or a material", () => {
     for (const head of ["EF-Nord 16x2", "EF-Nord DN22", "EF-Nord Fluxo", "EF-Nord N+1", "EF-Nord Cu22", "EF N+1 Nord"]) {
       expect(networkOfHead(head)?.subNetwork, head).toBe(head === "EF N+1 Nord" ? "EF Nord" : "EF-Nord");
