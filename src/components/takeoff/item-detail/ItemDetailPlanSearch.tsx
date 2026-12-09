@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternal
 
 import { PlanSearchPanel } from "@/components/takeoff/review/plan-search/PlanSearchPanel";
 import { planSearchStore, type PlanSearchSource } from "@/components/takeoff/review/plan-search/plan-search-index";
+import { usePlanSearchShortcut } from "@/components/takeoff/review/plan-search/plan-search-shortcut";
 import { compactSearchText, PLAN_SEARCH_MIN_LENGTH, searchPlanSheets, type PlanSearchHit, type PlanSearchSheet } from "@/lib/takeoff/plan-search";
 
 import { itemDetailPlanPdfSource, type ItemDetailPageFrame, type ItemDetailPlan } from "./ItemDetailPlanPane";
@@ -19,8 +20,9 @@ const pageOf = (sheetId: string) => Number(sheetId.slice(sheetId.lastIndexOf("#"
  * it (« Changer de plan »).
  *
  * A hit turns to its page, is brought into view and outlined (the plan's `bringOn`), and stays marked while the panel is
- * open, so that the member then points, follows or traces it with the plan's tools. Ctrl+F / ⌘+F opens the panel and
- * focuses its field, instead of the browser's search, which does not read the plan. The screen holds the panel's
+ * open, so that the member then points, follows or traces it with the plan's tools. Ctrl+F / ⌘+F in the plan or the panel
+ * opens the panel and focuses its field, instead of the browser's search, which does not read the plan; elsewhere on the
+ * page the browser's search stays (plan-search-shortcut.ts). The screen holds the panel's
  * open state (`open`, `onOpen`): it is one of its windows.
  */
 export function useItemDetailPlanSearch({ plan, enabled, open, onOpen }: {
@@ -70,21 +72,12 @@ export function useItemDetailPlanSearch({ plan, enabled, open, onOpen }: {
     go(hits[at < 0 ? (by === 1 ? 0 : hits.length - 1) : (at + by + hits.length) % hits.length]);
   };
 
-  // Ctrl+F / ⌘+F, while the detail shows a plan it can read.
+  // Ctrl+F / ⌘+F, while the detail shows a plan it can read, pressed in the plan or the panel.
   const offered = Boolean(sourceKey);
-  const latestOpen = useRef(onOpen);
-  useEffect(() => { latestOpen.current = onOpen; });
-  useEffect(() => {
-    if (!offered) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
-      event.preventDefault();
-      latestOpen.current();
-      setFocusAsked((value) => value + 1);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [offered]);
+  usePlanSearchShortcut(offered, () => {
+    onOpen();
+    setFocusAsked((value) => value + 1);
+  });
   // The field takes the focus when the panel opens (its rail button or the keys), and at each Ctrl+F.
   useEffect(() => {
     if (!open) return;

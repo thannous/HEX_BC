@@ -643,7 +643,16 @@ describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", (
     expect(screen.getByRole("button", { name: "Rechercher dans les plans" })).toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { name: "Texte à trouver" })).toBeNull();
 
-    fireEvent.keyDown(document, { key: "f", ctrlKey: true });
+    // Pressed in the page's header, the keys stay the browser's; after a press on the plan, they open the search.
+    const header = document.createElement("button");
+    document.body.append(header);
+    header.focus();
+    fireEvent.keyDown(header, { key: "f", ctrlKey: true });
+    await settle();
+    expect(screen.queryByRole("searchbox", { name: "Texte à trouver" })).toBeNull();
+    header.remove();
+    fireEvent.pointerDown(container.querySelector("[data-workshop-frame]")!);
+    fireEvent.keyDown(document.body, { key: "f", ctrlKey: true });
     await settle();
     const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
     fireEvent.change(field, { target: { value: "cs esc b1" } });

@@ -171,6 +171,29 @@ function neighbours(index: PlanSearchSheetIndex, piece: Piece) {
   return [...found];
 }
 
+/** How far apart, in text heights, two runs of one line are still one word: the PDF wrote « DN 400 » as « DN 40 », « 0 ». */
+const GLUED_HEIGHTS = 0.15;
+
+/** The pieces glued to `piece` on its line, right after it (`after`) or right before it: one word written in several runs. */
+function glued(index: PlanSearchSheetIndex, piece: Piece, after: boolean) {
+  const h = piece.height;
+  return neighbours(index, piece).filter((other) => Math.abs(other.box.y0 - piece.box.y0) <= h / 2
+    && Math.abs(other.box.y1 - piece.box.y1) <= h / 2
+    && (after ? other.box.x0 - piece.box.x1 : piece.box.x0 - other.box.x1) <= GLUED_HEIGHTS * h
+    && (after ? other.box.x0 >= piece.box.x1 - GLUED_HEIGHTS * h : other.box.x1 <= piece.box.x0 + GLUED_HEIGHTS * h));
+}
+
+/**
+ * A number found at the very edge of its piece, which a glued piece of the same line goes on with (« DN 40 » then « 0 »,
+ * « B1 » then « 2 »): the number is longer than the one searched, so this is no hit.
+ */
+function numberGoesOn(index: PlanSearchSheetIndex, query: string, first: Piece, at: number, last: Piece, end: number) {
+  const before = at === 0 && isDigit(query[0]) && glued(index, first, false).some((other) => isDigit(other.compact.at(-1)));
+  const after = end === last.compact.length && isDigit(query.at(-1))
+    && glued(index, last, true).some((other) => isDigit(other.compact[0]));
+  return before || after;
+}
+
 /** The hits of a query on one sheet, in reading order (top to bottom, then left to right). */
 export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): PlanSearchHit[] {
   const q = compactSearchText(query);
@@ -179,7 +202,8 @@ export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): Pla
   const whole = new Set<number>();
   for (const piece of index.pieces) {
     for (let at = piece.compact.indexOf(q); at >= 0; at = piece.compact.indexOf(q, at + 1)) {
-      if (opensWell(piece.compact, at, q) && endsWell(piece.compact, at + q.length, q)) {
+      if (opensWell(piece.compact, at, q) && endsWell(piece.compact, at + q.length, q)
+        && !numberGoesOn(index, q, piece, at, piece, at + q.length)) {
         chains.push([piece]);
         whole.add(piece.id);
         break;
@@ -188,22 +212,23 @@ export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): Pla
   }
   // A query cut into pieces: the end of one piece opens it, the start of a neighbour goes on with it.
   const seen = new Set<string>();
-  const extend = (chain: Piece[], rest: string) => {
+  const extend = (chain: Piece[], rest: string, at: number) => {
     for (const next of neighbours(index, chain[chain.length - 1])) {
       if (chain.includes(next)) continue;
-      if (next.compact.startsWith(rest) && endsWell(next.compact, rest.length, q)) {
+      if (next.compact.startsWith(rest) && endsWell(next.compact, rest.length, q)
+        && !numberGoesOn(index, q, chain[0], at, next, rest.length)) {
         const found = [...chain, next], key = found.map((piece) => piece.id).sort((a, b) => a - b).join(",");
         if (!seen.has(key) && !found.some((piece) => whole.has(piece.id))) chains.push(found);
         seen.add(key);
       } else if (chain.length + 1 < MAX_PIECES && rest.startsWith(next.compact)) {
-        extend([...chain, next], rest.slice(next.compact.length));
+        extend([...chain, next], rest.slice(next.compact.length), at);
       }
     }
   };
   for (const piece of index.pieces) {
     for (let length = Math.min(piece.compact.length, q.length - 1); length >= 1; length--) {
       const at = piece.compact.length - length;
-      if (piece.compact.endsWith(q.slice(0, length)) && opensWell(piece.compact, at, q)) extend([piece], q.slice(length));
+      if (piece.compact.endsWith(q.slice(0, length)) && opensWell(piece.compact, at, q)) extend([piece], q.slice(length), at);
     }
   }
   const { width, height } = index.size;

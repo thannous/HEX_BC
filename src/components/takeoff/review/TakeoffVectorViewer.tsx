@@ -357,7 +357,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     url: () => vectorPagePdfUrl({ jobId, planSetId, attested: attestedPlan, planFileId, uploadUrl }),
   } : null), [attestedPlan, attestedUrl, hasPage, jobId, planFileId, planSetId, sourceKey, uploadUrl]);
   // « Rechercher dans les plans » reads every sheet of the takeoff; a sheet it opens beside the post's is read-only.
-  const search = usePlanSearch({ enabled: Boolean(workshop), jobId, planSetId, attested: attestedPlan, reading, sheets, pageId, setPageId, setReading, setAimed });
+  const search = usePlanSearch({ enabled: Boolean(workshop), jobId, planSetId, attested: attestedPlan, reading, sheets, pageId, setPageId, setReading, setAimed,
+    navigationBlocked: roomBusy });
   const readOnly = readOnlyProp || search.consulting;
 
   const [frameMetrics, setFrameMetrics] = useState({ size: EMPTY_FRAME, fitArea: EMPTY_AREA });
@@ -953,7 +954,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     ? (trace.more && !selectedReceipt ? "Chargez les parcours précédents pour retrouver cette preuve." : "Cette preuve ne peut pas être située sur la feuille affichée.")
     : null;
   const planFrame = (
-    <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
+    <div ref={frame} data-workshop-frame={contextual || undefined} data-plan-search-scope="" tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
       className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pan.panning ? "cursor-grabbing" : pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
       {...pan.frame} onKeyDown={onPointKey} onPointerDownCapture={(event) => { moving.current?.cancel(); pan.frame.onPointerDownCapture(event); }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}

@@ -19,7 +19,7 @@ const plural = (count: number, word: string) => `${COUNT_FORMAT.format(count)} $
 const seconds = (ms: number) => (ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
 /** The search's panel: the query, « Précédent » / « Suivant », the hits by sheet, and the sheets it cannot read. */
-export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, current, index, sheets, go, step, back }: {
+export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, current, index, sheets, go, step, back, blocked = null }: {
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
   setQuery: (value: string) => void;
@@ -31,6 +31,8 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
   go: (hit: PlanSearchHit) => void;
   step: (by: 1 | -1) => void;
   back: { name: string; go: () => void } | null;
+  /** Another sheet cannot be opened meanwhile (a room in progress on `pageId`), and why. */
+  blocked?: { pageId: string | null; reason: string } | null;
 }) {
   const read = index.indexes.size + index.failed.size;
   const searched = compactSearchText(query).length >= PLAN_SEARCH_MIN_LENGTH;
@@ -39,6 +41,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
     const entry = index.indexes.get(sheet.id);
     return entry ? !isReadableSheet(entry) : index.failed.has(sheet.id);
   });
+  const reachable = blocked ? hits.filter((hit) => hit.sheetId === blocked.pageId) : hits;
   let listed = 0;
   return (
     <div className={`${workspaceContent.body} flex flex-col gap-4`} data-plan-search>
@@ -59,8 +62,8 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
           Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="xs" variant="outline" disabled={!hits.length} onClick={() => step(-1)}><ChevronUp aria-hidden="true" />Précédent</Button>
-          <Button size="xs" variant="outline" disabled={!hits.length} onClick={() => step(1)}><ChevronDown aria-hidden="true" />Suivant</Button>
+          <Button size="xs" variant="outline" disabled={!reachable.length} onClick={() => step(-1)}><ChevronUp aria-hidden="true" />Précédent</Button>
+          <Button size="xs" variant="outline" disabled={!reachable.length} onClick={() => step(1)}><ChevronDown aria-hidden="true" />Suivant</Button>
           <span className="text-xs text-muted-foreground" aria-live="polite">
             {!searched ? null : hits.length === 0 ? (index.running ? "Aucun résultat pour l’instant" : "Aucun résultat")
               : position ? `Résultat ${COUNT_FORMAT.format(position)} / ${COUNT_FORMAT.format(hits.length)}`
@@ -73,10 +76,11 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
           ? `Lecture du texte des plans… ${COUNT_FORMAT.format(read)} / ${plural(index.total, "feuille")}`
           : `${plural(index.total, "feuille")} lue${index.total > 1 ? "s" : ""} en ${seconds(index.ms)} s`}
       </p>
+      {blocked && (back || (searched && hits.length > reachable.length)) && <p className="text-xs text-muted-foreground" role="status">{blocked.reason}</p>}
       {back && (
         <div className="flex flex-col gap-1 rounded-control border border-border p-2 text-xs">
           <p>Feuille ouverte depuis la recherche, en lecture seule.</p>
-          <Button size="xs" variant="secondary" onClick={back.go}>Revenir à {back.name}</Button>
+          <Button size="xs" variant="secondary" disabled={Boolean(blocked)} onClick={back.go}>Revenir à {back.name}</Button>
         </div>
       )}
       {searched && groups.map(({ sheet, hits: sheetHits }) => (
@@ -93,6 +97,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
               return (
                 <li key={hit.id}>
                   <Button size="sm" variant="ghost" aria-current={shown || undefined} onClick={() => go(hit)}
+                    disabled={Boolean(blocked) && hit.sheetId !== blocked?.pageId}
                     className={`w-full justify-start px-2 text-left font-normal text-foreground ${shown ? "bg-warning-light" : ""}`}>
                     <span className="min-w-0 flex-1 truncate">{hit.text}</span>
                     {hit.zone && <Badge size="sm" variant="outline">{hit.zone}</Badge>}

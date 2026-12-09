@@ -48,9 +48,18 @@ function Review({ plan }: { plan: FakePlan }) {
       {search.offered ? <button type="button" onClick={() => setOpen(true)}>Rechercher dans le plan</button> : null}
       {open ? <section aria-label="Panneau de recherche">{search.panel}</section> : null}
       <output aria-label="Résultats">{search.count ?? ""}</output>
-      <div data-testid="page">{search.mark(frameOf(plan.page))}</div>
+      <section aria-label="Liste des postes"><button type="button">Poste EU Ø100</button></section>
+      {/* The plan's frame, marked as ItemDetailPlanFrame marks it: its canvas takes no focus. */}
+      <div data-testid="page" data-plan-search-scope="">{search.mark(frameOf(plan.page))}</div>
     </>
   );
+}
+
+/** Ctrl+F (or ⌘+F) pressed with the focus on `target`: the event, to tell whether the plan's search took it. */
+function find(target: Element, keys: KeyboardEventInit = { ctrlKey: true }) {
+  const event = new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true, ...keys });
+  act(() => { target.dispatchEvent(event); });
+  return event;
 }
 
 const settle = () => act(async () => {
@@ -70,9 +79,9 @@ describe("useItemDetailPlanSearch", () => {
     render(<Review plan={plan} />);
     expect(screen.queryByRole("searchbox", { name: "Texte à trouver" })).toBeNull();
 
-    const keys = new KeyboardEvent("keydown", { key: "f", ctrlKey: true, cancelable: true });
-    act(() => { document.dispatchEvent(keys); });
-    expect(keys.defaultPrevented).toBe(true);
+    // A press on the plan, whose canvas takes no focus, then the keys.
+    fireEvent.pointerDown(screen.getByTestId("page"));
+    expect(find(document.body).defaultPrevented).toBe(true);
     await settle();
     const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
     await waitFor(() => expect(field).toHaveFocus());
@@ -123,11 +132,39 @@ describe("useItemDetailPlanSearch", () => {
   it("is not offered while the detail shows no readable copy, and leaves Ctrl+F to the browser", async () => {
     render(<Review plan={fakePlan({ view: { plan: { name: "Plan" }, document: { kind: "unavailable" } } })} />);
     expect(screen.queryByRole("button", { name: "Rechercher dans le plan" })).toBeNull();
-    const keys = new KeyboardEvent("keydown", { key: "f", metaKey: true, cancelable: true });
-    act(() => { document.dispatchEvent(keys); });
-    expect(keys.defaultPrevented).toBe(false);
+    fireEvent.pointerDown(screen.getByTestId("page"));
+    expect(find(document.body, { metaKey: true }).defaultPrevented).toBe(false);
     await settle();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(opened).toEqual([]);
+  });
+
+  it("takes Ctrl+F / ⌘+F only in the plan or its panel: from the list of postes, the browser's search is not blocked", async () => {
+    pageTexts.set(1, [{ str: "EU - PVC Me DN 100", x: 100, y: 200 }]);
+    render(<Review plan={fakePlan()} />);
+    const poste = screen.getByRole("button", { name: "Poste EU Ø100" });
+
+    // The focus in the list of postes: the browser's search.
+    poste.focus();
+    expect(find(poste).defaultPrevented).toBe(false);
+    expect(find(poste, { metaKey: true }).defaultPrevented).toBe(false);
+    // Nothing focused, the last press in the list: still the browser's.
+    poste.blur();
+    fireEvent.pointerDown(poste);
+    expect(find(document.body).defaultPrevented).toBe(false);
+    await settle();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+
+    // A press on the plan: the plan's search opens, its field focused.
+    fireEvent.pointerDown(screen.getByTestId("page"));
+    expect(find(document.body, { metaKey: true }).defaultPrevented).toBe(true);
+    await settle();
+    const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
+    await waitFor(() => expect(field).toHaveFocus());
+    // In the panel's own field, the keys stay the plan's (they select the field again).
+    expect(find(field).defaultPrevented).toBe(true);
+    // Back in the list of postes, the browser's again.
+    poste.focus();
+    expect(find(poste).defaultPrevented).toBe(false);
   });
 });

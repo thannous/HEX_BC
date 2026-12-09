@@ -54,6 +54,23 @@ describe("searchPlanSheet", () => {
     expect(searchPlanSheet(index, "CS-ESC B1").map((hit) => hit.text)).toEqual(["CS-ESC B1"]);
   });
 
+  it("never cuts a number the PDF wrote in two glued runs of one line", () => {
+    // « DN 400 » as « DN 40 » then « 0 », « B12 » as « B1 » then « 2 », « 125 » as « 1 » then « 25 »: one word each.
+    const index = sheet("s1", [text("DN 40", 100, 100, 25), text("0", 125, 100, 5),
+      text("CS-ESC", 100, 200, 30), text("B1", 134, 200, 10), text("2", 144, 200, 5),
+      text("Ø 1", 100, 300, 15), text("25", 115, 300, 10),
+      // Elsewhere, a number that ends its word: found.
+      text("DN 40", 400, 400, 25), text("EU", 440, 400, 10)]);
+    expect(searchPlanSheet(index, "DN 40").map((hit) => hit.box.x0)).toEqual([400]);
+    expect(searchPlanSheet(index, "DN 400").map((hit) => hit.text)).toEqual(["DN 40 0"]);
+    expect(searchPlanSheet(index, "CS-ESC B1")).toEqual([]);
+    expect(searchPlanSheet(index, "CS-ESC B12").map((hit) => hit.text)).toEqual(["CS-ESC B1 2"]);
+    expect(searchPlanSheet(index, "25")).toEqual([]);
+    // A run on another line, or apart on the line, goes on with nothing.
+    const apart = sheet("s2", [text("DN 40", 100, 100, 25), text("0", 135, 100, 5), text("0", 100, 140, 5)]);
+    expect(searchPlanSheet(apart, "DN 40")).toHaveLength(1);
+  });
+
   it("lists hits in reading order and ignores a query shorter than two letters or digits", () => {
     const index = sheet("s1", [text("EF", 600, 300), text("EF", 100, 300), text("EF", 300, 100)]);
     expect(searchPlanSheet(index, "ef").map((hit) => [hit.box.x0, hit.box.y1])).toEqual([[300, 100], [100, 300], [600, 300]]);

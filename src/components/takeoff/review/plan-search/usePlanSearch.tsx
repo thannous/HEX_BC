@@ -10,7 +10,11 @@ import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-co
 import type { WorkshopPanel } from "../AtelierVectorParts";
 import { vectorPagePdfUrl } from "../vector-page-pdf";
 import { planSearchStore, type PlanSearchSource } from "./plan-search-index";
+import { usePlanSearchShortcut } from "./plan-search-shortcut";
 import { PlanSearchPanel } from "./PlanSearchPanel";
+
+/** Why a hit on another sheet does not open while a room is in progress, as the sheet's own selector is disabled. */
+const ROOM_IN_PROGRESS = "Terminez ou annulez la pièce en cours pour ouvrir un résultat sur une autre feuille.";
 
 type Reading = TakeoffVectorReadingResponse;
 type VectorPage = Reading["pages"][number];
@@ -34,8 +38,10 @@ export function planSearchSheet(page: VectorPage, pages: readonly VectorPage[]):
  * Opening a hit, « Précédent » and « Suivant » bring it into view (the viewer's bring) and mark it while the panel is
  * open.
  */
-export function usePlanSearch({ enabled, jobId, planSetId, attested, reading, sheets, pageId, setPageId, setReading, setAimed }: {
+export function usePlanSearch({ enabled, jobId, planSetId, attested, reading, sheets, pageId, setPageId, setReading, setAimed, navigationBlocked = false }: {
   enabled: boolean;
+  /** A room outline or a batch of rooms in progress on the sheet shown: the search opens no other sheet meanwhile. */
+  navigationBlocked?: boolean;
   jobId: string;
   planSetId: string | null;
   attested: boolean;
@@ -79,7 +85,8 @@ export function usePlanSearch({ enabled, jobId, planSetId, attested, reading, sh
 
   const go = useCallback((hit: PlanSearchHit) => {
     const target = sheets.find((sheet) => sheet.id === hit.sheetId);
-    if (!target) return;
+    // A room outline or a batch of rooms in progress is kept per sheet: no hit turns the sheet under it.
+    if (!target || (navigationBlocked && target.id !== pageId)) return;
     if (!reading?.pages.some((page) => page.id === target.id)) {
       setReading((value) => value && !value.pages.some((page) => page.id === target.id) ? { ...value, pages: [...value.pages, target] } : value);
       setConsulted((value) => new Set(value).add(target.id));
@@ -87,25 +94,20 @@ export function usePlanSearch({ enabled, jobId, planSetId, attested, reading, sh
     setPageId(target.id);
     setCurrentId(hit.id);
     setAimed({ pageId: target.id, focusKey: `recherche:${hit.id}`, box: hit.planBox });
-  }, [reading?.pages, setAimed, setPageId, setReading, sheets]);
+  }, [navigationBlocked, pageId, reading?.pages, setAimed, setPageId, setReading, sheets]);
   const step = useCallback((by: 1 | -1) => {
-    if (!hits.length) return;
-    const at = hits.findIndex((hit) => hit.id === currentId);
-    go(hits[at < 0 ? (by === 1 ? 0 : hits.length - 1) : (at + by + hits.length) % hits.length]);
-  }, [currentId, go, hits]);
+    // While a room is in progress, « Précédent » and « Suivant » stay on the sheet shown.
+    const reachable = navigationBlocked ? hits.filter((hit) => hit.sheetId === pageId) : hits;
+    if (!reachable.length) return;
+    const at = reachable.findIndex((hit) => hit.id === currentId);
+    go(reachable[at < 0 ? (by === 1 ? 0 : reachable.length - 1) : (at + by + reachable.length) % reachable.length]);
+  }, [currentId, go, hits, navigationBlocked, pageId]);
 
-  // Ctrl+F / ⌘+F opens the search instead of the browser's, which does not read the plans.
-  useEffect(() => {
-    if (!enabled) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "f") return;
-      event.preventDefault();
-      panels.set("recherche", true);
-      setFocusAsked((value) => value + 1);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [enabled, panels]);
+  // Ctrl+F / ⌘+F in the viewer or the panel opens the search instead of the browser's, which does not read the plans.
+  usePlanSearchShortcut(enabled, () => {
+    panels.set("recherche", true);
+    setFocusAsked((value) => value + 1);
+  });
   useEffect(() => {
     if (!focusAsked) return;
     const frame = requestAnimationFrame(() => {
@@ -124,7 +126,8 @@ export function usePlanSearch({ enabled, jobId, planSetId, attested, reading, sh
       setQuery(value);
       setCurrentId(null);
     }} groups={groups} hits={hits} current={current} index={index} sheets={named} go={go} step={step}
-    back={consulting && home ? { name: planSearchSheet(home, sheets).name, go: () => setPageId(home.id) } : null} />,
+    back={consulting && home ? { name: planSearchSheet(home, sheets).name, go: () => { if (!navigationBlocked) setPageId(home.id); } } : null}
+    blocked={navigationBlocked ? { pageId, reason: ROOM_IN_PROGRESS } : null} />,
   } : null;
   /** The hit shown, marked over the sheet while the panel is open (`size`: the sheet drawn, in pixels). */
   const mark = (size: { width: number; height: number }) => open && current && current.sheetId === pageId ? (
