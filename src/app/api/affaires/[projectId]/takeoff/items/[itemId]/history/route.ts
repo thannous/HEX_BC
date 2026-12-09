@@ -9,7 +9,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ proj
     const { projectId, itemId } = await uuidRouteParamsOr404(params, "Poste introuvable.", "projectId", "itemId");
     const query = itemHistoryQuerySchema.safeParse(searchParamsObject(request));
     if (!query.success) throw unprocessableEntity("Page d’historique invalide.", undefined, "VALIDATION_ERROR");
-    return ok(await readAffaireItemHistory(projectId, itemId.toLowerCase(), query.data));
+    const { verticalPart, ...page } = query.data;
+    return ok(await readAffaireItemHistory(projectId, itemId.toLowerCase(), { ...page, ...(verticalPart && { verticalPart: true }) }));
   } catch (error) {
     return toErrorResponse(error);
   }

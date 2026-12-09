@@ -459,6 +459,20 @@ describe("the takeoff's guided review of the gaps", () => {
     expect(requests).toEqual([]);
   });
 
+  it("says the poste's vertical part counted in a gap, and nothing for a poste without one (lot 2c)", async () => {
+    decides(false);
+    // Invented: 40 u of slabs crossed counted in the first poste's total, the second without a part.
+    const part = { id: "77777777-7777-4777-8777-777777777777", revision: 1, active: true, measure: "slabs" as const, quantity: 40, unit: "u",
+      scope: { kind: "all" as const }, lines: [], verticals: 8, leftOut: 0, registerRevision: 1, stackRevision: 1, listRevision: 1, setBy: USER,
+      setAt: "2026-12-09T08:00:00Z", status: "counted" as const };
+    const [first, ...rest] = table.page.lines;
+    vi.mocked(readAffaireItemTable).mockResolvedValue({ ...table, page: { ...table.page, lines: [{ ...first!, verticalPart: part }, ...rest] } });
+    const { tools } = await reviewTools(takeoffPage, { page: "takeoff" });
+    const read = await run(tools, "lire_ecarts_metre", {});
+    expect(JSON.parse(read.output).postes.map((poste: { dontLiaisonsVerticales?: number }) => poste.dontLiaisonsVerticales ?? null))
+      .toEqual([40, null]);
+  });
+
   it("reads the gaps through the table's read, in a lot found by its name, bounded to what the table shows", async () => {
     decides(false);
     const { tools } = await reviewTools(takeoffPage, { page: "takeoff" });
@@ -466,7 +480,7 @@ describe("the takeoff's guided review of the gaps", () => {
     expect(readAffaireItemTable).toHaveBeenNthCalledWith(1, AFFAIRE, { scope: { kind: "affaire" }, filter: {}, offset: 0, limit: 25,
       focusItemId: null }, false, true);
     expect(readAffaireItemTable).toHaveBeenNthCalledWith(2, AFFAIRE, { scope: { kind: "affaire" },
-      filter: { gap: "review", sections: ["Plomberie"] }, offset: 0, limit: 25, focusItemId: null }, false, false);
+      filter: { gap: "review", sections: ["Plomberie"] }, offset: 0, limit: 25, focusItemId: null }, false, false, { includeVerticalPart: true });
     expect(JSON.parse(read.output)).toEqual({ section: "Plomberie", total: 2, autres: 0, postes: [
       { libelle: "Tube acier DN 80", lot: "Plomberie", refDpgf: "5.2.1", unite: "u", dpgf: 3000, mesure: 3060, ecart: 60, ecartPct: 2,
         etat: expect.any(String), decision: expect.any(String) },

@@ -20,6 +20,7 @@ import {
   describeItemReference,
   hasItemGapToExamine,
   ITEM_COMPARISON_LABELS,
+  ITEM_VERTICAL_PART_SUFFIX,
   itemComparison,
   itemProofPage,
 } from "@/lib/takeoff/item-comparison";
@@ -314,12 +315,17 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
       <td data-figure>
         {line.retained ? (
           <>{formatItemQuantity(line.retained.quantity, line.retained.unit)}
-            {line.retained.source !== "measured" || line.retained.partial ? (
+            {line.retained.source !== "measured" || line.retained.partial || line.verticalPart?.status === "counted" ? (
               <span className="text-muted-foreground">
-                {line.retained.source === "entered" ? " saisi" : line.retained.source === "verified_count" ? " comptage vérifié" : line.retained.source === "mixed"
-                  ? (line.readings.some(({ quantityDecision, decision }) => quantityDecision?.source === "verified_count" && decision?.kind === "accepted")
-                    ? " dont comptage vérifié" : " mesuré et saisi") : ""}
-                {line.retained.partial ? " partiel" : ""}
+                {/* The poste's vertical part counted in the total (affaire's scope only): the sum is said, not its sources, and
+                    the part is said not yet at the estimate (its send comes with lot 2d) though the column says « au devis ». */}
+                {/* On its own line, free to wrap like the sent quantities below: the suffix is longer than the column. */}
+                {line.verticalPart?.status === "counted" ? <>{line.retained.partial ? " partiel" : ""}
+                    <span className="block whitespace-normal font-sans">{` ${ITEM_VERTICAL_PART_SUFFIX}`}</span></>
+                  : <>{line.retained.source === "entered" ? " saisi" : line.retained.source === "verified_count" ? " comptage vérifié" : line.retained.source === "mixed"
+                    ? (line.readings.some(({ quantityDecision, decision }) => quantityDecision?.source === "verified_count" && decision?.kind === "accepted")
+                      ? " dont comptage vérifié" : " mesuré et saisi") : ""}
+                  {line.retained.partial ? " partiel" : ""}</>}
               </span>
             ) : null}</>
         ) : line.decision === "pending" ? <span className="font-sans">{ITEM_COMPARISON_LABELS.toDecide}</span> : null}

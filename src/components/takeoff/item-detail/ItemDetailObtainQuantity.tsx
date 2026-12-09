@@ -69,7 +69,7 @@ export function usePosteObtain(unit: string | null | undefined): PosteObtain {
  * « Obtenir la quantité »: Tracer (L), Suivre un trait (U) on a length poste, Ajouter un repère (N) on a count poste, and
  * Saisir (Q, or F2) wherever an entry is offered, each a labelled button of the same width, with one line of how; under
  * them, on a row of its own so its two words are never cut, « Liaisons verticales » (no key) where the affaire's rubric
- * may give the poste its quantity (PosteVerticalLinks).
+ * may add a part to the poste, on the tool's own rule (PosteVerticalLinks).
  */
 export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { obtain: PosteObtain; onEnter: (() => void) | null;
   onVerticalLinks?: (() => void) | null }) {
@@ -93,7 +93,7 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
     ...(marks ? [{ key: "count", label: "Ajouter un repère", name: "Ajouter un repère", shortcut: "N", icon: <MapPinPlus />, pressed: adding,
       disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
     ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "Q", icon: <Keyboard />, opens: true as const, onClick: onEnter }] : []),
-    ...(onEnter && onVerticalLinks ? [{ key: "vertical", label: "Liaisons verticales", name: "Reprendre les liaisons verticales",
+    ...(onVerticalLinks ? [{ key: "vertical", label: "Liaisons verticales", name: "Ajouter les liaisons verticales",
       icon: <ArrowUpDown />, opens: true as const, wide: true as const, onClick: onVerticalLinks }] : []),
   ];
   if (!tools.length) return null;

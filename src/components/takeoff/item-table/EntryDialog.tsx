@@ -183,7 +183,12 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
             const id = value.line.itemId;
             const ineligible = row?.item.plans.filter(p => !p.eligible) ?? [];
             const keepsWhole = row?.destination && row.key !== "affaire" && row.item.wholeEntry;
-            if (embedded && !ineligible.length && !existing && !keepsWhole) return null;
+            // A total for the whole affaire replaces everything, the poste's vertical part too: said before it is recorded. The
+            // line read in a plan's scope does not carry the part; its frozen target then tells that one was created.
+            const part = value.line.verticalPart;
+            const replacesVertical = row?.destination && row.key === "affaire"
+              && (part ? part.status === "counted" : (row.item.target.verticalRevision ?? 0) > 0);
+            if (embedded && !ineligible.length && !existing && !keepsWhole && !replacesVertical) return null;
             return <li key={id}>
               {!embedded && <p>{value.line.label} : {formatEntryQuantity(value.quantity, value.unit)}</p>}
               {selected === "individual" && row && <Field>
@@ -198,6 +203,9 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, survey
               </Field>}
               {ineligible.map(p => <p key={p.key}>{p.name} · {p.reason ?? "Plan non admissible"}</p>)}
             {existing && <p>La saisie en place sera remplacée, avec sa catégorie et sa note : {formatEntryQuantity(existing.quantity, existing.unit)} · {QUANTITY_ENTRY_CATEGORIES[existing.category]} · {existing.author}, le {date.format(new Date(existing.at))}{existing.note && <> · <BimSurveyEvidenceLink projectId={projectId} note={existing.note} /></>}</p>}
+              {replacesVertical && <p>{part
+                ? `Ce total remplace aussi la part des liaisons verticales (${formatEntryQuantity(part.quantity, part.unit)}) : elle ne sera plus comptée.`
+                : "Si ce poste porte une part de liaisons verticales, ce total la remplace aussi : elle ne sera plus comptée."}</p>}
               {keepsWhole && <p>Le total de l’affaire garde la priorité. Ce poste ne part avec aucun plan tant que ce total n’est pas rattaché à un plan ou retiré.</p>}
             </li>;
           })}

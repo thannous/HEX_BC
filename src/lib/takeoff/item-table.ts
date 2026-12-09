@@ -200,7 +200,44 @@ export type ItemTableFilter = {
 /** One item of a page as the database gives it: its facts, its state and its decision (SQL's), its readings, its entry. */
 type ScopedQuantity = Pick<ItemEntryView, "quantity" | "unit" | "included">;
 
+/**
+ * A poste's vertical part (lot 2c): a quantity taken from the rubric « Liaisons verticales », which belongs to no plan. In
+ * the affaire's scope it adds to the plans' measures in the poste's total; withdrawn, its row keeps its last content.
+ */
+export type ItemVerticalPartScope = { kind: "all" } | { kind: "shaft"; id: string; number: number; label: string | null }
+  | { kind: "outside" };
+export type ItemVerticalPartLine = { nature: string; materialKey: string; diameterKey: string; material: string | null;
+  diameter: string | null };
+export type ItemVerticalPart = {
+  id: string;
+  revision: number;
+  active: boolean;
+  measure: "length" | "slabs";
+  quantity: number;
+  unit: string;
+  scope: ItemVerticalPartScope;
+  lines: ItemVerticalPartLine[];
+  verticals: number;
+  leftOut: number;
+  registerRevision: number;
+  stackRevision: number;
+  listRevision: number;
+  setBy: string;
+  setAt: string;
+};
+/**
+ * What the line does with the part: `counted` in the total; `whole_entry`: a total typed for the whole affaire replaces
+ * it; `set_aside`: every answer set aside, the line counts nothing; `unit_changed`: the part is not in the poste's unit
+ * (changed since, or the poste has none): it counts nothing until it is redone or withdrawn; `unit_conflict`: no total in
+ * one unit; `withdrawn`.
+ */
+export const ITEM_VERTICAL_PART_STATUSES = ["counted", "whole_entry", "set_aside", "unit_changed", "unit_conflict", "withdrawn"] as const;
+export type ItemVerticalPartStatus = (typeof ITEM_VERTICAL_PART_STATUSES)[number];
+export type ItemLineVerticalPart = ItemVerticalPart & { status: ItemVerticalPartStatus };
+
 export type ItemTableRow = {
+  /** The poste's vertical part, active or withdrawn (absent: never set). Read in the affaire's scope only. */
+  verticalPart?: ItemVerticalPart | null;
   wholeEntry?: ScopedQuantity;
   item: ItemTablePoste;
   state: ItemAggregateState;
@@ -228,6 +265,11 @@ export type ItemReviewTarget = {
   answers: Array<{ answerId: string; answerRevision: string; decisionRevision: number; entryRevision: number;
     /** The answer's counted marks revision the selection saw (absent: 0). */
     marksRevision?: number }>;
+  /**
+   * In the affaire's scope, the revision of the poste's vertical part the selection saw (absent: never set). A selection
+   * made without it (an older tab) is stale on a poste that holds one.
+   */
+  verticalRevision?: number;
 };
 
 export type ItemTableLine = {
@@ -245,6 +287,8 @@ export type ItemTableLine = {
   coverage: { expected: number; answered: number; inFlight: number; ended: number };
   observed: { quantity: number; unit: string; partial: boolean } | null;
   retained: { quantity: number; unit: string; source: ItemQuantitySource | "mixed"; partial: boolean } | null;
+  /** In the affaire's scope, the poste's vertical part and what the line does with it (counted as an entered part). */
+  verticalPart?: ItemLineVerticalPart;
   entry: ItemEntryView | null;
   /**
    * `unit`: that of the quantity to retain, which the guard does not read; its figure is said only in a unit like the DPGF's.
@@ -345,26 +389,48 @@ function partsOf(readings: readonly LineReading[], prospect: boolean) {
 
 const oneUnit = (parts: readonly Part[]) => parts.every(({ unit }) => toUnitToken(unit) === toUnitToken(parts[0].unit));
 
-function retainedOf(readings: readonly LineReading[], entry: ScopedQuantity | null, complete: boolean): ItemTableLine["retained"] {
+/**
+ * The poste's own parts besides its plans': its active vertical part, in the affaire's scope and in the poste's unit.
+ * SQL's twin is the branch of the acceptance's gap check on public.takeoff_item_vertical_parts
+ * (…_takeoff_item_vertical_parts.sql). `partial`: tronçons of its lines were left out of its figure.
+ */
+type OwnParts = ReadonlyArray<Part & { partial: boolean }>;
+
+/**
+ * Whether a vertical part is in the poste's unit, the only one it counts in: the same unit token, not empty (a poste
+ * without a unit counts no part). SQL's twin compares private.takeoff_unit_token the same way.
+ */
+export function verticalPartInPosteUnit(partUnit: string, posteUnit: string | null | undefined) {
+  const token = toUnitToken(partUnit);
+  return token !== "" && token === toUnitToken(posteUnit ?? "");
+}
+
+function retainedOf(readings: readonly LineReading[], entry: ScopedQuantity | null, complete: boolean,
+  own: OwnParts = []): ItemTableLine["retained"] {
   // A line every answer of which is set aside counts nothing: its entry is kept for the history and a reinstatement.
   if (setAsideAll(readings)) return null;
   if (entry) {
     return entry.included ? { quantity: entry.quantity, unit: entry.unit, source: "entered", partial: false } : null;
   }
-  const { parts, undecided } = partsOf(readings, false);
+  const measured = partsOf(readings, false);
+  const parts = [...measured.parts, ...own];
+  const { undecided } = measured;
   if (!parts.length || !oneUnit(parts)) return null;
   const sources = new Set(parts.map(({ source }) => source));
+  // « partiel » is what the screens say of the figure (nothing decides on it): a part counted without some tronçons too.
   return { quantity: itemPartsTotal(parts.map(({ quantity }) => quantity)), unit: parts[0].unit,
-    source: sources.size > 1 ? "mixed" : parts[0].source, partial: undecided || !complete };
+    source: sources.size > 1 ? "mixed" : parts[0].source, partial: undecided || !complete || own.some(({ partial }) => partial) };
 }
 
 /**
  * What a line retains, plan by plan: the parts retainedOf adds, unchanged, added here per plan (the comparison with a BIM
- * model reads it per level). Empty when the line retains nothing. Null when no plan holds the retained quantity on its own
- * (an entry for the whole affaire) or when the plans' sums would not give the line's retained total: nothing is then split.
+ * model reads it per level). A vertical part counted belongs to no plan: the plans' sums give the retained total less it
+ * (itemPlansRetained), and the caller places it apart. Empty when no plan quantity is retained. Null when no plan holds
+ * the retained quantity on its own (an entry for the whole affaire) or when the plans' sums would not give it: nothing is
+ * then split.
  */
-export function itemRetainedByPlan(line: Pick<ItemTableLine, "readings" | "retained" | "entry" | "wholeEntry">) {
-  const { retained } = line;
+export function itemRetainedByPlan(line: Pick<ItemTableLine, "readings" | "retained" | "entry" | "wholeEntry" | "verticalPart">) {
+  const retained = itemPlansRetained(line);
   if (!retained) return [];
   if (line.wholeEntry || line.entry) return null;
   const plans = line.readings.flatMap((reading) => {
@@ -377,10 +443,10 @@ export function itemRetainedByPlan(line: Pick<ItemTableLine, "readings" | "retai
 }
 
 /** What an acceptance of the line's measured answers would retain: the basis of the DPGF gap and of the unit conflict. */
-function prospectOf(readings: readonly LineReading[], entry: ScopedQuantity | null) {
+function prospectOf(readings: readonly LineReading[], entry: ScopedQuantity | null, own: OwnParts = []) {
   if (setAsideAll(readings)) return { total: null, unitConflict: false };
   if (entry) return { total: entry.included ? { quantity: entry.quantity, unit: entry.unit } : null, unitConflict: false };
-  const { parts } = partsOf(readings, true);
+  const parts = [...partsOf(readings, true).parts, ...own];
   if (!parts.length) return { total: null, unitConflict: false };
   if (!oneUnit(parts)) return { total: null, unitConflict: true };
   return { total: { quantity: itemPartsTotal(parts.map(({ quantity }) => quantity)), unit: parts[0].unit }, unitConflict: false };
@@ -498,14 +564,26 @@ function buildLine(row: ItemTableRow, plans: readonly ItemTablePlan[], scope: It
     };
   });
   const aggregate = aggregateItemReadings(row.readings.map(asPlanReading));
-  const complete = row.coverage.expected > 0 && row.coverage.answered === row.coverage.expected;
   // The raw reading stays observed; what is retained, and judged against the DPGF, is the reviewed rows as they now are.
   const planReading = scope.kind === "plan" ? row.readings[0] : undefined;
   const effectiveEntry = row.wholeEntry ?? (planReading?.quantityDecision?.source === "verified_count" ? null : row.entry);
+  // The vertical part belongs to no plan: it adds to the plans' measures in the affaire's scope only, and only in the
+  // poste's unit (a poste whose unit changed since, or without one, counts no part: SQL's branch compares the same tokens).
+  const vertical = scope.kind === "affaire" ? row.verticalPart ?? null : null;
+  const inPosteUnit = vertical ? verticalPartInPosteUnit(vertical.unit, item.expectedUnit) : false;
+  const own: OwnParts = vertical?.active && inPosteUnit
+    ? [{ quantity: vertical.quantity, unit: vertical.unit, source: "entered", partial: vertical.leftOut > 0 }] : [];
+  // A poste no plan was asked for is complete with its vertical part alone.
+  const complete = row.coverage.expected > 0 ? row.coverage.answered === row.coverage.expected : own.length > 0;
   const options = planReading && !row.wholeEntry ? quantityOptions(item, planReading, row.entry) : undefined;
-  const retained = retainedOf(lineReadings, effectiveEntry, complete);
-  const prospect = prospectOf(lineReadings, effectiveEntry);
+  const retained = retainedOf(lineReadings, effectiveEntry, complete, own);
+  const prospect = prospectOf(lineReadings, effectiveEntry, own);
   const gap = gapOf(item, prospect.total, complete);
+  // The part counts when the retained total holds it: a decided plan measure in another unit leaves no total (its
+  // conflict); an undecided one is the acceptance's conflict (reasons, gap), not the part's.
+  const verticalPart: ItemLineVerticalPart | undefined = vertical ? { ...vertical, status: !vertical.active ? "withdrawn"
+    : setAsideAll(lineReadings) ? "set_aside" : effectiveEntry ? "whole_entry" : !inPosteUnit ? "unit_changed"
+      : retained ? "counted" : "unit_conflict" } : undefined;
 
   const reasons = new Set<string>();
   for (const reading of row.readings) {
@@ -541,6 +619,7 @@ function buildLine(row: ItemTableRow, plans: readonly ItemTablePlan[], scope: It
     coverage: row.coverage,
     observed: aggregate.observed,
     retained,
+    ...(verticalPart ? { verticalPart } : {}),
     entry: row.entry,
     gap,
     reasons: [...reasons],
@@ -554,9 +633,21 @@ function buildLine(row: ItemTableRow, plans: readonly ItemTablePlan[], scope: It
       answers: row.readings.flatMap(({ answer, decisionRevision, marksRevision, entry }) => answer
         ? [{ answerId: answer.answerId, answerRevision: answer.revision, decisionRevision,
           entryRevision: scope.kind === "plan" ? 0 : entry?.revision ?? 0, marksRevision: marksRevision ?? 0 }] : []),
+      ...(vertical ? { verticalRevision: vertical.revision } : {}),
     },
   };
   return { ...base, ...eligibility(base, plans, scope) };
+}
+
+/**
+ * What the line retains from its plans alone: its retained quantity less its vertical part when that part is counted
+ * (in millionths, as the total adds its parts); null when no plan quantity is retained. The plan's tools (measure, count,
+ * enter, retain) are offered on it, not on a total the vertical part alone makes.
+ */
+export function itemPlansRetained(line: Pick<ItemTableLine, "retained" | "verticalPart">): ItemTableLine["retained"] {
+  if (!line.retained || line.verticalPart?.status !== "counted") return line.retained;
+  const plans = (Math.round(line.retained.quantity * SCALE) - Math.round(line.verticalPart.quantity * SCALE)) / SCALE;
+  return plans > 0 ? { ...line.retained, quantity: plans } : null;
 }
 
 /** The lines of a page, in the order the database gave its rows. */
@@ -658,7 +749,10 @@ export function checkItemReviewTargets(lines: readonly ItemTableLine[], targets:
     const line = byId.get(target.itemId.toLowerCase());
     if (!line) return [{ itemId: target.itemId, label: null as string | null }];
     const current = line.targets;
-    const same = current.entryRevision === target.entryRevision && current.answers.length === target.answers.length
+    // A vertical part set, changed or withdrawn since changes the total any gesture judges (absent: never set).
+    const same = current.entryRevision === target.entryRevision
+      && (current.verticalRevision ?? 0) === (target.verticalRevision ?? 0)
+      && current.answers.length === target.answers.length
       && current.answers.map(key).sort().join() === target.answers.map(key).sort().join();
     return same ? [] : [{ itemId: line.itemId, label: line.label as string | null }];
   });

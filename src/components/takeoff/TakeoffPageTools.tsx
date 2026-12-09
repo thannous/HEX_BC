@@ -69,6 +69,9 @@ function lineFacts(line: ItemTableResponseLine) {
     retenu: line.retained?.quantity ?? null,
     ecart: line.gap?.quantity ?? null,
     ecartPct: line.gap?.percent ?? null,
+    // The poste's vertical part counted in « retenu » and its gap (lot 2c), said only where it counts: « mesure » is the
+    // plans' alone, so the difference is explained, not guessed.
+    ...(line.verticalPart?.status === "counted" ? { dontLiaisonsVerticales: line.verticalPart.quantity } : {}),
   };
 }
 

@@ -860,7 +860,7 @@
     },
     {
       "id": "takeoff-vertical-links",
-      "note": "Liaisons verticales de l'affaire : gaines, liaisons en série, tronçons calculés sur les niveaux du bâtiment, sous-totaux et enregistrement ; reprise de leurs totaux dans un poste depuis son détail.",
+      "note": "Liaisons verticales de l'affaire : gaines, liaisons en série, tronçons calculés sur les niveaux du bâtiment, sous-totaux et enregistrement ; part verticale d'un poste ajoutée depuis son détail.",
       "paths": [
         "src/lib/takeoff/vertical-register*",
         "src/components/takeoff/TakeoffVerticalRegister.tsx",
@@ -868,7 +868,9 @@
         "src/app/dashboard/affaires/[projectId]/takeoff/liaisons-verticales/**",
         "supabase/migrations/*_takeoff_vertical_registers.sql",
         "src/app/dashboard/affaires/_actions/takeoff-vertical-register-poste.ts",
-        "src/components/takeoff/item-detail/PosteVerticalLinks.tsx"
+        "src/components/takeoff/item-detail/PosteVerticalLinks.tsx",
+        "src/lib/takeoff/item-vertical-part.ts",
+        "supabase/migrations/*_takeoff_item_vertical_parts.sql"
       ],
       "journeys": [
         "e2e/army/critical/metre-vertical-links.e2e.ts",

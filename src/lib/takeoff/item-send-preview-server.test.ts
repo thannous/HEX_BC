@@ -159,7 +159,8 @@ const dpgfRow = (id: string, mapped: string, overrides: Row = {}) => ({ id, tena
 let calls: Calls;
 let written: Row[];
 function setUp(input: { manifest?: unknown; versions?: Row[]; items?: Row[]; role?: string; lineage?: Row[]; mapped?: Row[];
-  measureReviews?: Row[]; sources?: unknown; locations?: Row[]; receipts?: Row[]; writer?: (args: Row) => unknown; sent?: boolean }) {
+  measureReviews?: Row[]; sources?: unknown; locations?: Row[]; receipts?: Row[]; writer?: (args: Row) => unknown; sent?: boolean;
+  verticalParts?: Row[] }) {
   written = [];
   calls = { reads: [], writes: [], rpcs: [] };
   const shared: Record<string, Row[]> = {
@@ -194,7 +195,8 @@ function setUp(input: { manifest?: unknown; versions?: Row[]; items?: Row[]; rol
         parts_replaced: 0, page_decisions: [], focus_item_id: LINE, override: null, rules: [] };
     },
   };
-  const member = fakeClient("member", { ...shared, takeoff_item_send_receipts: input.receipts ?? [], takeoff_jobs: [{ id: JOB, tenant_id: TENANT, project_id: PROJECT,
+  const member = fakeClient("member", { ...shared, takeoff_item_send_receipts: input.receipts ?? [],
+    takeoff_item_vertical_parts: input.verticalParts ?? [], takeoff_jobs: [{ id: JOB, tenant_id: TENANT, project_id: PROJECT,
     estimate_version_id: input.sent ? VERSION : null, status: input.sent ? "applied" : "completed", launch_request_id: REQUEST,
     launch_unit_key: "unit-1", sources: input.sources ?? null },
   { id: JOB, tenant_id: OTHER_TENANT, project_id: OTHER_PROJECT, estimate_version_id: null, status: "completed",
@@ -278,6 +280,24 @@ describe("previewTakeoffItemSend", () => {
     setUp({ measureReviews: [{ ...review, decision_revision: 2 }] });
     expect((await refusal(confirmTakeoffItemSend(JOB, { ...request, measure_reviews_checked: true }))).status).toBe(409);
     expect(written).toEqual([]);
+  });
+
+  it("names a poste's vertical part under what does not leave, outside the plan and its digest (lot 2c)", async () => {
+    // Six slabs crossed added to the poste; a withdrawn part, another affaire's and another tenant's are never named.
+    const part = (overrides: Row) => ({ tenant_id: TENANT, project_id: PROJECT, item_id: LAVABO, active: true, measure: "slabs",
+      quantity: 6, unit: "u", ...overrides });
+    setUp({ verticalParts: [part({}), part({ item_id: DPGF_ITEM, active: false }), part({ project_id: OTHER_PROJECT, quantity: 9 }),
+      part({ tenant_id: OTHER_TENANT, quantity: 11 })] });
+    const released = await previewTakeoffItemSend(JOB, {});
+    expect(released).not.toHaveProperty("vertical_parts");
+    expect(readTables()).not.toContain("member:takeoff_item_vertical_parts");
+    const preview = itemSendPreviewResponseSchema.parse(await previewTakeoffItemSend(JOB, { vertical_parts: true }));
+    expect(preview.vertical_parts).toEqual([{ item_id: LAVABO, label: lavabo.label, quantity: 6, unit: "u",
+      message: "Liaisons verticales · 6 u : cette part ne part avec aucun plan." }]);
+    // Informative only: the line, its quantity and the digest of what would be written stay the plan's own.
+    expect(preview.lines).toEqual([expect.objectContaining({ item_id: LAVABO, quantity_after: 3 })]);
+    expect(preview.plan_digest).toBe(released.plan_digest);
+    expect(calls.writes).toEqual([]);
   });
 
   it("previews a poste added by hand on the plan (« Nouveau poste ») beside the sealed list's postes", async () => {

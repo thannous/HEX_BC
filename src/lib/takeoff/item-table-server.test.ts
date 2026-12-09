@@ -61,6 +61,9 @@ let sectionRows: ReturnType<typeof tableRow>[] | null = null;
 let takeoffRows: Array<Record<string, unknown>> = [];
 let wholeEntries: Array<Record<string, unknown>> = [];
 let events: Array<Record<string, unknown>> = [];
+/** The postes' vertical parts (lot 2c) and their journal, as a member reads them. */
+let verticalParts: Array<Record<string, unknown>> = [];
+let verticalEvents: Array<Record<string, unknown>> = [];
 let jobRows: Array<Record<string, unknown>> = [];
 let visiblePlanFiles: string[] | null = null;
 /** The answers' counted marks states (lot 5), as a member reads them. */
@@ -87,6 +90,8 @@ function memberClient() {
           project_id: PROJECT }]
         : table === "takeoff_list_revision_entries" ? sectionRows ?? []
         : table === "takeoff_item_review_events" ? events
+        : table === "takeoff_item_vertical_parts" ? verticalParts
+        : table === "takeoff_item_vertical_part_events" ? verticalEvents
           : table === "takeoff_jobs" ? jobRows
           : table === "takeoff_item_entries" ? wholeEntries : table === "takeoff_item_answer_decisions" ? []
           : table === "takeoff_count_answer_states" ? marksStates
@@ -95,7 +100,7 @@ function memberClient() {
     // The journal is read as PostgREST reads it: its filters, its order and its range (both ends included).
     const filters: Array<[string, unknown]> = [];
     let referenceOnly = false;
-    let order: { column: string; ascending: boolean } | null = null;
+    const orders: Array<{ column: string; ascending: boolean }> = [];
     let range: [number, number] | null = null;
     let columns: string[] | null = null;
     let limit: number | null = null;
@@ -117,7 +122,7 @@ function memberClient() {
       return builder;
     };
     builder.order = (column: string, options?: { ascending?: boolean }) => {
-      order = { column, ascending: options?.ascending ?? true };
+      orders.push({ column, ascending: options?.ascending ?? true });
       return builder;
     };
     builder.range = (from: number, to: number) => {
@@ -128,20 +133,24 @@ function memberClient() {
     const result = () => {
       if (referenceOnly) return data.filter((row) => "reference_quantity" in row && row.reference_quantity !== null);
       // A revision is read by its tenant and affaire, in the order and up to the limit asked, with the columns selected only.
+      const compare = (left: Record<string, unknown>, right: Record<string, unknown>) => {
+        for (const by of orders) {
+          const [a, b] = [left[by.column], right[by.column]];
+          const sign = typeof a === "string" ? String(a).localeCompare(String(b)) : Number(a) - Number(b);
+          if (sign) return sign * (by.ascending ? 1 : -1);
+        }
+        return 0;
+      };
       if (table === "takeoff_list_revisions") {
         const picked = columns;
-        const by = order;
         const rows = (data as Array<Record<string, unknown>>).filter((row) => filters.every(([column, value]) => row[column] === value));
-        if (by) rows.sort((left, right) => (Number(left[by.column]) - Number(right[by.column])) * (by.ascending ? 1 : -1));
+        rows.sort(compare);
         return rows.slice(0, limit ?? rows.length)
           .map((row) => picked ? Object.fromEntries(picked.map((column) => [column, row[column]])) : row);
       }
-      if (table !== "takeoff_item_review_events") return data;
+      if (table !== "takeoff_item_review_events" && table !== "takeoff_item_vertical_part_events") return data;
       const sorted = data.filter((row) => filters.every(([column, value]) => row[column] === value));
-      const by = order;
-      if (by) {
-        sorted.sort((left, right) => (Number(left[by.column]) - Number(right[by.column])) * (by.ascending ? 1 : -1));
-      }
+      sorted.sort(compare);
       return range ? sorted.slice(range[0], range[1] + 1) : sorted;
     };
     builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: result(), error: null }).then(resolve);
@@ -199,6 +208,8 @@ beforeEach(() => {
   ranges.length = 0;
   wholeEntries = [];
   events = [];
+  verticalParts = [];
+  verticalEvents = [];
   jobRows = [];
   visiblePlanFiles = null;
   marksStates = [];
@@ -373,7 +384,7 @@ describe("readAffaireItemTable", () => {
   it("reads a bounded number of statements for a page, whatever the length of the list", async () => {
     await readAffaireItemTable(PROJECT, { ...query, scope: { kind: "affaire" }, filter: {}, focusItemId: null });
     expect(calls.map(({ name }) => name).sort()).toEqual(["count_takeoff_item_table", "read_takeoff_item_table"]);
-    expect(reads.sort()).toEqual(["takeoff_count_answer_states", "takeoff_items", "takeoff_list_revisions"]);
+    expect(reads.sort()).toEqual(["takeoff_count_answer_states", "takeoff_item_vertical_parts", "takeoff_items", "takeoff_list_revisions"]);
   });
 
   it("reads the first page when the address names a page past the end", async () => {
@@ -601,5 +612,116 @@ describe("uncertain readings", () => {
     visiblePlanFiles = [PLAN];
     const visible = await readUncertain(stored);
     expect(describeItemUncertainty(visible, "ml", false)).toMatchObject({ obstacle: hidden, page: 2 });
+  });
+});
+
+describe("a poste's vertical part (lot 2c)", () => {
+  const PART = "66666666-6666-4666-8666-000000000001";
+  /** A row of public.takeoff_item_vertical_parts: 2 u of slabs, for the whole affaire. */
+  const part = (index: number, extra: Record<string, unknown> = {}) => ({ id: PART, tenant_id: TENANT, project_id: PROJECT,
+    item_id: itemId(index), active: true, revision: 2, measure: "slabs", quantity: 2, unit: "u", scope_kind: "all", shaft_id: null,
+    shaft_number: null, shaft_label: null, lines: [{ nature: "EU", material_key: "pvc", diameter_key: "ø:100", material: "PVC",
+      diameter: "Ø100" }], verticals_count: 2, left_out_count: 0, register_revision: 3, stack_revision: 1, list_revision: 2,
+    set_by: MEMBER, set_at: "2026-12-09T08:00:00Z", ...extra });
+  const measuredRow = (index: number, reference: number | null) => tableRow(index, { reference_quantity: reference, origin_kind: "dpgf",
+    readings: [{ ...tableRow(index).readings[0], answer: answer(index, "measured") }] });
+
+  beforeEach(() => {
+    tableRows = [measuredRow(0, 5), measuredRow(1, 5)];
+    takeoffRows = [0, 1].map((index) => ({ ...takeoffRows[0], id: rowId(index) }));
+    verticalParts = [part(1)];
+  });
+
+  it("reads the parts of every poste of the set read, and adds the part to the plans' measures in the affaire's scope", async () => {
+    const page = await readAffaireItemTable(PROJECT, affaireQuery, false, false, { includeVerticalPart: true });
+    const [first, second] = page.page.lines;
+    expect(first.verticalPart).toBeUndefined();
+    expect(first.retained).toBeNull();
+    expect(second.verticalPart).toMatchObject({ quantity: 2, unit: "u", status: "counted", scope: { kind: "all" },
+      lines: [{ nature: "EU", materialKey: "pvc", diameterKey: "ø:100", material: "PVC", diameter: "Ø100" }] });
+    expect(second.retained).toEqual({ quantity: 2, unit: "u", source: "entered", partial: true });
+    // 3 measured + 2 = 5: no gap to review; the other poste, 3 against 5, has one.
+    expect(second.gap).toMatchObject({ quantity: 0, requiresReview: false });
+    expect(first.gap).toMatchObject({ quantity: -2, requiresReview: true });
+    expect(second.targets.verticalRevision).toBe(2);
+  });
+
+  it("judges the gap filter with the part, before the page is cut", async () => {
+    const gaps = await readAffaireItemTable(PROJECT, { ...affaireQuery, filter: { gap: "review" } }, false, false,
+      { includeVerticalPart: true });
+    expect(gaps.page.lines.map(({ itemId }) => itemId)).toEqual([itemId(0)]);
+    expect(gaps.page.total).toBe(1);
+  });
+
+  it("gives the part and its revision only to a client that asks for them, in the shape an earlier client accepts", async () => {
+    const earlier = await readAffaireItemTable(PROJECT, affaireQuery);
+    for (const line of earlier.page.lines) {
+      expect(line).not.toHaveProperty("verticalPart");
+      expect(line.targets).not.toHaveProperty("verticalRevision");
+    }
+    // The total still counts the part: what the poste retains does not depend on the client.
+    expect(earlier.page.lines[1].retained?.quantity).toBe(2);
+    // One poste on its own: the mock's table answers the postes it holds, whatever the ids asked.
+    tableRows = [measuredRow(1, 5)];
+    expect((await readAffaireItemLine(PROJECT, itemId(1)))?.line).not.toHaveProperty("verticalPart");
+    const asked = await readAffaireItemLine(PROJECT, itemId(1), false, false, false, true);
+    expect(asked?.line).toMatchObject({ verticalPart: { revision: 2 }, targets: { verticalRevision: 2 } });
+  });
+
+  it("reads no part in a plan's scope: it belongs to no plan", async () => {
+    const plan = await readAffaireItemTable(PROJECT, { ...query, filter: {}, focusItemId: null }, false, false, { includeVerticalPart: true });
+    expect(reads).not.toContain("takeoff_item_vertical_parts");
+    expect(plan.page.lines[1]).not.toHaveProperty("verticalPart");
+    expect(plan.page.lines[1].retained).toBeNull();
+  });
+
+  it("freezes the part's revision with a selection that asks for it, and keeps a withdrawn part's revision", async () => {
+    verticalParts = [part(1, { active: false, revision: 3 })];
+    const request = { scope: { kind: "affaire" as const }, selection: { kind: "items" as const, itemIds: [itemId(0), itemId(1)] } };
+    const earlier = await freezeAffaireItemSelection(PROJECT, request);
+    expect(earlier.items.map(({ target }) => target)).not.toContainEqual(expect.objectContaining({ verticalRevision: expect.anything() }));
+    const asked = await freezeAffaireItemSelection(PROJECT, { ...request, verticalPart: true });
+    expect(asked.items.map(({ target }) => target.verticalRevision)).toEqual([undefined, 3]);
+  });
+
+  it("refuses a part it cannot read rather than leave it out of the total", async () => {
+    verticalParts = [part(1, { scope_kind: "shaft" })];
+    await expect(readAffaireItemTable(PROJECT, affaireQuery)).rejects.toThrow("Part verticale du poste illisible.");
+  });
+});
+
+describe("the history of a poste with its vertical part", () => {
+  const review = (id: number, at: string) => ({ id, tenant_id: TENANT, project_id: PROJECT, item_id: itemId(1), event: "accepted",
+    plan_logical_id: PLAN, takeoff_item_id: null, before: null, after: { kind: "accepted" }, actor_id: MEMBER, at });
+  const vertical = (id: number, action: string, at: string, extra: Record<string, unknown> = {}) => ({ id, tenant_id: TENANT,
+    project_id: PROJECT, item_id: itemId(1), part_id: "66666666-6666-4666-8666-000000000001", revision: id, action,
+    before: null, after: { quantity: 2, unit: "u" }, actor_id: MEMBER, at, ...extra });
+  const minute = (value: number) => `2026-12-09T08:${String(value).padStart(2, "0")}:00Z`;
+
+  beforeEach(() => {
+    // Both journals number their events from 1: the same ids, told apart by their source.
+    events = [review(1, minute(1)), review(2, minute(4)), review(3, minute(6)), review(4, minute(6))];
+    verticalEvents = [vertical(1, "set", minute(2)), vertical(2, "updated", minute(5)), vertical(3, "withdrawn", minute(6)),
+      vertical(9, "set", minute(9), { item_id: itemId(2) }), vertical(10, "set", minute(9), { project_id: OTHER_PROJECT })];
+  });
+
+  it("merges both journals before the page is cut, newest first, in one total order", async () => {
+    const first = await readAffaireItemHistory(PROJECT, itemId(1), { offset: 0, limit: 3, verticalPart: true });
+    const keys = (page: typeof first) => page.events.map(({ source, id, event }) => `${source}:${id}:${event}`);
+    expect(keys(first)).toEqual(["vertical:3:vertical_withdrawn", "review:4:accepted", "review:3:accepted"]);
+    expect(first.hasMore).toBe(true);
+    const second = await readAffaireItemHistory(PROJECT, itemId(1), { offset: 3, limit: 3, verticalPart: true });
+    expect(keys(second)).toEqual(["vertical:2:vertical_updated", "review:2:accepted", "vertical:1:vertical_set"]);
+    expect(second.hasMore).toBe(true);
+    const third = await readAffaireItemHistory(PROJECT, itemId(1), { offset: 6, limit: 3, verticalPart: true });
+    expect(keys(third)).toEqual(["review:1:accepted"]);
+    expect(third.hasMore).toBe(false);
+  });
+
+  it("gives an earlier client the review journal alone, in its shape", async () => {
+    const earlier = await readAffaireItemHistory(PROJECT, itemId(1), { offset: 0, limit: 20 });
+    expect(earlier.events.map(({ id }) => id)).toEqual([4, 3, 2, 1]);
+    for (const event of earlier.events) expect(event).not.toHaveProperty("source");
+    expect(reads).not.toContain("takeoff_item_vertical_part_events");
   });
 });

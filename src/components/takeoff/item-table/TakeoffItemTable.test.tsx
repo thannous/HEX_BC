@@ -932,6 +932,49 @@ describe("TakeoffItemTable", () => {
     expect(cellUnder("Robinet", "Motifs")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (+14 u, +350 %)");
   });
 
+  it("says the retained quantity holds the poste's vertical part, and not when a whole-affaire entry replaces it", async () => {
+    // Invented: 12 slabs crossed by the rubric's lines, added to a poste counted in units that no plan shows.
+    const part = { id: "77777777-7777-4777-8777-777777777777", revision: 1, active: true, measure: "slabs" as const, quantity: 12,
+      unit: "u", scope: { kind: "all" as const }, lines: [{ nature: "EU", materialKey: "pvc", diameterKey: "100", material: "PVC",
+        diameter: "Ø100" }], verticals: 3, leftOut: 0, registerRevision: 4, stackRevision: 2, listRevision: 3,
+      setBy: "22222222-2222-4222-8222-222222222222", setAt: "2026-12-09T08:00:00Z" };
+    const items = [fixturePoste(60, "Fourreaux de traversée"), fixturePoste(61, "Calfeutrements coupe-feu"), fixturePoste(62, "Manchons")];
+    const whole = { itemId: fixtureItemId(61), scope: "affaire" as const, planKey: null, revision: 1, quantity: 20, unit: "u",
+      category: "site_survey" as const, note: null, included: true, actorId: "22222222-2222-4222-8222-222222222222",
+      at: "2026-12-09T08:30:00Z", previous: null };
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items, entries: [whole],
+      readings: [fixtureReading(61, RDC, fixtureAnswer("not_found", null))],
+      verticalParts: { [fixtureItemId(60)]: part, [fixtureItemId(61)]: { ...part, id: "77777777-7777-4777-8777-777777777778" },
+        [fixtureItemId(62)]: { ...part, id: "77777777-7777-4777-8777-777777777779", leftOut: 2 } } }));
+    renderTable();
+    const sheet = await screen.findByRole("table", { name: "Postes du métré" });
+    const headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
+    const cell = (label: string) => row(label).querySelectorAll("th, td")[headers.indexOf("Retenu au devis")] as HTMLElement;
+    // The column keeps its name; the part is said not yet at the estimate, and a part leaving tronçons out is partial.
+    await waitFor(() => expect(cell("Fourreaux")).toHaveTextContent(/^12 u dont liaisons verticales \(pas encore au devis\)$/));
+    expect(cell("Manchons")).toHaveTextContent(/^12 u partiel dont liaisons verticales \(pas encore au devis\)$/);
+    expect(cell("Calfeutrements")).toHaveTextContent(/^20 u saisi$/);
+  });
+
+  it("warns, before a total typed for the whole affaire is recorded, that it replaces the poste's vertical part", async () => {
+    // Invented: 12 slabs counted from the rubric; the estimator types 40 u meaning the plans' share and picks the whole affaire.
+    const part = { id: "77777777-7777-4777-8777-777777777771", revision: 1, active: true, measure: "slabs" as const, quantity: 12,
+      unit: "u", scope: { kind: "all" as const }, lines: [{ nature: "EU", materialKey: "pvc", diameterKey: "100", material: "PVC",
+        diameter: "Ø100" }], verticals: 3, leftOut: 0, registerRevision: 4, stackRevision: 2, listRevision: 3,
+      setBy: "22222222-2222-4222-8222-222222222222", setAt: "2026-12-09T08:00:00Z" };
+    client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [fixturePoste(60, "Fourreaux de traversée")],
+      readings: [fixtureReading(60, RDC, fixtureAnswer("not_found", null))], verticalParts: { [fixtureItemId(60)]: part } }));
+    renderTable();
+    fireEvent.change(await screen.findByRole("textbox", { name: "Quantité saisie pour « Fourreaux de traversée »" }), { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: /Enregistrer les saisies/ }));
+    const dialog = await screen.findByRole("dialog");
+    const warning = "Ce total remplace aussi la part des liaisons verticales (12 u) : elle ne sera plus comptée.";
+    fireEvent.change(within(dialog).getByLabelText("Portée de la saisie"), { target: { value: RDC } });
+    expect(dialog).not.toHaveTextContent(warning);
+    fireEvent.change(within(dialog).getByLabelText("Portée de la saisie"), { target: { value: "affaire" } });
+    expect(dialog).toHaveTextContent(warning);
+  });
+
   it("says once that a list made from no DPGF has no quantity to compare, and never calls its item absent from the DPGF", async () => {
     client.fetchItemTable.mockResolvedValue(fixtureItemTable({ items: [fixturePoste(13, "Siphon de sol", { origin: "manual" })],
       listOrigin: "template", readings: [fixtureReading(13, RDC, fixtureAnswer("not_found", null))] }));

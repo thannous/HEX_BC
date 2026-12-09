@@ -518,7 +518,7 @@ function QuantityLines({ label, lines }: Readonly<{ label: string; lines: Quanti
         <th scope="col">Dalles traversées</th><th scope="col">Tronçons à compléter</th>
       </tr></thead>
       <tbody>
-        {lines.map((line) => <tr key={`${line.nature}|${line.material}|${line.diameter}`}>
+        {lines.map((line) => <tr key={line.key}>
           <th scope="row">{line.nature}</th><td>{line.material}</td><td>{line.diameter}</td>
           <td className="typo-data">{line.verticals}</td>
           <td className="typo-data">{frenchMetres(line.length_m)}</td>

@@ -46,7 +46,7 @@ describe("Liaisons verticales", () => {
     const subtotal = screen.getByRole("table", { name: "Sous-total GT 1" });
     expect(within(subtotal).getAllByRole("row")[1].textContent).toBe("EUPVC10029,953aucun");
     expect(within(screen.getByRole("table", { name: /^Totaux de l’affaire/ })).getAllByRole("row")[1].textContent).toBe("EUPVC10029,953aucun");
-    expect(screen.getByText("Les totaux de cette rubrique se reprennent dans un poste depuis son détail, par « Liaisons verticales » dans « Obtenir la quantité ».")).toBeVisible();
+    expect(screen.getByText("Les totaux de cette rubrique s’ajoutent à un poste depuis son détail, par « Liaisons verticales ».")).toBeVisible();
     expect(screen.getByRole("button", { name: "Enregistrer les liaisons verticales" })).toHaveProperty("disabled", true);
   });
 

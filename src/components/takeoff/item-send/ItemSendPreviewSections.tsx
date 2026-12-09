@@ -303,9 +303,13 @@ function NotSentGroups({ entries }: { entries: Preview["not_sent"] }) {
   );
 }
 
-/** « Ce qui ne part pas »: the postes of the plan that stay, and every part of an answer that does not enter the estimate. */
+/**
+ * « Ce qui ne part pas »: the postes of the plan that stay, every part of an answer that does not enter the estimate, and
+ * each poste's vertical part, which belongs to no plan (lot 2c).
+ */
 export function ItemSendNotSent({ data, labels }: { data: Preview; labels: ReadonlyMap<string, string> }) {
-  if (data.not_sent.length === 0 && data.parts_not_sent.length === 0 && data.not_added.length === 0) return null;
+  const vertical = data.vertical_parts ?? [];
+  if (data.not_sent.length === 0 && data.parts_not_sent.length === 0 && data.not_added.length === 0 && vertical.length === 0) return null;
   const staying = new Set(data.not_sent.map((entry) => entry.item_id)).size;
   return (
     <TaskSection id="item-send-not-sent" title="Ce qui ne part pas" count={staying > 0 ? plural(staying, "poste", "postes") : undefined}>
@@ -332,6 +336,13 @@ export function ItemSendNotSent({ data, labels }: { data: Preview; labels: Reado
             </tbody>
           </table>
         </div>
+      ) : null}
+      {vertical.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm" aria-label="Liaisons verticales des postes">
+          {vertical.map((part) => (
+            <li key={part.item_id}><span className="font-medium">{part.label}</span> · <span>{part.message}</span></li>
+          ))}
+        </ul>
       ) : null}
       {data.not_added.length > 0 ? (
         <p className="m-0 text-xs text-muted-foreground">

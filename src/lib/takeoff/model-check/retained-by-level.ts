@@ -29,7 +29,8 @@ export function takeoffLocationOf(label: string, facets: readonly LocationFacet[
 
 /**
  * Each line's retained quantity by location: per plan when its plans hold it, else whole and « not located » (a quantity
- * entered for the whole affaire). A line that retains nothing gives nothing.
+ * entered for the whole affaire). A vertical part counted is « not located » beside its plans' locations: it belongs to
+ * no plan. A line that retains nothing gives nothing.
  */
 export function retainedQuantitiesOf(lines: readonly ItemTableLine[], facets: readonly LocationFacet[]): RetainedQuantity[] {
   return lines.flatMap((line): RetainedQuantity[] => {
@@ -39,7 +40,9 @@ export function retainedQuantitiesOf(lines: readonly ItemTableLine[], facets: re
     const plans = itemRetainedByPlan(line);
     if (plans === null) return [{ ...base, quantity: retained.quantity, location: null }];
     const byLocation = new Map<string, RetainedQuantity>();
-    for (const plan of plans) {
+    const vertical = line.verticalPart?.status === "counted"
+      ? [{ location: null, quantity: line.verticalPart.quantity }] : [];
+    for (const plan of [...plans, ...vertical]) {
       const location = plan.location ? takeoffLocationOf(plan.location, facets) : null;
       const key = location?.key ?? "";
       const known = byLocation.get(key);

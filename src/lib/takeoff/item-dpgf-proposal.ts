@@ -9,10 +9,14 @@ export const itemDpgfProposalSchema = z.strictObject({
 });
 export type ItemDpgfProposal = z.infer<typeof itemDpgfProposalSchema>;
 
-/** A DPGF reference can be offered as a separate entry while the poste has no measured quantity or saved decision. */
+/**
+ * A DPGF reference can be offered as a separate entry while the poste has no measured quantity, saved decision or active
+ * vertical part (lot 2c; the database's confirmation refuses it as well, public.review_takeoff_items).
+ */
 export function itemDpgfProposal(line: Pick<ItemTableResponseLine, "reference" | "origin" | "expectedUnit" | "observed" |
-  "readings" | "entry" | "wholeEntry" | "decision">): ItemDpgfProposal | null {
+  "readings" | "entry" | "wholeEntry" | "decision" | "verticalPart">): ItemDpgfProposal | null {
   if (line.origin !== "dpgf" || !line.reference || line.observed || line.entry || line.wholeEntry || line.decision === "set_aside"
+    || line.verticalPart?.active
     || line.readings.some((reading) => reading.answer?.outcome === "measured" || reading.verifiedMarks?.quantity != null || reading.entry)) return null;
   const parsed = itemDpgfProposalSchema.safeParse({ quantity: line.reference.quantity, unit: line.expectedUnit,
     reference: line.reference.dpgfReference || null });

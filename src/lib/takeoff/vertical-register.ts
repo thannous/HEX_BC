@@ -323,6 +323,8 @@ export type RunQuantities = {
 export type VerticalQuantities = { route: string | null; runs: RunQuantities[] };
 /** One line of totals: a nature, a material and a diameter (spellings grouped), with what it counts and leaves out. */
 export type QuantityLine = {
+  /** The line's identity: its nature and the spelling keys of its material and diameter, as a structured triple. */
+  key: string;
   nature: string;
   material: string;
   diameter: string;
@@ -420,6 +422,13 @@ export function runQuantities(run: EditableRun, levels: ReadonlyMap<string, Vert
 export const NOT_GIVEN = "non précisé";
 
 /**
+ * A total line's identity: its nature and the spelling keys of its material and diameter (« » when not given), as a
+ * structured triple. Never a join with a separator a spelling may hold.
+ */
+export const verticalLineKey = (nature: string, materialKey: string, diameterKey: string) =>
+  JSON.stringify([nature, materialKey, diameterKey]);
+
+/**
  * What groups two spellings of a material or a diameter in the totals: case and spaces do not split a total; a diameter
  * keeps its family (outside diameter, nominal size, bare number). Empty: not given.
  */
@@ -503,13 +512,13 @@ export function registerQuantities(register: EditableRegister, levelList: readon
     vertical.runs.forEach((run, index) => {
       const quantities = runs[index];
       const material = shown(run.material, "material"), diameter = shown(run.diameter, "diameter");
-      const key = [vertical.nature, material.key, diameter.key].join("|");
+      const key = verticalLineKey(vertical.nature, material.key, diameter.key);
       const counted = { length: route === null && quantities.length !== null, slabs: route === null && quantities.slabs !== null };
       if (!counted.length) leftOutOfLengths += 1;
       if (!counted.slabs) leftOutOfSlabs += 1;
       for (const lines of [affaire, groupOf.get(vertical.key)]) {
         if (!lines) continue;
-        const line = lines.get(key) ?? { nature: vertical.nature, material: material.text, diameter: diameter.text, verticals: 0, length_m: 0, slabs: 0,
+        const line = lines.get(key) ?? { key, nature: vertical.nature, material: material.text, diameter: diameter.text, verticals: 0, length_m: 0, slabs: 0,
           left_out_of_length: 0, left_out_of_slabs: 0, cm: 0, keys: new Set<string>() };
         line.keys.add(vertical.key);
         if (counted.length) line.cm += quantities.length_cm!; else line.left_out_of_length += 1;

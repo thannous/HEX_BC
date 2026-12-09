@@ -183,7 +183,9 @@ export async function runItemReviewCommand(projectId: string, received: ItemRevi
       intent_key: command.intent_key,
       gesture: command.gesture,
       scope: command.scope.kind === "plan" ? { kind: "plan", plan_logical_id: command.scope.planKey } : { kind: "affaire" },
+      // The vertical part's revision the selection saw, when it saw one: the database compares it under its key (absent: 0).
       targets: command.targets.map((target) => ({ item_id: target.itemId, entry_revision: target.entryRevision,
+        ...(target.verticalRevision !== undefined ? { vertical_revision: target.verticalRevision } : {}),
         answers: target.answers.map((answer) => ({ answer_id: answer.answerId, decision_revision: answer.decisionRevision,
           entry_revision: answer.entryRevision, ...(answer.marksRevision !== undefined ? { marks_revision: answer.marksRevision } : {}) })) })),
       apply,

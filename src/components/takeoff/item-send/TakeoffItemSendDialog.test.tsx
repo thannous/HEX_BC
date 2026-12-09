@@ -672,3 +672,18 @@ it("tags a page « Tranché » only once its decision is complete, as the confir
   await waitFor(() => expect(within(page()).getByText("Tranché")).toBeVisible(), { timeout: 2500 });
   await waitFor(() => expect(sendButton()).toBeEnabled());
 });
+
+it("asks for the postes' vertical parts and says, under « Ce qui ne part pas », that they leave with no plan (lot 2c)", async () => {
+  network.preview.mockResolvedValue(response({ vertical_parts: [{ item_id: item, label: "Lavabo", quantity: 6, unit: "u",
+    message: "Liaisons verticales · 6 u : cette part ne part avec aucun plan." }] }));
+  network.confirm.mockResolvedValue(confirmResponse);
+  render(view());
+  const staying = await screen.findByRole("region", { name: /Ce qui ne part pas/ });
+  expect(within(staying).getByText("Liaisons verticales · 6 u : cette part ne part avec aucun plan.")).toBeVisible();
+  expect(within(staying).getByText("Lavabo")).toBeVisible();
+  expect(network.preview).toHaveBeenCalledWith(job, expect.objectContaining({ vertical_parts: true }), expect.anything());
+  // The confirmation is the plan's: the parts are not asked for there.
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(network.confirm).toHaveBeenCalled());
+  expect(network.confirm.mock.calls[0]![1]).not.toHaveProperty("vertical_parts");
+});

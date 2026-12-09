@@ -14,6 +14,7 @@ vi.mock("./item-table-server", () => ({ loadItemLines: vi.fn(), itemReviewerRigh
 vi.mock("@/lib/takeoff/rules/recompute-server", () => ({ recomputeTakeoffRulesQuietly: vi.fn(async () => ({ lines: 1, skipped: 0 })) }));
 
 import { resolveTakeoffPayment, sealTakeoffPayment } from "./payment-server";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readMeasureCatalogue } from "./item-measure-catalogue-server";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { readLocalChatGptSubscription } from "@/lib/ai/chatgpt-takeoff";
@@ -76,6 +77,7 @@ async function refusal(promise: Promise<unknown>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(createServiceRoleClient).mockReset();
   jobs = [{ id: JOB, estimate_version_id: null, project_id: PROJECT }];
   lines = buildItemLines(rows(), { plans: FIXTURE_PLANS, scope: { kind: "affaire" } });
   vi.mocked(requireAffaireAccess).mockResolvedValue(access as never);
@@ -172,6 +174,57 @@ describe("runItemReviewCommand", () => {
     expect(sent.targets).toEqual(targetsOf([1]).map((target) => expect.objectContaining({ item_id: target.itemId,
       answers: target.answers.map((answer) => expect.objectContaining({ answer_id: answer.answerId })) })));
     expect(sent).toMatchObject({ apply: [fixtureItemId(1)], skipped: [] });
+  });
+
+  // Lot 2c: the database compares the vertical part's revision under the review's key, which the part's writer takes too
+  // (a part written after the server read the poste is seen there); the server sends the one the selection saw.
+  it("sends the vertical part's revision the selection saw, and lets the database judge it", async () => {
+    const part = { id: "66666666-6666-4666-8666-000000000001", revision: 2, active: true, measure: "length" as const, quantity: 1,
+      unit: "u", scope: { kind: "all" as const }, lines: [{ nature: "EU", materialKey: "", diameterKey: "", material: null,
+        diameter: null }], verticals: 1, leftOut: 0, registerRevision: 1, stackRevision: 0, listRevision: 1, setBy: MEMBER,
+      setAt: "2026-12-09T08:00:00Z" };
+    const withPart = (revision: number) => buildItemLines(rows().map((row) => row.item.id === fixtureItemId(1)
+      ? { ...row, verticalPart: { ...part, revision } } : row), { plans: FIXTURE_PLANS, scope: { kind: "affaire" } });
+    lines = withPart(2);
+    const seen = targetsOf([1, 2]);
+    await runItemReviewCommand(PROJECT, command("accept_measured", seen));
+    const sent = review.mock.calls[0][1].p_command;
+    expect(sent.targets[0]).toMatchObject({ item_id: fixtureItemId(1), vertical_revision: 2 });
+    // A poste without a part names none: its command is the one it was before the part existed.
+    expect(sent.targets[1]).not.toHaveProperty("vertical_revision");
+    // An older tab, which did not see the part: its selection goes to the database with every item, which refuses it.
+    const older = seen.map((target) => {
+      const old = { ...target };
+      delete old.verticalRevision;
+      return old;
+    });
+    review.mockResolvedValueOnce({ data: { outcome: "stale", stale: [fixtureItemId(1)] }, error: null });
+    expect(await refusal(runItemReviewCommand(PROJECT, command("accept_measured", older))))
+      .toMatchObject({ status: 409, code: "TAKEOFF_ITEM_REVIEW_STALE", details: { stale: [{ itemId: fixtureItemId(1), label: "WC" }] } });
+    expect(review.mock.calls[1][1].p_command.targets[0]).not.toHaveProperty("vertical_revision");
+    expect(review.mock.calls[1][1].p_command.apply).toEqual([fixtureItemId(1), fixtureItemId(2)]);
+    // No receipt is looked for by the service role: the database answers a command already recorded before judging it.
+    expect(createServiceRoleClient).not.toHaveBeenCalled();
+  });
+
+  // Review of lot 2c: an acceptance applied whose answer was lost, the part updated by a colleague since: the retry with
+  // the same intention goes to the database, which answers it by its receipt.
+  it("lets the database answer a command already recorded under its intention, though the part moved since", async () => {
+    const part = { id: "66666666-6666-4666-8666-000000000001", revision: 2, active: true, measure: "length" as const, quantity: 1,
+      unit: "u", scope: { kind: "all" as const }, lines: [{ nature: "EU", materialKey: "", diameterKey: "", material: null,
+        diameter: null }], verticals: 1, leftOut: 0, registerRevision: 1, stackRevision: 0, listRevision: 1, setBy: MEMBER,
+      setAt: "2026-12-09T08:00:00Z" };
+    const withPart = (revision: number) => buildItemLines(rows().map((row) => row.item.id === fixtureItemId(1)
+      ? { ...row, verticalPart: { ...part, revision } } : row), { plans: FIXTURE_PLANS, scope: { kind: "affaire" } });
+    lines = withPart(2);
+    const seen = targetsOf([1]);
+    lines = withPart(3);
+    review.mockResolvedValue({ data: { outcome: "applied", applied: [{ item_id: fixtureItemId(1), answers: 1 }], skipped: [],
+      replayed: true }, error: null });
+    await expect(runItemReviewCommand(PROJECT, command("accept_measured", seen))).resolves.toEqual({ outcome: "replayed",
+      applied: [{ itemId: fixtureItemId(1), label: "WC", answers: 1 }], skipped: [] });
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(review.mock.calls[0][1].p_command).toMatchObject({ intent_key: INTENT, targets: [{ vertical_revision: 2 }] });
   });
 
   it("refuses a stale selection the database found, naming its lines: nothing applied", async () => {

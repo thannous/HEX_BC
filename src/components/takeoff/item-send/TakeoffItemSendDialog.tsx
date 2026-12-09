@@ -153,7 +153,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
       ? previewTakeoffItemSend(jobId, itemSendRequestOf({ ...ask, choices: { ...ask.choices, pageDecisions: new Map() } }),
         { signal: controller.signal })
       : Promise.resolve(null);
-    void Promise.all([previewTakeoffItemSend(jobId, { ...request, review_measures: true }, { signal: controller.signal }), holders]).then(([data, bare]) => {
+    void Promise.all([previewTakeoffItemSend(jobId, { ...request, review_measures: true, vertical_parts: true }, { signal: controller.signal }), holders]).then(([data, bare]) => {
       if (!completion.current()) return;
       const fresh = (bare?.to_resolve ?? []).filter((point) => point.kind === "page_decision");
       const movedPages = [...ask.choices.pageDecisions.keys()].filter((key) => {
