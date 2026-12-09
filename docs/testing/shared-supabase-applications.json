@@ -1909,6 +1909,23 @@
         "Parmi anon, authenticated, PUBLIC et service_role, seul service_role peut exécuter public.set_takeoff_item_vertical_part(uuid,uuid,uuid,jsonb). Aucun de ces rôles ne peut exécuter les cinq nouvelles fonctions privées. Les ACL des deux fonctions de revue sont identiques avant et après. EXECUTE est réservé à postgres sur private.write_takeoff_item_review(uuid,uuid,jsonb) et accordé à postgres et authenticated sur public.review_takeoff_items(uuid,uuid,jsonb). Leurs deux définitions référencent désormais takeoff_item_vertical_parts.",
         "Les conseillers de sécurité ont retourné les mêmes 191 avis avant et après, comparés par catégorie, sévérité, détail et objet. On compte 48 INFO pour rls_enabled_no_policy et 143 WARN répartis entre authenticated_security_definer_function_executable (141), function_search_path_mutable (1) et auth_leaked_password_protection (1)."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · chevauchement des surfaces, borne de pages et retrait d’un poste manuel",
+      "migrations": [
+        "20261209152303_takeoff_plan_trace_sealed_page_count",
+        "20261209172605_takeoff_manual_poste_removal"
+      ],
+      "checks": [
+        "Les PR #1195, #1201 et #1208 ont été fusionnées dans main aux commits de945c744, eff524f5e et e6fd44585. https://github.com/thannous/HEX_BC/pull/1195 https://github.com/thannous/HEX_BC/pull/1201 https://github.com/thannous/HEX_BC/pull/1208",
+        "Le projet de la configuration partagée était ACTIVE_HEALTHY. Le précontrôle a comparé les 490 migrations de main au registre de 542 entrées. Les deux écarts historiques 20261012030743 et 20261014114943 sont déjà consignés avec leurs effets au catalogue. La migration 20261201083015 reste écartée conformément à sharedMigrationDecisions. Aucun autre fichier antérieur aux migrations cibles ne manquait. Les cinq corps installés correspondaient à la chaîne de main et les quatre ancres étaient présentes une fois chacune. Le journal était absent. Aucun verrou en attente ni aucune transaction de plus de 30 secondes n’a été observé au précontrôle ni lors de sa répétition avant application.",
+        "La migration de #1195 était déjà enregistrée sous la version distante 20261209161137, avec un seul bloc de 5 356 octets et le SHA-256 f0600c931bec970174179149eabcf1f2bc475ff9cb32f696e76166ed8357c443, identique au manifeste. Elle n’a pas été rejouée.",
+        "Après confirmation du propriétaire, #1201 puis #1208 ont été appliquées avec apply_migration sous leurs noms complets. Le registre compte 544 entrées. Pour #1201, la version distante 20261209185559 contient un bloc de 5 614 octets dont le SHA-256 est 7e480e28acbc42b00653bfacc925da24a37e652cbef5648bf7ed13c1c74bc2e1. Pour #1208, la version distante 20261209185625 contient un bloc de 32 313 octets dont le SHA-256 est f1f083c9055153e93bb1d14e29b991e87cfc79437b639ec60e22cd5abbdeb614. Chaque empreinte correspond au fichier fusionné et au manifeste.",
+        "Les cinq corps en base correspondent exactement à la chaîne SQL de main, y compris le chevauchement, la borne sealed_page_count et les gardes de retrait. Les cinq fonctions restent SECURITY DEFINER, avec search_path vide, propriétaire postgres et droits EXECUTE identiques aux relevés du précontrôle.",
+        "La table takeoff_list_item_removals a RLS active et la politique takeoff_list_item_removals_reader_select. authenticated a SELECT seul, service_role a SELECT, INSERT, UPDATE et DELETE, anon et PUBLIC n’ont aucun privilège. Les déclencheurs writer et immutable sont actifs (O) et appellent respectivement private.refuse_takeoff_item_list_direct_write() et private.refuse_takeoff_item_list_update(). La contrainte takeoff_list_revisions_cause_check est validée et admet item_removed. Les contrôles ont été menés en lecture seule.",
+        "Les conseillers ont été comparés par catégorie, détail et objet. Les avis précédents sont toujours présents. Sécurité, 191 → 193 avec deux avis authenticated_security_definer_function_executable sur les RPC authentifiés d’aperçu et de retrait, qui contrôlent la session et le droit d’écriture dans la liste. Performance, 735 → 737 avec deux avis unindexed_foreign_keys sur takeoff_list_item_removals_item_fkey et takeoff_list_item_removals_revision_fkey, que les index créés ne couvrent pas selon le conseiller."
+      ]
     }
   ]
 }

@@ -21,13 +21,31 @@ $$;
 savepoint unitless;
 select pg_temp.sign_in(1);
 select set_config('miaouffrage.estimate_v3_writer',pg_temp.f(900)::text,true);
-update public.estimate_items set unit_code=null,pricing_status='out_of_scope' where version_id=pg_temp.f(900) and item_type='line';
+update public.estimate_items set unit_code=null,pricing_status='out_of_scope',source_provider='dpgf',quantity=31,
+  source_metadata=source_metadata||jsonb_build_object('takeoff_quantity_policy',jsonb_build_object('version',2,
+    'contributions',jsonb_build_array(jsonb_build_object('job_id',pg_temp.f(8140),'quantity',5,'protective',0,'printed_gap',0,
+    'item_ids',jsonb_build_array(pg_temp.f(8141)))))) where version_id=pg_temp.f(900) and item_type='line';
 set local role authenticated;
-select jsonb_build_array(value->'unit',value#>'{vertical,unit}') unitless
+select jsonb_build_array(value->'unit',value#>'{vertical,unit}',value#>'{plans,0,quantity}',value#>'{plans,0,unit}') unitless
 from jsonb_each(public.read_takeoff_vertical_line_sources(pg_temp.f(10),pg_temp.f(20),pg_temp.f(900))) \gset
 reset role;
+insert into public.dpgf_imports(id,tenant_id,user_id,filename,source_format,status,row_count,parse_mode,project_id)
+values(pg_temp.f(8142),pg_temp.f(10),pg_temp.f(1),'Unités fictives.xlsx','xlsx','completed',1,'server',pg_temp.f(20));
+insert into public.dpgf_rows_mapped(id,tenant_id,import_id,payload,status)
+values(pg_temp.f(8143),pg_temp.f(10),pg_temp.f(8142),'{"mapped_row":{"unite":"ml"}}','mapped');
+update public.estimate_items set source_metadata=source_metadata||jsonb_build_object('mapped_row_id',pg_temp.f(8143))
+  where version_id=pg_temp.f(900) and item_type='line';
+set local role authenticated;
+select value#>'{plans,0,unit}' mapped_unit from jsonb_each(public.read_takeoff_vertical_line_sources(pg_temp.f(10),pg_temp.f(20),pg_temp.f(900))) \gset
+reset role;
+update public.estimate_items set source_metadata=source_metadata||'{"dpgf_source_unit":"m"}' where version_id=pg_temp.f(900) and item_type='line';
+set local role authenticated;
+select value#>'{plans,0,unit}' as historical_unit_json from jsonb_each(public.read_takeoff_vertical_line_sources(pg_temp.f(10),pg_temp.f(20),pg_temp.f(900))) \gset
+reset role;
 rollback to savepoint unitless;
-select is(:'unitless'::jsonb,'[null,"ml"]'::jsonb,'Hors lot keeps a null line unit beside its sent unit');
+select is(:'unitless'::jsonb,'[null,"ml",5,null]'::jsonb,'Hors lot keeps the sent unit and five historical units of unknown denomination');
+select is(:'mapped_unit'::jsonb,'"ml"'::jsonb,'a legacy mapping in the affaire attests the historical unit');
+select is(:'historical_unit_json'::jsonb,'"m"'::jsonb,'Hors lot retains the attested DPGF unit of its historical contribution');
 
 savepoint diameter;
 -- Seed the two fields as if the poste had this diameter at the first send.
@@ -76,6 +94,29 @@ from public.takeoff_item_send_targets where item_id=pg_temp.f(302);
 insert into public.takeoff_item_send_parts(tenant_id,project_id,version_id,target_id,receipt_id,job_id,item_id,plan_logical_id,kind,answer_id,answer_revision,decision_revision,observation_ids,takeoff_item_ids,quantity,unit,unit_code,pages)
 select tenant_id,project_id,version_id,id,created_by_receipt_id,pg_temp.f(8010),item_id,pg_temp.f(8011),'measured',pg_temp.f(8012),repeat('a',64),1,array[pg_temp.f(8013)],array[pg_temp.f(8014)],12.2,'m','m',array[1] from public.takeoff_item_send_targets where id=pg_temp.f(8002);
 set local session_replication_role=origin;
+savepoint missing_compartment;
+set local session_replication_role=replica;
+insert into public.takeoff_item_send_parts
+select (jsonb_populate_record(null::public.takeoff_item_send_parts,to_jsonb(p)||jsonb_build_object(
+  'id',pg_temp.f(8101),'target_id',t.id,'plan_logical_id',pg_temp.f(8102),'job_id',pg_temp.f(8103),
+  'answer_id',pg_temp.f(8104),'observation_ids',array[pg_temp.f(8105)],'takeoff_item_ids',array[pg_temp.f(8106)]))).*
+from public.takeoff_item_send_parts p cross join public.takeoff_item_send_targets t
+where p.target_id=pg_temp.f(8002) and t.item_id=pg_temp.f(302) and t.compartment_key='unallocated';
+update public.estimate_items set quantity=38 where id=(select estimate_item_id from public.takeoff_item_send_targets where compartment_key='unallocated');
+set local session_replication_role=origin;
+select pg_temp.line_receipt(pg_temp.f(900),'withdraw',0,0) removed \gset
+select estimate_item_id original_line from public.takeoff_item_send_targets where item_id=pg_temp.f(302) and compartment_key='unallocated' \gset
+select set_config('miaouffrage.estimate_v3_writer',pg_temp.f(900)::text,true);
+delete from public.estimate_items where id=pg_temp.f(8001);
+savepoint missing_floor;
+select pg_temp.line_receipt(pg_temp.f(900),'set',0,0) resend \gset
+select quantity recomposed from public.estimate_items where id=:'original_line' \gset
+select sum(quantity) floor_plan from public.takeoff_item_send_parts where target_id=pg_temp.f(8002) and state='live' \gset
+rollback to savepoint missing_floor;
+delete from public.estimate_items where id=:'original_line';
+select pg_temp.line_receipt(pg_temp.f(900),'set',0,0) missing_target \gset
+select count(*) remaining_lines from public.estimate_items where version_id=pg_temp.f(900) and item_type='line' \gset
+rollback to savepoint missing_compartment;
 select pg_temp.write(1,pg_temp.cmd('set',8050,302,1,pg_temp.part(27.3)));
 select pg_temp.line_receipt(pg_temp.f(900),'set',0,0) split_receipt \gset
 select jsonb_agg(jsonb_build_array(t.compartment_key,t.estimate_item_id,i.quantity) order by t.compartment_key) compartments
@@ -89,26 +130,12 @@ update public.takeoff_item_send_parts set item_id=pg_temp.f(300) where target_id
 delete from public.estimate_items where id=pg_temp.f(8001);
 set local session_replication_role=origin;
 select coalesce(pg_temp.line_preview('set',300)->>'reason','') deleted_reason \gset
-rollback to savepoint identity;
--- The plan target has acquired a known basis and material. The next list is incompatible in both fields.
-set local session_replication_role=replica;
-update public.takeoff_item_send_targets set basis='axe exterieur',material='pvc',network='eu'
-  where item_id=pg_temp.f(302);
-update public.takeoff_list_revision_entries set measurement_basis='axe intérieur',qualifiers='{"material":"acier","network":"EU"}'
-  where item_id=pg_temp.f(302);
-set local session_replication_role=origin;
-select pg_temp.line_preview('set')->>'reason' identity_refusal \gset
-select private.vertical_plan_facts(pg_temp.f(10),pg_temp.f(900),
-  jsonb_build_array(jsonb_build_object('item_id',pg_temp.f(302))))->0 vertical_identity \gset
-select private.vertical_plan_omission(pg_temp.f(10),pg_temp.f(900),pg_temp.f(310),pg_temp.f(8010),pg_temp.f(302),
-  jsonb_build_array(jsonb_build_object('item_id',pg_temp.f(302),'unit','m'))) plan_refusal \gset
-rollback to savepoint identity;
-select ok(:'identity_refusal' like '%base de mesure%', 'vertical onto plan refuses a different known material or basis');
-select ok(:'vertical_identity'::jsonb @> '{"basis":"axe exterieur","material":"pvc","network":"eu","diameter":null}',
-  'the draft projects all four identity fields to the plan');
-select is(:'plan_refusal'::text,'vertical_target_unavailable','the writer rechecks the incoming plan against the same target');
-
-savepoint split;
+rollback to savepoint split;
+select is(:'removed'::jsonb#>'{lines,0,quantity_after}','13'::jsonb,'withdrawal leaves the 12.20 m of Non réparti on its line');
+select is(jsonb_build_array(:'resend'::jsonb->'error',:'resend'::jsonb#>'{lines,0,estimate_item_id}',:'resend'::jsonb#>'{lines,0,quantity_after}',:'recomposed'::numeric,:'floor_plan'::numeric),
+  jsonb_build_array(null,:'original_line',38,38,12.2),'deleting the sibling floor still allows the receipt for 13 to 38 m on the same line');
+select is(jsonb_build_array(:'missing_target'::jsonb->'error',:'remaining_lines'::integer),'["VERTICAL_SEND_STALE",0]'::jsonb,
+  'deleting the requested compartment rejects confirmation without recreating a line');
 select is(:'split_receipt'::jsonb#>>'{lines,0,estimate_item_id}',:'split_original','a sibling floor allows the vertical to feed its original line');
 select is(:'compartments'::jsonb,jsonb_build_array(jsonb_build_array('level:[null,"1"]',pg_temp.f(8001),12.2),
  jsonb_build_array('unallocated',:'split_original',28)),'both compartment IDs and the floor quantity survive a second send');

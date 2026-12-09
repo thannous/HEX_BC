@@ -190,6 +190,9 @@ begin
           and m.omission->>'reason'=m.excluded->>'reason'
           and private.vertical_plan_omission(tenant,target_version,launch.item_list_revision_id,target_job_id,winner.item_id,job_parts)=m.excluded->>'reason'
         end as valid,coalesce(dialog.on_page,false) as on_page$s$),
+    (writer,$s$c.on_page and i.omission->>'reason' in ('entry_suspended','left_out')$s$,
+      $s$c.on_page and i.omission->>'reason' in ('entry_suspended','left_out',
+        'vertical_reattach','vertical_target_unavailable','vertical_history_ambiguous')$s$),
     (writer,'  -- The whole list:',$s$  -- An old contract cannot silently drop a vertical, even by omitting its target.
   if exists(select from public.takeoff_item_vertical_send_parts v
     join jsonb_array_elements(job_parts) j on (j->>'item_id')::uuid=v.item_id
@@ -516,7 +519,10 @@ begin
   end if;
   if sent.id is null then
     select count(distinct t.breakdown),min(t.breakdown) into plan_count,mode_ from public.takeoff_item_send_targets t
-      where t.version_id=p_version and t.item_id=p_item and t.estimate_item_id is not null;
+      where t.version_id=p_version and t.item_id=p_item and (t.estimate_item_id is not null or exists(
+        select from public.takeoff_item_send_parts part where part.target_id=t.id and part.state='live'))
+      -- If every line disappeared, its live plan parts still establish the poste's breakdown.
+      group by (t.estimate_item_id is not null) order by (t.estimate_item_id is not null) desc limit 1;
     if plan_count>1 then reason:='Plusieurs découpages alimentent ce poste.'; end if;
     mode_:=coalesce(mode_,case when entry.origin_kind='dpgf' then 'dpgf' else 'together' end);
     compartment:=case when mode_ in ('dpgf','together') then mode_ else 'unallocated' end;
@@ -524,7 +530,8 @@ begin
       and t.breakdown=mode_ and t.compartment_key=compartment and t.estimate_item_id is not null;
     if exists(select from public.takeoff_item_send_targets lost
       join public.takeoff_item_send_parts part on part.target_id=lost.id and part.state='live'
-      where lost.version_id=p_version and lost.item_id=p_item and lost.estimate_item_id is null) then
+      where lost.version_id=p_version and lost.item_id=p_item and lost.estimate_item_id is null
+        and (lost.breakdown,lost.compartment_key)=(mode_,compartment)) then
       reason:='Ligne de plan supprimée. Le rattachement à une nouvelle ligne est indisponible.';
     end if;
     line_id:=target.estimate_item_id;
@@ -881,13 +888,24 @@ returns jsonb language sql stable security definer set search_path='' as $$
       order by q.job_id,q.kind,q.ordinal) from (
         select p.job_id,p.kind,p.quantity,p.unit,p.id::text ordinal from public.takeoff_item_send_parts p where p.target_id=t.id and p.state='live'
         union all
-        select private.takeoff_level_json_uuid(b->'job_id'),'historique',h.quantity,i.unit_code,n::text
+        select private.takeoff_level_json_uuid(b->'job_id'),'historique',h.quantity,(
+          -- A historical quantity keeps its documentary unit even after an edit to the estimate line.
+          select btrim(u#>>'{}') from unnest(array[b->'unit',i.source_metadata->'dpgf_source_unit',
+            mapped.doc->'unit',mapped.doc->'unite',mapped.doc->'uom',mapped.doc->'measure_unit'])
+            with ordinality units(u,priority)
+          where jsonb_typeof(u)='string' and btrim(u#>>'{}')<>'' order by priority limit 1),n::text
         from private.vertical_source_history(i.source_metadata,null,private.vertical_native_sources(t.id)) hist
         cross join lateral jsonb_array_elements(case when hist.metadata#>'{takeoff_quantity_policy,version}'='2' then
           hist.metadata#>'{takeoff_quantity_policy,contributions}' else jsonb_build_array(hist.metadata->'takeoff_quantity_policy') end)
           with ordinality blocks(b,n)
         cross join lateral private.takeoff_item_send_legacy_dpgf_parts(jsonb_build_object('takeoff_quantity_policy',
           case when b ? 'measured_quantity' then b else jsonb_build_object('version',2,'contributions',jsonb_build_array(b)) end),null) h
+        left join lateral (
+          select case when jsonb_typeof(m.payload->'mapped_row')='object' then m.payload->'mapped_row' else m.payload end doc
+          from public.dpgf_rows_mapped m join public.dpgf_imports imp on imp.id=m.import_id and imp.tenant_id=m.tenant_id
+          where m.id=private.takeoff_level_json_uuid(i.source_metadata->'mapped_row_id')
+            and m.tenant_id=p_tenant and imp.project_id=p_project
+        ) mapped on true
         where i.source_provider='dpgf') q),'[]'),
     'quantity',i.quantity,'unit',i.unit_code)),'{}')
   from public.takeoff_item_send_targets t join public.takeoff_item_vertical_send_parts v on v.target_id=t.id and v.state='live'

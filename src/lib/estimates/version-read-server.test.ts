@@ -110,11 +110,12 @@ describe("getEstimateVersionDetails export calculation context", () => {
     const journal = await readDetails(SENT_ENGINE_1_VERSION,{...item,id},"draft",{[id]:proof});
     expect(journal.details.items[0].source_metadata).toMatchObject({reference:"A",takeoff_vertical_proof:proof});
     const ordinary = { ...SENT_ENGINE_1_LINE, id: "aa222222-2222-4222-8222-222222222222" };
-    const horsLot = { ...item, id, pricing_status: "out_of_scope", unit_code: null };
+    const horsLot = { ...item, id, source_provider: "dpgf", pricing_status: "out_of_scope", unit_code: null };
+    const plans = [{ job_id: id, kind: "historique", quantity: 5, unit: null }];
     const loaded = await readDetails({ ...SENT_ENGINE_1_VERSION, calc_engine_version: 3 }, [horsLot, ordinary], "draft",
-      { [id]: { ...proof, unit: null } });
+      { [id]: { ...proof, quantity: 31, unit: null, plans } });
     expect(loaded.details.items.map(row => row.id)).toEqual([id, ordinary.id]);
-    expect(loaded.details.items[0].source_metadata).toMatchObject({ takeoff_vertical_proof: { unit: null, vertical: { unit: "m" } } });
+    expect(loaded.details.items[0].source_metadata).toMatchObject({ takeoff_vertical_proof: { quantity: 31, unit: null, plans, vertical: { unit: "m" } } });
     const withdrawn = await readDetails(SENT_ENGINE_1_VERSION,{...item,id},"draft");
     expect(withdrawn.details.items[0].source_metadata).toEqual({reference:"A"});
   });
