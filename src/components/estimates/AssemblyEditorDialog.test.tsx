@@ -95,6 +95,15 @@ const VALVE_ARTICLE = {
   reference_price_validation_id: "44444444-4444-4444-8444-444444444444",
 };
 
+const UNPRICED_ARTICLE = {
+  id: "66666666-6666-4666-8666-666666666666",
+  reference: "COL-020",
+  designation: "Collier fictif DN20",
+  unit: "u",
+  unit_price_cents: 0,
+  reference_price_validation_id: null,
+};
+
 function stubCatalogueSearch(items: Array<Record<string, unknown>>) {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
     ok: true,
@@ -434,6 +443,103 @@ describe("AssemblyEditorDialog", () => {
     await user.type(screen.getByLabelText("Quantité par défaut"), "4");
     expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.05);
     expect(screen.queryByText(/Temps MO arrondi/)).not.toBeInTheDocument();
+  });
+
+  it("starts one linked line per article given, at quantity 1, with its reference price and laying values (kits, lot B)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => Promise<void>>();
+    onSubmit.mockResolvedValue(undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, data: { items: [] } }) }));
+
+    render(
+      <AssemblyEditorDialog
+        isSubmitting={false}
+        initialValue={null}
+        initialArticles={[
+          { ...VALVE_ARTICLE, labor_hours_per_unit: 0.5, labor_role_id: LABOR_ROLE_ID, default_k_fo: 1.1, default_k_mo: null },
+          { ...UNPRICED_ARTICLE },
+        ]}
+        supplyTypes={SUPPLY_TYPES}
+        laborRoles={LABOR_ROLES}
+        onClose={() => undefined}
+        onSubmit={onSubmit}
+      />
+    );
+
+    expect(screen.getAllByTestId("assembly-item-row")).toHaveLength(2);
+    expect(screen.getAllByLabelText("Désignation *").map((input) => (input as HTMLInputElement).value))
+      .toEqual(["Vanne fictive DN15", "Collier fictif DN20"]);
+    expect(screen.getByLabelText("Prix de référence de la ligne 1")).toHaveTextContent("21,50");
+    // A missing reference price blocks nothing: the line is made and flagged, as in the library.
+    expect(screen.getByLabelText("Prix de référence de la ligne 2")).toHaveTextContent("Sans prix");
+    expect(screen.getByText("1 ligne sans prix de référence")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Kit de démonstration");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    expect(onSubmit.mock.calls[0][0].items).toEqual([
+      expect.objectContaining({
+        productId: VALVE_ARTICLE.id, title: "Vanne fictive DN15", unit: "u", defaultQuantity: 1, unitCostHtCents: 2150,
+        laborHours: 0.5, laborRoleId: LABOR_ROLE_ID, kFo: 1.1, kMo: 1, position: 1,
+      }),
+      expect.objectContaining({
+        productId: UNPRICED_ARTICLE.id, title: "Collier fictif DN20", unit: "u", defaultQuantity: 1, unitCostHtCents: 0,
+        laborHours: 0, laborRoleId: null, kFo: 1, kMo: 1, position: 2,
+      }),
+    ]);
+  });
+
+  it("adds several catalogue articles at once, in place of the empty line (kits, lot B)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => Promise<void>>();
+    onSubmit.mockResolvedValue(undefined);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true, data: { items: [
+        { ...VALVE_ARTICLE, labor_hours_per_unit: 0.25, labor_role_id: null, default_k_fo: null, default_k_mo: 1.2 },
+        UNPRICED_ARTICLE,
+        { ...VALVE_ARTICLE, id: "55555555-5555-4555-8555-555555555555", reference: "VAN-020", designation: "Vanne fictive DN20" },
+      ] } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <AssemblyEditorDialog
+        isSubmitting={false}
+        initialValue={null}
+        supplyTypes={SUPPLY_TYPES}
+        laborRoles={LABOR_ROLES}
+        onClose={() => undefined}
+        onSubmit={onSubmit}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Ajouter plusieurs articles" }));
+    const search = screen.getByLabelText("Rechercher des articles du catalogue");
+    await user.type(search, "fictif{Enter}");
+    expect(onSubmit).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(3));
+    const searched = new URL(String(fetchMock.mock.calls.at(-1)?.[0]), "http://localhost");
+    expect(searched.pathname).toBe("/api/catalogue");
+    expect(searched.searchParams.get("search")).toBe("fictif");
+    expect(searched.searchParams.get("validated_only")).toBe("true");
+
+    expect(screen.getByRole("button", { name: /^Ajouter \d+ articles?$/ })).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: "Choisir Vanne fictive DN15 (VAN-015)" }));
+    await user.click(screen.getByRole("checkbox", { name: "Choisir Collier fictif DN20 (COL-020)" }));
+    await user.click(screen.getByRole("button", { name: "Ajouter 2 articles" }));
+
+    expect(screen.queryByLabelText("Rechercher des articles du catalogue")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("assembly-item-row")).toHaveLength(2);
+    expect(screen.getByText("1 ligne sans prix de référence")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Kit de démonstration");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    expect(onSubmit.mock.calls[0][0].items).toEqual([
+      expect.objectContaining({ productId: VALVE_ARTICLE.id, defaultQuantity: 1, laborHours: 0.25, kMo: 1.2, position: 1 }),
+      expect.objectContaining({ productId: UNPRICED_ARTICLE.id, defaultQuantity: 1, unitCostHtCents: 0, position: 2 }),
+    ]);
   });
 
   it("allows a supply line to select a labor role and enter labor time", async () => {

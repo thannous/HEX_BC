@@ -43,7 +43,8 @@ import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { canAddToCatalogue } from "@/lib/catalogue/access";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
-import { fetchEstimateAssemblyOptions } from "@/lib/estimates/assemblies-client";
+import { createEstimateAssembly, fetchEstimateAssemblyOptions } from "@/lib/estimates/assemblies-client";
+import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { assignProductsSupplyType, validateDraftProducts } from "@/lib/catalogue/import-review-client";
 import type { LatestTemplateImport } from "@/lib/catalogue/import-review-contract";
 import { PRODUCT_VALIDATION_INCOMPLETE } from "@/lib/catalogue/product-validation";
@@ -54,6 +55,7 @@ import type {
   ProductRecord,
   ProductSupplyType,
 } from "@/components/products/ProductFormModal";
+import type { AssemblyEditorInput } from "@/components/estimates/AssemblyEditorDialog";
 
 const ProductFormModal = dynamic(
   () => import("@/components/products/ProductFormModal").then((module) => module.ProductFormModal),
@@ -73,6 +75,10 @@ const SupplyTypeSuppliersDialog = dynamic(
 );
 const ImportHistoryDialog = dynamic(
   () => import("@/components/products/ImportHistoryDialog").then((module) => module.ImportHistoryDialog),
+  { ssr: false }
+);
+const AssemblyEditorDialog = dynamic(
+  () => import("@/components/estimates/AssemblyEditorDialog").then((module) => module.AssemblyEditorDialog),
   { ssr: false }
 );
 const ProductPriceTemplateImport = dynamic(
@@ -145,6 +151,15 @@ function toOptions(values: string[]) {
   return values.map((value) => ({ value, label: value }));
 }
 
+/** « Créer un kit »: the editor's lines are limited to 50, as an ouvrage's. */
+const KIT_MAX_ARTICLES = 50;
+
+/** The articles a kit starts from and the member's editor options, read when « Créer un kit » is chosen. */
+type KitEditorState = {
+  articles: ProductView[];
+  options: Awaited<ReturnType<typeof fetchEstimateAssemblyOptions>>;
+};
+
 /** The refusal of a draft that lacks a field required for validation (HTTP 422). */
 function isIncompleteValidationRefusal(error: unknown) {
   return (
@@ -167,7 +182,9 @@ export default function ProductsPage() {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [bulkSupplyTypeId, setBulkSupplyTypeId] = useState("");
   const [density, setDensity] = useProductsTableDensity();
-  const [bulkAction, setBulkAction] = useState<"validate" | "assign" | null>(null);
+  const [bulkAction, setBulkAction] = useState<"validate" | "assign" | "kit" | null>(null);
+  const [kitEditor, setKitEditor] = useState<KitEditorState | null>(null);
+  const [isKitSaving, setIsKitSaving] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(
     null,
   );
@@ -333,6 +350,40 @@ export default function ProductsPage() {
   }, [apiUrl]);
   const selectedProducts = products.filter((product) => selectedIds.has(product.id));
   const selectedDrafts = selectedProducts.filter((product) => product.catalogue_status === "draft");
+  // Kits, lot B: the validated, active articles of the selection, as the ouvrage editor's catalogue search offers them.
+  const kitArticles = selectedProducts.filter((product) => product.catalogue_status !== "draft" && product.is_active);
+  const kitLeftOut = selectedProducts.length - kitArticles.length;
+
+  async function openKitEditor() {
+    setBulkAction("kit");
+    setFormError(null);
+    setSuccessMessage(null);
+    try {
+      // The member's labour roles and supply types, read before the lines copy an article's role.
+      const options = await fetchEstimateAssemblyOptions();
+      setKitEditor({ articles: kitArticles, options });
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Impossible d’ouvrir l’éditeur d’ouvrage.");
+    } finally {
+      setBulkAction(null);
+    }
+  }
+
+  async function createKit(input: AssemblyEditorInput) {
+    setIsKitSaving(true);
+    setFormError(null);
+    try {
+      const assembly = await createEstimateAssembly(input);
+      setKitEditor(null);
+      setSelectedIds(new Set());
+      setSuccessMessage(`Ouvrage « ${assembly.name} » créé dans la bibliothèque d’ouvrages.`);
+    } catch (error) {
+      // The editor stays open with its lines; the page says why.
+      setFormError(error instanceof Error ? error.message : "Impossible de créer l’ouvrage.");
+    } finally {
+      setIsKitSaving(false);
+    }
+  }
 
   async function runBulk(action: "validate" | "assign") {
     setBulkAction(action);
@@ -630,7 +681,7 @@ export default function ProductsPage() {
           />
         ) : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
-        {!isFormOpen && formError ? <Alert variant="danger">{formError}</Alert> : null}
+        {!isFormOpen && !kitEditor && formError ? <Alert variant="danger">{formError}</Alert> : null}
       </div>
 
       {importBatchFilter ? (
@@ -774,6 +825,29 @@ export default function ProductsPage() {
                 </Button>
               </>
             ) : null}
+            {canWriteEstimateWorkflows(tenantRole) && kitArticles.length > 0 ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={bulkAction === "kit"}
+                  disabled={bulkAction !== null || kitArticles.length > KIT_MAX_ARTICLES}
+                  onClick={() => void openKitEditor()}
+                >
+                  {`Créer un kit avec ${kitArticles.length.toLocaleString("fr-FR")} ${kitArticles.length === 1 ? "article" : "articles"}`}
+                </Button>
+                {kitArticles.length > KIT_MAX_ARTICLES ? (
+                  <span className="text-xs text-warning">{`${KIT_MAX_ARTICLES} articles au plus par kit`}</span>
+                ) : null}
+                {kitLeftOut > 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {kitLeftOut === 1
+                      ? "1 brouillon ou article archivé non repris"
+                      : `${kitLeftOut.toLocaleString("fr-FR")} brouillons ou articles archivés non repris`}
+                  </span>
+                ) : null}
+              </>
+            ) : null}
             <Button variant="ghost" size="sm" disabled={bulkAction !== null} onClick={() => setSelectedIds(new Set())}>
               Désélectionner
             </Button>
@@ -868,6 +942,22 @@ export default function ProductsPage() {
           onSuppliersChanged={() => void mutate()}
           onOpenChange={handleFormOpenChange}
           onSubmit={saveProduct}
+        />
+      ) : null}
+      {kitEditor ? (
+        <AssemblyEditorDialog
+          isSubmitting={isKitSaving}
+          initialValue={null}
+          initialArticles={kitEditor.articles}
+          laborRoles={kitEditor.options.laborRoles}
+          supplyTypes={kitEditor.options.supplyTypes}
+          availableAssemblies={kitEditor.options.assemblies}
+          error={formError}
+          onClose={() => {
+            setKitEditor(null);
+            setFormError(null);
+          }}
+          onSubmit={createKit}
         />
       ) : null}
       {isImportOpen ? (
