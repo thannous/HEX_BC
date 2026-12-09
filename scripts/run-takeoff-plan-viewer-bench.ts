@@ -124,7 +124,7 @@ async function main() {
         const before = await session(server.origin, async (page, browser) => {
           const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
           await call(`planViewerBench.open("${name}.pdf")`);
-          const firstPaint = await call<Row>("planViewerBench.firstPaint()");
+          const firstPaint = await call<Row>(`planViewerBench.firstPaint("before")`);
           const zoom4 = await call<Row>(`planViewerBench.zoom(4, "copy")`);
           const tile4 = await call<Row>(`planViewerBench.tile("before")`);
           const pan4 = await call<Row>(`planViewerBench.tile("before", { x: -40, y: 0 })`);
@@ -136,7 +136,7 @@ async function main() {
         const after = await session(server.origin, async (page, browser) => {
           const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
           await call(`planViewerBench.open("${name}.pdf")`);
-          const firstPaint = await call<Row>("planViewerBench.firstPaint()");
+          const firstPaint = await call<Row>(`planViewerBench.firstPaint("now")`);
           const zoom4 = await call<Row>(`planViewerBench.zoom(4, "swap")`);
           const tile4 = await call<Row>(`planViewerBench.tile("now")`);
           const pan4 = await call<Row>(`planViewerBench.tile("now", { x: -40, y: 0 })`);
@@ -153,7 +153,7 @@ async function main() {
       results[`${name}-pixels`] = [await session(server.origin, async (page) => {
         const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
         await call(`planViewerBench.open("${name}.pdf")`);
-        await call("planViewerBench.firstPaint()");
+        await call(`planViewerBench.firstPaint("now")`);
         await call(`planViewerBench.zoom(4, "swap")`);
         await call(`planViewerBench.tile("now")`);
         const filtered = await call<unknown>("planViewerBench.tilePixels()");
@@ -168,7 +168,7 @@ async function main() {
           (results[`c-canvasMaxAreaInBytes-${limit}`] ??= []).push(await session(server.origin, async (page, browser) => {
             const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
             await call(`planViewerBench.open("c.pdf", ${limit || "undefined"})`);
-            await call("planViewerBench.firstPaint()");
+            await call(`planViewerBench.firstPaint("now")`);
             await call(`planViewerBench.zoom(4, "swap")`);
             const tile4 = await call<Row>(`planViewerBench.tile("now")`);
             return { tile4, pixels: await call<Row>("planViewerBench.tilePixels()"), footprintMiB: await footprint(browser) };

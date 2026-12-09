@@ -1,7 +1,8 @@
 // The page of the plan viewer's bench (run-takeoff-plan-viewer-bench.ts bundles it with esbuild): it draws a heavy
 // fictional plan as the detail of a poste does, with the app's own geometry and detail tile (pdf-page-geometry.ts,
-// pdf-visible-detail.ts), and with the viewer's way before December 2026 for comparison where it changed: the sharp
-// zoom drawn off-screen and copied, the tile of the visible patch alone, run over every operation of the page.
+// pdf-visible-detail.ts), and with the viewer's way before December 2026 for comparison where it changed (c205cf10b): the
+// sharp zoom drawn off-screen and copied, the tile of the visible patch alone, run over every operation of the page, and no
+// bounds of the page's operations recorded.
 import { getDocument, GlobalWorkerOptions, type PDFDocumentLoadingTask, type PDFPageProxy } from "pdfjs-dist";
 
 import { pdfDetailCovers, preparePdfDetail, type PdfDetail } from "@/components/takeoff/review/pdf-visible-detail";
@@ -128,21 +129,22 @@ const bench = {
     return { size: state.size };
   },
 
-  /** The page drawn at the fitted view, as a poste opens it (recording its bounds once it is past its ceiling). */
-  firstPaint: () => measure(async () => {
+  /** The page drawn at the fitted view, as a poste opens it (`now`: recording its bounds once it is past its ceiling). */
+  firstPaint: (way: "before" | "now") => measure(async () => {
     const { page, size, front } = state!;
     const { scale, viewport, pixels, capped } = basePixels(1);
     front.style.width = `${size.width * scale}px`;
     front.style.height = `${size.height * scale}px`;
     front.width = pixels.width;
     front.height = pixels.height;
-    await page.render({ canvas: front, viewport, recordOperations: capped }).promise;
+    await page.render({ canvas: front, viewport, recordOperations: way === "now" && capped }).promise;
     return { canvas: `${pixels.width}×${pixels.height}` };
   }),
 
   /**
    * The sharp page of a zoom. `copy` (before): drawn on a canvas made for it, then copied onto the one shown. `swap`
-   * (now): drawn on the spare canvas, which is shown in its place; the other is emptied. Both record the page's bounds.
+   * (now): drawn on the spare canvas, which is shown in its place; the other is emptied. Only `swap` records the page's
+   * bounds, as the viewer does now.
    */
   zoom: (zoom: number, way: "copy" | "swap") => measure(async () => {
     const current = state!;
@@ -158,7 +160,7 @@ const bench = {
     target.width = pixels.width;
     target.height = pixels.height;
     let peak = bytes(current.front, target);
-    await page.render({ canvas: target, viewport, recordOperations: true }).promise;
+    await page.render({ canvas: target, viewport, recordOperations: way === "swap" }).promise;
     let copyMs = 0;
     if (way === "swap") {
       target.hidden = false;
@@ -210,21 +212,22 @@ const bench = {
   }),
 
   /**
-   * The tile's pixels as a digest, a count of dark pixels and their sharpness (the mean step between two neighbours of a
-   * row, which a halved image lowers), to compare two ways of drawing it.
+   * The tile's pixels: the SHA-256 of their RGBA bytes with the tile's size (two ways of drawing it agree only on the same
+   * bytes), a count of dark pixels and their sharpness (the mean step between two neighbours of a row, which a halved
+   * image lowers).
    */
-  tilePixels() {
+  async tilePixels() {
     const tile = state?.tile;
     if (!tile?.width) return null;
     const data = tile.getContext("2d")!.getImageData(0, 0, tile.width, tile.height).data;
-    let hash = 0, ink = 0, steps = 0;
+    let ink = 0, steps = 0;
     for (let index = 0; index < data.length; index += 4) {
       const value = data[index]! + data[index + 1]! + data[index + 2]!;
       if (value < 600) ink++;
       if ((index / 4) % tile.width) steps += Math.abs(value - data[index - 4]! - data[index - 3]! - data[index - 2]!);
-      hash = (hash * 31 + value) | 0;
     }
-    return { hash, ink, sharpness: Math.round((steps / (tile.width * tile.height)) * 100) / 100, pixels: tile.width * tile.height };
+    const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return { size: `${tile.width}×${tile.height}`, sha256: digest, ink, sharpness: Math.round((steps / (tile.width * tile.height)) * 100) / 100 };
   },
 
   /** A neighbour drawn ahead (pdf-page-previews.ts, 2 MP at most) for a page turn at `zoom`; the plan's page stands in. */
