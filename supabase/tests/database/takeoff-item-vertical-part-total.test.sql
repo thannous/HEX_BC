@@ -8,7 +8,10 @@
 --    absent, « » for none): a part counts only in it.
 -- 2. Real acceptances on a published reading (plan 10, vertical part 2): DPGF 12 refused in the plan's scope and
 --    accepted in the affaire's; DPGF 10 refused in the affaire's scope and accepted in the plan's; DPGF 10 accepted in
---    the affaire's scope once the part is withdrawn, and when the part is in another unit than the poste's.
+--    the affaire's scope once the part is withdrawn, and when the part is in another unit than the poste's. The part's
+--    revision each target saw is compared with the stored one in the affaire's scope (absent: 0), none in a plan's: any
+--    gesture (an acceptance, a set aside) by a selection that did not see the part is stale. The part's writer takes the
+--    same review key (takeoff-item-vertical-parts-race.test.sql), so this comparison sees every part committed before.
 -- Isolation justified: the gap check runs under the review command's locks on the stored facts, which a journey reaches
 -- only through a whole reading. The fixture is takeoff-item-review.test.sql's. All values are fictional.
 begin;
@@ -300,7 +303,7 @@ create function pg_temp.answer(item integer) returns uuid language sql stable as
   select a.id from public.takeoff_item_answers a where a.item_id = pg_temp.f(item) order by a.reading_revision desc limit 1
 $$;
 -- A command on these items as they are now (every current answer with its decision's revision, the scope's entry's
--- revision), applied to those named, with the gesture's own fields.
+-- revision, the vertical part's revision when the poste has one), applied to those named, with the gesture's own fields.
 create function pg_temp.target(item integer) returns jsonb language sql stable as $$
   select jsonb_build_object('item_id', pg_temp.f(item),
     'entry_revision', coalesce((select e.revision from public.takeoff_item_entries e where e.item_id = pg_temp.f(item)
@@ -310,6 +313,14 @@ create function pg_temp.target(item integer) returns jsonb language sql stable a
       from public.takeoff_item_answers a left join public.takeoff_item_answer_decisions d on d.answer_id = a.id
       left join public.takeoff_item_entries pe on pe.item_id = a.item_id and pe.plan_logical_id = a.plan_logical_id
       where a.id = pg_temp.answer(item)), '[]'::jsonb))
+    || coalesce((select jsonb_build_object('vertical_revision', v.revision) from public.takeoff_item_vertical_parts v
+      where v.item_id = pg_temp.f(item)), '{}'::jsonb)
+$$;
+-- The same command with each target's vertical revision replaced (null: removed, as an older tab sends it).
+create function pg_temp.vertical_seen(command jsonb, revision jsonb) returns jsonb language sql stable as $$
+  select command || jsonb_build_object('targets', (select jsonb_agg(case when revision is null then t.value - 'vertical_revision'
+      else t.value || jsonb_build_object('vertical_revision', revision) end order by t.position)
+    from jsonb_array_elements(command -> 'targets') with ordinality as t(value, position)))
 $$;
 create function pg_temp.cmd(gesture text, key integer, items integer[], apply integer[], extra jsonb default '{}'::jsonb)
 returns jsonb language sql stable as $$
@@ -336,8 +347,10 @@ select pg_temp.f(10), pg_temp.f(20), pg_temp.f(item), true, 1, case when item = 
   '[{"nature":"EU","material_key":"pvc","diameter_key":"ø:100","material":"PVC","diameter":"Ø100"}]'::jsonb, 4, 0, 1, 1, 1,
   pg_temp.f(1), now()
 from unnest(array[300, 301, 302, 303]) as item;
+-- A plan's scope counts no part and compares none: its targets carry a revision the part never had.
 create function pg_temp.in_plan(command jsonb) returns jsonb language sql stable as $$
-  select command || jsonb_build_object('scope', jsonb_build_object('kind', 'plan', 'plan_logical_id', pg_temp.f(100)))
+  select pg_temp.vertical_seen(command, '99'::jsonb)
+    || jsonb_build_object('scope', jsonb_build_object('kind', 'plan', 'plan_logical_id', pg_temp.f(100)))
 $$;
 create function pg_temp.accepted(item integer) returns boolean language sql stable as $$
   select exists (select 1 from public.takeoff_item_answer_decisions d where d.answer_id = pg_temp.answer(item) and d.kind = 'accepted')
@@ -346,6 +359,17 @@ select pg_temp.sign_in(1);
 set local role authenticated;
 select is(pg_temp.review(pg_temp.in_plan(pg_temp.cmd('accept_measured', 701, array[300], array[300]))) ->> 'outcome', 'stale',
   'DPGF 12, the plan''s scope: 10 against 12, refused');
+select ok(not pg_temp.accepted(300), 'nothing written');
+-- The part's revision is compared under the review's key (codex review of #1184): a selection that did not see the part
+-- (an older tab) or saw another revision of it is stale, though 10 + 2 against 12 would be accepted; a malformed one is
+-- refused.
+select is(pg_temp.review(pg_temp.vertical_seen(pg_temp.cmd('accept_measured', 711, array[300], array[300]), null)) ->> 'outcome',
+  'stale', 'the affaire''s scope, the part not seen: refused');
+select is(pg_temp.review(pg_temp.vertical_seen(pg_temp.cmd('accept_measured', 712, array[300], array[300]), '2'::jsonb)) ->> 'outcome',
+  'stale', 'the affaire''s scope, another revision of the part seen: refused');
+select throws_ok(format('select pg_temp.review(%L::jsonb)',
+    pg_temp.vertical_seen(pg_temp.cmd('accept_measured', 713, array[300], array[300]), '"1"'::jsonb)),
+  '22023', 'TAKEOFF_ITEM_REVIEW_INVALID', 'a revision that is not a number: invalid');
 select ok(not pg_temp.accepted(300), 'nothing written');
 select is(pg_temp.review(pg_temp.cmd('accept_measured', 702, array[300], array[300])) ->> 'outcome', 'applied',
   'DPGF 12, the affaire''s scope: 10 + 2 against 12, accepted');
@@ -369,6 +393,16 @@ select ok(pg_temp.accepted(302), 'the gaine''s answer is accepted');
 select is(pg_temp.review(pg_temp.cmd('accept_measured', 707, array[303], array[303])) ->> 'outcome', 'applied',
   'DPGF 10, the affaire''s scope, the part in another unit than the poste''s: not counted, accepted');
 select ok(pg_temp.accepted(303), 'the descente''s answer is accepted');
+-- The comparison is the selection's, before any gesture's own rule: setting the colonne's answer aside too.
+create function pg_temp.set_aside(item integer) returns boolean language sql stable as $$
+  select exists (select 1 from public.takeoff_item_answer_decisions d where d.answer_id = pg_temp.answer(item) and d.kind = 'set_aside')
+$$;
+select is(pg_temp.review(pg_temp.vertical_seen(pg_temp.cmd('set_aside', 714, array[301], array[301], '{"reason":"duplicate"}'::jsonb), null))
+  ->> 'outcome', 'stale', 'a set aside by a selection that did not see the part: refused');
+select ok(not pg_temp.set_aside(301), 'nothing set aside');
+select is(pg_temp.review(pg_temp.cmd('set_aside', 715, array[301], array[301], '{"reason":"duplicate"}'::jsonb)) ->> 'outcome', 'applied',
+  'the same set aside by a selection that saw the part: applied');
+select ok(pg_temp.set_aside(301), 'the colonne''s answer is set aside');
 reset role;
 
 select * from finish();

@@ -166,7 +166,7 @@ beforeEach(() => {
   const line = () => tableOf().page.lines.find(({ itemId }) => itemId === ITEMS.notFound)!;
   client.fetchFrozenItemSelection.mockImplementation(async () => ({ items: [{ itemId: ITEMS.notFound, target: line().targets,
     entryPlans: entryPlans(line()), eligible: ["enter_quantity"], wholeEntry: null }] }));
-  rubric.count.mockImplementation(async () => ok(scenario.verticals));
+  rubric.count.mockImplementation(async () => ok({ verticals: scenario.verticals, parts: scenario.part?.active ? 1 : 0 }));
   rubric.load.mockImplementation(async () => ok({ register: scenario.register, qualifiers: scenario.qualifiers }));
   rubric.read.mockImplementation(async () => ok({ ...scenario.register, can_write: true }));
   rubric.write.mockImplementation(async (command: PosteVerticalPartCommand) => serverWrites(command));
@@ -573,6 +573,29 @@ describe("TakeoffItemDetailScreen, the poste's vertical part afterwards", () => 
     fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
     await waitFor(() => expect(written()[0]).toMatchObject({ gesture: "set", expectedRevision: 0 }));
     expect(await part().findByTestId("poste-liaisons-somme")).toHaveTextContent(/n’appartient à aucun plan/);
+  });
+
+  // Codex review of #1184: in a plan's scope the line carries no part; the affaire's is read while the affaire holds one,
+  // whatever the rubric now offers.
+  it("in a plan's scope, shows a part the rubric no longer holds a vertical for, and withdraws it", async () => {
+    scenario.part = partOf(["EU"]);
+    scenario.verticals = 0;
+    open({ planScope: true });
+    await settle();
+    expect(await part().findByTestId("poste-liaisons-somme")).toHaveTextContent(/n’appartient à aucun plan/);
+    expect(evidence().queryByRole("button", { name: TOOL })).not.toBeInTheDocument();
+    fireEvent.click(part().getByRole("button", { name: "Retirer" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ gesture: "withdraw", expectedRevision: 1 }));
+  });
+
+  it("in a plan's scope, shows a part whose poste is now in a unit that takes no vertical, and withdraws it", async () => {
+    scenario.part = partOf(["EU"]);
+    scenario.unit = "m2";
+    open({ planScope: true });
+    await settle();
+    expect(await part().findByText(/L’unité du poste est passée de ml à m2/)).toBeVisible();
+    fireEvent.click(part().getByRole("button", { name: "Retirer" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ gesture: "withdraw", expectedRevision: 1 }));
   });
 
   it("reads the poste again when a withdrawal finds it changed, and withdraws the revision read then", async () => {

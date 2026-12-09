@@ -423,6 +423,40 @@ begin
 end;
 $$;
 
+-- The selection's compare-and-set names the poste's vertical part in the affaire's scope: a target carries the part's
+-- revision it saw (`vertical_revision`, absent: never set, 0), compared under the review's key, which the part's writer
+-- takes too. A part set, changed or withdrawn after the server read the poste makes the selection stale. A plan's scope
+-- counts no part and compares none.
+do $$
+declare
+  definition text := pg_catalog.pg_get_functiondef('private.write_takeoff_item_review(uuid,uuid,jsonb)'::regprocedure);
+  shape constant text := $anchor$        or not private.takeoff_item_answer_is_number(t.value -> 'entry_revision', 0, 2147483647, true)
+        or pg_catalog.jsonb_typeof(t.value -> 'answers') is distinct from 'array'$anchor$;
+  targets constant text := $anchor$      t.value -> 'answers' as answers
+    from pg_catalog.jsonb_array_elements(p_command -> 'targets') t(value)) t$anchor$;
+  predicate constant text := $anchor$        <> private.takeoff_count_marks_revision((a.value ->> 'answer_id')::uuid)));$anchor$;
+  anchor text;
+begin
+  foreach anchor in array array[shape, targets, predicate] loop
+    if definition is null or (pg_catalog.length(definition) - pg_catalog.length(pg_catalog.replace(definition, anchor, '')))
+      <> pg_catalog.length(anchor) then
+      raise exception 'Unexpected takeoff item review writer at vertical part revision';
+    end if;
+  end loop;
+  definition := pg_catalog.replace(definition, shape, $replacement$        or not private.takeoff_item_answer_is_number(t.value -> 'entry_revision', 0, 2147483647, true)
+        or (t.value ? 'vertical_revision'
+          and not private.takeoff_item_answer_is_number(t.value -> 'vertical_revision', 0, 2147483647, true))
+        or pg_catalog.jsonb_typeof(t.value -> 'answers') is distinct from 'array'$replacement$);
+  definition := pg_catalog.replace(definition, targets, $replacement$      t.value -> 'answers' as answers,
+      coalesce((t.value ->> 'vertical_revision')::numeric::integer, 0) as vertical_revision
+    from pg_catalog.jsonb_array_elements(p_command -> 'targets') t(value)) t$replacement$);
+  definition := pg_catalog.replace(definition, predicate, $replacement$        <> private.takeoff_count_marks_revision((a.value ->> 'answer_id')::uuid)))
+    or (scope_plan is null and coalesce((select v.revision from public.takeoff_item_vertical_parts v
+        where (v.tenant_id, v.project_id, v.item_id) = (p_tenant_id, p_project_id, t.item_id)), 0) <> t.vertical_revision);$replacement$);
+  execute definition;
+end;
+$$;
+
 -- The automatic DPGF proposal is for a poste without any quantity: a poste holding an active vertical part has one.
 do $$
 declare

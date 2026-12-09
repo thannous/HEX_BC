@@ -28,15 +28,25 @@ import type { Json } from "@/types/database";
 const inputSchema = z.object({ projectId: z.uuid(), itemId: z.uuid() });
 const READ_FAILED = "Impossible de lire les liaisons verticales de l’affaire.";
 
-/** How many verticals the affaire's rubric holds: the tool is offered on a poste only when it holds one. */
-export async function countTakeoffVerticals(input: { projectId: string }): Promise<number> {
+/**
+ * How many verticals the affaire's rubric holds (the tool is offered on a poste only when it holds one) and how many
+ * active vertical parts its postes hold (in a plan's scope, whose line carries none, a poste's part is read only then: a
+ * part stays to see and withdraw after the rubric lost its last vertical, or its poste changed unit).
+ */
+export async function countTakeoffVerticals(input: { projectId: string }): Promise<{ verticals: number; parts: number }> {
   const projectId = z.uuid().parse(input.projectId);
   const context = await getAuthenticatedContext();
   await assertPreparationProjectAccess(context, projectId);
-  const { count, error } = await context.supabase.from("takeoff_verticals").select("id", { count: "exact", head: true })
-    .eq("tenant_id", context.tenantId).eq("project_id", projectId);
-  if (error || count === null) throw mapSupabaseError(error ?? { code: "UNKNOWN", message: "count missing" }, READ_FAILED);
-  return count;
+  const [verticals, parts] = await Promise.all([
+    context.supabase.from("takeoff_verticals").select("id", { count: "exact", head: true })
+      .eq("tenant_id", context.tenantId).eq("project_id", projectId),
+    context.supabase.from("takeoff_item_vertical_parts").select("id", { count: "exact", head: true })
+      .eq("tenant_id", context.tenantId).eq("project_id", projectId).eq("active", true),
+  ]);
+  for (const { count, error } of [verticals, parts]) {
+    if (error || count === null) throw mapSupabaseError(error ?? { code: "UNKNOWN", message: "count missing" }, READ_FAILED);
+  }
+  return { verticals: verticals.count ?? 0, parts: parts.count ?? 0 };
 }
 
 const qualifierText = z.string().trim().min(1).optional().catch(undefined);

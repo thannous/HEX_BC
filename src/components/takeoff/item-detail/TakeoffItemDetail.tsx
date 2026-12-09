@@ -48,7 +48,7 @@ import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered
 import { vectorLengthNote, vectorLengthOffer, type VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
 import { useVectorRun, VectorLengthRetainAction, VectorRunLayer } from "@/components/takeoff/item-detail/VectorLengthRetain";
 import {
-  PosteVerticalLinksDialog, PosteVerticalPartSection, useVerticalLinksOffered,
+  PosteVerticalLinksDialog, PosteVerticalPartSection, useVerticalLinksCounts,
 } from "@/components/takeoff/item-detail/PosteVerticalLinks";
 import { formatRubricQuantity, posteVerticalMeasure, RUBRIC_POSTE_SENTENCES } from "@/lib/takeoff/vertical-register-poste";
 import type { PosteVerticalPartResult } from "@/lib/takeoff/vertical-register-poste-server";
@@ -1040,11 +1040,16 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // takeoff operator, a poste in a metric length or counted in units, the affaire's rubric holding a vertical. Its dialog
   // opens over this screen, for the poste it was opened on, and writes the part itself; the poste is read again after.
   const verticalMeasure = posteVerticalMeasure(line?.expectedUnit);
-  // In a plan's scope the line does not carry the part: the affaire's is read, for a reader too, once the rubric holds a
-  // vertical (an empty rubric costs no read per poste).
-  const verticalHolds = useVerticalLinksOffered(projectId,
-    Boolean(line && verticalMeasure && !blocked && !hideItem && (canReview || tableScope.kind !== "affaire")));
+  // The rubric and the affaire's parts are counted once per affaire. In a plan's scope the line does not carry the part:
+  // the affaire's is read, for a reader too, once the rubric holds a vertical or the affaire a part (a part stays to see and
+  // withdraw after the rubric lost its last vertical, or when its poste's unit no longer takes one); an affaire without
+  // either costs no read per poste.
+  const planScope = tableScope.kind !== "affaire";
+  const verticalCounts = useVerticalLinksCounts(projectId,
+    Boolean(line && !blocked && !hideItem && (verticalMeasure ? canReview || planScope : planScope)));
+  const verticalHolds = Boolean(verticalMeasure) && verticalCounts.verticals > 0;
   const verticalOffered = verticalHolds && canReview;
+  const affaireParts = planScope && verticalCounts.parts > 0;
   // The poste the dialog was opened on.
   const [verticalFor, setVerticalFor] = useState<string | null>(null);
   const [verticalWrites, setVerticalWrites] = useState(0);
@@ -1060,9 +1065,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (onMeasureChanged) onMeasureChanged(itemId); else rereadItem(itemId);
   };
   // The part's block also stands on a poste whose unit no longer takes a vertical: its part is to withdraw from there.
-  const verticalPart = line && (verticalMeasure || line.verticalPart?.active) && !hideItem ? (obtainOffers: boolean) => (
-    <PosteVerticalPartSection key={itemId} projectId={projectId} itemId={itemId} line={line} wholeAffaire={tableScope.kind === "affaire"}
-      readAffaire={verticalHolds}
+  const verticalPart = line && (verticalMeasure || line.verticalPart?.active || affaireParts) && !hideItem ? (obtainOffers: boolean) => (
+    <PosteVerticalPartSection key={itemId} projectId={projectId} itemId={itemId} line={line} wholeAffaire={!planScope}
+      readAffaire={verticalHolds || affaireParts}
       version={version + verticalWrites} offered={verticalOffered} canWithdraw={canReview && !blocked} obtainOffers={obtainOffers}
       onOpen={() => setVerticalFor(itemId)} onWritten={verticalWritten} onStale={verticalStale} />
   ) : null;

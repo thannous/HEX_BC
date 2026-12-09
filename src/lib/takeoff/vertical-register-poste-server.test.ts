@@ -44,11 +44,17 @@ beforeEach(() => {
 });
 
 describe("countTakeoffVerticals", () => {
-  it("counts the verticals of the affaire in the active company, after the affaire check", async () => {
-    const calls = session({ takeoff_verticals: { count: 3 } });
-    await expect(countTakeoffVerticals({ projectId: PROJECT })).resolves.toBe(3);
-    expect(calls).toEqual([{ table: "takeoff_verticals", filters: [["tenant_id", TENANT], ["project_id", PROJECT]] }]);
+  it("counts the verticals and the active parts of the affaire in the active company, after the affaire check", async () => {
+    const calls = session({ takeoff_verticals: { count: 3 }, takeoff_item_vertical_parts: { count: 1 } });
+    await expect(countTakeoffVerticals({ projectId: PROJECT })).resolves.toEqual({ verticals: 3, parts: 1 });
+    expect(calls).toEqual([{ table: "takeoff_verticals", filters: [["tenant_id", TENANT], ["project_id", PROJECT]] },
+      { table: "takeoff_item_vertical_parts", filters: [["tenant_id", TENANT], ["project_id", PROJECT], ["active", true]] }]);
     expect(assertPreparationProjectAccess).toHaveBeenCalledWith(expect.anything(), PROJECT);
+  });
+
+  it("refuses a count it could not read", async () => {
+    session({ takeoff_verticals: { count: 3 }, takeoff_item_vertical_parts: { error: { code: "42501", message: "denied" } } });
+    await expect(countTakeoffVerticals({ projectId: PROJECT })).rejects.toThrow();
   });
 
   it("reads nothing for an affaire the member cannot see", async () => {

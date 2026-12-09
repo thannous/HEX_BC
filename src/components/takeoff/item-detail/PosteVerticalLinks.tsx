@@ -39,14 +39,14 @@ import { cn } from "@/lib/utils";
 export const verticalRegisterHref = (projectId: string) => `/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`;
 
 /**
- * Whether the affaire's rubric holds a vertical: read once per affaire, and again when the window comes back (a rubric
- * filled in another tab makes the tool appear without a reload).
+ * How many verticals the affaire's rubric holds and how many active parts its postes hold: read once per affaire, and
+ * again when the window comes back (a rubric filled in another tab makes the tool appear without a reload).
  */
-export function useVerticalLinksOffered(projectId: string, enabled: boolean) {
+export function useVerticalLinksCounts(projectId: string, enabled: boolean) {
   const count = useSWR(enabled ? ["poste-vertical-links-count", projectId] : null,
     async () => unwrapTakeoffActionResult(await countTakeoffVerticalsAction(projectId)),
     { revalidateOnFocus: true, shouldRetryOnError: false });
-  return enabled && (count.data ?? 0) > 0;
+  return enabled && count.data ? count.data : { verticals: 0, parts: 0 };
 }
 
 type Loaded = { register: StoredVerticalRegister; qualifiers: PosteVerticalQualifiers };
@@ -346,7 +346,7 @@ export function PosteVerticalPartSection({ projectId, itemId, line, wholeAffaire
   /** The line shown: in the affaire's scope it holds the part; in a plan's, the affaire's line is read for it. */
   line: ItemTableLine;
   wholeAffaire: boolean;
-  /** In a plan's scope, whether to read the affaire's line (the rubric holds a vertical). */
+  /** In a plan's scope, whether to read the affaire's line (the rubric holds a vertical, or the affaire a part). */
   readAffaire: boolean;
   version: number;
   /** The tool's own rule (PosteVerticalLinks): its gestures are offered only then. */

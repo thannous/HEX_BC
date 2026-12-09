@@ -67,17 +67,6 @@ const access = { context: { userId: MEMBER, tenantId: TENANT, supabase: {
     : { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { full_name: "Léa Martin" }, error: null }) }) }) },
 } }, project: { id: PROJECT } };
 
-/** The receipts of review commands, as the service role reads them: one is found only when a test says so. */
-const receipts = { found: false, filters: [] as Array<[string, unknown]> };
-function receiptReader() {
-  const query = {
-    select: () => query,
-    eq: (column: string, value: unknown) => { receipts.filters.push([column, value]); return query; },
-    maybeSingle: async () => ({ data: receipts.found ? { id: "receipt" } : null, error: null }),
-  };
-  return { from: (table: string) => { if (table !== "takeoff_item_review_commands") throw new Error(table); return query; } };
-}
-
 function command(gesture: ItemReviewCommand["gesture"], targets: ItemReviewTarget[], extra: Record<string, unknown> = {}) {
   return { command_version: 1, intent_key: INTENT, scope: { kind: "affaire" }, gesture, targets, ...extra } as ItemReviewCommand;
 }
@@ -88,8 +77,6 @@ async function refusal(promise: Promise<unknown>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  receipts.found = false;
-  receipts.filters = [];
   vi.mocked(createServiceRoleClient).mockReset();
   jobs = [{ id: JOB, estimate_version_id: null, project_id: PROJECT }];
   lines = buildItemLines(rows(), { plans: FIXTURE_PLANS, scope: { kind: "affaire" } });
@@ -189,43 +176,39 @@ describe("runItemReviewCommand", () => {
     expect(sent).toMatchObject({ apply: [fixtureItemId(1)], skipped: [] });
   });
 
-  // Lot 2c: the database does not compare the part's revision; the server refuses before asking it, so that an older tab
-  // never accepts, nor types a total for the whole affaire, on a poste whose vertical part it did not see.
-  it("refuses, before the database, a selection that did not see the poste's vertical part as it is now", async () => {
+  // Lot 2c: the database compares the vertical part's revision under the review's key, which the part's writer takes too
+  // (a part written after the server read the poste is seen there); the server sends the one the selection saw.
+  it("sends the vertical part's revision the selection saw, and lets the database judge it", async () => {
     const part = { id: "66666666-6666-4666-8666-000000000001", revision: 2, active: true, measure: "length" as const, quantity: 1,
       unit: "u", scope: { kind: "all" as const }, lines: [{ nature: "EU", materialKey: "", diameterKey: "", material: null,
         diameter: null }], verticals: 1, leftOut: 0, registerRevision: 1, stackRevision: 0, listRevision: 1, setBy: MEMBER,
       setAt: "2026-12-09T08:00:00Z" };
     const withPart = (revision: number) => buildItemLines(rows().map((row) => row.item.id === fixtureItemId(1)
       ? { ...row, verticalPart: { ...part, revision } } : row), { plans: FIXTURE_PLANS, scope: { kind: "affaire" } });
-    vi.mocked(createServiceRoleClient).mockReturnValue(receiptReader() as never);
     lines = withPart(2);
-    const older = targetsOf([1, 2]).map((target) => {
+    const seen = targetsOf([1, 2]);
+    await runItemReviewCommand(PROJECT, command("accept_measured", seen));
+    const sent = review.mock.calls[0][1].p_command;
+    expect(sent.targets[0]).toMatchObject({ item_id: fixtureItemId(1), vertical_revision: 2 });
+    // A poste without a part names none: its command is the one it was before the part existed.
+    expect(sent.targets[1]).not.toHaveProperty("vertical_revision");
+    // An older tab, which did not see the part: its selection goes to the database with every item, which refuses it.
+    const older = seen.map((target) => {
       const old = { ...target };
       delete old.verticalRevision;
       return old;
     });
+    review.mockResolvedValueOnce({ data: { outcome: "stale", stale: [fixtureItemId(1)] }, error: null });
     expect(await refusal(runItemReviewCommand(PROJECT, command("accept_measured", older))))
       .toMatchObject({ status: 409, code: "TAKEOFF_ITEM_REVIEW_STALE", details: { stale: [{ itemId: fixtureItemId(1), label: "WC" }] } });
-    expect(await refusal(runItemReviewCommand(PROJECT, command("set_aside", older, { reason: "duplicate" }))))
-      .toMatchObject({ status: 409 });
-    expect(review).not.toHaveBeenCalled();
-    // The receipt was looked for, in the member's company and affaire, under the command's intention, by its author.
-    expect(receipts.filters).toEqual(expect.arrayContaining([["tenant_id", TENANT], ["project_id", PROJECT], ["intent_key", INTENT],
-      ["actor_id", MEMBER]]));
-    const seen = targetsOf([1, 2]);
-    lines = withPart(3);
-    expect(await refusal(runItemReviewCommand(PROJECT, command("accept_measured", seen)))).toMatchObject({ status: 409 });
-    expect(review).not.toHaveBeenCalled();
-    lines = withPart(2);
-    await runItemReviewCommand(PROJECT, command("accept_measured", seen));
-    expect(review).toHaveBeenCalledTimes(1);
-    // The database is not told of the part: its command is unchanged.
-    expect(review.mock.calls[0][1].p_command.targets[0]).not.toHaveProperty("vertical_revision");
+    expect(review.mock.calls[1][1].p_command.targets[0]).not.toHaveProperty("vertical_revision");
+    expect(review.mock.calls[1][1].p_command.apply).toEqual([fixtureItemId(1), fixtureItemId(2)]);
+    // No receipt is looked for by the service role: the database answers a command already recorded before judging it.
+    expect(createServiceRoleClient).not.toHaveBeenCalled();
   });
 
   // Review of lot 2c: an acceptance applied whose answer was lost, the part updated by a colleague since: the retry with
-  // the same intention is answered by its receipt, never refused as stale here.
+  // the same intention goes to the database, which answers it by its receipt.
   it("lets the database answer a command already recorded under its intention, though the part moved since", async () => {
     const part = { id: "66666666-6666-4666-8666-000000000001", revision: 2, active: true, measure: "length" as const, quantity: 1,
       unit: "u", scope: { kind: "all" as const }, lines: [{ nature: "EU", materialKey: "", diameterKey: "", material: null,
@@ -233,17 +216,15 @@ describe("runItemReviewCommand", () => {
       setAt: "2026-12-09T08:00:00Z" };
     const withPart = (revision: number) => buildItemLines(rows().map((row) => row.item.id === fixtureItemId(1)
       ? { ...row, verticalPart: { ...part, revision } } : row), { plans: FIXTURE_PLANS, scope: { kind: "affaire" } });
-    vi.mocked(createServiceRoleClient).mockReturnValue(receiptReader() as never);
     lines = withPart(2);
     const seen = targetsOf([1]);
     lines = withPart(3);
-    receipts.found = true;
     review.mockResolvedValue({ data: { outcome: "applied", applied: [{ item_id: fixtureItemId(1), answers: 1 }], skipped: [],
       replayed: true }, error: null });
     await expect(runItemReviewCommand(PROJECT, command("accept_measured", seen))).resolves.toEqual({ outcome: "replayed",
       applied: [{ itemId: fixtureItemId(1), label: "WC", answers: 1 }], skipped: [] });
     expect(review).toHaveBeenCalledTimes(1);
-    expect(review.mock.calls[0][1].p_command.intent_key).toBe(INTENT);
+    expect(review.mock.calls[0][1].p_command).toMatchObject({ intent_key: INTENT, targets: [{ vertical_revision: 2 }] });
   });
 
   it("refuses a stale selection the database found, naming its lines: nothing applied", async () => {

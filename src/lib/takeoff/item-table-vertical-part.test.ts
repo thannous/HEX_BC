@@ -7,6 +7,7 @@ import {
   buildItemLines,
   checkItemReviewTargets,
   freezeItemSelection,
+  itemPlansRetained,
   type ItemAnswerView,
   type ItemEntryView,
   type ItemReadingInput,
@@ -126,6 +127,16 @@ describe("the vertical part on a line", () => {
     const withdrawn = lineOf(base, verticalPart({ active: false, revision: 3 }));
     expect(withdrawn.verticalPart).toMatchObject({ status: "withdrawn", revision: 3 });
     expect(withdrawn.retained?.quantity).toBe(10);
+  });
+
+  // Codex review of #1184: an undecided plan measure in another unit is the acceptance's conflict; the part, which the
+  // retained total holds, is counted, and no plan quantity is said retained.
+  it("counts the part a retained total holds, though an undecided plan measure is in another unit", () => {
+    const line = lineOf({ ...base, plans: [{ quantity: 10, unit: "u", decision: "none" }] });
+    expect(line.retained).toEqual({ quantity: 2, unit: "ml", source: "entered", partial: true });
+    expect(line.verticalPart?.status).toBe("counted");
+    expect(line.reasons).toContain("unit_conflict");
+    expect(itemPlansRetained(line)).toBeNull();
   });
 
   it("counts nothing of a part left in another unit than the poste's: it says the unit changed, no unit conflict", () => {

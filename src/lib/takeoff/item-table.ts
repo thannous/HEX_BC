@@ -577,9 +577,11 @@ function buildLine(row: ItemTableRow, plans: readonly ItemTablePlan[], scope: It
   const retained = retainedOf(lineReadings, effectiveEntry, complete, own);
   const prospect = prospectOf(lineReadings, effectiveEntry, own);
   const gap = gapOf(item, prospect.total, complete);
+  // The part counts when the retained total holds it: a decided plan measure in another unit leaves no total (its
+  // conflict); an undecided one is the acceptance's conflict (reasons, gap), not the part's.
   const verticalPart: ItemLineVerticalPart | undefined = vertical ? { ...vertical, status: !vertical.active ? "withdrawn"
     : setAsideAll(lineReadings) ? "set_aside" : effectiveEntry ? "whole_entry" : !inPosteUnit ? "unit_changed"
-      : prospect.unitConflict ? "unit_conflict" : "counted" } : undefined;
+      : retained ? "counted" : "unit_conflict" } : undefined;
 
   const reasons = new Set<string>();
   for (const reading of row.readings) {
@@ -753,19 +755,6 @@ export function checkItemReviewTargets(lines: readonly ItemTableLine[], targets:
     return same ? [] : [{ itemId: line.itemId, label: line.label as string | null }];
   });
   return { stale };
-}
-
-/**
- * The targets that did not see the poste's vertical part as it is now (lot 2c): set, changed or withdrawn since, or never
- * named by an older tab. The database does not compare the part's revision: the server refuses these before asking it.
- */
-export function staleVerticalTargets(lines: readonly ItemTableLine[], targets: readonly ItemReviewTarget[]) {
-  const byId = new Map(lines.map((line) => [line.itemId.toLowerCase(), line]));
-  return targets.flatMap((target) => {
-    const line = byId.get(target.itemId.toLowerCase());
-    return line && (line.targets.verticalRevision ?? 0) !== (target.verticalRevision ?? 0)
-      ? [{ itemId: line.itemId, label: line.label as string | null }] : [];
-  });
 }
 
 export type ItemReviewPlan =
