@@ -19,6 +19,7 @@ import type { ProductRecord } from "@/components/products/ProductFormModal";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { ProductPriceCell } from "@/components/products/ProductPriceCell";
+import { ProductsSortableHeader, type ProductsTableSort } from "@/components/products/ProductsSortableHeader";
 import type { ProductsTableDensity } from "@/components/products/products-table-density";
 import {
   PRODUCT_COLUMNS,
@@ -134,6 +135,9 @@ type ProductsTableProps = {
   updatingStatusId: string | null;
   /** Compact: one line per article; comfortable (default): the stacked cells. */
   density?: ProductsTableDensity;
+  /** The list's sort; with `onSort`, the headers of the columns that have a sort key sort the list. */
+  sort?: ProductsTableSort;
+  onSort?: (key: string) => void;
   onCreate: () => void;
   onTemplateImport: () => void;
   /** The costing workbook import: offered on an empty base to an office that already keeps one. */
@@ -157,6 +161,8 @@ export function ProductsTable({
   totalItems,
   updatingStatusId,
   density = "comfortable",
+  sort,
+  onSort,
   onCreate,
   onTemplateImport,
   workbookImportHref,
@@ -198,17 +204,25 @@ export function ProductsTable({
                 />
               </th>
             ) : null}
-            {columns.map((column) => (
-              <th
-                key={column.id}
-                className={defaultLayout
-                  ? COMPACT_HEADER_CLASS[column.id]
-                  : cn("whitespace-nowrap", RIGHT_ALIGNED.has(column.id) && "text-right")}
-                scope="col"
-              >
-                {column.label}
-              </th>
-            ))}
+            {columns.map((column) => {
+              const className = defaultLayout
+                ? COMPACT_HEADER_CLASS[column.id]
+                : cn("whitespace-nowrap", RIGHT_ALIGNED.has(column.id) && "text-right");
+              return column.sortKey ? (
+                <ProductsSortableHeader
+                  key={column.id}
+                  className={className}
+                  sortKey={column.sortKey}
+                  label={column.label}
+                  sort={sort}
+                  onSort={onSort}
+                />
+              ) : (
+                <th key={column.id} className={className} scope="col">
+                  {column.label}
+                </th>
+              );
+            })}
             <th className="w-12 text-right" scope="col">
               <span className="sr-only">Actions</span>
             </th>

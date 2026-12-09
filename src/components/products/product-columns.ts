@@ -31,14 +31,16 @@ export type ProductColumn = {
   menuLabel?: string;
   /** Always shown: not offered to hide. */
   fixed?: boolean;
+  /** The catalogue page's sort (`sort` in the URL) its header applies; a plain header without one. */
+  sortKey?: string;
 };
 
 /** Every column, in the order of the table. */
 export const PRODUCT_COLUMNS: readonly ProductColumn[] = [
-  { id: "reference", label: "Référence", fixed: true },
-  { id: "designation", label: "Désignation", fixed: true },
+  { id: "reference", label: "Référence", fixed: true, sortKey: "reference" },
+  { id: "designation", label: "Désignation", fixed: true, sortKey: "designation" },
   { id: "characteristics", label: "Caractéristiques", menuLabel: "Caractéristiques (résumé)" },
-  { id: "family", label: "Famille" },
+  { id: "family", label: "Famille", sortKey: "supply_type_name" },
   { id: "type", label: "Type" },
   { id: "material", label: "Matière" },
   { id: "grade", label: "Nuance" },
@@ -46,12 +48,12 @@ export const PRODUCT_COLUMNS: readonly ProductColumn[] = [
   { id: "standard", label: "Norme" },
   { id: "unit", label: "Unité" },
   { id: "referencePrice", label: "Prix de référence" },
-  { id: "price", label: "Prix", menuLabel: "Prix (détail et provenance)" },
+  { id: "price", label: "Prix", menuLabel: "Prix (détail et provenance)", sortKey: "unit_price_cents" },
   { id: "supplierPrices", label: "Tarifs fournisseurs" },
   { id: "freshness", label: "État", menuLabel: "État du prix" },
   { id: "validation", label: "Validation" },
   { id: "status", label: "Statut" },
-  { id: "updatedAt", label: "Dernière mise à jour" },
+  { id: "updatedAt", label: "Dernière mise à jour", sortKey: "updated_at" },
 ];
 
 const OPTIONAL_IDS = new Set<ProductColumnId>(

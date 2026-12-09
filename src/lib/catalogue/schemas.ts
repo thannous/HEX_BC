@@ -127,6 +127,9 @@ export const cataloguePageQuerySchema = z.object({
       "best_supplier_price_cents",
       "updated_at",
       "reliability_score",
+      // Sort by column header (« Référence », « Famille »).
+      "reference",
+      "supply_type_name",
     ])
     .default("designation"),
   dir: sortDirectionSchema.default("asc"),

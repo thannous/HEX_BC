@@ -90,6 +90,8 @@ type ProductPageResponse = {
 
 const PRODUCT_SORT_OPTIONS: SortOption[] = [
   { key: "designation", label: "Désignation", defaultDirection: "asc" },
+  { key: "reference", label: "Référence", defaultDirection: "asc" },
+  { key: "supply_type_name", label: "Famille", defaultDirection: "asc" },
   { key: "material", label: "Matière", defaultDirection: "asc" },
   { key: "unit_price_cents", label: "Prix de référence" },
   { key: "best_supplier_price_cents", label: "Meilleur prix fournisseur" },
@@ -732,6 +734,14 @@ export default function ProductsPage() {
           totalItems={totalItems}
           updatingStatusId={updatingStatusId}
           density={density}
+          sort={{ key: sort, direction }}
+          onSort={(key) => {
+            // The sorted column reverses; another one starts in its own direction, as in the sort control.
+            const nextDirection: SortDirection = key === sort
+              ? (direction === "asc" ? "desc" : "asc")
+              : (PRODUCT_SORT_OPTIONS.find((option) => option.key === key)?.defaultDirection ?? "asc");
+            updateUrl({ sort: key, dir: nextDirection });
+          }}
           onCreate={openCreateForm}
           onTemplateImport={openTemplateImport}
           workbookImportHref={`/dashboard/products/import-workbook${productReturnQuery ? `?${productReturnQuery}` : ""}`}
