@@ -98,7 +98,7 @@ it("takes a fill drawn under its own outline for that outline, filled, and asks 
 });
 
 // A star drawn as one self-intersecting subpath: filled even-odd it is hollow at its heart, filled nonzero it is full.
-it("keeps the rule of a fill under its outline: a star outlined and filled even-odd is no copy of one filled nonzero", () => {
+it("keeps the rule of a fill under its outline: a star outlined and filled even-odd only asks of one filled nonzero", () => {
   const black = { layer: null, color: "#000000" }, evenOdd = { layer: null, color: "#000000", fill: true, fillRule: "even_odd" },
     nonzero = { layer: null, color: "#000000", fill: true, fillRule: "nonzero" };
   const star = (x: number) => [0, 1, 2, 3, 4].flatMap((k) => {
@@ -114,7 +114,35 @@ it("keeps the rule of a fill under its outline: a star outlined and filled even-
   ], [black, evenOdd, nonzero]);
   const index = indexSymbolPage(page);
   const pins = index.match(index.inside({ x0: -1, y0: -1, x1: 21, y1: 21 }), { onePerPathSet: true });
-  expect(pins.map(({ x, doubts }) => [Math.round(x), doubts])).toEqual([[10, []], [90, []]]);
+  expect(pins.map(({ x, doubts }) => [Math.round(x), doubts])).toEqual([[10, []], [50, ["fill"]], [90, []], [130, ["fill"]]]);
+});
+
+// A bow tie drawn as one self-intersecting subpath: both rules fill its two triangles alike. Another rule is never a copy
+// lost without a word: it is asked, as an anchor, as another part of a symbol, and between two fills without outline.
+it("asks of a copy filled by another rule, never drops it, its outline the anchor or another part", () => {
+  const black = { layer: null, color: "#000000" }, evenOdd = { layer: null, color: "#000000", fill: true, fillRule: "even_odd" },
+    nonzero = { layer: null, color: "#000000", fill: true, fillRule: "nonzero" };
+  const bowTie = (x: number) => [x, 0, x + 12, 12, x, 12, x + 12, 0];
+  const anchor = drawnPage([
+    { xy: bowTie(0), closed: true, group: 1 }, { xy: bowTie(0), closed: true },
+    { xy: bowTie(40), closed: true, group: 2 }, { xy: bowTie(40), closed: true },
+  ], [black, evenOdd, nonzero]);
+  const anchors = indexSymbolPage(anchor);
+  expect(anchors.match(anchors.inside({ x0: -1, y0: -1, x1: 13, y1: 13 }), { onePerPathSet: true })
+    .map(({ x, doubts }) => [x, doubts])).toEqual([[6, []], [46, ["fill"]]]);
+  // In a frame drawn round it, the frame the anchor: the bow tie is another part of the symbol.
+  const frame = (x: number) => [x - 9, -1, x + 21, -1, x + 21, 13, x - 9, 13];
+  const part = drawnPage([
+    { xy: frame(0), closed: true }, { xy: bowTie(0), closed: true, group: 1 }, { xy: bowTie(0), closed: true },
+    { xy: frame(60), closed: true }, { xy: bowTie(60), closed: true, group: 2 }, { xy: bowTie(60), closed: true },
+  ], [black, evenOdd, nonzero]);
+  const parts = indexSymbolPage(part);
+  expect(parts.match(parts.inside({ x0: -10, y0: -2, x1: 22, y1: 14 }), { onePerPathSet: true })
+    .map(({ x, doubts }) => [x, doubts])).toEqual([[6, []], [66, ["fill"]]]);
+  const fills = drawnPage([{ xy: bowTie(0), closed: true, group: 1 }, { xy: bowTie(40), closed: true, group: 2 }],
+    [black, evenOdd, nonzero]);
+  expect(indexSymbolPage(fills).match([0], { onePerPathSet: true }).map(({ x, doubts }) => [x, doubts]))
+    .toEqual([[6, []], [46, ["fill"]]]);
 });
 
 it("keeps the colour of a fill under its outline: a red square outlined in black is asked of a blue one", () => {

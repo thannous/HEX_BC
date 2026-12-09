@@ -327,16 +327,11 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     }
     return true;
   }
-  // A negative shape (a knockout, a paper-coloured fill) keeps its exact paint, and two filled shapes their rule (a star
-  // filled even-odd is hollow at its heart), a fill under its outline included. A fill and a closed stroke match: filled
-  // against hollow is a doubt (judge).
-  const paints = (s: Shape, id: number) => {
-    const group = paths[id].group, rule = fillRuleOf(id);
-    return s.negative === negative[group] && (!s.fillRule || !rule || s.fillRule === rule)
-      && (s.paint === paint[group] || (!s.negative && (s.paint === "stroke" || paint[group] === "stroke")));
-  };
+  // A negative shape (a knockout, a paper-coloured fill) keeps its exact paint. Any other matches whatever its paint: a
+  // fill and a closed stroke, or two fills by another rule, are a doubt (judge), never a copy dropped without a word.
+  const paints = (s: Shape, group: number) => s.negative === negative[group] && (!s.negative || s.paint === paint[group]);
   function fits(s: Shape, id: number, t: Pose) {
-    if (s.closed !== paths[id].closed || !paints(s, id)) return false;
+    if (s.closed !== paths[id].closed || !paints(s, paths[id].group)) return false;
     for (let j = 0; j < (s.closed ? s.n : 1); j++) {
       if (aligned(s, id, t, j, 1) || aligned(s, id, t, s.n - 1 - j, -1)) return true;
     }
@@ -357,7 +352,10 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       // A fill under its outline is a paint of its own: a blue square outlined in black is not a red one outlined in black.
       const fillColor = fillColorOf(id);
       if (s.fillColor && fillColor && penDifference(s.fillColor, fillColor) > PEN_DIFFERENCE) doubts.add("pen");
-      if (s.closed && !s.negative && s.filled !== filled(id)) doubts.add("fill");
+      // Two fills by another rule (« even_odd », « nonzero ») may differ where the contour crosses itself (a star's heart,
+      // hollow or full), or not (a bow tie): a doubt, a fill under its outline included.
+      const rule = fillRuleOf(id);
+      if (s.closed && !s.negative && (s.filled !== filled(id) || (s.fillRule && rule && s.fillRule !== rule))) doubts.add("fill");
     }
     let setAside = false;
     let marks = false;
@@ -453,7 +451,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     const resume = options.resume;
     search: for (let id = Math.max(0, resume?.id ?? 0); id < paths.length; id++) {
       const path = paths[id];
-      if (vertices[id] !== first.n || path.closed !== first.closed || !paints(first, id)) continue;
+      if (vertices[id] !== first.n || path.closed !== first.closed || !paints(first, path.group)) continue;
       for (let orientation = resume && id === resume.id ? resume.orientation : 0; orientation < orientations; orientation++) {
         progressed ||= triedOne;
         triedOne = true;

@@ -8,7 +8,7 @@ import { parseHexColor, type Rgb } from "../../vectors/colors";
  * - else each doubt below makes it a question to the member, never a copy counted:
  *   - `pen`: its strokes are of a clearly different colour or grey (an existing installation in grey, another network);
  *   - `size`: drawn at a scale more than SIZE_TOLERANCE from the page's reference (referenceScale);
- *   - `fill`: filled where the model is hollow, or the reverse;
+ *   - `fill`: filled where the model is hollow, or the reverse, or filled by another rule (even-odd, nonzero);
  *   - `notext`: the model holds lettering, the copy none; `text`: the copy holds lettering, the model none.
  * A copy without doubt is the same symbol.
  */
