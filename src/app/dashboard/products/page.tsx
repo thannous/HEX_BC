@@ -720,6 +720,7 @@ export default function ProductsPage() {
           updatingStatusId={updatingStatusId}
           onCreate={openCreateForm}
           onTemplateImport={openTemplateImport}
+          workbookImportHref={`/dashboard/products/import-workbook${productReturnQuery ? `?${productReturnQuery}` : ""}`}
           onEdit={openEditForm}
           onReviewPrice={setReferenceProduct}
           onToggleArchive={(product) => void toggleArchive(product)}

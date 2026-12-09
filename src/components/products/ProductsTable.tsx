@@ -139,6 +139,8 @@ type ProductsTableProps = {
   updatingStatusId: string | null;
   onCreate: () => void;
   onTemplateImport: () => void;
+  /** The costing workbook import: offered on an empty base to an office that already keeps one. */
+  workbookImportHref?: string;
   onEdit: (product: ProductRecord) => void;
   onReviewPrice: (product: ProductRecord) => void;
   onToggleArchive: (product: ProductRecord) => void;
@@ -159,6 +161,7 @@ export function ProductsTable({
   updatingStatusId,
   onCreate,
   onTemplateImport,
+  workbookImportHref,
   onEdit,
   onReviewPrice,
   onToggleArchive,
@@ -220,7 +223,7 @@ export function ProductsTable({
               colSpan={COLUMN_COUNT}
               icon={<PackageIcon />}
               title="Construisez votre première base articles"
-              description="Ajoutez un produit manuellement ou partez du modèle officiel pour importer produits et tarifs."
+              description="Ajoutez un produit manuellement, partez du modèle officiel pour importer produits et tarifs, ou reprenez votre classeur de chiffrage."
               action={
                 <>
                   <Button leftIcon={<PlusIcon aria-hidden="true" />} onClick={onCreate}>
@@ -241,6 +244,15 @@ export function ProductsTable({
                   >
                     Importer le modèle
                   </Button>
+                  {workbookImportHref ? (
+                    // Its own line under the actions that start from nothing: they stay first.
+                    <p className="basis-full text-sm text-muted-foreground">
+                      Vos articles sont déjà dans un classeur Excel ?{" "}
+                      <Link className={buttonVariants({ variant: "link", size: "md" })} href={workbookImportHref}>
+                        J’ai déjà un classeur de chiffrage
+                      </Link>
+                    </p>
+                  ) : null}
                 </>
               }
             />

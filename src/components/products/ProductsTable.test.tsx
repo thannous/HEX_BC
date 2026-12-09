@@ -15,7 +15,9 @@ import type { ProductView } from "@/components/products/product-view";
  *  5. the supply type an article is classified under is not shown;
  *  6. a draft created from a material request (delivery 3) looks like any other draft, so the article
  *     the office just added from a technician's line is not found to review; or a validated article
- *     still reads as new.
+ *     still reads as new;
+ *  7. an empty base offers only the official template: an office that already keeps a costing workbook does not find
+ *     where to import it, or its entry hides the actions that start from nothing.
  */
 
 function buildProduct(overrides: Partial<ProductView>): ProductView {
@@ -274,5 +276,35 @@ describe("ProductsTable, optional columns", () => {
     const region = screen.getByRole("region", { name: "Produits" });
     expect(region).toHaveClass("overflow-x-auto");
     expect(region).toHaveAttribute("tabindex", "0");
+  });
+});
+
+describe("ProductsTable, empty base", () => {
+  afterEach(cleanup);
+
+  it("offers the costing workbook import beside the ways to start from nothing (7)", () => {
+    render(
+      <ProductsTable
+        products={[]}
+        isInitialLoading={false}
+        isCatalogueEmpty
+        totalItems={0}
+        updatingStatusId={null}
+        onCreate={vi.fn()}
+        onTemplateImport={vi.fn()}
+        workbookImportHref="/dashboard/products/import-workbook"
+        onEdit={vi.fn()}
+        onReviewPrice={vi.fn()}
+        onToggleArchive={vi.fn()}
+        onValidate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Construisez votre première base articles" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ajouter un produit" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Télécharger le modèle" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Importer le modèle" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "J’ai déjà un classeur de chiffrage" }))
+      .toHaveAttribute("href", "/dashboard/products/import-workbook");
   });
 });
