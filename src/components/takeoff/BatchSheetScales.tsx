@@ -6,11 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
-import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
-import { SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
+import { formatSheetScaleDenominator, SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
 import { sheetScalesAppliedMessage } from "@/lib/takeoff/sheet-scales-message";
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
@@ -121,7 +120,7 @@ export function BatchSheetScales({
               auto: info.denominator,
               saved,
               multiple: info.multiple,
-              value: formatDecimalInput(saved ?? info.denominator ?? proposed),
+              value: formatSheetScaleDenominator(saved ?? info.denominator ?? proposed),
               candidates: info.candidates,
             });
           }
@@ -251,7 +250,7 @@ export function BatchSheetScales({
                                 className="pointer-coarse:h-11"
                                 aria-label={`Utiliser 1/${candidate} pour ${r.name} page ${r.page}`}
                                 aria-pressed={typed === candidate}
-                                onClick={() => fill(String(candidate))}
+                                onClick={() => fill(formatSheetScaleDenominator(candidate))}
                               >
                                 1/{candidate}
                               </Button>

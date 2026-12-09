@@ -9,10 +9,9 @@ import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import type { ImagePoint } from "@/lib/affaires/plan-revision-overlay";
 import { downloadBlob } from "@/lib/browser-download";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
-import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { openPlanPdf, inspectPlanPage } from "@/lib/takeoff/plan-pdf-client";
 import { assembleSheets, assemblyLength, type SheetJoin } from "@/lib/takeoff/sheet-assembly";
-import { SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
+import { formatSheetScaleDenominator, SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
 
 export type SourcePdf = { documentId: string; fileName: string };
 type Source = { id: string; page: number };
@@ -313,7 +312,7 @@ export function PlanSheetAssembly({
       setSheets(loaded);
       setJoins(loaded.slice(1).map(emptyJoin));
       setWhich(0);
-      setBase(formatDecimalInput(loaded[0].denominator));
+      setBase(formatSheetScaleDenominator(loaded[0].denominator));
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Lecture impossible.");
     } finally {

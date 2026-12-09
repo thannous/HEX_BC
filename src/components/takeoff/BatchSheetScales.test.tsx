@@ -187,6 +187,24 @@ describe("BatchSheetScales", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  // « 100,125 » may be thousands or decimals and is refused as typed: shown that way, a retained 100,125 would stop
+  // « Retenir les échelles » for every sheet without the member having touched it.
+  it("shows a retained three-decimal ratio in a form it reads back, and retains it again untouched", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const sheetScales = { sha256: await sha256(BYTES), pages: [{ page: 2, denominator: 100.125, basis: "confirmed" as const }] };
+    render(<BatchSheetScales projectId={PROJECT_ID} sources={[plan({ pages: [1, 2], sheet_scales: sheetScales })]} onApply={onApply} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    expect(await screen.findByRole("textbox", { name: `Dénominateur ${NAME} page 2` })).toHaveValue("100,1250");
+    expect(within(row(2)).getByText(/^Retenue/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Retenir les échelles" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((onApply.mock.calls[0][0] as Map<string, unknown>).get("plan-1")).toEqual({ sha256: await sha256(BYTES), pages: [
+      { page: 1, denominator: 50, basis: "cartouche_format" },
+      { page: 2, denominator: 100.125, basis: "confirmed" },
+    ] });
+  });
+
   it("pre-fills a sheet with the ratio already retained for the same file", async () => {
     const user = userEvent.setup();
     const sheetScales = { sha256: await sha256(BYTES), pages: [{ page: 2, denominator: 75, basis: "confirmed" as const }] };
