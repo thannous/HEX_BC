@@ -151,7 +151,7 @@ export const catalogueImportContracts: RouteContract[] = [
     path: "/api/catalogue/import-batches/latest-template",
     summary: "Lire le dernier import du modèle produits et tarifs",
     description:
-      "Le dernier import du modèle produits et tarifs de l’appelant dans l’entreprise active, s’il n’a pas été annulé : ses comptes, ses articles importés (créés ou mis à jour) et, parmi eux, ceux sans prix fournisseur. item vaut null sinon.",
+      "Le dernier import du modèle produits et tarifs de l’appelant dans l’entreprise active, s’il n’a pas été annulé : ses comptes, ses articles importés (créés ou mis à jour) et, parmi eux, ceux sans prix de référence. item vaut null sinon.",
     tags: ["Catalogue"],
     success: [{
       status: "200", description: "Dernier import, ou null.",

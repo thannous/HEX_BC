@@ -361,7 +361,8 @@ export async function listCatalogueImportBatches(position?: CatalogueImportBatch
 
 /**
  * The member's latest import of the products and prices template, in the active company, that is still in place:
- * what the products page's banner names, with the articles of that import still without a supplier price.
+ * what the products page's banner names, with the articles of that import without a reference price (« compléter les
+ * M sans prix »: the list the « Sans prix de référence » filter shows on that import).
  */
 export async function latestTemplateImport(): Promise<LatestTemplateImport> {
   const { supabase, tenantId, tenantRole, userId } = await getAuthenticatedTenantContext();
@@ -374,7 +375,7 @@ export async function latestTemplateImport(): Promise<LatestTemplateImport> {
   if (!latest.data) return { item: null };
   const template = templateImportCountsSchema.parse(latest.data.template_counts);
   const page = await supabase.rpc("catalogue_products_page", {
-    p_import_batch_id: latest.data.id, p_price_statuses: ["none"], p_page: 1, p_size: 1,
+    p_import_batch_id: latest.data.id, p_reference_price_states: ["missing"], p_page: 1, p_size: 1,
   });
   if (page.error) throw mapSupabaseError(page.error, "Impossible de compter les articles sans prix de cet import.");
   const [first] = (page.data ?? []) as Array<{ total_count?: number | string | null }>;

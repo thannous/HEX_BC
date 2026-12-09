@@ -11293,7 +11293,7 @@
           "Catalogue"
         ],
         "summary": "Lire le dernier import du modèle produits et tarifs",
-        "description": "Le dernier import du modèle produits et tarifs de l’appelant dans l’entreprise active, s’il n’a pas été annulé : ses comptes, ses articles importés (créés ou mis à jour) et, parmi eux, ceux sans prix fournisseur. item vaut null sinon.",
+        "description": "Le dernier import du modèle produits et tarifs de l’appelant dans l’entreprise active, s’il n’a pas été annulé : ses comptes, ses articles importés (créés ou mis à jour) et, parmi eux, ceux sans prix de référence. item vaut null sinon.",
         "responses": {
           "200": {
             "description": "Dernier import, ou null.",
@@ -72734,7 +72734,7 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991,
-                        "description": "Parmi eux, ceux sans prix fournisseur."
+                        "description": "Parmi eux, ceux sans prix de référence."
                       },
                       "can_undo": {
                         "type": "boolean"

@@ -174,7 +174,7 @@ export const latestTemplateImportSchema = z.object({
     source_name: z.string().nullable(),
     created_at: importBatchTimestamp,
     imported: z.number().int().nonnegative().describe("Articles que l’import a créés ou mis à jour."),
-    without_price: z.number().int().nonnegative().describe("Parmi eux, ceux sans prix fournisseur."),
+    without_price: z.number().int().nonnegative().describe("Parmi eux, ceux sans prix de référence."),
     can_undo: z.boolean(),
     template: templateImportCountsSchema,
   }).nullable(),

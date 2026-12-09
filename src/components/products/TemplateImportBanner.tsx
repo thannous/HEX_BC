@@ -39,7 +39,7 @@ const count = (value: number) => value.toLocaleString("fr-FR");
 
 /**
  * After an import of the products and prices template, what it brought and where to go next: its articles, those
- * still without a supplier price, or its undo. Shown for the member's latest import still in place, until dismissed.
+ * without a reference price (the « Sans prix de référence » filter on this import), or its undo. Shown for the member's latest import still in place, until dismissed.
  */
 export function TemplateImportBanner({ latest, onUndone, onUndoFailed }: Readonly<{
   latest: Latest;
@@ -89,7 +89,7 @@ export function TemplateImportBanner({ latest, onUndone, onUndoFailed }: Readonl
         {latest.without_price > 0 ? (
           <>
             {" · "}
-            <Link className={linkClass} href={importedArticlesHref(latest.id, { price_status: "none" })}>
+            <Link className={linkClass} href={importedArticlesHref(latest.id, { reference_price: "missing" })}>
               {`compléter les ${count(latest.without_price)} sans prix`}
             </Link>
           </>

@@ -471,7 +471,7 @@ describe("undoCatalogueImportBatch", () => {
     })]);
   });
 
-  it("names the member's latest template import still in place, with its articles left without a price", async () => {
+  it("names the member's latest template import still in place, with its articles left without a reference price", async () => {
     const fake = seed("admin", { rpc: { catalogue_products_page: () => ({ data: [{ id: uuid("9", 1), total_count: 37 }] }) } });
     fake.tables.catalogue_import_batches = [
       templateBatch({ id: OTHER_BATCH, created_at: "2026-12-09T09:00:00.000Z" }),
@@ -491,8 +491,9 @@ describe("undoCatalogueImportBatch", () => {
       },
     });
     expect(fake.rpcArgs).toEqual([{ name: "catalogue_products_page", args: expect.objectContaining({
-      p_import_batch_id: BATCH, p_price_statuses: ["none"], p_page: 1, p_size: 1,
+      p_import_batch_id: BATCH, p_reference_price_states: ["missing"], p_page: 1, p_size: 1,
     }) }]);
+    expect(fake.rpcArgs[0]?.args).not.toHaveProperty("p_price_statuses");
   });
 
   it("names no import when the member has none in place", async () => {

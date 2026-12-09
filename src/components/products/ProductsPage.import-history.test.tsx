@@ -102,7 +102,7 @@ describe("Produits page, history of the imports", () => {
     expect(within(row).getByRole("button", { name: "Annuler cet import" })).toBeEnabled();
   });
 
-  it("says what the latest import brought and leads to its articles, and to those still without a price (2)", async () => {
+  it("says what the latest import brought and leads to its articles, and to those without a reference price (2)", async () => {
     renderPage();
 
     const banner = await screen.findByRole("region", { name: "Dernier import" });
@@ -110,7 +110,7 @@ describe("Produits page, history of the imports", () => {
     expect(within(banner).getByRole("link", { name: "voir ces articles" }))
       .toHaveAttribute("href", `/dashboard/products?import_batch=${BATCH}`);
     expect(within(banner).getByRole("link", { name: "compléter les 37 sans prix" }))
-      .toHaveAttribute("href", `/dashboard/products?import_batch=${BATCH}&price_status=none`);
+      .toHaveAttribute("href", `/dashboard/products?import_batch=${BATCH}&reference_price=missing`);
   });
 
   it("undoes the import from the banner once confirmed, then says what it removed (2)", async () => {
@@ -148,15 +148,15 @@ describe("Produits page, history of the imports", () => {
   it("lists the articles of an import only, and comes back to the whole catalogue (3)", async () => {
     const user = userEvent.setup();
     const pushState = vi.spyOn(window.history, "pushState");
-    navigation.search = `import_batch=${BATCH}&price_status=none`;
+    navigation.search = `import_batch=${BATCH}&reference_price=missing`;
     renderPage();
 
     await waitFor(() => expect(calls.some((url) => url.pathname === "/api/catalogue"
-      && url.searchParams.get("import_batch") === BATCH && url.searchParams.get("price_status") === "none")).toBe(true));
+      && url.searchParams.get("import_batch") === BATCH && url.searchParams.get("reference_price") === "missing")).toBe(true));
     const filter = await screen.findByRole("status", { name: "Filtre d’import" });
     expect(filter).toHaveTextContent("Articles de l’import « bible-v3.xlsx »");
 
     await user.click(within(filter).getByRole("button", { name: "Retirer ce filtre" }));
-    expect(pushState).toHaveBeenLastCalledWith(null, "", "/dashboard/products?price_status=none");
+    expect(pushState).toHaveBeenLastCalledWith(null, "", "/dashboard/products?reference_price=missing");
   });
 });
