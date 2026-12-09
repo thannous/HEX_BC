@@ -2,8 +2,10 @@ import { indexPlanSheet, type PlanSearchSheetIndex } from "@/lib/takeoff/plan-se
 
 /**
  * The text index of a takeoff's sheets, read in the browser when the search is first opened and kept for the page's
- * life: the viewer is mounted again for each post, the index is not read again. Each PDF is opened once, its sheets'
- * text layers read one after the other (pdf.js `getTextContent`, no rendering), three PDFs at a time.
+ * life: the viewer is mounted again for each post, the index is not read again. Each PDF is opened once per reading, its
+ * sheets' text layers read one after the other (pdf.js `getTextContent`, no rendering), three PDFs at a time. A store
+ * may first be asked for one sheet (the poste detail's « Surbrillance du poste » reads the page shown alone): the
+ * search opened later reads only the sheets not read yet.
  */
 
 export type PlanSearchSource = {
@@ -20,19 +22,20 @@ export type PlanSearchIndexSnapshot = {
   failed: ReadonlySet<string>;
   total: number;
   running: boolean;
-  /** How long the whole index took, once it is read. */
+  /** How long the reading that completed the index took, once every sheet is read (or failed). */
   ms: number | null;
 };
 
 const PDFS_AT_ONCE = 3;
 
-type Store = { snapshot: PlanSearchIndexSnapshot; listeners: Set<() => void>; started: boolean };
+type Store = { snapshot: PlanSearchIndexSnapshot; listeners: Set<() => void>; asked: Set<string>; reading: number };
 const stores = new Map<string, Store>();
 
 export function planSearchStore(key: string, total: number) {
   let store = stores.get(key);
   if (!store) {
-    store = { snapshot: { indexes: new Map(), failed: new Set(), total, running: false, ms: null }, listeners: new Set(), started: false };
+    store = { snapshot: { indexes: new Map(), failed: new Set(), total, running: false, ms: null }, listeners: new Set(), asked: new Set(),
+      reading: 0 };
     stores.set(key, store);
   }
   const current = store;
@@ -46,12 +49,17 @@ export function planSearchStore(key: string, total: number) {
       return () => current.listeners.delete(listener);
     },
     snapshot: () => current.snapshot,
-    /** Reads the sheets' text, once per store; a later call does nothing. */
+    /** Reads the sheets' text not asked for yet in this store; a sheet asked again is not read again. */
     start: (sources: readonly PlanSearchSource[]) => {
-      if (current.started) return;
-      current.started = true;
+      const fresh = sources.filter((source) => !current.asked.has(source.sheetId));
+      if (!fresh.length) return;
+      fresh.forEach((source) => current.asked.add(source.sheetId));
+      current.reading += 1;
       update((snapshot) => ({ ...snapshot, running: true }));
-      void indexSources(sources, update).finally(() => update((snapshot) => ({ ...snapshot, running: false })));
+      void indexSources(fresh, update).finally(() => {
+        current.reading -= 1;
+        update((snapshot) => ({ ...snapshot, running: current.reading > 0 }));
+      });
     },
   };
 }
@@ -99,8 +107,12 @@ async function indexSources(sources: readonly PlanSearchSource[], update: (chang
   try {
     await Promise.all(Array.from({ length: Math.min(PDFS_AT_ONCE, queue.length) }, worker));
   } finally {
-    // A sheet neither read nor failed (the reader itself could not load) is one the search could not read.
-    update((snapshot) => ({ ...snapshot, ms: Math.round(performance.now() - started),
-      failed: new Set([...snapshot.failed, ...sources.filter((source) => !snapshot.indexes.has(source.sheetId)).map((source) => source.sheetId)]) }));
+    // A sheet neither read nor failed (the reader itself could not load) is one the search could not read. The time is
+    // said once every sheet of the store is read: a reading of one sheet is no reading of the whole.
+    update((snapshot) => {
+      const failed = new Set([...snapshot.failed, ...sources.filter((source) => !snapshot.indexes.has(source.sheetId)).map((source) => source.sheetId)]);
+      const whole = snapshot.indexes.size + [...failed].filter((sheetId) => !snapshot.indexes.has(sheetId)).length >= snapshot.total;
+      return { ...snapshot, failed, ms: whole ? Math.round(performance.now() - started) : snapshot.ms };
+    });
   }
 }

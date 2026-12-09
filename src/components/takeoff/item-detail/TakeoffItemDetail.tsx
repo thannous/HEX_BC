@@ -57,6 +57,7 @@ import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { PostePreselection, usePreselectionChoice, type PreselectionChoice } from "./PostePreselection";
 import { ItemDetailPlanHost, WithItemPlan, type ItemPlanWorkspace } from "./ItemDetailPlanHost";
+import { itemDetailPlanText } from "./ItemDetailPlanSearch";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { ItemDetailHandAnalysis } from "@/components/takeoff/item-detail/ItemDetailHandAnalysis";
 import { useHandAnalysisPlans, type HandAnalysisOpened } from "@/components/takeoff/HandAnalysisOpenControl";
@@ -1493,6 +1494,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                         answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
                         symbolsEngaged={plan.symbolTool.engaged} movedAt={plan.movedAt} aimAt={aim?.observationId ? aim.at : null}
                         onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate}
+                        observations={answer?.answerId === highlightAnswer.answerId ? answer.observations : NO_OBSERVATIONS}
+                        planText={itemDetailPlanText(plan)}
                         findInRooms={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading && showItem
                           ? () => setMeasureAsk(performance.now()) : undefined} /> : null}
                       {/* Above the highlight's veil, under the poste's own elements. */}

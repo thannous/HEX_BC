@@ -5,12 +5,46 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternal
 import { PlanSearchPanel } from "@/components/takeoff/review/plan-search/PlanSearchPanel";
 import { planSearchStore, type PlanSearchSource } from "@/components/takeoff/review/plan-search/plan-search-index";
 import { usePlanSearchShortcut } from "@/components/takeoff/review/plan-search/plan-search-shortcut";
-import { compactSearchText, PLAN_SEARCH_MIN_LENGTH, searchPlanSheets, type PlanSearchHit, type PlanSearchSheet } from "@/lib/takeoff/plan-search";
+import {
+  compactSearchText, PLAN_SEARCH_MIN_LENGTH, searchPlanSheets, type PlanSearchHit, type PlanSearchSheet, type PlanSearchSheetIndex,
+} from "@/lib/takeoff/plan-search";
 
 import { itemDetailPlanPdfSource, type ItemDetailPageFrame, type ItemDetailPlan } from "./ItemDetailPlanPane";
 
 /** The page of the plan shown that a sheet of this search is: its id ends with « #page ». */
 const pageOf = (sheetId: string) => Number(sheetId.slice(sheetId.lastIndexOf("#") + 1));
+
+/**
+ * The text of the plan the detail shows, one store per copy and page count (plan-search-index.ts): the search and
+ * « Surbrillance du poste » (useItemDetailPlanPageText) share it, so that a page is read from the PDF once.
+ */
+const detailPlanStore = (sourceKey: string | null, pageCount: number) => planSearchStore(`detail:${sourceKey ?? ""}:${pageCount}`, pageCount);
+const detailPlanSource = (sourceKey: string, href: string, page: number): PlanSearchSource => ({
+  sheetId: `${sourceKey}#${page}`, pdfKey: sourceKey, page, url: () => Promise.resolve(href),
+});
+
+/** The plan the detail shows, as its text is read: its copy (itemDetailPlanPdfSource) and its page count. */
+export type ItemDetailPlanText = { key: string; href: string; pageCount: number };
+export function itemDetailPlanText(plan: Pick<ItemDetailPlan, "view" | "pageCount">): ItemDetailPlanText | null {
+  const source = itemDetailPlanPdfSource(plan.view);
+  return source && plan.pageCount ? { ...source, pageCount: plan.pageCount } : null;
+}
+
+/**
+ * The text index of one page of the plan shown, read in the browser only once `wanted`, then kept with the search's (a
+ * page the search already read is not read again, and the search opened later does not read it again). Null while it
+ * is read, when it cannot be, or when the plan has no copy to read.
+ */
+export function useItemDetailPlanPageText(text: ItemDetailPlanText | null, page: number, wanted: boolean): PlanSearchSheetIndex | null {
+  const sourceKey = text?.key ?? null, href = text?.href ?? null, pageCount = text?.pageCount ?? 0;
+  const store = useMemo(() => detailPlanStore(sourceKey, pageCount), [pageCount, sourceKey]);
+  const index = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  useEffect(() => {
+    if (!wanted || !sourceKey || !href || page < 1 || page > pageCount) return;
+    store.start([detailPlanSource(sourceKey, href, page)]);
+  }, [href, page, pageCount, sourceKey, store, wanted]);
+  return sourceKey ? index.indexes.get(`${sourceKey}#${page}`) ?? null : null;
+}
 
 /**
  * « Rechercher dans le plan » in the review of a plan (the poste detail): the workshop's search
@@ -47,13 +81,11 @@ export function useItemDetailPlanSearch({ plan, enabled, open, onOpen }: {
   const input = useRef<HTMLInputElement>(null);
   const [focusAsked, setFocusAsked] = useState(0);
 
-  const store = useMemo(() => planSearchStore(`detail:${sourceKey ?? ""}:${pageCount}`, pageCount), [pageCount, sourceKey]);
+  const store = useMemo(() => detailPlanStore(sourceKey, pageCount), [pageCount, sourceKey]);
   const index = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
   useEffect(() => {
     if (!open || !sourceKey || !href || pageCount === 0) return;
-    store.start(Array.from({ length: pageCount }, (_, at): PlanSearchSource => ({
-      sheetId: `${sourceKey}#${at + 1}`, pdfKey: sourceKey, page: at + 1, url: () => Promise.resolve(href),
-    })));
+    store.start(Array.from({ length: pageCount }, (_, at) => detailPlanSource(sourceKey, href, at + 1)));
   }, [href, open, pageCount, sourceKey, store]);
 
   const groups = useMemo(() => searchPlanSheets(sheets, index.indexes, deferredQuery), [deferredQuery, index.indexes, sheets]);
