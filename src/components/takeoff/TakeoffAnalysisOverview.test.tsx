@@ -252,6 +252,15 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
       expect(within(reading).queryByText("Aucun résultat disponible")).toBeNull();
     });
 
+    it("says the request's reason as read with its gesture, not the settings' sentence of before", async () => {
+      const fresh = "Le modèle choisi n’est plus proposé par votre forfait.";
+      renderHeld(vi.fn(), { ...held, reason: { code: "CHATGPT_MODEL_MISSING", message: fresh } });
+      const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+      await within(reading).findByRole("button", { name: "Reprendre avec ma clé API" });
+      expect(within(reading).getByRole("status")).toHaveTextContent(fresh);
+      expect(within(reading).queryByText(/ChatGPT non connecté/)).toBeNull();
+    });
+
     it("sends a member away from the connected Mac to it, without a gesture", () => {
       readPayment.mockResolvedValue(NO_PAYMENT_OPTIONS);
       renderHeld(vi.fn(), { ...held, action: { kind: "open_mac", label: null, mandateRevision: 7 } });

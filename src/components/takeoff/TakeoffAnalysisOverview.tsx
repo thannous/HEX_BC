@@ -491,14 +491,15 @@ function WaitingReading({ projectId, analysis, waiting, onRequestChanged }: {
   const held = onRequestChanged ? analysis.held : undefined;
   const action = held?.action;
   const assumes = action && (action.kind === "take_on" || action.kind === "resume") && action.label ? { kind: action.kind, label: action.label } : null;
-  const reason = (assumes && viaKey ? describeTakeoffLaunchReasonWithKey(held?.reason?.code) : null) ?? waiting ?? held?.reason?.message;
+  // The request's own reason first, read with its gesture: the settings' sentence may still be the one of before a gesture.
+  const reason = (assumes && viaKey ? describeTakeoffLaunchReasonWithKey(held?.reason?.code) : null) ?? held?.reason?.message ?? waiting;
   return (
     <div className="takeoff-reading-figure">
       <p className="takeoff-reading-legend" role="status">{reason ?? "La lecture n’a pas encore démarré."}</p>
       {action && assumes && onRequestChanged ? (
         <TakeoffAssumeControls key={`${analysis.id}:${action.mandateRevision}`} projectId={projectId} requestId={analysis.id}
           revision={action.mandateRevision} action={assumes.kind} label={assumes.label} busyLabel="Enregistrement…"
-          onChanged={onRequestChanged} onSource={setViaKey} />
+          className="pointer-coarse:min-h-11" onChanged={onRequestChanged} onSource={setViaKey} />
       ) : action?.kind === "open_mac" ? (
         <p className="takeoff-reading-legend">Ouvrez MergeOne sur le Mac connecté pour reprendre ce métré avec votre forfait.</p>
       ) : null}

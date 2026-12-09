@@ -68,7 +68,10 @@ function fromRequest(request: TakeoffRequestActivity): TakeoffReading {
 
   return {
     id: request.id, kind: "request", createdAt: request.createdAt, status: describeTakeoffRequestState(request), tone, plans,
-    settingsRevision: [request.admittedAt, request.closedAt, ...request.jobs.map((job) => job.lastTransitionAt)].join("|"),
+    // Its state and reason too: a request that waits changes them without being admitted (a gesture taken, another reason),
+    // and the card's « why it waits » is read with these settings.
+    settingsRevision: [request.state, request.reason?.code, request.admittedAt, request.closedAt,
+      ...request.jobs.map((job) => job.lastTransitionAt)].join("|"),
     readsList: request.order === "item_list",
     order: request.units ? (request.order === "item_list" ? "Lecture sur la liste des postes" : "Lecture libre") : null,
     coverage: describeTakeoffRequestActivityCoverage(request),
