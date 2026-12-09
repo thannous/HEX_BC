@@ -127,6 +127,10 @@ describe("readHeadedRows", () => {
     expect(read(item, null, null, null, line(["2", 22], ["Option", 40], ["u", 301], ["1", 348]))).toBeNull();
     expect(read(item, null, null, null, line(["Z01", 18], ["Nettoyage de fin de chantier", 40], ["ens", 298], ["PM", 490]))).toBeNull();
     expect(read(item, null, null, null, line(["DPGF lot 05", 40], ["Ind. B", 296], ["3", 348]))).toBeNull();
+    // An amount the way the estimate reads one, in brackets or with its currency, is an amount here too.
+    for (const amount of ["(100,00)", "100,00 EUR", "-100,00 € HT", "1/2"]) {
+      expect(read(item, null, null, null, line(["Remise commerciale", 40], [amount, 480]))).toBeNull();
+    }
   });
 
   it("gives up when a number printed after the last item is named by no item number, unit or label of a total", () => {

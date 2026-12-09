@@ -1055,7 +1055,7 @@ async function extractLayoutTextFromPdfWithPdftotext(
       if (line.length > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS || line.includes("\t") || line.includes("|")) return null;
       const cells = Array.from(line.matchAll(/\S+(?: \S+)*/gu), match =>
         [match.index, match.index + match[0].length] as CellBounds);
-      return cells.length >= 2 && cells.length <= 128 ? cells : null;
+      return cells.length >= 1 && cells.length <= 128 ? cells : null;
     }));
     return { text, positions };
   } finally {

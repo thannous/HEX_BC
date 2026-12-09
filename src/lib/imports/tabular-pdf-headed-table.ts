@@ -26,6 +26,8 @@ const FOOTER_LINES = 3;
 
 const isFigure = (role: DpgfColumnRole) => role === "quantity" || role === "unit-price" || role === "total";
 const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().trim();
+/** Digits with no word but a currency: « (100,00) », « 100,00 EUR », « 1/2 » may be an amount, « Page 1/2 » is not. */
+const mayBeAmount = (text: string) => /\d/u.test(text) && !/[a-z]/u.test(fold(text).replace(/\b(?:eur|euros?|ht|ttc)\b/gu, ""));
 const isTotalLine = (designation: string) => TOTAL_LINE.test(fold(designation));
 
 /**
@@ -89,13 +91,14 @@ export function readHeadedRows(headers: string[], header: CellBounds[], lines: H
   const summary = lines.findIndex((line) => line?.cells.length === 1 && SUMMARY_TITLE.test(fold(line.cells[0])));
   if (summary >= 0) lines = lines.slice(0, summary);
   // Up to three lines printed far below the table (three blank lines or more), when nothing else on the page is
-  // printed that far apart: a page footer when they hold no number and no more than two cells each, and it is left
-  // out; items when every one reads in full. Anything else there may be either, and nothing is read.
+  // printed that far apart: a page footer when they hold nothing that may be an amount and no more than two cells
+  // each, and it is left out; items when every one reads in full. Anything else there may be either, and nothing
+  // is read.
   const far = lines.flatMap((line, index) =>
     (line !== null && index >= WIDE_GAP && lines.slice(index - WIDE_GAP, index).every((above) => above === null) ? [index] : []));
   const apart = far.length === 1 && lines.slice(0, far[0]).some(Boolean) ? lines.slice(far[0]).filter((line) => line !== null) : [];
   if (apart.length && apart.length <= FOOTER_LINES && !apart.every(fullLine)) {
-    if (apart.some((line) => line.cells.length > 2 || line.cells.some((cell) => NUMBER.test(cell) || NO_FIGURE.test(fold(cell))))) return null;
+    if (apart.some((line) => line.cells.length > 2 || line.cells.some((cell) => mayBeAmount(cell) || NO_FIGURE.test(fold(cell))))) return null;
     lines = lines.slice(0, far[0]);
   }
 

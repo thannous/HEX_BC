@@ -188,6 +188,32 @@ describe("detectTabularPdfTablesFromLayout", () => {
     expect(() => buildApprovedTabularPdfRows({ body: { tables }, approvedTables: new Set(["1:0"]) })).toThrow(/trop degrade/i);
   });
 
+  it("reads designations printed on several lines from the Poppler fallback too", async () => {
+    const stdout = [
+      "N    Désignation                 Unité   Qté   PU HT   Total HT",
+      "",
+      "1    Fourniture et pose d'un",
+      "     lavabo en céramique",
+      "     avec sa robinetterie        u       2",
+      "",
+      "2    Fourniture et pose d'un",
+      "     évier en inox",
+      "     avec son siphon             u       1",
+      "",
+      "3    Dépose des appareils",
+      "     existants, évacuation",
+      "     comprise                    ens     1",
+    ].join("\n");
+    const layout = await __testing__.extractLayoutTextFromPdfWithPdftotext(new File(["%PDF-1.7"], "source.pdf"), async () => ({ stdout: `${stdout}\f` }));
+    const [table, ...others] = detectTabularPdfTablesFromLayout(layout);
+    expect(others).toEqual([]);
+    expect(table.rows.map((row) => row.cells)).toEqual([
+      ["1", "Fourniture et pose d'un lavabo en céramique avec sa robinetterie", "u", "2", "", ""],
+      ["2", "Fourniture et pose d'un évier en inox avec son siphon", "u", "1", "", ""],
+      ["3", "Dépose des appareils existants, évacuation comprise", "ens", "1", "", ""],
+    ]);
+  });
+
   it("keeps the fixed-width Code article heading and the four actual PDF columns", async () => {
     const source = await readFile(new URL("../../../e2e/fixtures/us22_live_tabular.pdf", import.meta.url));
     const layout = await __testing__.runPdfJsWorkerWithDeadline(Uint8Array.from(source).buffer);
