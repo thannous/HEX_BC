@@ -15,7 +15,7 @@ const sheets = [sheet(1), sheet(2)] as unknown as Parameters<typeof usePlanSearc
 const hitOn = (sheetId: string): PlanSearchHit => ({ id: `${sheetId}:0`, sheetId, text: "EF-Arr",
   box: { x0: 10, y0: 10, x1: 40, y1: 20 }, planBox: { x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.2 } } as PlanSearchHit);
 
-function searchWith(navigationBlocked: "room" | "trace" | null) {
+function searchWith(navigationBlocked: "room" | "trace" | "surface" | null) {
   const setPageId = vi.fn();
   const setAimed = vi.fn();
   const { result } = renderHook(() => usePlanSearch({ enabled: true, jobId: JOB, planSetId: null, attested: false,
@@ -26,7 +26,7 @@ function searchWith(navigationBlocked: "room" | "trace" | null) {
 }
 
 describe("usePlanSearch while the sheet shown holds work in progress", () => {
-  it("keeps the sheet of a pipe trace in progress, as it keeps a room's, and says why", () => {
+  it("keeps the sheet of a pipe trace or a surface deduction in progress, as it keeps a room's, and says why", () => {
     const traced = searchWith("trace");
     traced.props.go(hitOn(sheets[1].id));
     expect(traced.setPageId).not.toHaveBeenCalled();
@@ -37,6 +37,10 @@ describe("usePlanSearch while the sheet shown holds work in progress", () => {
     expect(traced.setAimed).toHaveBeenCalledWith(expect.objectContaining({ pageId: sheets[0].id }));
 
     expect(searchWith("room").props.blocked?.reason).toBe("Terminez ou annulez la pièce en cours pour ouvrir un résultat sur une autre feuille.");
+    const deducting = searchWith("surface");
+    deducting.props.go(hitOn(sheets[1].id));
+    expect(deducting.setPageId).not.toHaveBeenCalled();
+    expect(deducting.props.blocked?.reason).toBe("Terminez ou annulez la déduction de surface en cours pour ouvrir un résultat sur une autre feuille.");
     const free = searchWith(null);
     free.props.go(hitOn(sheets[1].id));
     expect(free.setPageId).toHaveBeenCalledWith(sheets[1].id);

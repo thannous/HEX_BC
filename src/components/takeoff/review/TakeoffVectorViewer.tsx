@@ -357,10 +357,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     url: () => vectorPagePdfUrl({ jobId, planSetId, attested: attestedPlan, planFileId, uploadUrl }),
   } : null), [attestedPlan, attestedUrl, hasPage, jobId, planFileId, planSetId, sourceKey, uploadUrl]);
   // « Rechercher dans les plans » reads every sheet of the takeoff; a sheet it opens beside the post's is read-only.
-  // A pipe trace is drawn on the sheet it started on: changing sheet would drop it, so the search keeps it as a room in progress.
+  // A pipe trace and a surface deduction are drawn on the sheet they started on: changing sheet would drop them, so the
+  // search keeps them as a room in progress.
   const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
   const search = usePlanSearch({ enabled: Boolean(workshop), jobId, planSetId, attested: attestedPlan, reading, sheets, pageId, setPageId, setReading, setAimed,
-    navigationBlocked: roomBusy ? "room" : trace.active ? "trace" : null });
+    navigationBlocked: roomBusy ? "room" : trace.active ? "trace" : editor.draft || editor.pending ? "surface" : null });
   const readOnly = readOnlyProp || search.consulting;
 
   const [frameMetrics, setFrameMetrics] = useState({ size: EMPTY_FRAME, fitArea: EMPTY_AREA });
