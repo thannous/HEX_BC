@@ -211,4 +211,49 @@ describe("ProductPriceTemplateImport", () => {
     expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("relit le même fichier choisi une seconde fois", async () => {
+    const user = userEvent.setup();
+    const file = xlsxFile();
+    mocks.parseWorkbook.mockResolvedValue(buildResult({ products: [], prices: [] }));
+    render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+    const input = screen.getByLabelText("2. Sélectionner le fichier XLSX");
+
+    await user.upload(input, file);
+    await screen.findByText("Fichier : catalogue.xlsx");
+    await vi.waitFor(() => expect(input).toBeEnabled());
+    await user.upload(input, file);
+
+    await vi.waitFor(() => expect(mocks.parseWorkbook).toHaveBeenCalledTimes(2));
+  });
+
+  it("revérifie le fichier après la création des familles manquantes ailleurs", async () => {
+    const user = userEvent.setup();
+    const preview = {
+      fingerprint: "aperçu",
+      products: [{ reference: "TUBE-001", designation: "Tube inox 15 mm", kind: "create", changes: [], price_proposal: null }],
+      price_count: 1,
+      prices: [{ kind: "create", current_cents: null, current_unit: null, message: null }],
+    };
+    const request = vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json(
+        { error: { code: "TEMPLATE_REFERENCES_UNRESOLVED", message: "Familles inconnues du catalogue: Tuyauterie" } },
+        { status: 400 },
+      ))
+      .mockResolvedValueOnce(Response.json({ data: preview }));
+
+    render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+    await screen.findByText("Familles inconnues du catalogue: Tuyauterie");
+    expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Revérifier" }));
+
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeEnabled());
+    expect(screen.queryByText("Familles inconnues du catalogue: Tuyauterie")).not.toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1][0]).toBe("/api/catalogue/template-import/preview");
+    // The comparison can be run again once it succeeded, after a change made elsewhere.
+    expect(screen.getByRole("button", { name: "Revérifier" })).toBeEnabled();
+  });
 });

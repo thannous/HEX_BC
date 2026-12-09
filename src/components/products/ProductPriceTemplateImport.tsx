@@ -146,6 +146,8 @@ export function ProductPriceTemplateImport({
       );
     } finally {
       setIsReading(false);
+      // Choosing the same file again (corrected and saved under the same name) fires no change event otherwise.
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
 
@@ -312,9 +314,11 @@ export function ProductPriceTemplateImport({
           </Button>
           {!success ? (
             <>
-              {result && preview === null ? (
+              {result ? (
+                // After a comparison, or its refusal, the catalogue may change elsewhere (a family or a supplier
+                // created): the same rows are compared again without choosing the file anew.
                 <Button variant="outline" size="lg" disabled={!canPreview} onClick={compareSelection}>
-                  Comparer au catalogue
+                  {preview || error ? "Revérifier" : "Comparer au catalogue"}
                 </Button>
               ) : null}
               <Button size="lg" loading={isImporting} disabled={!canImport} onClick={importTemplate}>
