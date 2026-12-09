@@ -108,7 +108,8 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
     setWorking("preview");
     setError(null);
     try {
-      setReport(await requestKits(current, nextChoices, false, {}));
+      // The server's token covers what the creation writes, the file's name included: send it here too.
+      setReport(await requestKits(current, nextChoices, false, { source_name: fileName.slice(0, 255) }));
       setResult(null);
     } catch (failure) {
       setError(catalogueErrorMessage(failure, failure instanceof Error ? failure.message : "Les kits n’ont pas pu être comparés."));

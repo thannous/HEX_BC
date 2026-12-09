@@ -19,7 +19,9 @@ import { WorkbookKitsPanel } from "./WorkbookKitsPanel";
  *  3. a labour type is paid at the role chosen here, and the comparison runs again with that choice;
  *  4. the creation sends the comparison's token, the same choices and the file's name, and says what was created;
  *  5. the comparison says how many lines follow their article's reference price, where the workbook's price differs
- *     and which articles have none.
+ *     and which articles have none;
+ *  6. every comparison sends the file's name too: the server's token covers what the creation writes, the file's name
+ *     included, so a comparison without it made every creation refused as « changed since the preview ».
  */
 
 const KITS = [["ID_kit", "Désignation"], ["K_TUB_20", "Tuyauterie fictive DN20"]];
@@ -68,6 +70,21 @@ describe("WorkbookKitsPanel", () => {
     const { container } = render(<WorkbookKitsPanel file={file} fileName="bible-fictive.xlsm" />);
     await waitFor(() => expect(readWorkbookCompanionSheets).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("sends the file's name with every comparison, as the creation does (6)", async () => {
+    vi.mocked(readWorkbookCompanionSheets).mockResolvedValue({ sheets: new Map([["Kits", KITS], ["Kits_Lignes", LINES]]), date1904: false });
+    const user = userEvent.setup({ delay: null });
+    render(<WorkbookKitsPanel file={file} fileName="bible-fictive.xlsm" />);
+
+    await user.click(await screen.findByRole("button", { name: "Comparer les kits à la bibliothèque" }));
+    await screen.findByText("1 ouvrage à créer, 2 lignes");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Rôle de main-d’œuvre pour MON" }), SOUDEUR);
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await user.click(await screen.findByRole("button", { name: "Créer 1 ouvrage" }));
+    await screen.findByText("1 ouvrage créé dans la bibliothèque.");
+
+    expect(requests.map((request) => request.source_name)).toEqual(["bible-fictive.xlsm", "bible-fictive.xlsm", "bible-fictive.xlsm"]);
   });
 
   it("compares, takes a chosen labour role, then creates the ouvrages the comparison proposed (2, 3, 4, 5)", async () => {
