@@ -3,7 +3,7 @@ import "server-only";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
 import { installationOf } from "./count-marks-symbol-vector";
-import { drawnRenderEdge, rasterPageRead, type SymbolPageSource } from "./count-marks-symbol-reader-server";
+import { drawnRenderEdge, rasterPageRead, RENDER_EDGE, type SymbolPageSource } from "./count-marks-symbol-reader-server";
 import type { IdenticalSymbolsRequest } from "./identical-symbols-contracts";
 import {
   identicalRasterSymbols, identicalSymbolsAtPoint, identicalSymbolsInBox, symbolNeighbourhood, type IdenticalSymbolsReading,
@@ -65,7 +65,8 @@ type Frame = Omit<SymbolPageSource, "bytes">;
 /** `drawn`: a page whose drawing is past the caps, too dense to be matched as a drawing, but drawn all the same. */
 type Failure = { failed: "failed" | "transient" | "busy"; drawn?: boolean };
 type Vector = { drawing: VectorReading | null; weight: number } | Failure;
-type Raster = Extract<Awaited<ReturnType<typeof rasterPageRead>>, { raster: unknown }> | Failure;
+/** `asked`: the size the picture was asked at, which a finer render that failed leaves at the page's usual size. */
+type Raster = Extract<Awaited<ReturnType<typeof rasterPageRead>>, { raster: unknown }> & { asked: number | undefined } | Failure;
 type Part = "frame" | "vector" | "raster";
 /** The attested bytes as one requester reads them, with its own reading and rights. */
 export type Load = () => Promise<Uint8Array | null>;
@@ -162,14 +163,18 @@ export function identicalSymbolPages() {
     aborted: AbortSignal): Promise<IdenticalSymbolsReading> {
     const isAborted = () => aborted.aborted;
     // A shared part, awaited with this request's abort; a transient failure is read again while time is left.
-    async function part<T extends object>(name: Part, read: () => Promise<T>): Promise<T | "aborted"> {
+    // `from` is the shared read the value came from.
+    async function sharedPart<T extends object>(name: Part, read: () => Promise<T>) {
       let value: T | "aborted" = transient as T;
+      let from: Promise<T> | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
-        value = await until(shared(entry, name, read), aborted);
+        from = shared(entry, name, read);
+        value = await until(from, aborted);
         if (value === "aborted" || !("failed" in value) || value.failed !== "transient" || performance.now() >= deadline - 1_000) break;
       }
-      return value;
+      return { value, from };
     }
+    const part = async <T extends object>(name: Part, read: () => Promise<T>) => (await sharedPart(name, read)).value;
     const frame = await part("frame", () => readFrame(entry, load, pageNumber));
     if (frame === "aborted") return empty("limited");
     if ("failed" in frame) return empty("unreadable");
@@ -194,13 +199,13 @@ export function identicalSymbolPages() {
     // tuning (count-marks-symbol-raster.ts). The page keeps one picture: one of another size is read again in its place.
     const drawn = drawing !== null || ("failed" in vector && vector.drawn === true);
     const edge = drawn ? drawnRenderEdge(box, frame.geometry) : undefined;
-    let raster = await part("raster", () => readRaster(entry, load, frame, edge));
-    if (raster !== "aborted" && !("failed" in raster) && edge !== undefined && raster.edge !== edge) {
-      // Only the request that still finds the old picture cached replaces it: another one replacing it already is shared.
-      const old = raster;
-      const cached = entry.raster;
-      if (cached && await cached === old) {
-        entry.weight -= old.raster.ink.byteLength;
+    const kept = await sharedPart("raster", () => readRaster(entry, load, frame, edge));
+    let raster = kept.value;
+    if (raster !== "aborted" && !("failed" in raster) && edge !== undefined && raster.asked !== edge && raster.edge !== edge) {
+      // Only while the page still keeps that picture, checked at once: another request may have replaced it already, and
+      // its new picture is shared rather than read again.
+      if (entry.raster === kept.from) {
+        entry.weight -= raster.raster.ink.byteLength;
         entry.raster = undefined;
       }
       raster = await part("raster", () => readRaster(entry, load, frame, edge));
@@ -271,17 +276,23 @@ export function identicalSymbolPages() {
     return read;
   }
 
-  /** A scan's pixels, one page read at a time; a page whose picture cannot be made (an image dropped, too large, a render
-   * that fails) will not be made again and is remembered. */
+  /**
+   * A page's pixels, one page read at a time; a page whose picture cannot be made (an image dropped, too large, a render
+   * that fails) will not be made again and is remembered. A finer picture of a drawn page that cannot be made is made at
+   * the page's usual size instead, and kept as the answer to that finer size: the next tap does not try it again.
+   */
   function readRaster(entry: CachedPage, load: Load, frame: Frame, edge: number | undefined): Promise<Raster> {
     return oneAtATime(entry, async (): Promise<Raster> => {
       const bytes = await bytesOf(entry, load);
       if (!bytes) return transient;
-      const read = await rasterPageRead({ ...frame, bytes }, performance.now() + READ_PAGE_MS, { edge }).catch((): Failure => transient);
+      const render = (size: number | undefined) => rasterPageRead({ ...frame, bytes }, performance.now() + READ_PAGE_MS, { edge: size })
+        .catch((): Failure => transient);
+      let read = await render(edge);
+      if (!("raster" in read) && read.failed === "failed" && edge !== undefined && edge > RENDER_EDGE) read = await render(undefined);
       if (!("raster" in read)) return read;
       entry.weight += read.raster.ink.byteLength;
       trim();
-      return read;
+      return { ...read, asked: edge };
     });
   }
 

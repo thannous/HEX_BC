@@ -15,7 +15,8 @@ import { isRasterExtraction } from "./vectors/pipeline";
 
 export { installationOf, symbolPattern, vectorPattern, vectorSymbolHits, type SymbolPattern } from "./count-marks-symbol-vector";
 
-const RENDER_EDGE = 1600;
+/** The longer side a page is rendered at for the raster matcher, unless drawn and rendered finer. */
+export const RENDER_EDGE = 1600;
 /**
  * A page drawn from its own vector drawing is rendered finer for the raster matcher: on an A0 sheet at 1,600 px a symbol
  * is some 14 × 11 pixels, where a table's cell or a label looks like any other. The page is rendered so that the framed
@@ -148,16 +149,21 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
   // The example and the sheet searched are rendered at the same size: finer only when both are drawn.
   const drawnEdge = drawnRenderEdge(example, source.geometry);
   const samples = new Map<number, ReturnType<typeof cropRasterSymbol>>();
-  async function rasterSample(edge: number, signal?: AbortSignal) {
-    if (samples.has(edge)) return samples.get(edge)!;
-    const rendered = await rasterPage(source, Math.min(deadline, performance.now() + PAGE_TIMEOUT_MS), { edge, signal });
-    // A reading stopped by its request's abort is not the example's picture: nothing is kept of it.
-    if (signal?.aborted) return null;
-    const sample = rendered ? cropRasterSymbol(rendered, example) : null;
-    samples.set(edge, sample);
-    return sample;
+  /**
+   * The example's picture at the size asked, and that size; a finer one that cannot be made (too large to render, out of
+   * time) falls back to the usual size, and so does the sheet searched with it.
+   */
+  async function rasterSample(edge: number, signal?: AbortSignal): Promise<{ edge: number; sample: ReturnType<typeof cropRasterSymbol> }> {
+    if (!samples.has(edge)) {
+      const rendered = await rasterPage(source, Math.min(deadline, performance.now() + PAGE_TIMEOUT_MS), { edge, signal });
+      // A reading stopped by its request's abort is not the example's picture: nothing is kept of it.
+      if (signal?.aborted) return { edge, sample: null };
+      samples.set(edge, rendered ? cropRasterSymbol(rendered, example) : null);
+    }
+    const sample = samples.get(edge) ?? null;
+    return !sample && edge !== RENDER_EDGE && !signal?.aborted ? rasterSample(RENDER_EDGE, signal) : { edge, sample };
   }
-  if (!pattern && !await rasterSample(sourceDrawn ? drawnEdge : RENDER_EDGE, stop?.signal)) return null;
+  if (!pattern && !(await rasterSample(sourceDrawn ? drawnEdge : RENDER_EDGE, stop?.signal)).sample) return null;
 
   return async function search(target: Source & { answerId: string; itemId: string; fileId: string; revision: string },
     exclusions: readonly Box[], pageStop?: SymbolReadStop): Promise<SearchPageResult> {
@@ -188,14 +194,22 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
     }
 
     const bothDrawn = drawn && sourceDrawn;
-    const template = await rasterSample(bothDrawn ? drawnEdge : RENDER_EDGE, pageStop?.signal);
+    let { edge: sampled, sample: template } = await rasterSample(bothDrawn ? drawnEdge : RENDER_EDGE, pageStop?.signal);
     const rasterDeadline = Math.min(deadline, performance.now() + PAGE_TIMEOUT_MS);
     // Both drawn: the sheet is rendered at the example's own pixels per point, whatever its paper size, so the pattern
-    // keeps its size (within the matcher's) instead of following the sheet's (an A0's example on an A3 sheet).
-    const edge = bothDrawn && template
-      ? Math.min(DRAWN_RENDER_EDGE, Math.max(1, Math.round(template.pageWidth / source.geometry.width * Math.max(width, height))))
+    // keeps its size (within the matcher's) instead of following the sheet's (an A0's example on an A3 sheet). An example
+    // at the usual size (its finer picture could not be made) has the sheet at the usual size too.
+    const edgeFor = (sample: typeof template, at: number) => bothDrawn && sample && at !== RENDER_EDGE
+      ? Math.min(DRAWN_RENDER_EDGE, Math.max(1, Math.round(sample.pageWidth / source.geometry.width * Math.max(width, height))))
       : RENDER_EDGE;
-    const raster = template && await rasterPage(target, rasterDeadline, { edge, signal: pageStop?.signal });
+    let edge = edgeFor(template, sampled);
+    let raster = template && await rasterPage(target, rasterDeadline, { edge, signal: pageStop?.signal });
+    // The sheet searched cannot be made finer: both at the usual size.
+    if (template && !raster && edge !== RENDER_EDGE && !pageStop?.aborted()) {
+      ({ edge: sampled, sample: template } = await rasterSample(RENDER_EDGE, pageStop?.signal));
+      edge = RENDER_EDGE;
+      raster = template && await rasterPage(target, rasterDeadline, { edge, signal: pageStop?.signal });
+    }
     if (!template || !raster) return { status: performance.now() >= deadline ? "limit" : "unreadable", marks: [] };
     const relativeScale = (raster.width / width) / (template.pageWidth / source.geometry.width);
     // The stricter tuning needs both pictures drawn: a scanned example's noise would fail it on a drawn page.
