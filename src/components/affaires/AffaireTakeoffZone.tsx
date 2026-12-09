@@ -77,6 +77,8 @@ type AffaireTakeoffZoneProps = {
   onView?: boolean;
   onReviewBrief: () => void;
   onOpenDocuments: () => void;
+  /** Names of the dossier's pieces still « En attente de lancement », as the affaire's documents show them. */
+  waitingPieces?: readonly string[];
   onAddDocuments: () => void;
   /** After a gesture or a launch: the rest of the page reads the affaire again. */
   onChanged: () => void;
@@ -211,6 +213,10 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         reviewedSections={props.reviewedBriefSections ?? []}
         planSetId={props.plansContext?.defaultPlanSetId ?? null}
         analysisAvailable={Boolean(shown?.active && options && !shown.unrequestedRunning && shown.request?.state !== "admitted")}
+        launchHold={!shown ? "unavailable" : !shown.active ? "not_activated"
+          : shown.unrequestedRunning || shown.request?.state === "admitted" ? "analysis_running" : options ? null : "unavailable"}
+        waitingPieces={props.waitingPieces}
+        onOpenDocuments={() => void leavePreparation(props.onOpenDocuments)}
         pageNavigating={leaving}
         onRegisterSave={registerSave}
         onBusyChange={setPreparing}

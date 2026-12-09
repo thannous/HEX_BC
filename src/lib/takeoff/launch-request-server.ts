@@ -138,7 +138,10 @@ export async function confirmAffaireBriefWithTakeoff(input: {
       }
     }
     return { outcome: "analysis_pending" as const, takeoff: null, message: error.message === "INTAKE_ANALYSIS_REQUIRED"
-      ? (error.hint === "Lancez l’analyse ou retirez les pièces en attente avant de confirmer." ? error.hint : outdatedBrief)
+      // The database's hint, said for the gesture just made (a launch of the takeoff is not « l’analyse » it asks for).
+      ? (error.hint === "Lancez l’analyse ou retirez les pièces en attente avant de confirmer."
+        ? "Des pièces du dossier attendent leur analyse. Dans les documents, lancez l’analyse du dossier ou retirez ces pièces, puis confirmez."
+        : outdatedBrief)
       : "Attendez la fin de l’analyse du dossier avant de confirmer." };
   }
   if (error?.code === "P0002") return { outcome: "not_found" as const, takeoff: null };

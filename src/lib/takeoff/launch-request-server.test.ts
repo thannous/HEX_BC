@@ -848,7 +848,7 @@ describe("readDossierChangeSinceAnalysis", () => {
 // The gestures: the brief's confirmation records who pays, on this Mac, or why nobody does; a take-over and a relaunch.
 const NOTICE = "a".repeat(64);
 function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown>; outcome?: string; replayed?: Record<string, unknown>;
-  mayPay?: boolean; action?: string; perPlan?: boolean; staleBrief?: { foundPlans: unknown[] } } = {}) {
+  mayPay?: boolean; action?: string; perPlan?: boolean; staleBrief?: { foundPlans: unknown[]; hint?: string } } = {}) {
   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
   const record = (fn: string, data: unknown) => (args: unknown) => { calls.push({ fn, args: args as Record<string, unknown> }); return { data, error: null }; };
   const row = { request_id: REQUEST, state: "evaluating", reason_code: null, payer_id: PAYER, ...input.reply };
@@ -859,7 +859,7 @@ function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown
     takeoff_payer_may_launch: (args) => ({ data: (args as { p_user_id: string }).p_user_id === PAYER && input.mayPay !== false, error: null }),
     takeoff_launch_request_action: () => ({ data: input.action ?? "none", error: null }),
     confirm_affaire_brief_plan_choice: input.staleBrief ? () => ({ data: null, error: {
-      message: "INTAKE_ANALYSIS_REQUIRED", hint: "Lancez l’analyse pour actualiser le brief avant de confirmer.",
+      message: "INTAKE_ANALYSIS_REQUIRED", hint: input.staleBrief?.hint ?? "Lancez l’analyse pour actualiser le brief avant de confirmer.",
     } }) : record("confirm", [{ outcome: input.outcome ?? "confirmed", ...row }]),
     confirm_affaire_brief_framing: record("confirm_framing", [{ outcome: input.outcome ?? "confirmed", ...row }]),
     takeoff_brief_plan_options: record("plan_options", input.staleBrief?.foundPlans ?? []),
@@ -1001,6 +1001,13 @@ describe("confirmAffaireBriefWithTakeoff", () => {
   it("keeps the dossier refusal when the checked copy is unchanged", async () => {
     gesture({ staleBrief: { foundPlans: [{ plan_file_id: PLAN_FILE, plan_version: NOTICE }] } });
     expect(await confirm("engineer")).toMatchObject({ outcome: "analysis_pending", takeoff: null });
+  });
+
+  // Dogfood N52: « Lancez l’analyse… » answered the member who had just clicked « Lancer le métré ».
+  it("says where the waiting pieces are and what to do with them, for the gesture just made", async () => {
+    gesture({ staleBrief: { foundPlans: [], hint: "Lancez l’analyse ou retirez les pièces en attente avant de confirmer." } });
+    expect(await confirm("engineer")).toEqual({ outcome: "analysis_pending", takeoff: null, message:
+      "Des pièces du dossier attendent leur analyse. Dans les documents, lancez l’analyse du dossier ou retirez ces pièces, puis confirmez." });
   });
 });
 

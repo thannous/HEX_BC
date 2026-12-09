@@ -15,4 +15,7 @@ export type BriefPlanOption = BriefPlanSelection[number] & { name: string; state
 
 export const sealedBriefPlansSchema = z.record(z.string().uuid(), z.object({ version: digest, sha256: digest }));
 export type SealedBriefPlans = z.infer<typeof sealedBriefPlansSchema>;
+/** Why no plan is offered for a launch with the brief although the dossier may hold some: the launch itself is not open. */
+export type BriefPlanLaunchUnavailable = "takeoff_disabled" | "plan_launch_inactive";
+
 export const BRIEF_PLAN_CHANGED = "Un plan choisi a changé ou a été retiré. Rouvrez la liste des plans avant de confirmer.";

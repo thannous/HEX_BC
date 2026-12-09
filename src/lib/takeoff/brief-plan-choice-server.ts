@@ -9,7 +9,8 @@ import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { readAdmittedContent, readingThroughOtherCopy } from "./admitted-plan-readings-server";
 import { readTakeoffVisibleSources } from "./source-visibility-server";
 import { isTakeoffSourceVisible } from "./request-activity";
-import { BRIEF_PLAN_CHANGED, briefPlanReadingState, type BriefPlanOption, type BriefPlanSelection, type SealedBriefPlans } from "./brief-plan-choice";
+import { BRIEF_PLAN_CHANGED, briefPlanReadingState, type BriefPlanLaunchUnavailable, type BriefPlanOption, type BriefPlanSelection,
+  type SealedBriefPlans } from "./brief-plan-choice";
 
 import { readPlanCopyDigest } from "./plan-copy-digest-server";
 
@@ -42,9 +43,18 @@ async function planOptions(context: Context, projectId: string, visible: Readonl
 
 const changed = { code: "TAKEOFF_BRIEF_PLAN_CHANGED", message: BRIEF_PLAN_CHANGED } as const;
 
+/**
+ * Whether the launch with the brief is open at all, before any plan is looked at: the reason a member is given when no
+ * plan is offered, so that a launch that is off is never said as « aucun plan disponible ».
+ */
+export async function readBriefPlanLaunchUnavailable(context: Context): Promise<BriefPlanLaunchUnavailable | null> {
+  if (!await isTakeoffEnabled(context.tenantId, { supabase: context.supabase })) return "takeoff_disabled";
+  return await isTakeoffPlanDispatchActive(createServiceRoleClient()) ? null : "plan_launch_inactive";
+}
+
 export async function readBriefPlanOptions(context: Context, projectId: string) {
   const service = createServiceRoleClient();
-  if (!await isTakeoffEnabled(context.tenantId, { supabase: context.supabase }) || !await isTakeoffPlanDispatchActive(service)) return [];
+  if (await readBriefPlanLaunchUnavailable(context)) return [];
   const files = await visiblePlanCopies(context, projectId);
   const options = await planOptions(context, projectId, files);
   if (!options.some(option => option.state !== "analysed")) return options;

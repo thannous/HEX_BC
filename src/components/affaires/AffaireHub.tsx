@@ -610,6 +610,10 @@ export function AffaireHub({
   }, [knownCriticalCount, projectId]);
   // The dossier's pieces, as the hub already holds them: the affaire's column counts them beside « Dossier ».
   const affaireDocumentCount = intakeWorkspace?.documents.filter((document) => !document.isBeingDeleted).length;
+  // The pieces the brief's confirmation waits for, named in the takeoff's preparation before the gesture it refuses.
+  const waitingPieceNames = useMemo(() => (intakeWorkspace?.documents ?? [])
+    .filter((document) => document.classificationStatus === "awaiting_launch" && document.uploadStatus === "uploaded" && !document.isBeingDeleted)
+    .map((document) => document.fileName ?? "Pièce sans nom"), [intakeWorkspace?.documents]);
   const showTakeoffSection = affaireShowsTakeoff({ takeoffEnabled, readOnlyReview: isReadOnlyReview, active: activeSection });
   const affaireNavigation = useMemo(() => affairePageNavigation({
     route: { projectId, onHub: true, current: activeSection, currentIsPage: true }, showTakeoff: showTakeoffSection,
@@ -1343,6 +1347,7 @@ export function AffaireHub({
                 onRegisterPreparationExit={registerPreparationExit}
                 onReviewBrief={reviewBrief}
                 onOpenDocuments={openDocuments}
+                waitingPieces={waitingPieceNames}
                 onAddDocuments={addDocuments}
                 onChanged={() => { router.refresh(); void dossier.reload(); }}
               />
