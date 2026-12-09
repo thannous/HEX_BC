@@ -45,13 +45,8 @@ import {
 import { isRasterExtraction, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
-<<<<<<< HEAD
 import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
-import { pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
-=======
-import { toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
 import { anchorsReadable, pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
->>>>>>> 27eef438a (Métré : bande commune Z1/Z2 d'un niveau, comptée une fois pour les repères)
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
 
 // The vector reading in the takeoff worker (TI-662), opt-in with
