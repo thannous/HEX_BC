@@ -6,6 +6,7 @@ import {
   PRICE_VALIDITY_ERROR,
   resolvePriceValidity,
 } from "@/lib/catalogue/price-validity";
+import { isSupplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
 
 import { getAuthenticatedTenantContext, readAuthenticatedUser } from "@/lib/auth/tenant-context";
 import { SUPPLIER_OFFER_ZERO_PRICE_KIND_ERROR } from "@/lib/estimates/supplier-offer-price";
@@ -1387,11 +1388,24 @@ export async function listSupplierPrices(input: PricesListQueryInput) {
   };
 }
 
+/** The suppliers of the company's tariffs (`[{ id, name }]` of supplier_prices_summary), for the supplier filter. */
+function readSupplierFacet(value: unknown): Array<{ id: string; name: string }> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (entry === null || typeof entry !== "object") return [];
+    const { id, name } = entry as { id?: unknown; name?: unknown };
+    return typeof id === "string" && typeof name === "string" ? [{ id, name }] : [];
+  });
+}
+
 export async function listSupplierPricesPage(input: PricesPageQueryInput) {
   const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const rpcInput = {
     p_q: input.q || null,
     p_freshness: input.freshness,
+    p_states: input.state,
+    p_missing_supplier_reference: input.missing_supplier_reference,
+    p_units: input.unit,
     p_product_id: input.product_id,
     p_supplier_id: input.supplier_id,
     p_sort: input.sort,
@@ -1483,6 +1497,9 @@ export async function listSupplierPricesPage(input: PricesPageQueryInput) {
         ? row.freshness
         : "fresh",
     _ageDays: asSafeInteger(row.age_days),
+    _validityState: isSupplierOfferValidityState(row.validity_state) ? row.validity_state : "current",
+    _validityEnd: typeof row.validity_end === "string" ? row.validity_end : null,
+    _supplierReference: typeof row.supplier_reference === "string" ? row.supplier_reference : null,
   }));
 
   const summary = rpcRecords(summaryResult.data)[0] ?? {};
@@ -1502,6 +1519,17 @@ export async function listSupplierPricesPage(input: PricesPageQueryInput) {
       aging: asSafeInteger(summary.aging_count),
       stale: asSafeInteger(summary.stale_count),
       uniqueSuppliers: asSafeInteger(summary.unique_suppliers_count),
+      current: asSafeInteger(summary.current_count),
+      watch: asSafeInteger(summary.watch_count),
+      expired: asSafeInteger(summary.expired_count),
+      upcoming: asSafeInteger(summary.upcoming_count),
+      missingSupplierReference: asSafeInteger(summary.missing_supplier_reference_count),
+    },
+    facets: {
+      suppliers: readSupplierFacet(summary.suppliers),
+      units: Array.isArray(summary.units)
+        ? summary.units.filter((unit): unit is string => typeof unit === "string")
+        : [],
     },
   };
 }

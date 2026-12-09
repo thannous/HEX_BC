@@ -3,6 +3,7 @@ import { SUPPLIER_OFFER_ZERO_PRICE_KIND_ERROR } from "@/lib/estimates/supplier-o
 
 import { isValidDateOnly } from "@/lib/date-only";
 import { resolvePriceValidity } from "@/lib/catalogue/price-validity";
+import { SUPPLIER_OFFER_VALIDITY_STATES } from "@/lib/catalogue/supplier-offer-validity";
 import { PRODUCT_CATALOGUE_STATUSES } from "@/lib/catalogue/product-validation";
 import { rejectEmptyUpdatePayload } from "@/lib/http/request";
 
@@ -219,10 +220,16 @@ export const pricesListQuerySchema = z.object({
 
 export const pricesPageQuerySchema = z.object({
   q: z.string().trim().max(200).optional().default(""),
+  /** Legacy filter on the tariff's age (updated_at); the page filters on `state` (« État du tarif »). */
   freshness: z.array(z.enum(["fresh", "aging", "stale"])).max(3).default([]),
+  /** « État du tarif » (public.supplier_offer_validity_state). */
+  state: z.array(z.enum(SUPPLIER_OFFER_VALIDITY_STATES)).max(SUPPLIER_OFFER_VALIDITY_STATES.length).default([]),
+  /** Only the tariffs without supplier reference, which never count in the reference price. */
+  missing_supplier_reference: z.boolean().default(false),
+  unit: z.array(z.string().trim().min(1).max(50)).max(50).default([]),
   supplier_id: z.string().uuid(UUID_ERROR_MESSAGE).nullable().default(null),
   product_id: z.string().uuid(UUID_ERROR_MESSAGE).nullable().default(null),
-  sort: z.enum(["supplier", "product", "unit_price_cents", "updated_at"]).default("updated_at"),
+  sort: z.enum(["supplier", "product", "unit_price_cents", "validity", "updated_at"]).default("updated_at"),
   dir: sortDirectionSchema.default("desc"),
   page: positiveIntegerSchema.max(100000).default(1),
   size: pageSizeSchema.default(25),
