@@ -70809,6 +70809,11 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
+                    "target_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
                     "estimate_item_id": {
                       "anyOf": [
                         {
@@ -70829,6 +70834,45 @@
                         "keep",
                         "delete",
                         "detach"
+                      ]
+                    },
+                    "usage": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "achat",
+                            "utilisée",
+                            "chiffrée ou modifiée"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "old_part_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "new_part_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "quantity_before": {
@@ -70856,8 +70900,12 @@
                   },
                   "required": [
                     "item_id",
+                    "target_id",
                     "estimate_item_id",
                     "action",
+                    "usage",
+                    "old_part_id",
+                    "new_part_id",
                     "quantity_before",
                     "quantity_after",
                     "ht_before",
@@ -70992,6 +71040,21 @@
                 "items": {
                   "type": "object",
                   "properties": {
+                    "usage": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "achat",
+                            "utilisée",
+                            "chiffrée ou modifiée"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "item_id": {
                       "type": "string",
                       "format": "uuid",
@@ -71439,6 +71502,7 @@
                     }
                   },
                   "required": [
+                    "usage",
                     "item_id",
                     "label",
                     "status",

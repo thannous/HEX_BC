@@ -35,6 +35,23 @@ set constraints all deferred;
 select is((select quantity from public.estimate_items where version_id=pg_temp.f(900) and item_type='line'),26::numeric,'canonical writer persisted 26 m');
 delete from public.draft_locks where version_id=pg_temp.f(900);
 select is(pg_temp.confirm_quote()->>'replayed','true','a lost response is returned after releasing the lease');
+-- A known request is only a lookup after current rights have been re-established. It never extends the old actor's access.
+update public.tenant_memberships set is_default=false where user_id=pg_temp.f(1);
+update public.tenant_memberships set is_default=true where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(11);
+select throws_ok('select pg_temp.confirm_quote()','42501','REDISTRIBUTION_FORBIDDEN','switching the active company also hides a known receipt');
+update public.tenant_memberships set is_default=false where user_id=pg_temp.f(1);
+update public.tenant_memberships set is_default=true where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
+update public.tenant_memberships set role='viewer' where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
+select throws_ok('select pg_temp.confirm_quote()','42501','REDISTRIBUTION_FORBIDDEN','a former writer cannot replay after becoming a viewer');
+update public.tenant_memberships set role='engineer' where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
+update public.estimate_projects set is_archived=true where id=pg_temp.f(20);
+select throws_ok('select pg_temp.confirm_quote()','42501','REDISTRIBUTION_FORBIDDEN','an archived affaire refuses the known write intent');
+update public.estimate_projects set is_archived=false where id=pg_temp.f(20);
+update public.tenants set is_active=false where id=pg_temp.f(10);
+select throws_ok('select pg_temp.confirm_quote()','42501','REDISTRIBUTION_FORBIDDEN','a suspended tenant cannot replay');
+update public.tenants set is_active=true where id=pg_temp.f(10);
+select is(pg_temp.confirm_quote()->>'replayed','true','restored rights permit consultation without a lease');
+
 select throws_ok($q$select public.preview_takeoff_vertical_send(pg_temp.f(11),pg_temp.f(1),pg_temp.f(21),pg_temp.f(900),true,'[]')$q$,
   '42501','REDISTRIBUTION_FORBIDDEN','same member cannot choose their other company');
 select throws_ok($q$select public.preview_takeoff_vertical_send(pg_temp.f(10),pg_temp.f(3),pg_temp.f(20),pg_temp.f(900),true,'[]')$q$,

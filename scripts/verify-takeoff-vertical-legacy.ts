@@ -58,6 +58,8 @@ async function main() {
       step = "build previous app";
       const appEnvironment: NodeJS.ProcessEnv = {
         ...processEnvironment, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1",
+        // The old release checks its pages and tests in the same Next.js TypeScript process.
+        NODE_OPTIONS: "--max-old-space-size=12288",
         NEXT_PUBLIC_SUPABASE_URL: backend.origin, NEXT_PUBLIC_SUPABASE_ANON_KEY: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
         SUPABASE_SERVICE_ROLE_KEY: env.SUPABASE_SERVICE_ROLE_KEY, TAKEOFF_MODULE_ENABLED_BY_DEFAULT: "1",
         E2E_TELEMETRY_DISABLED: "1",

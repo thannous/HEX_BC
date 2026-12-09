@@ -20,6 +20,14 @@ const amount = (cents: number, currency: string) =>
   (cents / 100).toLocaleString("fr-FR", { style: "currency", currency });
 const number = (value: number | null) => value === null ? "—" : value.toLocaleString("fr-FR");
 
+const receiptDecision = {
+  set: "Part verticale envoyée",
+  withdraw: "Part retirée et ligne recomposée",
+  keep: "Ligne et quantité conservées comme saisie",
+  delete: "Part retirée et ligne supprimée",
+  detach: "Part détachée sans recalcul",
+} satisfies Record<VerticalPreview["lines"][number]["action"], string>;
+
 function send<T>(project: string, action: string, body: unknown, schema: z.ZodType<T>, signal?: AbortSignal) {
   return callTakeoffApi(`/api/affaires/${project}/takeoff/verticals/${action}`, {
     method: "POST", body: JSON.stringify(body), signal,
@@ -107,7 +115,7 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
       setReceipt(result);
       setChoices([]);
     } catch (failure) {
-      if (!isTakeoffApiError(failure) || failure.status === 0 || failure.status === 408 || failure.status >= 500) {
+      if (!isTakeoffApiError(failure) || failure.status < 400 || failure.status === 408 || failure.status >= 500) {
         setPending(command);
         setError("La réponse est incertaine. Retrouvez le reçu de cette confirmation.");
       } else {
@@ -140,6 +148,7 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
           <h3>Envoi confirmé</h3>
           <p>Reçu {receipt.receipt_id}</p>
           {receipt.lines.map(line => <p key={line.item_id}>
+            <strong>{receiptDecision[line.action]}</strong>{line.usage ? ` · Usage : ${line.usage}` : ""}<br />
             {number(line.quantity_before)} → {number(line.quantity_after)} · HT net {amount(line.ht_before,currency)} → {amount(line.ht_after,currency)}
             {line.estimate_item_id && line.action!=="delete" && <Link className="ml-2 underline" href={takeoffItemSendLandingHref(receipt.version_id,{
               lines_written:[line.estimate_item_id],sections_created:[],
@@ -172,6 +181,7 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
               <p>Quantité de ligne {number(line.quantity_before)} → {number(line.quantity_after)} {line.unit}
                 {prices && ` · HT net ${amount(prices[0],currency)} → ${amount(prices[1],currency)}`}</p>
               {line.reference!==null && <p>Référence DPGF {number(line.reference)} {line.unit}</p>}
+              {line.usage && <p>Usage de la ligne : {line.usage}</p>}
               {line.reason && <p>{line.reason}</p>}
               {line.receipt_id && <Link className="underline" href={`?recu=${line.receipt_id}`}>Consulter le dernier reçu</Link>}
               {line.source?.active && line.status!=="sent" && <label className="block"><input type="checkbox" checked={choice?.action==="set"}

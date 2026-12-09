@@ -22,7 +22,10 @@ export const verticalSource = z.object({
   lines: z.array(z.object({ nature: z.string(), material: z.string().nullable(), diameter: z.string().nullable() })),
   marks: z.array(z.object({ id: z.uuid(), name: z.string(), counted: z.boolean() })).nullable().optional(),
 });
+const verticalUsage = z.enum(["achat", "utilisée", "chiffrée ou modifiée"]).nullable();
+
 export const verticalPreviewLine = z.object({
+  usage: verticalUsage,
   item_id: z.uuid(), label: z.string(), status: z.enum(["not_sent","sent","stale","withdrawn"]), selected: z.boolean(),
   receipt_id: z.uuid().nullable(), reason: z.string().nullable(), action: z.enum(["set","withdraw","keep","delete","detach"]),
   estimate_item_id: z.uuid().nullable(), title: z.string().nullable(), unit: z.string().nullable(),
@@ -40,7 +43,8 @@ export const verticalPreviewResponse = z.object({
 export type VerticalPreview = z.infer<typeof verticalPreviewResponse>;
 export const verticalReceipt = z.object({
   receipt_id: z.uuid(), version_id: z.uuid(), replayed: z.boolean(), currency: z.string().optional(), amounts: verticalAmounts,
-  lines: z.array(z.object({ item_id: z.uuid(), estimate_item_id: z.uuid().nullable(), action: verticalPreviewLine.shape.action,
+  lines: z.array(z.object({ item_id: z.uuid(), target_id: z.uuid(), estimate_item_id: z.uuid().nullable(),
+    action: verticalPreviewLine.shape.action, usage: verticalUsage, old_part_id: z.uuid().nullable(), new_part_id: z.uuid().nullable(),
     quantity_before: z.number().nullable(), quantity_after: z.number().nullable(), ht_before: z.int(), ht_after: z.int() })),
 });
 export const verticalStatusLabels = {
