@@ -26,6 +26,7 @@ import { double as tracesDouble, page as tracesPage, target, trace } from "@/com
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPageFrame, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
+import { PdfPagePreviews } from "@/components/takeoff/review/pdf-page-previews";
 import { PlanLayersScope } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { WHEEL_REST_MS } from "@/components/takeoff/item-detail/usePlanLiveView";
 import type { TakeoffCountMark } from "@/lib/takeoff/count-marks";
@@ -118,6 +119,15 @@ function laid() {
 /** The marks the layer draws. */
 const drawnMarks = () => new Set(within(screen.getByTestId("reperes-calque")).queryAllByTestId("repere")
   .map((element) => element.getAttribute("data-mark")));
+/** The marks of `list` the frame (1000 × 700) shows of the page now, a hair inside its edges. */
+function marksInSight(list: readonly TakeoffCountMark[] = MARKS) {
+  const at = laid();
+  const scale = given!.scale * at.scale;
+  const [width, height] = [1190.55 * scale, 841.89 * scale];
+  const seen = { x0: -at.x / width + 0.01, x1: (1000 - at.x) / width - 0.01, y0: -at.y / height + 0.01, y1: (700 - at.y) / height - 0.01 };
+  return list.filter(({ x, y }) => x !== null && y !== null && x >= seen.x0 && x <= seen.x1 && y >= seen.y0 && y <= seen.y1)
+    .map(({ markId }) => markId);
+}
 const sheetWidth = () => Number.parseFloat(screen.getByRole("img", { name: "Plan fictif R+1, page 7" }).style.width);
 const sheetHeight = () => Number.parseFloat(screen.getByRole("img", { name: "Plan fictif R+1, page 7" }).style.height);
 
@@ -425,17 +435,136 @@ describe("a gesture and its owner", () => {
     }
     await settle();
     // What the frame shows now, of the page: every mark there is drawn, some of them new, the pointer still down.
-    const at = laid();
-    const scale = given!.scale * at.scale;
-    const [width, height] = [1190.55 * scale, 841.89 * scale];
-    const seen = { x0: -at.x / width + 0.01, x1: (1000 - at.x) / width - 0.01, y0: -at.y / height + 0.01, y1: (700 - at.y) / height - 0.01 };
-    const inSight = MARKS.filter(({ x, y }) => x !== null && y !== null && x >= seen.x0 && x <= seen.x1 && y >= seen.y0 && y <= seen.y1)
-      .map(({ markId }) => markId);
+    const inSight = marksInSight();
     const drawn = drawnMarks();
     expect(inSight.length).toBeGreaterThan(5);
     expect(inSight.filter((markId) => !drawn.has(markId))).toEqual([]);
     expect(inSight.some((markId) => !before.has(markId))).toBe(true);
     fireEvent.pointerUp(plan, { ...mouse, clientX: 1600, clientY: 300 });
+  });
+});
+
+// Re-check of the plan viewer's branch (2026-12-09): a drag stranded by a second finger, a resize or the wheel during a
+// pinch moved the plan on their own, and marks a pan showed were missing until the pointer lifted.
+describe("a gesture and its end", () => {
+  const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
+  const first = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };
+  const second = { pointerId: 3, pointerType: "touch", isPrimary: false, button: 0 };
+
+  it.each([
+    ["lifts", (plan: HTMLElement) => fireEvent.pointerUp(plan, { ...first, clientX: 480, clientY: 300 })],
+    ["is cancelled", (plan: HTMLElement) => fireEvent.pointerCancel(plan, { ...first, clientX: 480, clientY: 300 })],
+    ["loses its capture", (plan: HTMLElement) => fireEvent.lostPointerCapture(plan, { ...first, clientX: 480, clientY: 300 })],
+  ])("draws a finger's drag, and lets the pages ahead be drawn, when it %s before a second finger that held still", async (_, end) => {
+    const hold = vi.spyOn(PdfPagePreviews.prototype, "hold");
+    const plan = await mount();
+    const start = laid();
+    fireEvent.pointerDown(plan, { ...first, clientX: 400, clientY: 300 });
+    await act(async () => { fireEvent.pointerMove(plan, { ...first, clientX: 480, clientY: 300 }); });
+    await nextFrame();
+    fireEvent.pointerDown(plan, { ...second, clientX: 600, clientY: 300 });
+    await act(async () => { end(plan); });
+    fireEvent.pointerUp(plan, { ...second, clientX: 600, clientY: 300 });
+    await settle();
+    expect(laid()).toMatchObject({ scale: 1 });
+    expect(laid().x - start.x).toBeCloseTo(80, 3);
+    expect(hold).toHaveBeenLastCalledWith(false);
+  });
+
+  it("lets go of a drag held while the frame is resized: the pointer's next moves move nothing", async () => {
+    const resized: Array<() => void> = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resized.push(callback); }
+      observe() {}
+      disconnect() {}
+    });
+    const plan = await mount();
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 500, clientY: 300 });
+    await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 540, clientY: 300 }); });
+    await nextFrame();
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
+    await act(async () => { for (const measure of resized) measure(); });
+    await settle();
+    const after = laid();
+    expect(after.scale).toBe(1);
+    await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 580, clientY: 300 }); });
+    await nextFrame();
+    expect(laid()).toEqual(after);
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 580, clientY: 300 });
+    await settle();
+    expect(laid()).toEqual(after);
+  });
+
+  it("keeps a pinch under way when Ctrl + wheel turns meanwhile, and draws it once the fingers lift", async () => {
+    const plan = await mount();
+    const width = sheetWidth();
+    fireEvent.pointerDown(plan, { ...first, clientX: 400, clientY: 300 });
+    fireEvent.pointerDown(plan, { ...second, clientX: 600, clientY: 300 });
+    await act(async () => { fireEvent.pointerMove(plan, { ...second, clientX: 640, clientY: 300 }); });
+    await nextFrame();
+    const pinched = laid();
+    const from = commits.length;
+    await act(async () => { fireEvent.wheel(plan, { ctrlKey: true, deltaY: -10, clientX: 500, clientY: 300 }); });
+    await nextFrame();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, WHEEL_REST_MS + 40)); });
+    await settle();
+    expect(commits.length - from).toBe(0);
+    expect(laid()).toEqual(pinched);
+    fireEvent.pointerUp(plan, { ...second, clientX: 640, clientY: 300 });
+    fireEvent.pointerUp(plan, { ...first, clientX: 400, clientY: 300 });
+    await settle();
+    expect(laid().scale).toBe(1);
+    expect(sheetWidth() / width).toBeCloseTo(1.2, 2);
+  });
+
+  it("draws the marks of a page brought back from off the frame before the pointer lifts", async () => {
+    const plan = await mount();
+    // The page dragged off the frame, to the right, and left there: no mark in sight.
+    const off = 1050 - laid().x;
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 100, clientY: 300 });
+    await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 100 + off, clientY: 300 }); });
+    await nextFrame();
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 100 + off, clientY: 300 });
+    await settle();
+    expect(screen.getByTestId("reperes-calque")).toHaveAttribute("data-drawn", "0");
+    // Brought back by 300 pixels, within what was drawn around the frame: the screen is not drawn again meanwhile.
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 900, clientY: 300 });
+    for (let x = 860; x >= 600; x -= 40) {
+      await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: x, clientY: 300 }); });
+      await nextFrame();
+    }
+    const inSight = marksInSight();
+    const drawn = drawnMarks();
+    expect(inSight.length).toBeGreaterThan(5);
+    expect(inSight.filter((markId) => !drawn.has(markId))).toEqual([]);
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 600, clientY: 300 });
+  });
+
+  it("draws, before the pointer lifts, a mark the ceiling left out once a pan brings it in sight", async () => {
+    // Zoomed in about (500, 300), the frame shows the page from about 0.44 to 0.70 across and 0.31 to 0.57 down: two
+    // thousand marks there, the ceiling, and one more a quarter of a frame to the right.
+    const crowd = Array.from({ length: 2000 }, (_, n) => mark(n + 1, { x: 0.46 + (0.22 * (n % 50)) / 49, y: 0.33 + (0.22 * Math.floor(n / 50)) / 39 }));
+    const beyond = mark(2001, { x: 0.77, y: 0.42 });
+    marks = marksDouble(view([...crowd, beyond]));
+    const plan = await mount();
+    for (let notch = 0; notch < 12; notch += 1) await act(async () => { fireEvent.wheel(plan, { ctrlKey: true, deltaY: -10, clientX: 500, clientY: 300 }); });
+    await nextFrame();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, WHEEL_REST_MS + 20)); });
+    await settle();
+    expect(marksInSight(crowd)).toHaveLength(2000);
+    expect(drawnMarks().has(id(2001))).toBe(false);
+    const from = commits.length;
+    // A pan of 560 pixels to the left, by steps: the mark comes to about 700 across, within what was drawn around the frame.
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 900, clientY: 300 });
+    for (let x = 860; x >= 340; x -= 40) {
+      await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: x, clientY: 300 }); });
+      await nextFrame();
+    }
+    expect(marksInSight([beyond])).toEqual([id(2001)]);
+    expect(drawnMarks().has(id(2001))).toBe(true);
+    // Drawn again when the pan reached it, and once more at most: never at every step.
+    expect(commits.length - from).toBeLessThanOrEqual(4);
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 340, clientY: 300 });
   });
 });
 

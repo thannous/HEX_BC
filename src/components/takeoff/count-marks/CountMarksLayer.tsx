@@ -8,7 +8,7 @@ import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope"
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
 import { countMarkShapeClass, countMarkSignText } from "@/components/takeoff/count-marks/CountMarkSign";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { planDrawnArea } from "@/components/takeoff/item-detail/usePlanLiveView";
+import { planDrawnArea, planNearest } from "@/components/takeoff/item-detail/usePlanLiveView";
 import {
   COUNT_MARK_SHOWN_STATE_LABELS,
   COUNT_MARKS_PLAN_KEYS_HELP,
@@ -130,10 +130,11 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const margin = region ? { x0: region.x0 - 0.01, y0: region.y0 - 0.01, x1: region.x1 + 0.01, y1: region.y1 + 0.01 } : null;
   const visible = margin ? shown.filter((mark) => isDrawnCountMark(mark) && inCountRegion(mark, margin)) : [];
   const drawn = visible.slice(0, DRAWN_AT_MOST);
-  // Around the frame too, within what is left of the ceiling: a pan shows them before the view is drawn again.
+  // Around the frame too (the page off it included), the closest within what is left of the ceiling: a pan shows them
+  // before the view is drawn again, and draws it again once it reaches those left out.
   const around = visibleCountRegion({ ...planDrawnArea(frame), scale: frame.scale, size: frame.size });
-  const nearby = margin && around && drawn.length < DRAWN_AT_MOST ? shown.filter((mark) => isDrawnCountMark(mark)
-    && !inCountRegion(mark, margin) && inCountRegion(mark, around)).slice(0, DRAWN_AT_MOST - drawn.length) : [];
+  const nearby = planNearest(around && visible.length <= DRAWN_AT_MOST ? shown.filter((mark) => isDrawnCountMark(mark)
+    && !(margin && inCountRegion(mark, margin)) && inCountRegion(mark, around)) : [], frame, DRAWN_AT_MOST - drawn.length);
   const total = loaded?.view.total ?? 0;
   const active = activeId && frame.drawing?.answerId === marks.answer?.answerId && !marks.pointingBlocked
     ? shown.find(({ markId }) => markId === activeId)?.mark ?? marks.removed?.marks.find(({ markId }) => markId === activeId) : null;
@@ -200,14 +201,14 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
     + `${loaded?.marks.length ?? 0} chargés, ${total} au total`;
   return (
     <div ref={layer} role="group" tabIndex={0} aria-label={label} aria-describedby={helpId} data-testid="reperes-calque"
-      data-drawn={drawn.length} data-mode={mode.kind}
+      data-drawn={drawn.length} data-mode={mode.kind} data-plan-drawn={nearby.drawn}
       className={cn("absolute left-0 top-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         mode.kind !== "idle" && "cursor-crosshair")}
       style={{ width, height }}
       onPointerDown={(event) => { press.current = { x: event.clientX, y: event.clientY }; }}
       onClick={onClick} onKeyDown={onKeyDown}>
       <p id={helpId} className="sr-only">{COUNT_MARKS_PLAN_KEYS_HELP}</p>
-      {[...drawn, ...nearby].map(signOf)}
+      {[...drawn, ...nearby.kept].map(signOf)}
       {box ? (
         <span aria-hidden="true" data-testid="symbol-review-outline" data-mark={activeId}
           className="pointer-events-none absolute rounded-tag border-2 border-primary"

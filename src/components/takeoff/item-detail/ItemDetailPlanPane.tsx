@@ -417,6 +417,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
+      // Two fingers hold the plan: the gesture is their pinch's until one lifts, and the wheel moves nothing meanwhile.
+      if (touches.current.size === 2) return;
       moving.current?.cancel();
       movedAtRef.current = performance.now();
       if (event.deltaY === 0) return;
@@ -601,8 +603,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     const at = { x: event.clientX, y: event.clientY };
     drag.current = { pointerId: event.pointerId, origin: at, last: at, offset: givenOffset(), moved: true };
   });
-  // Another page or frame: a press under way is no longer the plan's (its moves would move the new page from the old one's
-  // place, its release tap it).
+  // Another page or frame, or the frame resized: a press under way is no longer the plan's (its moves would move the page
+  // from where it was laid before, its release tap it). Its gesture ends where it went (dropped with another page).
   useLayoutEffect(() => {
     if (!drag.current && !press.current && touches.current.size === 0) return;
     drag.current = null;
@@ -611,7 +613,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     pinch.current = null;
     touches.current.clear();
     suppressClick.current = true;
-  }, [viewOf]);
+    live.settle();
+  }, [live, viewOf, frameSize.width, frameSize.height]);
   /** A tap at a point of the screen, given to the listener as a point of the page. The pointer arbitration calls it too. */
   function tapAt(client: PdfPoint, pointer: PlanPointer) {
     const listener = tapListener.current;
@@ -646,6 +649,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       const at = { x: point.x + bounds.left, y: point.y + bounds.top };
       drag.current = { pointerId: rest, origin: at, last: at, offset: givenOffset(), moved: true };
       live.handOver(BY_PINCH, byPointer(rest));
+      live.handOver(byPointer(event.pointerId), byPointer(rest));
     } else {
       // Only the input that moves the plan ends its gesture: a palm's lift beside a pen's drag ends nothing.
       live.settle(byPointer(event.pointerId));
@@ -684,7 +688,12 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
           drag.current = null;
           suppressClick.current = true;
           pinch.current = currentPinch();
-          for (const id of touches.current.keys()) captureOn(event.currentTarget, id);
+          // The pinch takes over the first finger's drag at once: whichever finger lifts first, the gesture goes on with
+          // the other, and ends when it lifts.
+          for (const id of touches.current.keys()) {
+            captureOn(event.currentTarget, id);
+            live.handOver(byPointer(id), BY_PINCH);
+          }
         }
       }
     },

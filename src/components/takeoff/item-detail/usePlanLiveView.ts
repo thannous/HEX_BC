@@ -18,6 +18,51 @@ export function planDrawnArea({ frame, offset }: { frame: { width: number; heigh
   return { frame: { width: frame.width + 2 * x, height: frame.height + 2 * y }, offset: { x: offset.x + x, y: offset.y + y } };
 }
 
+/** A part of the page in fractions of its width and height. */
+type PlanArea = { x0: number; y0: number; x1: number; y1: number };
+
+/**
+ * The attribute by which a layer of the sheet that drew only part of what lies around the frame (a ceiling of what it
+ * draws) says where what it left out begins: "x0 y0 x1 y1", in fractions of the page. A gesture that shows the page past
+ * it draws its view then, once (see planNearest).
+ */
+const DRAWN_ATTRIBUTE = "data-plan-drawn";
+
+/**
+ * Of the points a layer may draw around the frame (planDrawnArea), the `room` closest to the part shown, the distance taken
+ * in frames along the farther axis. When some are left out, `drawn` is the area within the first one's distance, given to
+ * the layer's element as `data-plan-drawn`: a gesture that reaches it draws the view again, and the layer draws them.
+ */
+export function planNearest<T extends { x: number; y: number }>(points: readonly T[], { frame, offset, scale, size }: {
+  frame: { width: number; height: number }; offset: { x: number; y: number }; scale: number; size: { width: number; height: number };
+}, room: number): { kept: readonly T[]; drawn?: string } {
+  const width = size.width * scale, height = size.height * scale;
+  if (points.length <= room || !(width > 0) || !(height > 0) || !(frame.width > 0) || !(frame.height > 0)) {
+    return { kept: points.slice(0, Math.max(0, room)) };
+  }
+  // The part shown, in fractions of the page (past its edges when the page is not wholly in the frame).
+  const shown = { x0: -offset.x / width, y0: -offset.y / height, x1: (frame.width - offset.x) / width, y1: (frame.height - offset.y) / height };
+  const spanX = shown.x1 - shown.x0, spanY = shown.y1 - shown.y0;
+  const distance = ({ x, y }: T) => Math.max(Math.max(0, shown.x0 - x, x - shown.x1) / spanX, Math.max(0, shown.y0 - y, y - shown.y1) / spanY);
+  const nearest = points.map((point) => ({ point, distance: distance(point) })).sort((left, right) => left.distance - right.distance);
+  const kept = Math.max(0, room);
+  const reach = nearest[kept]!.distance;
+  return { kept: nearest.slice(0, kept).map(({ point }) => point),
+    drawn: [shown.x0 - reach * spanX, shown.y0 - reach * spanY, shown.x1 + reach * spanX, shown.y1 + reach * spanY].join(" ") };
+}
+
+/** What the layers of the sheet drew all of (planNearest), together: null when none left anything out. */
+function drawnByLayers(sheet: HTMLElement): PlanArea | null {
+  let area: PlanArea | null = null;
+  for (const element of sheet.querySelectorAll(`[${DRAWN_ATTRIBUTE}]`)) {
+    const [x0, y0, x1, y1] = (element.getAttribute(DRAWN_ATTRIBUTE) ?? "").split(" ").map(Number);
+    if (![x0, y0, x1, y1].every(Number.isFinite)) continue;
+    area = area ? { x0: Math.max(area.x0, x0!), y0: Math.max(area.y0, y0!), x1: Math.min(area.x1, x1!), y1: Math.min(area.y1, y1!) }
+      : { x0: x0!, y0: y0!, x1: x1!, y1: y1! };
+  }
+  return area;
+}
+
 /**
  * Who moves the plan: a pointer (`pointer:<id>`), the fingers of a pinch, the wheel. Only the owner of a gesture ends it;
  * another that takes it over carries on from where it is.
@@ -72,22 +117,26 @@ export type PlanLiveView<V> = {
 
 const translate = ({ x, y }: PlanPlacement) => `translate(${x}px, ${y}px)`;
 
-/** Whether `at` shows a part of the page outside what was drawn around the frame at `placed` (planDrawnArea). */
+/**
+ * Whether `at` shows a part of the page outside what was drawn around the frame at `placed` (planDrawnArea), or outside
+ * what the layers drew all of (`layers`, planNearest).
+ */
 function beyondDrawn(placed: PlanPlacement, at: PlanPlacement, frame: { width: number; height: number },
-  page: { width: number; height: number }) {
+  page: { width: number; height: number }, layers: PlanArea | null) {
   if (!(placed.scale > 0) || !(at.scale > 0)) return false;
   // A span of the frame, in points of the page, within the page.
   const span = (offset: number, scale: number, from: number, to: number, size: number) =>
     [Math.max(0, (from - offset) / scale), Math.min(size, (to - offset) / scale)] as const;
-  const beyond = (axis: "x" | "y", side: "width" | "height") => {
+  const beyond = (axis: "x" | "y", side: "width" | "height", [low, high]: readonly [number, number]) => {
     const [seen0, seen1] = span(at[axis], at.scale, 0, frame[side], page[side]);
     if (!(seen1 > seen0)) return false;
     const around = frame[side] * PLAN_DRAWN_AROUND;
     const [drawn0, drawn1] = span(placed[axis], placed.scale, -around, frame[side] + around, page[side]);
     const pixel = 1 / at.scale;
-    return seen0 < drawn0 - pixel || seen1 > drawn1 + pixel;
+    return seen0 < Math.max(drawn0, low * page[side]) - pixel || seen1 > Math.min(drawn1, high * page[side]) + pixel;
   };
-  return beyond("x", "width") || beyond("y", "height");
+  return beyond("x", "width", layers ? [layers.x0, layers.x1] : [-Infinity, Infinity])
+    || beyond("y", "height", layers ? [layers.y0, layers.y1] : [-Infinity, Infinity]);
 }
 
 /**
@@ -111,6 +160,8 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
   /** The view was drawn during the gesture and the screen has not laid it yet: no other is drawn meanwhile. */
   const drawing = useRef(false);
   const laidKey = useRef<{ key: unknown } | null>(null);
+  /** What the layers drew all of at the view drawn last (planNearest), read after each render. */
+  const layersDrew = useRef<PlanArea | null>(null);
 
   const live = useMemo<PlanLiveView<V>>(() => {
     const lay = () => {
@@ -120,7 +171,8 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
       const at = current.placementOf(view);
       current.sheet.style.transform = `${translate(at)} scale(${at.scale / current.placed.scale})`;
       // Past what the layers drew around the frame: the view is drawn now, once, and the gesture goes on from it.
-      if (!drawing.current && current.frame && current.page && beyondDrawn(current.placed, at, current.frame, current.page)) {
+      if (!drawing.current && current.frame && current.page
+        && beyondDrawn(current.placed, at, current.frame, current.page, layersDrew.current)) {
         drawing.current = true;
         waiting.current = null;
         current.commit(view);
@@ -211,6 +263,7 @@ export function usePlanLiveView<V>(scope: RefObject<PlanLiveScope<V> | null>): P
       laidKey.current = { key: current.key };
     }
     if (!current?.sheet) return;
+    layersDrew.current = drawnByLayers(current.sheet);
     if (waiting.current !== null) {
       const at = current.placementOf(waiting.current);
       current.sheet.style.transform = `${translate(at)} scale(${current.placed.scale > 0 ? at.scale / current.placed.scale : 1})`;
