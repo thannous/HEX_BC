@@ -106,6 +106,51 @@ describe("model identity", () => {
     expect(match("Tube ECS-NORD Ø100 et ECS")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
     expect(match("Tube ECS et ECS-NORD Ø100")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
     expect(match("Tube ECS-NORD et eau chaude sanitaire Ø100")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    expect(match("tube ecs-nord Ø100")).toMatchObject({ status: "matched", key: keys[0].key });
+    // The prefix's own series still resolves the size: steel DN 100 is Ø 114,3.
+    const steel = [modelKeyOf({ label: "Tube ECS-NORD", category: null, network: null, diameter: 114.3 }), keys[1]];
+    expect(matchPoste(posteIdentityOf("Tube ECS-NORD acier DN100", "ml", networks), steel))
+      .toEqual({ status: "matched", key: steel[0].key, how: "series", network: "label" });
+  });
+
+  it("reads a compound code only as written in full, its separator and its ends, never from a fragment", () => {
+    const keys = [modelKeyOf({ label: "Tube ECS-NORD", category: null, network: null, diameter: 100 }),
+      modelKeyOf({ label: "Tube ECS", category: null, network: null, diameter: 100 }),
+      modelKeyOf({ label: "Tube NORD-EST", category: null, network: null, diameter: 100 })];
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const match = (label: string, sections: string[] = []) => matchPoste(posteIdentityOf(label, "ml", networks, sections), keys);
+    for (const label of ["Tube ECS/NORD Ø100", "Tube ECS-NORD-EST Ø100", "Tube ECS-NORD/EST Ø100", "Tube EST-ECS-NORD Ø100"]) {
+      expect(match(label), label).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    }
+    expect(match("Tube cuivre Ø100", ["Réseau ECS-NORD-EST"])).toEqual({ status: "absent" });
+    expect(match("Tube ECS-NORD Ø100")).toMatchObject({ status: "matched", key: keys[0].key });
+    expect(match("Tube NORD-EST Ø100")).toMatchObject({ status: "matched", key: keys[2].key });
+    expect(match("Tube ECS-NORD et NORD-EST Ø100")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+  });
+
+  it("keeps every network named outside a compound code, EU and EV never merged", () => {
+    const keys = [modelKeyOf({ label: "Tube EV-NORD", category: null, network: null, diameter: 100 }),
+      modelKeyOf({ label: "Tube EU", category: null, network: null, diameter: 100 })];
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const match = (label: string) => matchPoste(posteIdentityOf(label, "ml", networks), keys);
+    expect(keys[0].network?.key).toBe("EV-NORD");
+    expect(match("Tube EV-NORD Ø100")).toEqual({ status: "matched", key: keys[0].key, how: "printed", network: "label" });
+    expect(match("Tube EV-NORD et eaux usées Ø100")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    expect(match("Tube EV-NORD et EU Ø100")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+  });
+
+  it("matches a model's code made of two known codes when written as it is, and only then", () => {
+    const keys = [modelKeyOf({ label: "Tube EF/ECS", category: null, network: null, diameter: 100 }),
+      modelKeyOf({ label: "Tube EF", category: null, network: null, diameter: 100 }),
+      modelKeyOf({ label: "Tube ECS", category: null, network: null, diameter: 100 })];
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const match = (label: string) => matchPoste(posteIdentityOf(label, "ml", networks), keys);
+    expect(keys[0].network?.key).toBe("EF/ECS");
+    expect(match("EF/ECS Ø100")).toEqual({ status: "matched", key: keys[0].key, how: "printed", network: "label" });
+    expect(match("Tube EF/ECS Ø100")).toMatchObject({ status: "matched", key: keys[0].key });
+    for (const label of ["EF et ECS Ø100", "EF/ECS et EF Ø100", "Tube EF/ECS et eau froide Ø100"]) {
+      expect(match(label), label).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    }
   });
 
   it("matches a poste by network and printed size, and never guesses between two", () => {
