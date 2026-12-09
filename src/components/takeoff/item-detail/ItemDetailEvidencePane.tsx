@@ -29,6 +29,7 @@ import {
   type ItemDetailGestureOffer,
   type ItemDetailLine,
   type ItemDetailObservation,
+  ITEM_NEVER_READ_MESSAGE,
   type ItemDetailOfferedGesture,
   type ItemDetailPlanChoice,
 } from "@/lib/takeoff/item-detail";
@@ -484,7 +485,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
               depuis les autres plans du poste.</p>
           ) : choice.kind === "dossier" || choice.kind === "source" ? (
             <p>À mesurer : aucune analyse n’a encore lu ce poste sur ce plan. Le plan affiché est celui du dossier.</p>
-          ) : choice.kind === "none" || choice.kind === "mismatch" ? (
+          ) : choice.kind === "none" ? (
+            <p>{ITEM_NEVER_READ_MESSAGE}</p>
+          ) : choice.kind === "mismatch" ? (
             <p>Aucun plan n’est associé à ce poste pour le moment.</p>
           ) : unavailable ? (
             <p>{UNAVAILABLE_ITEM_REASON}</p>

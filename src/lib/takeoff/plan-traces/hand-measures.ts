@@ -615,7 +615,9 @@ function dossierWithoutBound(input: { dossier?: boolean; pageCount?: number | nu
  */
 export function handMeasuresUnavailableReason(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
   hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
-  planFileId: string | null | undefined; dossier?: boolean; pageCount?: number | null }): string | null {
+  planFileId: string | null | undefined; dossier?: boolean; pageCount?: number | null;
+  /** The poste has no reading on the plan shown (« plan »), or on any plan (« any »): no copy is sealed to trace on. */
+  unread?: "plan" | "any" | null }): string | null {
   if (input.sentRevision) {
     return "Ce métré a été envoyé en devis : le tracé sur le plan est verrouillé.";
   }
@@ -630,13 +632,17 @@ export function handMeasuresUnavailableReason(input: { earlierReading: boolean; 
     // reading of the poste: none of them says the poste was withdrawn.
     return "Ce poste ne peut pas être lu sur ce plan pour le moment : le tracé est désactivé.";
   }
-  if (input.documentUnavailable || !input.planFileId) {
-    return "Le plan source de ce poste n’est pas disponible pour le tracé.";
+  // A poste nobody read has no sealed copy: saying its plan « is not available » would blame the plan. On a plan no reading
+  // of the poste answered, the dossier's copy is traced on once the confirmed preparation names it (its digest known). A
+  // poste the tracé never serves keeps its unit as the reason: neither a reading nor a confirmation would bring it the tool.
+  const handUnit = isHandMeasureUnit(input.unit);
+  if (input.unread === "any" && handUnit) return HAND_MEASURES_NEVER_READ_REASON;
+  const copyless = input.documentUnavailable || !input.contentSha256 || !input.planFileId;
+  if (copyless && handUnit && (input.unread === "plan" || input.dossier) && !input.documentUnavailable) {
+    return HAND_MEASURES_PLAN_UNREAD_REASON;
   }
-  if (!input.contentSha256) {
-    return input.dossier
-      ? "Ce plan n’est pas confirmé dans la préparation du métré : confirmez-le dans « Paramètres du métré » pour tracer dessus."
-      : "Le plan source de ce poste n’est pas disponible pour le tracé.";
+  if (copyless && (handUnit || !input.unread)) {
+    return "Le plan source de ce poste n’est pas disponible pour le tracé.";
   }
   if (dossierWithoutBound(input)) {
     return "Le nombre de pages de ce plan n’est pas connu : lancez son analyse depuis « Préparer le métré », puis tracez dessus.";
@@ -649,3 +655,9 @@ export function handMeasuresUnavailableReason(input: { earlierReading: boolean; 
   }
   return null;
 }
+
+/** Why no hand tool serves a poste that no reading of the métré has covered yet: the tracé is laid on a reading's plan. */
+export const HAND_MEASURES_NEVER_READ_REASON =
+  "Ce poste n’a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d’une lecture du métré.";
+export const HAND_MEASURES_PLAN_UNREAD_REASON =
+  "Ce poste n’a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.";

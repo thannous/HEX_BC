@@ -98,6 +98,7 @@ import {
   type ItemDetailLine,
   type ItemDetailLineRead,
   type ItemDetailObservation,
+  ITEM_NEVER_READ_MESSAGE,
   type ItemDetailOfferedGesture,
   type ItemDetailPlanChoice,
 } from "@/lib/takeoff/item-detail";
@@ -964,7 +965,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
-    emptyMessage: "Aucun plan n’est associé à ce poste pour le moment.", insets });
+    emptyMessage: choice.kind === "none" && line ? ITEM_NEVER_READ_MESSAGE : "Aucun plan n’est associé à ce poste pour le moment.", insets });
   // The hand measures of a poste in a metric length (lengths laid or followed on the plan) or in m² (surfaces traced):
   // on the exact copy a reading sealed (or, on a plan no reading answered, the dossier's copy the confirmed preparation
   // names), from the table as in a review, never on an earlier reading or on a sent
@@ -1186,6 +1187,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     planFileId: handPlan?.planFileId,
     dossier: view?.document.kind === "dossier",
     pageCount: handPlan?.pageCount,
+    unread: choice.kind === "none" ? "any" : choice.kind === "dossier" || choice.kind === "source" ? "plan" : null,
   }) : null;
   const handUnavailable: HandMeasuresUnavailable | null = handReason
     ? { measure: handMeasureOf(handUnit), reason: handReason }
