@@ -6,7 +6,7 @@ vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children?: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
 }));
 
-import { AddManualPosteButton } from "@/components/takeoff/AddManualPosteDialog";
+import { AddManualPosteButton, AddManualPosteDialog } from "@/components/takeoff/AddManualPosteDialog";
 
 const PROJECT_ID = "7c1e0000-0000-4000-8000-000000000020";
 const ITEM_1 = "11111111-1111-4111-8111-111111111111";
@@ -273,5 +273,83 @@ describe("AddManualPosteButton & AddManualPosteDialog", () => {
       openFailed: true,
     }));
     expect(onOpenPoste).not.toHaveBeenCalled();
+  });
+});
+
+// The poste detail's one dialog, opened on a plan (« Nouveau poste », 2026-12-09): where the server says the plan's
+// analysis takes the poste, its primary action is « Créer et pointer »; elsewhere it adds to the list and says why.
+describe("AddManualPosteDialog on a plan", () => {
+  const JOB = "44444444-4444-4444-8444-444444444444";
+  const ANSWER = "55555555-5555-4555-8555-555555555555";
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function stub(allowed: boolean, posted: Array<{ url: string; body: Record<string, unknown> }>) {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if ((init?.method ?? "GET") === "GET") {
+        if (url.includes("/takeoff/manual-postes?analyse=")) {
+          expect(url).toContain(`analyse=${JOB}`);
+          return Response.json({ ok: true, data: { allowed } });
+        }
+        return Response.json(snapshot());
+      }
+      posted.push({ url, body: JSON.parse(String(init?.body ?? "{}")) });
+      return url.endsWith("/takeoff/manual-postes")
+        ? Response.json({ ok: true, data: { item_id: CREATED_ID, answer_id: ANSWER, list_revision: 4, replayed: false } })
+        : Response.json({ ok: true, data: { revisionId: "rev-4", revision: 4, contentSha256: "a".repeat(64), replayed: false } });
+    }));
+  }
+
+  function openOnPlan(onCreated = vi.fn()) {
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <AddManualPosteDialog projectId={PROJECT_ID} open onOpenChange={vi.fn()} plan={{ jobId: JOB, onCreated }} />
+      </SWRConfig>,
+    );
+    return onCreated;
+  }
+
+  it("creates the poste in the plan's analysis and hands it to the detail to point, with the same fields and sections", async () => {
+    const posted: Array<{ url: string; body: Record<string, unknown> }> = [];
+    stub(true, posted);
+    const onCreated = openOnPlan();
+    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    expect(screen.getByLabelText<HTMLInputElement>("Unité (vide : à préciser)").value).toBe("u");
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
+    fireEvent.change(screen.getByLabelText("Section"), { target: { value: ITEM_1 } });
+    fireEvent.click(create);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ itemId: CREATED_ID, answerId: ANSWER, label: "Siphon de sol" }));
+    expect(posted).toEqual([{ url: `/api/affaires/${PROJECT_ID}/takeoff/manual-postes`, body: expect.objectContaining({
+      job_id: JOB, label: "Siphon de sol", unit: "u", section_of_item_id: ITEM_1, measurement_basis: null, qualifiers: {} }) }]);
+  });
+
+  it("asks a counted unit to point the poste, and adds to the list only with another one", async () => {
+    const posted: Array<{ url: string; body: Record<string, unknown> }> = [];
+    stub(true, posted);
+    openOnPlan();
+    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Gaine (fictive)" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "Unités rapides" })).getByRole("button", { name: "ml" }));
+    expect(create).toBeDisabled();
+    expect(screen.getByTestId("poste-manuel-unite-comptee")).toHaveTextContent("Seul un poste compté à la pièce");
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter au métré" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]!.url).toBe(`/api/affaires/${PROJECT_ID}/takeoff/item-list/items`);
+  });
+
+  it("says in one line why a plan without a published analysis only adds to the list", async () => {
+    const posted: Array<{ url: string; body: Record<string, unknown> }> = [];
+    stub(false, posted);
+    openOnPlan();
+    expect(await screen.findByTestId("poste-manuel-liste-seule"))
+      .toHaveTextContent("Ce plan n’a pas d’analyse publiée : le poste sera lu au prochain métré.");
+    expect(screen.queryByRole("button", { name: "Créer et pointer" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter au métré" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]!.url).toBe(`/api/affaires/${PROJECT_ID}/takeoff/item-list/items`);
   });
 });

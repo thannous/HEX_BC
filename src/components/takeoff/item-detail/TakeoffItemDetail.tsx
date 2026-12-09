@@ -6,7 +6,7 @@ import useSWR from "swr";
 import useSWRImmutable from "swr/immutable";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
-import { AddManualPosteButton, type AddedManualPoste } from "@/components/takeoff/AddManualPosteDialog";
+import { AddManualPosteDialog, AddManualPosteTrigger, type AddedManualPoste, type ManualPostePlan } from "@/components/takeoff/AddManualPosteDialog";
 import { MeasureRetention } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
@@ -933,11 +933,16 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // The pointing waits for the poste created only while it is the one shown (usePendingPointing).
   const { armFor, arm: armPointing, clear: clearArm } = usePendingPointing(itemId);
   const newPosteJob = address.marksRevision === undefined && !earlierAnswer && !sentJob && !blocked ? marksAnswer?.jobId ?? null : null;
-  const newPoste = useMemo<NewPosteOnPlan | null>(() => (newPosteJob ? { projectId, viewerKey: viewer, jobId: newPosteJob,
-    onCreated: ({ itemId: created, answerId }) => {
+  // One « Ajouter un poste » dialog for the detail, opened from the strip or from « Repères du poste »: on the plan of a
+  // current reading it offers « Créer et pointer » where that analysis takes the poste, else it adds to the list only.
+  const [posteDialog, setPosteDialog] = useState(false);
+  const newPoste = useMemo<NewPosteOnPlan | null>(() => (newPosteJob ? { open: () => setPosteDialog(true) } : null), [newPosteJob, setPosteDialog]);
+  const posteOnPlan = useMemo<ManualPostePlan | null>(() => (newPosteJob ? { jobId: newPosteJob,
+    onCreated: ({ itemId: created, answerId, label }) => {
       armPointing({ itemId: created, answerId });
+      setNotice(`Poste « ${label} » ajouté : touchez le plan pour poser son premier repère.`);
       openItemOnSheet(created);
-    } } : null), [armPointing, newPosteJob, openItemOnSheet, projectId, viewer]);
+    } } : null), [armPointing, newPosteJob, openItemOnSheet]);
   const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
@@ -1393,36 +1398,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               topEnd={<ItemDetailStrip title="Détail du poste" onBack={back} backLabel={backLabel}
                 position={position && !hideItem ? position : null} action={analysis ? reviewAction : null} perimeter={perimeterChoice}
                 extraAction={canReview && !hideItem ? (
-                  <AddManualPosteButton
-                    projectId={projectId}
-                    compact
-                    size="xs"
-                    onAdded={(added) => {
-                      if (onPosteAdded) {
-                        onPosteAdded(added);
-                      } else {
-                        setNotice(added.openFailed
-                          ? `Poste « ${added.label} » ajouté au métré ; impossible de l’ouvrir automatiquement.`
-                          : `Poste « ${added.label} » ajouté au métré.`);
-                      }
-                    }}
-                    onOpenPoste={(newItemId) => {
-                      if (openAddress && (analysis || tableScope.kind === "plan")) {
-                        pushAddress({
-                          itemId: newItemId,
-                          planKey: view?.plan.key ?? null,
-                          jobId: null,
-                          page: view?.plan.key ? opening.page : null,
-                          source: null,
-                          answerId: null,
-                          observationId: null,
-                          versionId: address.versionId,
-                        }, { kind: "affaire" });
-                      } else {
-                        openItem(newItemId);
-                      }
-                    }}
-                  />
+                  <AddManualPosteTrigger compact size="xs" onClick={() => setPosteDialog(true)} />
                 ) : undefined}
                 steps={blocked ? null : { previous: Boolean(position && position.index > 0),
                   next: Boolean(position && position.index + 1 < (analysis ? navigationTotal : position.total)),
@@ -1449,6 +1425,35 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
         </CountSymbolSearchScope>
       </CountMarksScope>
       </NewPosteOnPlanProvider>
+      {canReview && !hideItem ? (
+        <AddManualPosteDialog projectId={projectId} open={posteDialog} onOpenChange={setPosteDialog} plan={posteOnPlan}
+          onAdded={(added) => {
+            if (onPosteAdded) {
+              onPosteAdded(added);
+            } else {
+              setNotice(added.openFailed
+                ? `Poste « ${added.label} » ajouté au métré ; impossible de l’ouvrir automatiquement.`
+                : `Poste « ${added.label} » ajouté au métré.`);
+            }
+          }}
+          onOpenPoste={(newItemId) => {
+            if (openAddress && (analysis || tableScope.kind === "plan")) {
+              pushAddress({
+                itemId: newItemId,
+                planKey: view?.plan.key ?? null,
+                jobId: null,
+                page: view?.plan.key ? opening.page : null,
+                source: null,
+                answerId: null,
+                observationId: null,
+                versionId: address.versionId,
+              }, { kind: "affaire" });
+            } else {
+              openItem(newItemId);
+            }
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -43,7 +43,7 @@ import {
 } from "@/lib/takeoff/count-marks-contracts";
 import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { countMarksLocateRequestSchema, countMarksLocateResultSchema } from "@/lib/takeoff/count-mark-locate-contracts";
-import { manualPosteRequestSchema, manualPosteResultSchema } from "@/lib/takeoff/manual-poste-contracts";
+import { manualPosteAllowedSchema, manualPosteRequestSchema, manualPosteResultSchema } from "@/lib/takeoff/manual-poste-contracts";
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
@@ -701,14 +701,27 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
   },
   {
+    id: "read-affaire-takeoff-manual-poste-allowed",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/manual-postes",
+    summary: "Savoir si l’analyse d’un plan accepte un poste pointé dessus",
+    description: "Lecteurs de l’affaire. Vrai quand le membre est opérateur du métré de l’affaire et que l’analyse nommée est la lecture courante de son plan (publiée, non envoyée, copie du plan courante, aucune analyse plus récente publiée) : l’écran propose alors « Créer et pointer ». Sinon l’ajout se fait à la liste seule. La commande vérifie de nouveau. N’écrit rien.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [{ name: "analyse", schema: uuidSchema, description: "Analyse (job) du plan affiché.", required: true }],
+    success: [{ status: "200", description: "Si « Créer et pointer » est possible sur ce plan.", schema: {
+      schemaName: "ApiTakeoffManualPosteAllowedResponse", schema: z.object({ ok: z.literal(true), data: manualPosteAllowedSchema }), io: "output",
+    } }],
+  },
+  {
     id: "create-affaire-takeoff-manual-poste",
     method: "post",
     path: "/api/affaires/{projectId}/takeoff/manual-postes",
     summary: "Ajouter un poste depuis le plan d’une analyse",
-    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient). En une commande : le poste ajouté à la liste de l’affaire (désignation, unité comptée à la pièce, section facultative ; ni quantité ni prix) et sa réponse manuelle dans l’analyse nommée, sur son plan, sur les pages que l’analyse a lues. Sa quantité est celle de ses repères retenus une fois ses pages vérifiées ; rien n’est envoyé au devis sans la décision du membre dans la revue. Aucun appel d’IA, rien n’est facturé. Refusé tant que l’analyse n’a pas publié ses postes, sur une analyse qui n’est plus la dernière de son plan (copie du plan remplacée ou analyse plus récente) et sur un plan déjà envoyé au devis. La même clé d’intention rend le même poste, même si la liste a changé depuis ; une autre demande sous la même clé est refusée (409).",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient). En une commande : le poste ajouté à la liste de l’affaire (désignation, unité comptée à la pièce, base de mesure, précisions techniques et section facultatives ; ni quantité ni prix) et sa réponse manuelle dans l’analyse nommée, sur son plan, sur les pages que l’analyse a lues. Sa quantité est celle de ses repères retenus une fois ses pages vérifiées ; rien n’est envoyé au devis sans la décision du membre dans la revue. Aucun appel d’IA, rien n’est facturé. Refusé tant que l’analyse n’a pas publié ses postes, sur une analyse qui n’est plus la dernière de son plan (copie du plan remplacée ou analyse plus récente) et sur un plan déjà envoyé au devis. La même clé d’intention rend le même poste, même si la liste a changé depuis ; une autre demande sous la même clé est refusée (409).",
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
-    body: { schema: manualPosteRequestSchema, description: "Clé d’intention, analyse, désignation, unité et section facultative." },
+    body: { schema: manualPosteRequestSchema, description: "Clé d’intention, analyse, désignation, unité comptée, base de mesure, précisions et section facultatives." },
     success: [{ status: "200", description: "Le poste, sa réponse manuelle, la révision de la liste et si la demande est rejouée.", schema: {
       schemaName: "ApiTakeoffManualPosteResponse", schema: z.object({ ok: z.literal(true), data: manualPosteResultSchema }), io: "output",
     } }],

@@ -1,10 +1,9 @@
 "use client";
 
 import { MapPin, MapPinPlus, ScanSearch } from "lucide-react";
-import { useId, useState } from "react";
 
 import { useCountMarks, type CountMarksContextValue } from "@/components/takeoff/count-marks/CountMarksScope";
-import { NewPosteButton, NewPosteForm, useNewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
+import { NewPosteButton, useNewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { KeyChip } from "@/components/takeoff/count-marks/CountMarksFoot";
 import { Button } from "@/components/ui/button";
@@ -119,9 +118,9 @@ export function CountMarksWindowButton() {
 /**
  * The tools at the top of « Repères du poste », for a member who may correct the marks: « Ajouter un repère » (the
  * toolbar's pointing mode, pressed while it is on) and, where the symbol search is offered, « Chercher par exemple »,
- * which arms its rectangle on the sheet; where the screen knows the analysis shown, « Nouveau poste », which opens its
- * short form under them (NewPosteOnPlan). While a mark is placed or moved, the instruction of the gesture in words, with
- * « Annuler ». Each shows its key; the keys only accelerate.
+ * which arms its rectangle on the sheet; where the plan's analysis takes a poste pointed on it, « Nouveau poste », which
+ * opens the detail's one « Ajouter un poste » dialog on this plan (NewPosteOnPlan). While a mark is placed or moved, the
+ * instruction of the gesture in words, with « Annuler ». Each shows its key; the keys only accelerate.
  */
 export function CountMarksWindowTools({ bare = false }: {
   /** Inside the head of a poste with no mark: no rule of its own under it. */
@@ -130,8 +129,6 @@ export function CountMarksWindowTools({ bare = false }: {
   const search = useCountSymbolSearch();
   // Offered where the screen knows the analysis and the server says it is the plan's current one (the command's rule).
   const newPoste = useNewPosteOnPlan() && marks?.loaded?.view.newPoste ? true : false;
-  const [creating, setCreating] = useState(false);
-  const formId = useId();
   if (!marks || marks.status !== "ready" || !marks.canEdit) return null;
   const adding = marks.mode.kind === "add";
   const pointing = marks.mode.kind !== "idle";
@@ -151,10 +148,8 @@ export function CountMarksWindowTools({ bare = false }: {
             <ScanSearch aria-hidden="true" className="size-4" />Chercher par exemple
           </Button>
         ) : null}
-        {newPoste ? <NewPosteButton open={creating} controls={formId} disabled={pointing}
-          onToggle={() => setCreating((open) => !open)} /> : null}
+        {newPoste ? <NewPosteButton disabled={pointing} /> : null}
       </div>
-      {newPoste && creating && !pointing ? <NewPosteForm id={formId} onClose={() => setCreating(false)} /> : null}
       {pointing ? (
         <p className="flex flex-wrap items-center gap-2 text-xs text-foreground" role="status" data-testid="reperes-pointage">
           <span className="min-w-0 flex-1">

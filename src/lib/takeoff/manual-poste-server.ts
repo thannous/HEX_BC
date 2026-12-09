@@ -47,7 +47,8 @@ const DATABASE_REFUSALS: ReadonlyArray<[string, ManualPosteRefusal]> = [
 /** The gesture as the member made it: what they typed and chose, on which analysis. The list read is not part of it. */
 export function manualPosteGesture(input: ManualPosteRequest) {
   return itemListGestureDigest({ kind: "manual_poste", jobId: input.job_id.toLowerCase(), label: input.label.trim(),
-    unit: input.unit, sectionOfItemId: input.section_of_item_id?.toLowerCase() ?? null });
+    unit: input.unit, measurementBasis: input.measurement_basis ?? null, qualifiers: input.qualifiers ?? {},
+    sectionOfItemId: input.section_of_item_id?.toLowerCase() ?? null });
 }
 
 /**
@@ -108,7 +109,8 @@ export async function createManualPosteOnPlan(projectId: string, input: ManualPo
     try {
       next = withAddedItem(stored.revision, {
         intentId: intentKey, addedBy: context.userId, addedAt: new Date().toISOString(),
-        label: input.label.trim(), expectedUnit: input.unit, measurementBasis: null, qualifiers: {}, sectionPath,
+        label: input.label.trim(), expectedUnit: input.unit, measurementBasis: input.measurement_basis ?? null,
+        qualifiers: Object.fromEntries(Object.entries(input.qualifiers ?? {}).filter(([, value]) => value)), sectionPath,
       });
     } catch (caught) {
       // The list read already holds this tap's poste, recorded by a concurrent call since the intention was looked for.
@@ -126,4 +128,16 @@ export async function createManualPosteOnPlan(projectId: string, input: ManualPo
     if ("refused" in outcome && outcome.refused === "TAKEOFF_ITEM_LIST_STALE" && attempt === 0) continue;
     return answered(outcome);
   }
+}
+
+/**
+ * Whether the analysis of the plan shown takes a poste pointed on it now, for the member of the session (the command's
+ * rule: public.read_takeoff_manual_poste_allowed). A refused read offers nothing; the command decides anyway.
+ */
+export async function readManualPosteAllowed(projectId: string, jobId: string): Promise<boolean> {
+  const { context, project } = await requireAffaireAccess(projectId, "read");
+  const { data, error } = await context.supabase.rpc("read_takeoff_manual_poste_allowed", {
+    p_tenant_id: context.tenantId, p_project_id: project.id, p_job_id: jobId.toLowerCase() });
+  if (error) throw mapSupabaseError(error, "Impossible de vérifier l’analyse de ce plan.");
+  return data === true;
 }

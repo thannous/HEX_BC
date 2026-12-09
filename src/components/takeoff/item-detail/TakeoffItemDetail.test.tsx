@@ -992,16 +992,20 @@ describe("the counted marks of the item", () => {
   });
 
   // « Nouveau poste » (2026-12-09): the poste created on the plan is the one the detail shows next, on the same sheet.
-  it("shows the poste created from « Repères du poste » on the same plan and page", async () => {
+  it("opens one « Ajouter un poste » dialog from the strip and from « Repères du poste », and points the poste created", async () => {
     const created = "b0000000-0000-4000-8000-0000000000f1";
     const answerId = basinLine.readings[0]!.answer!.answerId;
     const posted: unknown[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: unknown, init?: RequestInit) => {
       const read = new URL(String(url), "https://app.test");
       if (read.pathname.endsWith("/manual-postes")) {
+        if ((init?.method ?? "GET") === "GET") return Response.json({ ok: true, data: { allowed: true } });
         posted.push(JSON.parse(String(init?.body)));
         return Response.json({ ok: true, data: { item_id: created, answer_id: "a0000000-0000-4000-8000-0000000000f1", list_revision: 3,
           replayed: false } });
+      }
+      if (read.pathname.endsWith("/item-list")) {
+        return Response.json({ ok: true, data: { canWrite: true, current: { revision: 2, items: [] } } });
       }
       if (!read.pathname.endsWith("/count-marks")) return new Response(null, { status: 404 });
       return Response.json({ ok: true, data: { answerId: read.searchParams.get("reponse"), page: 2, viewerId: MEMBER, revision: 0,
@@ -1011,12 +1015,17 @@ describe("the counted marks of the item", () => {
     }));
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2, answerId }));
     await settle();
+    // The strip's button and the marks' one open the same dialog, on this plan.
+    fireEvent.click(screen.getByRole("button", { name: "Nouveau poste : ajouter un poste manuel" }));
+    expect(await screen.findByRole("button", { name: "Créer et pointer" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    await settle();
     openMarks();
     fireEvent.click(await screen.findByRole("button", { name: "Nouveau poste" }));
-    const form = screen.getByRole("form", { name: "Nouveau poste" });
-    fireEvent.change(within(form).getByLabelText("Désignation"), { target: { value: "Siphon de sol" } });
+    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
     await act(async () => {
-      fireEvent.click(within(form).getByRole("button", { name: "Créer et pointer" }));
+      fireEvent.click(create);
     });
     await settle();
     expect(posted).toEqual([expect.objectContaining({ job_id: JOB_RDC, label: "Siphon de sol", unit: "u" })]);

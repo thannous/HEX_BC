@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/takeoff/manual-poste-server", () => ({ createManualPosteOnPlan: vi.fn() }));
+vi.mock("@/lib/takeoff/manual-poste-server", () => ({ createManualPosteOnPlan: vi.fn(), readManualPosteAllowed: vi.fn() }));
 
-import { POST } from "@/app/api/affaires/[projectId]/takeoff/manual-postes/route";
+import { GET, POST } from "@/app/api/affaires/[projectId]/takeoff/manual-postes/route";
 import { conflict } from "@/lib/http/api-error";
-import { createManualPosteOnPlan } from "@/lib/takeoff/manual-poste-server";
+import { createManualPosteOnPlan, readManualPosteAllowed } from "@/lib/takeoff/manual-poste-server";
 
 // « Nouveau poste » from the plan: the route reads its body against the contract, hands it to the server and answers its
 // receipt or its refusal in French. Fictional identifiers.
@@ -25,7 +25,8 @@ describe("POST /api/affaires/{projectId}/takeoff/manual-postes", () => {
     const response = await call({ ...body, section_of_item_id: null });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, data: receipt });
-    expect(createManualPosteOnPlan).toHaveBeenCalledWith(PROJECT, { ...body, section_of_item_id: null });
+    expect(createManualPosteOnPlan).toHaveBeenCalledWith(PROJECT, { ...body, section_of_item_id: null, measurement_basis: null,
+      qualifiers: {} });
   });
 
   it("refuses an empty designation or a unit not counted, in French, before the server", async () => {
@@ -55,5 +56,14 @@ describe("POST /api/affaires/{projectId}/takeoff/manual-postes", () => {
 
   it("answers 404 for an affaire identifier that is not one", async () => {
     expect((await call(body, "pas-un-identifiant")).status).toBe(404);
+  });
+
+  it("tells whether the analysis named takes a poste pointed on it, and refuses an analysis that is not one", async () => {
+    vi.mocked(readManualPosteAllowed).mockResolvedValue(true);
+    const job = "f0000000-0000-4000-8000-000000000001";
+    const response = await GET(new Request(`http://localhost/api?analyse=${job}`), { params: Promise.resolve({ projectId: PROJECT }) });
+    expect(await response.json()).toEqual({ ok: true, data: { allowed: true } });
+    expect(readManualPosteAllowed).toHaveBeenCalledWith(PROJECT, job);
+    expect((await GET(new Request("http://localhost/api?analyse=x"), { params: Promise.resolve({ projectId: PROJECT }) })).status).toBe(422);
   });
 });

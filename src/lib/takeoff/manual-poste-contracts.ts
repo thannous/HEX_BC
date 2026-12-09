@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { isTakeoffCountUnit } from "./units";
+
 /**
  * « Nouveau poste » from the plan: the member adds to the affaire's list an article no poste names and counts it on the
  * plan of the analysis being reviewed (public.create_takeoff_manual_poste). Its quantity is its count marks', so its unit
@@ -7,9 +9,11 @@ import { z } from "zod";
  * another poste), and the same intention key replays the same poste.
  */
 
-/** The units the form offers, each one the database counts (private.takeoff_count_unit_counts). */
+/** The counted units a poste pointed on the plan may take, each one the database counts (private.takeoff_count_unit_counts). */
 export const MANUAL_POSTE_UNITS = ["u", "pce", "ens", "lot"] as const;
 export type ManualPosteUnit = (typeof MANUAL_POSTE_UNITS)[number];
+
+const qualifier = z.string().trim().min(1).max(120).optional();
 
 export const MANUAL_POSTE_LABEL_MAX = 300;
 
@@ -22,10 +26,17 @@ export const manualPosteRequestSchema = z.object({
   job_id: z.string().uuid(),
   label: z.string().trim().min(1, "Désignation obligatoire.")
     .max(MANUAL_POSTE_LABEL_MAX, `Désignation : ${MANUAL_POSTE_LABEL_MAX} caractères au plus.`),
-  unit: z.enum(MANUAL_POSTE_UNITS, { message: "Choisissez une unité comptée à la pièce." }),
+  /** A unit that counts pieces (u, pce, ens, lot…): its quantity is its marks'. */
+  unit: z.string().trim().min(1).max(16).refine(isTakeoffCountUnit, "Choisissez une unité comptée à la pièce."),
+  measurement_basis: z.string().trim().max(300).nullable().optional().transform((value) => value ? value : null),
+  qualifiers: z.object({ network: qualifier, material: qualifier, diameter: qualifier }).strict().default({}),
   /** A poste of the list whose section the new one joins; absent or null for « Postes ajoutés ». */
   section_of_item_id: z.string().uuid().nullable().optional(),
 }).strict();
+
+/** Whether the analysis of the plan shown takes a poste pointed on it (« Créer et pointer »), for the member. */
+export const manualPosteAllowedQuerySchema = z.object({ analyse: z.string().uuid() }).strict();
+export const manualPosteAllowedSchema = z.object({ allowed: z.boolean() }).strict();
 
 export type ManualPosteRequest = z.infer<typeof manualPosteRequestSchema>;
 
