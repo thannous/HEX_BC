@@ -5,15 +5,15 @@ import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/** The sort of the products list: a key of the catalogue page (`sort` in the URL) and its direction (`dir`). */
-export type ProductsTableSort = { key: string; direction: "asc" | "desc" };
+/** The sort of a server-paginated list: a sort key (`sort` in the URL) and its direction (`dir`). */
+export type TableSort = { key: string; direction: "asc" | "desc" };
 
 /**
- * A column header of the products table that sorts the list on its column: the sorted one says its order
- * (aria-sort and an arrow); a click asks for the column's sort, the page reverses it when the column is already sorted.
- * Without `sort` and `onSort`, a plain header.
+ * A column header that sorts the list on its column: the sorted one says its order (aria-sort and an arrow); a click
+ * asks for the column's sort, the page reverses it when the column is already sorted. Without `sort` and `onSort`,
+ * a plain header.
  */
-export function ProductsSortableHeader({
+export function SortableHeader({
   sortKey,
   label,
   sort,
@@ -22,7 +22,7 @@ export function ProductsSortableHeader({
 }: {
   sortKey: string;
   label: string;
-  sort?: ProductsTableSort;
+  sort?: TableSort;
   onSort?: (key: string) => void;
   className?: string;
 }) {
@@ -49,4 +49,14 @@ export function ProductsSortableHeader({
       </Button>
     </th>
   );
+}
+
+/** The direction a header click asks for: the sorted column reverses, another starts in its own direction. */
+export function nextSortDirection(
+  current: TableSort,
+  key: string,
+  defaultDirection: "asc" | "desc" = "asc",
+): "asc" | "desc" {
+  if (key === current.key) return current.direction === "asc" ? "desc" : "asc";
+  return defaultDirection;
 }

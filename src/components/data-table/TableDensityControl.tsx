@@ -2,22 +2,22 @@
 
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 
-import type { ProductsTableDensity } from "@/components/products/products-table-density";
+import type { TableDensity } from "@/components/data-table/table-density";
 
-import styles from "./ProductsTableDensityControl.module.css";
+import styles from "./TableDensityControl.module.css";
 
-const CHOICES: Array<{ value: ProductsTableDensity; label: string }> = [
+const CHOICES: Array<{ value: TableDensity; label: string }> = [
   { value: "compact", label: "Compacte" },
   { value: "comfortable", label: "Confortable" },
 ];
 
-/** « Compacte / Confortable »: the height of the rows of the products table. */
-export function ProductsTableDensityControl({
+/** « Compacte / Confortable »: the height of the rows of a data table. */
+export function TableDensityControl({
   value,
   onChange,
 }: {
-  value: ProductsTableDensity;
-  onChange: (density: ProductsTableDensity) => void;
+  value: TableDensity;
+  onChange: (density: TableDensity) => void;
 }) {
   return (
     <SegmentedControl

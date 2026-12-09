@@ -1,8 +1,7 @@
 "use client";
 
+import { isQuickFilterValueActive, QuickFilterChips } from "@/components/data-table/QuickFilterChips";
 import type { ProductCatalogueCounters } from "@/components/products/product-view";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 /** A filter of the list (its URL parameter) and the single value a counter sets it to. */
 export type ProductQuickFilter = { key: "reference_price" | "catalogue_status" | "status"; value: string };
@@ -25,7 +24,7 @@ const QUICK_FILTERS: QuickFilterDefinition[] = [
 
 /** A counter is active when its filter holds its value alone. */
 export function isQuickFilterActive(filter: ProductQuickFilter, values: readonly string[]) {
-  return values.length === 1 && values[0] === filter.value;
+  return isQuickFilterValueActive(filter.value, values);
 }
 
 export function ProductsQuickFilters({
@@ -40,26 +39,17 @@ export function ProductsQuickFilters({
   onToggle: (filter: ProductQuickFilter, active: boolean) => void;
 }) {
   return (
-    <div role="group" aria-label="Filtres rapides" className="flex flex-wrap items-center gap-2 border-b border-border px-card py-2">
-      {QUICK_FILTERS.map((filter) => {
-        const active = isQuickFilterActive(filter, filterValues[filter.key]);
-        const count = counters ? filter.count(counters) : undefined;
-        return (
-          <Button
-            key={`${filter.key}:${filter.value}`}
-            variant={active ? "primary" : "outline"}
-            size="xs"
-            aria-pressed={active}
-            onClick={() => onToggle(filter, active)}
-            className="rounded-full px-3 font-medium shadow-none"
-          >
-            {filter.label}{" "}
-            <span className={cn("font-mono tabular-nums", active ? "opacity-90" : "text-muted-foreground")}>
-              {count === undefined ? "…" : count.toLocaleString("fr-FR")}
-            </span>
-          </Button>
-        );
-      })}
-    </div>
+    <QuickFilterChips
+      chips={QUICK_FILTERS.map((filter) => ({
+        id: `${filter.key}:${filter.value}`,
+        label: filter.label,
+        count: counters ? filter.count(counters) : undefined,
+        active: isQuickFilterActive(filter, filterValues[filter.key]),
+      }))}
+      onToggle={(id, active) => {
+        const filter = QUICK_FILTERS.find((candidate) => `${candidate.key}:${candidate.value}` === id);
+        if (filter) onToggle(filter, active);
+      }}
+    />
   );
 }

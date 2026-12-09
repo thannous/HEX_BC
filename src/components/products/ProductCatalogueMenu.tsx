@@ -6,7 +6,6 @@ import {
   DatabaseIcon,
   ListChecksIcon,
   DownloadIcon,
-  EllipsisIcon,
   FileSpreadsheetIcon,
   HistoryIcon,
   InfoIcon,
@@ -16,16 +15,13 @@ import {
   UsersIcon,
 } from "lucide-react";
 
+import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import type { ProductCatalogueCounters } from "@/components/products/product-view";
-import { buttonVariants } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TEMPLATE_FILE_URL } from "@/lib/catalogue/product-price-template-client";
 
@@ -54,14 +50,7 @@ export function ProductCatalogueMenu({
   onImportHistory?: () => void;
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label="Ouvrir les actions du catalogue"
-        className={buttonVariants({ variant: "outline", size: "icon-lg", className: "size-11" })}
-      >
-        <EllipsisIcon aria-hidden="true" className="size-5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80! max-w-[calc(100vw-2rem)] p-2" sideOffset={8}>
+    <PageActionsMenu label="Ouvrir les actions du catalogue">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="px-2 py-2 text-micro uppercase tracking-wide">
             État du catalogue
@@ -151,7 +140,6 @@ export function ProductCatalogueMenu({
           <TagsIcon aria-hidden="true" />
           Voir tous les tarifs
         </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </PageActionsMenu>
   );
 }

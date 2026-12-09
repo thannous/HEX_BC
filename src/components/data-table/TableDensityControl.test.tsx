@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ProductsTableDensityControl } from "@/components/products/ProductsTableDensityControl";
+import { TableDensityControl } from "@/components/data-table/TableDensityControl";
 import { productsTableDensityKey, useProductsTableDensity } from "@/components/products/products-table-density";
 
 /**
@@ -15,7 +15,7 @@ function Harness() {
   const [density, setDensity] = useProductsTableDensity();
   return (
     <>
-      <ProductsTableDensityControl value={density} onChange={setDensity} />
+      <TableDensityControl value={density} onChange={setDensity} />
       <output aria-label="Densité appliquée">{density}</output>
     </>
   );
@@ -26,7 +26,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-describe("ProductsTableDensityControl", () => {
+describe("TableDensityControl", () => {
   it("starts compact and remembers the comfortable rows (1, 2)", async () => {
     const user = userEvent.setup({ delay: null });
     const view = render(<Harness />);

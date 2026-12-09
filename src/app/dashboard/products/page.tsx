@@ -8,6 +8,8 @@ import useSWR from "swr";
 import { PlusIcon, RefreshCwIcon, TagsIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
+import { nextSortDirection } from "@/components/data-table/SortableHeader";
+import { TableDensityControl } from "@/components/data-table/TableDensityControl";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -27,7 +29,6 @@ import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
 import { ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
 import { ProductsTable } from "@/components/products/ProductsTable";
-import { ProductsTableDensityControl } from "@/components/products/ProductsTableDensityControl";
 import { useProductsTableDensity } from "@/components/products/products-table-density";
 import { TemplateImportBanner } from "@/components/products/TemplateImportBanner";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
@@ -690,7 +691,7 @@ export default function ProductsPage() {
               : "Identité, caractéristiques et prix de référence."}
           </p>
           <div className="flex shrink-0 items-center gap-1">
-            <ProductsTableDensityControl value={density} onChange={setDensity} />
+            <TableDensityControl value={density} onChange={setDensity} />
             <Link
               className={buttonVariants({
                 variant: "ghost",
@@ -793,10 +794,10 @@ export default function ProductsPage() {
           sort={{ key: sort, direction }}
           onSort={(key) => {
             // The sorted column reverses; another one starts in its own direction, as in the sort control.
-            const nextDirection: SortDirection = key === sort
-              ? (direction === "asc" ? "desc" : "asc")
-              : (PRODUCT_SORT_OPTIONS.find((option) => option.key === key)?.defaultDirection ?? "asc");
-            updateUrl({ sort: key, dir: nextDirection });
+            updateUrl({
+              sort: key,
+              dir: nextSortDirection({ key: sort, direction }, key, PRODUCT_SORT_OPTIONS.find((option) => option.key === key)?.defaultDirection),
+            });
           }}
           onCreate={openCreateForm}
           onTemplateImport={openTemplateImport}

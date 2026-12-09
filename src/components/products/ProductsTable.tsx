@@ -15,11 +15,12 @@ import {
   TagsIcon,
 } from "lucide-react";
 
+import { SortableHeader, type TableSort } from "@/components/data-table/SortableHeader";
+import { TableScrollRegion } from "@/components/data-table/TableScrollRegion";
 import type { ProductRecord } from "@/components/products/ProductFormModal";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { ProductPriceCell } from "@/components/products/ProductPriceCell";
-import { ProductsSortableHeader, type ProductsTableSort } from "@/components/products/ProductsSortableHeader";
 import type { ProductsTableDensity } from "@/components/products/products-table-density";
 import {
   PRODUCT_COLUMNS,
@@ -123,7 +124,7 @@ type ProductsTableProps = {
   /** Compact: one line per article; comfortable (default): the stacked cells. */
   density?: ProductsTableDensity;
   /** The list's sort; with `onSort`, the headers of the columns that have a sort key sort the list. */
-  sort?: ProductsTableSort;
+  sort?: TableSort;
   onSort?: (key: string) => void;
   onCreate: () => void;
   onTemplateImport: () => void;
@@ -172,15 +173,7 @@ export function ProductsTable({
   const COLUMN_COUNT = columns.length + 1 + (selectable ? 1 : 0);
   const allSelected = products.length > 0 && products.every((product) => selection.has(product.id));
   return (
-    // From md the region is bounded by the screen (above the shell's bottom band) and scrolls both ways under its
-    // stuck header row: its sideways scrollbar stays on screen instead of under the last of up to 100 rows. On a
-    // phone the page scrolls the rows and a swipe the columns.
-    <div
-      className="relative overflow-x-auto md:max-h-[calc(100dvh-var(--shell-bottom-offset)-var(--space-4))] md:overflow-y-auto"
-      role="region"
-      aria-label="Produits"
-      tabIndex={0}
-    >
+    <TableScrollRegion label="Produits">
       <table
         className={cn("data-table product-catalogue-table", defaultLayout ? "table-fixed" : "table-auto")}
         data-density={density}
@@ -204,7 +197,7 @@ export function ProductsTable({
                 ? COMPACT_HEADER_CLASS[column.id]
                 : cn("whitespace-nowrap", RIGHT_ALIGNED.has(column.id) && "text-right");
               return column.sortKey ? (
-                <ProductsSortableHeader
+                <SortableHeader
                   key={column.id}
                   className={className}
                   sortKey={column.sortKey}
@@ -529,6 +522,6 @@ export function ProductsTable({
           )}
         </tbody>
       </table>
-    </div>
+    </TableScrollRegion>
   );
 }

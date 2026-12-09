@@ -1,4 +1,4 @@
-/* The two row heights of the products table, side by side; the checked one carries the indicator. */
+/* The two row heights of a data table, side by side; the checked one carries the indicator. */
 .choices {
   position: relative;
   display: inline-grid;
