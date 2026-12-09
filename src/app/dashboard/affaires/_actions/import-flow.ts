@@ -21,6 +21,7 @@ import {
   DEFAULT_MARGIN_MULTIPLIER,
   DEFAULT_TAX_RATE_BP,
   IMPORT_DECISIONS_NOT_RECORDED_MESSAGE,
+  IMPORT_IMPOSED_PU_NOT_RECORDED_MESSAGE,
   IMPORT_MAPPING_CHANGED_MESSAGE,
   assertProjectAccessOrThrow,
   ensureImportProjectLink,
@@ -274,21 +275,29 @@ export async function getUnifiedImportFlowTakeoffCarryOverPreview(
   });
 }
 
+const REFUSAL_MESSAGES: Record<ConfirmUnifiedImportFlowRefusal["reason"], string> = {
+  mapping_changed: IMPORT_MAPPING_CHANGED_MESSAGE,
+  decisions_not_recorded: IMPORT_DECISIONS_NOT_RECORDED_MESSAGE,
+  imposed_pu_not_recorded: IMPORT_IMPOSED_PU_NOT_RECORDED_MESSAGE,
+};
+
 function refusal(importId: string, reason: ConfirmUnifiedImportFlowRefusal["reason"]): ConfirmUnifiedImportFlowRefusal {
-  return { mode: "refused", reason, importId,
-    message: reason === "mapping_changed" ? IMPORT_MAPPING_CHANGED_MESSAGE : IMPORT_DECISIONS_NOT_RECORDED_MESSAGE };
+  return { mode: "refused", reason, importId, message: REFUSAL_MESSAGES[reason] };
+}
+
+/** Whether an error or one of its causes carries one of these database codes in its message. */
+function hasDatabaseCode(error: unknown, codes: readonly string[]) {
+  for (let cause = error, depth = 0; cause && depth < 5; depth += 1) {
+    const message = typeof cause === "object" && "message" in cause ? String((cause as { message?: unknown }).message) : "";
+    if (codes.some((code) => message.includes(code))) return true;
+    cause = typeof cause === "object" && "cause" in cause ? (cause as { cause?: unknown }).cause : null;
+  }
+  return false;
 }
 
 /** Whether a refusal comes from the confirmation's own check: its mapping or its rows are no longer the import's. */
 function isImportConfirmationChanged(error: unknown) {
-  for (let cause = error, depth = 0; cause && depth < 5; depth += 1) {
-    const message = typeof cause === "object" && "message" in cause ? String((cause as { message?: unknown }).message) : "";
-    if (message.includes("DPGF_IMPORT_CONFIRMATION_STALE") || message.includes("DPGF_IMPORT_CONFIRMATION_ROWS_CHANGED")) {
-      return true;
-    }
-    cause = typeof cause === "object" && "cause" in cause ? (cause as { cause?: unknown }).cause : null;
-  }
-  return false;
+  return hasDatabaseCode(error, ["DPGF_IMPORT_CONFIRMATION_STALE", "DPGF_IMPORT_CONFIRMATION_ROWS_CHANGED"]);
 }
 
 /**
@@ -598,6 +607,11 @@ export async function confirmUnifiedImportFlow(
     });
   } catch (error) {
     if (isImportConfirmationChanged(error)) return refusal(parsed.data.importId, "mapping_changed");
+    // The engine 3 check of the database refused the amounts of lines carrying imposed sale prices (a database whose
+    // creation does not store them yet): the transaction created nothing.
+    if ((normalizedRows.imposedPu?.imposedLines ?? 0) > 0 && hasDatabaseCode(error, ["ESTIMATE_V3_PROJECTION_MISMATCH"])) {
+      return refusal(parsed.data.importId, "imposed_pu_not_recorded");
+    }
     throw new Error("Impossible de créer la version depuis l'import.", {
       cause: error,
     });

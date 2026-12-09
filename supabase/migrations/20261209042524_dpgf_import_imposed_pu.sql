@@ -9,7 +9,8 @@
 --   s'appliquent à l'insertion ; les montants sont revérifiés par estimate_v3_assert_draft_for_writer, qui lit déjà
 --   la colonne (private.estimate_v3_canonical_input, 20261208025932).
 -- Le corps installé est complété par remplacements ancrés (comme 20261125185936 et 20261208025932) : chaque ancre est
--- comptée avant d'être remplacée.
+-- comptée avant d'être remplacée. Les ancres suivent le corps installé, pas 20261121230719 : depuis 20261125185936,
+-- l'insertion lit jsonb_to_recordset(p_items).
 begin;
 set local lock_timeout = '2s';
 
@@ -23,8 +24,8 @@ begin
       E'      h_mo_atelier_per_unit,\n      h_mo_chantier_per_unit\n    )\n    select\n',
       E'      h_mo_atelier_per_unit,\n      h_mo_chantier_per_unit,\n      imposed_pu_ht_cents -- PU imposé (ajout)\n    )\n    select\n'),
     ('public.persist_estimate_creation_atomic(uuid,uuid,uuid,jsonb,jsonb,jsonb,uuid)'::regprocedure, 1,
-      E'      item.h_mo_chantier_per_unit\n    from jsonb_to_recordset(public.estimate_fo_price_origin_write_input(p_items)) as item(\n',
-      E'      item.h_mo_chantier_per_unit,\n      item.imposed_pu_ht_cents -- PU imposé (ajout)\n    from jsonb_to_recordset(public.estimate_fo_price_origin_write_input(p_items)) as item(\n'),
+      E'      item.h_mo_chantier_per_unit\n    from jsonb_to_recordset(p_items) as item(\n',
+      E'      item.h_mo_chantier_per_unit,\n      item.imposed_pu_ht_cents -- PU imposé (ajout)\n    from jsonb_to_recordset(p_items) as item(\n'),
     ('public.persist_estimate_creation_atomic(uuid,uuid,uuid,jsonb,jsonb,jsonb,uuid)'::regprocedure, 1,
       E'      h_mo_chantier_per_unit numeric\n    );\n    perform public.estimate_creation_replay_item_effects_for_writer(\n',
       E'      h_mo_chantier_per_unit numeric,\n      imposed_pu_ht_cents integer -- PU imposé (ajout)\n    );\n    perform public.estimate_creation_replay_item_effects_for_writer(\n')

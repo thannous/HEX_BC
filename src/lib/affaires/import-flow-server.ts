@@ -313,6 +313,14 @@ export const IMPORT_MAPPING_CHANGED_MESSAGE =
 export const IMPORT_DECISIONS_NOT_RECORDED_MESSAGE =
   "Le mappage est enregistré, mais pas les choix de structure de l’import : confirmez de nouveau pour les enregistrer.";
 
+/**
+ * What the member reads when the database's engine 3 check refuses the created amounts of an import carrying imposed
+ * sale prices: the creation of the draft is cancelled (one transaction), typically before the creation learns them.
+ */
+export const IMPORT_IMPOSED_PU_NOT_RECORDED_MESSAGE =
+  "Création annulée : les prix imposés n'ont pas pu être enregistrés. Vérifiez que la migration de l'import à PU " +
+  "imposés est appliquée.";
+
 export function toRpcImportLines(lines: ValidImportFlowLine[]): RpcImportLinesPayload[] {
   return lines.map((line) => ({
     item_type: "line",

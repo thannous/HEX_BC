@@ -548,6 +548,30 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     await expect(confirm(true)).resolves.toEqual(MAPPING_CHANGED);
   });
 
+  it("names a creation refused because its imposed sale prices were not stored, not a generic failure", async () => {
+    const imposedColumns = { ...COLUMNS, PU: "imposed_pu_ht" };
+    stub(FOOTER_SHEET.slice(0, 1).map((raw, index) => storedRow(index, raw, imposedColumns)));
+    vi.mocked(createMapping).mockResolvedValueOnce({ mapping: { id: "mapping-created", column_mapping: imposedColumns },
+      mapped_row_ids: ["mapped-0"] } as never);
+    const projectionMismatch = new Error("ESTIMATE_CANONICAL_PERSIST_FAILED", {
+      cause: { code: "22023", message: "ESTIMATE_V3_PROJECTION_MISMATCH" },
+    });
+    vi.mocked(persistCanonicalEstimate).mockRejectedValueOnce(projectionMismatch);
+    await expect(confirmUnifiedImportFlow({ importId: IMPORT_ID, projectId: PROJECT_ID, mapping: { ...imposedColumns },
+      createEstimate: true, structurePlan: { decisions: [] }, rowsDigest: PREVIEW_DIGEST })).resolves.toEqual({
+      mode: "refused", reason: "imposed_pu_not_recorded", importId: IMPORT_ID,
+      message: "Création annulée : les prix imposés n'ont pas pu être enregistrés. Vérifiez que la migration de " +
+        "l'import à PU imposés est appliquée.",
+    });
+    expect(vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0].source).toMatchObject({ engine: 3 });
+    // Without imposed prices, the same failure stays the generic one.
+    stub(FOOTER_SHEET.slice(0, 1).map((raw, index) => storedRow(index, raw)));
+    vi.mocked(createMapping).mockResolvedValueOnce({ mapping: { id: "mapping-created", column_mapping: COLUMNS },
+      mapped_row_ids: ["mapped-0"] } as never);
+    vi.mocked(persistCanonicalEstimate).mockRejectedValueOnce(projectionMismatch);
+    await expect(confirm(true)).rejects.toThrow("Impossible de créer la version depuis l'import.");
+  });
+
   it("records the rows it wrote, the footer rows the import left out and the database's digest of them", async () => {
     stub(FOOTER_SHEET.map((raw, index) => storedRow(index, raw)));
     await confirm(true);

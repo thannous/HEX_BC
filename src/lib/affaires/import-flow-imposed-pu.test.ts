@@ -139,6 +139,42 @@ describe("PU de vente imposé HT à l'import (moteur 3)", () => {
     } })).toBeNull();
   });
 
+  it("ne lit une réserve que sur le mot entier « réserve » ou « sous réserve »", () => {
+    const result = normalizeMappedRowsForEstimateCreation([
+      row("W1", 1, { designation: "Réservoir tampon de 500 litres", quantity: 1, unit: "u", imposed_pu_ht: "",
+        notes: "Réservoir tampon de 500 litres" }),
+      row("W2", 2, { quantity: 1, unit: "u", imposed_pu_ht: "Réservoir" }),
+      row("W3", 3, { quantity: 1, unit: "u", imposed_pu_ht: "RESERVE." }),
+      row("W4", 4, { quantity: 1, unit: "u", imposed_pu_ht: "", notes: "Sous réserve, relevé à faire" }),
+    ], V3_PREVIEW);
+
+    // « Réservoir » sans PU : une ligne sans PU, sans trace de réserve ; dans la cellule de PU, un PU illisible.
+    expect(lineById(result, "W1")).toMatchObject({ pricingStatus: "not_priced" });
+    expect(lineById(result, "W1").sourceMetadata).not.toHaveProperty("dpgf_reserve");
+    expect(result.invalidLines).toEqual([{ mappedRowId: "W2", rowIndex: 2, reason: "invalid_imposed_pu" }]);
+    expect(lineById(result, "W3").sourceMetadata).toMatchObject({ dpgf_reserve: true, dpgf_reserve_text: "RESERVE." });
+    expect(lineById(result, "W4").sourceMetadata).toMatchObject({ dpgf_reserve: true });
+    expect(result.imposedPu).toMatchObject({ withoutPuLines: 1, reserveLines: 2,
+      reserveRows: [{ rowIndex: 3, title: "Poste W3" }, { rowIndex: 4, title: "Poste W4" }] });
+  });
+
+  it("donne la priorité à la réserve explicite du PU sur le statut de l'unité", () => {
+    const result = normalizeMappedRowsForEstimateCreation([
+      row("H1", 1, { quantity: 1, unit: "HL", imposed_pu_ht: "Réserve" }),
+      // Une réserve des seules notes ne change pas un statut lu dans l'unité.
+      row("H2", 2, { quantity: 1, unit: "HL", imposed_pu_ht: "", notes: "Réserve : hors marché ?" }),
+    ], V3_PREVIEW);
+    const [h1, h2] = toRpcImportItems(result.validItems);
+
+    expect(h1).toMatchObject({ pricing_status: "not_priced", line_total_ht_cents: 0,
+      source_metadata: { dpgf_reserve: true, dpgf_reserve_text: "Réserve" } });
+    expect(h1).not.toHaveProperty("imposed_pu_ht_cents");
+    expect(h2).toMatchObject({ pricing_status: "out_of_scope" });
+    expect(h2?.source_metadata).not.toHaveProperty("dpgf_reserve");
+    expect(result.imposedPu).toMatchObject({ reserveLines: 1, reserveRows: [{ rowIndex: 1, title: "Poste H1" }],
+      statusLines: 1, withoutPuLines: 0 });
+  });
+
   it("refuse la colonne hors de l'import avec aperçu (aucun PU imposé perdu en silence)", () => {
     const direct = normalizeMappedRowsForEstimateCreation(IMPOSED_ROWS, { ...V3_PREVIEW, entry: "direct" });
 

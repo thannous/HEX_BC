@@ -333,7 +333,8 @@ type ImposedPuField =
   | { status: "invalid" }
   | { status: "value"; cents: number };
 
-const RESERVE_MENTION = /^(sous\s+)?r[ée]serv/iu;
+// The whole word « réserve » or « sous réserve », then the end, a blank or a punctuation mark: never « Réservoir ».
+const RESERVE_MENTION = /^(?:sous\s+)?r[ée]serve(?=$|[\s\p{P}])/iu;
 // The imposed PU column (integer cents of the estimate_items_imposed_pu_check, an int4).
 const IMPOSED_PU_MAX_CENTS = 2_147_483_647;
 
@@ -743,9 +744,9 @@ export function normalizeMappedRowsForEstimateCreation(
       const unit = normalizeMeasurementUnit(normalizeOptionalText(row.mappedRow.unit));
       let pricingStatus: EstimateV3PricingStatus = unit.pricingStatus ?? "priced";
       // « PU de vente imposé HT » mapped: a priced line takes it as its PU de vente imposé; without one (empty,
-      // absent or 0) it is « Non chiffrée », never a PU at 0. « Réserve » is « Non chiffrée » too, the status a written
-      // reserve belongs to (offer-choice.ts), and stays marked in its source metadata. A status mention of the unit
-      // wins over the PU cell, as before.
+      // absent or 0) it is « Non chiffrée », never a PU at 0. « Réserve » in the PU cell is « Non chiffrée » whatever
+      // the unit says, the status a written reserve belongs to (offer-choice.ts), and stays marked in its source
+      // metadata. Otherwise a status mention of the unit wins over the PU cell, as before.
       const imposedField = imposedPu ? readImposedPuField(row.mappedRow[IMPOSED_PU_MAPPING_TARGET]) : null;
       // An unreadable PU is refused by name, unless the unit already gives the line another status.
       if (imposedField?.status === "invalid" && pricingStatus === "priced") {
@@ -753,18 +754,19 @@ export function normalizeMappedRowsForEstimateCreation(
         continue;
       }
       let imposedPuHtCents: number | null = null;
-      if (imposedField && pricingStatus === "priced") {
+      // « Réserve » in the PU cell, or a priced line without a PU whose notes start with it (« Réserve : … »).
+      let reserveText: string | null = null;
+      if (imposedField?.status === "reserve") {
+        pricingStatus = "not_priced";
+        reserveText = imposedField.text;
+      } else if (imposedField && pricingStatus === "priced") {
         if (imposedField.status === "value") imposedPuHtCents = imposedField.cents;
         else if (imposedField.status === "mention") pricingStatus = imposedField.pricingStatus;
-        else pricingStatus = "not_priced";
+        else {
+          pricingStatus = "not_priced";
+          if (notes !== null && RESERVE_MENTION.test(notes)) reserveText = notes;
+        }
       }
-      // « Réserve » in the PU cell, or a line without a PU whose notes start with it (« Réserve : … », « Sous réserve… »).
-      const reserveText = imposedField?.status === "reserve"
-        ? imposedField.text
-        : (imposedField?.status === "missing" || imposedField?.status === "zero") && notes !== null &&
-            RESERVE_MENTION.test(notes)
-          ? notes
-          : null;
       const priced = pricingStatus === "priced";
       const v3LaborRole = priced && (hoursPerUnit ?? 0) > 0 ? (context.laborRole ?? null) : null;
       let v3Line: ReturnType<typeof computeImportLineV3>;
