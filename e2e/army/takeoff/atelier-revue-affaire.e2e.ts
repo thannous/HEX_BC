@@ -75,7 +75,7 @@ function panelStates() {
 
 function pdfFrameLayout() {
   const frame = document.querySelector('[aria-label="PDF source de la preuve"] [data-testid="poste-detail-plan"]');
-  const canvas = frame?.querySelector<HTMLCanvasElement>("canvas[role=img]");
+  const canvas = frame?.querySelector<HTMLCanvasElement>("canvas[role=img]:not([hidden])");
   if (!frame || !canvas?.width || !canvas.height) return null;
   const bounds = frame.getBoundingClientRect();
   const sheet = canvas.getBoundingClientRect();
@@ -969,7 +969,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Vue du plan");
     };
     const centrePixel = () => browser.evaluate(() => {
-      const c = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]');
+      const c = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]:not([hidden])');
       const ctx = c?.getContext("2d");
       return c?.width && c.height && ctx ? Array.from(ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data) : null;
     });
