@@ -138,15 +138,27 @@ export async function readManualAnswerItems(client: Client, input: {
   const { data: answers, error } = await client.from("takeoff_item_answers").select("id, item_id, list_revision_id")
     .eq("tenant_id", input.tenantId).eq("project_id", input.projectId).in("id", [...input.answerIds]);
   if (error) throw mapSupabaseError(error, failure);
-  const { data: entries, error: entriesError } = answers?.length ? await client.from("takeoff_list_revision_entries")
-    .select("revision_id, item_id, source_key, label, expected_unit, measurement_basis, qualifiers, sections, synonyms, origin, reference_quantity")
-    .eq("tenant_id", input.tenantId).eq("project_id", input.projectId)
-    .in("revision_id", [...new Set(answers.map(({ list_revision_id }) => list_revision_id))])
-    .in("item_id", [...new Set(answers.map(({ item_id }) => item_id))]) : { data: [], error: null };
-  if (entriesError) throw mapSupabaseError(entriesError, failure);
+  // The exact (revision, item) pairs only, read revision by revision: each creation revision holds every poste added
+  // before it, so crossing all revisions with all items would read far more rows than the API answers at once.
+  const byRevision = new Map<string, string[]>();
+  for (const answer of answers ?? []) byRevision.set(answer.list_revision_id, [...(byRevision.get(answer.list_revision_id) ?? []), answer.item_id]);
+  const reads = [...byRevision].flatMap(([revisionId, itemIds]) => {
+    const unique = [...new Set(itemIds)];
+    return Array.from({ length: Math.ceil(unique.length / 500) }, (_, index) => ({ revisionId, itemIds: unique.slice(index * 500, index * 500 + 500) }));
+  });
+  const entries: Array<Record<string, unknown> & { revision_id: string; item_id: string }> = [];
+  for (let start = 0; start < reads.length; start += 8) {
+    const answered = await Promise.all(reads.slice(start, start + 8).map(({ revisionId, itemIds }) => client.from("takeoff_list_revision_entries")
+      .select("revision_id, item_id, source_key, label, expected_unit, measurement_basis, qualifiers, sections, synonyms, origin, reference_quantity")
+      .eq("tenant_id", input.tenantId).eq("project_id", input.projectId).eq("revision_id", revisionId).in("item_id", itemIds)));
+    for (const { data, error: entriesError } of answered) {
+      if (entriesError) throw mapSupabaseError(entriesError, failure);
+      entries.push(...((data ?? []) as typeof entries));
+    }
+  }
   return input.answerIds.map((answerId) => {
     const answer = answers?.find(({ id }) => id.toLowerCase() === answerId.toLowerCase());
-    const entry = answer && (entries ?? []).find((row) => row.revision_id === answer.list_revision_id && row.item_id === answer.item_id);
+    const entry = answer && entries.find((row) => row.revision_id === answer.list_revision_id && row.item_id === answer.item_id);
     if (!entry) throw internalError(failure);
     return posteFromStoredEntry(entry as unknown as StoredItemListEntry);
   });

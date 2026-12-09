@@ -6,7 +6,7 @@ vi.mock("@/lib/takeoff/item-list-server", async (importOriginal) => ({
   readSealedItemListItems: vi.fn(),
 }));
 
-import { readSealedItemListItems } from "@/lib/takeoff/item-list-server";
+import { readManualAnswerItems, readSealedItemListItems } from "@/lib/takeoff/item-list-server";
 import { readItemSendFacts } from "@/lib/takeoff/item-send-facts-server";
 
 // « Nouveau poste » (2026-12-09): a plan whose analysis holds a manual answer. Its poste is in no sealed list; before the
@@ -63,5 +63,36 @@ describe("readItemSendFacts", () => {
     expect(facts.reading.items.map(({ id, label }) => [id, label])).toEqual([[LAVABO, "Lavabo"], [SIPHON, "Siphon de sol"]]);
     expect(facts.reading.items[1]?.sections).toEqual([{ id: "postes-ajoutes", title: "Postes ajoutés", order: 1000000 }]);
     expect(facts.reading.scope).toEqual([LAVABO, SIPHON]);
+  });
+});
+
+describe("readManualAnswerItems", () => {
+  it("finds each manual poste's own entry when the revisions crossed with the items exceed the API's 1,000 rows", async () => {
+    const count = 60;
+    const id = (prefix: string, n: number) => `${prefix}-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    // Poste n is created by revision n, which also holds every poste added before it: 1,830 rows crossed.
+    const answers = Array.from({ length: count }, (_, n) => ({ id: id("aaaaaaaa", n), item_id: id("bbbbbbbb", n),
+      list_revision_id: id("cccccccc", n), tenant_id: TENANT, project_id: PROJECT }));
+    const entries = answers.flatMap((answer, n) => answers.slice(0, n + 1).map((earlier) => ({ revision_id: answer.list_revision_id,
+      item_id: earlier.item_id, source_key: `manual:${earlier.item_id}`, label: `Poste ${earlier.item_id}`, expected_unit: "u",
+      measurement_basis: null, qualifiers: {}, sections: [], synonyms: [], reference_quantity: null, tenant_id: TENANT, project_id: PROJECT,
+      origin: { kind: "manual", intentId: earlier.id, addedBy: TENANT, addedAt: "2026-12-09T08:00:00.000Z", addedInRevision: n + 1 } })));
+    const tables: Record<string, Array<Record<string, unknown>>> = { takeoff_item_answers: answers, takeoff_list_revision_entries: entries };
+    const from = (table: string) => {
+      const filters: Array<(row: Record<string, unknown>) => boolean> = [];
+      const builder = {
+        select: () => builder,
+        eq: (column: string, value: unknown) => { filters.push((row) => row[column] === value); return builder; },
+        in: (column: string, values: unknown[]) => { filters.push((row) => values.includes(row[column])); return builder; },
+        // PostgREST answers 1,000 rows at most (supabase/config.toml max_rows).
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: (tables[table] ?? [])
+          .filter((row) => filters.every((filter) => filter(row))).slice(0, 1000), error: null }).then(resolve),
+      };
+      return builder;
+    };
+    const items = await readManualAnswerItems({ from } as never, { tenantId: TENANT, projectId: PROJECT,
+      answerIds: answers.map(({ id: answerId }) => answerId) });
+    expect(entries.length).toBeGreaterThan(1000);
+    expect(items.map(({ id: itemId }) => itemId)).toEqual(answers.map(({ item_id }) => item_id));
   });
 });
