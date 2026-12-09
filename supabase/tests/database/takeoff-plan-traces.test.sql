@@ -675,6 +675,8 @@ select is(pg_temp.surfaces(926,6,pg_temp.add(14008,305,'surface',
   '[{"x":0,"y":0.5},{"x":0.5,"y":0.5},{"x":0.5,"y":1},{"x":0.28125,"y":1},{"x":0.28125,"y":0.625},
     {"x":0.25,"y":0.625},{"x":0.25,"y":1},{"x":0,"y":1}]'), pg_temp.add(14009,305,'surface',pg_temp.rect(252,800,292,864)))
   ->> 'outcome','applied','disconnected wall bands of a concave outline are tested individually');
+select is(pg_temp.surfaces(927,7,pg_temp.add(14010,304,'surface',pg_temp.rect(700,800,706,806)),
+  pg_temp.add(14011,304,'surface',pg_temp.rect(703,800,709,806))) ->> 'outcome','applied','a thin piece of exactly half counts as a band');
 reset role;
 
 -- 6 (deletion). The test-data purge deletes an affaire with tracés, scales, states, commands and journal (the cascade runs

@@ -108,6 +108,15 @@ describe("two runs", () => {
 });
 
 describe("two surfaces", () => {
+  it("allows half of a six-point square far from the page origin and refuses a little more", () => {
+    const square = (x: number) => [[x, 800], [x + 6, 800], [x + 6, 806], [x, 806]]
+      .map(([px, py]) => ({ x: px / 1000, y: py / 1000 }));
+    const earlier = kept(1, square(700), { itemId: POSTE, kind: "surface" });
+    const compare = (x: number) => checkTraceOverlaps([adding(square(x), { kind: "surface" })], [earlier], { width: 1000, height: 1000 });
+    expect(compare(703)).toEqual([]);
+    expect(compare(702.99)[0]?.refused).toBe(true);
+  });
+
   it("counts exactly ten percent even when the normalised shoelace area rounds upward", () => {
     const square = (x: number) => [{ x, y: 0 }, { x: x + 0.1, y: 0 }, { x: x + 0.1, y: 0.1 }, { x, y: 0.1 }];
     const earlier = kept(1, square(0), { itemId: POSTE, kind: "surface" });
