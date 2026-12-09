@@ -47,10 +47,12 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
   }
 
   // Once the automatic start is on, this page's former launch links (`launch=1`, old bookmarks) lead to the affaire's options.
-  // A failed read of the activation is taken as « on »: the zone decides from its own read.
+  // A failed read of the activation is taken as « on »: the zone decides from its own read. Read only where it is used:
+  // for such a link, and for the zone below.
   const query = (await searchParams) ?? {};
-  const launchRequestsActive = await isTakeoffLaunchActive().catch(() => true);
-  if (launchRequestsActive && query.launch === "1") {
+  let launchActivation: Promise<boolean> | undefined;
+  const readLaunchActive = () => launchActivation ??= isTakeoffLaunchActive().catch(() => true);
+  if (query.launch === "1" && await readLaunchActive()) {
     const planSetId = typeof query.launchPlanSet === "string" ? query.launchPlanSet : undefined;
     redirect(affaireTakeoffZoneHref(projectId, { openOptions: true, planSetId }));
   }
@@ -84,14 +86,18 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
     if (perimeter.kind === "invalid") notFound();
     // A version given twice names none: not found, as the review's access check answered it.
     if (perimeter.kind === "analysis" && Array.isArray(query.versionId)) notFound();
+    // The affaire's name and the sent count's proof are read alongside the perimeter's opening, and answered after it:
+    // a refused perimeter is « not found » whatever they answer, as when they were read after it.
+    const detail = readItemDetailAddress(search);
+    const header = Promise.all([
+      fetchAffaireProjectBasic(projectId),
+      detail.kind === "detail" ? readSentCountProofKey(projectId, detail.address) : null,
+    ]);
+    header.catch(() => undefined);
     const opening = perimeter.kind === "analysis" ? await openAnalysisPerimeter({ projectId, jobId: perimeter.jobId,
       planKey: perimeter.planKey, versionId: query.versionId as string | undefined, search }) : null;
     if (perimeter.kind === "analysis" && !opening) notFound();
-    const detail = readItemDetailAddress(search);
-    const [project, sentCountProofKey] = await Promise.all([
-      fetchAffaireProjectBasic(projectId),
-      detail.kind === "detail" ? readSentCountProofKey(projectId, detail.address) : null,
-    ]).catch(notFoundOrRethrow);
+    const [project, sentCountProofKey] = await header.catch(notFoundOrRethrow);
     return (
       // The detail takes the whole height: a tool screen, its trail at the start of its top row (no line of its own over
       // the plan, which would move it).
@@ -124,7 +130,7 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
     return <TakeoffEarlierAnalysisScreen projectId={project.id} projectName={project.name} view={earlier.view} query={search} />;
   }
 
-  const canAddPoste = await canWriteAffaireItemList(projectId);
+  const [canAddPoste, launchRequestsActive] = await Promise.all([canWriteAffaireItemList(projectId), readLaunchActive()]);
   return <AffaireTakeoffContent projectId={projectId} tenantId={tenantId} profileId={profile?.id ?? null}
     viewerRole={profile?.tenant_role ?? null} query={query} launchRequestsActive={launchRequestsActive}
     canAddPoste={canAddPoste} />;
