@@ -18,6 +18,8 @@ import {
 import type { ProductRecord } from "@/components/products/ProductFormModal";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
+import { ProductPriceCell } from "@/components/products/ProductPriceCell";
+import type { ProductsTableDensity } from "@/components/products/products-table-density";
 import {
   PRODUCT_COLUMNS,
   defaultProductColumns,
@@ -80,26 +82,19 @@ function supplierPriceCountLabel(count: number) {
   return `${count.toLocaleString("fr-FR")} ${count === 1 ? "tarif" : "tarifs"}`;
 }
 
-function formatDateOnly(value: string | null) {
-  const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return value ?? "";
-  return `${match[3]}/${match[2]}/${match[1]}`;
+function characteristicsMain(product: ProductView) {
+  return [product.material, product.grade].filter(Boolean).join(" ") || "Non renseigné";
 }
 
-function referencePriceSourceLabel(product: ProductView) {
-  if (product.reference_price_validation_id) {
-    return `Référence validée · pour ${product.reference_quantity} ${product.unit || "u"}`;
-  }
-  if (product.unit_price_cents === 0) return "À définir à partir des offres";
-  if (!product._referencePriceSourceOrderId) return "Saisie interne";
+function characteristicsDetails(product: ProductView) {
+  return (
+    [product._supplyTypeName, product.product_type, product.dimensions, product.standard].filter(Boolean).join(" · ") ||
+    "Sans caractéristique"
+  );
+}
 
-  const source = [
-    product._referencePriceSourceSupplierName,
-    product._referencePriceSourceOrderReference,
-    formatDateOnly(product._referencePriceSourceDate),
-  ].filter(Boolean);
-
-  return `Dernier achat confirmé${source.length > 0 ? ` · ${source.join(" · ")}` : ""}`;
+function characteristicsTitle(product: ProductView) {
+  return `${characteristicsMain(product)} · ${characteristicsDetails(product)}`;
 }
 
 function freshnessLabel(status: ProductView["_priceStatus"]) {
@@ -137,6 +132,8 @@ type ProductsTableProps = {
   /** Products matching the current filters. */
   totalItems: number;
   updatingStatusId: string | null;
+  /** Compact: one line per article; comfortable (default): the stacked cells. */
+  density?: ProductsTableDensity;
   onCreate: () => void;
   onTemplateImport: () => void;
   /** The costing workbook import: offered on an empty base to an office that already keeps one. */
@@ -159,6 +156,7 @@ export function ProductsTable({
   isCatalogueEmpty,
   totalItems,
   updatingStatusId,
+  density = "comfortable",
   onCreate,
   onTemplateImport,
   workbookImportHref,
@@ -174,13 +172,18 @@ export function ProductsTable({
   const selection = selectedIds ?? new Set<string>();
   // The default columns keep their narrow-screen layout; a chosen set shows every column it holds and the table
   // scrolls sideways inside its region.
-  const compact = isDefaultProductColumns(visibleColumns);
+  const defaultLayout = isDefaultProductColumns(visibleColumns);
+  // The row height, whatever the columns: compact rows hold every cell on one line.
+  const dense = density === "compact";
   const columns = PRODUCT_COLUMNS.filter((column) => column.fixed || visibleColumns.has(column.id));
   const COLUMN_COUNT = columns.length + 1 + (selectable ? 1 : 0);
   const allSelected = products.length > 0 && products.every((product) => selection.has(product.id));
   return (
     <div className="relative overflow-x-auto" role="region" aria-label="Produits" tabIndex={0}>
-      <table className={cn("data-table product-catalogue-table", compact ? "table-fixed md:table-auto" : "table-auto")}>
+      <table
+        className={cn("data-table product-catalogue-table", defaultLayout ? "table-fixed md:table-auto" : "table-auto")}
+        data-density={density}
+      >
         <thead>
           <tr>
             {selectable ? (
@@ -198,7 +201,7 @@ export function ProductsTable({
             {columns.map((column) => (
               <th
                 key={column.id}
-                className={compact
+                className={defaultLayout
                   ? COMPACT_HEADER_CLASS[column.id]
                   : cn("whitespace-nowrap", RIGHT_ALIGNED.has(column.id) && "text-right")}
                 scope="col"
@@ -270,6 +273,21 @@ export function ProductsTable({
                 product.unit_price_cents !== 0 || Boolean(product.reference_price_validation_id);
               const isUpdating = updatingStatusId === product.id;
               const isDraft = product.catalogue_status === "draft";
+              const marks = (
+                <>
+                  {isDraft ? (
+                    <Badge variant="warning" size="sm">
+                      Brouillon
+                    </Badge>
+                  ) : null}
+                  {isDraft && product.created_from_material_request ? (
+                    <Badge variant="info" size="sm" title="Créé depuis une demande de matériel">
+                      Nouveau
+                    </Badge>
+                  ) : null}
+                  {!product.is_active ? <Badge size="sm">Archivé</Badge> : null}
+                </>
+              );
 
               return (
                 <tr key={product.id}>
@@ -293,8 +311,13 @@ export function ProductsTable({
                     switch (column.id) {
                       case "reference":
                         return (
-                          <td key={column.id} className={compact ? "hidden lg:table-cell" : "whitespace-nowrap"}>
-                            <span className={cn("font-mono text-xs text-foreground-secondary", compact && "break-all")}>
+                          <td key={column.id} className={defaultLayout ? "hidden lg:table-cell" : "whitespace-nowrap"}>
+                            <span
+                              className={cn(
+                                "font-mono text-xs text-foreground-secondary",
+                                dense ? "whitespace-nowrap" : defaultLayout && "break-all",
+                              )}
+                            >
                               {product.reference || "Sans référence"}
                             </span>
                           </td>
@@ -302,42 +325,49 @@ export function ProductsTable({
                       case "designation":
                         return (
                           <td key={column.id}>
-                            <div className={cn("break-words text-sm font-semibold leading-snug text-foreground", !compact && "min-w-56")}>
-                              {product.designation}
-                            </div>
-                            {compact ? (
-                              <div className="mt-1 break-all font-mono text-micro text-muted-foreground lg:hidden">
-                                {product.reference || "Sans référence"}
-                              </div>
-                            ) : null}
-                            {isDraft || !product.is_active ? (
-                              <div className="mt-1 flex flex-wrap gap-1">
-                                {isDraft ? (
-                                  <Badge variant="warning" size="sm">
-                                    Brouillon
-                                  </Badge>
+                            {dense ? (
+                              <div className="flex min-w-0 max-w-[60ch] items-center gap-2">
+                                <span className="truncate text-sm font-semibold text-foreground" title={product.designation}>
+                                  {product.designation}
+                                </span>
+                                {defaultLayout ? (
+                                  <span className="shrink-0 font-mono text-micro text-muted-foreground lg:hidden">
+                                    {product.reference || "Sans référence"}
+                                  </span>
                                 ) : null}
-                                {isDraft && product.created_from_material_request ? (
-                                  <Badge variant="info" size="sm" title="Créé depuis une demande de matériel">
-                                    Nouveau
-                                  </Badge>
-                                ) : null}
-                                {!product.is_active ? <Badge size="sm">Archivé</Badge> : null}
+                                {marks}
                               </div>
-                            ) : null}
+                            ) : (
+                              <>
+                                <div className={cn("break-words text-sm font-semibold leading-snug text-foreground", !defaultLayout && "min-w-56")}>
+                                  {product.designation}
+                                </div>
+                                {defaultLayout ? (
+                                  <div className="mt-1 break-all font-mono text-micro text-muted-foreground lg:hidden">
+                                    {product.reference || "Sans référence"}
+                                  </div>
+                                ) : null}
+                                {isDraft || !product.is_active ? <div className="mt-1 flex flex-wrap gap-1">{marks}</div> : null}
+                              </>
+                            )}
                           </td>
                         );
                       case "characteristics":
                         return (
-                          <td key={column.id} className={compact ? "hidden min-[700px]:table-cell" : undefined}>
-                            <div className={cn("font-medium text-foreground", !compact && "min-w-48")}>
-                              {[product.material, product.grade].filter(Boolean).join(" ") || "Non renseigné"}
-                            </div>
-                            <div className="mt-1 text-xs text-muted-foreground">
-                              {[product._supplyTypeName, product.product_type, product.dimensions, product.standard]
-                                .filter(Boolean)
-                                .join(" · ") || "Sans caractéristique"}
-                            </div>
+                          <td key={column.id} className={defaultLayout ? "hidden min-[700px]:table-cell" : undefined}>
+                            {dense ? (
+                              <div className="max-w-[48ch] truncate" title={characteristicsTitle(product)}>
+                                <span className="font-medium text-foreground">{characteristicsMain(product)}</span>
+                                <span className="ml-2 text-xs text-muted-foreground">{characteristicsDetails(product)}</span>
+                              </div>
+                            ) : (
+                              <>
+                                <div className={cn("font-medium text-foreground", !defaultLayout && "min-w-48")}>
+                                  {characteristicsMain(product)}
+                                </div>
+                                <div className="mt-1 text-xs text-muted-foreground">{characteristicsDetails(product)}</div>
+                              </>
+                            )}
                           </td>
                         );
                       case "family":
@@ -369,50 +399,35 @@ export function ProductsTable({
                       case "price":
                         return (
                           <td key={column.id} className="text-right">
-                            <div className="whitespace-nowrap font-mono text-xs font-semibold text-foreground sm:text-sm">
-                              {hasReferencePrice ? formatEUR(product.unit_price_cents) : "Prix manquant"}
-                              {hasReferencePrice ? (
-                                <span className="ml-1 text-micro font-normal text-muted-foreground sm:text-xs">
-                                  /{product.unit || "u"}
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className={cn("mt-1 hidden text-xs text-muted-foreground md:block", !compact && "min-w-44")}>
-                              {referencePriceSourceLabel(product)}
-                            </div>
-                            <Button
-                              variant="link"
-                              size="xs"
-                              className="mt-1 h-auto text-xs underline"
-                              aria-label={`Examiner le prix de ${product.designation}`}
-                              onClick={() => onReviewPrice(product)}
-                            >
-                              Examiner le prix
-                            </Button>
-                            {product._bestSupplierPriceCents !== null ? (
-                              <div className="mt-1 text-micro text-success sm:text-xs">
-                                Fournisseur {formatEUR(product._bestSupplierPriceCents)}
-                                <span className="hidden lg:inline">
-                                  {` · ${product._bestSupplierName || "Non renseigné"}`}
-                                </span>
-                              </div>
-                            ) : (
-                              <div className="mt-1 text-micro text-muted-foreground sm:text-xs">Aucun tarif</div>
-                            )}
+                            <ProductPriceCell
+                              product={product}
+                              density={density}
+                              onReviewPrice={onReviewPrice}
+                              sourceClassName={defaultLayout ? undefined : "min-w-44"}
+                            />
                           </td>
                         );
                       case "supplierPrices": {
                         const bestDay = formatParisDay(product._bestSupplierPriceUpdatedAt);
+                        const bestSource = [product._bestSupplierName || "Fournisseur non renseigné", bestDay].filter(Boolean).join(" · ");
                         return (
                           <td key={column.id} className="whitespace-nowrap text-right">
-                            {product._bestSupplierPriceCents !== null ? (
+                            {product._bestSupplierPriceCents !== null && dense ? (
+                              // One line: the best tariff and how many there are; who and when in its title.
+                              <div className="flex items-baseline justify-end gap-2" title={bestSource}>
+                                <span className="font-mono text-sm font-semibold text-foreground">
+                                  {formatEUR(product._bestSupplierPriceCents)}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                  {supplierPriceCountLabel(product._supplierPriceCount)}
+                                </span>
+                              </div>
+                            ) : product._bestSupplierPriceCents !== null ? (
                               <>
                                 <div className="font-mono text-sm font-semibold text-foreground">
                                   {formatEUR(product._bestSupplierPriceCents)}
                                 </div>
-                                <div className="mt-1 text-xs text-muted-foreground">
-                                  {[product._bestSupplierName || "Fournisseur non renseigné", bestDay].filter(Boolean).join(" · ")}
-                                </div>
+                                <div className="mt-1 text-xs text-muted-foreground">{bestSource}</div>
                                 <div className="mt-1 text-xs text-muted-foreground">
                                   {supplierPriceCountLabel(product._supplierPriceCount)}
                                 </div>
@@ -432,7 +447,10 @@ export function ProductsTable({
                           <td key={column.id}>
                             <Badge
                               variant={freshnessVariant(product._priceStatus)}
-                              className="h-auto max-w-full whitespace-normal rounded-control py-1 text-micro leading-tight sm:rounded-full sm:whitespace-nowrap sm:text-xs"
+                              className={cn(
+                                "h-auto max-w-full rounded-control py-1 text-micro leading-tight sm:rounded-full sm:whitespace-nowrap sm:text-xs",
+                                dense ? "whitespace-nowrap py-0.5" : "whitespace-normal",
+                              )}
                             >
                               {freshnessLabel(product._priceStatus)}
                             </Badge>
@@ -466,7 +484,7 @@ export function ProductsTable({
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         aria-label={`Actions pour ${product.designation}`}
-                        className={buttonVariants({ variant: "ghost", size: "icon", className: "size-11" })}
+                        className={buttonVariants({ variant: "ghost", size: "icon", className: dense ? "size-8" : "size-11" })}
                       >
                         <EllipsisIcon aria-hidden="true" className="size-4" />
                       </DropdownMenuTrigger>

@@ -1113,6 +1113,12 @@ body {
   vertical-align: top;
 }
 
+/* Compact rows of the products table: one line per article, centred on the row's action button. */
+.product-catalogue-table[data-density="compact"] tbody td {
+  padding-block: var(--space-1);
+  vertical-align: middle;
+}
+
 @media (max-width: 640px) {
   .product-catalogue-table thead th,
   .product-catalogue-table tbody td {

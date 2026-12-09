@@ -26,6 +26,8 @@ import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu
 import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
 import { ProductsTable } from "@/components/products/ProductsTable";
+import { ProductsTableDensityControl } from "@/components/products/ProductsTableDensityControl";
+import { useProductsTableDensity } from "@/components/products/products-table-density";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
 import { useProductColumns } from "@/components/products/useProductColumns";
 import { Alert } from "@/components/ui/alert";
@@ -151,6 +153,7 @@ export default function ProductsPage() {
   /** Articles of the page chosen for an action on several at once (TI-711), and the supply type to give them. */
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [bulkSupplyTypeId, setBulkSupplyTypeId] = useState("");
+  const [density, setDensity] = useProductsTableDensity();
   const [bulkAction, setBulkAction] = useState<"validate" | "assign" | null>(null);
   const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(
     null,
@@ -630,6 +633,7 @@ export default function ProductsPage() {
               : "Identité, caractéristiques et prix fournisseur."}
           </p>
           <div className="flex shrink-0 items-center gap-1">
+            <ProductsTableDensityControl value={density} onChange={setDensity} />
             <Link
               className={buttonVariants({
                 variant: "ghost",
@@ -718,6 +722,7 @@ export default function ProductsPage() {
           isCatalogueEmpty={globalTotal === 0}
           totalItems={totalItems}
           updatingStatusId={updatingStatusId}
+          density={density}
           onCreate={openCreateForm}
           onTemplateImport={openTemplateImport}
           workbookImportHref={`/dashboard/products/import-workbook${productReturnQuery ? `?${productReturnQuery}` : ""}`}
