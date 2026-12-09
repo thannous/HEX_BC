@@ -1846,6 +1846,22 @@
         "Après application : colonne origin présente, aucune ligne réécrite (0 réponse d’origine autre que reading), clé étrangère takeoff_item_answers_publication_fkey recréée sur (job_id, tenant_id, project_id) avec suppression en cascade, déclencheur takeoff_item_answers_revision présent, RLS toujours active, l’écrivain d’envoi patché. create_takeoff_manual_poste est exécutable par service_role seulement ; read_takeoff_manual_poste_allowed par authenticated, pas par anon.",
         "Conseiller de sécurité : seule nouveauté, l’avertissement attendu sur read_takeoff_manual_poste_allowed, fonction SECURITY DEFINER exécutable par authenticated, de la même famille que les lecteurs existants (read_takeoff_item_table) ; elle vérifie elle-même la session, le tenant et le droit d’écriture de la liste."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · liaisons verticales",
+      "migrations": [
+        "20261209015642_takeoff_vertical_registers"
+      ],
+      "checks": [
+        "La PR #1153 a été fusionnée dans main au commit 4772049 avant l’application. https://github.com/thannous/HEX_BC/pull/1153",
+        "Le connecteur a confirmé que le projet partagé correspond à la configuration de production et qu’il était sain avant l’application. Le registre est passé de 537 à 538 entrées. Avant application, la dernière version était 20261209023253 (20261208234912_takeoff_manual_poste_on_plan) et takeoff_vertical_registers était absente. Pour les 537 entrées antérieures, le SHA-256 des empreintes SHA-256 du JSONB de chaque ligne, concaténées dans l’ordre des versions, est resté 3943120510444c0b7fbc5f08acdfde1ae25cbf18d01881964b210fbe0f62cebe. L’empreinte du registre complet après application est 3c342ad0fe07d681f08bb3d1bbd6170f69b01ffd32e2bd0f773b975a3c2a10a0.",
+        "La version distante 20261209040241, appliquée sous le nom takeoff_vertical_registers, contient un seul bloc SQL de 40 648 octets. La comparaison du texte confirme son identité avec le fichier fusionné, saut de ligne final compris. Le SHA-256 correspond au manifeste (87ca3d56db92ba1b0c052ac1fc8c8c81ff935c3d77aae7d95b076d9237661efa).",
+        "Le prévol a constaté l’absence des quatre tables, des trois index nommés et des sept fonctions créées. Les index uniques valides estimate_projects_id_tenant_key sur (id, tenant_id) et takeoff_building_levels_scope_key sur (id, tenant_id, project_id) étaient présents, ainsi que takeoff_level_stacks, private.can_access_takeoff_scope(uuid, uuid, uuid, boolean) et les quatre aides de la pile des niveaux (takeoff_level_json_keys_ok, takeoff_level_json_uuid, takeoff_level_json_integer et takeoff_level_json_text). Le SQL crée les objets de la rubrique sans réécriture de données ni élargissement des droits sur les objets existants. Il prend un verrou NOWAIT sur estimate_projects et takeoff_building_levels, avec un délai de verrouillage de 5 s, pour y référencer leurs clés.",
+        "Après application, takeoff_vertical_registers, takeoff_vertical_shafts, takeoff_verticals et takeoff_vertical_runs contiennent chacune 0 ligne. Chacune a RLS actif et une seule politique SELECT pour authenticated, filtrée par private.can_access_takeoff_scope. Pour chacune, authenticated a SELECT, service_role a SELECT, INSERT, UPDATE et DELETE, et anon et PUBLIC n’ont aucun droit. Les quatre déclencheurs de refus d’écriture directe sont actifs avant INSERT, UPDATE et DELETE et appellent private.refuse_takeoff_vertical_direct_write.",
+        "public.save_takeoff_vertical_register est SECURITY DEFINER et public.read_takeoff_vertical_register est SECURITY INVOKER. Les deux ont un search_path vide et, parmi les quatre rôles contrôlés, seul authenticated a EXECUTE. Les cinq fonctions privées ne sont exécutables par aucun de ces rôles. Les contrôles après application ont été menés en lecture seule.",
+        "Les conseillers de sécurité sont passés de 190 avis (48 INFO, 142 WARN) à 191 (48 INFO, 143 WARN) dans les mêmes quatre catégories. Seul authenticated_security_definer_function_executable passe de 140 à 141, avec un avis pour public.save_takeoff_vertical_register. Les trois autres catégories restent à 48 avis pour rls_enabled_no_policy, 1 pour function_search_path_mutable et 1 pour auth_leaked_password_protection. Les 190 avis précédents sont toujours présents. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
     }
   ]
 }
