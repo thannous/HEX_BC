@@ -99,3 +99,20 @@ export function nearestOnPolylines(polylines: ReadonlyArray<readonly Point[]>, p
   }
   return best.point;
 }
+
+/**
+ * The point halfway along polylines (all in one space): a run chosen among several at a junction or a crossing is selected
+ * again from there, inside it, never from the point it shares with the others.
+ */
+export function midpointOfPolylines(polylines: ReadonlyArray<readonly Point[]>): Point | null {
+  const segments = polylines.flatMap((points) => points.slice(1).map((to, index) => ({ from: points[index]!, to })));
+  const total = segments.reduce((sum, { from, to }) => sum + Math.hypot(to.x - from.x, to.y - from.y), 0);
+  if (!(total > 0)) return polylines.find((points) => points.length > 0)?.[0] ?? null;
+  let left = total / 2;
+  for (const { from, to } of segments) {
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    if (length >= left && length > 0) return { x: from.x + (to.x - from.x) * left / length, y: from.y + (to.y - from.y) * left / length };
+    left -= length;
+  }
+  return segments.at(-1)!.to;
+}

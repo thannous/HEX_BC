@@ -69,6 +69,31 @@ describe("PostePreselection", () => {
       source: "« EU - PVC Ø100 » près du trait sélectionné, page 2", carry: { page: 2, tool: "follow", anchor: at(120, 100), points: [] } });
   });
 
+  it("carries a run chosen among several by « Trait suivant » from inside it, not from the junction it shares", async () => {
+    // Tapped on the junction of two runs, the second one chosen: it runs from (120, 100) up to (120, 40).
+    const value = hand({ polylines: [[at(120, 100), at(120, 40)]], anchor: at(120, 100) });
+    Object.assign((value as unknown as { follow: { shown: Record<string, unknown> } }).follow.shown, { candidates: 2, candidate: 1 });
+    const { onChoose } = show(value);
+    fireEvent.click(await screen.findByTestId("poste-preselectionne"));
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ carry: { page: 2, tool: "follow", anchor: at(120, 70), points: [] } }));
+  });
+
+  it("reads nothing in labels printed over each other: a tap on them says so, a run reads the others", async () => {
+    const overlapping = [...texts, { str: "EU - PVC Ø100", x: 400, y: 250, width: 60, height: 3, angle: 0 },
+      { str: "EF - Cuivre 20/22", x: 404, y: 250, width: 60, height: 3, angle: 0 }];
+    const reader = vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(overlapping), lines: overlapping.map(({ str }) => str) }));
+    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels: reader },
+      follow: { shown: null, tappedAt: at(420, 249) } } as unknown as HandMeasuresContextValue);
+    expect(await screen.findByRole("status")).toHaveTextContent("Libellés superposés à cet endroit, illisibles : la liste reste dans son ordre.");
+    expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
+    cleanup();
+    // A run along y = 250 under them: only the legible label far away is out of reach, so nothing ranks.
+    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels: reader },
+      follow: { shown: { kind: "run", polylines: [[at(380, 252), at(480, 252)]], anchor: at(420, 252), candidates: 1, candidate: 0, axis: null,
+        paths: 0, path: 0, reading: false }, tappedAt: null } } as unknown as HandMeasuresContextValue);
+    expect(await screen.findByRole("status")).toHaveTextContent("Aucun libellé de réseau ou de diamètre lisible près du trait sélectionné");
+  });
+
   it("chooses the preselected poste with O, never while typing in a field", async () => {
     const { onChoose } = show(hand({ polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100) }));
     await screen.findByTestId("poste-preselectionne");

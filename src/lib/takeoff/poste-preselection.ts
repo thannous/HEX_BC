@@ -115,7 +115,10 @@ function readKey(poste: PreselectionPoste): PosteKey {
   const networks = key?.network ? [key.network]
     : reading.status === "unreadable" && reading.reason === "network_ambiguous" ? reading.among as NetworkCode[] : [];
   const material = key?.material ?? null;
-  const size = key?.dn ? { printed: key.dn.printed, outer: [...new Set(key.dn.entries.map((entry) => entry.od_mm))] } : null;
+  // The size read in the series of the poste's network and material, as the label's is (sizeFacet): the generic reader
+  // leaves out some series (stainless drainage), which would make an identical label and poste disagree.
+  const series = key?.dn && networks.length === 1 ? outerDiameters(key.dn.printed, networks[0]!, material) : [];
+  const size = key?.dn ? { printed: key.dn.printed, outer: series.length ? series : [...new Set(key.dn.entries.map((entry) => entry.od_mm))] } : null;
   return { networks, material, size, measure: preselectionMeasureOf(poste.expectedUnit), places: placesOf([poste.label, ...poste.sectionPath]) };
 }
 

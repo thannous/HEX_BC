@@ -100,6 +100,13 @@ describe("rankPostesForClue", () => {
     expect(rankPostesForClue(clueFromLabel("Voir détail 3", { measure: "length", places: [] }), all)).toEqual([]);
   });
 
+  it("reads the poste's size in its network's series, as the label's: stainless drainage DN100 is Ø110 on both sides", () => {
+    const inox = poste("Tube EU inox DN100", "ml", EVACUATION);
+    const ranked = rankPostesForClue(clueFromLabel("EU inox DN100", { measure: "length", places: [] }), [inox, list.euPvc40]);
+    expect(ranked.map(({ itemId }) => itemId)).toEqual([inox.itemId]);
+    expect(readPosteKey(inox).size?.outer).toEqual([110]);
+  });
+
   it("keeps the list's order between equal scores", () => {
     const first = poste("Tube PVC EU Ø100", "ml", EVACUATION);
     const second = poste("Tube PVC EU Ø100", "ml", EVACUATION);

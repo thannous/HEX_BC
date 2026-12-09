@@ -14,7 +14,7 @@ import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import {
   agreedClue, clueFromLabel, rankPostesForClue, sheetPlaces, type PlanClue, type PosteMatch, type PreselectionMeasure,
 } from "@/lib/takeoff/poste-preselection";
-import { labelAt, labelsAlong, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
+import { labelAt, labelsAlong, midpointOfPolylines, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
 import { cn } from "@/lib/utils";
 
 import styles from "./item-detail.module.css";
@@ -34,7 +34,7 @@ import styles from "./item-detail.module.css";
 const SHOWN = 6;
 
 type Pointed =
-  | { kind: "trait"; page: number; polylines: PlanTracePoint[][]; anchor: PlanTracePoint; useAxis?: boolean }
+  | { kind: "trait"; page: number; polylines: PlanTracePoint[][]; anchor: PlanTracePoint; useAxis?: boolean; chosenAmong: boolean }
   | { kind: "label"; page: number; point: PlanTracePoint }
   | { kind: "stroke"; page: number; polylines: PlanTracePoint[][]; measure: PreselectionMeasure };
 
@@ -76,15 +76,21 @@ const toPage = (points: readonly PlanTracePoint[], size: { width: number; height
   points.map((point) => ({ x: point.x * size.width, y: point.y * size.height }));
 const toNormal = (point: { x: number; y: number }, size: { width: number; height: number }) => ({ x: point.x / size.width, y: point.y / size.height });
 
-/** The clue of what was pointed, read in the page's labels; null when none is readable there. */
+/**
+ * The clue of what was pointed, read in the page's labels; null when none is readable there. Labels printed over each other
+ * are illegible (readLabelBlocks marks them `superposed`): a tap on them reads nothing (« superposed »), and a run reads
+ * the others beside it.
+ */
 function clueOf(pointed: Pointed, page: Extract<ShownPageLabels, { status: "read" }>, size: { width: number; height: number },
-  planName: string | null): PlanClue | null {
+  planName: string | null): PlanClue | "superposed" | null {
   const places = sheetPlaces(planName, page.lines);
   if (pointed.kind === "label") {
     const label = labelAt(page.labels, toPage([pointed.point], size)[0]!);
+    if (label?.superposed) return "superposed";
     return label ? agreedClue([clueFromLabel(label.text, { measure: "length", places })]) : null;
   }
-  const along = labelsAlong(page.labels, pointed.polylines.map((points) => toPage(points, size))).slice(0, 12);
+  const legible = page.labels.filter((label) => !label.superposed);
+  const along = labelsAlong(legible, pointed.polylines.map((points) => toPage(points, size))).slice(0, 12);
   const measure = pointed.kind === "stroke" ? pointed.measure : "length";
   return agreedClue(along.map((label) => clueFromLabel(label.text, { measure, places })));
 }
@@ -111,7 +117,7 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
   // The stroke's points laid, never its tip following the pointer.
   const laid = hand?.tool === "trace" && hand.measure === "length" && hand.laid >= 2 ? JSON.stringify(hand.draft.slice(0, hand.laid)) : null;
   const pointed = useMemo<Pointed | null>(() => (shown ? { kind: "trait", page, polylines: shown.polylines, anchor: shown.anchor,
-    useAxis: shown.axis?.taken }
+    useAxis: shown.axis?.taken, chosenAmong: (shown.kind === "run" || shown.kind === "axis") && shown.candidate > 0 }
     : tappedAt ? { kind: "label", page, point: tappedAt }
       : laid ? { kind: "stroke", page, polylines: [JSON.parse(laid) as PlanTracePoint[]], measure: "length" } : null), [laid, page, shown, tappedAt]);
 
@@ -127,8 +133,10 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
   }, [needed, reader]);
   const labels = read && read.reader === reader ? read.result : null;
 
-  const clue = useMemo(() => (pointed && size && labels && labels !== "failed" && labels.status === "read"
+  const reading = useMemo(() => (pointed && size && labels && labels !== "failed" && labels.status === "read"
     ? clueOf(pointed, labels, size, planName) : null), [labels, planName, pointed, size]);
+  const superposed = reading === "superposed";
+  const clue = superposed ? null : reading;
   // The list's postes as the ranking reads them, read again only when what it reads changes (the detail makes a new array
   // each render): a list read again with the same postes but another designation, section or unit ranks again.
   const toPoste = ({ itemId: id, label, sectionPath, expectedUnit }: ItemDetailLine) => ({ itemId: id, label, sectionPath, expectedUnit });
@@ -141,9 +149,13 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
   const choose = useCallback((match: PosteMatch) => {
     if (!pointed || !clue) return;
     const source = `« ${clue.printed} » ${SOURCE_WORDS[pointed.kind]}, page ${pointed.page}`;
-    // The run is selected again from its own point nearest the tap: whatever the pointer's reach, the same run.
-    const anchor = pointed.kind === "trait" && size ? toNormal(nearestOnPolylines(pointed.polylines.map((points) => toPage(points, size)),
-      toPage([pointed.anchor], size)[0]!), size) : null;
+    // The run is selected again from its own point nearest the tap: whatever the pointer's reach, the same run. One chosen
+    // among several (« Trait suivant » at a junction or a crossing) is selected again from halfway along it, inside it: the
+    // tap's point may be the one it shares with the others, where the first of them would be selected again.
+    const polylines = pointed.kind === "trait" && size ? pointed.polylines.map((points) => toPage(points, size)) : null;
+    const inside = pointed.kind === "trait" && polylines ? pointed.chosenAmong ? midpointOfPolylines(polylines)
+      : nearestOnPolylines(polylines, toPage([pointed.anchor], size!)[0]!) : null;
+    const anchor = inside && size ? toNormal(inside, size) : null;
     const carry = pointed.kind === "trait" ? { page: pointed.page, tool: "follow" as const, anchor: anchor ?? pointed.anchor,
       useAxis: pointed.useAxis, points: [] }
       : pointed.kind === "label" ? { page: pointed.page, tool: "follow" as const, anchor: null, points: [] }
@@ -182,11 +194,12 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
       : !labels ? "Lecture des libellés de la page…"
         : labels.status === "none" ? labels.reason === "hidden_layer" ? "La page masque un calque : ses libellés ne sont pas lus, la liste reste dans son ordre."
           : "Aucun texte lisible sur cette page : la liste reste dans son ordre."
+          : superposed ? "Libellés superposés à cet endroit, illisibles : la liste reste dans son ordre."
           : !clue ? `Aucun libellé de réseau ou de diamètre lisible ${SOURCE_WORDS[pointed.kind]} : la liste reste dans son ordre.`
             : !matches.length ? `« ${clue.printed} » : aucun poste compatible dans la liste chargée.` : null;
   // A tap in an empty spot of a page whose labels were read (after a take, beside the plan) says nothing; a page whose
   // labels cannot be read says why, and a reading under way waits silently.
-  const quiet = pointed?.kind === "label" && !clue && (!labels || (labels !== "failed" && labels.status === "read")) && Boolean(reader);
+  const quiet = pointed?.kind === "label" && !clue && !superposed && (!labels || (labels !== "failed" && labels.status === "read")) && Boolean(reader);
   if ((!pointed || quiet) && !decision) return null;
   return (
     <div className="border-b border-border-subtle" data-testid="postes-compatibles">
