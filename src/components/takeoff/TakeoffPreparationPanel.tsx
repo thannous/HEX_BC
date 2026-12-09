@@ -255,7 +255,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     && saveState !== "error" && !stale && paymentReady && !itemListMissing && !itemListUnsettled);
   // « Confirmer sans lancer » (to measure by hand): the plans and answers the launch needs, without its payment, list or
   // destination, which a launch confirms again.
-  const canConfirmForHand = Boolean(readiness?.can_launch && !locked && !emptyChoice && !briefPlanCountInvalid
+  const canConfirmForHand = Boolean(readiness?.can_launch && refusedPages.length === 0 && !locked && !emptyChoice && !briefPlanCountInvalid
     && saveState !== "error" && !stale);
   const blockerSteps = new Set<number>(readiness?.blockers.map(({ path }) => {
     const field = path.split(".")[0];

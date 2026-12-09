@@ -49,8 +49,8 @@
 --    another gesture under the key is a conflict. The pages sealed are those the confirmed preparation retains, and a last
 --    page it knows must be the one the server counted in the bytes. The snapshot names the confirmed preparation's
 --    revision, checked under its lock.
---    After the rows it holds, as the launch command, it takes the dossier's key exclusively and checks the copy is
---    still its piece's current one.
+--    After the job and its answers, as the launch command, it takes the dossier's key exclusively and checks the copy
+--    is still its piece's current one.
 -- 6. private.launch_manual_takeoff_command: a hand job is no analysis for the first launch's rule (the affaire's first
 --    reading may follow a hand analysis).
 --
@@ -67,8 +67,10 @@
 -- affaire's command key (private.lock_takeoff_launch_commands: commands of one affaire are serialized, so the replay, the
 -- one-running rule and « no answer on this plan » read committed rows), the affaire's automatic request (for update),
 -- the plan copy's row (for share), then, inside the checks reused as they are, the affaire's list key
--- (private.assert_takeoff_launch_order: no list revision later than the one sealed) and the rows of the preparation
--- trigger (memberships, tenant, affaire, plan set, plan copy). The request passes through 'admitted' inside the
+-- (private.assert_takeoff_launch_order: no list revision later than the one sealed), the rows of the preparation
+-- trigger (memberships, tenant, affaire, plan set, plan copy), then, after the job and its answers, the dossier key
+-- exclusively: a dossier writer locks its row before it takes that key shared, so it never holds the key while waiting
+-- for a row this command locked before it. The request passes through 'admitted' inside the
 -- transaction (the existing job guards read it there); the unique index of the running request therefore refuses a hand
 -- analysis while a reading runs on the affaire, which the refusal above says first.
 --
@@ -454,15 +456,6 @@ begin
     raise exception 'TAKEOFF_HAND_ANALYSIS_INVALID' using errcode = '22023';
   end if;
 
-  -- The dossier's key exclusively, after the rows it holds (the plan copy, the automatic request), as the launch command
-  -- takes it: a piece deleted, reclassified or replaced meanwhile (its change holds the key shared until it commits) is
-  -- read here, and a copy no longer current is not opened.
-  perform pg_catalog.pg_advisory_xact_lock(private.takeoff_dossier_lock_key(p_project_id));
-  if not exists (select 1 from private.resolve_takeoff_plan_location_source(p_tenant_id, p_project_id, p_plan_file_id) s
-      where s.current_copy and s.source_id is not distinct from source.source_id) then
-    raise exception 'TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED' using errcode = '40001';
-  end if;
-
   perform pg_catalog.set_config('mergeone.takeoff_hand_analysis', p_intent_key::text, true);
   begin
     insert into public.takeoff_launch_requests (tenant_id, project_id, origin, intent, intent_key, command_digest, state,
@@ -521,6 +514,15 @@ begin
   get diagnostics written = row_count;
   if written <> list.item_count then
     raise exception 'TAKEOFF_HAND_ANALYSIS_INVALID' using errcode = '22023';
+  end if;
+
+  -- The dossier's key exclusively, after the job and its answers (the job's preparation trigger locks the plan set for
+  -- update first), as the launch command takes it: a piece deleted, reclassified or replaced meanwhile (its change
+  -- holds the key shared until it commits) is read here, and a copy no longer current is not opened.
+  perform pg_catalog.pg_advisory_xact_lock(private.takeoff_dossier_lock_key(p_project_id));
+  if not exists (select 1 from private.resolve_takeoff_plan_location_source(p_tenant_id, p_project_id, p_plan_file_id) s
+      where s.current_copy and s.source_id is not distinct from source.source_id) then
+    raise exception 'TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED' using errcode = '40001';
   end if;
 
   -- Closed in the same transaction: nothing is ever dispatched, claimed, paid or notified for it.
