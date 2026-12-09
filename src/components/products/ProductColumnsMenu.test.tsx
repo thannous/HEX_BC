@@ -79,7 +79,7 @@ function Harness() {
 function profile(id: string, tenantId: string): UserProfile {
   return {
     id, full_name: "Camille Martin", phone: null, job_title: null, work_email: null, role: "buyer",
-    ui_mode: "simple", tenant_id: tenantId, tenant_role: "engineer",
+    ui_mode: "expert", tenant_id: tenantId, tenant_role: "engineer",
   };
 }
 

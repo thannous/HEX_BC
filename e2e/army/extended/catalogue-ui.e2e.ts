@@ -153,3 +153,41 @@ armyTest("CAT04 a new article takes the company's reference format, and an exist
   await expect(editing.getByText(/Référence suggérée/)).toHaveCount(0);
   await recordEvidence(ui.army, "catalogue-reference-naming-ui", { writes, scope: "real page, synthetic API; no naming or allocation SQL proof" });
 });
+
+armyTest("CAT05 the products table shows the columns a person chooses, keeps them after a reload and scrolls inside its region on a phone", options, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  const { writes } = await catalogue(ui);
+  await ui.browser.setViewport({ width: 390, height: 844 });
+  await ui.app.open("/dashboard/products");
+  const table = ui.screen.getByRole("region", "Produits", { exact: true });
+  await expect(table.getByRole("columnheader", "Désignation", { exact: true })).toBeVisible();
+  await expect(table.getByRole("columnheader", "Matière", { exact: true })).toHaveCount(0);
+
+  const chosen = ["Matière", "Nuance", "Dimensions", "Unité", "Tarifs fournisseurs", "Dernière mise à jour"];
+  await ui.screen.getByRole("button", "Colonnes", { exact: true }).click();
+  for (const name of chosen) await ui.screen.getByRole("menuitemcheckbox", name, { exact: true }).click();
+  await expect(ui.screen.getByRole("menuitemcheckbox", "Référence", { exact: true })).toHaveAttribute("aria-disabled", "true");
+  await ui.browser.keyboard.press("Escape");
+  for (const name of [...chosen, "Référence"]) await expect(table.getByRole("columnheader", name, { exact: true })).toHaveCount(1);
+
+  const widths = () => ui.browser.evaluate(() => {
+    const region = document.querySelector('[role="region"][aria-label="Produits"]');
+    return {
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      region: region ? region.scrollWidth - region.clientWidth : -1,
+    };
+  });
+  const phone = await widths();
+  expect(phone.page).toBeLessThanOrEqual(1);
+  expect(phone.region).toBeGreaterThan(0);
+
+  await ui.browser.reload();
+  for (const name of chosen) await expect(table.getByRole("columnheader", name, { exact: true })).toHaveCount(1);
+
+  await ui.screen.getByRole("button", "Colonnes", { exact: true }).click();
+  await ui.screen.getByRole("menuitem", "Rétablir les colonnes par défaut", { exact: true }).click();
+  await expect(table.getByRole("columnheader", "Matière", { exact: true })).toHaveCount(0);
+  await expect(table.getByRole("columnheader", "Caractéristiques", { exact: true })).toHaveCount(1);
+  expect(writes).toEqual([]);
+  await recordEvidence(ui.army, "catalogue-column-chooser-ui", { phone, chosen, writes, scope: "real page, synthetic API, browser storage only" });
+});

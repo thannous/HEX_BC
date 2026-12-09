@@ -23,9 +23,11 @@ import type {
   SortOption,
 } from "@/components/TableFilterBar";
 import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu";
+import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
 import { ProductsTable } from "@/components/products/ProductsTable";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
+import { useProductColumns } from "@/components/products/useProductColumns";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -145,6 +147,7 @@ export default function ProductsPage() {
   // supply type (`createSupplyType` checks it again): no « Nouvelle famille » the server would refuse.
   const tenantRole = useOptionalUserContext()?.profile?.tenant_role;
   const canCreateSupplyType = tenantRole === "admin";
+  const productColumns = useProductColumns();
   /** Articles of the page chosen for an action on several at once (TI-711), and the supply type to give them. */
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [bulkSupplyTypeId, setBulkSupplyTypeId] = useState("");
@@ -638,6 +641,7 @@ export default function ProductsPage() {
               <TagsIcon aria-hidden="true" />
               Tarifs fournisseurs
             </Link>
+            <ProductColumnsMenu columns={productColumns} />
             <IconButton
               variant="outline"
               size="icon-lg"
@@ -722,6 +726,7 @@ export default function ProductsPage() {
           onValidate={(product) => void validateProduct(product)}
           selectedIds={selectedIds}
           onSelectionChange={tenantRole === "admin" || tenantRole === "engineer" ? setSelectedIds : undefined}
+          visibleColumns={productColumns.visible}
         />
 
         {totalItems > 0 ? (
