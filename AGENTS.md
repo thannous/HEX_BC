@@ -10,6 +10,12 @@ Repository delivery rules take precedence over a skill's defaults.
 This repository is public. Use fictional fixtures and keep customer documents,
 local settings and unpublished evidence out of Git and PRs.
 
+When an instruction here contradicts the code, or the environment costs you
+time (stale dependencies, a missing credential or skill, a check that fails
+without your change), say so in your final report and in the PR's « Remaining
+failures » line instead of working around it silently: this file and the
+tooling are corrected from those reports.
+
 ## Actions requiring the owner's go
 
 Get the requesting owner's explicit agreement before deploying, activating a
@@ -41,8 +47,9 @@ that launch: `MERGEONE_ASSISTANT=1 npm run dev:prod:full -- --port 4200`.
 
 Require independent read-only review for money, authorization, migrations,
 concurrency, public contracts and cross-module implementation changes.
-Start required review alongside final local checks and batch all review fixes
-before the first push.
+A push restarts the PR's whole CI on runners every open PR shares, so start
+required review alongside final local checks and batch all review fixes before
+the first push.
 
 Size local checks to the change. For a small UI change (wording, layout, one
 screen's behaviour), run typecheck, lint and the touched modules' unit tests,
