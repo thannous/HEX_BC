@@ -25,6 +25,7 @@ import {
   type EditableRegister, type EditableRun, type EditableVertical, type QuantityLine, type RunEnd, type RunQuantities, type StoredVerticalRegister,
   type VerticalLevel,
 } from "@/lib/takeoff/vertical-register";
+import { RUBRIC_POSTE_SENTENCES } from "@/lib/takeoff/vertical-register-poste";
 import { cn } from "@/lib/utils";
 
 /** What the last load or save left: its revisions, the payload to compare, and each stored vertical's route. */
@@ -364,6 +365,8 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
         </p>}
         <QuantityLines label="Totaux de l’affaire par nature, matériau et diamètre" lines={quantities.lines} />
       </section>}
+      {/* Lot 2b: how a total reaches the devis, said even before the rubric has one. */}
+      <p className="takeoff-prep-note">{RUBRIC_POSTE_SENTENCES.rubricPage}</p>
 
       <AlertDialog open={removal !== null} onOpenChange={(open) => { if (!open) setRemoval(null); }}>
         <AlertDialogContent>
