@@ -9,7 +9,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { canRemoveRecordedCountMark, symbolSearchDoubts, symbolSearchProposal, type CountMarkShown } from "@/lib/takeoff/count-marks-view";
+import { canRemoveRecordedCountMark, shownSearchProposal, symbolSearchDoubts, type CountMarkShown } from "@/lib/takeoff/count-marks-view";
 import { symbolDoubtSummary } from "@/lib/takeoff/symbol-doubt-words";
 import { boxContains } from "@/lib/takeoff/vectors/geometry";
 
@@ -67,7 +67,7 @@ function BulkRemoval({ label, question, detail, targets, disabled, returnFocus }
  * A symbol search's doubts on the sheet shown (symbol-doubts.ts): how many copies it asks about, how many more it only
  * announces and how many it set aside, and two gestures over the sheet's marks of the search: « Écarter tous les
  * douteux » removes its doubtful copies; « Ne garder que ce repère », on the sheet of the example framed as an equipment,
- * removes every other mark it proposed there. Each removes them with the reason « Pas ce poste », to save.
+ * removes every other mark it proposed there. Neither touches the copies of an earlier search of the poste. Each removes them with the reason « Pas ce poste », to save.
  */
 export function CountSymbolDoubtReview({ returnFocus }: { returnFocus: RefObject<HTMLHeadingElement | null> }) {
   const marks = useCountMarks();
@@ -79,9 +79,11 @@ export function CountSymbolDoubtReview({ returnFocus }: { returnFocus: RefObject
     && search.result?.stale === false && !search.checkingScope && !search.selecting && marks.page === current.page
     && marks.planFrame?.painted && marks.planFrame.drawing?.answerId === current.answerId && !marks.pointingBlocked);
   if (!marks || !report || !sheet || !editable) return null;
-  const found = marks.shown.filter((mark) => mark.mark && canRemoveRecordedCountMark(mark.state) && symbolSearchProposal(mark.mark));
-  const doubtful = found.filter((mark) => symbolSearchDoubts(mark.mark).length);
   const example = report.example;
+  // Only the copies of the search shown: those of an earlier search of the poste on this sheet, retained or not, stay.
+  const ofSearch = shownSearchProposal(marks.shown, example);
+  const found = marks.shown.filter((mark) => mark.mark && canRemoveRecordedCountMark(mark.state) && ofSearch(mark.mark));
+  const doubtful = found.filter((mark) => symbolSearchDoubts({ proposals: [ofSearch(mark.mark)!] }).length);
   const kept = example.isEquipment && sameSymbolPage(current, example)
     ? found.find((mark) => boxContains(example.box, mark)) : undefined;
   const others = kept ? found.filter((mark) => mark !== kept) : [];

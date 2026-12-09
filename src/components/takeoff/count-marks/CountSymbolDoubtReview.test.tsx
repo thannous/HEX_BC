@@ -21,14 +21,23 @@ const ITEM = "b0000000-0000-4000-8000-000000000009";
 const PLAN = "b1000000-0000-4000-8000-000000000001";
 const JOB = "f0000000-0000-4000-8000-000000000001";
 
-/** A copy proposed by a search by example at its place on page 7: without doubt, or asked with its doubts. */
-const copy = (n: number, x: number, options: { version?: string; confidence?: number; state?: TakeoffCountMark["state"] } = {}) =>
+const EXAMPLE = { answerId: ANSWER, page: 7, box: { x0: 0.1, y0: 0.45, x1: 0.12, y1: 0.55 }, isEquipment: true as const };
+/** An earlier search of the same poste on the same sheet, by another example. */
+const EARLIER = { answerId: ANSWER, page: 7, box: { x0: 0.8, y0: 0.45, x1: 0.82, y1: 0.55 } };
+
+/**
+ * A copy proposed by a search by example at its place on page 7 (the search shown, or the earlier one): without doubt, or
+ * asked with its doubts.
+ */
+const copy = (n: number, x: number, options: { version?: string; confidence?: number; state?: TakeoffCountMark["state"]; earlier?: boolean } = {}) =>
   mark(n, { x, y: 0.5, box: null, state: options.state ?? "proposed", proposals: [{ answerId: ANSWER, method: "symbol_vector",
-    methodVersion: options.version ?? "symbol-v2", sourceKey: `symbole:${n}`, sourceRef: null, qualified: true, diameterMm: null, x,
+    methodVersion: options.version ?? "symbol-v2", sourceKey: `symbole:${n}`, qualified: true, diameterMm: null, x,
+    sourceRef: `example:e4000000-0000-4000-8000-00000000000${options.earlier ? 1 : 2}`,
+    symbolProof: { example: options.earlier ? EARLIER : EXAMPLE }, publishedAt: options.earlier ? "2026-11-20T10:00:00Z" : "2026-11-22T10:00:00Z",
     y: 0.5, box: [x - 0.01, 0.49, x + 0.01, 0.51], state: "proposed", itemId: ITEM, confidence: options.confidence ?? 1 }] as never });
 
 const search = (page: Record<string, number> = {}) => ({
-  report: { example: { answerId: ANSWER, page: 7, box: { x0: 0.1, y0: 0.45, x1: 0.12, y1: 0.55 }, isEquipment: true }, exclusions: [],
+  report: { example: EXAMPLE, exclusions: [],
     elapsedMs: 1, omittedPlans: 0, plans: [{ answerId: ANSWER, planKey: PLAN, fileId: JOB, jobId: JOB, generation: null, planName: "Plan fictif",
       revision: null, sha256: "0".repeat(64), pages: [{ page: 7, status: "vector", matches: 5, ...page }] }] },
   added: 5, answerIds: [ANSWER], stale: false, verifiedTotal: null,
@@ -121,5 +130,21 @@ describe("the doubtful copies of a symbol search", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Écarter et effacer 1 réponse" }));
     expect(screen.getByTestId("reperes-session")).toHaveTextContent("3 gestes non enregistrés");
     expect(served.edits).toHaveLength(0);
+  });
+
+  it("leaves the copies of an earlier search of the poste on the sheet, retained or not, out of both gestures", async () => {
+    const earlier = [copy(5, 0.85, { version: "symbol-v2.q.pen", confidence: 0.4, state: "retained", earlier: true }),
+      copy(6, 0.95, { version: "symbol-v2.q.size", confidence: 0.3, earlier: true })];
+    mount([...sheet, ...earlier], { doubtful: 2 });
+    const bar = await screen.findByTestId("symbol-doubt-review");
+    // Its two doubtful copies only: the earlier search's retained one is neither erased nor asked about.
+    fireEvent.click(within(bar).getByRole("button", { name: "Écarter tous les douteux" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("2 gestes non enregistrés");
+    cleanup();
+    mount([...sheet, ...earlier]);
+    fireEvent.click(within(await screen.findByTestId("symbol-doubt-review")).getByRole("button", { name: "Ne garder que ce repère" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("3 gestes non enregistrés");
   });
 });
