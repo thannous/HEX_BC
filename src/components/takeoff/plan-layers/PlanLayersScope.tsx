@@ -42,6 +42,8 @@ const DEFAULT_PREFERENCES: PlanLayersPreferences = {
 };
 
 const STORAGE_PREFIX = "mergeone:plan-layers:v1:";
+/** A read older than this is read again when another poste is chosen or the window comes back: another member's work shows. */
+export const PLAN_LAYERS_STALE_MS = 30_000;
 
 function readStoredPreferences(projectId: string): PlanLayersPreferences {
   if (typeof window === "undefined") return DEFAULT_PREFERENCES;
@@ -164,6 +166,30 @@ export function PlanLayersScope({
       : null;
   const shouldFetch = Boolean(sheetKey) && (panelOpen || alsoWanted || prefs.showOtherPostes || prefs.showRooms);
 
+  // When the last read was taken: an old one is read again when another poste is chosen or the window regains the
+  // focus (another member, another tab, a reading that ended); a recent one is kept, so a walk through postes stays cheap.
+  const readAt = useRef(0);
+  const readAgainIfStale = useCallback(() => {
+    if (readAt.current > 0 && Date.now() - readAt.current > PLAN_LAYERS_STALE_MS) setManualTick((value) => value + 1);
+  }, []);
+  const chosenItem = useRef(activeItemId);
+  useEffect(() => {
+    if (chosenItem.current === activeItemId) return;
+    chosenItem.current = activeItemId;
+    if (shouldFetch) readAgainIfStale();
+  }, [activeItemId, readAgainIfStale, shouldFetch]);
+  useEffect(() => {
+    if (!shouldFetch || typeof window === "undefined") return;
+    const onFocus = () => readAgainIfStale();
+    const onVisible = () => { if (document.visibilityState === "visible") readAgainIfStale(); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [readAgainIfStale, shouldFetch]);
+
   // HandMeasuresScope shares this page's hand scale and trace revision: whenever a hand-scale
   // or trace command bumps `pageView.revision` on the displayed sheet, refresh sibling layers so
   // derived sibling lengths/surfaces stay in sync with the active page scale.
@@ -228,6 +254,7 @@ export function PlanLayersScope({
         }
         const parsed = planLayersResponseSchema.parse(body?.data);
         if (!active) return;
+        readAt.current = Date.now();
         setState({ sheetKey, data: parsed, loading: false, error: null });
       })
       .catch((cause) => {
@@ -244,8 +271,8 @@ export function PlanLayersScope({
       active = false;
       controller.abort();
     };
-    // The sheet's layers hold every poste's: another poste chosen on the same page reads nothing again (a command of
-    // marks or tracés does, through refreshVersion and the hand measures' revision).
+    // The sheet's layers hold every poste's: another poste chosen on the same page reads again only an old read
+    // (readAgainIfStale); a command of marks or tracés does, through refreshVersion and the hand measures' revision.
   }, [manualTick, planContentSha256, planFileId, planLogicalId, projectId, refreshVersion, sheetKey, sheetPage, shouldFetch]);
 
   const data = state.sheetKey === sheetKey ? state.data : null;

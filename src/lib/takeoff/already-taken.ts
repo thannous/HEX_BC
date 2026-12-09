@@ -65,11 +65,17 @@ export function subscribeAlreadyTaken(listener: () => void) {
   };
 }
 
-/** A poste that took something on the page: its designation and what it took there, as said. */
-export type AlreadyTakenPoste = { itemId: string; label: string; taken: string };
+/**
+ * A poste that took something on the page: its designation (null when it is no longer in the current list: a removed
+ * poste, which cannot be opened), and what it took, here and over the whole copy of the plan.
+ */
+export type AlreadyTakenPoste = { itemId: string; label: string | null; taken: string };
 
-/** A retained mark, once per mark: the postes that retained it (most often one). */
-export type AlreadyTakenMark = { key: string; x: number; y: number; itemIds: string[] };
+/**
+ * A retained mark, once per mark: the postes that retained it (most often one). `contested`: the poste shown holds the
+ * same mark without having retained it (a proposal, a mark to attribute): retaining it would count it twice.
+ */
+export type AlreadyTakenMark = { key: string; x: number; y: number; itemIds: string[]; contested: boolean };
 /** A tracé of another poste. */
 export type AlreadyTakenTrace = { key: string; kind: "length" | "surface"; points: readonly PlanLayerPoint[]; itemIds: string[] };
 
@@ -78,33 +84,45 @@ export type AlreadyTakenPage = {
   marks: AlreadyTakenMark[];
   traces: AlreadyTakenTrace[];
   postes: Map<string, AlreadyTakenPoste>;
+  /** The page holds more retained marks than the read keeps: what is shown as taken is incomplete. */
+  incomplete: boolean;
 };
 
 const NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 
+/** « 2 repères ici · 7 au total », « 12,5 ml ici · 30 ml au total »: the total when it is known. */
+const hereAndTotal = (here: string, total: string | null) => (total === null ? `${here} ici` : `${here} ici · ${total} au total`);
+const marksWord = (count: number) => (count === 1 ? "1 repère" : `${count} repères`);
+
 /**
  * What the page holds that other postes took, from the sheet's layers (plan-layers): the retained marks, one per mark
  * whatever the number of postes that retained it, and the tracés, without the poste shown (`shownItemId`) nor any item
- * `skipped` (drawn in colour by « Calques du plan », the member's own choice there). Each poste is said by its
- * designation and what it took on this page: « 4 repères retenus · 12,5 ml ».
+ * `skipped` (drawn in colour by « Calques du plan », the member's own choice there). A mark the poste shown retained too
+ * is its own and is not drawn again; one it only holds as a proposal stays, `contested`. Each poste is said by its
+ * designation and what it took, on this page and in all: « 2 repères ici · 7 au total ».
  */
 export function alreadyTakenOnPage(data: PlanLayersResponse, shownItemId: string, skipped: (itemId: string) => boolean = () => false):
   AlreadyTakenPage {
   const shown = shownItemId.toLowerCase();
   const kept = (itemId: string) => itemId !== shown && !skipped(itemId);
   const byMark = new Map<string, AlreadyTakenMark>();
-  // A mark the poste shown holds is drawn as its own: never again in grey.
-  const ownMarks = new Set(data.countMarks.filter((mark) => mark.itemId.toLowerCase() === shown).map((mark) => mark.id.toLowerCase()));
+  const ownRetained = new Set<string>();
+  const ownHeld = new Set<string>();
+  for (const mark of data.countMarks) {
+    if (mark.itemId.toLowerCase() !== shown) continue;
+    ownHeld.add(mark.id.toLowerCase());
+    if (mark.state === "retained") ownRetained.add(mark.id.toLowerCase());
+  }
   const counts = new Map<string, number>();
   for (const mark of data.countMarks) {
     const itemId = mark.itemId.toLowerCase();
     if (mark.state !== "retained" || !kept(itemId)) continue;
     counts.set(itemId, (counts.get(itemId) ?? 0) + 1);
     const id = mark.id.toLowerCase();
-    if (ownMarks.has(id)) continue;
+    if (ownRetained.has(id)) continue;
     const known = byMark.get(id);
     if (known) { if (!known.itemIds.includes(itemId)) known.itemIds.push(itemId); continue; }
-    byMark.set(id, { key: id, x: mark.x, y: mark.y, itemIds: [itemId] });
+    byMark.set(id, { key: id, x: mark.x, y: mark.y, itemIds: [itemId], contested: ownHeld.has(id) });
   }
   const lengths = new Map<string, { metres: number; complete: boolean }>();
   const surfaces = new Map<string, { squareMetres: number; complete: boolean }>();
@@ -123,32 +141,39 @@ export function alreadyTakenOnPage(data: PlanLayersResponse, shownItemId: string
       surfaces.set(itemId, sum);
     }
   }
+  const items = new Map(data.items.map((item) => [item.itemId.toLowerCase(), item]));
   const postes = new Map<string, AlreadyTakenPoste>();
-  for (const item of data.items) {
-    const itemId = item.itemId.toLowerCase();
-    if (!kept(itemId)) continue;
+  // Every poste that took something here, even one the summaries miss: a grey element always names its poste.
+  for (const itemId of new Set([...counts.keys(), ...lengths.keys(), ...surfaces.keys()])) {
+    const item = items.get(itemId);
     const parts: string[] = [];
     const count = counts.get(itemId) ?? 0;
-    if (count) parts.push(count === 1 ? "1 repère retenu" : `${count} repères retenus`);
+    const countTotal = item?.retainedCountMarksTotal ?? null;
+    if (count) parts.push(hereAndTotal(marksWord(count), countTotal === null || countTotal < count ? null : String(countTotal)));
     const length = lengths.get(itemId);
-    if (length) parts.push(length.complete ? `${NUMBER.format(length.metres)} ml` : "longueur sans échelle");
+    const lengthTotal = item?.lengthMTotal ?? null;
+    if (length) parts.push(length.complete ? hereAndTotal(`${NUMBER.format(length.metres)} ml`,
+      lengthTotal === null ? null : `${NUMBER.format(lengthTotal)} ml`) : "longueur sans échelle");
     const surface = surfaces.get(itemId);
-    if (surface) parts.push(surface.complete ? `${NUMBER.format(surface.squareMetres)} m²` : "surface sans échelle");
-    if (parts.length) postes.set(itemId, { itemId, label: item.label, taken: parts.join(" · ") });
+    const surfaceTotal = item?.surfaceM2Total ?? null;
+    if (surface) parts.push(surface.complete ? hereAndTotal(`${NUMBER.format(surface.squareMetres)} m²`,
+      surfaceTotal === null ? null : `${NUMBER.format(surfaceTotal)} m²`) : "surface sans échelle");
+    postes.set(itemId, { itemId, label: item?.listed ? item.label : null, taken: parts.join(" ; ") });
   }
-  return { page: data.page, marks: [...byMark.values()], traces, postes };
+  return { page: data.page, marks: [...byMark.values()], traces, postes, incomplete: data.truncated.retainedCountMarks };
 }
 
-/** What a grey element says: who took it, and what that poste took on this page. */
+/** What a grey element says: who took it (or that its poste left the list), and what that poste took. */
 export function alreadyTakenSaying(poste: AlreadyTakenPoste) {
-  return `Déjà pris par « ${poste.label} » · ${poste.taken} sur cette page`;
+  return `${poste.label === null ? ALREADY_TAKEN_WORDS.removed : `Déjà pris par « ${poste.label} »`} · ${poste.taken}`;
 }
 
 /** What the layer says of the page, for assistive technology, once read. */
-export function alreadyTakenSummary(page: Pick<AlreadyTakenPage, "postes">) {
+export function alreadyTakenSummary(page: Pick<AlreadyTakenPage, "postes" | "incomplete">) {
   const count = page.postes.size;
-  return count === 0 ? "Rien n’est déjà pris par un autre poste sur cette page"
+  const said = count === 0 ? "Rien n’est déjà pris par un autre poste sur cette page"
     : `Déjà pris sur cette page par ${count === 1 ? "1 autre poste" : `${count} autres postes`}`;
+  return page.incomplete ? `${said} (${ALREADY_TAKEN_WORDS.incomplete})` : said;
 }
 
 export const ALREADY_TAKEN_WORDS = {
@@ -156,4 +181,8 @@ export const ALREADY_TAKEN_WORDS = {
   open: "Ouvrir le poste",
   close: "Fermer",
   element: "Élément déjà pris",
+  removed: "Déjà pris par un poste retiré de la liste",
+  /** On the poste shown's own proposal that another poste retained. */
+  contested: "Proposé aussi pour ce poste : le retenir le compterait deux fois.",
+  incomplete: "lecture incomplète : la page porte trop de repères retenus",
 } as const;

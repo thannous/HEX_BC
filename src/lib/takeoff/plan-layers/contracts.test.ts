@@ -58,6 +58,10 @@ describe("plan-layers contracts", () => {
         lengthM: 12.5,
         surfaceTraceCount: 1,
         surfaceM2: 18.25,
+        listed: true,
+        retainedCountMarksTotal: null,
+        lengthMTotal: null,
+        surfaceM2Total: null,
       }),
     ).toBe("3\u00a0u · 12,5\u00a0ml · 18,25\u00a0m²");
 
@@ -72,6 +76,10 @@ describe("plan-layers contracts", () => {
         lengthM: null,
         surfaceTraceCount: 1,
         surfaceM2: null,
+        listed: true,
+        retainedCountMarksTotal: null,
+        lengthMTotal: null,
+        surfaceM2Total: null,
       }),
     ).toBe("2/5\u00a0u · 2 tracés · 1 surface");
   });
@@ -85,7 +93,7 @@ describe("plan-layers contracts", () => {
       traces: [],
       countMarks: [],
       rooms: [],
-      truncated: { countMarks: false, rooms: false },
+      truncated: { countMarks: false, retainedCountMarks: false, rooms: false },
     });
     expect(parsed.page).toBe(1);
   });

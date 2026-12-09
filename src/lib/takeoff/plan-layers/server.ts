@@ -5,9 +5,10 @@ import { z } from "zod";
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { readCountMarkSummariesForAccess } from "@/lib/takeoff/count-marks-server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { readPlanTraces } from "@/lib/takeoff/plan-traces/server";
-import type { PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
+import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import {
@@ -59,7 +60,8 @@ const sealedSourceSchema = z.object({
   content_hash: z.string().nullable().optional(),
 });
 
-type ItemLabelEntry = { label: string; expectedUnit: string | null };
+/** `listed`: the entry was found in the latest revision of the list (the poste is in the current list). */
+type ItemLabelEntry = { label: string; expectedUnit: string | null; listed: boolean };
 
 async function readItemLabels(access: AffaireAccess, itemIds: readonly string[]): Promise<Map<string, ItemLabelEntry>> {
   const labels = new Map<string, ItemLabelEntry>();
@@ -80,6 +82,7 @@ async function readItemLabels(access: AffaireAccess, itemIds: readonly string[])
   const orderedRevisions = [...(revisionsResult.data ?? [])].sort((a, b) => b.revision - a.revision);
   let remainingIds = uniqueIds;
 
+  const latest = orderedRevisions[0]?.id ?? null;
   for (const rev of orderedRevisions) {
     if (!remainingIds.length) break;
     const entriesResult = await readAllRowsInChunks<
@@ -101,7 +104,7 @@ async function readItemLabels(access: AffaireAccess, itemIds: readonly string[])
     for (const entry of entriesResult.data ?? []) {
       const key = entry.item_id.toLowerCase();
       if (!labels.has(key)) {
-        labels.set(key, { label: entry.label, expectedUnit: entry.expected_unit ?? null });
+        labels.set(key, { label: entry.label, expectedUnit: entry.expected_unit ?? null, listed: rev.id === latest });
       }
     }
     remainingIds = remainingIds.filter((id) => !labels.has(id));
@@ -141,8 +144,10 @@ async function readSheetCountMarks(
 ): Promise<{
   countMarks: PlanLayerCountMark[];
   truncated: boolean;
+  retainedTruncated: boolean;
   countPage: CountPageRow | null;
   answerPlanFileIds: string[];
+  answerToItem: Map<string, string>;
 }> {
   const client = clientOf(access);
   const { context, project } = access;
@@ -197,25 +202,46 @@ async function readSheetCountMarks(
     return {
       countMarks: [],
       truncated: false,
+      retainedTruncated: false,
       countPage,
       answerPlanFileIds: [...answerPlanFileIds],
+      answerToItem,
     };
   }
 
   const currentAnswerIds = [...answerToItem.keys()];
-  const limit = PLAN_LAYERS_LIMITS.countMarksPerPage;
+  // Retained marks first and apart: a page full of proposals never pushes a retained one out of the read.
+  const retained = await readAttributions(client, access, countPage.id, currentAnswerIds, answerToItem, ["retained"],
+    PLAN_LAYERS_LIMITS.retainedCountMarksPerPage);
+  const others = await readAttributions(client, access, countPage.id, currentAnswerIds, answerToItem, ["proposed", "to_attribute"],
+    PLAN_LAYERS_LIMITS.countMarksPerPage);
+
+  return {
+    countMarks: [...retained.collected, ...others.collected],
+    truncated: retained.truncated || others.truncated,
+    retainedTruncated: retained.truncated,
+    countPage,
+    answerPlanFileIds: [...answerPlanFileIds],
+    answerToItem,
+  };
+}
+
+/** The attributions of the page in `states` for the answers given, at most `limit` (and whether more were there). */
+async function readAttributions(client: Client, access: AffaireAccess, pageId: string, answerIds: readonly string[],
+  answerToItem: ReadonlyMap<string, string>, states: readonly AttributionRow["state"][], limit: number) {
+  const { context, project } = access;
   const collected: PlanLayerCountMark[] = [];
   let truncated = false;
 
   // Paginate within each answer chunk in batches <= 500 (well under PostgREST max_rows = 1000),
   // ordered deterministically by the composite primary key (mark_id, answer_id), stopping once limit + 1 is reached.
   const CHUNK_SIZE = 100;
-  for (let offset = 0; offset < currentAnswerIds.length; offset += CHUNK_SIZE) {
+  for (let offset = 0; offset < answerIds.length; offset += CHUNK_SIZE) {
     if (collected.length > limit) {
       truncated = true;
       break;
     }
-    const chunk = currentAnswerIds.slice(offset, offset + CHUNK_SIZE);
+    const chunk = answerIds.slice(offset, offset + CHUNK_SIZE);
     let rangeFrom = 0;
     while (collected.length <= limit) {
       const pageSize = Math.min(COUNT_MARKS_PAGE_SIZE, limit - collected.length + 1);
@@ -226,8 +252,8 @@ async function readSheetCountMarks(
         )
         .eq("tenant_id", context.tenantId)
         .eq("project_id", project.id)
-        .eq("page_id", countPage.id)
-        .in("state", ["retained", "proposed", "to_attribute"])
+        .eq("page_id", pageId)
+        .in("state", states)
         .in("answer_id", chunk)
         .order("mark_id", { ascending: true })
         .order("answer_id", { ascending: true })
@@ -261,13 +287,7 @@ async function readSheetCountMarks(
     truncated = true;
     collected.length = limit;
   }
-
-  return {
-    countMarks: collected,
-    truncated,
-    countPage,
-    answerPlanFileIds: [...answerPlanFileIds],
-  };
+  return { collected, truncated };
 }
 
 type VectorPageRow = {
@@ -534,6 +554,26 @@ async function readSheetRoomOutlines(
   return { rooms, truncated };
 }
 
+/**
+ * Per poste, its retained marks over every page of its current answer (the marks' own summaries). A total is a help
+ * beside the page's figure: when the summaries cannot be read, the layers still answer, without totals.
+ */
+async function readRetainedTotals(access: AffaireAccess, answerIds: readonly string[], answerToItem: ReadonlyMap<string, string>) {
+  const totals = new Map<string, number>();
+  if (!answerIds.length) return totals;
+  let summaries: Awaited<ReturnType<typeof readCountMarkSummariesForAccess>>;
+  try {
+    summaries = await readCountMarkSummariesForAccess(access, answerIds);
+  } catch {
+    return totals;
+  }
+  for (const [answerId, summary] of Object.entries(summaries)) {
+    const itemId = answerToItem.get(answerId.toLowerCase());
+    if (itemId && summary) totals.set(itemId, (totals.get(itemId) ?? 0) + summary.retained);
+  }
+  return totals;
+}
+
 function isTracesNotFound(error: unknown): boolean {
   return (
     typeof error === "object"
@@ -608,10 +648,15 @@ export async function readPlanLayers(
     ...countResult.countMarks.map((mark) => mark.itemId),
   ];
 
-  const [labels, roomResult] = await Promise.all([
+  // The answers whose poste retained a mark here: their totals over every page say « 2 ici · 7 au total ».
+  const retainingAnswers = [...new Set(countResult.countMarks.filter((mark) => mark.state === "retained").map((mark) => mark.answerId))];
+  const [labels, roomResult, countTotals] = await Promise.all([
     readItemLabels(access, allItemIds),
     readSheetRoomOutlines(access, digest, page, candidatePlanFileIds, expectedGeometry),
+    readRetainedTotals(access, retainingAnswers, countResult.answerToItem),
   ]);
+  const traceTotals = new Map((tracesView?.totals ?? []).map((entry) => [entry.itemId.toLowerCase(), entry]));
+  const sumOf = (sum: PlanTraceSum | null | undefined) => (sum && !("refused" in sum) && sum.leftOut === 0 ? sum.total : null);
 
   const summaryByItem = new Map<
     string,
@@ -664,9 +709,16 @@ export async function readPlanLayers(
       const meta = labels.get(itemId);
       const lengthComplete = stats.lengthTraceCount > 0 && stats.lengthValues.length === stats.lengthTraceCount;
       const surfaceComplete = stats.surfaceTraceCount > 0 && stats.surfaceValues.length === stats.surfaceTraceCount;
+      const totals = traceTotals.get(itemId);
+      const lengthTotal = sumOf(totals?.length);
+      const surfaceTotal = sumOf(totals?.surface);
       return {
         itemId,
         label: meta?.label ?? "Poste sans libellé",
+        listed: meta?.listed ?? false,
+        retainedCountMarksTotal: countTotals.get(itemId) ?? null,
+        lengthMTotal: lengthTotal === null ? null : round2(lengthTotal),
+        surfaceM2Total: surfaceTotal === null ? null : round2(surfaceTotal),
         expectedUnit: meta?.expectedUnit ?? null,
         countMarks: stats.countMarks,
         retainedCountMarks: stats.retainedCountMarks,
@@ -688,6 +740,7 @@ export async function readPlanLayers(
     rooms: roomResult.rooms,
     truncated: {
       countMarks: countResult.truncated,
+      retainedCountMarks: countResult.retainedTruncated,
       rooms: roomResult.truncated,
     },
   });

@@ -57,6 +57,8 @@ const GREY = "var(--color-muted-foreground)";
 const HALO = "var(--trace-halo)";
 /** On screen, in CSS pixels: a mark's disc, how far around it a press reaches it (a finger's, 44 px across), a line's. */
 const DISC = 6;
+/** The ring around a mark of the poste shown that another poste retained: outside its 16 px sign. */
+const CONTESTED = 13;
 const REACH = { fine: 10, coarse: 22 } as const;
 const LINE_REACH = { fine: 14, coarse: 28 } as const;
 
@@ -80,7 +82,9 @@ function markAt(marks: AlreadyTakenPage["marks"], at: { x: number; y: number }, 
 }
 
 /** A grey element under the member's hand: which one, where (normalised), and whether a press pinned it. */
-type Pointed = { key: string; itemIds: readonly string[]; at: { x: number; y: number }; pinned: boolean; place: string };
+type Pointed = { key: string; itemIds: readonly string[]; at: { x: number; y: number }; pinned: boolean; place: string;
+  /** A mark the poste shown holds without having retained it. */
+  contested: boolean };
 
 export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
   frame: ItemDetailPageFrame;
@@ -125,10 +129,10 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
     const at = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
     const at01 = { x: at.x / width, y: at.y / height };
     const mark = markAt(shown.marks, at, width, height, reach);
-    if (mark) return { key: `m:${mark.key}`, itemIds: mark.itemIds, at: at01, pinned, place };
+    if (mark) return { key: `m:${mark.key}`, itemIds: mark.itemIds, at: at01, pinned, place, contested: mark.contested };
     const traceKey = event.target instanceof Element ? event.target.getAttribute("data-deja-pris-trace") : null;
     const trace = traceKey ? shown.traces.find((entry) => entry.key === traceKey) : undefined;
-    return trace ? { key: `t:${trace.key}`, itemIds: trace.itemIds, at: at01, pinned, place } : null;
+    return trace ? { key: `t:${trace.key}`, itemIds: trace.itemIds, at: at01, pinned, place, contested: false } : null;
   }, [height, place, reach, shown, width]);
 
   const press = {
@@ -169,10 +173,20 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
   }, [pinned]);
+  // A pinned card takes the keyboard (its « Ouvrir le poste » first); closing it gives the keyboard back to the plan.
+  const pinnedKey = pinned ? current?.key ?? null : null;
+  useEffect(() => {
+    if (pinnedKey) card.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  }, [pinnedKey]);
+  const close = () => {
+    const back = card.current?.contains(document.activeElement) ? layer.current?.closest<HTMLElement>("[role=region]") : null;
+    setPointed(null);
+    back?.focus({ preventScroll: true });
+  };
   const onCardKey = (event: ReactKeyboardEvent) => {
     if (event.key !== "Escape") return;
     event.stopPropagation();
-    setPointed(null);
+    close();
   };
 
   // The drawing depends on what the page holds and on the scale only: hovering one element redraws none.
@@ -195,6 +209,10 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
           <path d={discsPath(shown.marks, width, height, DISC)} fill={GREY} fillOpacity={0.6} stroke={HALO} strokeWidth={1.5} pointerEvents="none" />
           <path d={ticksPath(shown.marks, width, height)} fill="none" stroke={HALO} strokeWidth={1.4} strokeLinecap="round"
             strokeLinejoin="round" pointerEvents="none" />
+          {/* Around the poste shown's own proposal that another poste retained: a dashed grey ring, wider than its sign. */}
+          {shown.marks.some((mark) => mark.contested) ? <path data-testid="deja-pris-conteste"
+            d={discsPath(shown.marks.filter((mark) => mark.contested), width, height, CONTESTED)} fill="none" stroke={GREY}
+            strokeWidth={2.5} strokeDasharray="3 2" pointerEvents="none" /> : null}
         </> : null}
       </>
     );
@@ -228,6 +246,8 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
         {/* Marked as not the plan: a tap here is the layer's, never the plan's own (« Symboles identiques »'s quiet search). */}
         {inert ? null : <g data-plan-tap-ignore="" {...press}>{targets}</g>}
       </svg>
+      {shown.incomplete ? <p className="absolute left-2 top-2 rounded-control border border-border bg-surface px-2 py-1 text-xs text-muted-foreground">
+        {`${WORDS.tool} : ${WORDS.incomplete}`}</p> : null}
       {current && postes.length ? (
         <div ref={card} role="group" aria-label={WORDS.element} data-testid="deja-pris-carte" onKeyDown={onCardKey}
           className={`${current.pinned ? "pointer-events-auto" : "pointer-events-none"} absolute z-10 flex max-w-80 -translate-x-1/2 translate-y-3 flex-col gap-1 rounded-control border border-border bg-surface p-2 text-xs shadow-md`}
@@ -235,11 +255,12 @@ export function AlreadyTakenLayer({ frame, itemId, onOpenItem }: {
           {postes.map((poste) => (
             <div key={poste.itemId} className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 flex-1">{alreadyTakenSaying(poste)}</span>
-              {current.pinned && onOpenItem ? <Button size="xs" variant="outline" className="pointer-coarse:h-11"
+              {current.pinned && onOpenItem && poste.label !== null ? <Button size="xs" variant="outline" className="pointer-coarse:h-11"
                 aria-label={`${WORDS.open} « ${poste.label} »`} onClick={() => { setPointed(null); onOpenItem(poste.itemId); }}>{WORDS.open}</Button> : null}
             </div>
           ))}
-          {current.pinned ? <Button size="xs" variant="ghost" className="self-end pointer-coarse:h-11" onClick={() => setPointed(null)}>
+          {current.contested ? <strong className="font-medium">{WORDS.contested}</strong> : null}
+          {current.pinned ? <Button size="xs" variant="ghost" className="self-end pointer-coarse:h-11" onClick={close}>
             {WORDS.close}</Button> : null}
         </div>
       ) : null}

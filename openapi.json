@@ -64855,6 +64855,43 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "listed": {
+                      "type": "boolean"
+                    },
+                    "retainedCountMarksTotal": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lengthMTotal": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "surfaceM2Total": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -64866,7 +64903,11 @@
                     "lengthTraceCount",
                     "lengthM",
                     "surfaceTraceCount",
-                    "surfaceM2"
+                    "surfaceM2",
+                    "listed",
+                    "retainedCountMarksTotal",
+                    "lengthMTotal",
+                    "surfaceM2Total"
                   ],
                   "additionalProperties": false
                 }
@@ -65121,12 +65162,16 @@
                   "countMarks": {
                     "type": "boolean"
                   },
+                  "retainedCountMarks": {
+                    "type": "boolean"
+                  },
                   "rooms": {
                     "type": "boolean"
                   }
                 },
                 "required": [
                   "countMarks",
+                  "retainedCountMarks",
                   "rooms"
                 ],
                 "additionalProperties": false
