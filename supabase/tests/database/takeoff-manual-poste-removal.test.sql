@@ -9,7 +9,8 @@
 -- 3. What it writes: a list revision without the poste (« item_removed »), its tracés removed in their journal, its marks
 --    removed as « not this poste » in theirs, the removal in its own; the same intention replays, another gesture under
 --    the key is a conflict, a second intention finds nothing; the item table no longer shows it; no mark is restored or
---    added, no tracé laid, on the poste removed; the journal is written by the command only and read in its company only.
+--    added, no tracé laid, on the poste removed; the journal is written by the command only and read in its company only;
+--    a poste marked on more readings than one marks' command may name loses every mark, as the preview counted.
 -- Isolation justified: rights, refusals and a single transaction across four journals are not observable from a journey.
 -- All values are fictional.
 begin;
@@ -73,18 +74,19 @@ insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path,
 values (pg_temp.f(100), pg_temp.f(10), pg_temp.f(40), 'plan-a.pdf',
   concat_ws('/', pg_temp.f(10), pg_temp.f(40), pg_temp.f(100), 'plan-a.pdf'), 'application/pdf', 8, 9);
 
--- A's list (revision 1, 310): a lavabo (300), a valve (301) and a check valve (303) added by hand, a tap from a template
--- (302). B's list (314): one poste by hand (330).
+-- A's list (revision 1, 310): a lavabo (300), a valve (301), a check valve (303) and a vent (304) added by hand, a tap
+-- from a template (302). B's list (314): one poste by hand (330).
 set local session_replication_role = replica;
 insert into public.takeoff_list_items (id, tenant_id, project_id, origin_kind, created_in_revision, created_by) values
   (pg_temp.f(300), pg_temp.f(10), pg_temp.f(20), 'manual', 1, pg_temp.f(1)),
   (pg_temp.f(301), pg_temp.f(10), pg_temp.f(20), 'manual', 1, pg_temp.f(1)),
   (pg_temp.f(302), pg_temp.f(10), pg_temp.f(20), 'template', 1, pg_temp.f(1)),
   (pg_temp.f(303), pg_temp.f(10), pg_temp.f(20), 'manual', 1, pg_temp.f(1)),
+  (pg_temp.f(304), pg_temp.f(10), pg_temp.f(20), 'manual', 1, pg_temp.f(1)),
   (pg_temp.f(330), pg_temp.f(11), pg_temp.f(21), 'manual', 1, pg_temp.f(6));
 insert into public.takeoff_list_revisions (id, tenant_id, project_id, revision, cause, sources, item_count, content_sha256,
   gesture_sha256, intent_key, created_by) values
-  (pg_temp.f(310), pg_temp.f(10), pg_temp.f(20), 1, 'item_added', '{"kind":"manual"}', 4, repeat('1', 64), repeat('a', 64),
+  (pg_temp.f(310), pg_temp.f(10), pg_temp.f(20), 1, 'item_added', '{"kind":"manual"}', 5, repeat('1', 64), repeat('a', 64),
     pg_temp.f(311), pg_temp.f(1)),
   (pg_temp.f(314), pg_temp.f(11), pg_temp.f(21), 1, 'item_added', '{"kind":"manual"}', 1, repeat('2', 64), repeat('b', 64),
     pg_temp.f(315), pg_temp.f(6));
@@ -95,12 +97,14 @@ insert into public.takeoff_list_revision_entries (revision_id, tenant_id, projec
   (pg_temp.f(310), pg_temp.f(10), pg_temp.f(20), pg_temp.f(302), 2, 'template:robinet', 'Robinet (fictif)', 'u', 'template',
     '{"kind":"template"}'),
   (pg_temp.f(310), pg_temp.f(10), pg_temp.f(20), pg_temp.f(303), 3, 'manual:clapet', 'Clapet (fictif)', 'u', 'manual', '{"kind":"manual"}'),
+  (pg_temp.f(310), pg_temp.f(10), pg_temp.f(20), pg_temp.f(304), 4, 'manual:purgeur', 'Purgeur (fictif)', 'u', 'manual', '{"kind":"manual"}'),
   (pg_temp.f(314), pg_temp.f(11), pg_temp.f(21), pg_temp.f(330), 0, 'manual:chute', 'Chute (fictive)', 'ml', 'manual', '{"kind":"manual"}');
 insert into public.takeoff_list_item_sources (tenant_id, project_id, source_key, item_id, kind, accepted_in_revision, accepted_by)
 values (pg_temp.f(10), pg_temp.f(20), 'manual:lavabo', pg_temp.f(300), 'origin', 1, pg_temp.f(1)),
   (pg_temp.f(10), pg_temp.f(20), 'manual:vanne', pg_temp.f(301), 'origin', 1, pg_temp.f(1)),
   (pg_temp.f(10), pg_temp.f(20), 'template:robinet', pg_temp.f(302), 'origin', 1, pg_temp.f(1)),
   (pg_temp.f(10), pg_temp.f(20), 'manual:clapet', pg_temp.f(303), 'origin', 1, pg_temp.f(1)),
+  (pg_temp.f(10), pg_temp.f(20), 'manual:purgeur', pg_temp.f(304), 'origin', 1, pg_temp.f(1)),
   (pg_temp.f(11), pg_temp.f(21), 'manual:chute', pg_temp.f(330), 'origin', 1, pg_temp.f(6));
 set local session_replication_role = origin;
 
@@ -161,10 +165,10 @@ select results_eq($$select p.replayed, p.answer_count from public.publish_takeof
       'reasons', jsonb_build_array(jsonb_build_object('code', 'NO_INDICATION', 'by', 'model', 'text', 'Aucun indice (fictif).',
         'chunk_id', 'f1-b1')),
       'searched_pages', '[2, 7]'::jsonb, 'unreadable_pages', '[]'::jsonb, 'observations', '[]'::jsonb) order by i)
-      from unnest(array[300, 301, 302, 303]) i), '[]'::jsonb,
+      from unnest(array[300, 301, 302, 303, 304]) i), '[]'::jsonb,
     jsonb_build_object('extracted_json', '{}'::jsonb, 'warnings', '[]'::jsonb, 'tables', '[]'::jsonb, 'provider_meta', '{}'::jsonb,
       'confidence', null, 'token_count', 10, 'cost_cents', 0, 'duration_ms', 5, 'job_duration_ms', 6, 'run_metrics', '[]'::jsonb),
-    '[]'::jsonb, null) p$$, $$values (false, 4)$$, 'plan-a''s four answers are published');
+    '[]'::jsonb, null) p$$, $$values (false, 5)$$, 'plan-a''s five answers are published');
 set constraints all immediate;
 set constraints all deferred;
 
@@ -328,11 +332,11 @@ select is((select answer from removed), jsonb_build_object('item_id', pg_temp.f(
   'marks', 3, 'replayed', false), 'the poste is removed in revision 3, with its tracés and marks');
 select is(pg_temp.written(), array[3, 0, 0, 1], 'one revision more, no live tracé, no retained mark, one removal');
 select results_eq($$select r.cause, r.item_count, r.created_by from public.takeoff_list_revisions r
-  where r.project_id = pg_temp.f(20) and r.revision = 3$$, $$values ('item_removed'::text, 4, pg_temp.f(1))$$,
+  where r.project_id = pg_temp.f(20) and r.revision = 3$$, $$values ('item_removed'::text, 5, pg_temp.f(1))$$,
   'the revision says the removal, by the owner');
 select results_eq($$select e.item_id, e.position from public.takeoff_list_revision_entries e
   join public.takeoff_list_revisions r on r.id = e.revision_id where r.project_id = pg_temp.f(20) and r.revision = 3
-  order by e.position$$, $$values (pg_temp.f(300), 0), (pg_temp.f(301), 1), (pg_temp.f(302), 2), (pg_temp.f(303), 3)$$,
+  order by e.position$$, $$values (pg_temp.f(300), 0), (pg_temp.f(301), 1), (pg_temp.f(302), 2), (pg_temp.f(303), 3), (pg_temp.f(304), 4)$$,
   'every other poste stays, in its order');
 select is((select count(*)::integer from public.takeoff_list_revision_entries e join public.takeoff_list_revisions r
   on r.id = e.revision_id where r.project_id = pg_temp.f(20) and r.revision = 3 and not exists (
@@ -460,6 +464,44 @@ select is(pg_temp.preview(1, 300) ->> 'refusal', 'TAKEOFF_POSTE_REMOVAL_NOT_MANU
 select throws_ok($$select pg_temp.remove_(1, 831, 300, 5, 0, 0)$$, '55000', 'TAKEOFF_POSTE_REMOVAL_NOT_MANUAL',
   'and so does the command');
 
+-- The vent (304) is read, by hand, on 51 more plans (fictitious copies of its reading, one page and one mark each, none
+-- yet edited): more answers than one marks' command names (50). The preview counts the 51 marks, the removal takes them
+-- all, in two commands of the marks' writer.
+set local session_replication_role = replica;
+insert into public.takeoff_item_answers select (jsonb_populate_record(null::public.takeoff_item_answers, to_jsonb(a)
+    || jsonb_build_object('id', pg_temp.f(3000 + n), 'plan_file_id', pg_temp.f(2000 + n), 'plan_logical_id', pg_temp.f(2000 + n),
+      'reading_revision', 1, 'replaces_answer_id', null))).*
+  from public.takeoff_item_answers a cross join generate_series(1, 51) n
+  where a.job_id = pg_temp.f(1001) and a.item_id = pg_temp.f(304);
+insert into public.takeoff_count_pages select (jsonb_populate_record(null::public.takeoff_count_pages, to_jsonb(g)
+    || jsonb_build_object('id', pg_temp.f(4000 + n), 'plan_file_id', pg_temp.f(2000 + n),
+      'plan_logical_id', pg_temp.f(2000 + n)))).*
+  from public.takeoff_count_pages g cross join generate_series(1, 51) n
+  where g.id = (select page_id from public.takeoff_count_mark_attributions where answer_id = pg_temp.manual() limit 1);
+insert into public.takeoff_count_marks select (jsonb_populate_record(null::public.takeoff_count_marks, to_jsonb(m)
+    || jsonb_build_object('id', pg_temp.f(5000 + n), 'page_id', pg_temp.f(4000 + n)))).*
+  from public.takeoff_count_marks m cross join generate_series(1, 51) n
+  where m.id = (select mark_id from public.takeoff_count_mark_attributions where answer_id = pg_temp.manual()
+    order by mark_id limit 1);
+insert into public.takeoff_count_mark_attributions select (jsonb_populate_record(null::public.takeoff_count_mark_attributions,
+    to_jsonb(t) || jsonb_build_object('mark_id', pg_temp.f(5000 + n), 'answer_id', pg_temp.f(3000 + n),
+      'page_id', pg_temp.f(4000 + n), 'state', 'proposed', 'prior_state', null, 'reason_code', null, 'reason_text', null,
+      'decided_by', null, 'decided_at', null))).*
+  from public.takeoff_count_mark_attributions t cross join generate_series(1, 51) n
+  where t.answer_id = pg_temp.manual() and t.mark_id = (select mark_id from public.takeoff_count_mark_attributions
+    where answer_id = pg_temp.manual() order by mark_id limit 1);
+set local session_replication_role = origin;
+select is(pg_temp.preview(1, 304), jsonb_build_object('item_id', pg_temp.f(304), 'label', 'Purgeur (fictif)', 'list_revision', 5,
+  'traces', 0, 'marks', 51, 'refusal', null), 'the preview counts the vent''s 51 marks');
+select is(pg_temp.remove_(1, 850, 304, 5, 0, 51) - 'replayed', jsonb_build_object('item_id', pg_temp.f(304), 'list_revision', 6,
+  'traces', 0, 'marks', 51), 'the removal takes the 51, as the preview counted');
+select results_eq($$select t.state, t.reason_code, count(*)::integer from public.takeoff_count_mark_attributions t
+  join public.takeoff_item_answers a on a.id = t.answer_id where a.item_id = pg_temp.f(304) group by 1, 2$$,
+  $$values ('removed'::text, 'not_this_item'::text, 51)$$, 'every mark of the vent is removed as « not this poste »');
+select is((select count(distinct e.command_id)::integer from public.takeoff_count_mark_events e
+  join public.takeoff_item_answers a on a.id = e.answer_id where a.item_id = pg_temp.f(304)), 2,
+  'in two commands of the marks'' writer, each within its 50 answers');
+
 -- The journal is written by the command only: the service role's own insert is refused.
 create function pg_temp.service_write() returns void language plpgsql as $$
 begin
@@ -475,7 +517,7 @@ select throws_ok($$select pg_temp.service_write()$$, '42501', 'TAKEOFF_ITEM_LIST
 
 -- B's poste, from B, by member 6: removable there, without a tracé or a mark.
 select is(pg_temp.remove_(6, 802, 330, 1, 0, 0, 11, 21) ->> 'list_revision', '2', 'member 6 removes B''s own poste from B');
-select is((select count(*)::integer from public.takeoff_list_revisions where project_id = pg_temp.f(20)), 5,
+select is((select count(*)::integer from public.takeoff_list_revisions where project_id = pg_temp.f(20)), 6,
   'A''s list is untouched');
 
 -- The same member, now working in A, never reaches B's poste nor B's journal: not in B's name, not through A.
@@ -491,8 +533,8 @@ select pg_temp.sign_in(6);
 set local role authenticated;
 select is((select count(*)::integer from public.takeoff_list_item_removals where project_id = pg_temp.f(21)), 0,
   'from A, B''s journal reads nothing');
-select is((select count(*)::integer from public.takeoff_list_item_removals where project_id = pg_temp.f(20)), 2,
-  'A''s journal reads A''s two removals');
+select is((select count(*)::integer from public.takeoff_list_item_removals where project_id = pg_temp.f(20)), 3,
+  'A''s journal reads A''s three removals');
 reset role;
 select is((select count(*)::integer from public.takeoff_list_item_removals where project_id = pg_temp.f(21)), 1,
   'B''s removal stays as it was');

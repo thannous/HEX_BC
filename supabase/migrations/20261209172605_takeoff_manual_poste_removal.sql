@@ -317,26 +317,32 @@ begin
     raise exception 'TAKEOFF_POSTE_REMOVAL_CHANGED' using errcode = '40001';
   end if;
 
-  -- Its marks, through their own writer: removed as « not this poste », 500 gestures per command (the writer refuses
-  -- a plan already sent: what lies there stays).
+  -- Its marks, through their own writer: removed as « not this poste », in commands within the writer's bounds (at most
+  -- 500 gestures over at most 50 answers, takeoff_count_mark_edit_well_formed), each answer named at the revision it
+  -- holds (0 before its first edit, as the writer starts it). A mark removed leaves the states read, so the loop ends;
+  -- what lies on a plan already sent stays (the writer refuses it).
   loop
     select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('op', 'remove', 'answer_id', x.answer_id, 'mark_id', x.mark_id,
         'reason', 'not_this_item', 'note', 'Poste supprimé de la liste.') order by x.answer_id, x.mark_id),
       pg_catalog.array_agg(distinct x.answer_id)
     into gestures, batch_answers
-    from (select m.answer_id, m.mark_id from public.takeoff_count_mark_attributions m
-      join public.takeoff_item_answers a on a.id = m.answer_id
-      join public.takeoff_jobs j on j.id = a.job_id and j.tenant_id = a.tenant_id
-      where a.tenant_id = p_tenant_id and a.project_id = p_project_id and a.item_id = p_item_id
-        and private.takeoff_count_answer_is_current(a) and j.status::text <> 'applied'
-        and m.state in ('proposed', 'to_attribute', 'retained')
-      order by m.answer_id, m.mark_id limit 500) x;
+    from (select r.answer_id, r.mark_id from (select m.answer_id, m.mark_id,
+          pg_catalog.dense_rank() over (order by m.answer_id) as answer_rank
+        from public.takeoff_count_mark_attributions m
+        join public.takeoff_item_answers a on a.id = m.answer_id
+        join public.takeoff_jobs j on j.id = a.job_id and j.tenant_id = a.tenant_id
+        where a.tenant_id = p_tenant_id and a.project_id = p_project_id and a.item_id = p_item_id
+          and private.takeoff_count_answer_is_current(a) and j.status::text <> 'applied'
+          and m.state in ('proposed', 'to_attribute', 'retained')) r
+      where r.answer_rank <= 50
+      order by r.answer_id, r.mark_id limit 500) x;
     exit when gestures is null;
     batch := batch + 1;
     perform private.edit_takeoff_marks_in_scope(p_tenant_id, p_project_id,
       private.takeoff_poste_removal_key(p_intent_key, 'marks:' || batch),
-      (select pg_catalog.jsonb_object_agg(s.answer_id::text, s.revision) from public.takeoff_count_answer_states s
-        where s.answer_id = any (batch_answers)),
+      (select pg_catalog.jsonb_object_agg(b.answer_id::text, coalesce(s.revision, 0))
+        from pg_catalog.unnest(batch_answers) b(answer_id)
+        left join public.takeoff_count_answer_states s on s.answer_id = b.answer_id),
       gestures, null, null);
     marks_removed := marks_removed + pg_catalog.jsonb_array_length(gestures);
   end loop;
