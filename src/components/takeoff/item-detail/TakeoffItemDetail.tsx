@@ -23,6 +23,8 @@ import { CountSymbolReviewProvider, useCountSymbolReviewQueue } from "@/componen
 import { CountSymbolReviewReader } from "@/components/takeoff/count-marks/CountSymbolReview";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
+import { NewPosteOnPlanProvider, type NewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
+import { MANUAL_POSTE_REASON } from "@/lib/takeoff/manual-poste-contracts";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { PosteHighlightLayer, usePosteHighlight, usePosteHighlightSelection, usePosteHighlightSummary } from "@/components/takeoff/item-detail/PosteHighlightLayer";
@@ -926,6 +928,16 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
   const blocked = Boolean(unconfirmed[itemId]) || load.state === "missing" || gone || load.state === "error" || choice.kind === "mismatch";
+  // « Nouveau poste » from the plan: offered on the current reading of a plan not sent (the marks' tools show it to an
+  // operator only); once created, the poste is shown on the same sheet and its pointing armed (CountMarksScope).
+  const [armFor, setArmFor] = useState<string | null>(null);
+  const clearArm = useCallback(() => setArmFor(null), []);
+  const newPosteJob = address.marksRevision === undefined && !earlierAnswer && !sentJob && !blocked ? marksAnswer?.jobId ?? null : null;
+  const newPoste = useMemo<NewPosteOnPlan | null>(() => (newPosteJob ? { projectId, viewerKey: viewer, jobId: newPosteJob,
+    onCreated: ({ itemId: created, answerId }) => {
+      setArmFor(answerId);
+      openItemOnSheet(created);
+    } } : null), [newPosteJob, openItemOnSheet, projectId, viewer]);
   const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
@@ -1049,6 +1061,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       state: `${state}${!found && !outside?.carried && entry.itemId === outside?.line.itemId ? " · hors du filtre" : ""}`,
       // An earlier reading's quantity is that one plan's; the item's own is its total over the plans it adds up.
       plans: earlier ? 0 : itemTotalPlanCount(entry),
+      manual: entry.readings.some(({ answer }) => answer?.reasonCode === MANUAL_POSTE_REASON),
       sign: earlier ? null : itemDetailPosteSign(entry, Boolean(analysis) || showPosteDecision) };
   });
   // « N à décider » only when the whole list is read: a count of the pages read so far would mislead.
@@ -1290,7 +1303,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       <p role="status" aria-live="polite" className="sr-only">
         {notice || (line && !hideItem ? `${line.label} : ${ITEM_STATE_LABELS[line.state]}` : "")}
       </p>
+      <NewPosteOnPlanProvider value={newPoste}>
       <CountMarksScope key={address.marksRevision === undefined ? revisionVersion ?? "plan" : `${address.versionId}:envoye:${address.marksRevision}`}
+        armAddFor={armFor} onArmed={clearArm}
         reader={revisionMarks} revisionVersion={revisionVersion} sentRevision={address.marksRevision} projectId={projectId} defaultPanelOpen={false}
         answer={blocked || (address.marksRevision !== undefined && address.answerId !== marksAnswer?.answerId) ? null : marksAnswer} page={opening.page}
         itemLabels={itemLabels} onSaved={marksSaved} symbolSearchItemId={loadSymbolSearch && !blocked ? itemId : undefined}
@@ -1433,6 +1448,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           </HandMeasuresScope>
         </CountSymbolSearchScope>
       </CountMarksScope>
+      </NewPosteOnPlanProvider>
     </div>
   );
 }

@@ -991,6 +991,40 @@ describe("the counted marks of the item", () => {
     expect(await evidence().findByText("Comptage vérifié · 2 u")).toBeInTheDocument();
   });
 
+  // « Nouveau poste » (2026-12-09): the poste created on the plan is the one the detail shows next, on the same sheet.
+  it("shows the poste created from « Repères du poste » on the same plan and page", async () => {
+    const created = "b0000000-0000-4000-8000-0000000000f1";
+    const answerId = basinLine.readings[0]!.answer!.answerId;
+    const posted: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown, init?: RequestInit) => {
+      const read = new URL(String(url), "https://app.test");
+      if (read.pathname.endsWith("/manual-postes")) {
+        posted.push(JSON.parse(String(init?.body)));
+        return Response.json({ ok: true, data: { item_id: created, answer_id: "a0000000-0000-4000-8000-0000000000f1", list_revision: 3,
+          replayed: false } });
+      }
+      if (!read.pathname.endsWith("/count-marks")) return new Response(null, { status: 404 });
+      return Response.json({ ok: true, data: { answerId: read.searchParams.get("reponse"), page: 2, viewerId: MEMBER, revision: 0,
+        geometry: null, total: 0, loaded: 0, nextAfter: null, marks: [], names: {}, edit: { allowed: true, reason: null },
+        summary: { revision: 0, unit: "u", counted: true, proposed: 0, toAttribute: 0, retained: 0, removed: 0, pending: 0, reread: 0,
+          scopePages: 1, verifiedPages: 0, quantity: null, state: "none", pages: [] } } });
+    }));
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2, answerId }));
+    await settle();
+    openMarks();
+    fireEvent.click(await screen.findByRole("button", { name: "Nouveau poste" }));
+    const form = screen.getByRole("form", { name: "Nouveau poste" });
+    fireEvent.change(within(form).getByLabelText("Désignation"), { target: { value: "Siphon de sol" } });
+    await act(async () => {
+      fireEvent.click(within(form).getByRole("button", { name: "Créer et pointer" }));
+    });
+    await settle();
+    expect(posted).toEqual([expect.objectContaining({ job_id: JOB_RDC, label: "Siphon de sol", unit: "u" })]);
+    const shown = readItemDetailAddress(new URL(here(), "https://app.test").searchParams);
+    expect(shown.kind === "detail" ? { itemId: shown.address.itemId, planKey: shown.address.planKey, page: shown.address.page } : null)
+      .toEqual({ itemId: created, planKey: PLAN_RDC, page: 2 });
+  });
+
   // Follow-ups of lot 5: an earlier reading showed no marks. Once the server proves the answer that job gave for the item
   // on that plan, its own marks are shown on its own copy, read only, with the way to the current reading.
   it("show an earlier reading's own marks, read only, on its own copy, and the way to the current one", async () => {
