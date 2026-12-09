@@ -1960,6 +1960,24 @@
         "Les quatre nouvelles fonctions publiques sont SECURITY DEFINER avec search_path vide. Parmi les quatre rôles contrôlés, service_role seul peut exécuter l’aperçu et la confirmation. authenticated seul peut exécuter les deux lecteurs, qui vérifient la session, la société active et les droits sur l’affaire. Les quatre rôles n’ont EXECUTE sur aucune des 14 nouvelles fonctions privées. Les 21 remplacements de texte correspondent au SQL fusionné. Les 11 fonctions existantes conservent leurs signatures, leur propriétaire, leurs ACL et leur configuration.",
         "Les contrôles après application ont été menés en lecture seule. Sécurité, 193 → 195 avis, avec deux signalements authenticated_security_definer_function_executable pour read_takeoff_vertical_line_sources et read_takeoff_vertical_statuses. Performance, 737 → 743 avis, avec trois clés étrangères sans index couvrant selon le conseiller et trois index nouvellement créés sans utilisation observée. Les avis précédents sont toujours présents."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · mesure à la main d'un plan jamais lu",
+      "migrations": [
+        "20261209190958_takeoff_hand_analysis"
+      ],
+      "checks": [
+        "La PR #1204 a été revue et fusionnée dans main au commit 1138c1a884204b7cd21c9eead6daedcc8ff8f2cc. https://github.com/thannous/HEX_BC/pull/1204",
+        "Le projet correspondait à la configuration de production et était ACTIVE_HEALTHY avant et après l’application. Le registre comptait 546 entrées au prévol. Parmi les 493 migrations de main, seule la cible était en attente après rapprochement des SQL et prise en compte de la décision d’abandon de 20261201083015.",
+        "Les cinq futurs CHECK ont été évalués sur les lignes existantes. Chacun a donné zéro violation. Les deux ancres de private.enforce_takeoff_job_preparation() apparaissaient une fois chacune et le corps de private.launch_manual_takeoff_command correspondait à la version antérieure de main. Les sept nouvelles fonctions, les deux nouveaux déclencheurs et le réglage TAKEOFF_HAND_ANALYSIS_ENABLED étaient absents. Aucun verrou en attente ni transaction de plus de 30 secondes n’a été observé au prévol ou avant l’application.",
+        "Le fichier fusionné a été appliqué seul au premier essai avec apply_migration. Il prend des verrous ACCESS EXCLUSIVE sur takeoff_launch_requests, takeoff_jobs et takeoff_item_answers avec lock_timeout à 10 s et check_function_bodies désactivé localement pour la transaction.",
+        "Le registre est passé de 546 à 547 entrées. La version distante 20261209204248 contient un bloc SQL de 51 286 octets dont le SHA-256 est 2d05c0bd3ac9aadfac3235df8b5f4e1d357909252c84f85eed9f232524e419a0, identique au fichier fusionné et au manifeste. Le SHA-256 des empreintes des 546 lignes antérieures, concaténées par version, est resté 86148f3233515a2bdeba06f3d044395e5090c2a686a01dcbfefa6f129dafe07e. Celui du registre complet après application est 3341136e35cb6f8291001e1e54e30a7663642e95621e822be876227b607af421.",
+        "Le catalogue confirme les quatre CHECK remplacés et le nouveau takeoff_launch_requests_hand_check, tous validés. Les déclencheurs takeoff_hand_request_writer (avant INSERT ou UPDATE d’intent) et aab_guard_takeoff_hand_job (avant INSERT) sont actifs. Les deux remplacements de fonctions correspondent au SQL fusionné et conservent signatures, propriétaires, paramètres et ACL.",
+        "Les deux RPC read_takeoff_hand_analysis_plans et open_takeoff_hand_analysis sont SECURITY DEFINER avec search_path vide. Parmi PUBLIC, anon, authenticated et service_role, seul service_role peut les exécuter. Aucun de ces quatre rôles n’a EXECUTE sur les cinq nouvelles fonctions privées.",
+        "Le réglage TAKEOFF_HAND_ANALYSIS_ENABLED est absent avant et après l’application. Le lecteur de réglage renvoie false sur un identifiant de société fictif. Le contrôle a compté zéro demande hand_measure, zéro job hand et zéro réponse HAND_MEASURE. Les requêtes après application ont été menées en lecture seule.",
+        "Les conseillers ont retourné les mêmes 195 avis de sécurité et 743 avis de performance avant et après, comparés par catégorie, sévérité, détail et objet."
+      ]
     }
   ]
 }
