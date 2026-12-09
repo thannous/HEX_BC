@@ -88,10 +88,14 @@ it("demande un brouillon en présence de deux versions et laisse une part retir�
   expect((screen.getByRole("checkbox",{name:"Envoyer la part de ce poste"}) as HTMLInputElement).checked).toBe(false);
   expect((screen.getByRole("button",{name:"Confirmer la sélection"}) as HTMLButtonElement).disabled).toBe(true);
   await waitFor(()=>expect(requested).toContainEqual({version_id:id(11),choices:[]}));
-  // V2 may be sealed or deleted while the dialog is closed: reopening asks for the drafts again, without it.
+  // V2 may be sealed or deleted while the dialog is closed: reopening asks for the drafts again, without it, and without
+  // a part chosen before (it may have been removed from its poste in the meantime).
+  await user.click(screen.getByRole("checkbox",{name:"Envoyer la part de ce poste"}));
+  await waitFor(()=>expect(requested).toContainEqual({version_id:id(11),choices:[{item_id:item,action:"set"}]}));
   await user.keyboard("{Escape}");
   requested.length=0;
   await user.click(screen.getByRole("button",{name:"Envoyer les liaisons verticales au devis"}));
   await waitFor(()=>expect(requested).toContainEqual({choices:[]}));
   expect(requested).not.toContainEqual({version_id:id(11),choices:[]});
+  expect(requested).not.toContainEqual({choices:[{item_id:item,action:"set"}]});
 });

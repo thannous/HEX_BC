@@ -81,8 +81,10 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
 
   function openDialog() {
     setCopyReceipt(null); setReceiptCurrency(undefined);
-    // A draft chosen earlier may have been sealed or deleted since: the server offers the drafts again.
+    // A draft or a part chosen earlier may have been sealed, deleted or removed since: the server offers both again. A
+    // confirmation whose answer was lost keeps its own choices in the pending request.
     setVersion(undefined);
+    setChoices([]);
     setReceipt(null);
     setPreview(null);
     setError("");
