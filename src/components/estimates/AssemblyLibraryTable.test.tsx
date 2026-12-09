@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
@@ -171,5 +172,27 @@ describe("AssemblyLibraryTable", () => {
     expect(await screen.findByText("Sans prix de référence")).toBeVisible();
     expect(screen.getByText("Sans prix")).toBeVisible();
     expect(screen.getByText("TUB-020").parentElement).toHaveTextContent("Prix de référence");
+  });
+
+  it("propose de décliner un kit sur d'autres dimensions depuis le menu de la ligne", async () => {
+    const user = userEvent.setup();
+    const assembly = createAssemblySummary();
+    const onDecline = vi.fn();
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [assembly],
+      busyAssemblyId: null,
+      onEdit: vi.fn(),
+      onRename: vi.fn(),
+      laborRoles: [],
+      onDuplicate: vi.fn(),
+      onDecline,
+      onDelete: vi.fn(),
+      loadAssembly: vi.fn(),
+    }));
+
+    await user.click(screen.getByRole("button", { name: "Actions pour Faux plafond" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Décliner sur d’autres dimensions" }));
+
+    expect(onDecline).toHaveBeenCalledWith(assembly);
   });
 });

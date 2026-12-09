@@ -48,10 +48,31 @@ export function toAssemblyLinkedArticle(row: AssemblyLinkedArticleRow): Assembly
   };
 }
 
-export function countLinesWithoutReferencePrice(
-  items: ReadonlyArray<{ linked_article?: AssemblyLinkedArticle | null }>
-) {
-  return items.filter((item) => item.linked_article && !item.linked_article.has_reference_price).length;
+type CountedLine = {
+  linked_article?: AssemblyLinkedArticle | null;
+  product_id?: string | null;
+  unit_cost_ht_cents?: number | null;
+  source_metadata?: unknown;
+};
+
+/**
+ * A free line at 0 € that a size variant left « à choisir » (assembly-dimension-variants.ts): no article was found for
+ * it. It counts « sans prix de référence » until it is linked to an article or given a cost.
+ */
+export function isArticleToChooseLine(item: CountedLine) {
+  const metadata = item.source_metadata;
+  return (
+    !item.product_id &&
+    (item.unit_cost_ht_cents ?? 0) === 0 &&
+    Boolean(metadata) && typeof metadata === "object" && !Array.isArray(metadata) &&
+    (metadata as Record<string, unknown>).article_to_choose === true
+  );
+}
+
+export function countLinesWithoutReferencePrice(items: ReadonlyArray<CountedLine>) {
+  return items.filter((item) =>
+    (item.linked_article && !item.linked_article.has_reference_price) || isArticleToChooseLine(item)
+  ).length;
 }
 
 /**

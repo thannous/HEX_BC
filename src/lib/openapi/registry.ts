@@ -3,6 +3,11 @@ import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
 import { kitPriceOptionsSchema } from "@/lib/estimates/kit-price-sources";
+import {
+  createDimensionVariantsSchema,
+  dimensionVariantProposalSchema,
+  dimensionVariantsCreationSchema,
+} from "@/lib/estimates/assembly-dimension-variants-contract";
 import { kitPriceChoicesSchema } from "@/lib/estimates/schemas";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
@@ -892,7 +897,7 @@ const estimateAssemblySummarySchema = z
     item_count: z.number().int(),
     member_count: z.number().int(),
     items_without_reference_price: z.number().int().nonnegative()
-      .describe("Lignes directes liées à un article sans prix de référence (chiffrées à 0)."),
+      .describe("Lignes directes sans prix de référence, chiffrées à 0 : liées à un article sans prix de référence, ou lignes libres à 0 laissées « à choisir » par une déclinaison de dimensions (source_metadata.article_to_choose)."),
   })
   .passthrough();
 
@@ -1753,6 +1758,12 @@ const apiEstimateItemsSchemaDefinition = successResponseSchemaDefinition(
 );
 const apiKitPriceOptionsSchemaDefinition = successResponseSchemaDefinition(
   "ApiKitPriceOptionsResponse", kitPriceOptionsSchema
+);
+const apiDimensionVariantProposalSchemaDefinition = successResponseSchemaDefinition(
+  "ApiDimensionVariantProposalResponse", dimensionVariantProposalSchema
+);
+const apiDimensionVariantsCreationSchemaDefinition = successResponseSchemaDefinition(
+  "ApiDimensionVariantsCreationResponse", dimensionVariantsCreationSchema
 );
 const apiEstimateAssemblyInsertSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateAssemblyInsertResponse", estimateAssemblyInsertDataSchema
@@ -2892,6 +2903,12 @@ const updateAssemblyBody = jsonBody({
   name: "UpdateEstimateAssemblyRequest",
   description: "Mise a jour d'un ouvrage.",
   schema: updateEstimateAssemblySchema,
+});
+
+const createDimensionVariantsBody = jsonBody({
+  name: "CreateDimensionVariantsRequest",
+  description: "Kits à créer depuis un kit modèle, un par dimension : nom, et pour chaque ligne du modèle l'article retenu et la quantité.",
+  schema: createDimensionVariantsSchema,
 });
 
 const insertAssemblyBody = jsonBody({
@@ -5199,6 +5216,31 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     parameters: [assemblyPriceOptionsVersionIdQueryParameter, assemblyPriceOptionsAssemblyIdsQueryParameter],
     responses: {
       "200": jsonResponse("Lignes d'articles et tarifs valables.", apiKitPriceOptionsSchemaDefinition),
+    },
+  },
+  {
+    method: "get",
+    path: "/api/estimates/assemblies/{assemblyId}/dimension-variants",
+    summary: "Proposer la déclinaison d'un kit sur d'autres dimensions",
+    description:
+      "Lit le kit modèle et propose ses déclinaisons, sans rien écrire. La dimension du modèle est la plus fréquente parmi les articles de ses lignes (première partie de products.dimensions) ; à égalité ou sans article dimensionné, unavailable_reason l'explique. Le frère d'un article dans une autre dimension est cherché parmi les articles actifs et validés de l'entreprise active : d'abord ceux dont le code d'origine (workbook_source_reference, forme « radical.dimension ») a le même radical, sinon ceux de même matériau et de même désignation une fois la dimension retirée. Les dimensions proposées sont celles où une ligne liée à un article de la dimension du modèle a un frère. Pour chaque ligne et dimension : found (un seul frère), to_choose (aucun ou plusieurs, jamais deviné) ou same (ligne sans article, ou article sans dimension, reprise telle quelle). Le nom proposé remplace la dimension du modèle dans son nom (sinon « nom – dimension ») ; name_taken signale un nom déjà pris. Réservé aux administrateurs et aux chiffreurs.",
+    tags: ["Estimate Assemblies"],
+    parameters: [assemblyIdPathParameter],
+    responses: {
+      "200": jsonResponse("Proposition de déclinaison.", apiDimensionVariantProposalSchemaDefinition),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/estimates/assemblies/{assemblyId}/dimension-variants",
+    summary: "Créer les kits déclinés d'un kit modèle",
+    description:
+      "Crée un ouvrage indépendant par kit demandé, un à un, comme la création d'ouvrage (replace_estimate_assembly_contents) : unité, description et sous-ouvrages du modèle, sans son code. Chaque article envoyé est relu dans l'entreprise active ; un article autre que celui de la ligne du modèle doit être actif et validé, sinon 400 et rien n'est créé. Une ligne liée à un autre article prend sa désignation, son unité, son prix de référence et ses valeurs de pose quand il les porte (heures = heures par unité × quantité, au millième ; rôle seulement s'il est un rôle de l'utilisateur), sinon celles de la ligne modèle (heures du modèle rapportées à la quantité). Une ligne liée du modèle envoyée sans article devient une ligne libre à 0 € « titre – dimension », marquée source_metadata.article_to_choose et comptée sans prix de référence. Chaque kit porte seulement l'étiquette source_metadata.dimension_family { key, dimension }, key étant celle du modèle ou son identifiant ; le modèle la reçoit à la première création. Un nom déjà pris ou une écriture refusée est rapporté dans not_created, les autres kits restent créés. Réservé aux administrateurs et aux chiffreurs.",
+    tags: ["Estimate Assemblies"],
+    parameters: [assemblyIdPathParameter],
+    requestBody: createDimensionVariantsBody,
+    responses: {
+      "200": jsonResponse("Kits créés et kits non créés.", apiDimensionVariantsCreationSchemaDefinition),
     },
   },
   {

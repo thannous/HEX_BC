@@ -47,6 +47,16 @@ describe("ouvrage lines linked to an article", () => {
     ])).toBe(2);
   });
 
+  it("also counts a free line at 0 € left « à choisir » by a size variant, until it is priced or linked", () => {
+    const toChoose = { kind: "assembly_dimension_variant_line", article_to_choose: true };
+    expect(countLinesWithoutReferencePrice([
+      { product_id: null, unit_cost_ht_cents: 0, source_metadata: toChoose },
+      { product_id: null, unit_cost_ht_cents: 1250, source_metadata: toChoose },
+      { product_id: null, unit_cost_ht_cents: 0, source_metadata: {} },
+      { product_id: null, unit_cost_ht_cents: 0, source_metadata: { article_to_choose: "true" } },
+    ])).toBe(1);
+  });
+
   it("reads the article's laying values as the catalogue returns them, an absent or unreadable one as not filled", () => {
     expect(readArticleLayingValues({
       labor_hours_per_unit: 0.0125,

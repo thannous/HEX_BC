@@ -24884,6 +24884,199 @@
         }
       }
     },
+    "/api/estimates/assemblies/{assemblyId}/dimension-variants": {
+      "get": {
+        "tags": [
+          "Estimate Assemblies"
+        ],
+        "summary": "Proposer la déclinaison d'un kit sur d'autres dimensions",
+        "description": "Lit le kit modèle et propose ses déclinaisons, sans rien écrire. La dimension du modèle est la plus fréquente parmi les articles de ses lignes (première partie de products.dimensions) ; à égalité ou sans article dimensionné, unavailable_reason l'explique. Le frère d'un article dans une autre dimension est cherché parmi les articles actifs et validés de l'entreprise active : d'abord ceux dont le code d'origine (workbook_source_reference, forme « radical.dimension ») a le même radical, sinon ceux de même matériau et de même désignation une fois la dimension retirée. Les dimensions proposées sont celles où une ligne liée à un article de la dimension du modèle a un frère. Pour chaque ligne et dimension : found (un seul frère), to_choose (aucun ou plusieurs, jamais deviné) ou same (ligne sans article, ou article sans dimension, reprise telle quelle). Le nom proposé remplace la dimension du modèle dans son nom (sinon « nom – dimension ») ; name_taken signale un nom déjà pris. Réservé aux administrateurs et aux chiffreurs.",
+        "parameters": [
+          {
+            "name": "assemblyId",
+            "in": "path",
+            "description": "Identifiant UUID de l'ouvrage.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AssemblyIdPathParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Proposition de déclinaison.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiDimensionVariantProposalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Estimate Assemblies"
+        ],
+        "summary": "Créer les kits déclinés d'un kit modèle",
+        "description": "Crée un ouvrage indépendant par kit demandé, un à un, comme la création d'ouvrage (replace_estimate_assembly_contents) : unité, description et sous-ouvrages du modèle, sans son code. Chaque article envoyé est relu dans l'entreprise active ; un article autre que celui de la ligne du modèle doit être actif et validé, sinon 400 et rien n'est créé. Une ligne liée à un autre article prend sa désignation, son unité, son prix de référence et ses valeurs de pose quand il les porte (heures = heures par unité × quantité, au millième ; rôle seulement s'il est un rôle de l'utilisateur), sinon celles de la ligne modèle (heures du modèle rapportées à la quantité). Une ligne liée du modèle envoyée sans article devient une ligne libre à 0 € « titre – dimension », marquée source_metadata.article_to_choose et comptée sans prix de référence. Chaque kit porte seulement l'étiquette source_metadata.dimension_family { key, dimension }, key étant celle du modèle ou son identifiant ; le modèle la reçoit à la première création. Un nom déjà pris ou une écriture refusée est rapporté dans not_created, les autres kits restent créés. Réservé aux administrateurs et aux chiffreurs.",
+        "parameters": [
+          {
+            "name": "assemblyId",
+            "in": "path",
+            "description": "Identifiant UUID de l'ouvrage.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AssemblyIdPathParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Kits à créer depuis un kit modèle, un par dimension : nom, et pour chaque ligne du modèle l'article retenu et la quantité.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDimensionVariantsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kits créés et kits non créés.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiDimensionVariantsCreationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/estimates/assemblies/{assemblyId}/insert": {
       "post": {
         "tags": [
@@ -116200,7 +116393,7 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991,
-                      "description": "Lignes directes liées à un article sans prix de référence (chiffrées à 0)."
+                      "description": "Lignes directes sans prix de référence, chiffrées à 0 : liées à un article sans prix de référence, ou lignes libres à 0 laissées « à choisir » par une déclinaison de dimensions (source_metadata.article_to_choose)."
                     }
                   },
                   "required": [
@@ -116595,7 +116788,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991,
-                    "description": "Lignes directes liées à un article sans prix de référence (chiffrées à 0)."
+                    "description": "Lignes directes sans prix de référence, chiffrées à 0 : liées à un article sans prix de référence, ou lignes libres à 0 laissées « à choisir » par une déclinaison de dimensions (source_metadata.article_to_choose)."
                   },
                   "items": {
                     "type": "array",
@@ -117143,6 +117336,583 @@
             },
             "required": [
               "deleted_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ApiDimensionVariantProposalResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "dimension": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "Clé de comparaison de la dimension (casse, accents et espaces ignorés)."
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "Dimension telle que l'article l'écrit (« DN25 »)."
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "dimension"
+                ],
+                "additionalProperties": false
+              },
+              "unavailable_reason": {
+                "description": "Pourquoi aucune dimension n'est proposée (dimension du modèle non déduite, aucun article équivalent) ; null sinon.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "dimensions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "description": "Clé de comparaison de la dimension (casse, accents et espaces ignorés)."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Dimension telle que l'article l'écrit (« DN25 »)."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Nom proposé : celui du modèle, sa dimension remplacée par la nouvelle, sinon « nom – dimension »."
+                    },
+                    "name_taken": {
+                      "type": "boolean",
+                      "description": "Un ouvrage de l'entreprise porte déjà ce nom : ce kit ne serait pas créé."
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "name",
+                    "name_taken"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "model_item_id": {
+                      "type": "string"
+                    },
+                    "position": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "product_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "treatment": {
+                      "type": "string",
+                      "enum": [
+                        "copied",
+                        "declined"
+                      ],
+                      "description": "copied : ligne sans article, ou article sans dimension, reprise telle quelle ; declined : article à décliner."
+                    },
+                    "cells": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "dimension": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "same",
+                              "found",
+                              "to_choose"
+                            ],
+                            "description": "same : ligne du modèle ; found : un seul article frère ; to_choose : aucun ou plusieurs, jamais deviné."
+                          },
+                          "product_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "candidate_ids": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "dimension",
+                          "status",
+                          "product_id",
+                          "candidate_ids"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "model_item_id",
+                    "position",
+                    "title",
+                    "quantity",
+                    "product_id",
+                    "treatment",
+                    "cells"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "model_lines": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "position": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "cost_type": {
+                      "type": "string",
+                      "enum": [
+                        "material",
+                        "labor",
+                        "equipment",
+                        "subcontract"
+                      ]
+                    },
+                    "default_quantity": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "h_mo": {
+                      "type": "number"
+                    },
+                    "k_fo": {
+                      "type": "number"
+                    },
+                    "k_mo": {
+                      "type": "number"
+                    },
+                    "labor_role_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "supply_type_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit_cost_ht_cents": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "loss_coeff_bp": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "yield_value": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "yield_unit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source_metadata": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "product_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "position",
+                    "title",
+                    "unit",
+                    "cost_type",
+                    "default_quantity",
+                    "h_mo",
+                    "k_fo",
+                    "k_mo",
+                    "labor_role_id",
+                    "supply_type_id",
+                    "unit_cost_ht_cents",
+                    "loss_coeff_bp",
+                    "yield_value",
+                    "yield_unit",
+                    "source_metadata",
+                    "product_id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "articles": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "reference": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "workbook_source_reference": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "designation": {
+                      "type": "string"
+                    },
+                    "material": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "dimensions": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit_price_cents": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "reference_price_validation_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "labor_hours_per_unit": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "labor_role_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "default_k_fo": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "default_k_mo": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "has_reference_price": {
+                      "type": "boolean"
+                    },
+                    "dimension": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "reference",
+                    "workbook_source_reference",
+                    "designation",
+                    "material",
+                    "dimensions",
+                    "unit",
+                    "unit_price_cents",
+                    "reference_price_validation_id",
+                    "labor_hours_per_unit",
+                    "labor_role_id",
+                    "default_k_fo",
+                    "default_k_mo",
+                    "has_reference_price",
+                    "dimension"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "model",
+              "unavailable_reason",
+              "dimensions",
+              "lines",
+              "model_lines",
+              "articles"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "CreateDimensionVariantsRequest": {
+        "type": "object",
+        "properties": {
+          "kits": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dimension": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Dimension du kit, telle que la proposition l'écrit (label)."
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "lines": {
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "model_item_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "product_id": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Article de la ligne ; null : ligne libre « à choisir » (pour une ligne liée du modèle)."
+                      },
+                      "quantity": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "model_item_id",
+                      "product_id",
+                      "quantity"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "dimension",
+                "name",
+                "lines"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "kits"
+        ],
+        "additionalProperties": false
+      },
+      "ApiDimensionVariantsCreationResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "created": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "dimension": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "dimension"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "not_created": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "dimension": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "name_taken",
+                        "invalid",
+                        "write_failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "dimension",
+                    "reason",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "created",
+              "not_created"
             ],
             "additionalProperties": false
           }

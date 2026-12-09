@@ -2,6 +2,7 @@ import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { finalizeAssemblyCalculation } from "@/lib/estimates/assembly-calculation";
+import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { countLinesWithoutReferencePrice } from "@/lib/estimates/assembly-article-link";
 import {
@@ -193,46 +194,14 @@ export async function getEstimateAssembly(assemblyId: string) {
   };
 }
 
-export function computeAssemblyMetrics(
-  items: CreateEstimateAssemblyInput["items"],
-  laborRatesById: ReadonlyMap<string, number> = new Map()
+// Moved without change to assembly-metrics.ts (the size variants' grid computes it in the browser).
+export { computeAssemblyMetrics };
+
+export async function createEstimateAssembly(
+  input: CreateEstimateAssemblyInput,
+  // The ouvrage's source_metadata: a size variant's family label (assembly-dimension-variants-server.ts).
+  options: { sourceMetadata?: Record<string, unknown> } = {}
 ) {
-  let directCostCents = 0;
-  let laborHours = 0;
-
-  items.forEach((item) => {
-    const quantity = Math.max(item.default_quantity ?? 0, 0);
-    const unitCostCents = Math.max(item.unit_cost_ht_cents ?? 0, 0);
-    const isLabor = (item.cost_type ?? "material") === "labor";
-    const itemLaborHours = Math.max(
-      item.h_mo ?? (isLabor ? quantity : 0),
-      0
-    );
-    const supplyCostCents = isLabor
-      ? 0
-      : quantity * unitCostCents * Math.max(item.k_fo ?? 1, 0);
-    const selectedLaborRate = item.labor_role_id
-      ? laborRatesById.get(item.labor_role_id)
-      : undefined;
-    const laborRateCents =
-      selectedLaborRate !== undefined
-        ? selectedLaborRate
-        : isLabor
-          ? unitCostCents
-          : 0;
-    const laborCostCents =
-      itemLaborHours * laborRateCents * Math.max(item.k_mo ?? 1, 0);
-
-    directCostCents += Math.round(supplyCostCents + laborCostCents);
-    laborHours += itemLaborHours;
-  });
-
-  return {
-    directCostCents,
-    laborHours: laborHours > 0 ? laborHours : null,
-  };
-}
-export async function createEstimateAssembly(input: CreateEstimateAssemblyInput) {
   const { supabase, tenantId, userId, tenantRole } = await getAuthenticatedContext();
   assertCanWriteEstimateWorkflows(tenantRole);
 
@@ -300,6 +269,7 @@ export async function createEstimateAssembly(input: CreateEstimateAssemblyInput)
       ds_cents: metrics.directCostCents,
       indicative_target_price_cents: 0,
       avg_time_hours: metrics.laborHours,
+      ...(options.sourceMetadata ? { source_metadata: options.sourceMetadata as NonNullable<Json> } : {}),
     } as EstimateAssemblyInsert)
     .select("*")
     .single();

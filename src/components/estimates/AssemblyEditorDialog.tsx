@@ -409,7 +409,8 @@ function toCatalogueRecoveryQuery(title: string) {
     .join(" ");
 }
 
-function AssemblyCatalogueInput({
+/** The catalogue search of a line (validated articles of the company), also used by the size variants' grid. */
+export function AssemblyCatalogueInput({
   id,
   className,
   value,
@@ -794,7 +795,12 @@ export function AssemblyEditorDialog({
 
   const modalTitle = isEditMode ? "Modifier l'ouvrage" : "Nouvel ouvrage";
   const linesWithoutReferencePrice = countLinesWithoutReferencePrice(
-    items.map((item) => ({ linked_article: item.linkedArticle }))
+    items.map((item) => ({
+      linked_article: item.linkedArticle,
+      product_id: item.productId,
+      unit_cost_ht_cents: Math.round(Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100),
+      source_metadata: item.sourceMetadata,
+    }))
   );
   const assemblyMetricsById = useMemo(() => {
     const metrics = new Map<

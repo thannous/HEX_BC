@@ -6,6 +6,7 @@ import {
   ChevronRightIcon,
   CopyIcon,
   EllipsisIcon,
+  LayersIcon,
   PencilIcon,
   Trash2Icon,
   TypeIcon,
@@ -41,6 +42,8 @@ type AssemblyLibraryTableProps = {
   onEdit: (assembly: EstimateAssemblySummary) => void;
   onRename: (assembly: EstimateAssemblySummary) => void;
   onDuplicate: (assembly: EstimateAssemblySummary) => void;
+  /** « Décliner sur d'autres dimensions »: the kits of the model's family in other sizes. */
+  onDecline?: (assembly: EstimateAssemblySummary) => void;
   onDelete: (assembly: EstimateAssemblySummary) => void;
   loadAssembly: (assemblyId: string) => Promise<EstimateAssemblyDetail>;
 };
@@ -362,6 +365,7 @@ export function AssemblyLibraryTable({
   onEdit,
   onRename,
   onDuplicate,
+  onDecline,
   onDelete,
   loadAssembly,
 }: AssemblyLibraryTableProps) {
@@ -522,7 +526,7 @@ export function AssemblyLibraryTable({
                         >
                           <EllipsisIcon aria-hidden="true" />
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMenuContent align="end" className="w-64">
                           <DropdownMenuItem onSelect={() => onEdit(assembly)}>
                             <PencilIcon aria-hidden="true" />
                             Éditer
@@ -535,6 +539,12 @@ export function AssemblyLibraryTable({
                             <CopyIcon aria-hidden="true" />
                             Dupliquer
                           </DropdownMenuItem>
+                          {onDecline ? (
+                            <DropdownMenuItem onSelect={() => onDecline(assembly)}>
+                              <LayersIcon aria-hidden="true" />
+                              Décliner sur d’autres dimensions
+                            </DropdownMenuItem>
+                          ) : null}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem variant="destructive" onSelect={() => onDelete(assembly)}>
                             <Trash2Icon aria-hidden="true" />
