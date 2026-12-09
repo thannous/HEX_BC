@@ -215,6 +215,11 @@ export function mentionsNetwork(text: string) {
   return words.some((word, index) => NETWORK_TOKENS[word] !== undefined || NETWORK_NAMES.some(([parts]) => parts.every((part, offset) => words[index + offset] === part)));
 }
 
+/** Whether a network is a family read with a direction (CHW: its supply CHW-S and its return CHW-R). */
+export function isDirectedFamily(network: NetworkCode) {
+  return DIRECTED[network] !== undefined;
+}
+
 /**
  * The networks a text names anywhere in it, by codes or names in full (« Eau froide sous dalle », « Eau froide et eau
  * chaude sanitaire »), combined as a legend's are (EU with EV is EUV, a directed code refines its family): one, several

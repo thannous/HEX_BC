@@ -1,7 +1,8 @@
 import { resolveNetworkSize } from "@/lib/takeoff/rules/network-diameters";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { networkOfLegendText, networkOfSegments, networksNamedAnywhere, normalizeToken, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
+import { isDirectedFamily, networkOfLegendText, networkOfSegments, networksNamedAnywhere, normalizeToken, parsePipeLabel }
+  from "@/lib/takeoff/vectors/vocabulary";
 
 /**
  * What a row of the BIM model and a poste of the list name, read the same way so that they can be compared (« Comparer à la
@@ -170,6 +171,14 @@ export function posteIdentityOf(label: string, unit: string, modelNetworks: read
   // Two networks named in full (« Tube cuivre eau froide et ECS ») are an ambiguity, as two codes are.
   const anywhere = networksNamedAnywhere(text);
   if (anywhere.length > 1 && networks.size < 2) for (const code of anywhere) networks.set(code, vocabularyNetwork(code));
+  // One network named in full (« Tube cuivre eau froide Ø20 ») is the designation's own, before any section, and its
+  // series resolves the size. A family whose direction is written in words (« retour eau glacée ») is not read so: its
+  // direction is not read in full, so its section gives the network, as before.
+  const directed = words.some((word) => word === "ALLER" || word === "DEPART" || word === "RETOUR");
+  if (!networks.size && anywhere.length === 1 && !(directed && isDirectedFamily(anywhere[0]!))) {
+    known = anywhere[0]!;
+    networks.set(known, vocabularyNetwork(known));
+  }
   let networkSource: PosteIdentity["networkSource"] = networks.size ? "label" : null;
   // The closest section that names a network gives it, when it names one only: « EF / ECS » gives none, and so does
   // « Eau froide et eau chaude sanitaire », written in full; neither lets a further section give one.

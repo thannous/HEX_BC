@@ -118,6 +118,18 @@ describe("model identity", () => {
       "Tube ECS cuivre Ø20 + calo avec coudes"]) expect(match(label), label).toBe("absent");
   });
 
+  it("reads one network named in full in the designation, before its section", () => {
+    const keys = [modelKeyOf({ label: "Tube EF", category: null, network: null, diameter: 20 }),
+      modelKeyOf({ label: "Tube ECS", category: null, network: null, diameter: 20 })];
+    const match = (label: string, sections: string[] = []) => matchPoste(posteIdentityOf(label, "ml", [], sections), keys);
+    expect(match("Tube cuivre eau froide Ø20")).toEqual({ status: "matched", key: keys[0].key, how: "printed", network: "label" });
+    expect(match("Tube cuivre eau froide Ø20", ["Eau chaude sanitaire"])).toMatchObject({ key: keys[0].key, network: "label" });
+    // A direction written in words is not read in full: the section still gives the network, as before.
+    const chilled = [modelKeyOf({ label: "Tube CHW-R", category: null, network: null, diameter: 50 })];
+    expect(posteIdentityOf("Tube acier retour eau glacée Ø50", "ml", [], ["CHW-R"]).networks.map(({ key }) => key)).toEqual(["CHW-R"]);
+    expect(matchPoste(posteIdentityOf("Tube acier retour eau glacée Ø50", "ml", [], ["CHW-R"]), chilled).status).toBe("matched");
+  });
+
   it("never gives one network to a designation that names two in full", () => {
     const keys = [modelKeyOf({ label: "Tube EF", category: null, network: null, diameter: 20 })];
     expect(matchPoste(posteIdentityOf("Tube cuivre EF eau chaude sanitaire Ø20", "ml", []), keys)).toEqual({ status: "ambiguous",
