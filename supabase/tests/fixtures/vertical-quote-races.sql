@@ -44,6 +44,9 @@ select is(extensions.dblink_exec('race_b',$remote$
     join public.takeoff_item_send_targets t on t.id=v.target_id join public.takeoff_item_send_receipts r on r.id=t.created_by_receipt_id
     where v.version_id=version_ and v.state='live';
     begin
+      -- ON DELETE SET NULL on the estimate line is itself a v3 line edit. Give this owned
+      -- transaction that writer context so the terminal constraint can be reached.
+      perform set_config('miaouffrage.estimate_v3_writer',version_::text,true);
       delete from public.takeoff_jobs where id=source_job;
       set constraints public.takeoff_vertical_send_target_fkey immediate;
       raise exception 'unexpected deletion' using errcode='P0002';

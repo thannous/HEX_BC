@@ -29,7 +29,7 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     const { app, army, screen, browser } = ui;
     const password = `Army-MVL02-${army.runPrefix.slice(-12)}-fictif`;
     const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "MVL", password });
-    const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-MVL02`, labels: [LABEL], unit: "m",
+    const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-MVL02`, labels: [LABEL], unit: "m", pages: [1],
       qualifiers: { [LABEL]: { network: "EU", material: "PVC", diameter: "Ø100" } },
       plans: [{ name: "plan-chutes-fictif.pdf", pdf: await fictionalSendPlanPdf("Chutes fictives"),
         measures: { [LABEL]: { quantity: null, page: null, outcome: "uncertain" } } },

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
-import { localSqlTransport } from "../takeoff/generated-prerequisites";
+import { localSqlTransport } from "./sql-transport";
 import type { ArmyState } from "../critical/fixtures";
 
 // Product data seeded by createEstimate for every project owner (server.ts).
