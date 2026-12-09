@@ -42,14 +42,14 @@ export function vectorItemRuleData(reading: VectorPageReading): BenchRuleData[] 
       .map(({ segment }): Centreline => [metres(segment.x0), metres(segment.y0), metres(segment.x1), metres(segment.y1)]);
     const quantity = round(total.length_m, 2);
     data.push({
-      inputs: ruleInputsFromVector({ kind: "network", network: total.network, material: total.material, dn: total.dn, notation: total.notation,
-        quantity }),
+      inputs: ruleInputsFromVector({ kind: "network", network: total.network, subNetwork: total.subNetwork, material: total.material, dn: total.dn,
+        notation: total.notation, quantity }),
       geometry: { scale_zone: total.scale_zone, segments_m: segments(false), polygon_m: null, length_m: total.length_m, area_m2: null },
     });
     if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null) {
       data.push({
-        inputs: ruleInputsFromVector({ kind: "insulation", network: total.network, material: "calorifuge", dn: total.dn, notation: total.notation,
-          quantity: round(total.insulated_m, 2) }),
+        inputs: ruleInputsFromVector({ kind: "insulation", network: total.network, subNetwork: total.subNetwork, material: "calorifuge", dn: total.dn,
+          notation: total.notation, quantity: round(total.insulated_m, 2) }),
         geometry: { scale_zone: total.scale_zone, segments_m: segments(true), polygon_m: null, length_m: total.insulated_m, area_m2: null },
       });
     }

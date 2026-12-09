@@ -191,6 +191,8 @@ export type TakeoffRuleInputs = {
   source: "vector" | "designation";
   kind: "network" | "insulation" | "surface" | "count" | null;
   network: NetworkCode | null;
+  /** A vector line: the sub-network its plan labels print, as printed (« EF-Nord »); absent without one and from inputs of before it. */
+  sub_network?: string;
   material: MaterialCode | null;
   dn: string | null;
   non_observable: NonObservableCause | null;

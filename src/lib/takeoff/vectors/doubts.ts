@@ -4,9 +4,11 @@ import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { BAND_MAX_PT, type MeasuredNetwork, type NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // The doubts of a vector length (TI-749, rule version 1: confidence-doubts.ts). For a total T of a page (network n,
-// material, DN, notation), `mine` are the runs vectorItems counts in it (same network, material, DN and notation), L
+// material, DN, notation, sub-network), `mine` are the runs vectorItems counts in it (same network, material, DN, notation
+// and sub-network their labels print: measure.ts rule 23), L
 // their length; `family` the runs of a network related to n (n itself, its parent, its members, its siblings):
 // - DN_NOT_READ, MATERIAL_NOT_READ: T has no DN, no material;
 // - NETWORK_PARTLY_UNSIZED: T has a DN, and the family's runs without DN are longer than DOUBT_LENGTH_SHARE of L;
@@ -45,9 +47,16 @@ export const TWIN_MIN_OFFSET_PT = 0.05;
 const TWIN_SINE = Math.sin((TWIN_ANGLE_DEG * Math.PI) / 180);
 
 /** The runs a total counts, as vectorItems and vectorItemRecords select them. */
-export function totalRuns(runs: readonly NetworkRun[], total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation" | "reviewExtent" | "scale_zone">) {
+export function totalRuns(runs: readonly NetworkRun[],
+  total: Pick<MeasuredNetwork, "network" | "material" | "dn" | "notation" | "reviewExtent" | "scale_zone" | "subNetwork">) {
+  const subNetwork = total.subNetwork === undefined ? null : foldSubNetwork(total.subNetwork);
   return runs.filter((run) => run.network === total.network && run.material === total.material && run.dn === total.dn
-    && run.reviewExtent === total.reviewExtent && run.scale_zone === total.scale_zone && (run.notation ?? null) === (total.notation ?? null));
+    && run.reviewExtent === total.reviewExtent && run.scale_zone === total.scale_zone && (run.notation ?? null) === (total.notation ?? null)
+    && sameSubNetwork(subNetworkOfLabel(run.label, run.network), subNetwork));
+}
+
+function sameSubNetwork(printed: string | null, folded: string | null) {
+  return printed === null ? folded === null : folded !== null && foldSubNetwork(printed) === folded;
 }
 
 /** The same network, one the parent of the other, or two members of one parent (PARENT_NETWORK). */

@@ -40,14 +40,20 @@ export type PosteObtain = {
   traces: PosteTrace[];
 };
 
+// The poste's tracés of its own measure: a length on a poste in m² is shown by the measures' panel, never counted.
+const ownTraces = (hand: HandMeasuresContextValue | null) => (hand?.view?.pages ?? []).flatMap((page) => page.traces
+  .filter((trace) => trace.itemId === hand?.itemId && trace.kind === hand.measure)
+  .map((trace) => ({ id: trace.id, page: page.page, value: trace.value })));
+
+/** How many tracés of its own measure the poste has on this plan. */
+export const posteOwnTraceCount = (hand: HandMeasuresContextValue | null) => ownTraces(hand).length;
+
 export function usePosteObtain(unit: string | null | undefined): PosteObtain {
   const hand = useHandMeasures();
   const marks = useCountMarks();
   const usable = hand?.status === "ready" && hand.canEdit ? hand : null;
   const counting = isTakeoffCountUnit(unit) && marks?.status === "ready" && marks.canEdit ? marks : null;
-  // The poste's tracés of its own measure: a length on a poste in m² is shown by the measures' panel, never counted.
-  const own = (hand?.view?.pages ?? []).flatMap((page) => page.traces.filter((trace) => trace.itemId === hand?.itemId
-    && trace.kind === hand.measure).map((trace) => ({ id: trace.id, page: page.page, value: trace.value })));
+  const own = ownTraces(hand);
   const sum = hand?.total && !("refused" in hand.total) ? hand.total : null;
   const quantity = sum && hand ? quantityInUnit(sum.total, hand.unit) : null;
   return {

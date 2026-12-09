@@ -1,4 +1,5 @@
-import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
+import { MATERIALS, NETWORKS, type KeyInfo, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { stripAccents } from "@/lib/text/fold";
 
 // Classes and generic keywords of the vector reading (TI-662 step 3). Only
 // trade codes found in any French plumbing or HVAC drawing are written here,
@@ -13,6 +14,8 @@ import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 // - A text or dimension layer is « texte » or « cotation » even when it names a
 //   network (its strokes are leaders and frames, never pipes); then networks;
 //   then walls and partitions; then the background (« fond »).
+// - A sub-network is never a list here: it is the plan's own text, the head of
+//   a pipe label as printed (networkOfHead, subNetworkOfLabel).
 
 export const OTHER_CLASSES = ["mur", "cloison", "fond", "cotation", "texte", "autre"] as const;
 export type OtherClass = (typeof OTHER_CLASSES)[number];
@@ -322,4 +325,215 @@ export function parsePipeLabel(text: string): PipeLabel {
   }
   return { ...(unlistedFluid ? { unlistedFluid } : {}), network, material: material?.code ?? null, materialLabel: material?.label ?? null, dn,
     notation: dn === null ? null : nominal ? "DN" : "Ø", insulated };
+}
+
+/** The longest sub-network kept (its head as printed): a longer head is a note, not a network's name. */
+export const SUB_NETWORK_MAX_LENGTH = 24;
+
+/** A network a head names, with the sub-network it prints beside its codes (« EF-Nord »), null when it prints none. */
+export type NetworkHead = { network: NetworkCode; subNetwork: string | null };
+
+// Words of a head that say on which level, where or in what state a pipe runs (« RDC », « R+1 », « Plf », « ext »,
+// « existant », « à remplacer », « chute », « vide sanitaire »), and the link words between them: never a sub-network,
+// wherever they stand in the head. Generic French words only, compared without case nor accents.
+const PLACE_WORDS = new Set([
+  "RDC", "RDJ", "SS", "SOUSSOL", "PLF", "PLAFOND", "FAUX", "FP", "SOL", "DALLE", "DALLES", "DALLAGE", "EN", "SOUS", "SUR", "DANS",
+  "GAINE", "GAINES", "CANIVEAU", "CANIVEAUX", "ENTERRE", "ENTERREE", "APPARENT", "APPARENTE", "ENCASTRE", "ENCASTREE", "VS", "VT", "VIDE",
+  "EXT", "EXTERIEUR", "EXTERIEURE", "INT", "INTERIEUR", "INTERIEURE", "TT", "EXISTANT", "EXISTANTE", "EXISTANTS", "EXISTANTES", "EXIST",
+  "NEUF", "NEUVE", "CHUTE", "CHUTES", "DESCENTE", "DESCENTES", "COLONNE", "COLONNES", "MONTANTE", "MONTANTES", "VERTICALE", "VERTICAL",
+  "HORIZONTALE", "HORIZONTAL", "CHAUFFERIE", "TERRASSE", "TOITURE", "COMBLES",
+  "CONSERVE", "CONSERVEE", "CONSERVES", "MAINTENU", "MAINTENUE", "REMPLACER", "REMPLACE", "REMPLACEE", "DEPOSE", "DEPOSEE", "DEPOSER",
+  "SUPPRIME", "SUPPRIMEE", "SUPPRIMER", "ABANDONNE", "ABANDONNEE", "CREER", "CREE", "CREEE", "NOUVEAU", "NOUVELLE", "PROJET",
+  "AU", "AUX", "DE", "DU", "DES", "NIV", "NIVEAU", "NIVEAUX", "ETAGE", "ETAGES",
+]);
+// Words that qualify the fluid or the run (« EF sanitaire », « ECS bouclage », « eau potable »): kept as printed, never
+// enough on their own to make a sub-network.
+const QUALIFIER_WORDS = new Set([
+  "EAU", "EAUX", "SANITAIRE", "SANITAIRES", "POTABLE", "FROIDE", "CHAUDE", "RETOUR", "BOUCLAGE", "BOUCLE", "ALLER", "DEPART",
+  "ADOUCIE", "TRAITEE", "RESEAU", "ALIMENTATION", "ALIM", "DISTRIBUTION", "TUBE", "TUYAU", "CANALISATION", "CONDUITE",
+]);
+// A word that only completes a place word before it (« vide sanitaire », « vide technique »).
+const PLACE_COMPLEMENTS: Readonly<Record<string, ReadonlySet<string>>> = { VIDE: new Set(["SANITAIRE", "TECHNIQUE"]) };
+const LEVEL_WORD = /^(?:[RN][+-]\d{1,2}|SS\d{1,2}|SOUS-SOL)$/i;
+// Where a head stops: a size (« DN 20 », « Ø 22 », « 20x1 », « 14/16 », « 3/4" », « 20 mm », a bare « 22 » after a
+// space, « ép. », « L=12m »), a note (« + calo », « ( », « , ») or a material (MATERIAL_PATTERNS, MATERIALS aliases,
+// HEAD_MATERIAL_STOP): « CS-ESC B2 Acier galva DN 65 » is « CS-ESC B2 ». A size is read from its whole first number
+// (« EF 16x2 » stops before « 16 », never inside it), so a digit of it is never left in the head.
+const HEAD_STOP = new RegExp([
+  String.raw`\bDN\s*-?\s*\d`, "[Øø⌀∅]", String.raw`(?<![\p{L}\p{N}])[Oo]\s*\d`,
+  String.raw`(?<![\p{N}.,])\d+(?:[.,]\d+)?\s*(?:[x×]\s*\d|\/\s*\d|mm\b|["”″])`,
+  String.raw`\bpouces?\b`, String.raw`(?<![\p{L}\p{N}])L\s*=`, String.raw`\+(?!\d)`, "[(,;:]",
+].join("|"), "iu");
+// A thickness (« ép. », « Ép. 1 », « épaisseur »): its lowercase « p » keeps it from a network code such as « EP ».
+const HEAD_THICKNESS_STOP = /(?<![\p{L}\p{N}])[EeÉé]p(?:ais|aisseur)?(?![\p{L}\p{N}])/u;
+// Materials a plan prints in a head that the vocabulary's patterns do not read, in any case: a trade name of multilayer
+// tube (« Fluxo »), copper with its size (« Cu22 »), PVC with a suffix (« PVCP »), a lone « PE ».
+const HEAD_MATERIAL_STOP = /(?<![\p{L}\p{N}])(?:fluxo|pvc[a-z]*|cu\s*\d|pe)(?![\p{L}])/iu;
+/** The aliases of a vocabulary as the bench's reader of designations matches them (bench/item-keys.ts compileAliases). */
+function aliasPatterns<T extends string>(vocabulary: Record<T, KeyInfo>) {
+  return (Object.keys(vocabulary) as T[]).flatMap((code) => [...new Set([code, ...vocabulary[code].aliases])].map((raw) => {
+    const alias = stripAccents(raw);
+    const caseSensitive = alias.replace(/[^A-Za-z]/g, "").length <= 2;
+    const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+    return { code, length: alias.length,
+      pattern: new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, caseSensitive ? "gu" : "giu") };
+  })).sort((left, right) => right.length - left.length);
+}
+const NETWORK_ALIAS_PATTERNS = aliasPatterns(NETWORKS);
+const MATERIAL_ALIAS_PATTERNS = aliasPatterns(MATERIALS);
+
+/** The codes a text names as that reader reads them: longest alias first, never two overlapping. */
+function aliasCodes<T extends string>(text: string, patterns: ReadonlyArray<{ code: T; pattern: RegExp }>) {
+  const plain = stripAccents(text);
+  const taken: Array<[number, number]> = [];
+  const codes = new Set<T>();
+  for (const { code, pattern } of patterns) {
+    for (const found of plain.matchAll(pattern)) {
+      const start = found.index, end = start + found[0].length;
+      if (taken.some(([from, to]) => start < to && from < end)) continue;
+      taken.push([start, end]);
+      codes.add(code);
+    }
+  }
+  return codes;
+}
+
+/** Folded codes and aliases of the vocabulary (foldSubNetwork) to the networks they name: « EUEV » names EUV, « EGA » CHW-S. */
+const NAMED_BY = new Map<string, Set<NetworkCode>>();
+for (const [code, info] of Object.entries(NETWORKS) as Array<[NetworkCode, KeyInfo]>) {
+  for (const name of [code, ...info.aliases]) {
+    const folded = foldSubNetwork(name);
+    NAMED_BY.set(folded, (NAMED_BY.get(folded) ?? new Set<NetworkCode>()).add(code));
+  }
+}
+
+/** Whether a network has a supply and a return (CHW, CHW-S, CHW-R…): only then is « S », « A » or « R » a direction of it. */
+function isDirected(network: NetworkCode) {
+  return DIRECTED[network] !== undefined
+    || Object.values(DIRECTED).some((directed) => directed?.supply === network || directed?.return === network);
+}
+
+// The materials as a head stops at them: in any case (« dn 22 », « CUIVRE », « cu », « Pehd »), as plans print them.
+const anyCase = (pattern: RegExp) => new RegExp(pattern.source, pattern.flags.includes("i") ? pattern.flags : `${pattern.flags}i`);
+const HEAD_MATERIAL_PATTERNS = MATERIAL_PATTERNS.map(({ pattern }) => anyCase(pattern));
+const HEAD_MATERIAL_ALIAS_PATTERNS = MATERIAL_ALIAS_PATTERNS.map(({ pattern }) => anyCase(pattern));
+
+/** The first index where a head stops (HEAD_STOP), its length when it never does. */
+function headStop(text: string) {
+  const stops = [HEAD_STOP.exec(text)?.index, HEAD_THICKNESS_STOP.exec(text)?.index, HEAD_MATERIAL_STOP.exec(text)?.index, ...HEAD_MATERIAL_PATTERNS.map((pattern) => pattern.exec(text)?.index)];
+  const plain = stripAccents(text);
+  for (const pattern of HEAD_MATERIAL_ALIAS_PATTERNS) for (const found of plain.matchAll(pattern)) stops.push(found.index);
+  // A bare number is a size only right after a network's code or alias (« EF 22 », « EU 100 PVC »): after another word it
+  // belongs to it (« EF Lot 2 », « EF Bât 1 »).
+  for (const found of text.matchAll(BARE_NUMBER)) {
+    const before = text.slice(0, found.index).trimEnd().split(/[\s\-/.]+/).at(-1) ?? "";
+    if (NETWORK_TOKENS[normalizeToken(before)] !== undefined || NAMED_BY.has(foldSubNetwork(before))) stops.push(found.index);
+  }
+  return Math.min(text.length, ...stops.filter((index): index is number => index !== undefined));
+}
+const BARE_NUMBER = /(?<=\s)\d+(?:[.,]\d+)?(?![\p{L}\p{N}])/gu;
+
+/** The words of a head with where each starts and ends (« R-1 » is one word, not a return and a 1). */
+function headWords(head: string) {
+  return [...head.matchAll(/(?<![\p{L}\p{N}])[RN][+-]\d{1,2}(?![\p{L}\p{N}])|sous-sol|[^\s\-/.]+/giu)]
+    .map((found) => ({ text: found[0], start: found.index, end: found.index + found[0].length, token: normalizeToken(found[0]) }));
+}
+
+/** The head without its place words (PLACE_WORDS), its other words and the separators before them kept as printed. */
+function withoutPlaces(head: string) {
+  const words = headWords(head);
+  // « à » only as printed with its accent: « A » is a supply, or a letter of a sub-network (« CS-ESC A »).
+  const place = words.map((word) => PLACE_WORDS.has(word.token.replace(/-/g, "")) || LEVEL_WORD.test(word.text) || /^[àÀ]$/.test(word.text));
+  words.forEach((word, index) => {
+    if (index > 0 && place[index - 1] && PLACE_COMPLEMENTS[words[index - 1].token]?.has(word.token)) place[index] = true;
+  });
+  const kept = words.filter((_, index) => !place[index]);
+  const printed = kept.map((word, index) => {
+    if (index === 0) return word.text;
+    const before = words[words.indexOf(word) - 1];
+    return head.slice(before.end, word.start) + word.text;
+  }).join("");
+  return { printed: printed.trim(), segments: kept.map((word) => word.token) };
+}
+
+/**
+ * The network a head names through its segments (networkOfSegments: « EF-Nord » is EF, « ECS-Lot2 » ECS, « EG-A » CHW-S),
+ * and the sub-network it prints, read thus:
+ * - the head stops before a size, a note or a material (« EF-Nord DN 22 », « CS-ESC B2 Acier galva » are « EF-Nord »,
+ *   « CS-ESC B2 »);
+ * - its place words go, wherever they stand (« EF RDC Nord » and « EF R+1 Nord » are « EF Nord », « EP ext » is « EP »);
+ * - what is left is a sub-network when one of its segments is no word of the vocabulary: no network code or alias token
+ *   (NETWORK_TOKENS), and no direction of a network that has one (« EG-A », « CHW-S »; « ECS-A » is a sub-network). So
+ *   « EF », « EFS », « AEP », « EU/EV », « EG-A » print none; « EF-Nord » (NORD), « EFS-Lot » (LOT) one;
+ * - it is kept as printed (case and separators), at most SUB_NETWORK_MAX_LENGTH characters.
+ * A head naming no network, or two, is null. A head that would read as another network once folded (« EU-G » is EUG), or
+ * that names another network (« EF-Incendie »), keeps its network without a sub-network: the line reads as before.
+ */
+export function networkOfHead(text: string): NetworkHead | null {
+  const clean = text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
+  const stopped = clean.slice(0, headStop(clean)).replace(/[\s\-/.]+$/, "");
+  // Only what follows a network's code can name a sub-network: words before it are the article's (« Canalisations EF »,
+  // « Collecteur EP », « Évacuation EV »).
+  const code = headWords(stopped).find((word) => NETWORK_TOKENS[word.token] !== undefined);
+  const head = code ? stopped.slice(code.start) : stopped;
+  const { printed, segments } = withoutPlaces(head);
+  const network = segments.length === 0 ? null : networkOfSegments(segments);
+  if (!network) return null;
+  const directed = isDirected(network);
+  const vocabularyOnly = segments.every((segment) => NETWORK_TOKENS[segment] !== undefined
+    || (directed && (SUPPLY.has(segment) || RETURN.has(segment))) || neutralSegment(segment));
+  const folded = foldSubNetwork(printed);
+  const readsOther = [...(NAMED_BY.get(folded) ?? [])].some((code) => code !== network) || (NETWORK_TOKENS[folded] ?? network) !== network
+    || [...aliasCodes(printed, NETWORK_ALIAS_PATTERNS)].some((code) => code !== network);
+  return { network, subNetwork: !vocabularyOnly && printed.length <= SUB_NETWORK_MAX_LENGTH && !readsOther ? printed : null };
+}
+
+const MATERIAL_WORD = /^(?:CU\d*|CUIVRE|PE|PER|PEX|PEHD|PE100|PVC[A-Z]*|FLUXO|MULTICOUCHE|INOX|ACIER|FONTE|SMU|GALVA[A-Z]*)$/;
+
+/**
+ * A segment that never makes a sub-network on its own: one without a letter (a size, « 22 »), an ordinal (« 1er »,
+ * « 2ème »), a material, a level (« N+1 », « Niv1 »), a length (« L=12M ») or a word that qualifies the fluid or the run (QUALIFIER_WORDS).
+ */
+function neutralSegment(segment: string) {
+  return !/[A-Z]/.test(segment) || /^\d+(?:ER|ERE|E|EME|ND|NDE)$/.test(segment) || MATERIAL_WORD.test(segment) || LEVEL_WORD.test(segment) || /^(?:NIV|NIVEAU)\d{0,2}$/.test(segment)
+    || /^L=/.test(segment) || QUALIFIER_WORDS.has(segment) || PLACE_WORDS.has(segment);
+}
+
+/** The head of a pipe label: before its first « - » between spaces (parsePipeLabel), else the label, which networkOfHead stops. */
+export function pipeLabelHead(text: string) {
+  const clean = text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
+  return clean.split(/\s-\s|\s–\s/)[0].trim();
+}
+
+/**
+ * The spelling of a sub-network several runs or lines print alike once folded (« EF-Nord », « EF Nord »): the most
+ * printed, then the first in UTF-16 code-unit order (« EF-Nord » before « EF-nord », uppercase first), whatever the
+ * drawing order.
+ */
+export function preferredSpelling(counts: ReadonlyMap<string, number>) {
+  return [...counts].sort(([left, a], [right, b]) => b - a || (left < right ? -1 : left > right ? 1 : 0))[0]?.[0] ?? null;
+}
+
+/** A sub-network compared without case, accents nor anything but letters and digits: « EF-Nord » is « ef nord ». */
+export function foldSubNetwork(value: string) {
+  return stripAccents(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+const subNetworks = new Map<string, string | null>();
+
+/**
+ * The sub-network a pipe label prints for a run of `network` (its head, networkOfHead), or null: a label without one,
+ * a run without label, or a label whose head names another network than the run's (even its parent or a member: the
+ * designation would then read two networks).
+ */
+export function subNetworkOfLabel(label: string | null | undefined, network: NetworkCode | null): string | null {
+  if (!label || network === null) return null;
+  const key = `${network}\u0000${label}`;
+  const known = subNetworks.get(key);
+  if (known !== undefined) return known;
+  const head = networkOfHead(pipeLabelHead(label));
+  const subNetwork = head?.network === network ? head.subNetwork : null;
+  if (subNetworks.size > 10_000) subNetworks.clear();
+  subNetworks.set(key, subNetwork);
+  return subNetwork;
 }

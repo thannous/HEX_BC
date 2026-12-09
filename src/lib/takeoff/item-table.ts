@@ -84,6 +84,8 @@ export type ItemObservationView = {
   takeoffItemId: string | null;
   vectorItemId?: string;
   measurementBasis?: string;
+  /** Its confidence is below the tenant's threshold (what « low_confidence » says of a contribution). */
+  lowConfidence?: true;
   /** That row as it now is, once reviewed: what an acceptance verifies and the table retains (null: not a contribution, or not readable). */
   row: ItemReviewedRow | null;
 };

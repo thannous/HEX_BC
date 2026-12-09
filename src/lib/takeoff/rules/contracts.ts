@@ -3,6 +3,7 @@ import { z } from "zod";
 import { quantityReductionTargetSchema } from "@/lib/takeoff/quantity-reductions";
 import { MATERIAL_CODES, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
+import { SUB_NETWORK_MAX_LENGTH } from "@/lib/takeoff/vectors/vocabulary";
 import { TAKEOFF_RULE_IDS, ZONE_OVERLAP_DIFFERENCES, ZONE_OVERLAP_PLANS, type TakeoffRuleInputs, type TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 
 // Wire shapes of the fixed rules (TI-664): the inputs the worker writes in
@@ -17,6 +18,7 @@ export const TakeoffRuleInputsSchema: z.ZodType<TakeoffRuleInputs> = z.object({
   source: z.enum(["vector", "designation"]),
   kind: z.enum(["network", "insulation", "surface", "count"]).nullable(),
   network: z.enum(NETWORK_CODES).nullable(),
+  sub_network: z.string().min(1).max(SUB_NETWORK_MAX_LENGTH).optional(),
   material: z.enum(MATERIAL_CODES).nullable(),
   dn: z.string().max(40).nullable(),
   non_observable: z.enum(["vertical", "weld", "tap", "support", "install_only", "transport", "service"]).nullable(),

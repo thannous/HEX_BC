@@ -83,7 +83,7 @@ type Pending = {
   /** The quantity « Saisir une quantité » starts with, given by a browser agent: said in the dialog, never its category. */
   agent?: number;
   /** The member's own hand measures retained: the entry starts with their unit, plan, « Calcul documenté » and note. */
-  measure?: { unit: string; note: string; planKey: string };
+  measure?: { unit: string; note: string; planKey: string; origin?: string };
   surveyNote?: string;
   surveyOnly?: boolean;
   /**
@@ -559,7 +559,8 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       ...(replacesWhole ? { preferWholeEntry: true } : {}),
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
       ...(agentQuantity === null ? {} : { agent: agentQuantity }),
-      ...(measure ? { measure: { unit: measure.unit, note: measure.note, planKey: measure.planKey } } : {}),
+      ...(measure ? { measure: { unit: measure.unit, note: measure.note, planKey: measure.planKey,
+        ...(measure.origin && { origin: measure.origin }) } } : {}),
       byTools: request.prefill !== undefined, surveyOnly: request.surveyOnly });
   };
 
@@ -637,7 +638,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         }} />
     ) : (
       <EntryValueDialog key={entry.intentKey} projectId={projectId} line={entry.line} initial={entry.initial} dpgf={entry.dpgf} focusTitle={entry.byTools}
-        initialUnit={entry.measure?.unit} origin={entry.measure ? "Total des tracés à la main de ce poste sur ce plan." : undefined}
+        initialUnit={entry.measure?.unit} origin={entry.measure ? entry.measure.origin ?? "Total des tracés à la main de ce poste sur ce plan." : undefined}
         surveyOnly={entry.surveyOnly} onClose={closeEntry} proposedBy={agentQuantityMention(entry.line, entry.agent, entry.dpgf)}
         onConfirm={(value) => setPending(current => current?.intentKey === entry.intentKey ? { ...current, value,
           dpgf: entry.dpgf?.quantity === value.quantity && entry.dpgf.unit === value.unit ? entry.dpgf : undefined } : current)}

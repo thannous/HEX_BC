@@ -48,6 +48,24 @@ culotte n’est même pas lue comme un té. Un té posé juste avant un coude de
 en courtes cordes est lu comme un coude : le diamètre de la dérivation passe
 sur la conduite comme une suite.
 
+Un sous-réseau est le texte que le plan imprime en tête de ses libellés
+(« EF-Nord - cuivre DN 22 »), jamais une liste du dépôt. La tête s’arrête
+avant la matière, le diamètre ou un nombre seul qui suit le code du réseau
+(« EF 22 » ; « EF Lot 2 » garde son 2) ; les mots de niveau,
+d’emplacement ou d’état (« RDC », « ext », « existant ») sont écartés où qu’ils
+soient. Il faut au moins un mot avec une lettre hors du vocabulaire, qui ne soit
+ni une matière, ni un niveau, ni un qualificatif (« sanitaire », « bouclage ») :
+« EF », « EF 22 » ou « EF Fluxo » n’en donnent pas, et « EF-1 », « EF-2 » ou
+« EF 1er étage » se lisent comme le réseau. Il suit la conduite comme son
+libellé ; une conduite libellée sans diamètre garde le sien. Un poste qui nomme
+un sous-réseau imprimé par le plan ne reçoit que ses longueurs, dites
+partielles si une conduite du réseau sans sous-réseau a sa matière et son
+diamètre. Un poste qui nomme un sous-réseau que le plan n’imprime pas (ou
+l’écrit autrement) ne reçoit que les conduites sans sous-réseau, toujours dites
+partielles. Un poste qui nomme le réseau les reçoit toutes. Les sous-codes de
+légende et les fluides hors nomenclature restent au réseau ; le banc reste noté
+par réseau.
+
 ## Decisions dans le métré
 
 Garder la définition des panneaux lors d’un changement de rendu, car le
@@ -57,7 +75,8 @@ et de la cible de 15 s par page pour les groupes. Pour le forfait local, laisser
 la bande comme indice avant le modèle préserve les distinctions de sens.
 
 Avant d’enregistrer de nouvelles lectures vectorielles sur la base partagée,
-déployer un lecteur qui sait relire leurs champs et motifs d’arrêt.
+déployer un lecteur qui sait relire leurs champs et motifs d’arrêt. Le
+sous-réseau d’une géométrie en est un : un lecteur plus ancien refuse sa ligne.
 
 ## Score au banc
 

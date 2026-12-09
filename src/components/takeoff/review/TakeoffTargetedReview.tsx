@@ -58,6 +58,7 @@ import {
   readTargetedReviewFilters,
   takeoffPricingIndex,
   targetedReviewFacts,
+  targetedReviewSubNetworkNames,
   writeTargetedReviewFilters,
   type TargetedReviewFilters,
 } from "@/lib/takeoff/targeted-review-filters";
@@ -285,6 +286,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const facts = useMemo(() => targetedReviewFacts(review.lines, { pricing, sources }), [pricing, review.lines, sources]);
   const available = useMemo(() => ({ large: pricing.large.ids.size > 0, unpriced: pricing.available, hypotheses: true }), [pricing]);
   const lots = useMemo(() => new Map([...pricing.lots.values()].map((lot) => [lot.id, lot.title])), [pricing]);
+  const subNetworks = useMemo(() => targetedReviewSubNetworkNames(review.lines), [review.lines]);
   // The line being edited is never hidden (TI-721's rule): a quantity typed, a dialog open, a decision being saved, or
   // a line opened on purpose while in focus.
   const editingId = draft?.itemId ?? pendingEntry?.itemId ?? justification?.itemId ?? exclusion?.itemId
@@ -809,7 +811,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         if (panels.layout === "overlay") panels.set("poste", true);
       }}
       filters={<TargetedReviewFilterBar filters={filters} result={filtered} available={available} pricingPending={pricingPending}
-        large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={setFilters} />}
+        large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} subNetworks={subNetworks}
+        onChange={setFilters} />}
       tools={<>
         <TakeoffPageSurfaceBases items={items} busy={busy} readOnly={readOnly} onSave={saveSurfaceBasis} />
         {!readOnly ? <TargetedReviewBulkInclude displayed={displayedToInclude} estimated={estimatesToInclude}

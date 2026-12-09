@@ -54,13 +54,17 @@ const pageSchema = z.object({
   }),
   items: z.array(z.unknown()),
 });
-const itemSchema = z.object({ takeoff_item_id: z.string(), geometry: z.object({
-  segments_m: z.array(z.tuple([finite, finite, finite, finite])), polygon_m: z.array(finite).nullable(),
-  bounds_m: z.tuple([finite, finite, finite, finite]).optional(), scale_zone: z.number().int().optional(),
-}) });
-type Places = Array<z.infer<typeof pageSchema> & { located: Array<z.infer<typeof itemSchema>> }>;
+// With what « Retenir cette longueur » checks of the line as it now is (VectorLengthRetain): its label, whether it is
+// excluded, its quantity, its doubts.
+const itemSchema = z.object({ takeoff_item_id: z.string(), dxf_label: z.string().optional(), is_excluded: z.boolean().optional(),
+  pipe_trace_excluded: z.literal(true).optional(), current_quantity: z.object({ quantity: finite, unit: z.string() }).optional(),
+  confidence_doubts: z.array(z.string()).optional(), geometry: z.object({
+    segments_m: z.array(z.tuple([finite, finite, finite, finite])), polygon_m: z.array(finite).nullable(),
+    bounds_m: z.tuple([finite, finite, finite, finite]).optional(), scale_zone: z.number().int().optional(),
+  }) });
+export type VectorPlaces = Array<z.infer<typeof pageSchema> & { located: Array<z.infer<typeof itemSchema>> }>;
 
-function placesOf(body: unknown): Places | null {
+function placesOf(body: unknown): VectorPlaces | null {
   const pages = z.object({ pages: z.array(z.unknown()) }).safeParse(body);
   if (!pages.success) return null;
   return pages.data.pages.flatMap((entry) => {
@@ -76,12 +80,13 @@ function placesOf(body: unknown): Places | null {
 /** Readings kept at once, and for how long: a few jobs, a couple of minutes, never past the member who read them. */
 const KEPT_READINGS = 4;
 const READING_LIFE_MS = 120_000;
-const readings = new Map<string, { at: number; read: Promise<Places | null> }>();
+const readings = new Map<string, { at: number; read: Promise<VectorPlaces | null> }>();
 /** A job's vector pages as this member reads them (`viewer`: the member and tenant), dropped on failure. */
-function vectorReading(viewer: string, jobId: string) {
+// `fresh`: read now, whatever is kept (what a review changes since: a line excluded or corrected), and keep that read.
+export function vectorReading(viewer: string, jobId: string, options: { fresh?: boolean } = {}) {
   const key = `${viewer}:${jobId}`;
   const kept = readings.get(key);
-  if (kept && performance.now() - kept.at < READING_LIFE_MS) return kept.read;
+  if (!options.fresh && kept && performance.now() - kept.at < READING_LIFE_MS) return kept.read;
   const read = fetch(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`, { cache: "no-store" })
     .then(async (response) => response.ok ? placesOf(((await response.json()) as { data?: unknown }).data) : null)
     .catch(() => null);

@@ -30,7 +30,8 @@ import type { AtelierPanelName, AtelierPanels } from "../atelier/atelier-layout"
 // picked element and the workshop's toolbar.
 
 type VectorItem = TakeoffVectorReadingResponse["pages"][number]["items"][number];
-export type VectorNetwork = { name: string; length: number; color: string };
+/** A network's toggle: its family, length and colour; `subNetworks`, the lengths of the sub-networks its labels print, if any. */
+export type VectorNetwork = { name: string; length: number; color: string; subNetworks?: string | null };
 
 /** How a host names the workshop's posts and post panels: the targeted review's « Lignes à revoir » and « Décision ». */
 export type WorkshopPanelNames = Partial<Record<"posts" | "poste", {
@@ -92,6 +93,7 @@ export function VectorNetworkToggles({ networks, surfaces, surfaceArea, sources,
           <span className={styles.toggleName}>{entry.name}</span>
           <span className="typo-data">{entry.length.toFixed(2)} m</span>
           {sources.get(entry.name) ? <span className={styles.toggleSource}>{sources.get(entry.name)}</span> : null}
+          {entry.subNetworks ? <span className={styles.toggleSource}>{entry.subNetworks}</span> : null}
         </label>
       ))}
     </div>
@@ -119,6 +121,7 @@ export function VectorNetworkToggles({ networks, surfaces, surfaceArea, sources,
           <span className="font-medium">{entry.name}</span>
           <span className="ml-auto tabular-nums text-muted-foreground">{entry.length.toFixed(2)} m</span>
           {sources.get(entry.name) ? <span className="basis-full pl-6 text-xs text-muted-foreground">{sources.get(entry.name)}</span> : null}
+          {entry.subNetworks ? <span className="basis-full pl-6 text-xs text-muted-foreground">{entry.subNetworks}</span> : null}
         </label>
       ))}
     </div>

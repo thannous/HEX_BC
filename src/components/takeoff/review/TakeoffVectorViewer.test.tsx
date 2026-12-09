@@ -191,6 +191,24 @@ describe("TakeoffVectorViewer, class sources and Decisions (TI-662 L3d)", () => 
     expect(screen.getByRole("status").textContent).toBe(decided.decisions.stop.message);
   });
 
+  it("keeps one toggle and one colour per network, and says the length of each sub-network its labels print", async () => {
+    documents.set(UPLOAD, { pages: 1, failing: new Set() });
+    stubPdfjs();
+    const split = [
+      { takeoff_item_id: "88888881-8888-4888-8888-888888888888", geometry: { ...geometry, groups: ["g-ef"], sub_network: "EF-Sud" } },
+      { takeoff_item_id: "88888883-8888-4888-8888-888888888888", geometry: { ...geometry, groups: ["g-ef"], sub_network: "EF-Nord" } },
+      { takeoff_item_id: "88888884-8888-4888-8888-888888888888", geometry: { ...geometry, groups: ["g-ef"] } },
+      { takeoff_item_id: "88888882-8888-4888-8888-888888888888", geometry: { ...geometry, network: "EU", groups: ["g-eu", "g-eu2", "g-eu-key"] } },
+    ];
+    stubFetch({ pages: [{ ...page(1, null, 1, "plan.pdf"), reading: decided, items: split }], source_download_url: UPLOAD }, {});
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} />);
+    await settle();
+    const row = (name: string) => screen.getByLabelText(`Afficher ${name}`).closest("label")!.textContent;
+    expect(row("EF")).toBe("EF15.00 mmots-clésDont EF-Nord 5.00 m · EF-Sud 5.00 m");
+    expect(row("EU")).toBe("EU5.00 mmots-clés, Decisions 80 %");
+    expect(screen.queryByLabelText("Afficher EF-Nord")).toBeNull();
+  });
+
   it("names the local plan's requests and its probability for a local job (TI-704 option B), never Decisions", async () => {
     documents.set(UPLOAD, { pages: 1, failing: new Set() });
     stubPdfjs();

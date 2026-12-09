@@ -209,6 +209,18 @@ saisie » repasse par la même saisie, qui annonce le remplacement. Une saisie d
 plan ne se retire pas depuis le détail. Seule une saisie de toute l'affaire se
 rattache à un plan ou se retire.
 
+« Retenir cette longueur » passe par la même saisie pour une longueur de la
+lecture vectorielle. Le bouton n'apparaît que si la réponse du plan, incertaine
+et complète, ne porte qu'une longueur : une seule conduite assortie au réseau
+(ou sous-réseau), à la matière et au diamètre du poste, sur une page, et
+qu'aucun autre poste du plan ne réclame. Sa conduite est surlignée sur le plan
+avant tout geste ; le bouton l'amène en vue puis ouvre la saisie avec la
+longueur, « Calcul documenté » et une note qui cite son étiquette et sa page.
+Deux longueurs ou plus, un tracé partagé, une ligne exclue ou corrigée depuis,
+ou des tracés à la main du poste sur ce plan : rien en un geste. Une longueur
+sous le seuil de confiance ou dont la ligne porte un doute est montrée avec ses
+doutes, sans le bouton.
+
 ## Droits et figement
 
 Tout lecteur de l'affaire voit les tracés. Seul un opérateur du métré de

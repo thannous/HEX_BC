@@ -1,6 +1,7 @@
 import type { PdfPageFailure } from "@/components/takeoff/review/usePdfPage";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import { CLASS_SOURCE_LABELS, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
+import { foldSubNetwork, preferredSpelling } from "@/lib/takeoff/vectors/vocabulary";
 
 /** The words of the Atelier's vector viewer (TakeoffVectorViewer): its network toggles, their sources, its plan notes. */
 
@@ -39,6 +40,28 @@ export function networkSources(page: VectorPage | null) {
 
 export function networkLabel(item: VectorPage["items"][number]) {
   return item.geometry.network ?? "à revoir";
+}
+
+/** The network of an item as the inspector names it: its network, then the sub-network its plan labels print (« EF · EF-Nord »). */
+export function networkDisplayLabel(item: VectorPage["items"][number]) {
+  return item.geometry.sub_network ? `${networkLabel(item)} · ${item.geometry.sub_network}` : networkLabel(item);
+}
+
+/** The length of each sub-network of a network, spelled as most of its items print it, in its toggle's words (« Dont EF-Nord 12.00 m »). */
+export function subNetworkLengths(items: VectorPage["items"], network: string) {
+  const lengths = new Map<string, { spellings: Map<string, number>; length: number }>();
+  for (const item of items) {
+    const name = item.geometry.sub_network;
+    if (item.geometry.kind !== "network" || !name || networkLabel(item) !== network) continue;
+    const key = foldSubNetwork(name);
+    const entry = lengths.get(key) ?? { spellings: new Map<string, number>(), length: 0 };
+    entry.spellings.set(name, (entry.spellings.get(name) ?? 0) + 1);
+    entry.length += item.geometry.length_m ?? 0;
+    lengths.set(key, entry);
+  }
+  const parts = [...lengths.values()].map(({ spellings, length }) => ({ name: preferredSpelling(spellings) ?? "", length }))
+    .sort((left, right) => (left.name < right.name ? -1 : 1));
+  return parts.length ? `Dont ${parts.map((part) => `${part.name} ${part.length.toFixed(2)} m`).join(" · ")}` : null;
 }
 
 /** The toggle an item follows: its network (an insulation with its pipe), « Surfaces » for a room polygon. */

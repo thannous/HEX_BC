@@ -1,5 +1,5 @@
 import type { PosteQualifiers } from "./poste-list";
-import { parsePipeLabel } from "./vectors/vocabulary";
+import { parsePipeLabel, subNetworkOfLabel } from "./vectors/vocabulary";
 
 type ArticleText = { label: string; unit: string };
 
@@ -40,8 +40,10 @@ export function foundArticleQualifiers(label: string): PosteQualifiers | undefin
   if (/^\s*(?:[–—/x×-]|à|et|ou)\s*\d/iu.test(label.slice(diameter.index + diameter[0].length))) return undefined;
   const { network, materialLabel } = parsePipeLabel(label);
   const material = /\bPVC[\s-]+Me\b/iu.test(label) ? "PVC Me" : materialLabel;
+  // The sub-network the label prints (« EF-Nord »), as printed, else the network's code: the poste then measures only it.
+  const subNetwork = subNetworkOfLabel(label, network);
   return {
-    ...(network ? { network } : {}),
+    ...(network ? { network: subNetwork ?? network } : {}),
     ...(material ? { material } : {}),
     diameter: `DN ${diameter[1].replace(",", ".")}`,
   };

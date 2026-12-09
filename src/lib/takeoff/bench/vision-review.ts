@@ -172,6 +172,13 @@ function answeredSize(dn: string): { dn: number; notation: SizeNotation | null }
   return { dn: Number(dn.replace(/^(?:DN ?|[Øø] ?)/i, "").replace(",", ".")), notation };
 }
 
+/** Inputs with this sub-network, or none. */
+function withSubNetwork<T extends { sub_network?: string }>(inputs: T, subNetwork: string | undefined): T {
+  const next = { ...inputs };
+  delete next.sub_network;
+  return subNetwork ? { ...next, sub_network: subNetwork } : next;
+}
+
 /**
  * The lines with the corrections of a vision pass, as a new state: only a « corrige » answer for a line of the list
  * changes it (network, material, size; designation rewritten; confidence capped). The given lists are not touched.
@@ -192,22 +199,26 @@ export function applyVisionAnswers(input: { items: readonly TakeoffItem[]; data:
     const answered = answer.dn === null ? null : answeredSize(answer.dn);
     // A bare number that repeats the line's keeps the size as the plan prints it: « 110 » never rewrites « Ø 110 ».
     const sameNumber = answered !== null && answered.notation === null && datum.inputs.dn !== null && answeredSize(datum.inputs.dn).dn === answered.dn;
+    // The sub-network the labels print belongs to the network read: a corrected network leaves it.
+    const subNetwork = network === datum.inputs.network ? datum.inputs.sub_network : undefined;
     const correctedInputs = answered === null || sameNumber
-      ? { ...datum.inputs, network, material }
-      : ruleInputsFromVector({ kind: "network", network, material, dn: answered.dn, notation: answered.notation, quantity: datum.inputs.model_quantity });
+      ? withSubNetwork({ ...datum.inputs, network, material }, subNetwork)
+      : ruleInputsFromVector({ kind: "network", network, subNetwork, material, dn: answered.dn, notation: answered.notation,
+        quantity: datum.inputs.model_quantity });
     const dn = correctedInputs.dn;
     // A « corrige » that repeats the reading changes nothing.
     if (network === datum.inputs.network && material === datum.inputs.material && dn === datum.inputs.dn) continue;
     const capped = (value: number | null | undefined) => Math.min(value ?? VISION_CORRECTED_CONFIDENCE, VISION_CORRECTED_CONFIDENCE);
     data[index] = { ...datum, inputs: correctedInputs };
-    items[index] = { ...item, designation: vectorNetworkDesignation(network, material, dn), confidence: capped(item.confidence) };
+    items[index] = { ...item, designation: vectorNetworkDesignation(network, material, dn, subNetwork), confidence: capped(item.confidence) };
     // vectorItems writes a total's insulation line right after its pipe, on the same network and size: it follows.
     const sibling = input.data[index + 1];
     const siblingItem = input.items[index + 1];
     if (sibling && siblingItem && sibling.inputs.kind === "insulation" && sibling.inputs.network === datum.inputs.network
       && sibling.inputs.dn === datum.inputs.dn && dn !== null) {
-      data[index + 1] = { ...sibling, inputs: { ...sibling.inputs, network, dn, version: correctedInputs.version } };
-      items[index + 1] = { ...siblingItem, designation: vectorNetworkDesignation(network, "calorifuge", dn), confidence: capped(siblingItem.confidence) };
+      data[index + 1] = { ...sibling, inputs: withSubNetwork({ ...sibling.inputs, network, dn, version: correctedInputs.version }, subNetwork) };
+      items[index + 1] = { ...siblingItem, designation: vectorNetworkDesignation(network, "calorifuge", dn, subNetwork),
+        confidence: capped(siblingItem.confidence) };
     }
     corrected.push(index);
   }
