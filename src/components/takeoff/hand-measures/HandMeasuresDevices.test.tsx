@@ -639,7 +639,10 @@ describe("the scale first", () => {
   });
 
   it("offers to pose the scale first on a page whose own scale is not known yet", async () => {
-    mount(double().client);
+    const { state, client } = double();
+    // Its probe lost: the page's own scale comes with its first command.
+    state.probeFails = true;
+    mount(client);
     await startTool("Tracer une longueur");
     expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point");
     fireEvent.click(within(card()).getByRole("button", { name: "Poser l’échelle d’abord" }));

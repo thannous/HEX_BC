@@ -68,6 +68,8 @@ export function double(options: { pages?: Page[]; edit?: { allowed: boolean; rea
     applied: new Map<string, number>(),
     /** The own scale of a page with no tracé yet, as a read asked with its probe gives it. */
     probeScale: verified as Page["scale"],
+    /** The probe's reading lost (a network failure): the page's scale stays unknown until its first command. */
+    probeFails: false,
     probes: [] as number[],
   };
   const valued = (page: Page) => page.traces.map((trace): Trace => ({ ...trace, value: planTraceValue({ kind: trace.kind, points: trace.points },
@@ -125,6 +127,7 @@ export function double(options: { pages?: Page[]; edit?: { allowed: boolean; rea
       if (state.holdRead) await state.holdRead;
       const probe = input?.probe;
       if (probe) state.probes.push(probe.page);
+      if (probe && state.probeFails) throw new Error("Lecture de l’échelle de la page perdue.");
       return probe ? { ...view(), probe: state.pages.some((entry) => entry.page === probe.page) ? null
         : { page: probe.page, size: SIZE, scale: state.probeScale } } : view();
     }),

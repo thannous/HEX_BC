@@ -22,7 +22,7 @@ import { planTraceCommandSchema } from "@/lib/takeoff/plan-traces/api-contracts"
 import type { DrawnStrokes, DrawnStrokesReading } from "@/lib/takeoff/plan-traces/drawn-strokes";
 
 import {
-  PROJECT, ITEM, OTHER_ITEM, VIEWER, COLLEAGUE, PLAN, target, at, double, strokes, frame, mount, tap, page, trace, card, openPanel,
+  PROJECT, ITEM, OTHER_ITEM, VIEWER, COLLEAGUE, PLAN, target, at, double, strokes, frame, mount, tap, page, trace, card, openPanel, verified,
   setUpHandMeasuresTests,
 } from "./HandMeasures.test-utils";
 
@@ -184,17 +184,73 @@ describe("the scale of the page", () => {
     expect(state.commands).toEqual([]);
   });
 
-  it("offers no hand scale where the page's own is usable, and says a page without tracés gives its own with the first", async () => {
+  it("offers no hand scale where the page's own is usable", async () => {
     const usable = double({ pages: [page()] });
-    const { unmount } = mount(usable.client);
+    mount(usable.client);
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée · 1/50");
     // The panel open: a hidden button would pass a query that ignores hidden content.
     await openPanel();
     expect(screen.queryByRole("button", { name: "Poser l’échelle" })).not.toBeInTheDocument();
+  });
+
+  it("reads the own scale of a page with no tracé yet before any stroke, and the stroke laid there has its value", async () => {
+    const { state, client } = double();
+    mount(client);
+    await waitFor(() => expect(screen.getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée · 1/50"));
+    expect(state.probes).toEqual([1]);
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    tap(300, 100);
+    // 200 points of paper at 1/50, before anything is saved.
+    expect(card()).toHaveTextContent("2 points · 3,53 m");
+    expect(state.commands).toEqual([]);
+    expect(state.probes).toEqual([1]);
+  });
+
+  it("reads it for a member who may only read too", async () => {
+    const { state, client } = double({ edit: { allowed: false, reason: "forbidden" } });
+    mount(client);
+    await waitFor(() => expect(screen.getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée · 1/50"));
+    expect(state.probes).toEqual([1]);
+  });
+
+  it("offers the title block's ratio, or says why there is no scale, on a page with no tracé yet", async () => {
+    const titleBlock = double();
+    titleBlock.state.probeScale = { ...verified, status: "unverified", denominator: null, reason: "no_dimension_format_differs",
+      cartouche: { denominator: 50, text: "1/50", labelled: true } };
+    const { unmount } = mount(titleBlock.client);
+    await openPanel();
+    const panel = within(screen.getByTestId("mesures-main-panneau"));
+    expect(await panel.findByText("Le cartouche indique 1/50, non vérifié par une cote.")).toBeInTheDocument();
+    expect(panel.getByTestId("mesures-main-echelle")).toHaveTextContent("Sans échelle");
+    // Posed in one gesture, its command registers the page, which then gives its scale itself.
+    fireEvent.click(panel.getByRole("button", { name: "Utiliser 1/50" }));
+    await waitFor(() => expect(panel.getByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : échelle posée à la main · 1/50"));
+    expect(titleBlock.state.commands).toHaveLength(1);
+    expect(titleBlock.state.commands[0]).toMatchObject({ seen_revision: 0, page: { page: 1 }, gestures: [{ type: "set_scale" }] });
     unmount();
-    mount(double().client);
+    const none = double();
+    none.state.probeScale = null;
+    mount(none.client);
+    await openPanel();
+    await waitFor(() => expect(screen.getByTestId("mesures-main-echelle")).toHaveTextContent("Sans échelle"));
+    expect(none.state.probes).toEqual([1]);
+    expect(screen.getByRole("button", { name: "Poser l’échelle" })).toBeInTheDocument();
+  });
+
+  it("says a page without tracés gives its own scale with the first where it could not be read, and blocks nothing", async () => {
+    const { state, client } = double();
+    state.probeFails = true;
+    mount(client);
+    await waitFor(() => expect(state.reads).toBe(2));
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent(
       "L’échelle de cette page se lit avec son premier tracé : tracez, ou posez l’échelle sur une cote connue.");
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    expect(screen.getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true");
+    // Asked once: no loop of readings.
+    await act(async () => undefined);
+    expect(state.probes).toEqual([1]);
+    expect(state.reads).toBe(2);
   });
 });
 

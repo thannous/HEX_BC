@@ -90,6 +90,8 @@ export type { HandMeasurePrefill, HandMeasuresRetain, HandMeasuresTarget } from 
  *   A refusal: its sentence, the stroke kept. A network failure: the stroke kept and « Réessayer » (or « Terminer »)
  *   sends the very same command (its intention key, its revision), which the server replays if it had applied it.
  * - The printed strokes of a page are read once (useHandStrokes), when a tool first needs them; tracing never waits.
+ * - A page with no tracé yet has its own scale and size read once shown (its probe, for any member who may read it): the
+ *   panel says that scale and a stroke laid there has its value before the first command registers the page.
  * - A tool asked on a page whose scale is known to be unusable starts with posing the scale (the member may decline).
  *   Where the page has none, its title block's unchecked ratio is offered in one gesture (cartoucheHandScale), posed as
  *   a hand scale on the page's middle axis; a tracé or a take saved without a value says so with the same offer.
@@ -176,11 +178,15 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [pickWanted, setPickWanted] = useState(false);
   const [pickAsked, setPickAsked] = useState(false);
   /**
-   * The page shown when it has no tracé yet, read once « Tracer puis choisir » is asked there (`at`: poste, copy and page):
-   * its size and its own scale, so the stroke has its value and the scale is asked first where there is none.
+   * A page shown with no tracé yet, read once per poste, copy and page (the key: `${identity}|${page}`), for whoever may
+   * read it: its size and its own scale, as the plan's reading gives them (probe). The panel says that scale, a stroke
+   * laid there has its value before the first command, and the scale is asked first where there is none. Still reading,
+   * or not read (`value` null: a failure, or the page registered meanwhile), the page's scale is unknown until its first
+   * command, as before.
    */
-  const [probe, setProbe] = useState<{ at: string; value: PlanTracesView["probe"] | null } | null>(null);
-  const [probing, setProbing] = useState(false);
+  const [probes, setProbes] = useState<ReadonlyMap<string, { status: "reading" } | { status: "read"; value: PlanTracesView["probe"] | null }>>(
+    () => new Map());
+  const probesAsked = useRef(new Set<string>());
   /** « Remplir une zone »: the zone found round the last tap (`at`), on its page, not saved yet. */
   const [fill, setFill] = useState<{ page: number; points: PlanTracePoint[]; at: PlanTracePoint } | null>(null);
   const [hovered, setHovered] = useState<PlanTracePoint | null>(null);
@@ -293,18 +299,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   refusedRef.current = onRefused;
   const targetRef = useRef(target);
   targetRef.current = target;
-  const read = useCallback(async (probePage?: PlanTraceCommand["page"] | null): Promise<PlanTracesView | null> => {
+  const read = useCallback(async (): Promise<PlanTracesView | null> => {
     const asked = targetRef.current;
     if (!asked || !identity) return null;
     const seq = ++reads.current;
     setReading((count) => count + 1);
     try {
       const next = await client.read({ planLogicalId: asked.plan.logicalId, planContentSha256: asked.plan.contentSha256,
-        itemId: asked.itemId, probe: probePage ? { page: probePage.page, planFileId: probePage.plan_file_id,
-          geometry: probePage.geometry } : null });
-      if (probePage && seq === reads.current && latest.current.identity === identity) {
-        setProbe({ at: `${identity}|${probePage.page}`, value: next.probe ?? null });
-      }
+        itemId: asked.itemId, probe: null });
       if (seq !== reads.current || latest.current.identity !== identity) return null;
       setView(next);
       setStatus("ready");
@@ -323,6 +325,21 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setReading((count) => count - 1);
     }
   }, [client, identity]);
+  /**
+   * The probe of a page with no tracé yet, apart from the reads above: it never drops nor replaces their view, nor makes
+   * the screen wait (`reading`), and a failure leaves the page's scale unknown, never the screen in error. Asked once per
+   * key; its answer kept under its key whatever is shown when it comes (the key names its poste, copy and page).
+   */
+  const probeRead = useCallback((probePage: PlanTraceCommand["page"], at: string) => {
+    const asked = targetRef.current;
+    if (!asked || probesAsked.current.has(at)) return;
+    probesAsked.current.add(at);
+    setProbes((current) => new Map(current).set(at, { status: "reading" }));
+    const settle = (value: PlanTracesView["probe"] | null) => setProbes((current) => new Map(current).set(at, { status: "read", value }));
+    client.read({ planLogicalId: asked.plan.logicalId, planContentSha256: asked.plan.contentSha256, itemId: asked.itemId,
+      probe: { page: probePage.page, planFileId: probePage.plan_file_id, geometry: probePage.geometry } })
+      .then((next) => settle(next.probe ?? null), () => settle(null));
+  }, [client]);
   const readLazily = Boolean(target) && !handMeasureOf(target?.unit) && !pickWanted;
   useEffect(() => {
     if (!readLazily) void read();
@@ -375,12 +392,15 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setNotice(strokeChanged);
   }
   const pageView = view?.pages.find((entry) => entry.page === page) ?? null;
-  // A page without tracés has no state yet: its own scale comes with its first command (the reader gives registered pages).
+  // A page without tracés has no state yet (the reader gives registered pages): its own scale is read by its probe.
   const pageScale = pageView?.scale ?? null;
   const hand = pageView?.handScale ?? null;
   const size = pageView?.size ?? shownFrame?.size ?? null;
-  // The page with no tracé yet, read before the first stroke of « Tracer puis choisir » (probe): its own scale and size.
-  const probeHere = !pageView && probe?.at === `${identity}|${page}` ? probe : null;
+  // The page with no tracé yet, as its probe read it: its own scale and size (the basis of the values and of the offer).
+  const pageKey = identity ? `${identity}|${page}` : null;
+  const probeEntry = !pageView && pageKey ? probes.get(pageKey) ?? null : null;
+  const probeHere = probeEntry?.status === "read" ? probeEntry : null;
+  const probing = probeEntry?.status === "reading";
   const basisScale = pageView ? pageScale : probeHere?.value?.scale ?? null;
   const basisSize = pageView ? size : probeHere?.value?.size ?? null;
   const frozen = Boolean(view && (view.sentItemIds.includes(itemId) || view.edit.reason === "sent"));
@@ -390,16 +410,25 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const pointingBlocked = !shownFrame ? null : pageView && !sameCountPage(pageView.size, shownFrame.size) ? SAY.pageChanged
     : !pageView && !shownFrame.geometry ? SAY.noGeometry : null;
   const canEdit = status === "ready" && Boolean(view?.edit.allowed) && !frozen && !pointingBlocked && shownFrame !== null;
-  const scaleOffer = size && status === "ready"
-    ? handScaleOffer({ registered: pageView !== null, scale: pageScale, hand, size, measure }) : null;
+  // Known on a registered page or one its probe read; unknown while the probe reads, or where it could not.
+  const offerSize = basisSize ?? size;
+  const scaleOffer = offerSize && status === "ready" ? handScaleOffer({ registered: pageView !== null || probeHere?.value != null,
+    scale: basisScale, hand, size: offerSize, measure }) : null;
   // The title block's ratio, in one gesture, where a scale is to be posed and may be: never over a page's own usable scale
   // or a hand one, on a contradicted page (canPose), by a member who may not draw, or under a scale a sent poste froze.
-  const cartouche = scaleOffer?.kind === "none" && scaleOffer.canPose && canEdit && !scaleFrozen && size
-    ? cartoucheHandScale(pageScale, size) : null;
+  const cartouche = scaleOffer?.kind === "none" && scaleOffer.canPose && canEdit && !scaleFrozen && basisSize
+    ? cartoucheHandScale(basisScale, basisSize) : null;
 
   /** The page a command writes on: the copy, the page and its geometry, registered or as the screen shows it. */
   const commandPage = useCallback(() => (target && shownFrame ? handMeasureCommandPage({ plan: target.plan, page,
     registered: pageView?.geometry ?? null, frameGeometry: shownFrame.geometry }) : null), [page, pageView, shownFrame, target]);
+  // A page shown with no tracé yet, once the tracés are read: its probe, once per poste, copy and page.
+  const unprobed = status === "ready" && !pageView && pageKey !== null && !probes.has(pageKey);
+  useEffect(() => {
+    if (!unprobed || !pageKey) return;
+    const probePage = commandPage();
+    if (probePage) probeRead(probePage, pageKey);
+  }, [commandPage, pageKey, probeRead, unprobed]);
   /** The value of points as a tracé of a kind: a length unless said (a printed run followed is always one). */
   const valueOf = useCallback((points: readonly PlanTracePoint[], kind: HandMeasure = "length"): PlanTraceValue | null => {
     // Unknown, not refused, on a page the reader has not registered yet (nor read before the stroke, probe): its value
@@ -512,14 +541,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setAnnouncement(fillRefusal);
       return;
     }
-    // « Tracer puis choisir » reads the page first where it has no tracé yet (probe): its stroke then has its value, and
-    // the scale is asked before it where there is none.
-    if (next === "pick" && status === "ready" && !pageView && !probeHere && canEdit) {
+    // « Tracer puis choisir » waits for the probe of a page with no tracé yet (asked here if it was not yet): its stroke
+    // then has its value, and the scale is asked before it where there is none.
+    if (next === "pick" && status === "ready" && !pageView && !probeHere && canEdit && pageKey) {
       const probePage = commandPage();
       if (probePage) {
         setPickAsked(true);
-        setProbing(true);
-        void read(probePage).finally(() => setProbing(false));
+        probeRead(probePage, pageKey);
         return;
       }
     }
@@ -537,8 +565,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setScaleFirst(needsScale ? next : null);
     applyTool(needsScale ? "scale" : next);
     if (needsScale) setAnnouncement(SAY.scaleFirst);
-  }, [applyTool, canEdit, commandPage, declined, fillRefusal, gestures, hand, identity, page, pageView, pickMeasure, probeHere, read,
-    readLazily, scaleFrozen, scaleOffer, status, uiText, basisScale, basisSize]);
+  }, [applyTool, canEdit, commandPage, declined, fillRefusal, gestures, hand, identity, page, pageKey, pageView, pickMeasure, probeHere,
+    probeRead, readLazily, scaleFrozen, scaleOffer, status, uiText, basisScale, basisSize]);
   const declineScale = useCallback(() => {
     const next = scaleFirst;
     setDeclined(`${identity}|${page}`);
