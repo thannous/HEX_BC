@@ -172,6 +172,49 @@ describe("cataloguePriceProposals", () => {
       isStale: true, confidence: "medium", data: { selected_supplier_price_id: null } });
   });
 
+  it("keeps the reference price of an article whose only offer is refused (expired offer)", () => {
+    const product = { id: PRODUCT, designation: "Coude cuivre à souder 90° DN 20", reference: "ART-001", supply_types: null,
+      product_type: "raccord", material: "cuivre", grade: null, dimensions: null, standard: null, unit: "u",
+      unit_price_cents: 310, updated_at: "2026-11-30T08:00:00Z", reference_transport_mode: "excluded" as const };
+    const merge = (withReferencePrices?: boolean) => mergeCatalogueProductSuggestions({
+      query: "coude", stalePriceDays: 180, supplierSuggestions: [suggestion()], products: [product], withReferencePrices,
+    });
+    // The other screens keep the offer alone, as before.
+    expect(merge()[0]).not.toHaveProperty("reference_price");
+    const [withReference] = merge(true);
+    expect(withReference).toMatchObject({ price_source: "supplier", supplier_price_id: OFFER,
+      reference_price: { unit: "u", unit_price_cents: 310, transport_mode: "excluded" } });
+    const expired = { [OFFER]: conditions({ valid_to: "2026-01-31" }) };
+    expect(proposals(line(), [withReference!], expired)).toEqual([expect.objectContaining({
+      proposalId: `article:${PRODUCT}`, source: "catalogue_reference", supplyCostCents: 310, transportMode: "excluded",
+      data: expect.objectContaining({ unit_price_ht_cents: 310, selected_supplier_price_id: null }),
+      foOrigin: { kind: "reference", source_id: PRODUCT, transport_mode: "excluded" } })]);
+    // With an eligible offer, both are proposed; the reference price stays EUR and in the article's unit.
+    expect(proposals(line(), [withReference!]).map((proposal) => proposal.proposalId))
+      .toEqual([`offer:${OFFER}`, `article:${PRODUCT}`]);
+    expect(proposals(line(), [withReference!], expired, "USD")).toEqual([]);
+    expect(proposals(line({ unit_code: "ml" }), [withReference!], expired)).toEqual([]);
+  });
+
+  it("only compares articles with a usable price: five unusable articles leave room for a sixth that has one", () => {
+    const productId = (index: number) => `0000000${index}-0000-4000-8000-000000000000`;
+    const offerId = (index: number) => `1000000${index}-0000-4000-8000-000000000000`;
+    const unusable = [
+      suggestion({ product_id: productId(1), supplier_price_id: offerId(1) }), // offer expired
+      suggestion({ product_id: productId(2), supplier_price_id: offerId(2) }), // under the minimum quantity
+      suggestion({ product_id: productId(3), supplier_price_id: offerId(3), currency: "USD" }), // other currency
+      suggestion({ product_id: productId(4), supplier_price_id: offerId(4), unit: "ml" }), // other unit
+      suggestion({ product_id: productId(5), price_source: "none", supplier_price_id: null, supplier_id: null,
+        supplier_name: null, supplier_reference: null, unit_price_cents: 0, adjusted_unit_price_cents: 0 }), // no price
+    ];
+    const usable = suggestion({ product_id: productId(6), supplier_price_id: offerId(6) });
+    const found = proposals(line(), [...unusable, usable], {
+      [offerId(1)]: conditions({ valid_to: "2026-01-31" }), [offerId(2)]: conditions({ min_quantity: 50 }),
+      [offerId(3)]: conditions(), [offerId(4)]: conditions({ unit: "ml" }), [offerId(6)]: conditions(),
+    });
+    expect(found.map((proposal) => proposal.proposalId)).toEqual([`offer:${offerId(6)}`]);
+  });
+
   it("never prices the supply of a pose (6)", () => {
     expect(proposals(line({ line_nature: "pose_only" }), [suggestion()])).toEqual([]);
     expect(proposals(line({ line_nature: "labor_only" }), [suggestion()])).toEqual([]);

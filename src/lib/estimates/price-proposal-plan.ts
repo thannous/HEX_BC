@@ -148,10 +148,33 @@ export function rankPriceProposalCandidates<T extends PriceProposalCandidate>(ca
 
 type OfferView = CataloguePriceSuggestion | SupplierAlternative;
 
+type ReferencePriceView = {
+  unit: string | null; cents: number; currency: string | null; updatedAt: string | null;
+  transportMode: "included" | "excluded" | null;
+};
+
+/**
+ * The article's own reference price: the suggestion itself when it has no offer, or the reference price kept beside its
+ * offers (reference_price). Products have no currency column: such a price is EUR.
+ */
+function referencePriceOf(suggestion: CataloguePriceSuggestion): ReferencePriceView | null {
+  if (suggestion.price_source === "reference") {
+    return { unit: suggestion.unit, cents: suggestion.adjusted_unit_price_cents, currency: suggestion.currency,
+      updatedAt: suggestion.updated_at, transportMode: suggestion.transport_mode ?? null };
+  }
+  const reference = suggestion.reference_price;
+  return reference ? { unit: reference.unit, cents: reference.unit_price_cents, currency: null,
+    updatedAt: reference.updated_at, transportMode: reference.transport_mode ?? null } : null;
+}
+
+type UsableOffer = { supplierPriceId: string; offer: OfferView; priceCents: number; conditions: SupplierOfferConditions };
+
 /**
  * Propositions du catalogue pour une ligne, à partir des suggestions que le menu de la ligne afficherait : chaque offre
  * fournisseur éligible (conditions lues par l'appelant, même contrôle que la comparaison), puis le prix de référence de
- * l'article. Une offre ou un article d'une autre unité, ou dont une cote contredit la désignation, n'est pas proposé.
+ * l'article, même quand ses offres sont refusées. Une offre ou un article d'une autre unité, ou dont une cote contredit
+ * la désignation, n'est pas proposé. Seuls les articles qui ont un prix utilisable pour la ligne sont rapprochés : un
+ * article sans prix ne prend pas la place d'un autre parmi les rapprochements retenus.
  */
 export function cataloguePriceProposals(input: {
   line: PriceProposalLine;
@@ -168,23 +191,45 @@ export function cataloguePriceProposals(input: {
   const { line } = input;
   const lineUnit = priceProposalUnitToken(line.unit_code);
   if (!lineUnit || !acceptsSupplyPrice(line)) return [];
-  const products = new Map<string, CataloguePriceSuggestion>();
+  const quantity = Number(line.quantity ?? 0);
+  const currency = priceProposalCurrency(input.currency);
+  // Prices each article can give this line, before matching: an article without any is not compared.
+  const usable = new Map<string, { suggestion: CataloguePriceSuggestion; offers: UsableOffer[]; reference: ReferencePriceView | null }>();
   for (const suggestion of input.suggestions) {
-    if (suggestion.product_catalogue_status === "draft" || products.has(suggestion.product_id)) continue;
-    products.set(suggestion.product_id, suggestion);
+    if (suggestion.product_catalogue_status === "draft" || usable.has(suggestion.product_id)) continue;
+    const views = new Map<string, OfferView>();
+    if (suggestion.supplier_price_id) views.set(suggestion.supplier_price_id, suggestion);
+    for (const alternative of suggestion.alternatives) {
+      if (!views.has(alternative.supplier_price_id)) views.set(alternative.supplier_price_id, alternative);
+    }
+    const offers: UsableOffer[] = [];
+    for (const [supplierPriceId, offer] of views) {
+      const conditions = input.conditions.get(supplierPriceId);
+      if (!conditions) continue;
+      const refusal = supplierOfferIneligibility({ ...conditions, currency: catalogueCurrency(offer.currency) },
+        { currency: input.currency, quantity: Number.isFinite(quantity) ? quantity : null, unit: line.unit_code });
+      if (refusal) continue;
+      const price = alternativePriceForLineUnit(offer, line.unit_code);
+      if (priceProposalUnitToken(price.unit) !== lineUnit || !validCents(price.priceCents)) continue;
+      offers.push({ supplierPriceId, offer, priceCents: price.priceCents, conditions });
+    }
+    // The article's own reference price, in the article's unit: no conversion exists for it.
+    const referencePrice = referencePriceOf(suggestion);
+    const reference = referencePrice && catalogueCurrency(referencePrice.currency) === currency &&
+      priceProposalUnitToken(referencePrice.unit) === lineUnit && validCents(referencePrice.cents) ? referencePrice : null;
+    if (offers.length > 0 || reference) usable.set(suggestion.product_id, { suggestion, offers, reference });
   }
   // Same deterministic comparison as the price reuse: a different DN, size or thickness excludes the article.
   const [match] = matchPriceReuseLines({
     targets: [{ id: line.id, title: line.title, unitCode: lineUnit, sectionPath: [] }],
-    references: [...products.values()].map((suggestion) => ({
+    references: [...usable.values()].map(({ suggestion }) => ({
       id: suggestion.product_id, title: suggestion.product_designation, unitCode: lineUnit, sectionPath: [], priced: true,
       priceKey: suggestion.product_id,
     })),
   });
-  const quantity = Number(line.quantity ?? 0);
   const candidates: PriceProposalCandidate[] = [];
   for (const comparison of match?.candidates ?? []) {
-    const suggestion = products.get(comparison.referenceId)!;
+    const { suggestion, offers, reference } = usable.get(comparison.referenceId)!;
     const shared = {
       exact: comparison.exact, score: comparison.score, differences: comparison.differences,
       designation: suggestion.product_designation, hoursPerUnit: null, scope: "supply_only" as const,
@@ -195,42 +240,26 @@ export function cataloguePriceProposals(input: {
     const supplyTypeId = line.supply_type_id ? null : input.supplyTypeIdOf(suggestion);
     const supplyData: PriceProposalData = { pricing_status: "priced", product_id: suggestion.product_id,
       ...(supplyTypeId ? { supply_type_id: supplyTypeId } : {}) };
-    const offers = new Map<string, OfferView>();
-    if (suggestion.supplier_price_id) offers.set(suggestion.supplier_price_id, suggestion);
-    for (const alternative of suggestion.alternatives) {
-      if (!offers.has(alternative.supplier_price_id)) offers.set(alternative.supplier_price_id, alternative);
-    }
-    for (const [supplierPriceId, offer] of offers) {
-      const conditions = input.conditions.get(supplierPriceId);
-      if (!conditions) continue;
-      const refusal = supplierOfferIneligibility({ ...conditions, currency: catalogueCurrency(offer.currency) },
-        { currency: input.currency, quantity: Number.isFinite(quantity) ? quantity : null, unit: line.unit_code });
-      if (refusal) continue;
-      const price = alternativePriceForLineUnit(offer, line.unit_code);
-      if (priceProposalUnitToken(price.unit) !== lineUnit || !validCents(price.priceCents)) continue;
+    for (const { supplierPriceId, offer, priceCents, conditions } of offers) {
       const transportMode = offer.transport_mode ?? conditions.transport_mode ?? null;
       candidates.push({
         ...shared, proposalId: `offer:${supplierPriceId}`, source: "supplier_offer",
         confidence: confidenceOf(comparison.exact, comparison.score, offer.is_stale),
-        supplyCostCents: price.priceCents, priceDate: offer.updated_at, isStale: offer.is_stale,
+        supplyCostCents: priceCents, priceDate: offer.updated_at, isStale: offer.is_stale,
         supplierName: offer.supplier_name, supplierReference: offer.supplier_reference, transportMode,
-        data: { ...supplyData, unit_price_ht_cents: price.priceCents, selected_supplier_price_id: supplierPriceId },
+        data: { ...supplyData, unit_price_ht_cents: priceCents, selected_supplier_price_id: supplierPriceId },
         foOrigin: { kind: "supplier", source_id: supplierPriceId, transport_mode: transportMode },
       });
     }
-    // The article's own reference price, in the article's unit: no conversion exists for it.
-    const referencePrice = suggestion.price_source === "reference" &&
-      catalogueCurrency(suggestion.currency) === priceProposalCurrency(input.currency) ? suggestion.adjusted_unit_price_cents : 0;
-    if (priceProposalUnitToken(suggestion.unit) === lineUnit && validCents(referencePrice)) {
-      const stale = isOlderThan(suggestion.updated_at, input.stalePriceDays, input.now);
-      const transportMode = suggestion.transport_mode ?? null;
+    if (reference) {
+      const stale = isOlderThan(reference.updatedAt, input.stalePriceDays, input.now);
       candidates.push({
         ...shared, proposalId: `article:${suggestion.product_id}`, source: "catalogue_reference",
         confidence: confidenceOf(comparison.exact, comparison.score, stale),
-        supplyCostCents: referencePrice, priceDate: suggestion.updated_at, isStale: stale,
-        supplierName: null, supplierReference: null, transportMode,
-        data: { ...supplyData, unit_price_ht_cents: referencePrice, selected_supplier_price_id: null },
-        foOrigin: { kind: "reference", source_id: suggestion.product_id, transport_mode: transportMode },
+        supplyCostCents: reference.cents, priceDate: reference.updatedAt, isStale: stale,
+        supplierName: null, supplierReference: null, transportMode: reference.transportMode,
+        data: { ...supplyData, unit_price_ht_cents: reference.cents, selected_supplier_price_id: null },
+        foOrigin: { kind: "reference", source_id: suggestion.product_id, transport_mode: reference.transportMode },
       });
     }
   }

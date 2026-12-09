@@ -94,7 +94,7 @@ async function searchCatalogue(versionId: string, lines: readonly ItemRow[]) {
   let failures = 0;
   const results = await mapLimited(queries, CATALOGUE_CONCURRENCY, async (query) => {
     try {
-      const result = await suggestEstimateCataloguePrices(versionId, query);
+      const result = await suggestEstimateCataloguePrices(versionId, query, { withReferencePrices: true });
       return [query, { suggestions: result.suggestions as CataloguePriceSuggestion[], staleDays: result.stale_price_days }] as const;
     } catch (error) {
       // A title made only of unsupported characters is refused by the search: it simply finds nothing.
