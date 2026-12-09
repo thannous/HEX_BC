@@ -220,9 +220,10 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   const sentCount = data?.impact.sent_count ?? 0;
   const lines = plural(sentCount, "ligne", "lignes");
   const version = sendVersionOf(data?.destination_label);
-  // A send refused before its lines are read (a draft that cannot receive it, a destination to choose) counts none:
-  // « 0 ligne » would read as a takeoff with nothing retained.
-  const uncounted = !!data?.blocked && data.blocked.reason !== "no_line";
+  // A send the server refuses with its reason only (a draft that holds DPGF lines, a takeoff already sent, not finished
+  // or read-only) has read no line: « 0 ligne » would read as a takeoff with nothing retained. A refusal that comes
+  // with its lines (a destination to choose, a locked draft) keeps its counts.
+  const uncounted = !!data?.blocked && data.engine === null && data.lines.length === 0 && data.blocked.reason !== "no_line";
   const headline = !data?.destination || uncounted ? null
     : data.destination.kind === "first_draft" ? `Créer un brouillon et y envoyer ${lines}`
     : data.destination.kind === "version_copy" ? `Copier la version émise et y envoyer ${lines}`
@@ -358,12 +359,12 @@ function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange,
     <TaskOutcome label="Résultat de l’envoi"
       figure={uncounted ? { label: "Lignes du métré", value: "—",
         note: data.destination ? "Lignes non comptées : ce devis ne peut pas recevoir ce métré."
-          : data.destinations.length > 1 ? "Lignes comptées une fois le devis choisi." : "Lignes non comptées." }
+          : "Lignes non comptées." }
       : { label: "Lignes du métré", value: String(sent), unit: sent > 1 ? "lignes partent" : "ligne part",
         note: [leftOut > 0 ? plural(leftOut, "ligne écartée", "lignes écartées") : null,
           accumulated > 0 ? `${plural(accumulated, "s’ajoute", "s’ajoutent")} à une ligne existante` : null]
           .filter(Boolean).join(" · ") || undefined }}
-      segments={[{ value: sent, tone: "ink", label: "Partent" }, { value: leftOut, tone: "soft", label: "Écartées" }]}
+      segments={uncounted ? undefined : [{ value: sent, tone: "ink", label: "Partent" }, { value: leftOut, tone: "soft", label: "Écartées" }]}
       barLabel="Lignes du métré"
       details={[
         { term: "Devis", mono: false, value: kind === null ? "À choisir" : kind === "first_draft" ? "Nouveau devis"
@@ -411,7 +412,7 @@ function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange,
             {data.section.kind === "new" ? `Section proposée : « ${data.section.title} », créée à la confirmation.` : `Section : ${data.section.title}`}
           </p>
         ) : null}
-        {/* Nothing is compared for a draft that refuses the send. */}
+        {/* Nothing is compared for a draft the server refuses before reading it. */}
         {uncounted && data.destination ? null : <p className="m-0 text-xs text-muted-foreground">{crossTakeoffSummary(data)}</p>}
     </TaskOutcome>
   );

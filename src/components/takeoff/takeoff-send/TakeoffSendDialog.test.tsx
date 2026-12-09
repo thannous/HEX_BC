@@ -82,8 +82,7 @@ describe("TakeoffSendDialog", () => {
     await waitFor(() => expect(screen.getAllByRole("status").some((status) =>
       status.textContent?.includes("Un autre envoi de ce métré est en cours."))).toBe(true));
     expect(screen.queryByText(REASSURANCE)).toBeNull();
-    // The refusal counts no line: the confirmation no longer names a number of lines.
-    const button = screen.getByRole("button", { name: "Envoyer au devis" });
+    const button = screen.getByRole("button", { name: /^Envoyer \d+ lignes? dans V1$/ });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(/a changé depuis l’aperçu.*Un autre envoi de ce métré est en cours\./);
   });
@@ -111,6 +110,27 @@ describe("TakeoffSendDialog", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).not.toHaveTextContent(/0 ligne|0 mesure|une fois la destination choisie/);
     expect(dialog).toHaveTextContent("Lignes non comptées : ce devis ne peut pas recevoir ce métré.");
+  });
+
+  it("keeps the lines counted for a refusal that comes with them: a destination to choose, a draft being saved", async () => {
+    const other = { kind: "existing_draft", version_id: "00000000-0000-4000-8000-000000000109" } as const;
+    const destinations = [{ destination: draft, label: "V1 · brouillon", blocked: null }, { destination: other, label: "V2 · brouillon", blocked: null }];
+    network.preview.mockResolvedValue(response({ destinations, destination: null, destination_label: null, section: null,
+      blocked: { reason: "choose_destination", message: "Plusieurs brouillons peuvent recevoir ce métré." }, estimate_lines: null,
+      controls: { ...response().controls, evaluated_for: null, cross_takeoff: null } }));
+    const { unmount } = render(view());
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog).toHaveTextContent("1 mesure retenue"));
+    expect(dialog).toHaveTextContent(/1\s*ligne part/);
+    expect(dialog).toHaveTextContent("une fois la destination choisie");
+    expect(dialog).not.toHaveTextContent("Lignes non comptées");
+    unmount();
+    network.preview.mockResolvedValue(response({ blocked: { reason: "draft_locked", message: "Ce brouillon est en cours d’enregistrement." },
+      estimate_lines: null }));
+    render(view());
+    const locked = await screen.findByRole("button", { name: "Envoyer 1 ligne dans V1" });
+    expect(locked).toBeDisabled();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("Lignes non comptées");
   });
 
   it("tells only a member who cannot force that an administrator can", async () => {
