@@ -1815,6 +1815,22 @@
         "Après application, les deux contraintes de takeoff_launch_requests sont validées et admettent CANCELED_BY_MEMBER ; audit_logs_action_check admet takeoff.request.canceled et reste NOT VALID comme avant. Les deux fonctions sont SECURITY DEFINER, avec un search_path vide, exécutables par service_role seulement.",
         "Les conseillers de sécurité sont inchangés : les mêmes 188 avis dans les mêmes 4 catégories (48 INFO, 140 WARN). La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Cadrage · niveaux du bâtiment",
+      "migrations": [
+        "20261208225734_takeoff_level_stacks"
+      ],
+      "checks": [
+        "La PR #1141 a été fusionnée dans main au commit 68cb00b7f avant l’application. https://github.com/thannous/HEX_BC/pull/1141",
+        "Le connecteur a confirmé le projet partagé, sain avant et après. Le registre est passé de 535 à 536 entrées. Avant application, la dernière entrée était 20261209010219 (20261208222200_takeoff_launch_request_cancel) et takeoff_level_stacks était absente. Pour les 535 entrées antérieures, les paires version et nom et les empreintes des tableaux SQL sont identiques avant et après. Le SHA-256 du tableau JSON compact de ces triplets, triés par version, est 07f23cf0a67026f814c632e5acb2a81fbbb5ba189cc484c1dafe7cc97d1304b9 dans les deux relevés.",
+        "La version distante 20261209014948, nommée takeoff_level_stacks, contient un seul bloc SQL de 42 507 octets, identique au fichier fusionné jusque dans le saut de ligne final. Le SHA-256 correspond au manifeste (211304f761ec5574fa00a4a1a9bed71f3a03e9a53a43663c377640c3a6e6b26c).",
+        "Le prévol a constaté l’absence des quatre tables et des onze fonctions créées, la présence de private.can_access_takeoff_scope(uuid, uuid, uuid, boolean) et l’index unique valide estimate_projects_id_tenant_key sur (id, tenant_id). Le SQL ne réécrit aucune donnée et ne change aucun droit sur les objets existants. Il crée les tables, les fonctions et leurs règles d’accès dans une transaction qui prend le verrou NOWAIT sur estimate_projects avec un délai de verrouillage de 5 s.",
+        "Après application, public.takeoff_level_stacks, public.takeoff_building_levels et public.takeoff_level_plans ont RLS actif et chacune une politique SELECT pour authenticated qui passe par private.can_access_takeoff_scope. Sur private.takeoff_level_reading_proposals, SELECT est refusé à PUBLIC, anon, authenticated et service_role. Les quatre tables contiennent chacune 0 ligne.",
+        "Les deux fonctions publiques sont SECURITY DEFINER avec un search_path vide. EXECUTE sur public.save_takeoff_level_stack est accordé à authenticated et refusé à PUBLIC, anon et service_role. Pour public.record_takeoff_level_reading_proposal, EXECUTE est accordé à service_role et refusé à PUBLIC, anon et authenticated. Les neuf fonctions privées sont inaccessibles en exécution à ces quatre rôles. Les contrôles après application ont été menés en lecture seule.",
+        "Les conseillers de sécurité sont passés de 188 à 189 avis dans les mêmes quatre catégories (48 INFO, 141 WARN après application). Seul authenticated_security_definer_function_executable augmente, de 138 à 139, avec un avis pour public.save_takeoff_level_stack. Les 188 avis précédents sont toujours présents. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
     }
   ]
 }
