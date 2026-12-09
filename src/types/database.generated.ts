@@ -6553,6 +6553,9 @@ isOneToOne: false
               "application_count": number,"created_count": number,"updated_count": number
             }[]
                            },
+"apply_mergeone_workbook":
+{ Args: { "p_payload": Json,"p_tenant_id": string }; Returns: Json
+                           },
 "apply_product_price_template":
 { Args: { "expected_created_prices"?: number,"expected_retained_prices"?: Json,"price_rows": Json,"product_rows": Json,"target_tenant_id": string }; Returns: Json
                            },
@@ -7587,6 +7590,9 @@ isOneToOne: false
 "finish_affaire_intake_upload_attempt":
 { Args: { "p_last_error"?: string,"p_lease_token": string,"p_next_retry_at"?: string,"p_now": string,"p_status": string,"p_upload_id": string }; Returns: boolean
                            },
+"finish_mergeone_workbook_import":
+{ Args: { "p_batch_id": string }; Returns: Json
+                           },
 "finish_product_price_template_import":
 { Args: { "p_batch_id": string,"p_skipped_prices": number }; Returns: Json
                            },
@@ -7772,6 +7778,9 @@ isOneToOne: false
                            },
 "has_tenant_role":
 { Args: { "allowed_roles": (Database["public"]['Enums']["tenant_role"])[],"target_tenant_id": string }; Returns: boolean
+                           },
+"import_mergeone_workbook_batch":
+{ Args: { "p_payload": Json,"p_source_name"?: string,"p_tenant_id": string }; Returns: Json
                            },
 "import_product_price_template_batch":
 { Args: { "expected_created_prices"?: number,"expected_retained_prices"?: Json,"file_price_count"?: number,"price_rows": Json,"product_rows": Json,"source_name"?: string,"target_tenant_id": string }; Returns: Json
@@ -9305,6 +9314,9 @@ isOneToOne: false
               "launch_id": string,"outcome": string,"piece_count": number
             }[]
                            },
+"start_mergeone_workbook_import":
+{ Args: { "p_payload": Json,"p_source_name": string,"p_tenant_id": string }; Returns: string
+                           },
 "start_product_price_template_import":
 { Args: { "p_price_rows": Json,"p_product_rows": Json,"p_source_name": string,"p_tenant_id": string }; Returns: string
                            },
@@ -9597,6 +9609,9 @@ isOneToOne: false
       } },
 "undo_catalogue_import_batch":
 { Args: { "p_batch_id": string,"p_limit"?: number }; Returns: Json
+                           },
+"undo_mergeone_workbook_batch":
+{ Args: { "p_batch_id": string }; Returns: Json
                            },
 "undo_product_price_template_batch":
 { Args: { "p_batch_id": string }; Returns: Json

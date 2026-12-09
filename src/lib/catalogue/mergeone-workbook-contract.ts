@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MERGEONE_WORKBOOK_MAX_ROWS } from "@/lib/catalogue/mergeone-workbook-format";
 import {
   cataloguePageQuerySchema,
   pricesPageQuerySchema,
@@ -82,3 +83,80 @@ export function mergeOneExportRequestFromSearchParams(params: URLSearchParams): 
     }),
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Re-import: POST /api/catalogue/mergeone-workbook/preview and /api/catalogue/mergeone-workbook/import.
+// ---------------------------------------------------------------------------------------------------------------
+
+export const MERGEONE_IMPORT_PREVIEW_URL = `${MERGEONE_WORKBOOK_URL}/preview`;
+export const MERGEONE_IMPORT_URL = `${MERGEONE_WORKBOOK_URL}/import`;
+
+const rawCellSchema = z.union([z.string().max(5000), z.number().finite(), z.boolean(), z.null()]);
+const importSheetSchema = z.object({
+  headers: z.array(z.string().max(255)).max(40),
+  rows: z.array(z.object({
+    row: z.number().int().min(2).max(1_048_576),
+    cells: z.array(rawCellSchema).max(40),
+  })).max(MERGEONE_WORKBOOK_MAX_ROWS),
+});
+
+/** The data sheets of a file as the browser read them: headers and cells, dates as `YYYY-MM-DD`. */
+export const mergeOneWorkbookImportSchema = z.object({
+  /** The file's name, shown in the history of imports. */
+  source_name: z.string().trim().max(255).nullish(),
+  /** Cell B2 of « Lisez-moi ». */
+  version: z.string().trim().max(20),
+  sheets: z.object({
+    articles: importSheetSchema.optional(),
+    tariffs: importSheetSchema.optional(),
+    kits: importSheetSchema.optional(),
+    kitLines: importSheetSchema.optional(),
+  }),
+  /** The preview's fingerprint: the import is refused when the file or the catalogue changed since. */
+  preview_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+}).refine((value) => Object.values(value.sheets).some((sheet) => (sheet?.rows.length ?? 0) > 0), {
+  message: "Le fichier ne contient aucune ligne à importer.",
+});
+
+export type MergeOneWorkbookImportInput = z.infer<typeof mergeOneWorkbookImportSchema>;
+
+const fieldChangeSchema = z.object({ field: z.string(), before: z.string(), after: z.string() });
+export const mergeOneSheetPreviewSchema = z.object({
+  sheet: z.enum(["articles", "tariffs", "kits", "kitLines"]),
+  name: z.string(),
+  counts: z.object({
+    created: z.number().int().nonnegative(),
+    updated: z.number().int().nonnegative(),
+    unchanged: z.number().int().nonnegative(),
+    errors: z.number().int().nonnegative(),
+  }),
+  rows: z.array(z.object({
+    row: z.number().int(),
+    label: z.string(),
+    status: z.enum(["create", "update", "unchanged", "error"]),
+    changes: z.array(fieldChangeSchema),
+    errors: z.array(z.string()),
+    notes: z.array(z.string()),
+  })),
+});
+
+export const mergeOneImportPreviewSchema = z.object({
+  fingerprint: z.string(),
+  sheets: z.array(mergeOneSheetPreviewSchema),
+  /** Lines in error: the import is refused while there is one. */
+  error_count: z.number().int().nonnegative(),
+  /** Lines created or changed. */
+  change_count: z.number().int().nonnegative(),
+});
+export type MergeOneImportPreview = z.infer<typeof mergeOneImportPreviewSchema>;
+
+export const mergeOneImportResultSchema = z.object({
+  created_products: z.number().int().nonnegative(),
+  updated_products: z.number().int().nonnegative(),
+  created_prices: z.number().int().nonnegative(),
+  updated_prices: z.number().int().nonnegative(),
+  created_kits: z.number().int().nonnegative(),
+  updated_kits: z.number().int().nonnegative(),
+  batch_id: z.uuid(),
+});
+export type MergeOneImportResult = z.infer<typeof mergeOneImportResultSchema>;

@@ -108,7 +108,7 @@ export type BulkValidateResult = { action: "validate"; validated: number; incomp
 export type BulkAssignResult = { action: "assign-supply-type"; updated: number };
 export type BulkProductsResult = BulkValidateResult | BulkAssignResult;
 
-const importBatchKinds = z.enum(["workbook_articles", "workbook_supplier_references", "product_price_template"]);
+const importBatchKinds = z.enum(["workbook_articles", "workbook_supplier_references", "product_price_template", "mergeone_workbook"]);
 export type CatalogueImportBatchKind = z.infer<typeof importBatchKinds>;
 
 /** What an import of the « modèle produits et tarifs » did, as its batch recorded it. */
@@ -119,6 +119,17 @@ export const templateImportCountsSchema = z.object({
   skipped_prices: z.number().int().nonnegative(),
 });
 export type TemplateImportCounts = z.infer<typeof templateImportCountsSchema>;
+
+/** What an import of the MergeOne workbook did, as its batch recorded it. */
+export const mergeOneImportCountsSchema = z.object({
+  created_products: z.number().int().nonnegative(),
+  updated_products: z.number().int().nonnegative(),
+  created_prices: z.number().int().nonnegative(),
+  updated_prices: z.number().int().nonnegative(),
+  created_kits: z.number().int().nonnegative(),
+  updated_kits: z.number().int().nonnegative(),
+});
+export type MergeOneImportCounts = z.infer<typeof mergeOneImportCountsSchema>;
 
 /** An import of the costing workbook or of the products and prices template, with what is left to do on it. */
 const importBatchTimestamp = z.iso.datetime({ offset: true });
@@ -133,6 +144,8 @@ const catalogueImportBatchSchema = z.object({
   open: z.number().int().nonnegative().describe("Brouillons à valider ou références à vérifier."),
   can_undo: z.boolean().describe("L’appelant peut annuler l’import."),
   template: templateImportCountsSchema.nullable().describe("Import du modèle produits et tarifs : ce qu’il a créé et mis à jour."),
+  mergeone: mergeOneImportCountsSchema.nullable().optional()
+    .describe("Import du classeur MergeOne : articles, tarifs et ouvrages créés et modifiés."),
 });
 export type CatalogueImportBatch = z.infer<typeof catalogueImportBatchSchema>;
 
@@ -165,6 +178,10 @@ export type UndoImportResult = {
   /** A template import: the articles it updated, given back their previous values, and the tariffs it removed. */
   restored?: number;
   deleted_prices?: number;
+  /** A MergeOne workbook import: tariffs given back their previous values, ouvrages removed and given back. */
+  restored_prices?: number;
+  deleted_kits?: number;
+  restored_kits?: number;
 };
 
 /** GET /api/catalogue/import-batches/latest-template: the banner of the products page after an import. */

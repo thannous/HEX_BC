@@ -471,6 +471,61 @@ describe("undoCatalogueImportBatch", () => {
     })]);
   });
 
+  const mergeOneBatch = (extra: FakeRow = {}): FakeRow => ({
+    id: BATCH, tenant_id: TENANT, kind: "mergeone_workbook", source_name: "export-mergeone.xlsx",
+    created_at: "2026-12-09T10:00:00.000Z", created_by: ADMIN, undo_started_at: null, undone_at: null,
+    template_counts: { created_products: 3, updated_products: 2, created_prices: 4, updated_prices: 1, created_kits: 1, updated_kits: 2 },
+    ...extra,
+  });
+
+  it("undoes a MergeOne workbook import in one call and says what it removed and gave back", async () => {
+    const fake = seed("admin", { rpc: { undo_mergeone_workbook_batch: () => ({
+      data: { status: "done", deleted_products: 3, restored_products: 2, deleted_prices: 4, restored_prices: 1, deleted_kits: 1, restored_kits: 2 },
+    }) } });
+    fake.tables.catalogue_import_batches = [mergeOneBatch()];
+
+    expect(await undoCatalogueImportBatch(BATCH)).toEqual({
+      deleted: 3, kept: 0, restored: 2, deleted_prices: 4, restored_prices: 1, deleted_kits: 1, restored_kits: 2,
+    });
+    expect(fake.rpcArgs).toEqual([{ name: "undo_mergeone_workbook_batch", args: { p_batch_id: BATCH } }]);
+  });
+
+  it("refuses a MergeOne undo that would destroy later work, naming the rows, and changes nothing", async () => {
+    const blockers = [
+      { kind: "tariff", id: uuid("9", 1), label: "DEMO-TUBE", reasons: ["modified"] },
+      { kind: "kit", id: uuid("9", 2), label: "KIT-DEMO", reasons: ["used"] },
+    ];
+    const fake = seed("admin", { rpc: { undo_mergeone_workbook_batch: () => ({
+      data: { status: "blocked", blocked_count: 2, blockers },
+    }) } });
+    fake.tables.catalogue_import_batches = [mergeOneBatch()];
+
+    await expect(undoCatalogueImportBatch(BATCH)).rejects.toMatchObject({
+      status: 409,
+      code: "TEMPLATE_IMPORT_UNDO_BLOCKED",
+      message: "Cet import n’a pas été annulé : 2 lignes ont changé depuis, et l’annulation déferait ce travail. "
+        + "tarif DEMO-TUBE : modifié depuis l’import ; ouvrage KIT-DEMO : utilisé depuis l’import. Rien n’a été modifié.",
+      details: { blockers },
+    });
+  });
+
+  // The filter that hides a batch still being recorded (template_counts null) is the template's: the fake ignores .or().
+  it("lists a recorded MergeOne workbook import with its counts, and only to members of the company", async () => {
+    const fake = seed("engineer");
+    fake.tables.products = [];
+    fake.tables.catalogue_import_batches = [
+      mergeOneBatch({ created_by: VIEWER }),
+      mergeOneBatch({ id: OTHER_BATCH, tenant_id: OTHER_TENANT }),
+    ];
+
+    const { items } = await listCatalogueImportBatches();
+
+    expect(items).toEqual([expect.objectContaining({
+      id: BATCH, kind: "mergeone_workbook", total: 5, open: 0, can_undo: true, template: null,
+      mergeone: { created_products: 3, updated_products: 2, created_prices: 4, updated_prices: 1, created_kits: 1, updated_kits: 2 },
+    })]);
+  });
+
   it("names the member's latest template import still in place, with its articles left without a reference price", async () => {
     const fake = seed("admin", { rpc: { catalogue_products_page: () => ({ data: [{ id: uuid("9", 1), total_count: 37 }] }) } });
     fake.tables.catalogue_import_batches = [

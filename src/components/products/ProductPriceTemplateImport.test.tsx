@@ -4,11 +4,17 @@ import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   parseWorkbook: vi.fn(),
+  readMergeOne: vi.fn(),
   onImported: vi.fn(),
 }));
 
 vi.mock("@/lib/catalogue/product-price-template", () => ({
   parseProductPriceTemplateWorkbook: mocks.parseWorkbook,
+}));
+
+// The file is first recognised by its sheets: a « modèle produits et tarifs » (v1 to v3) keeps its own reading.
+vi.mock("@/lib/catalogue/mergeone-workbook-read", () => ({
+  readMergeOneWorkbook: mocks.readMergeOne,
 }));
 
 import { ProductPriceTemplateImport } from "./ProductPriceTemplateImport";
@@ -105,6 +111,7 @@ describe("ProductPriceTemplateImport", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.parseWorkbook.mockResolvedValue(buildResult());
+    mocks.readMergeOne.mockResolvedValue({ format: "legacy-template" });
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -358,5 +365,100 @@ describe("ProductPriceTemplateImport", () => {
     const unresolved = await screen.findByRole("region", { name: "Lignes non importées" });
     expect(within(unresolved).getByText("Seul un administrateur peut créer les familles.")).toBeInTheDocument();
     expect(within(unresolved).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  describe("classeur MergeOne", () => {
+    const ARTICLE_ID = "a0000000-0000-4000-8000-000000000001";
+    const mergeOneFile = {
+      format: "mergeone",
+      version: "4.0",
+      present: ["articles"],
+      issues: [],
+      sheets: {
+        articles: [{ row: 2, cells: [ARTICLE_ID, "DEMO-TUBE", "Tube démo galva", null, null, null, null, null, null, "ml", 1.9, "non"] }],
+        tariffs: [], kits: [], kitLines: [],
+      },
+    };
+    const preview = {
+      fingerprint: "f".repeat(64),
+      error_count: 0,
+      change_count: 1,
+      sheets: [{
+        sheet: "articles", name: "Articles", counts: { created: 0, updated: 1, unchanged: 3, errors: 0 },
+        rows: [{ row: 2, label: "DEMO-TUBE", status: "update", errors: [], notes: [],
+          changes: [{ field: "Désignation", before: "Tube démo", after: "Tube démo galva" }] }],
+      }],
+    };
+
+    it("compare le classeur sans correspondance de colonnes, montre l’ancien et le nouveau, puis l’importe en une fois", async () => {
+      const user = userEvent.setup();
+      mocks.readMergeOne.mockResolvedValue(mergeOneFile);
+      const request = vi.fn(async (url: string) => Response.json({
+        data: url.endsWith("/preview") ? preview : {
+          created_products: 0, updated_products: 1, created_prices: 0, updated_prices: 0, created_kits: 0, updated_kits: 0,
+          batch_id: BATCH_ID,
+        },
+      }));
+      vi.stubGlobal("fetch", request);
+      render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+      await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile("export-mergeone.xlsx"));
+
+      const sheet = await screen.findByRole("region", { name: "Aperçu de la feuille Articles" });
+      expect(within(sheet).getByText("1 modifié")).toBeInTheDocument();
+      expect(within(sheet).getByText("3 inchangés")).toBeInTheDocument();
+      expect(within(sheet).getByText("Tube démo")).toHaveClass("line-through");
+      expect(within(sheet).getByText("Tube démo galva")).toBeInTheDocument();
+      expect(mocks.parseWorkbook).not.toHaveBeenCalled();
+      expect(request.mock.calls[0][0]).toBe("/api/catalogue/mergeone-workbook/preview");
+      expect(JSON.parse(String((request.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({
+        version: "4.0",
+        sheets: { articles: { headers: expect.arrayContaining(["ID MergeOne", "Référence"]), rows: mergeOneFile.sheets.articles } },
+        source_name: "export-mergeone.xlsx",
+      });
+
+      await user.click(screen.getByRole("button", { name: "Confirmer l'import" }));
+      await screen.findByText(/1 article créé|0 article créé/);
+      const [url, options] = request.mock.calls[1] as unknown as [string, RequestInit];
+      expect(url).toBe("/api/catalogue/mergeone-workbook/import");
+      expect(JSON.parse(String(options.body))).toMatchObject({ preview_fingerprint: "f".repeat(64) });
+      expect(mocks.onImported).toHaveBeenCalledWith(expect.objectContaining({ batch_id: BATCH_ID }));
+    });
+
+    it("refuse l’import tant qu’une ligne est en erreur", async () => {
+      const user = userEvent.setup();
+      mocks.readMergeOne.mockResolvedValue(mergeOneFile);
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: {
+        ...preview, error_count: 1, change_count: 0,
+        sheets: [{ ...preview.sheets[0], counts: { created: 0, updated: 0, unchanged: 0, errors: 1 },
+          rows: [{ row: 2, label: "DEMO-TUBE", status: "error", changes: [], notes: [],
+            errors: ["Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne."] }] }],
+      } })));
+      render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+      await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+
+      expect(await screen.findByText(/n’existe pas dans votre entreprise/)).toBeInTheDocument();
+      expect(screen.getByText(/1 ligne est en erreur/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
+    });
+
+    it("refuse un fichier qui n’est ni un classeur MergeOne ni un ancien modèle, sans rien envoyer", async () => {
+      const user = userEvent.setup();
+      mocks.readMergeOne.mockResolvedValue({ format: "unknown", issues: [{
+        sheet: null, row: null, code: "NOT_A_MERGEONE_WORKBOOK",
+        message: "Ce fichier n’est pas un classeur MergeOne : la feuille « Lisez-moi » est absente.",
+      }] });
+      render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+      await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+
+      expect(await screen.findByText(/n’est pas un classeur MergeOne/)).toBeInTheDocument();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(mocks.parseWorkbook).not.toHaveBeenCalled();
+    });
+
+    it("propose le modèle vide MergeOne", () => {
+      render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
+      expect(screen.getByRole("link", { name: "Télécharger le modèle vide" })).toHaveAttribute(
+        "href", "/api/catalogue/mergeone-workbook?scope=template");
+    });
   });
 });

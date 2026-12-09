@@ -24,6 +24,7 @@ import {
   type ReviewReferencesResult,
   type SupplierAlias,
   TEMPLATE_IMPORT_UNDO_BLOCKED,
+  mergeOneImportCountsSchema,
   templateImportCountsSchema,
   type UndoImportResult,
 } from "@/lib/catalogue/import-review-contract";
@@ -316,6 +317,7 @@ export async function listCatalogueImportBatches(position?: CatalogueImportBatch
     .or("kind.neq.workbook_articles,undo_started_at.not.is.null,undone_at.not.is.null,products.not.is.null")
     // A template import is listed once recorded: one started and never finished did nothing.
     .or("kind.neq.product_price_template,template_counts.not.is.null")
+    .or("kind.neq.mergeone_workbook,template_counts.not.is.null")
     .limit(1, { referencedTable: "products" })
     .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(CATALOGUE_IMPORT_BATCH_PAGE_SIZE + 1);
   if (position) {
@@ -338,6 +340,15 @@ export async function listCatalogueImportBatches(position?: CatalogueImportBatch
   const items = await Promise.all(rows.slice(0, CATALOGUE_IMPORT_BATCH_PAGE_SIZE).map(async (batch) => {
     const kind = batch.kind;
     const canUndo = !batch.undone_at && canAddToCatalogue(tenantRole) && (tenantRole === "admin" || batch.created_by === userId);
+    if (kind === "mergeone_workbook") {
+      // Undone as a whole, like a template import.
+      const mergeone = mergeOneImportCountsSchema.parse(batch.template_counts);
+      return {
+        id: batch.id, kind, source_name: batch.source_name, created_at: batch.created_at,
+        undo_started_at: batch.undo_started_at, undone_at: batch.undone_at,
+        total: mergeone.created_products + mergeone.updated_products, open: 0, can_undo: canUndo, template: null, mergeone,
+      };
+    }
     if (kind === "product_price_template") {
       // What the import did, as recorded: an undo removes it as a whole, so nothing is « kept » or left open.
       const template = templateImportCountsSchema.parse(batch.template_counts);
@@ -409,6 +420,7 @@ export async function undoCatalogueImportBatch(batchId: string): Promise<UndoImp
     .eq("tenant_id", tenantId).eq("id", batchId).maybeSingle();
   if (kind.error) throw mapSupabaseError(kind.error, "Impossible d’annuler cet import.");
   if (kind.data?.kind === "product_price_template") return undoTemplateImport(context, batchId);
+  if (kind.data?.kind === "mergeone_workbook") return undoMergeOneImport(context, batchId);
   const result = { deleted: 0, kept: 0 };
   for (let call = 0; call < UNDO_MAX_CALLS; call += 1) {
     const { data, error } = await supabase.rpc("undo_catalogue_import_batch", { p_batch_id: batchId, p_limit: UNDO_PAGE });
@@ -485,6 +497,85 @@ async function undoTemplateImport({ supabase }: Context, batchId: string): Promi
   const others = count - named.length;
   throw conflict(
     `Cet import n’a pas été annulé : ${count.toLocaleString("fr-FR")} ${count === 1 ? "article a changé" : "articles ont changé"} depuis, `
+      + "et l’annulation déferait ce travail. "
+      + named.join(" ; ")
+      + (others > 0 ? ` ; et ${others.toLocaleString("fr-FR")} ${others === 1 ? "autre" : "autres"}` : "")
+      + ". Rien n’a été modifié.",
+    { blockers: answer.blockers },
+    TEMPLATE_IMPORT_UNDO_BLOCKED,
+  );
+}
+
+const mergeOneUndoAnswerSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("done"),
+    deleted_products: z.number().int().nonnegative(),
+    restored_products: z.number().int().nonnegative(),
+    deleted_prices: z.number().int().nonnegative(),
+    restored_prices: z.number().int().nonnegative(),
+    deleted_kits: z.number().int().nonnegative(),
+    restored_kits: z.number().int().nonnegative(),
+  }),
+  z.object({
+    status: z.literal("blocked"),
+    blocked_count: z.number().int().nonnegative(),
+    blockers: z.array(z.object({
+      kind: z.enum(["article", "tariff", "kit"]),
+      id: z.uuid(),
+      label: z.string().nullable(),
+      reasons: z.array(z.string()),
+    })),
+  }),
+]);
+
+const MERGEONE_UNDO_KINDS: Readonly<Record<"article" | "tariff" | "kit", string>> = {
+  article: "article",
+  tariff: "tarif",
+  kit: "ouvrage",
+};
+
+/** Why a row keeps a MergeOne workbook import from being undone, as the database names it. */
+const MERGEONE_UNDO_REASONS: Readonly<Record<string, string>> = {
+  ...TEMPLATE_UNDO_REASONS,
+  modified: "modifié depuis l’import",
+  used: "utilisé depuis l’import",
+  reference_price: "son prix de référence a été validé depuis",
+};
+
+/**
+ * Undoes an import of the MergeOne workbook as a whole: the articles, tariffs and ouvrages it created are removed, the
+ * ones it changed get back the values it overwrote. When that would destroy work done since, nothing changes and the
+ * refusal names the rows concerned.
+ */
+async function undoMergeOneImport({ supabase }: Context, batchId: string): Promise<UndoImportResult> {
+  const { data, error } = await supabase.rpc("undo_mergeone_workbook_batch", { p_batch_id: batchId });
+  if (error?.code === "P0002") throw notFound("Cet import est introuvable.");
+  if (error?.code === "42501") throw forbidden("Seul un administrateur ou l’auteur de l’import peut l’annuler.");
+  if (error?.message === "TEMPLATE_IMPORT_BUSY") {
+    throw conflict("Un import est en cours pour cette entreprise. Annulez celui-ci après sa fin.");
+  }
+  if (error) throw mapSupabaseError(error, "Impossible d’annuler cet import.");
+  const answer = mergeOneUndoAnswerSchema.parse(data);
+  if (answer.status === "done") {
+    return {
+      deleted: answer.deleted_products, kept: 0, restored: answer.restored_products, deleted_prices: answer.deleted_prices,
+      restored_prices: answer.restored_prices, deleted_kits: answer.deleted_kits, restored_kits: answer.restored_kits,
+    };
+  }
+  if (answer.blocked_count === 0) {
+    throw conflict(
+      "Cet import n’a pas été annulé : une de ses lignes est encore liée à un document. Rien n’a été modifié.",
+      { blockers: [] }, TEMPLATE_IMPORT_UNDO_BLOCKED,
+    );
+  }
+  const count = answer.blocked_count;
+  const named = answer.blockers.slice(0, TEMPLATE_UNDO_NAMED).map((blocker) => {
+    const reasons = blocker.reasons.map((reason) => MERGEONE_UNDO_REASONS[reason] ?? reason).join(", ");
+    return `${MERGEONE_UNDO_KINDS[blocker.kind]} ${blocker.label ?? ""} : ${reasons}`;
+  });
+  const others = count - named.length;
+  throw conflict(
+    `Cet import n’a pas été annulé : ${count.toLocaleString("fr-FR")} ${count === 1 ? "ligne a changé" : "lignes ont changé"} depuis, `
       + "et l’annulation déferait ce travail. "
       + named.join(" ; ")
       + (others > 0 ? ` ; et ${others.toLocaleString("fr-FR")} ${others === 1 ? "autre" : "autres"}` : "")

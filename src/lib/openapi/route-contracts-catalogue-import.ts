@@ -15,6 +15,11 @@ import {
   PENDING_REFERENCE_PAGE_SIZES,
   reviewReferencesSchema,
 } from "@/lib/catalogue/import-review-contract";
+import {
+  mergeOneImportPreviewSchema,
+  mergeOneImportResultSchema,
+  mergeOneWorkbookImportSchema,
+} from "@/lib/catalogue/mergeone-workbook-contract";
 import { supplierBasePreviewSchema, supplierBaseUploadSchema } from "@/lib/catalogue/supplier-base-contract";
 import { supplierPdfPreviewRequestSchema } from "@/lib/catalogue/supplier-pdf-contract";
 import { successResponseSchemaDefinition } from "@/lib/openapi/registry-helpers";
@@ -165,12 +170,41 @@ export const catalogueImportContracts: RouteContract[] = [
     extraErrors: [{ status: "413", description: "Plus de 5 000 lignes à exporter (MERGEONE_EXPORT_TOO_LARGE) : affinez les filtres de la liste." }],
   },
   {
+    id: "preview-mergeone-workbook-import",
+    method: "post",
+    path: "/api/catalogue/mergeone-workbook/preview",
+    summary: "Comparer un classeur MergeOne au catalogue",
+    description:
+      "Reçoit les feuilles de données d’un classeur MergeOne version 4 lues par le navigateur (en-têtes et cellules, dates au format AAAA-MM-JJ) ; n’importe quel sous-ensemble des feuilles Articles, Tarifs fournisseurs, Kits et Lignes de kit peut être rempli. Les en-têtes doivent être exactement ceux du modèle (sinon 400). Chaque ligne avec un ID MergeOne vise cette ligne de l’entreprise active ; un ID inconnu ou d’une autre entreprise est une erreur de la ligne. Sans ID, la ligne est rapprochée par sa clé naturelle (article : référence ; tarif : fournisseur, référence article et date de début ; kit : code ; ligne de kit : code kit et numéro), sinon créée. Rend, par feuille, les lignes créées, modifiées (champ, ancienne et nouvelle valeur) et en erreur (numéro de ligne et raison), et le nombre de lignes inchangées. Le prix de référence d’un article existant n’est jamais modifié : un prix différent du fichier est une remarque de la ligne. Lecture seule, réservée aux administrateurs et aux ingénieurs.",
+    tags: ["Catalogue"],
+    body: { schema: mergeOneWorkbookImportSchema, description: "Version du classeur, nom du fichier et feuilles de données." },
+    success: [{
+      status: "200", description: "Aperçu par feuille et empreinte à renvoyer à l’import.",
+      schema: successResponseSchemaDefinition("ApiMergeOneImportPreview", mergeOneImportPreviewSchema),
+    }],
+  },
+  {
+    id: "import-mergeone-workbook",
+    method: "post",
+    path: "/api/catalogue/mergeone-workbook/import",
+    summary: "Importer un classeur MergeOne",
+    description:
+      "Applique le classeur comparé en une seule fois ou pas du tout, et l’enregistre dans l’historique des imports, d’où il s’annule (les valeurs écrasées sont rendues). Refusé (409) si une ligne est en erreur (MERGEONE_WORKBOOK_ROWS_IN_ERROR), si le fichier ne change rien (MERGEONE_WORKBOOK_NOTHING_TO_IMPORT), si le catalogue ou le fichier a changé depuis l’aperçu (MERGEONE_WORKBOOK_CHANGED) ou si un autre import est en cours (TEMPLATE_IMPORT_BUSY). Une ligne absente du fichier n’est jamais supprimée. Réservé aux administrateurs et aux ingénieurs.",
+    tags: ["Catalogue"],
+    body: { schema: mergeOneWorkbookImportSchema, description: "Le même contenu que l’aperçu, avec preview_fingerprint." },
+    success: [{
+      status: "201", description: "Comptes de l’import et identifiant de son lot.",
+      schema: successResponseSchemaDefinition("ApiMergeOneImportResult", mergeOneImportResultSchema),
+    }],
+    extraErrors: [{ status: "409", description: "Lignes en erreur, rien à importer, catalogue changé depuis l’aperçu ou import concurrent. Rien n’est écrit." }],
+  },
+  {
     id: "list-catalogue-import-batches",
     method: "get",
     path: "/api/catalogue/import-batches",
     summary: "Lister les imports du catalogue",
     description:
-      "Jusqu’à dix imports de l’entreprise active (classeur de chiffrage et modèle produits et tarifs), par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée. Un import du modèle porte ses comptes dans template.",
+      "Jusqu’à dix imports de l’entreprise active (classeur de chiffrage, modèle produits et tarifs, classeur MergeOne), par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée. Un import du modèle porte ses comptes dans template, un import du classeur MergeOne dans mergeone.",
     tags: ["Catalogue"],
     queryParameters: [
       { name: "cursor", schema: catalogueImportBatchCursorSchema, description: "Valeur next_cursor de la page précédente, au format date ISO 8601,UUID. Omettre pour la première page." },
@@ -199,7 +233,7 @@ export const catalogueImportContracts: RouteContract[] = [
     path: "/api/catalogue/import-batches/{batchId}/undo",
     summary: "Annuler un import du catalogue",
     description:
-      "Classeur de chiffrage : supprime ce que l’import a créé et que personne n’a touché depuis (brouillons non validés et non utilisés, références encore à vérifier) ; le reste est conservé et compté. Modèle produits et tarifs : annule tout l’import ou rien ; supprime les articles, références fournisseur et tarifs créés et rend aux articles mis à jour leurs valeurs précédentes (restored). Si un article a été modifié ou utilisé depuis, rien n’est modifié (409, TEMPLATE_IMPORT_UNDO_BLOCKED, details.blockers nomme les articles et les raisons). Réservé à un administrateur ou à l’auteur de l’import.",
+      "Classeur de chiffrage : supprime ce que l’import a créé et que personne n’a touché depuis (brouillons non validés et non utilisés, références encore à vérifier) ; le reste est conservé et compté. Modèle produits et tarifs : annule tout l’import ou rien ; supprime les articles, références fournisseur et tarifs créés et rend aux articles mis à jour leurs valeurs précédentes (restored). Si un article a été modifié ou utilisé depuis, rien n’est modifié (409, TEMPLATE_IMPORT_UNDO_BLOCKED, details.blockers nomme les articles et les raisons). Classeur MergeOne : de même tout ou rien ; supprime les articles, tarifs et ouvrages créés et rend aux articles, tarifs et ouvrages modifiés (en-tête et composition) les valeurs que l’import a écrasées ; details.blockers nomme alors les lignes (kind article, tariff ou kit) et les raisons. Réservé à un administrateur ou à l’auteur de l’import.",
     tags: ["Catalogue"],
     pathParameters: [{ name: "batchId", schema: uuidSchema, description: "Identifiant UUID de l’import." }],
   },

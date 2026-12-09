@@ -11518,7 +11518,7 @@
           "Catalogue"
         ],
         "summary": "Lister les imports du catalogue",
-        "description": "Jusqu’à dix imports de l’entreprise active (classeur de chiffrage et modèle produits et tarifs), par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée. Un import du modèle porte ses comptes dans template.",
+        "description": "Jusqu’à dix imports de l’entreprise active (classeur de chiffrage, modèle produits et tarifs, classeur MergeOne), par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée. Un import du modèle porte ses comptes dans template, un import du classeur MergeOne dans mergeone.",
         "parameters": [
           {
             "name": "cursor",
@@ -11610,7 +11610,7 @@
           "Catalogue"
         ],
         "summary": "Annuler un import du catalogue",
-        "description": "Classeur de chiffrage : supprime ce que l’import a créé et que personne n’a touché depuis (brouillons non validés et non utilisés, références encore à vérifier) ; le reste est conservé et compté. Modèle produits et tarifs : annule tout l’import ou rien ; supprime les articles, références fournisseur et tarifs créés et rend aux articles mis à jour leurs valeurs précédentes (restored). Si un article a été modifié ou utilisé depuis, rien n’est modifié (409, TEMPLATE_IMPORT_UNDO_BLOCKED, details.blockers nomme les articles et les raisons). Réservé à un administrateur ou à l’auteur de l’import.",
+        "description": "Classeur de chiffrage : supprime ce que l’import a créé et que personne n’a touché depuis (brouillons non validés et non utilisés, références encore à vérifier) ; le reste est conservé et compté. Modèle produits et tarifs : annule tout l’import ou rien ; supprime les articles, références fournisseur et tarifs créés et rend aux articles mis à jour leurs valeurs précédentes (restored). Si un article a été modifié ou utilisé depuis, rien n’est modifié (409, TEMPLATE_IMPORT_UNDO_BLOCKED, details.blockers nomme les articles et les raisons). Classeur MergeOne : de même tout ou rien ; supprime les articles, tarifs et ouvrages créés et rend aux articles, tarifs et ouvrages modifiés (en-tête et composition) les valeurs que l’import a écrasées ; details.blockers nomme alors les lignes (kind article, tariff ou kit) et les raisons. Réservé à un administrateur ou à l’auteur de l’import.",
         "parameters": [
           {
             "name": "batchId",
@@ -12016,6 +12016,190 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/mergeone-workbook/import": {
+      "post": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Importer un classeur MergeOne",
+        "description": "Applique le classeur comparé en une seule fois ou pas du tout, et l’enregistre dans l’historique des imports, d’où il s’annule (les valeurs écrasées sont rendues). Refusé (409) si une ligne est en erreur (MERGEONE_WORKBOOK_ROWS_IN_ERROR), si le fichier ne change rien (MERGEONE_WORKBOOK_NOTHING_TO_IMPORT), si le catalogue ou le fichier a changé depuis l’aperçu (MERGEONE_WORKBOOK_CHANGED) ou si un autre import est en cours (TEMPLATE_IMPORT_BUSY). Une ligne absente du fichier n’est jamais supprimée. Réservé aux administrateurs et aux ingénieurs.",
+        "requestBody": {
+          "description": "Le même contenu que l’aperçu, avec preview_fingerprint.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportMergeoneWorkbookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Comptes de l’import et identifiant de son lot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiMergeOneImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Lignes en erreur, rien à importer, catalogue changé depuis l’aperçu ou import concurrent. Rien n’est écrit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/mergeone-workbook/preview": {
+      "post": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Comparer un classeur MergeOne au catalogue",
+        "description": "Reçoit les feuilles de données d’un classeur MergeOne version 4 lues par le navigateur (en-têtes et cellules, dates au format AAAA-MM-JJ) ; n’importe quel sous-ensemble des feuilles Articles, Tarifs fournisseurs, Kits et Lignes de kit peut être rempli. Les en-têtes doivent être exactement ceux du modèle (sinon 400). Chaque ligne avec un ID MergeOne vise cette ligne de l’entreprise active ; un ID inconnu ou d’une autre entreprise est une erreur de la ligne. Sans ID, la ligne est rapprochée par sa clé naturelle (article : référence ; tarif : fournisseur, référence article et date de début ; kit : code ; ligne de kit : code kit et numéro), sinon créée. Rend, par feuille, les lignes créées, modifiées (champ, ancienne et nouvelle valeur) et en erreur (numéro de ligne et raison), et le nombre de lignes inchangées. Le prix de référence d’un article existant n’est jamais modifié : un prix différent du fichier est une remarque de la ligne. Lecture seule, réservée aux administrateurs et aux ingénieurs.",
+        "requestBody": {
+          "description": "Version du classeur, nom du fichier et feuilles de données.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewMergeoneWorkbookImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aperçu par feuille et empreinte à renvoyer à l’import.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiMergeOneImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
                 }
               }
             }
@@ -74667,7 +74851,8 @@
                       "enum": [
                         "workbook_articles",
                         "workbook_supplier_references",
-                        "product_price_template"
+                        "product_price_template",
+                        "mergeone_workbook"
                       ]
                     },
                     "source_name": {
@@ -74760,6 +74945,58 @@
                         }
                       ],
                       "description": "Import du modèle produits et tarifs : ce qu’il a créé et mis à jour."
+                    },
+                    "mergeone": {
+                      "description": "Import du classeur MergeOne : articles, tarifs et ouvrages créés et modifiés.",
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "created_products": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "updated_products": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "created_prices": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "updated_prices": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "created_kits": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "updated_kits": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "created_products",
+                            "updated_products",
+                            "created_prices",
+                            "updated_prices",
+                            "created_kits",
+                            "updated_kits"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -75048,6 +75285,751 @@
           "asc",
           "desc"
         ]
+      },
+      "ImportMergeoneWorkbookRequest": {
+        "type": "object",
+        "properties": {
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "sheets": {
+            "type": "object",
+            "properties": {
+              "articles": {
+                "type": "object",
+                "properties": {
+                  "headers": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "rows": {
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1048576
+                        },
+                        "cells": {
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "cells"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "headers",
+                  "rows"
+                ]
+              },
+              "tariffs": {
+                "type": "object",
+                "properties": {
+                  "headers": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "rows": {
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1048576
+                        },
+                        "cells": {
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "cells"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "headers",
+                  "rows"
+                ]
+              },
+              "kits": {
+                "type": "object",
+                "properties": {
+                  "headers": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "rows": {
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1048576
+                        },
+                        "cells": {
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "cells"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "headers",
+                  "rows"
+                ]
+              },
+              "kitLines": {
+                "type": "object",
+                "properties": {
+                  "headers": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "rows": {
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1048576
+                        },
+                        "cells": {
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "cells"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "headers",
+                  "rows"
+                ]
+              }
+            }
+          },
+          "preview_fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "version",
+          "sheets"
+        ]
+      },
+      "ApiMergeOneImportResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "created_products": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "updated_products": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "created_prices": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "updated_prices": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "created_kits": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "updated_kits": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "batch_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "created_products",
+              "updated_products",
+              "created_prices",
+              "updated_prices",
+              "created_kits",
+              "updated_kits",
+              "batch_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "PreviewMergeoneWorkbookImportRequest": {
+        "type": "object",
+        "properties": {
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "sheets": {
+            "type": "object",
+            "properties": {
+              "articles": {
+                "type": "object",
+                "properties": {
+                  "headers": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "rows": {
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1048576
+                        },
+                        "cells": {
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "cells"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "headers",
+                  "rows"
+                ]
+              },
+              "tariffs": {
+                "type": "object",
+                "properties": {
+                  "headers": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "rows": {
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1048576
+                        },
+                        "cells": {
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "cells"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "headers",
+                  "rows"
+                ]
+              },
+              "kits": {
+                "type": "object",
+                "properties": {
+                  "headers": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "rows": {
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1048576
+                        },
+                        "cells": {
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "cells"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "headers",
+                  "rows"
+                ]
+              },
+              "kitLines": {
+                "type": "object",
+                "properties": {
+                  "headers": {
+                    "maxItems": 40,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255
+                    }
+                  },
+                  "rows": {
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": 2,
+                          "maximum": 1048576
+                        },
+                        "cells": {
+                          "maxItems": 40,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "cells"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "headers",
+                  "rows"
+                ]
+              }
+            }
+          },
+          "preview_fingerprint": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "version",
+          "sheets"
+        ]
+      },
+      "ApiMergeOneImportPreview": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "fingerprint": {
+                "type": "string"
+              },
+              "sheets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "string",
+                      "enum": [
+                        "articles",
+                        "tariffs",
+                        "kits",
+                        "kitLines"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "created": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "updated": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unchanged": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "errors": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "created",
+                        "updated",
+                        "unchanged",
+                        "errors"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "create",
+                              "update",
+                              "unchanged",
+                              "error"
+                            ]
+                          },
+                          "changes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "type": "string"
+                                },
+                                "before": {
+                                  "type": "string"
+                                },
+                                "after": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "before",
+                                "after"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "errors": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "notes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "label",
+                          "status",
+                          "changes",
+                          "errors",
+                          "notes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "name",
+                    "counts",
+                    "rows"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "error_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "change_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "fingerprint",
+              "sheets",
+              "error_count",
+              "change_count"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
       },
       "ReferencePriceProductId": {
         "type": "string",
