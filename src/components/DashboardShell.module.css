@@ -509,6 +509,43 @@
   padding-inline-start: var(--space-4);
 }
 
+/* A tool screen's trail (page-status.tsx), between the name and the facts, on one line. It shrinks far faster than the
+   facts, which then keep their whole width (`flex-basis: auto`), so it gives way first; inside it the parents shorten
+   before the page's name, each cut at its end. */
+.statusTrail {
+  flex: 0 1000 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+}
+
+.statusTrail ~ .statusFacts { flex-basis: auto; }
+
+.statusTrailList {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.statusTrailParent,
+.statusTrailCurrent {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.statusTrailParent { flex: 0 1 auto; }
+.statusTrailCurrent { flex: 0 0.25 auto; }
+
+.statusTrailLabel {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .statusEnd {
   display: flex;
   align-items: center;

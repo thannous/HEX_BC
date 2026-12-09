@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
 import {
   ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Hand, Highlighter, Layers, ListFilter, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus,
@@ -145,31 +145,13 @@ function ChangePlanMenu({ plans, current, onOpen }: {
 }
 
 /**
- * Where the page stands, at the start of the top row before the plan's tabs: a floating pill like them, so the trail
- * takes no line of its own over the plan (the plan keeps its height, nothing under the pointer moves) and leaves with
- * the row's start in « Plan seul ». From 64rem it has only the room the row leaves (item-detail.module.css): when that
- * room cuts the page's own name, its parents are already gone, and the trail steps aside rather than show a stub (the
- * way back to the items stays in the strip). Under 40rem it is the way back to the closest parent.
+ * Where the page stands, under 64rem, at the start of the top row before the plan's tabs: a floating pill like them,
+ * which leaves with the row's start in « Plan seul ». Under 40rem it is the way back to the closest parent. From 64rem
+ * the shell's status bar says the trail (page-status.tsx), and the plan keeps the row for its tabs.
  */
 export function ItemDetailTrail({ items }: { items: BreadcrumbItem[] }) {
-  const room = useRef<HTMLDivElement>(null);
-  const [cut, setCut] = useState(false);
-  useLayoutEffect(() => {
-    const element = room.current;
-    if (!element) return;
-    // Hidden by visibility, which keeps the layout: what is measured does not change with it.
-    const measure = () => {
-      const name = element.querySelector<HTMLElement>("[aria-current='page']");
-      setCut(name !== null && name.scrollWidth > name.clientWidth);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
   return (
-    <div ref={room} className={styles.trailRoom} style={cut ? { visibility: "hidden" } : undefined}>
+    <div className={styles.trailRoom}>
       <Breadcrumbs items={items} className={cn(styles.floating, styles.trail)} />
     </div>
   );
@@ -239,7 +221,7 @@ function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPerimeter
 /**
  * The strip at the top end: the way back to the items, the item's place in the list, the review's reading and its
  * send, and « Périmètre » after the heading when the screen offers its perimeters. The screen's heading is in it, only
- * read from 64rem, where the trail before the tabs names the page. From 64rem the item's place stands between « Poste précédent » and « Poste suivant » (`steps`): the list is a window closed at
+ * read from 64rem, where the status bar's trail names the page. From 64rem the item's place stands between « Poste précédent » and « Poste suivant » (`steps`): the list is a window closed at
  * first there, and these move as its keys do.
  */
 export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, steps, reading, action, extraAction, perimeter }: {

@@ -185,7 +185,7 @@ type Props = {
   tableQuery: string;
   onBack: (href: string) => void;
   backLabel?: string;
-  /** Where the page stands: a compact trail at the start of the top row, which takes no line of its own over the plan. */
+  /** Where the page stands: said in the shell's status bar from 64rem, under it a compact trail at the start of the top row. */
   trail?: BreadcrumbItem[];
   onReviewItemShown?: (itemId: string) => void;
   /** False when the screen refuses the request (what is shown changed since); anything else when it opened it. */
@@ -1622,6 +1622,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       </div>
     );
   }
-  return <ItemDetailPlanHost options={planOptions} shown={showItem} searchOpen={panels.open.recherche === true}
+  return <ItemDetailPlanHost options={planOptions} shown={showItem} trail={trail} searchOpen={panels.open.recherche === true}
     onOpenSearch={() => setPanel("recherche", true)}>{renderWorkspace}</ItemDetailPlanHost>;
 }

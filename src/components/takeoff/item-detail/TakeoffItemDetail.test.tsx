@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { getDocument, loads, destroyed } = vi.hoisted(() => ({ getDocument: vi.fn(), loads: [] as string[], destroyed: [] as string[] }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
+import { PageStatusProvider } from "@/components/shell/page-status";
 import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
 import { itemDetailMeta } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailOpenAddress } from "@/components/takeoff/item-detail/TakeoffItemDetail";
@@ -111,6 +112,13 @@ async function settle() {
   for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
+/** What the screen hands the shell's status bar (page-status.tsx), as the channel carries it. */
+const statusPublished = vi.fn<(owner: { readonly rank: number }, status: string | null) => void>();
+const lastStatus = () => {
+  const json = statusPublished.mock.lastCall?.[1];
+  return json ? JSON.parse(json) as Record<string, unknown> : null;
+};
+
 function open(initial: ItemDetailAddress, options: Parameters<typeof fixtureItemDetailReader>[0] = {},
   prepare?: (reader: ItemDetailReader) => void, toolViews: ReturnType<typeof createTakeoffToolViewStore> | null = null,
   extra?: Partial<ComponentProps<typeof TakeoffItemDetail>>) {
@@ -123,10 +131,12 @@ function open(initial: ItemDetailAddress, options: Parameters<typeof fixtureItem
   // A cache of the journal's reads of its own: each test reads the journal its stub serves.
   const view = render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <TakeoffToolViewContext.Provider value={toolViews}>
-        <Page initial={initial} reader={reader} onBack={onBack} onGesture={onGesture} onRefused={onRefused}
-          setter={(value) => { set = value; }} extra={extra} />
-      </TakeoffToolViewContext.Provider>
+      <PageStatusProvider value={{ rank: () => 1, publish: statusPublished }}>
+        <TakeoffToolViewContext.Provider value={toolViews}>
+          <Page initial={initial} reader={reader} onBack={onBack} onGesture={onGesture} onRefused={onRefused}
+            setter={(value) => { set = value; }} extra={extra} />
+        </TakeoffToolViewContext.Provider>
+      </PageStatusProvider>
     </SWRConfig>);
   return { ...view, reader, calls, onBack, onGesture, onRefused, setAddress: (next: ItemDetailAddress) => act(() => set(next)) };
 }
@@ -285,39 +295,26 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(fetches.filter((url) => url.includes("/vector-pages"))).toEqual([]);
   });
 
-  it("names where the page stands in the plan's top row, before its tabs, and leaves with them in « Plan seul »", async () => {
-    open(address({}), {}, undefined, null, { trail: [
+  it("hands where the page stands to the status bar, and under 64rem names it in the plan's top row, before its tabs", async () => {
+    const trail = [
       { label: "Affaires", href: "/dashboard/affaires" }, { label: "Métrés", href: "/dashboard/affaires/p/takeoff" }, { label: "Détail du poste" },
-    ] });
+    ];
+    open(address({}), {}, undefined, null, { trail });
     await settle();
-    const trail = screen.getByRole("navigation", { name: "Fil d'Ariane" });
-    // The way back to the table (alone on a phone, as the last of the parents from 40rem).
-    expect(within(trail).getAllByRole("link", { name: "Métrés" }).map((link) => link.getAttribute("href")))
+    // From 64rem the shell's status bar says it, before the plan and its page.
+    await waitFor(() => expect(lastStatus()).toMatchObject({ trail }));
+    // Under 64rem (the status bar leaves a tool screen there) the top row names it: the way back to the table (alone on
+    // a phone, as the last of the parents from 40rem).
+    const shown = screen.getByRole("navigation", { name: "Fil d'Ariane" });
+    expect(within(shown).getAllByRole("link", { name: "Métrés" }).map((link) => link.getAttribute("href")))
       .toEqual(["/dashboard/affaires/p/takeoff", "/dashboard/affaires/p/takeoff"]);
-    expect(within(trail).getByText("Détail du poste")).toHaveAttribute("aria-current", "page");
+    expect(within(shown).getByText("Détail du poste")).toHaveAttribute("aria-current", "page");
     // One row with the plan's tabs: the trail takes no line of its own above the plan.
     const tabs = screen.getByRole("tablist", { name: "Plans du poste" });
-    expect(trail.closest("[data-workspace-slot]")).toBe(tabs.closest("[data-workspace-slot]"));
-    expect(trail.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(shown.closest("[data-workspace-slot]")).toBe(tabs.closest("[data-workspace-slot]"));
+    expect(shown.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
     expect(screen.queryByRole("navigation", { name: "Fil d'Ariane" })).not.toBeInTheDocument();
-  });
-
-  it("steps the trail aside rather than show a stub when the room the tabs leave cuts the page's own name", async () => {
-    // The row has room for the tabs only: the page's name is drawn narrower than it is.
-    const cut = (element: HTMLElement, full: number) => element.getAttribute("aria-current") === "page" ? full : 0;
-    const widths = [
-      vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) { return cut(this, 120); }),
-      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return cut(this, 30); }),
-    ];
-    try {
-      open(address({}), {}, undefined, null, { trail: [{ label: "Métrés", href: "/dashboard/affaires/p/takeoff" }, { label: "Détail du poste" }] });
-      await settle();
-      expect(screen.queryByRole("navigation", { name: "Fil d'Ariane" })).not.toBeInTheDocument();
-      expect(screen.getByRole("tablist", { name: "Plans du poste" })).toBeVisible();
-    } finally {
-      widths.forEach((spy) => spy.mockRestore());
-    }
   });
 
   // The owner's remark (2026-12-08): the quantities beside a plan read as that plan's, while they are the item's total

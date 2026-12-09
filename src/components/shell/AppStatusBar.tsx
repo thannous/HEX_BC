@@ -4,10 +4,11 @@ import { lazy, Suspense, useState, type CSSProperties } from "react";
 import { usePathname } from "next/navigation";
 import { KeyboardIcon } from "lucide-react";
 
+import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import type { PageStatus } from "./page-status";
+import type { PageStatus, PageTrailItem } from "./page-status";
 
 import styles from "../DashboardShell.module.css";
 
@@ -21,9 +22,10 @@ function DesktopAgentButton({ scope }: { scope: string }) {
   return origin ? <Suspense fallback={button}><AgentConnection scope={scope} initialPage={origin} /></Suspense> : button;
 }
 
-/** The status bar: the product's name and the facts of the document on screen on the left; the folded assistant's
- *  entry, the desktop agent, the shortcuts and the version on the right. The page's trail is the page head's, at the top
- *  of the page, at every width. The organisation is in the account's menu. */
+/** The status bar: the product's name, the trail of a tool screen that hands one over (the poste's detail) and the facts
+ *  of the document on screen on the left; the folded assistant's entry, the desktop agent, the shortcuts and the version
+ *  on the right. Every other page's trail is its page head's, at the top of the page, at every width. The organisation
+ *  is in the account's menu. */
 export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcuts, status = null, assistantTarget = null, className }: {
   agentScope?: string | null;
   appVersion: string;
@@ -41,6 +43,7 @@ export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcu
       {/* The wordmark from 64rem, where the bar is always on screen; under 64rem it is in the bottom bar. Text, not a
           link: the first space, « Accueil », leads home. */}
       <p className={styles.statusWordmark}>MergeOne</p>
+      {status?.trail?.length ? <StatusTrail items={status.trail} /> : null}
       {status ? <StatusFacts status={status} /> : null}
       <div className={styles.statusEnd}>
         {assistantTarget ? <div ref={assistantTarget} className={styles.statusAssistant} /> : null}
@@ -65,6 +68,36 @@ export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcu
         </p>
       </div>
     </footer>
+  );
+}
+
+/**
+ * A tool screen's trail, in the bar's type: its parents lead back, the page on screen is no link. One line that never
+ * grows, and the first to give way when the bar lacks room, before the document's facts: its parents shorten first,
+ * then the page's name.
+ */
+function StatusTrail({ items }: Readonly<{ items: readonly PageTrailItem[] }>) {
+  return (
+    <nav aria-label="Fil d'Ariane" className={styles.statusTrail}>
+      <ol className={styles.statusTrailList}>
+        {items.map((item, index) => {
+          const current = index === items.length - 1;
+          return (
+            <li key={index} className={current ? styles.statusTrailCurrent : styles.statusTrailParent}>
+              {index > 0 ? <span aria-hidden="true" className={styles.statusSeparator}>/</span> : null}
+              {item.href && !current ? (
+                <NavigationLink href={item.href}
+                  className={cn(styles.statusTrailLabel, "rounded-tag hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring")}>
+                  {item.label}
+                </NavigationLink>
+              ) : (
+                <span className={styles.statusTrailLabel} aria-current={current ? "page" : undefined}>{item.label}</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
 

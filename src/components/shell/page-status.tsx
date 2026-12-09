@@ -2,6 +2,9 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
+/** A step of a tool screen's trail: its label, and where it leads (none for the page on screen). */
+export type PageTrailItem = { label: string; href?: string };
+
 /**
  * The facts of the document on screen, handed to the shell as data: its status bar says them after the organisation,
  * as the atelier's board does (« P-201 · 1/50 · A3 · p. 2/2 »). Short strings, in reading order, each optional; the
@@ -9,6 +12,9 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
  * never re-renders, nor rehydrates, when they do.
  */
 export type PageStatus = {
+  /** Where a tool screen stands, said before the facts when the screen keeps no page head of its own (the poste's
+   *  detail): plain items, so they travel as the facts do. Shortened first when the bar lacks room. */
+  trail?: readonly PageTrailItem[] | null;
   /** The sheet or plan, as the screen names it: a reference (« P-201 ») or a plan's name. Shortened first when the
    *  bar lacks room, in its middle, so its end, where sheets of one set differ, stays; the whole name is its title. */
   sheet?: string | null;
@@ -32,10 +38,15 @@ export function pagePosition(page: number, count?: number | null): string {
 /** The facts a page hands over, as one string: the same facts are the same string, and an empty set is none. */
 function serialize(status: PageStatus | null): string | null {
   if (!status) return null;
-  const facts = Object.fromEntries(KEYS.flatMap((key) => {
+  const facts: Record<string, unknown> = Object.fromEntries(KEYS.flatMap((key) => {
     const value = status[key]?.trim();
     return value ? [[key, value]] : [];
   }));
+  const trail = (status.trail ?? []).flatMap((item) => {
+    const label = item.label.trim();
+    return label ? [item.href ? { label, href: item.href } : { label }] : [];
+  });
+  if (trail.length > 0) facts.trail = trail;
   return Object.keys(facts).length > 0 ? JSON.stringify(facts) : null;
 }
 

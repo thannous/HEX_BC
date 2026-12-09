@@ -99,8 +99,8 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
     if (perimeter.kind === "analysis" && !opening) notFound();
     const [project, sentCountProofKey] = await header.catch(notFoundOrRethrow);
     return (
-      // The detail takes the whole height: a tool screen, its trail at the start of its top row (no line of its own over
-      // the plan, which would move it).
+      // The detail takes the whole height: a tool screen, its trail in the shell's status bar (at the start of its top
+      // row under 64rem), no line of its own over the plan, which would move it.
       <div className="flex h-full min-h-0 flex-col">
         <Suspense>
           <TakeoffItemDetailScreen projectId={projectId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} sentCountProofKey={sentCountProofKey}

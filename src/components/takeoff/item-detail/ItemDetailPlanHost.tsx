@@ -2,7 +2,7 @@
 
 import { createContext, memo, useContext, type ReactNode } from "react";
 
-import { pagePosition, usePageStatus } from "@/components/shell/page-status";
+import { pagePosition, usePageStatus, type PageTrailItem } from "@/components/shell/page-status";
 import { useItemDetailPlan, type ItemDetailPlan } from "./ItemDetailPlanPane";
 import { useItemDetailPlanSearch } from "./ItemDetailPlanSearch";
 
@@ -22,6 +22,8 @@ export type ItemPlanWorkspace = {
 
 type WorkspaceProps = {
   shown: boolean;
+  /** Where the page stands, said in the shell's status bar before the plan and its page. */
+  trail?: readonly PageTrailItem[];
   searchOpen: boolean;
   onOpenSearch: () => void;
   children: (workspace: ItemPlanWorkspace) => ReactNode;
@@ -30,9 +32,10 @@ type WorkspaceProps = {
 // A gesture settles and the PDF is repainted entirely inside the host. The list of postes and
 // their panels only need the document, page and search results, which stay the same during a zoom.
 const PlanWorkspace = memo(function PlanWorkspace({
-  view, page, pageCount, onPage, bringOn, shown, searchOpen, onOpenSearch, children, planAreasVerified, planAreasWrongCopy,
+  view, page, pageCount, onPage, bringOn, shown, trail, searchOpen, onOpenSearch, children, planAreasVerified, planAreasWrongCopy,
 }: WorkspaceProps & Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "onPage" | "bringOn" | "planAreasVerified" | "planAreasWrongCopy">) {
-  usePageStatus(shown && view ? { sheet: view.plan.name, page: pagePosition(page, pageCount) } : null);
+  const sheetFacts = shown && view ? { sheet: view.plan.name, page: pagePosition(page, pageCount) } : null;
+  usePageStatus(trail || sheetFacts ? { trail, ...sheetFacts } : null);
   const search = useItemDetailPlanSearch({ plan: { view, page, pageCount, onPage, bringOn }, enabled: shown,
     open: searchOpen, onOpen: onOpenSearch });
   return children({ search, pageCount, planAreasVerified, planAreasWrongCopy });
