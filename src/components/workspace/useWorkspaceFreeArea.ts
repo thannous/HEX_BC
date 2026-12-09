@@ -78,6 +78,9 @@ const same = (left: WorkspaceFreeInsets | null, right: WorkspaceFreeInsets | nul
  */
 export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): WorkspaceFreeInsets | null {
   const [free, setFree] = React.useState<WorkspaceFreeInsets | null>(null);
+  // The last measure, compared outside React: an unchanged one schedules nothing (an updater would still have React
+  // render the screen to learn it changed nothing).
+  const latest = React.useRef<WorkspaceFreeInsets | null>(null);
   React.useLayoutEffect(() => {
     const element = ref.current;
     const root = element?.closest("[data-workspace]");
@@ -86,7 +89,9 @@ export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): 
       // A grip being dragged: once, when the drag ends (below), not at every step.
       if (root.hasAttribute(WORKSPACE_RESIZING_ATTRIBUTE)) return;
       const next = measureWorkspaceFreeArea(element);
-      setFree((current) => (same(current, next) ? current : next));
+      if (next === latest.current || same(latest.current, next)) return;
+      latest.current = next;
+      setFree(next);
     };
     const resize = new ResizeObserver(measure);
     const observeParts = () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import {
   WORKSPACE_KEPT_ATTRIBUTE, WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_RESIZING_ATTRIBUTE, workspaceSlotParts,
@@ -54,16 +54,20 @@ function measure(root: HTMLElement): WorkspaceInsets {
  */
 export function useWorkspaceFreeArea(): [(node: HTMLElement | null) => (() => void) | undefined, WorkspaceInsets] {
   const [insets, setInsets] = useState(NONE);
+  // The last measure, compared outside React: an unchanged one schedules nothing. Given as an updater, React would still
+  // render the whole screen to learn it changed nothing (right after another update it cannot tell beforehand), at each
+  // signal of the observers while the plan moves; and React's development check for update loops names that call.
+  const latest = useRef(NONE);
   const ref = useCallback((node: HTMLElement | null) => {
     const root = node?.closest<HTMLElement>("[data-workspace]");
     if (!root || typeof ResizeObserver === "undefined") return undefined;
     // While a grip is dragged the drawing stays as it is: it is fitted once, when the drag ends.
     const update = () => {
       if (root.hasAttribute(WORKSPACE_RESIZING_ATTRIBUTE)) return;
-      setInsets((current) => {
-        const next = measure(root);
-        return same(current, next) ? current : next;
-      });
+      const next = measure(root);
+      if (same(latest.current, next)) return;
+      latest.current = next;
+      setInsets(next);
     };
     // A part hidden or collapsed changes size, which the size observer reports.
     const sizes = new ResizeObserver(update);
