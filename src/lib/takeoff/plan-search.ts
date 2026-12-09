@@ -1,0 +1,236 @@
+import { stripAccents } from "@/lib/text/fold";
+import type { PlanBox } from "@/lib/takeoff/plan-bring";
+import type { VectorText } from "@/lib/takeoff/vectors/extraction";
+import { boxesOverlap, type Box } from "@/lib/takeoff/vectors/geometry";
+import { networkOfLegendCode } from "@/lib/takeoff/vectors/vocabulary";
+
+/**
+ * « Rechercher dans les plans »: a text searched in the text layer of the sheets of a takeoff, the way the
+ * estimator reads a plan. Only the text layer of a vector PDF is read: a scan has none, and says so.
+ *
+ * - Case and accents are ignored, and so are spaces and punctuation: « cs esc b1 », « CS-ESC B1 » and « CSESCB1 » find
+ *   the same tag.
+ * - A tag the PDF cut into several pieces of text (« CS-ESC » then « B1 », on one line or stacked) is found whole: its
+ *   pieces follow each other within 1.5 text heights, of comparable heights, at most four of them.
+ * - A number is never cut: « DN 40 » does not find « DN 400 », « B1 » does not find « B12 ».
+ * - A hit inside the legend (a column of three network codes or more, as legend.ts reads its rows, with their samples
+ *   and descriptions to their right) or inside the title block (three of its headings or more in one quarter of the
+ *   sheet) says so. Neither is recognised from the drawing itself, which this search does not read: a legend without
+ *   network codes, or a title block without its usual headings, is not recognised.
+ */
+
+/** The shortest query searched, letters and digits only: one character would find every sheet. */
+export const PLAN_SEARCH_MIN_LENGTH = 2;
+const NEIGHBOUR_HEIGHTS = 1.5;
+const MAX_PIECES = 4;
+const LEGEND_ROWS = 3;
+const TITLE_BLOCK_HEADINGS = 3;
+
+export type PlanSearchZone = "légende" | "cartouche";
+type Piece = { id: number; text: string; compact: string; box: Box; height: number };
+type Zone = { kind: PlanSearchZone; box: Box };
+
+/** What the search knows of a sheet: its pieces of text, in the page's points, and its legend and title block. */
+export type PlanSearchSheetIndex = {
+  sheetId: string;
+  size: { width: number; height: number };
+  pieces: Piece[];
+  zones: Zone[];
+  grid: Map<string, Piece[]>;
+};
+
+export type PlanSearchHit = {
+  /** Unique among the hits of one search: the sheet and the pieces found. */
+  id: string;
+  sheetId: string;
+  /** The text found, its pieces joined as the PDF wrote them. */
+  text: string;
+  /** In the page's points (scale 1, top-left origin), and normalised to the page for the viewer's bring. */
+  box: Box;
+  planBox: PlanBox;
+  zone: PlanSearchZone | null;
+};
+
+/**
+ * The text as the search reads it: compatibility forms unified, no accent, lower case, letters and digits only, a
+ * diameter written « ø » whichever of its signs the PDF uses (« Ø », « ∅ », « ⌀ »).
+ */
+export function compactSearchText(value: string) {
+  return stripAccents(value.normalize("NFKC")).toLowerCase().replace(/[∅⌀]/g, "ø").replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/** The box of a piece of text: from its baseline start along its angle, its glyphs rising across it. */
+function textBox(text: VectorText): Box {
+  const cos = Math.cos(text.angle), sin = Math.sin(text.angle);
+  const along = { x: cos * text.width, y: sin * text.width }, up = { x: sin * text.height, y: -cos * text.height };
+  const xs = [text.x, text.x + along.x, text.x + up.x, text.x + along.x + up.x];
+  const ys = [text.y, text.y + along.y, text.y + up.y, text.y + along.y + up.y];
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+const GRID_PT = 24;
+const cells = (box: Box, margin: number) => {
+  const keys: string[] = [];
+  for (let i = Math.floor((box.x0 - margin) / GRID_PT); i <= Math.floor((box.x1 + margin) / GRID_PT); i++) {
+    for (let j = Math.floor((box.y0 - margin) / GRID_PT); j <= Math.floor((box.y1 + margin) / GRID_PT); j++) keys.push(`${i}:${j}`);
+  }
+  return keys;
+};
+
+/** Reads a sheet's text layer once; every search of the sheet then reads this index. */
+export function indexPlanSheet(sheetId: string, texts: readonly VectorText[], size: { width: number; height: number }): PlanSearchSheetIndex {
+  const pieces = texts.flatMap((text, id): Piece[] => {
+    const compact = compactSearchText(text.str);
+    return compact ? [{ id, text: text.str.trim(), compact, box: textBox(text), height: Math.max(text.height, 0.1) }] : [];
+  });
+  const grid = new Map<string, Piece[]>();
+  for (const piece of pieces) {
+    for (const key of cells(piece.box, 0)) {
+      const cell = grid.get(key);
+      if (cell) cell.push(piece);
+      else grid.set(key, [piece]);
+    }
+  }
+  return { sheetId, size, pieces, grid, zones: [...legendZones(pieces), ...titleBlockZones(pieces, size)] };
+}
+
+/** Whether the sheet has a text layer to search: a scan has none. */
+export function isReadableSheet(index: PlanSearchSheetIndex) {
+  return index.pieces.length > 0;
+}
+
+const nearlyHorizontal = (box: Box, height: number) => box.y1 - box.y0 <= height * 1.6;
+
+/** Columns of network codes alone (« EF », « ECS », « EU/EV »): three distinct ones or more, rows close together. */
+function legendZones(pieces: readonly Piece[]): Zone[] {
+  const codes = pieces.filter((piece) => nearlyHorizontal(piece.box, piece.height) && networkOfLegendCode(piece.text) !== null)
+    .sort((left, right) => left.box.x0 - right.box.x0 || left.box.y0 - right.box.y0);
+  const used = new Set<number>(), zones: Zone[] = [];
+  codes.forEach((first, at) => {
+    if (used.has(first.id)) return;
+    // Codes are sorted by their left edge: a column's rows follow the first one within one text height.
+    const column: Piece[] = [];
+    for (let next = at; next < codes.length && codes[next].box.x0 - first.box.x0 <= first.height; next++) {
+      const piece = codes[next];
+      if (!used.has(piece.id) && Math.abs(piece.height - first.height) <= first.height * 0.3) column.push(piece);
+    }
+    column.sort((left, right) => left.box.y0 - right.box.y0);
+    // Rows of one legend: each within four text heights of the one above.
+    let run: Piece[] = [];
+    const close = () => {
+      if (new Set(run.map((piece) => networkOfLegendCode(piece.text))).size >= LEGEND_ROWS) {
+        run.forEach((piece) => used.add(piece.id));
+        const h = first.height;
+        zones.push({ kind: "légende", box: { x0: Math.min(...run.map((p) => p.box.x0)) - h, y0: run[0].box.y0 - 3 * h,
+          x1: Math.max(...run.map((p) => p.box.x1)) + 40 * h, y1: run[run.length - 1].box.y1 + h } });
+      }
+    };
+    for (const piece of column) {
+      if (run.length && piece.box.y0 - run[run.length - 1].box.y1 > 4 * first.height) {
+        close();
+        run = [];
+      }
+      run.push(piece);
+    }
+    close();
+  });
+  return zones;
+}
+
+const TITLE_BLOCK_HEADING = /^(?:echelles?|indices?|ind|dates?|phases?|dessine(?:e|par)?|dessinateur|verifie(?:par)?|maitre(?:d)?ouvrage|maitrisedouvrage|maitredoeuvre|maitrisedoeuvre|moa|moe|planche|n(?:o|°)?(?:de)?plan|format|emetteur|modifications?|objetdelamodification|affaire|projet)$/;
+
+/** The title block: three of its headings or more in the same quarter of the sheet, and around them. */
+function titleBlockZones(pieces: readonly Piece[], size: { width: number; height: number }): Zone[] {
+  const headings = pieces.filter((piece) => TITLE_BLOCK_HEADING.test(piece.compact.replace(/\d+$/, "")));
+  const quarters = new Map<string, Piece[]>();
+  for (const piece of headings) {
+    const key = `${piece.box.x0 > size.width / 2 ? 1 : 0}:${piece.box.y0 > size.height / 2 ? 1 : 0}`;
+    quarters.set(key, [...(quarters.get(key) ?? []), piece]);
+  }
+  return [...quarters.values()].filter((found) => new Set(found.map((piece) => piece.compact)).size >= TITLE_BLOCK_HEADINGS)
+    .map((found) => {
+      const margin = Math.min(size.width, size.height) * 0.03;
+      return { kind: "cartouche" as const, box: { x0: Math.min(...found.map((p) => p.box.x0)) - margin, y0: Math.min(...found.map((p) => p.box.y0)) - margin,
+        x1: Math.max(...found.map((p) => p.box.x1)) + margin, y1: Math.max(...found.map((p) => p.box.y1)) + margin } };
+    });
+}
+
+const isDigit = (value: string | undefined) => value !== undefined && /\p{N}/u.test(value);
+/** A number found is never a part of a longer one: no digit before a query that opens with one, nor after one that ends with one. */
+const opensWell = (text: string, at: number, query: string) => !(isDigit(query[0]) && isDigit(text[at - 1]));
+const endsWell = (text: string, end: number, query: string) => !(isDigit(query[query.length - 1]) && isDigit(text[end]));
+
+function neighbours(index: PlanSearchSheetIndex, piece: Piece) {
+  const margin = NEIGHBOUR_HEIGHTS * piece.height, found = new Set<Piece>();
+  for (const key of cells(piece.box, margin)) {
+    for (const other of index.grid.get(key) ?? []) {
+      const ratio = other.height / piece.height;
+      if (other !== piece && ratio >= 0.5 && ratio <= 2 && boxesOverlap(piece.box, other.box, margin)) found.add(other);
+    }
+  }
+  return [...found];
+}
+
+/** The hits of a query on one sheet, in reading order (top to bottom, then left to right). */
+export function searchPlanSheet(index: PlanSearchSheetIndex, query: string): PlanSearchHit[] {
+  const q = compactSearchText(query);
+  if (q.length < PLAN_SEARCH_MIN_LENGTH) return [];
+  const chains: Piece[][] = [];
+  const whole = new Set<number>();
+  for (const piece of index.pieces) {
+    for (let at = piece.compact.indexOf(q); at >= 0; at = piece.compact.indexOf(q, at + 1)) {
+      if (opensWell(piece.compact, at, q) && endsWell(piece.compact, at + q.length, q)) {
+        chains.push([piece]);
+        whole.add(piece.id);
+        break;
+      }
+    }
+  }
+  // A query cut into pieces: the end of one piece opens it, the start of a neighbour goes on with it.
+  const seen = new Set<string>();
+  const extend = (chain: Piece[], rest: string) => {
+    for (const next of neighbours(index, chain[chain.length - 1])) {
+      if (chain.includes(next)) continue;
+      if (next.compact.startsWith(rest) && endsWell(next.compact, rest.length, q)) {
+        const found = [...chain, next], key = found.map((piece) => piece.id).sort((a, b) => a - b).join(",");
+        if (!seen.has(key) && !found.some((piece) => whole.has(piece.id))) chains.push(found);
+        seen.add(key);
+      } else if (chain.length + 1 < MAX_PIECES && rest.startsWith(next.compact)) {
+        extend([...chain, next], rest.slice(next.compact.length));
+      }
+    }
+  };
+  for (const piece of index.pieces) {
+    for (let length = Math.min(piece.compact.length, q.length - 1); length >= 1; length--) {
+      const at = piece.compact.length - length;
+      if (piece.compact.endsWith(q.slice(0, length)) && opensWell(piece.compact, at, q)) extend([piece], q.slice(length));
+    }
+  }
+  const { width, height } = index.size;
+  return chains.map((chain): PlanSearchHit => {
+    const box = { x0: Math.min(...chain.map((p) => p.box.x0)), y0: Math.min(...chain.map((p) => p.box.y0)),
+      x1: Math.max(...chain.map((p) => p.box.x1)), y1: Math.max(...chain.map((p) => p.box.y1)) };
+    const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
+    const zone = index.zones.find((entry) => centre.x >= entry.box.x0 && centre.x <= entry.box.x1 && centre.y >= entry.box.y0 && centre.y <= entry.box.y1);
+    return {
+      id: `${index.sheetId}:${chain.map((piece) => piece.id).join("+")}`, sheetId: index.sheetId,
+      text: chain.map((piece) => piece.text).join(" ").slice(0, 120), box, zone: zone?.kind ?? null,
+      planBox: { x0: box.x0 / width, y0: box.y0 / height, x1: box.x1 / width, y1: box.y1 / height },
+    };
+  }).sort((left, right) => left.box.y0 - right.box.y0 || left.box.x0 - right.box.x0);
+}
+
+export type PlanSearchSheet = { id: string; name: string; level: string | null };
+export type PlanSearchGroup = { sheet: PlanSearchSheet; hits: PlanSearchHit[] };
+
+/**
+ * The hits of a query on every sheet, grouped by sheet in the sheets' order, only the sheets with a hit. A sheet not
+ * indexed yet, or without a text layer, has no group.
+ */
+export function searchPlanSheets(sheets: readonly PlanSearchSheet[], indexes: ReadonlyMap<string, PlanSearchSheetIndex>, query: string) {
+  return sheets.flatMap((sheet): PlanSearchGroup[] => {
+    const index = indexes.get(sheet.id);
+    const hits = index ? searchPlanSheet(index, query) : [];
+    return hits.length ? [{ sheet, hits }] : [];
+  });
+}

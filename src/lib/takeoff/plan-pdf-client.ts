@@ -20,7 +20,12 @@ export async function openPlanPdf(url: string): Promise<PDFDocumentLoadingTask> 
   });
 }
 
-export async function inspectPlanPage(page: PDFPageProxy) {
+/**
+ * The text layer of a plan page as the vector reader sees it: each piece of text pdf.js gives, its baseline start in
+ * the page shown (scale 1, rotation applied, top-left origin), its width, its glyphs' height and its angle. A scan has
+ * none.
+ */
+export async function readPlanTexts(page: PDFPageProxy) {
   const viewport = page.getViewport({ scale: 1 }),
     content = await page.getTextContent();
   const texts = content.items.flatMap((item) => {
@@ -39,6 +44,11 @@ export async function inspectPlanPage(page: PDFPageProxy) {
       },
     ];
   });
+  return { texts, width: viewport.width, height: viewport.height };
+}
+
+export async function inspectPlanPage(page: PDFPageProxy) {
+  const { texts, ...viewport } = await readPlanTexts(page);
   const scale = readPageScale({
     texts,
     index: new SegmentIndex([], viewport.width),

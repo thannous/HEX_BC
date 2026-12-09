@@ -13,9 +13,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // - the status bar does not say which plan is shown.
 // jsdom lays nothing out: the frame measures 1200 × 800 px, the start column covers its left `startWidth` pixels.
 
-const { getDocument, documents } = vi.hoisted(() => ({
+const { getDocument, documents, pageTexts } = vi.hoisted(() => ({
   getDocument: vi.fn(),
   documents: new Map<string, { pages: number }>(),
+  /** The text layer of each page of the upload, as pdf.js gives it (PDF user space, origin bottom-left). */
+  pageTexts: new Map<number, Array<{ str: string; transform: number[]; width: number }>>(),
 }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
@@ -70,8 +72,12 @@ beforeEach(() => {
   getDocument.mockImplementation(({ url }: { url: string }) => ({
     promise: Promise.resolve({
       numPages: documents.get(url)?.pages ?? 1,
-      getPage: () => Promise.resolve({
-        getViewport: ({ scale: factor }: { scale: number }) => ({ width: A3[0] * factor, height: A3[1] * factor }),
+      getPage: (number: number) => Promise.resolve({
+        userUnit: 1,
+        getViewport: ({ scale: factor }: { scale: number }) => ({ width: A3[0] * factor, height: A3[1] * factor,
+          transform: [factor, 0, 0, -factor, 0, A3[1] * factor], convertToViewportPoint: (x: number, y: number) => [x * factor, (A3[1] - y) * factor] }),
+        getTextContent: () => Promise.resolve({ items: pageTexts.get(number) ?? [] }),
+        cleanup: () => undefined,
         render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
       }),
     }),
@@ -85,6 +91,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   getDocument.mockReset();
   documents.clear();
+  pageTexts.clear();
   observers.length = 0;
 });
 
@@ -353,7 +360,7 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     expect(screen.getByRole("button", { name: "Lignes à revoir" })).toHaveAccessibleDescription("3");
     expect(screen.getByRole("complementary", { name: "Décision" })).toBeInTheDocument();
     const start = screen.getByRole("button", { name: "Lignes à revoir" }).closest("[data-workspace-slot]")!;
-    expect([...start.querySelectorAll("h2")].map((heading) => heading.textContent)).toEqual(["Lignes à revoir", "Couverture", "Réseaux", "Réglages et preuves"]);
+    expect([...start.querySelectorAll("h2")].map((heading) => heading.textContent)).toEqual(["Lignes à revoir", "Couverture", "Rechercher dans les plans", "Réseaux", "Réglages et preuves"]);
     fireEvent.keyDown(screen.getByRole("button", { name: "Dedans" }), { key: "Escape" });
     expect(fold).toHaveBeenCalledWith(false);
   });
@@ -620,5 +627,47 @@ describe("TakeoffVectorViewer in a workshop, brought to the post picked", () => 
     const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
     await settle();
     await expectFittedFrom(container, 300);
+  });
+});
+
+describe("TakeoffVectorViewer in a workshop, « Rechercher dans les plans »", () => {
+  it("finds a tag cut in two on another sheet, opens that sheet read-only, marks the hit and goes back to the post's", async () => {
+    const piece = (str: string, x: number, y: number) => ({ str, transform: [8, 0, 0, 8, x, y], width: str.length * 5 });
+    pageTexts.set(1, [piece("Colonne EF-Arr", 200, 600)]);
+    pageTexts.set(2, [piece("CS-ESC", 400, 300), piece("B1", 432, 300), piece("Légende", 40, 800)]);
+    const pages = [page(1, 1), page(2, 2), page(3, 3)];
+    (pages[1].reading.location as { level: string | null }).level = "R+1";
+    stubReading(pages);
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={1} sourceName="Plan fictif R+1.pdf" workshop={workshop()} />);
+    await settle();
+    expect(screen.getByRole("button", { name: "Rechercher dans les plans" })).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Texte à trouver" })).toBeNull();
+
+    fireEvent.keyDown(document, { key: "f", ctrlKey: true });
+    await settle();
+    const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
+    fireEvent.change(field, { target: { value: "cs esc b1" } });
+    await settle();
+    expect(screen.getByText("3 feuilles lues", { exact: false })).toBeInTheDocument();
+    const sheet = screen.getByRole("region", { name: "Plan fictif R+1 · page 2" });
+    expect(within(sheet).getByText("Niveau R+1")).toBeInTheDocument();
+    expect(within(sheet).getByText("1 résultat")).toBeInTheDocument();
+    expect(screen.getByText("Plan fictif R+1 · page 3 — Feuille sans texte lisible")).toBeInTheDocument();
+
+    fireEvent.click(within(sheet).getByRole("button", { name: "CS-ESC B1" }));
+    await settle();
+    expect(screen.getByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeInTheDocument();
+    expect(screen.getByText("Résultat 1 / 1")).toBeInTheDocument();
+    const mark = container.querySelector<HTMLElement>("[data-plan-search-hit]")!;
+    expect(mark).not.toBeNull();
+    expect(Number.parseFloat(mark.style.left)).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Revenir à Plan fictif R+1 · page 1" }));
+    await settle();
+    expect(screen.queryByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeNull();
+    expect(container.querySelector("[data-plan-search-hit]")).toBeNull();
+    fireEvent.keyDown(field, { key: "Enter" });
+    await settle();
+    expect(screen.getByText("Feuille ouverte depuis la recherche, en lecture seule.")).toBeInTheDocument();
   });
 });

@@ -2255,6 +2255,21 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     expect(screen.getByText(/^Lecture par poste · Lecture fictive/)).toBeVisible();
   });
 
+  // In a field test, the workshop's text search was nowhere on the poste's screen, and « Trouver
+  // dans les pièces » opened a measure instead.
+  it("offers « Rechercher dans le plan » among the windows of a plan's review, its field focused when it opens", async () => {
+    open(address({}));
+    await settle();
+    const search = rail("Fenêtres").getByRole("button", { name: "Rechercher dans le plan" });
+    expect(search).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(search);
+    await settle();
+    expect(search).toHaveAttribute("aria-expanded", "true");
+    expect(search).toHaveAttribute("aria-controls", screen.getByRole("region", { name: "Rechercher dans le plan" }).id);
+    const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
+    await waitFor(() => expect(field).toHaveFocus());
+  });
+
   it("takes the plans as tabs: the arrows move between them, choosing one opens it through the address", async () => {
     open(address({}));
     await settle();
