@@ -39,7 +39,7 @@ describe("shownPageLabelsReader", () => {
     const tapped = labelAt(labels, { x: 110, y: 96 });
     expect(tapped?.text).toBe("Cuivre 20/22 EF");
     const ranked = rankPostesForClue(agreedClue([clueFromLabel(tapped!.text, { measure: "length", places: [] })]), postes);
-    expect(ranked).toEqual([{ itemId: "ef", score: 11, reasons: "EF 20/22 · Cuivre · ml" }]);
+    expect(ranked).toEqual([{ itemId: "ef", score: 11, reasons: "EF 20/22 · Cuivre · ml", agreeing: 3 }]);
   });
 
   it("never gives « 20/22 » the network of a label printed near it: over it, or on a pipe running beside", async () => {
@@ -61,7 +61,7 @@ describe("shownPageLabelsReader", () => {
     expect(labels.map(({ text }) => text)).toEqual(["EF", "Cuivre 20/22 ECS"]);
     const rank = (texts: readonly string[]) => rankPostesForClue(agreedClue(texts.map((text) => clueFromLabel(text, { measure: "length", places: [] }))),
       postes);
-    expect(rank([labelAt(labels, { x: 110, y: 107 })!.text])).toEqual([{ itemId: "ecs", score: 11, reasons: "ECS 20/22 · Cuivre · ml" }]);
+    expect(rank([labelAt(labels, { x: 110, y: 107 })!.text])).toEqual([{ itemId: "ecs", score: 11, reasons: "ECS 20/22 · Cuivre · ml", agreeing: 3 }]);
     expect(rank([labelAt(labels, { x: 103, y: 97 })!.text]).map(({ itemId }) => itemId)).toEqual(["ef", "ef-pvc"]);
     expect(rank(labelsAlong(labels, [[{ x: 50, y: 113 }, { x: 300, y: 113 }]]).map(({ text }) => text))).toEqual([]);
   });

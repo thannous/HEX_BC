@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  agreedClue, clueFromLabel, labelNamesPipe, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
+  agreedClue, clueFromLabel, labelNamesPipe, placesOf, preselectedMatch, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
   type PreselectionPoste,
 } from "@/lib/takeoff/poste-preselection";
 import { createDrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
@@ -38,7 +38,7 @@ const clue = (overrides: Partial<PlanClue>): PlanClue => ({
 describe("rankPostesForClue", () => {
   it("puts the poste of the run's label first, with why in a few words, and leaves out every look-alike that differs", () => {
     const ranked = rankPostesForClue(clueFromLabel("EU - PVC Ø100", { measure: "length", places: [] }), all);
-    expect(ranked[0]).toEqual({ itemId: list.euPvc100.itemId, score: 11, reasons: "EU Ø100 · PVC · ml" });
+    expect(ranked[0]).toEqual({ itemId: list.euPvc100.itemId, score: 11, reasons: "EU Ø100 · PVC · ml", agreeing: 3 });
     const proposed = ranked.map(({ itemId }) => itemId);
     // Another diameter, material or network (EV is not EU), a fitting counted in units, an insulation, a lump sum.
     for (const other of [list.euPvc110, list.euPvc40, list.euFonte100, list.evPvc100, list.epPvc100, list.euCoude100, list.euCalo100,
@@ -73,7 +73,7 @@ describe("rankPostesForClue", () => {
   it("matches a size printed as a DN to the same tube printed by its outer diameter", () => {
     const fonte = [poste("Tube fonte SMU EU Ø110", "ml", EVACUATION)];
     expect(rankPostesForClue(clue({ network: "EU", size: "DN 100", material: "fonte", materialLabel: "fonte SMU", measure: "length" }), fonte))
-      .toEqual([{ itemId: fonte[0]!.itemId, score: 11, reasons: "EU DN100 · Fonte SMU · ml" }]);
+      .toEqual([{ itemId: fonte[0]!.itemId, score: 11, reasons: "EU DN100 · Fonte SMU · ml", agreeing: 3 }]);
   });
 
   it("ranks the level of the sheet first and leaves out a poste of another level", () => {
@@ -116,7 +116,7 @@ describe("rankPostesForClue", () => {
     expect(readPosteKey(inox110).sizes).toEqual([{ printed: "Ø 110", outer: [110] }]);
     const label = clueFromLabel("EU inox Ø110", { measure: "length", places: [] });
     for (const order of [[inox125, inox110], [inox110, inox125]]) {
-      expect(rankPostesForClue(label, order)).toEqual([{ itemId: inox110.itemId, score: 11, reasons: "EU Ø110 · Inox · ml" }]);
+      expect(rankPostesForClue(label, order)).toEqual([{ itemId: inox110.itemId, score: 11, reasons: "EU Ø110 · Inox · ml", agreeing: 3 }]);
     }
     // An outer diameter printed that differs rules the poste out: one naming no network (read in the label's), one of a
     // size the series does not have.
@@ -131,9 +131,20 @@ describe("rankPostesForClue", () => {
     const reducer = poste("Réduction PVC EU Ø100 Ø50", "ml", [...EVACUATION, "EU Ø125"]);
     const ranked = (printed: string) => rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), [reducer]);
     expect(ranked("EU - PVC Ø125")).toEqual([]);
-    expect(ranked("EU - PVC Ø50")).toEqual([{ itemId: reducer.itemId, score: 11, reasons: "EU Ø50 · PVC · ml" }]);
+    expect(ranked("EU - PVC Ø50")).toEqual([{ itemId: reducer.itemId, score: 11, reasons: "EU Ø50 · PVC · ml", agreeing: 3 }]);
     expect(ranked("EU - PVC Ø100").map(({ itemId }) => itemId)).toEqual([reducer.itemId]);
     expect(readPosteKey(reducer).sizes.map(({ printed }) => printed)).toEqual(["Ø 100", "Ø 50"]);
+  });
+
+  it("reads inches with their mark, never as an ID/OD pair: a reducer 3/4\" 1/2\" goes with DN15", () => {
+    const reducer = poste('Réduction acier EF 3/4" 1/2"', "u", ALIMENTATION);
+    const count = (printed: string) => rankPostesForClue(clueFromLabel(printed, { measure: "count", places: [] }), [reducer]).map(({ itemId }) => itemId);
+    expect(count("EF DN15")).toEqual([reducer.itemId]);
+    expect(count("EF DN20")).toEqual([reducer.itemId]);
+    expect(count("EF DN50")).toEqual([]);
+    expect(readPosteKey(reducer).sizes.map(({ printed }) => printed)).toEqual(['3/4"', '1/2"']);
+    expect(readPosteKey(poste('Tube acier EF 1/2"', "ml", ALIMENTATION)).sizes.map(({ printed }) => printed)).toEqual(['1/2"']);
+    expect(readPosteKey(poste("Tube cuivre EF 20/22", "ml", ALIMENTATION)).sizes).toEqual([{ printed: "20/22", outer: [22] }]);
   });
 
   it("keeps the size the generic reader resolves when a poste prints one tube twice (« 20/22 Ø22 », « DN100 Ø100 »)", () => {
@@ -153,6 +164,36 @@ describe("rankPostesForClue", () => {
     const first = poste("Tube PVC EU Ø100", "ml", EVACUATION);
     const second = poste("Tube PVC EU Ø100", "ml", EVACUATION);
     expect(rankPostesForClue(clue({ network: "EU" }), [second, first]).map(({ itemId }) => itemId)).toEqual([second.itemId, first.itemId]);
+  });
+});
+
+describe("preselectedMatch", () => {
+  const ranked = (printed: string, postes: PreselectionPoste[]) => rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), postes);
+
+  it("preselects the first only when it ranks strictly ahead and two of network, size and material agree", () => {
+    expect(preselectedMatch(ranked("EF - Cuivre 20/22", all))?.itemId).toBe(list.efCuivre22.itemId);
+    const inox = [poste("Tube EU inox Ø125", "ml", EVACUATION), poste("Tube EU inox Ø110", "ml", EVACUATION)];
+    expect(preselectedMatch(ranked("EU inox Ø110", inox))?.itemId).toBe(inox[1]!.itemId);
+  });
+
+  it("lists without preselecting on a size alone, in any trade", () => {
+    for (const printed of ["20/22", "Ø110", "DN100"]) {
+      const matches = ranked(printed, [...all, poste("Tube acier noir DN100", "ml", ["LOT 14 CVC"])]);
+      expect(matches.length).toBeGreaterThan(0);
+      expect(preselectedMatch(matches)).toBeNull();
+    }
+    // A landscape plan: « 12/14 » beside an edging run proposes the copper tube, never preselected.
+    const landscape = [poste("Bordure béton", "ml", ["LOT 3 ESPACES VERTS"]), poste("Tube cuivre EF 12/14", "ml", ALIMENTATION)];
+    const matches = ranked("12/14", landscape);
+    expect(matches.map(({ itemId }) => itemId)).toEqual([landscape[1]!.itemId]);
+    expect(preselectedMatch(matches)).toBeNull();
+  });
+
+  it("preselects nothing between two postes of equal score, in any trade", () => {
+    const plumbing = [poste("Tube PVC EU Ø100", "ml", EVACUATION), poste("Tube PVC EU Ø100 (vide sanitaire)", "ml", EVACUATION)];
+    expect(preselectedMatch(ranked("EU - PVC Ø100", plumbing))).toBeNull();
+    const heating = [poste("Tube acier noir EC-D DN40 chaufferie", "ml", ["LOT 14 CVC"]), poste("Tube acier noir EC-D DN40 gaine", "ml", ["LOT 14 CVC"])];
+    expect(preselectedMatch(ranked("EC-D - Acier noir DN40", heating))).toBeNull();
   });
 });
 
@@ -222,13 +263,16 @@ describe("readers", () => {
     expect(clueFromLabel("Cuivre 20/22 ECS", { measure: null, places: [] })).toMatchObject({ network: "ECS", size: "20/22" });
   });
 
-  it("reads the confounded network holding every network a text names: a supply and its return, EU and EV", () => {
+  it("reads no network in a supply and its return printed together, and preselects neither, whatever the list's order", () => {
     const supplyAndReturn = clueFromLabel("EG-D / EG-R DN50", { measure: "length", places: [] });
-    expect(supplyAndReturn).toMatchObject({ network: "CHW", size: "DN 50" });
-    const hvac = [poste("Tube acier EG-D DN50", "ml", ["LOT 14 CVC"]), poste("Tube acier EG-R DN50", "ml", ["LOT 14 CVC"]),
-      poste("Tube acier EC-D DN50", "ml", ["LOT 14 CVC"])];
-    expect(rankPostesForClue(supplyAndReturn, hvac).map(({ itemId }) => itemId)).toEqual([hvac[0]!.itemId, hvac[1]!.itemId]);
-    expect(clueFromLabel("EU EV Ø100", { measure: null, places: [] })).toMatchObject({ network: "EUV" });
+    expect(supplyAndReturn).toMatchObject({ network: null, size: "DN 50" });
+    const supply = poste("Tube acier EG-D DN50", "ml", ["LOT 14 CVC"]);
+    const back = poste("Tube acier EG-R DN50", "ml", ["LOT 14 CVC"]);
+    for (const order of [[supply, back], [back, supply]]) {
+      const ranked = rankPostesForClue(supplyAndReturn, order);
+      expect(ranked.map(({ itemId }) => itemId)).toEqual(order.map(({ itemId }) => itemId));
+      expect(preselectedMatch(ranked)).toBeNull();
+    }
   });
 });
 

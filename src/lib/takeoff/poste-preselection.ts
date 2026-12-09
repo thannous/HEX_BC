@@ -49,6 +49,8 @@ export type PosteMatch = {
   score: number;
   /** What agrees, in a few words, in the order network and size, material, unit, place: « EU Ø100 · PVC · ml ». */
   reasons: string;
+  /** How many of the network, the size and the material agree (preselectedMatch). */
+  agreeing: number;
 };
 
 type PosteKey = {
@@ -94,10 +96,15 @@ export function sheetPlaces(planName: string | null, pageTexts: readonly string[
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /**
- * A size as printed: an ID/OD pair (« 20/22 »), a DN, a diameter. « 400x200 » (a duct) or « 3x2,5 » (a cable) are the
- * dimensions of other trades, never a pipe's.
+ * A size as printed: inches with their mark (« 1/2" », « 1"1/4 », « 3/4 pouce », never a pair), a DN, a diameter, an
+ * ID/OD pair (« 20/22 »). « 400x200 » (a duct) or « 3x2,5 » (a cable) are the dimensions of other trades, never a pipe's.
  */
-const PRINTED_SIZE = /(?:\bdn|[øφ⌀])\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?/gu;
+const INCH_MARK = String.raw`(?:"|''|″|”|\s*pouces?\b)`;
+const PRINTED_SIZE = new RegExp([
+  String.raw`(?<![\d.,/])(?:\d+(?:"|'')\d+\/\d+(?:"|'')?|\d+(?:\s*\/\s*\d+)?${INCH_MARK})`,
+  String.raw`(?:\bdn|[øφ⌀])\s*\d+(?:[.,]\d+)?`,
+  String.raw`(?<![\d.,/])\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?(?![\d.,]|${INCH_MARK})`,
+].join("|"), "gu");
 
 function outerDiameters(size: string, network: NetworkCode | null, material: MaterialCode | null) {
   return [...new Set(findNetworkDiameterEntries(size, network, material).map((entry) => entry.od_mm))];
@@ -167,7 +174,11 @@ function printedSizes(text: string) {
   const found = (fold(text).match(PRINTED_SIZE) ?? []).map((size) => {
     const compacted = size.replace(/\s+/g, "");
     const value = /\d+(?:[.,]\d+)?$/.exec(compacted)?.[0] ?? compacted;
-    return compacted.startsWith("dn") ? `DN ${value}` : /^[øφ⌀]/u.test(compacted) ? `Ø ${value}` : compacted;
+    if (compacted.startsWith("dn")) return `DN ${value}`;
+    if (/^[øφ⌀]/u.test(compacted)) return `Ø ${value}`;
+    // Inches as the diameter table writes them: « 1/2" », « 1"1/4 ».
+    const inches = compacted.replace(/pouces?|''|″|”/gu, '"');
+    return inches.includes('"') ? inches.replace(/"$/, "").replace(/^(\d+(?:\/\d+)?)$/, '$1"') : compacted;
   });
   return [...new Set(found)];
 }
@@ -186,6 +197,9 @@ const MATERIAL_FAMILY: Partial<Record<MaterialCode, string>> = {
 };
 const materialFamily = (material: MaterialCode) => MATERIAL_FAMILY[material] ?? material;
 
+/** How a size is printed: a DN, a diameter, inches, an ID/OD pair. */
+const notationOf = (size: string) => /^dn/i.test(size) ? "dn" : /^[øφ⌀]/iu.test(size) ? "diameter" : /["″”]|''|pouce/iu.test(size) ? "inch"
+  : size.includes("/") ? "pair" : "other";
 const number = (size: string) => /\d+(?:[.,]\d+)?/.exec(size)?.[0].replace(",", ".") ?? null;
 /** « Ø 100 » as the reasons print it: « Ø100 », « DN100 ». */
 const compact = (size: string) => size.replace(/\s+/g, "");
@@ -209,15 +223,27 @@ function sizeFacet(clue: PlanClue, poste: PosteKey): Facet {
   const words = compact(clue.size);
   const network = clue.network ?? poste.networks[0] ?? null;
   const material = clue.material ?? poste.material;
-  const outer = outerDiameters(clue.size, network, material);
+  // Read in the series of that network and material, else of the network alone, else in the whole table: a copper pair
+  // read against a PVC poste is still a copper tube's outer diameter.
+  const resolve = (size: string) => {
+    for (const [inNetwork, ofMaterial] of [[network, material], [network, null], [null, null]] as const) {
+      const found = outerDiameters(size, inNetwork, ofMaterial);
+      if (found.length) return found;
+    }
+    return [];
+  };
+  const outer = resolve(clue.size);
   // Each size of the poste on its own (a reducer agrees with either end); a poste naming no network, or a size no series
-  // of its own has, read in the label's (« Tube inox Ø125 » under EU).
-  const score = Math.max(...poste.sizes.map((size) => {
-    const theirs = size.outer.length ? size.outer : outerDiameters(size.printed, network, material);
+  // of its own has, read in the label's (« Tube inox Ø125 » under EU). Two sizes no series tells are compared by their
+  // number in one notation only (Ø37 is not Ø110); in two (an inch, a DN), they neither agree nor differ.
+  const scores = poste.sizes.map((size) => {
+    const theirs = size.outer.length ? size.outer : resolve(size.printed);
     if (outer.length && theirs.length) return outer.some((value) => theirs.includes(value)) ? 4 : 0;
+    if (notationOf(clue.size!) !== notationOf(size.printed)) return null;
     return number(clue.size!) === number(size.printed) ? 3 : 0;
-  }));
-  return score ? { score, words } : "conflict";
+  });
+  const score = Math.max(0, ...scores.filter((value) => value !== null));
+  return score ? { score, words } : scores.includes(null) ? null : "conflict";
 }
 
 function materialFacet(clue: PlanClue, poste: PosteKey): Facet {
@@ -270,10 +296,20 @@ export function rankPostesForClue(clue: PlanClue | null, postes: readonly Presel
     const head = [network?.words, size?.words].filter(Boolean).join(" ");
     const reasons = [head || null, material?.words, measure?.words, place?.words].filter(Boolean).join(" · ");
     const score = facets.reduce((sum, facet) => sum + (facet && facet !== "conflict" ? facet.score : 0), 0);
-    ranked.push({ itemId: poste.itemId, score, reasons, order });
+    ranked.push({ itemId: poste.itemId, score, reasons, agreeing: [network, size, material].filter(Boolean).length, order });
   });
   return ranked.sort((left, right) => right.score - left.score || left.order - right.order)
-    .map(({ itemId, score, reasons }) => ({ itemId, score, reasons }));
+    .map(({ itemId, score, reasons, agreeing }) => ({ itemId, score, reasons, agreeing }));
+}
+
+/**
+ * The poste preselected among the ranked ones, on clear evidence only: the first, when it ranks strictly ahead of the
+ * next and at least two of its network, size and material agree (the unit, which every run gives, proves nothing). A
+ * size alone (« 20/22 »), a network alone or a tie lists the postes without preselecting any.
+ */
+export function preselectedMatch(matches: readonly PosteMatch[]): PosteMatch | null {
+  const [first, second] = matches;
+  return first && first.agreeing >= 2 && (!second || first.score > second.score) ? first : null;
 }
 
 /**
@@ -286,13 +322,10 @@ export function clueFromLabel(text: string, context: { measure: PreselectionMeas
   const loose = readItemKey({ designation: text, unit: "ml" }, { rooms: [] });
   const key = loose.status === "out_of_score" ? null : loose.key;
   const material = label.material ?? key?.material ?? null;
-  // A text naming two networks, wherever they stand (« EF Cuivre 20/22 ECS »: two lines read as one), gives none, unless
-  // one confounded network holds them all (« EG-D / EG-R »: CHW).
-  const several = loose.status === "unreadable" && loose.reason === "network_ambiguous" ? loose.among as NetworkCode[] : null;
-  const holding = several ? (Object.keys(NETWORKS) as NetworkCode[])
-    .find((confounded) => several.every((network) => network === confounded || holds(confounded, network))) ?? null : null;
+  // A text naming two networks, wherever they stand (« EF Cuivre 20/22 ECS »: two lines read as one), gives none.
+  const several = loose.status === "unreadable" && loose.reason === "network_ambiguous";
   return {
-    network: several ? holding : label.network ?? key?.network ?? null, material,
+    network: several ? null : label.network ?? key?.network ?? null, material,
     materialLabel: label.material ? label.materialLabel : material ? MATERIALS[material].aliases[0] ?? null : null,
     size: label.dn !== null ? printedSize(label.dn, label.notation) : key?.dn?.printed ?? null,
     measure: context.measure, places: context.places, printed: text.replace(/\s+/g, " ").trim(),
