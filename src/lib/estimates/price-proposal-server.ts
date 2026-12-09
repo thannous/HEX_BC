@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { executeEstimateBatch, getEstimateBatchReceipt } from "@/lib/estimates/batch";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
@@ -14,7 +14,7 @@ import {
 } from "@/lib/estimates/price-proposal-contracts";
 import {
   cataloguePriceProposals, isLineWithoutPrice, matchPreviousEstimateLines, planPriceProposalOperations, priceProposalCurrency,
-  priceProposalReplayMatches, requiresExplicitChoice,
+  priceProposalRequestFingerprint, requiresExplicitChoice,
   PRICE_PROPOSAL_MAX_CANDIDATES, PriceProposalPlanError, previousEstimateConfidence, previousLineScope, priceProposalOperation,
   rankPriceProposalCandidates, type PlannedPriceProposal, type PriceProposalCandidate, type PriceProposalOperation,
   type PriceProposalPlanErrorCode,
@@ -29,6 +29,7 @@ import {
 import { readSupplierOfferConditions, type SupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
 import { suggestEstimateCataloguePrices } from "@/lib/estimates/supplier-comparison-server";
 import { buildEstimateV3Input } from "@/lib/estimates/v3-persistence";
+import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import { resolveEstimateV3LineContext } from "@/lib/estimates/version-totals";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { ApiError, badRequest, conflict, mapSupabaseError } from "@/lib/http/api-response";
@@ -302,7 +303,7 @@ async function buildProposals(input: { context: Context; target: Access; targetI
       return candidate ? [{ lineId: line.id, candidate }] : [];
     });
     const pus = await writerPus(target, input.targetItems,
-      entries.map(({ lineId, candidate }) => priceProposalOperation(lineId, candidate, randomUUID)));
+      entries.map(({ lineId, candidate }) => priceProposalOperation(lineId, candidate, () => randomUUID())));
     for (const { lineId, candidate } of entries) {
       const pu = pus.get(lineId) ?? null;
       if (pu !== null && Number.isSafeInteger(pu) && pu > 0) writerPu.set(candidate, pu);
@@ -400,6 +401,15 @@ const PLAN_ERROR_STATUS: Record<PriceProposalPlanErrorCode, 400 | 403 | 409 | 41
 
 type BatchResults = Extract<Awaited<ReturnType<typeof executeEstimateBatch>>, { committed: true }>["results"];
 
+/** A name-based UUID (SHA-256, version 5 layout) of a key and a text: the same pair always gives the same UUID. */
+function derivedUuid(key: string, text: string) {
+  const hash = createHash("sha256").update(`${key.toLowerCase()}\n${text}`).digest().subarray(0, 16);
+  hash[6] = (hash[6]! & 0x0f) | 0x50;
+  hash[8] = (hash[8]! & 0x3f) | 0x80;
+  const hex = hash.toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function applyResult(input: PriceProposalApplyInput, items: readonly ItemRow[], lineIds: readonly string[],
   results: BatchResults, version: { id: string; updated_at: string }): PriceProposalApplyResult {
   const titleOf = new Map(items.map((item) => [item.id, item.title]));
@@ -419,21 +429,21 @@ function applyResult(input: PriceProposalApplyInput, items: readonly ItemRow[], 
 export async function applyPriceProposals(versionId: string, input: PriceProposalApplyInput,
   concurrencyToken: string | null): Promise<PriceProposalApplyResult> {
   const { context, target } = await readTarget(versionId);
+  if (!concurrencyToken?.trim()) throw badRequest("Jeton de concurrence manquant (If-Match).", undefined, "VERSION_TOKEN_REQUIRED");
   const targetItems = await readItems(context, target);
-  // A replay of a key that already succeeded returns that success, whatever the draft's token has become since.
-  const receipt = await getEstimateBatchReceipt(target.version.id, input.operation_key);
+  // The write's key binds the client's key to the request's canonical fingerprint: a receipt is only found, and replayed,
+  // for the very same request. A replay returns its first success whatever the draft's token has become since.
+  const operationKey = derivedUuid(input.operation_key, priceProposalRequestFingerprint({
+    versionId: target.version.id, targetUpdatedAt: input.target_updated_at, selections: input.selections }));
+  const receipt = await getEstimateBatchReceipt(target.version.id, operationKey);
   if (receipt) {
-    if (!priceProposalReplayMatches({ receipt: receipt.receipt, input })) {
-      throw conflict("Cette clé d’opération correspond à une autre application de prix. Aucun prix n’a été appliqué.",
-        undefined, "PRICE_PROPOSAL_IDEMPOTENCY_CONFLICT");
-    }
     const lineIds = receipt.receipt.operations.map((operation) => String((operation as { id?: unknown }).id ?? ""));
     return applyResult(input, targetItems, lineIds, receipt.results, receipt.version);
   }
-  if (!concurrencyToken?.trim()) throw badRequest("Jeton de concurrence manquant (If-Match).", undefined, "VERSION_TOKEN_REQUIRED");
   assertDraftStatus(target.version.status);
-  // The editor's queue sends its latest token: the search's own token proves the user saw these lines as they are.
-  if (Date.parse(target.version.updated_at) !== Date.parse(input.target_updated_at)) {
+  // The editor's queue sends its latest token: the search's own token, exact to the microsecond, proves the user saw
+  // these lines as they are.
+  if (!sameEstimateVersionToken(target.version.updated_at, input.target_updated_at)) {
     throw conflict("Ce devis a changé depuis la recherche des prix (enregistrement en cours ou autre écriture). Relancez la recherche.",
       undefined, "PRICE_PROPOSAL_TARGET_CHANGED");
   }
@@ -446,16 +456,22 @@ export async function applyPriceProposals(versionId: string, input: PriceProposa
     only: new Map(input.selections.map((selection) => [selection.line_id, selection.proposal_id])) });
   let operations;
   try {
+    // FO selection tokens derive from the write's key: a concurrent copy of this request writes the same operations,
+    // which the writer then replays instead of refusing.
     operations = planPriceProposalOperations({ status: target.version.status, lines: targetItems, selections: input.selections,
-      proposals: proposals.byLine, newSelectionId: randomUUID });
+      proposals: proposals.byLine, newSelectionId: (lineId) => derivedUuid(operationKey, `selection:${lineId.toLowerCase()}`) });
   } catch (error) {
     if (!(error instanceof PriceProposalPlanError)) throw error;
     throw new ApiError({ status: PLAN_ERROR_STATUS[error.code], code: error.code, message: `${error.message} Aucun prix n’a été appliqué.`,
       details: error.lineId ? { line_id: error.lineId } : undefined });
   }
   const result = await executeEstimateBatch(target.version.id, operations as BatchOperations, {
-    concurrencyToken, operationKey: input.operation_key, maxOperations: operations.length, targetItems,
+    concurrencyToken, operationKey, maxOperations: operations.length, targetItems,
   }).catch((error: unknown) => {
+    if (error instanceof ApiError && error.code === "ESTIMATE_BATCH_IDEMPOTENCY_CONFLICT") {
+      throw conflict("Cette clé d’opération correspond à une autre application de prix. Aucun prix n’a été appliqué.",
+        undefined, "PRICE_PROPOSAL_IDEMPOTENCY_CONFLICT");
+    }
     if (error instanceof ApiError && error.code === "ESTIMATE_BATCH_RECEIPT_TOO_LARGE") {
       throw new ApiError({ status: 413, code: "PRICE_PROPOSAL_TOO_LARGE", message:
         "Cette application dépasse la taille d’une écriture atomique. Appliquez les prix en plusieurs fois. Aucun prix n’a été appliqué." });

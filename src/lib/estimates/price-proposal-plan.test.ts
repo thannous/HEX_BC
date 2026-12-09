@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
+import { mergeCatalogueProductSuggestions, type CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
 import {
   cataloguePriceProposals, isLineWithoutPrice, matchPreviousEstimateLines, planPriceProposalOperations,
-  priceProposalCurrency, priceProposalReplayMatches, PriceProposalPlanError, rankPriceProposalCandidates,
+  priceProposalCurrency, priceProposalRequestFingerprint, PriceProposalPlanError, rankPriceProposalCandidates,
   requiresExplicitChoice, type PlannedPriceProposal, type PreviousEstimateLine, type PriceProposalLine,
   type PriceProposalSelection,
 } from "@/lib/estimates/price-proposal-plan";
@@ -54,9 +54,9 @@ const conditions = (patch: SupplierOfferConditions = {}): SupplierOfferCondition
 });
 
 function proposals(target: PriceProposalLine, suggestions: CataloguePriceSuggestion[],
-  offerConditions: Record<string, SupplierOfferConditions> = { [OFFER]: conditions() }) {
+  offerConditions: Record<string, SupplierOfferConditions> = { [OFFER]: conditions() }, currency = "EUR") {
   return cataloguePriceProposals({
-    line: target, suggestions, conditions: new Map(Object.entries(offerConditions)), currency: "EUR", stalePriceDays: 180,
+    line: target, suggestions, conditions: new Map(Object.entries(offerConditions)), currency, stalePriceDays: 180,
     now: NOW, supplyTypeIdOf: () => SUPPLY_TYPE,
   });
 }
@@ -145,6 +145,23 @@ describe("cataloguePriceProposals", () => {
     expect(proposals(line(), [suggestion({ currency: "USD" })])).toEqual([]);
     expect(priceProposalCurrency(" usd ")).toBe("USD");
     expect(priceProposalCurrency(null)).toBe("EUR");
+  });
+
+  it("takes a catalogue price without currency as EUR: a real reference suggestion only prices an EUR draft (10)", () => {
+    // The suggestion the line's menu builds from an article: products have no currency column, so it carries none.
+    const [reference] = mergeCatalogueProductSuggestions({
+      query: "coude", stalePriceDays: 180, supplierSuggestions: [],
+      products: [{ id: PRODUCT, designation: "Coude cuivre à souder 90° DN 20", reference: "ART-001", supply_types: null,
+        product_type: "raccord", material: "cuivre", grade: null, dimensions: null, standard: null, unit: "u",
+        unit_price_cents: 310, updated_at: "2026-11-30T08:00:00Z" }],
+    });
+    expect(reference).toMatchObject({ price_source: "reference", currency: null, adjusted_unit_price_cents: 310 });
+    expect(proposals(line(), [reference!], {}, "USD")).toEqual([]);
+    expect(proposals(line(), [reference!], {}, "EUR")).toEqual([expect.objectContaining({
+      proposalId: `article:${PRODUCT}`, supplyCostCents: 310 })]);
+    // An offer without currency is read the same way.
+    expect(proposals(line(), [suggestion({ currency: null })], undefined, "USD")).toEqual([]);
+    expect(proposals(line(), [suggestion({ currency: null })])).toHaveLength(1);
   });
 
   it("proposes the article's reference price in its own unit, with its age (catalogue reference)", () => {
@@ -261,29 +278,24 @@ describe("requiresExplicitChoice (11)", () => {
   });
 });
 
-describe("priceProposalReplayMatches (12)", () => {
-  const TOKEN = "2026-12-09T08:00:00Z";
-  const selection: PriceProposalSelection = { line_id: LINE, proposal_id: `offer:${OFFER}`, expected_supply_cost_cents: 245,
-    expected_pu_ht_cents: 319 };
-  const receipt = { expected_updated_at: "2026-12-09T08:00:00.000Z", operations: [{ op: "update", id: LINE.toUpperCase(), data: {
-    pricing_status: "priced", product_id: PRODUCT, unit_price_ht_cents: 245, selected_supplier_price_id: OFFER,
-    fo_price_origin: { selection_id: "ffffffff-ffff-4fff-8fff-ffffffffffff", kind: "supplier", source_id: OFFER, transport_mode: null },
-  } }] };
-  const matches = (patch: Partial<PriceProposalSelection> = {}, token = TOKEN) =>
-    priceProposalReplayMatches({ receipt, input: { target_updated_at: token, selections: [{ ...selection, ...patch }] } });
+describe("priceProposalRequestFingerprint (12)", () => {
+  const VERSION = "abababab-abab-4bab-8bab-abababababab";
+  const REFERENCE = "12121212-1212-4212-8212-121212121212";
+  const OTHER_REFERENCE = "34343434-3434-4434-8434-343434343434";
+  const selection: PriceProposalSelection = { line_id: LINE, proposal_id: `estimate-line:${REFERENCE}`,
+    expected_supply_cost_cents: 245, expected_pu_ht_cents: 319 };
+  const fingerprint = (patch: Partial<PriceProposalSelection> = {}, token = "2026-12-09T08:00:00.000001Z") =>
+    priceProposalRequestFingerprint({ versionId: VERSION, targetUpdatedAt: token, selections: [{ ...selection, ...patch }] });
 
-  it("recognises the same request, whatever the FO selection token and the PU the writer computed", () => {
-    expect(matches()).toBe(true);
-    expect(matches({ expected_pu_ht_cents: 330 })).toBe(true);
+  it("is the same for the same request, whatever the case or the notation of the same instant", () => {
+    expect(fingerprint()).toBe(fingerprint({ line_id: LINE.toUpperCase() }));
+    expect(fingerprint({}, "2026-12-09T08:00:00.000001+00:00")).toBe(fingerprint());
   });
 
-  it("refuses another token, line, source or supply cost", () => {
-    expect(matches({}, "2026-12-09T08:01:00Z")).toBe(false);
-    expect(matches({ line_id: OFFER_2 })).toBe(false);
-    expect(matches({ proposal_id: `offer:${OFFER_2}` })).toBe(false);
-    expect(matches({ proposal_id: `article:${PRODUCT}` })).toBe(false);
-    expect(matches({ expected_supply_cost_cents: 250 })).toBe(false);
-    expect(priceProposalReplayMatches({ receipt, input: { target_updated_at: TOKEN,
-      selections: [selection, { ...selection, line_id: OFFER_2 }] } })).toBe(false);
+  it("changes with the source line alone, the PU alone, the supply cost alone or one microsecond of the token", () => {
+    expect(fingerprint({ proposal_id: `estimate-line:${OTHER_REFERENCE}` })).not.toBe(fingerprint());
+    expect(fingerprint({ expected_pu_ht_cents: 320 })).not.toBe(fingerprint());
+    expect(fingerprint({ expected_supply_cost_cents: 246 })).not.toBe(fingerprint());
+    expect(fingerprint({}, "2026-12-09T08:00:00.000002Z")).not.toBe(fingerprint());
   });
 });

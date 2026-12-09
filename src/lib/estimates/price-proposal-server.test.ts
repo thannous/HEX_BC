@@ -100,9 +100,12 @@ const suggestion = {
 };
 
 const selection = { line_id: LINE, proposal_id: `offer:${OFFER}`, expected_supply_cost_cents: 245, expected_pu_ht_cents: 319 };
-const apply = (extra: Record<string, unknown> = {}) => applyPriceProposals(VERSION, {
-  target_updated_at: TOKEN, operation_key: "40000000-0000-4000-8000-000000000001", selections: [selection], ...extra,
-}, TOKEN);
+const CLIENT_KEY = "40000000-0000-4000-8000-000000000001";
+const OTHER_OFFER = "30000000-0000-4000-8000-000000000002";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const apply = (extra: Record<string, unknown> = {}, ifMatch: string | null = TOKEN) => applyPriceProposals(VERSION, {
+  target_updated_at: TOKEN, operation_key: CLIENT_KEY, selections: [selection], ...extra,
+}, ifMatch);
 
 async function refusal(run: () => Promise<unknown>) {
   try {
@@ -234,7 +237,12 @@ describe("applyPriceProposals", () => {
     expect(result).toMatchObject({ applied_count: 1, lines: [{ line_id: LINE, pu_ht_cents: 319 }] });
     expect(commits()).toHaveLength(1);
     const [, operations, options] = commits()[0]!;
-    expect(options).toMatchObject({ concurrencyToken: TOKEN, operationKey: "40000000-0000-4000-8000-000000000001" });
+    // The write's key is derived from the client's key and the request's fingerprint, and looked up first.
+    const { operationKey } = options as { operationKey: string };
+    expect(options).toMatchObject({ concurrencyToken: TOKEN });
+    expect(operationKey).toMatch(UUID);
+    expect(operationKey).not.toBe(CLIENT_KEY);
+    expect(mocks.receipt).toHaveBeenCalledWith(VERSION, operationKey);
     const [, simulated, simulation] = batchCalls()[0]!;
     expect(simulation).toMatchObject({ dryRun: true, concurrencyToken: TOKEN });
     expect({ ...simulated[0]!.data, fo_price_origin: null }).toEqual({ ...operations[0]!.data, fo_price_origin: null });
@@ -245,6 +253,10 @@ describe("applyPriceProposals", () => {
     expect(operations[0]!.data).not.toHaveProperty("title");
     expect(operations[0]!.data).not.toHaveProperty("unit_code");
     expect(operations[0]!.data).not.toHaveProperty("quantity");
+    // A second copy of the same request writes the very same operations, FO selection token included.
+    await apply();
+    expect(commits()[1]![1]).toEqual(operations);
+    expect(commits()[1]![2]).toMatchObject({ operationKey });
   });
 
   it("refuses without writing: issued version, changed draft, priced line, other unit, changed price", async () => {
@@ -260,23 +272,41 @@ describe("applyPriceProposals", () => {
     expect(commits()).toHaveLength(0);
   });
 
-  it("replays a key that already succeeded: the original success, even though the draft's token has moved", async () => {
-    mocks.updatedAt = "2026-12-09T08:05:00Z";
-    mocks.items = [line(LINE, { unit_price_ht_cents: 245, selected_supplier_price_id: OFFER, product_id: PRODUCT })];
-    mocks.receipt.mockResolvedValue({
+  it("replays only the very same request: its first success, with the original token now old", async () => {
+    const first = await apply();
+    const [, operations, options] = commits()[0]!;
+    const { operationKey } = options as { operationKey: string };
+    mocks.receipt.mockImplementation(async (_version: string, key: string) => key !== operationKey ? null : {
       committed: true, replayed: false, version: { id: VERSION, updated_at: "2026-12-09T08:05:00Z" },
-      receipt: { expected_updated_at: TOKEN, operations: [{ op: "update", id: LINE, data: {
-        pricing_status: "priced", product_id: PRODUCT, unit_price_ht_cents: 245, selected_supplier_price_id: OFFER,
-        fo_price_origin: { selection_id: "80000000-0000-4000-8000-000000000001", kind: "supplier", source_id: OFFER, transport_mode: null },
-      } }] },
+      receipt: { expected_updated_at: TOKEN, operations },
       results: [{ index: 0, op: "update", status: "ok", data: { item: { id: LINE, pu_ht_cents: 319 } } }],
     });
-    expect(await apply()).toEqual({ applied_count: 1, version: { id: VERSION, updated_at: "2026-12-09T08:05:00Z" },
-      lines: [{ line_id: LINE, title: "Coude cuivre à souder 90° DN 20", proposal_id: `offer:${OFFER}`, pu_ht_cents: 319 }] });
-    expect(mocks.receipt).toHaveBeenCalledWith(VERSION, "40000000-0000-4000-8000-000000000001");
-    expect(await refusal(() => apply({ selections: [{ ...selection, expected_supply_cost_cents: 250 }] })))
-      .toBe("PRICE_PROPOSAL_IDEMPOTENCY_CONFLICT");
+    // The write moved the draft's token and priced the line; the retry still carries the search's token as If-Match.
+    mocks.updatedAt = "2026-12-09T08:05:00Z";
+    mocks.items = [line(LINE, { unit_price_ht_cents: 245, selected_supplier_price_id: OFFER, product_id: PRODUCT })];
+    expect(await apply()).toEqual(first);
+    // Under the same client key, a request that differs by its PU alone or its source alone is never replayed.
+    expect(await refusal(() => apply({ selections: [{ ...selection, expected_pu_ht_cents: 320 }] }))).toBe("PRICE_PROPOSAL_TARGET_CHANGED");
+    expect(await refusal(() => apply({ selections: [{ ...selection, proposal_id: `offer:${OTHER_OFFER}` }] })))
+      .toBe("PRICE_PROPOSAL_TARGET_CHANGED");
+    expect(commits()).toHaveLength(1);
+    expect(new Set(mocks.receipt.mock.calls.map(([, key]) => key)).size).toBe(3);
+  });
+
+  it("requires If-Match before reading any receipt", async () => {
+    mocks.receipt.mockResolvedValue({ committed: true });
+    expect(await refusal(() => apply({}, null))).toBe("VERSION_TOKEN_REQUIRED");
+    expect(await refusal(() => apply({}, " "))).toBe("VERSION_TOKEN_REQUIRED");
+    expect(mocks.receipt).not.toHaveBeenCalled();
     expect(batchCalls()).toHaveLength(0);
+  });
+
+  it("compares the search's token to the microsecond", async () => {
+    const saved = "2026-12-09T08:00:00.000002Z";
+    mocks.updatedAt = saved;
+    expect(await refusal(() => apply({ target_updated_at: "2026-12-09T08:00:00.000001Z" }, saved))).toBe("PRICE_PROPOSAL_TARGET_CHANGED");
+    expect(commits()).toHaveLength(0);
+    expect(await apply({ target_updated_at: saved }, saved)).toMatchObject({ applied_count: 1 });
   });
 
   it("refuses without writing when the writer would now write another PU than the one confirmed", async () => {

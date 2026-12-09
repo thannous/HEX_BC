@@ -15,7 +15,7 @@ import { hasPriceReuseInput } from "@/lib/estimates/price-reuse-plan";
 import type { SupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
 import { supplierOfferIneligibility } from "@/lib/estimates/supplier-offer-eligibility";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
-import { isSupplierAlternativeCurrencyCompatible } from "@/lib/estimates/supplier-preselection";
+import { estimateVersionTokenMicroseconds } from "@/lib/estimates/version-token";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 export const PRICE_PROPOSAL_SOURCES = ["previous_estimate", "supplier_offer", "catalogue_reference"] as const;
@@ -109,6 +109,16 @@ export function priceProposalCurrency(currency: string | null | undefined) {
 }
 
 /**
+ * Devise implicite du catalogue : un article n'a pas de colonne de devise (products.unit_price_cents) et une offre peut
+ * ne pas en porter ; les versions et les offres valent EUR par défaut, et la préparation d'achat refuse tout autre devise.
+ * Un prix sans devise n'est donc proposé qu'à un brouillon en EUR. Le prédicat partagé des autres écrans, qui accepte
+ * une devise absente, n'est pas changé.
+ */
+const CATALOGUE_CURRENCY = "EUR";
+const catalogueCurrency = (currency: string | null | undefined) =>
+  currency?.trim() ? priceProposalCurrency(currency) : CATALOGUE_CURRENCY;
+
+/**
  * Une fourniture seule ne compte aucune pose : sur une ligne qui ne se dit pas elle-même « fourniture seule », elle
  * n'est jamais cochée d'office ni par groupe. Le chiffreur la retient ligne par ligne.
  */
@@ -193,7 +203,7 @@ export function cataloguePriceProposals(input: {
     for (const [supplierPriceId, offer] of offers) {
       const conditions = input.conditions.get(supplierPriceId);
       if (!conditions) continue;
-      const refusal = supplierOfferIneligibility({ ...conditions, currency: offer.currency },
+      const refusal = supplierOfferIneligibility({ ...conditions, currency: catalogueCurrency(offer.currency) },
         { currency: input.currency, quantity: Number.isFinite(quantity) ? quantity : null, unit: line.unit_code });
       if (refusal) continue;
       const price = alternativePriceForLineUnit(offer, line.unit_code);
@@ -209,8 +219,8 @@ export function cataloguePriceProposals(input: {
       });
     }
     // The article's own reference price, in the article's unit: no conversion exists for it.
-    const referencePrice = suggestion.price_source === "reference" && isSupplierAlternativeCurrencyCompatible(suggestion, input.currency)
-      ? suggestion.adjusted_unit_price_cents : 0;
+    const referencePrice = suggestion.price_source === "reference" &&
+      catalogueCurrency(suggestion.currency) === priceProposalCurrency(input.currency) ? suggestion.adjusted_unit_price_cents : 0;
     if (priceProposalUnitToken(suggestion.unit) === lineUnit && validCents(referencePrice)) {
       const stale = isOlderThan(suggestion.updated_at, input.stalePriceDays, input.now);
       const transportMode = suggestion.transport_mode ?? null;
@@ -308,12 +318,12 @@ export class PriceProposalPlanError extends Error {
 
 export type PriceProposalOperation = { op: "update"; id: string; data: PriceProposalData };
 
-/** L'écriture d'une proposition sur sa ligne : ses entrées, et l'origine FO d'une offre ou d'un article avec un jeton neuf. */
+/** L'écriture d'une proposition sur sa ligne : ses entrées, et l'origine FO d'une offre ou d'un article avec son jeton. */
 export function priceProposalOperation(lineId: string, proposal: Pick<PriceProposalCandidate, "data" | "foOrigin">,
-  newSelectionId: () => string): PriceProposalOperation {
+  newSelectionId: (lineId: string) => string): PriceProposalOperation {
   const origin = proposal.foOrigin;
   return { op: "update", id: lineId, data: origin
-    ? { ...proposal.data, fo_price_origin: { selection_id: newSelectionId(), ...origin } }
+    ? { ...proposal.data, fo_price_origin: { selection_id: newSelectionId(lineId), ...origin } }
     : { ...proposal.data } };
 }
 
@@ -327,8 +337,8 @@ export function planPriceProposalOperations(input: {
   selections: readonly PriceProposalSelection[];
   /** Propositions recalculées au moment d'écrire, par ligne. */
   proposals: ReadonlyMap<string, readonly PlannedPriceProposal[]>;
-  /** Jeton de sélection de chaque origine FO écrite (crypto.randomUUID en production). */
-  newSelectionId: () => string;
+  /** Jeton de sélection de l'origine FO écrite sur une ligne (dérivé de la clé d'écriture en production). */
+  newSelectionId: (lineId: string) => string;
 }): PriceProposalOperation[] {
   if (input.status !== "draft") {
     throw new PriceProposalPlanError("PRICE_PROPOSAL_NOT_DRAFT",
@@ -371,33 +381,25 @@ export function planPriceProposalOperations(input: {
   });
 }
 
+/** Route dont l'empreinte d'une demande porte le nom : une clé d'une autre écriture ne la rejoue jamais. */
+export const PRICE_PROPOSAL_APPLY_ROUTE = "POST /api/estimates/{versionId}/price-proposals";
+
 /**
- * Une clé d'opération déjà validée correspond-elle à cette demande ? Même jeton de recherche, mêmes lignes et, pour
- * chacune, même source (offre ou article) au même PR FO. Ni le jeton de sélection de l'origine FO, tiré au hasard, ni
- * le PU, recalculé par l'écrivain, ne sont comparés.
+ * Empreinte canonique d'une application de prix : route, version, jeton de recherche exact à la microseconde, et pour
+ * chaque ligne, dans l'ordre envoyé, la proposition (offre, article ou ligne de devis source), le PR FO et le PU
+ * confirmés. La clé d'écriture en dérive : un reçu n'est retrouvé, et rejoué, que pour une demande identique.
  */
-export function priceProposalReplayMatches(input: {
-  receipt: { expected_updated_at: string; operations: readonly unknown[] };
-  input: { target_updated_at: string; selections: readonly PriceProposalSelection[] };
-}): boolean {
-  const { receipt, input: request } = input;
-  if (Date.parse(receipt.expected_updated_at) !== Date.parse(request.target_updated_at)) return false;
-  if (receipt.operations.length !== request.selections.length) return false;
-  const selections = new Map(request.selections.map((selection) => [selection.line_id.toLowerCase(), selection]));
-  const seen = new Set<string>();
-  return receipt.operations.every((raw) => {
-    const operation = raw as { op?: unknown; id?: unknown; data?: Record<string, unknown> | null };
-    if (operation.op !== "update" || typeof operation.id !== "string") return false;
-    const id = operation.id.toLowerCase();
-    const selection = selections.get(id);
-    if (!selection || seen.has(id)) return false;
-    seen.add(id);
-    const data = operation.data ?? {};
-    const [kind, sourceId] = selection.proposal_id.toLowerCase().split(":");
-    const offerId = typeof data.selected_supplier_price_id === "string" ? data.selected_supplier_price_id.toLowerCase() : null;
-    if (kind === "offer" ? offerId !== sourceId : offerId !== null) return false;
-    if (kind === "article" && String(data.product_id ?? "").toLowerCase() !== sourceId) return false;
-    const cost = typeof data.unit_price_ht_cents === "number" ? data.unit_price_ht_cents : null;
-    return selection.expected_supply_cost_cents === null ? !cost : cost === selection.expected_supply_cost_cents;
+export function priceProposalRequestFingerprint(input: {
+  versionId: string;
+  targetUpdatedAt: string;
+  selections: readonly PriceProposalSelection[];
+}) {
+  const micros = estimateVersionTokenMicroseconds(input.targetUpdatedAt);
+  return JSON.stringify({
+    route: PRICE_PROPOSAL_APPLY_ROUTE,
+    version_id: input.versionId.toLowerCase(),
+    target_updated_at: Number.isFinite(micros) ? micros : input.targetUpdatedAt,
+    selections: input.selections.map((selection) => [selection.line_id.toLowerCase(), selection.proposal_id.toLowerCase(),
+      selection.expected_supply_cost_cents, selection.expected_pu_ht_cents]),
   });
 }
