@@ -126,6 +126,44 @@ describe("model identity", () => {
     expect(match("Tube ECS-NORD Ø100")).toMatchObject({ status: "matched", key: keys[0].key });
     expect(match("Tube NORD-EST Ø100")).toMatchObject({ status: "matched", key: keys[2].key });
     expect(match("Tube ECS-NORD et NORD-EST Ø100")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    // A separator spaced out still prolongs the code; a code in brackets, first or last, is written in full.
+    for (const label of ["Tube ECS-NORD - EST Ø100", "Tube ECS-NORD / EST Ø100", "Tube ECS-NORD -EST Ø100", "Tube EST / ECS-NORD Ø100"]) {
+      expect(match(label), label).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    }
+    for (const label of ["Tube Ø100 (ecs-nord)", "ECS-NORD Ø100", "Tube Ø100 ECS-NORD"]) {
+      expect(match(label), label).toMatchObject({ status: "matched", key: keys[0].key });
+    }
+  });
+
+  // Not plumbing only: a compound code of any lot the model holds, here a chilled-water loop beside the directed codes.
+  it("reads a compound code of another lot as one network, the vocabulary's directed codes unchanged", () => {
+    const keys = [modelKeyOf({ label: "Tube CHW-B2", category: null, network: null, diameter: 50 }),
+      modelKeyOf({ label: "Tube CHW-S", category: null, network: null, diameter: 50 }),
+      modelKeyOf({ label: "Tube SPK+R1", category: null, network: null, diameter: 50 })];
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const match = (label: string) => matchPoste(posteIdentityOf(label, "ml", networks), keys);
+    expect(networks.map(({ key }) => key)).toEqual(["CHW-B2", "CHW-S", "SPK+R1"]);
+    expect(match("Tube acier CHW-B2 Ø50")).toEqual({ status: "matched", key: keys[0].key, how: "printed", network: "label" });
+    expect(match("Tube CHW aller Ø50")).toMatchObject({ status: "matched", key: keys[1].key });
+    expect(match("Tube acier SPK+R1 Ø50")).toMatchObject({ status: "matched", key: keys[2].key });
+    // A network named beside the compound code, its own family in full included, is a second mention.
+    for (const label of ["Tube CHW-B2 et CHW-S Ø50", "Tube CHW-B2-S Ø50", "Tube CHW-B2 / S Ø50", "Tube CHW-B2 eau glacée Ø50",
+      "Tube sprinkler SPK+R1 Ø50"]) {
+      expect(match(label), label).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    }
+  });
+
+  it("keeps a code written beside a compound one, whatever the punctuation stuck to it", () => {
+    const keys = [modelKeyOf({ label: "Tube ECS-NORD", category: null, network: null, diameter: 100 }),
+      modelKeyOf({ label: "Tube EF/ECS", category: null, network: null, diameter: 100 }),
+      modelKeyOf({ label: "Tube EF", category: null, network: null, diameter: 100 })];
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const match = (label: string) => matchPoste(posteIdentityOf(label, "ml", networks), keys);
+    for (const label of ["Tube EF/ECS +EF Ø100", "Tube ECS-NORD +EF Ø100", "Tube ECS-NORD, EF Ø100", "Tube ECS-NORD (EF) Ø100",
+      "Tube ECS-NORD Ø100 +EF", "Tube EF/ECS Ø100 (+EF)", "Tube ECS-NORD Ø100;EF"]) {
+      expect(match(label), label).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    }
+    expect(match("Tube EF/ECS Ø100")).toMatchObject({ status: "matched", key: keys[1].key });
   });
 
   it("keeps every network named outside a compound code, EU and EV never merged", () => {

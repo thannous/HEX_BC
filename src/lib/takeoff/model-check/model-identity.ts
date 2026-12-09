@@ -129,8 +129,9 @@ const LENGTH_METRES: Record<string, number> = { m: 1, ml: 1, mm: 0.001, cm: 0.01
 /** A compound code of the model (« ECS-NORD ») as a text writes it: its separator as is, nothing that prolongs it. */
 function writtenCode(key: string) {
   const code = key.replace(/[/+-]/g, (separator) => `\\${separator}`);
-  // Neither a letter or digit, nor a separator followed by one (« ECS-NORD-EST », « EST-ECS-NORD »), on either side.
-  return new RegExp(`(?<![A-Z0-9])(?<![A-Z0-9][/+-])${code}(?![A-Z0-9])(?![/+-][A-Z0-9])`, "g");
+  // Neither a letter or digit, nor a separator followed by a word, spaced out or not (« ECS-NORD-EST », « ECS-NORD - EST »,
+  // « EST / ECS-NORD »), on either side.
+  return new RegExp(`(?<![A-Z0-9])(?<![A-Z0-9]\\s*[/+-]\\s*)${code}(?![A-Z0-9])(?!\\s*[/+-]\\s*[A-Z0-9])`, "g");
 }
 
 /** The model's compound codes a text writes in full, and the text left outside them, in capitals without accents. */
@@ -156,7 +157,8 @@ function compoundCodes(text: string, modelNetworks: readonly ModelNetwork[]) {
 function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
   const compound = compoundCodes(text, modelNetworks);
   const read = compound.found.length ? compound.outside : text;
-  const words = modelWords(read);
+  // Outside a compound code, a code stuck to a « + » is a code of its own (« ECS-NORD +EF »).
+  const words = modelWords(compound.found.length ? read.replace(/\+/g, " ") : read);
   const networks = new Map<string, ModelNetwork>();
   // The size's series is the network's, a compound code's included (« ECS-NORD acier DN100 » is steel ECS).
   let known = parsePipeLabel(text).network ?? networkOfSegments(modelWords(text));
