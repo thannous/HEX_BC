@@ -390,6 +390,24 @@ select pg_temp.sign_in(3);
 set local role authenticated;
 select is(pg_temp.allowed(1003), false, 'a director, who reads, is never offered it');
 reset role;
+-- The screen's right is the command's (the list's writer): the owner and an admin, never another engineer nor a member
+-- of a suspended tenant.
+create function pg_temp.allowed_as(member integer) returns boolean language plpgsql as $$
+declare
+  answer boolean;
+begin
+  perform pg_temp.sign_in(member);
+  set local role authenticated;
+  answer := pg_temp.allowed(1003);
+  reset role;
+  return answer;
+end;
+$$;
+select results_eq($$select pg_temp.allowed_as(1), pg_temp.allowed_as(4), pg_temp.allowed_as(2)$$, $$values (true, true, false)$$,
+  'the latest analysis is offered to the owner and an admin, not to another engineer');
+update public.tenants set is_active = false where id = pg_temp.f(10);
+select is(pg_temp.allowed_as(1), false, 'nor to the owner of a suspended tenant');
+update public.tenants set is_active = true where id = pg_temp.f(10);
 
 -- 6. A reading of another revision than its publication's is refused, as its former key refused it.
 select throws_ok($$insert into public.takeoff_item_answers (tenant_id, project_id, job_id, list_revision_id, item_id, plan_file_id,

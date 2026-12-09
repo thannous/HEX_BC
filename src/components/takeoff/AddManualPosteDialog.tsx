@@ -327,6 +327,11 @@ export function AddManualPosteDialog({
     } catch (caught) {
       // A refusal is decided: the next tap is a new gesture. A lost answer keeps its key, never adding the poste twice.
       if (isTakeoffApiError(caught) && caught.status >= 400 && caught.status < 500) intent.current = crypto.randomUUID();
+      // A conflict may say the plan no longer takes it (a later analysis, a plan sent): ask again, so that « Créer et
+      // pointer » is offered only while it still holds.
+      if (isTakeoffApiError(caught) && caught.status === 409) {
+        setPlanAllowed(await readManualPosteAllowed(projectId, plan.jobId).then(({ allowed }) => allowed, () => false));
+      }
       setPending(false);
       setSubmitError(caught instanceof Error && caught.message ? caught.message : MANUAL_POSTE_UNANSWERED);
     }

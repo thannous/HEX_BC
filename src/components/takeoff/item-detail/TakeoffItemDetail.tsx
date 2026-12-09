@@ -932,7 +932,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // operator only); once created, the poste is shown on the same sheet and its pointing armed (CountMarksScope).
   // The pointing waits for the poste created only while it is the one shown (usePendingPointing).
   const { armFor, arm: armPointing, clear: clearArm } = usePendingPointing(itemId);
-  const newPosteJob = address.marksRevision === undefined && !earlierAnswer && !sentJob && !blocked ? marksAnswer?.jobId ?? null : null;
+  // Offered only where the detail renders its dialog: a member who reviews, on a poste shown.
+  const newPosteJob = canReview && !hideItem && address.marksRevision === undefined && !earlierAnswer && !sentJob && !blocked
+    ? marksAnswer?.jobId ?? null : null;
   // One « Ajouter un poste » dialog for the detail, opened from the strip or from « Repères du poste »: on the plan of a
   // current reading it offers « Créer et pointer » where that analysis takes the poste, else it adds to the list only.
   const [posteDialog, setPosteDialog] = useState(false);

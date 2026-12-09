@@ -213,12 +213,12 @@ end;
 $$;
 revoke all on function private.takeoff_manual_poste_refusal(public.takeoff_jobs) from public, anon, authenticated, service_role;
 
--- For the screen: whether the member of the session may add a poste on this analysis now (the marks' operator rule and
--- the rule above). Nothing is written; the command checks both again under its locks.
+-- For the screen: whether the member of the session may add a poste on this analysis now (the command's own right,
+-- private.takeoff_item_list_writer, and the rule above). Nothing is written; the command checks both again under its locks.
 create function public.read_takeoff_manual_poste_allowed(p_tenant_id uuid, p_project_id uuid, p_job_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select (select auth.uid()) is not null and p_tenant_id = (select public.current_tenant_id())
-    and coalesce(private.can_access_takeoff_scope(p_tenant_id, p_project_id, null, true), false)
+    and coalesce(private.takeoff_item_list_writer(p_tenant_id, p_project_id, (select auth.uid())), false)
     and private.takeoff_manual_poste_refusal((select j from public.takeoff_jobs j
       where j.id = p_job_id and j.tenant_id = p_tenant_id and j.project_id = p_project_id)) is null
 $$;

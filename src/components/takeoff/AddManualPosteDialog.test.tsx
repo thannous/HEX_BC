@@ -352,4 +352,29 @@ describe("AddManualPosteDialog on a plan", () => {
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]!.url).toBe(`/api/affaires/${PROJECT_ID}/takeoff/item-list/items`);
   });
+  it("asks again after a conflict and stops offering « Créer et pointer » once the plan no longer takes the poste", async () => {
+    let allowed = true;
+    const posted: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if ((init?.method ?? "GET") === "GET") {
+        return url.includes("/takeoff/manual-postes?analyse=") ? Response.json({ ok: true, data: { allowed } }) : Response.json(snapshot());
+      }
+      posted.push(url);
+      allowed = false;
+      return Response.json({ ok: false, error: { code: "TAKEOFF_MANUAL_POSTE_SUPERSEDED",
+        message: "Une lecture plus récente de ce plan existe : ajoutez le poste depuis la dernière analyse du plan." } }, { status: 409 });
+    }));
+    const onCreated = openOnPlan();
+    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
+    fireEvent.click(create);
+    expect(await screen.findByText("Une lecture plus récente de ce plan existe : ajoutez le poste depuis la dernière analyse du plan."))
+      .toBeInTheDocument();
+    expect(await screen.findByTestId("poste-manuel-liste-seule")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Créer et pointer" })).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("Désignation du poste").value).toBe("Siphon de sol");
+    expect(posted).toEqual([`/api/affaires/${PROJECT_ID}/takeoff/manual-postes`]);
+    expect(onCreated).not.toHaveBeenCalled();
+  });
 });
