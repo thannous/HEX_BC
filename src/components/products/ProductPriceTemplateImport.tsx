@@ -33,7 +33,8 @@ import {
 export type ProductPriceTemplateImportProps = {
   open: boolean;
   onClose: () => void;
-  onImported: () => void | Promise<void>;
+  /** With what the import did, and its batch in the history (the page's banner and filter name it). */
+  onImported: (summary: ProductPriceTemplateImportSummary) => void | Promise<void>;
 };
 
 type TemplateImportResponse<T> = {
@@ -211,7 +212,7 @@ export function ProductPriceTemplateImport({
     setIsImporting(true);
 
     try {
-      const summary = await postTemplate<ProductPriceTemplateImportSummary>("", products, prices, preview.fingerprint);
+      const summary = await postTemplate<ProductPriceTemplateImportSummary>("", products, prices, preview.fingerprint, fileName);
       setSuccess(
         [
           `${summary.created_products} produit(s) créé(s)`,
@@ -225,7 +226,7 @@ export function ProductPriceTemplateImport({
       );
 
       try {
-        await onImported();
+        await onImported(summary);
       } catch (refreshError) {
         setError(
           refreshError instanceof Error
@@ -761,11 +762,15 @@ async function postTemplate<T>(
   products: ProductTemplateRow[],
   prices: SupplierPriceTemplateRow[],
   previewFingerprint?: string,
+  sourceName?: string | null,
 ): Promise<T> {
   const response = await fetch(`/api/catalogue/template-import${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ products, prices, preview_fingerprint: previewFingerprint }),
+    body: JSON.stringify({
+      products, prices, preview_fingerprint: previewFingerprint,
+      ...(sourceName ? { source_name: sourceName.slice(0, 255) } : {}),
+    }),
   });
   const payload = (await response.json().catch(() => null)) as TemplateImportResponse<T> | null;
   if (!response.ok || !payload?.data) throw new Error(formatApiError(payload));

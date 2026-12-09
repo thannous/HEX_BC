@@ -108,10 +108,19 @@ export type BulkValidateResult = { action: "validate"; validated: number; incomp
 export type BulkAssignResult = { action: "assign-supply-type"; updated: number };
 export type BulkProductsResult = BulkValidateResult | BulkAssignResult;
 
-const importBatchKinds = z.enum(["workbook_articles", "workbook_supplier_references"]);
+const importBatchKinds = z.enum(["workbook_articles", "workbook_supplier_references", "product_price_template"]);
 export type CatalogueImportBatchKind = z.infer<typeof importBatchKinds>;
 
-/** An import of the costing workbook, with what is left to do on it. */
+/** What an import of the « modèle produits et tarifs » did, as its batch recorded it. */
+export const templateImportCountsSchema = z.object({
+  created_products: z.number().int().nonnegative(),
+  updated_products: z.number().int().nonnegative(),
+  created_prices: z.number().int().nonnegative(),
+  skipped_prices: z.number().int().nonnegative(),
+});
+export type TemplateImportCounts = z.infer<typeof templateImportCountsSchema>;
+
+/** An import of the costing workbook or of the products and prices template, with what is left to do on it. */
 const importBatchTimestamp = z.iso.datetime({ offset: true });
 const catalogueImportBatchSchema = z.object({
   id,
@@ -123,6 +132,7 @@ const catalogueImportBatchSchema = z.object({
   total: z.number().int().nonnegative().describe("Articles ou références de cet import qui existent encore."),
   open: z.number().int().nonnegative().describe("Brouillons à valider ou références à vérifier."),
   can_undo: z.boolean().describe("L’appelant peut annuler l’import."),
+  template: templateImportCountsSchema.nullable().describe("Import du modèle produits et tarifs : ce qu’il a créé et mis à jour."),
 });
 export type CatalogueImportBatch = z.infer<typeof catalogueImportBatchSchema>;
 
@@ -149,4 +159,13 @@ export const catalogueImportBatchPageSchema = z.object({
 });
 export type CatalogueImportBatchPage = z.infer<typeof catalogueImportBatchPageSchema>;
 
-export type UndoImportResult = { deleted: number; kept: number };
+export type UndoImportResult = {
+  deleted: number;
+  kept: number;
+  /** A template import: the articles it updated, given back their previous values, and the tariffs it removed. */
+  restored?: number;
+  deleted_prices?: number;
+};
+
+/** A template import is undone as a whole or not at all: the articles changed since, with the reasons. */
+export const TEMPLATE_IMPORT_UNDO_BLOCKED = "TEMPLATE_IMPORT_UNDO_BLOCKED";

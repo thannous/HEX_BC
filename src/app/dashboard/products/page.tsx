@@ -67,6 +67,10 @@ const SupplyTypeSuppliersDialog = dynamic(
   () => import("@/components/products/SupplyTypeSuppliersDialog").then((module) => module.SupplyTypeSuppliersDialog),
   { ssr: false }
 );
+const ImportHistoryDialog = dynamic(
+  () => import("@/components/products/ImportHistoryDialog").then((module) => module.ImportHistoryDialog),
+  { ssr: false }
+);
 const ProductPriceTemplateImport = dynamic(
   () => import("@/components/products/ProductPriceTemplateImport").then((module) => module.ProductPriceTemplateImport),
   { ssr: false }
@@ -168,6 +172,7 @@ export default function ProductsPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isTemplateImportOpen, setIsTemplateImportOpen] = useState(false);
   const [isSupplyTypesOpen, setIsSupplyTypesOpen] = useState(false);
+  const [isImportHistoryOpen, setIsImportHistoryOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const requestedProductId = searchParams.get("product_id");
@@ -578,6 +583,7 @@ export default function ProductsPage() {
               // The same rule as the preview page: who may add to the catalogue.
               supplierBasePreviewHref={tenantRole && canAddToCatalogue(tenantRole) ? "/dashboard/products/import-supplier-base" : undefined}
               onSupplyTypes={() => setIsSupplyTypesOpen(true)}
+              onImportHistory={() => setIsImportHistoryOpen(true)}
             />
           </div>
         }
@@ -813,6 +819,15 @@ export default function ProductsPage() {
           onImported={async () => {
             await mutate();
             setSuccessMessage("Base produits importée et actualisée.");
+          }}
+        />
+      ) : null}
+      {isImportHistoryOpen ? (
+        <ImportHistoryDialog
+          open={isImportHistoryOpen}
+          onOpenChange={setIsImportHistoryOpen}
+          onChanged={async () => {
+            await mutate();
           }}
         />
       ) : null}

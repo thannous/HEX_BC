@@ -24,6 +24,7 @@ const LIST = "/api/catalogue/import-batches";
 const BATCH: CatalogueImportBatch = {
   id: "b0000000-0000-4000-8000-000000000001", kind: "workbook_articles", source_name: "bible-fictive.xlsm",
   created_at: "2026-11-25T10:00:00.000Z", undo_started_at: null, undone_at: null, total: 12, open: 10, can_undo: true,
+  template: null,
 };
 
 let answerList: (answer: Response | Error) => void;

@@ -415,6 +415,61 @@ describe("undoCatalogueImportBatch", () => {
     expect(viewer.rpcCalls).toEqual([]);
   });
 
+  // Template imports (« modèle produits et tarifs ») are undone as a whole by their own database function.
+  const templateBatch = (extra: FakeRow = {}): FakeRow => ({
+    id: BATCH, tenant_id: TENANT, kind: "product_price_template", source_name: "bible-chiffrage.xlsx",
+    created_at: "2026-12-09T10:00:00.000Z", created_by: ADMIN, undo_started_at: null, undone_at: null,
+    template_counts: { created_products: 2400, updated_products: 100, created_prices: 1800, skipped_prices: 3 },
+    ...extra,
+  });
+
+  it("undoes a template import in one call and says what it removed and restored", async () => {
+    const fake = seed("admin", { rpc: { undo_product_price_template_batch: () => ({
+      data: { status: "done", deleted_products: 2400, restored_products: 100, deleted_prices: 1800 },
+    }) } });
+    fake.tables.catalogue_import_batches = [templateBatch()];
+
+    expect(await undoCatalogueImportBatch(BATCH)).toEqual({ deleted: 2400, kept: 0, restored: 100, deleted_prices: 1800 });
+    expect(fake.rpcArgs).toEqual([{ name: "undo_product_price_template_batch", args: { p_batch_id: BATCH } }]);
+  });
+
+  it("refuses a template undo that would destroy later work, naming the articles, and changes nothing", async () => {
+    const blockers = Array.from({ length: 7 }, (_, index) => ({
+      product_id: uuid("9", index), reference: `REF-${index}`, designation: `Tube ${index}`,
+      reasons: index === 0 ? ["modified", "used"] : ["price_used"],
+    }));
+    const fake = seed("admin", { rpc: { undo_product_price_template_batch: () => ({
+      data: { status: "blocked", blocked_count: 7, blockers },
+    }) } });
+    fake.tables.catalogue_import_batches = [templateBatch()];
+
+    await expect(undoCatalogueImportBatch(BATCH)).rejects.toMatchObject({
+      status: 409,
+      code: "TEMPLATE_IMPORT_UNDO_BLOCKED",
+      message: "Cet import n’a pas été annulé : 7 articles ont changé depuis, et l’annulation déferait ce travail. "
+        + "REF-0 : modifié depuis l’import, utilisé depuis l’import ; REF-1 : un tarif importé est utilisé ; "
+        + "REF-2 : un tarif importé est utilisé ; REF-3 : un tarif importé est utilisé ; REF-4 : un tarif importé est utilisé ; "
+        + "et 2 autres. Rien n’a été modifié.",
+      details: { blockers },
+    });
+  });
+
+  it("lists a template import with its counts, and only to members of the company", async () => {
+    const fake = seed("engineer");
+    fake.tables.products = [];
+    fake.tables.catalogue_import_batches = [
+      templateBatch({ created_by: VIEWER }),
+      templateBatch({ id: OTHER_BATCH, tenant_id: OTHER_TENANT }),
+    ];
+
+    const { items } = await listCatalogueImportBatches();
+
+    expect(items).toEqual([expect.objectContaining({
+      id: BATCH, kind: "product_price_template", total: 2500, open: 0, can_undo: true,
+      template: { created_products: 2400, updated_products: 100, created_prices: 1800, skipped_prices: 3 },
+    })]);
+  });
+
   it("lists a started undo as resumable until the batch is marked undone", async () => {
     const fake = seed("admin");
     fake.tables.products = [];

@@ -132,9 +132,9 @@ export const catalogueImportContracts: RouteContract[] = [
     id: "list-catalogue-import-batches",
     method: "get",
     path: "/api/catalogue/import-batches",
-    summary: "Lister les imports du classeur de chiffrage",
+    summary: "Lister les imports du catalogue",
     description:
-      "Jusqu’à dix imports de l’entreprise active, par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée.",
+      "Jusqu’à dix imports de l’entreprise active (classeur de chiffrage et modèle produits et tarifs), par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée. Un import du modèle porte ses comptes dans template.",
     tags: ["Catalogue"],
     queryParameters: [
       { name: "cursor", schema: catalogueImportBatchCursorSchema, description: "Valeur next_cursor de la page précédente, au format date ISO 8601,UUID. Omettre pour la première page." },
@@ -148,9 +148,9 @@ export const catalogueImportContracts: RouteContract[] = [
     id: "undo-catalogue-import-batch",
     method: "post",
     path: "/api/catalogue/import-batches/{batchId}/undo",
-    summary: "Annuler un import du classeur de chiffrage",
+    summary: "Annuler un import du catalogue",
     description:
-      "Supprime ce que l’import a créé et que personne n’a touché depuis : brouillons non validés et non utilisés, références encore à vérifier. Le reste est conservé et compté. Réservé à un administrateur ou à l’auteur de l’import.",
+      "Classeur de chiffrage : supprime ce que l’import a créé et que personne n’a touché depuis (brouillons non validés et non utilisés, références encore à vérifier) ; le reste est conservé et compté. Modèle produits et tarifs : annule tout l’import ou rien ; supprime les articles, références fournisseur et tarifs créés et rend aux articles mis à jour leurs valeurs précédentes (restored). Si un article a été modifié ou utilisé depuis, rien n’est modifié (409, TEMPLATE_IMPORT_UNDO_BLOCKED, details.blockers nomme les articles et les raisons). Réservé à un administrateur ou à l’auteur de l’import.",
     tags: ["Catalogue"],
     pathParameters: [{ name: "batchId", schema: uuidSchema, description: "Identifiant UUID de l’import." }],
   },

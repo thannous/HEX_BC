@@ -120,6 +120,8 @@ export type ProductPriceTemplateImportSummary = {
   /** Lines left out because the catalogue has no such family or supplier, as listed by the preview. */
   excluded_products: number;
   excluded_prices: number;
+  /** The import's batch in the history: it can be undone, and the products page filters on it. */
+  batch_id: string;
 };
 
 /** The key that matches a product reference of the template with a catalogue product: trimmed, lower case (fr-FR). */

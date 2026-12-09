@@ -8,6 +8,7 @@ import {
   DownloadIcon,
   EllipsisIcon,
   FileSpreadsheetIcon,
+  HistoryIcon,
   InfoIcon,
   LayersIcon,
   TagsIcon,
@@ -39,6 +40,7 @@ export function ProductCatalogueMenu({
   workbookImportHref,
   supplierBasePreviewHref,
   onSupplyTypes,
+  onImportHistory,
 }: {
   stats: ProductCatalogueCounters;
   onTemplateImport: () => void;
@@ -48,6 +50,8 @@ export function ProductCatalogueMenu({
   supplierBasePreviewHref?: string;
   /** Opens the preferred supplier of each supply type (TI-691). */
   onSupplyTypes?: () => void;
+  /** Opens the recent imports of the catalogue, from where an import can be undone. */
+  onImportHistory?: () => void;
 }) {
   return (
     <DropdownMenu>
@@ -118,6 +122,12 @@ export function ProductCatalogueMenu({
             <DropdownMenuItem className="min-h-10 px-2" render={<Link href={supplierBasePreviewHref} />}>
               <DatabaseIcon aria-hidden="true" />
               Prévisualiser une base fournisseur
+            </DropdownMenuItem>
+          ) : null}
+          {onImportHistory ? (
+            <DropdownMenuItem className="min-h-10 px-2" onSelect={onImportHistory}>
+              <HistoryIcon aria-hidden="true" />
+              Historique des imports
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuItem className="min-h-10 px-2" render={<Link href="/dashboard/products/supplier-references" />}>

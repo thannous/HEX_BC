@@ -13,6 +13,8 @@ vi.mock("@/lib/catalogue/product-price-template", () => ({
 
 import { ProductPriceTemplateImport } from "./ProductPriceTemplateImport";
 
+const BATCH_ID = "b0000000-0000-4000-8000-000000000009";
+
 type ParsedResult = {
   version: string | null;
   products: Array<{
@@ -172,12 +174,13 @@ describe("ProductPriceTemplateImport", () => {
           can_create_suppliers: true,
           can_create_families: false,
         }
-        : { created_products: 0, updated_products: 1, created_prices: 1, skipped_prices: 0 };
+        : { created_products: 0, updated_products: 1, created_prices: 1, skipped_prices: 0, batch_id: BATCH_ID };
       return Response.json({ data });
     });
 
     render(<ProductPriceTemplateImport open onClose={vi.fn()} onImported={mocks.onImported} />);
-    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), xlsxFile());
+    const file = xlsxFile();
+    await user.upload(screen.getByLabelText("2. Sélectionner le fichier XLSX"), file);
     await screen.findByText("Acier → Inox");
     await user.click(screen.getByRole("checkbox", { name: "Inclure le tarif 2 pour TUBE-001" }));
     expect(screen.getByRole("button", { name: "Confirmer l'import" })).toBeDisabled();
@@ -192,7 +195,11 @@ describe("ProductPriceTemplateImport", () => {
       products: initial.products,
       prices: initial.prices,
       preview_fingerprint: "aperçu-1",
+      // The history of imports names the file.
+      source_name: file.name,
     });
+    // The page is told which import it was: its banner and filter name that batch.
+    expect(mocks.onImported).toHaveBeenCalledWith(expect.objectContaining({ batch_id: BATCH_ID, updated_products: 1 }));
   });
 
   it("empêche de contourner la version du classeur en excluant une ligne", async () => {

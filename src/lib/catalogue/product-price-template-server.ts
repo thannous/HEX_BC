@@ -59,6 +59,8 @@ export const productPriceTemplateImportSchema = z
     products: z.array(productTemplateRowSchema).max(MAX_TEMPLATE_ROWS),
     prices: z.array(supplierPriceTemplateRowSchema).max(MAX_TEMPLATE_ROWS),
     preview_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    /** The file's name, shown in the history of imports. */
+    source_name: z.string().trim().max(255).nullish(),
   })
   .refine((value) => value.products.length + value.prices.length > 0, {
     message: "Le fichier ne contient aucune ligne à importer.",
@@ -639,6 +641,7 @@ const templateImportResultSchema = z.object({
   updated_products: z.number().int().nonnegative(),
   created_prices: z.number().int().nonnegative(),
   skipped_prices: z.number().int().nonnegative(),
+  batch_id: z.uuid(),
 });
 
 export async function importProductPriceTemplate(
@@ -672,12 +675,15 @@ export async function importProductPriceTemplate(
   }] : []);
   const retainedPrices = [...new Map(plan.pricePlans.flatMap((price) =>
     "retained" in price && price.retained ? [[price.retained.id, price.retained] as const] : [])).values()];
-  const { data, error } = await plan.supabase.rpc("apply_product_price_template", {
+  // public.apply_product_price_template, recorded as a batch of the history that can be undone.
+  const { data, error } = await plan.supabase.rpc("import_product_price_template_batch", {
     product_rows: products,
     price_rows: prices,
     target_tenant_id: plan.tenantId,
     expected_created_prices: prices.length,
     expected_retained_prices: retainedPrices,
+    source_name: input.source_name || null,
+    file_price_count: plan.priceRows.length,
   });
 
   if (error?.message === "TEMPLATE_REFERENCE_LOST" || error?.code === "23505" || error?.code === "40P01" ||

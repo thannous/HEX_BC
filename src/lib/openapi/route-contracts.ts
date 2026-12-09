@@ -342,6 +342,7 @@ const templateImportSummarySchema = z.object({
   skipped_prices: z.number().int().nonnegative(),
   excluded_products: z.number().int().nonnegative(),
   excluded_prices: z.number().int().nonnegative(),
+  batch_id: z.uuid().describe("Import enregistré dans l’historique : il peut être annulé et sert de filtre à la liste des produits."),
 });
 const templateUnresolvedName = z.object({
   name: z.string(),
@@ -831,7 +832,7 @@ const administrationContracts: RouteContract[] = [
     method: "post",
     path: "/api/catalogue/template-import",
     summary: "Importer un template produits et prix",
-    description: "Applique ensemble les produits et les tarifs fournisseurs. Un échec annule toutes les écritures.",
+    description: "Applique ensemble les produits et les tarifs fournisseurs et enregistre l’import dans l’historique des imports du catalogue (batch_id), d’où il peut être annulé. Un échec annule toutes les écritures.",
     tags: ["Catalogue"],
     body: { schema: productPriceTemplateImportSchema, description: "Lignes produits et tarifs fournisseurs." },
     success: [{ status: "201", description: "Gabarit importé.",

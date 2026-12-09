@@ -21,6 +21,7 @@ const OTHER_PRODUCT_ID = "88888888-8888-4888-8888-888888888888";
 const OTHER_SUPPLIER_ID = "99999999-9999-4999-8999-999999999999";
 const TUBE_ID = "44444444-4444-4444-8444-444444444444";
 const UPDATED_AT = "2026-11-30T08:00:00+00:00";
+const BATCH_ID = "55555555-5555-4555-8555-555555555555";
 
 const product = {
   reference: "TUB-INOX-15",
@@ -73,7 +74,7 @@ function catalogue(
   };
   const filters: Array<[string, string, unknown]> = [];
   const rpc = vi.fn().mockResolvedValue({
-    data: { created_products: 0, updated_products: 0, created_prices: 0, skipped_prices: 0 },
+    data: { created_products: 0, updated_products: 0, created_prices: 0, skipped_prices: 0, batch_id: BATCH_ID },
     error: null,
   });
   const from = vi.fn((table: keyof typeof selected) => {
@@ -122,11 +123,17 @@ describe("product price template", () => {
   it("sends the new product and its resolved supplier price in one request", async () => {
     const { rpc, filters } = catalogue([], [storedSupplier]);
 
-    await importProductPriceTemplate({ products: [{ ...product, family: "tubes" }], prices: [price] });
+    const result = await importProductPriceTemplate({
+      products: [{ ...product, family: "tubes" }], prices: [price], source_name: "  bible-chiffrage.xlsx ",
+    });
 
+    expect(result).toEqual({
+      created_products: 0, updated_products: 0, created_prices: 0, skipped_prices: 1, excluded_products: 0, excluded_prices: 0,
+      batch_id: BATCH_ID,
+    });
     const id = rpc.mock.calls[0]?.[1].product_rows[0].id;
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("apply_product_price_template", {
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", {
       product_rows: [expect.objectContaining({
         id, is_new: true, reference: "TUB-INOX-15", supply_type_id: TUBE_ID, unit_price_cents: 337,
       })],
@@ -138,6 +145,8 @@ describe("product price template", () => {
       target_tenant_id: TENANT_ID,
       expected_created_prices: 1,
       expected_retained_prices: [],
+      source_name: "bible-chiffrage.xlsx",
+      file_price_count: 1,
     });
     expect(filters).toContainEqual(["products", "tenant_id", TENANT_ID]);
     expect(filters).toContainEqual(["suppliers", "tenant_id", TENANT_ID]);
@@ -155,7 +164,7 @@ describe("product price template", () => {
       prices: [price],
     });
 
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("apply_product_price_template", {
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", {
       product_rows: [expect.objectContaining({
         id: PRODUCT_ID, reference: "TUB-INOX-15", expected_updated_at: UPDATED_AT,
       })],
@@ -163,6 +172,8 @@ describe("product price template", () => {
       target_tenant_id: TENANT_ID,
       expected_created_prices: 1,
       expected_retained_prices: [],
+      source_name: null,
+      file_price_count: 1,
     });
     expect(listSupplyTypes).not.toHaveBeenCalled();
   });
@@ -218,11 +229,13 @@ describe("product price template", () => {
       ["supplier_pricebook", "tenant_id", TENANT_ID],
       ["supplier_pricebook", "supplier_catalog_item_id", [item.id]],
     ]));
-    write.mockResolvedValue({ data: { created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0 }, error: null });
+    write.mockResolvedValue({
+      data: { created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0, batch_id: BATCH_ID }, error: null,
+    });
     await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint })).resolves.toMatchObject({
       created_prices: 1, skipped_prices: 1,
     });
-    expect(write).toHaveBeenCalledExactlyOnceWith("apply_product_price_template", expect.objectContaining({
+    expect(write).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", expect.objectContaining({
       price_rows: [expect.objectContaining({ min_quantity: 5 })],
       expected_retained_prices: [tier],
     }));
@@ -287,7 +300,7 @@ describe("product price template", () => {
       message: "Fournisseur « comptoir demo » absent du catalogue : tarif non importé.",
     }]);
     await importProductPriceTemplate({ products: [product], prices: [price], preview_fingerprint: preview.fingerprint });
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("apply_product_price_template", expect.objectContaining({
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", expect.objectContaining({
       product_rows: [expect.objectContaining({ reference: "TUB-INOX-15" })],
       price_rows: [],
       expected_created_prices: 0,
@@ -317,11 +330,12 @@ describe("product price template", () => {
     expect(preview.prices.map(({ kind }) => kind)).toEqual(["create", "excluded", "excluded"]);
     expect(preview.unresolved.suppliers.map(({ name }) => name)).toEqual(["FDN", "BENE"]);
     expect(filters).toContainEqual(["supplier_aliases", "tenant_id", TENANT_ID]);
-    rpc.mockResolvedValue({ data: { created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0 }, error: null });
+    rpc.mockResolvedValue({ data: { created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0, batch_id: BATCH_ID }, error: null });
     await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint })).resolves.toEqual({
       created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0, excluded_products: 0, excluded_prices: 2,
+      batch_id: BATCH_ID,
     });
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("apply_product_price_template", expect.objectContaining({
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", expect.objectContaining({
       price_rows: [expect.objectContaining({ supplier_id: SUPPLIER_ID, supplier_name: "Comptoir Démo", min_quantity: 1 })],
     }));
   });
@@ -345,7 +359,7 @@ describe("product price template", () => {
       { reference: "TUB-INOX-20", kind: "create", message: undefined },
     ]);
     expect(preview.prices.map(({ kind }) => kind)).toEqual(["excluded", "create"]);
-    rpc.mockResolvedValue({ data: { created_products: 1, updated_products: 0, created_prices: 1, skipped_prices: 0 }, error: null });
+    rpc.mockResolvedValue({ data: { created_products: 1, updated_products: 0, created_prices: 1, skipped_prices: 0, batch_id: BATCH_ID }, error: null });
     await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint })).resolves.toMatchObject({
       created_products: 1, created_prices: 1, skipped_prices: 0, excluded_products: 1, excluded_prices: 1,
     });
