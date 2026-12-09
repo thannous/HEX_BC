@@ -1,6 +1,6 @@
 "use client";
 
-import { Keyboard, MapPinPlus } from "lucide-react";
+import { ArrowUpDown, Keyboard, MapPinPlus } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -67,9 +67,11 @@ export function usePosteObtain(unit: string | null | undefined): PosteObtain {
 
 /**
  * « Obtenir la quantité »: Tracer (L), Suivre un trait (U) on a length poste, Ajouter un repère (N) on a count poste, and
- * Saisir (Q, or F2) wherever an entry is offered, each a labelled button of the same width, with one line of how.
+ * Saisir (Q, or F2) wherever an entry is offered, each a labelled button of the same width, with one line of how; beside
+ * Saisir, « Liaisons verticales » (no key) where the affaire's rubric may give the poste its quantity (PosteVerticalLinks).
  */
-export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onEnter: (() => void) | null }) {
+export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { obtain: PosteObtain; onEnter: (() => void) | null;
+  onVerticalLinks?: (() => void) | null }) {
   const headingId = useId();
   const { marks } = obtain;
   // While the measures' panel is open, its own way in names the hand gestures: they are not said twice.
@@ -79,8 +81,8 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
   const howId = useId();
   // « Remplir une zone » on a page whose strokes cannot be read: dimmed, still focusable, its reason in the line of how.
   const fillRefusal = hand?.gestures.includes("fill") && hand.tool !== "fill" ? hand.fill.refusal : null;
-  const tools: Array<{ key: string; label: string; name: string; shortcut: string; icon: ReactNode; pressed?: boolean; disabled?: boolean;
-    refused?: boolean; onClick: () => void }> = [
+  const tools: Array<{ key: string; label: string; name: string; shortcut?: string; icon: ReactNode; pressed?: boolean; disabled?: boolean;
+    refused?: boolean; opens?: true; onClick: () => void }> = [
     // The gestures of the poste's measure (« Tracer une longueur » and « Suivre un trait du plan », or « Tracer une
     // surface » and « Remplir une zone » on a poste in m²), named as the toolbar names them.
     ...(hand ? hand.gestures.map((gesture) => ({ key: gesture, label: HAND_GESTURE_TOOLS[gesture].text,
@@ -89,7 +91,9 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
       onClick: () => hand.setTool(hand.tool === gesture ? null : gesture) })) : []),
     ...(marks ? [{ key: "count", label: "Ajouter un repère", name: "Ajouter un repère", shortcut: "N", icon: <MapPinPlus />, pressed: adding,
       disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
-    ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "Q", icon: <Keyboard />, onClick: onEnter }] : []),
+    ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "Q", icon: <Keyboard />, opens: true as const, onClick: onEnter }] : []),
+    ...(onEnter && onVerticalLinks ? [{ key: "vertical", label: "Liaisons verticales", name: "Reprendre les liaisons verticales",
+      icon: <ArrowUpDown />, opens: true as const, onClick: onVerticalLinks }] : []),
   ];
   if (!tools.length) return null;
   const how = hand ? hand.measure === "surface" ? fillRefusal ? `Touchez le plan point par point autour de la surface. ${fillRefusal}`
@@ -104,10 +108,10 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
           // Stacked, its icon and key over its word, so a narrow window (a tablet held sideways) never cuts the word.
           <Button key={tool.key} size="sm" variant="outline" className="h-auto min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2"
             aria-label={tool.name} aria-keyshortcuts={tool.shortcut}
-            aria-pressed={tool.key === "enter" ? undefined : Boolean(tool.pressed)} disabled={tool.disabled}
+            aria-pressed={tool.opens ? undefined : Boolean(tool.pressed)} disabled={tool.disabled}
             focusableWhenDisabled={tool.refused} aria-describedby={tool.refused && how ? howId : undefined} onClick={tool.onClick}>
             <span aria-hidden="true" className="flex items-center gap-1">
-              {tool.icon}<kbd className="font-mono text-micro font-normal opacity-70">{tool.shortcut}</kbd>
+              {tool.icon}{tool.shortcut ? <kbd className="font-mono text-micro font-normal opacity-70">{tool.shortcut}</kbd> : null}
             </span>
             <span className="text-center leading-tight [overflow-wrap:anywhere]">{tool.label}</span>
           </Button>

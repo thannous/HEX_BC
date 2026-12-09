@@ -41,6 +41,10 @@ import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeof
 import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
 import { vectorLengthNote, vectorLengthOffer, type VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
 import { useVectorRun, VectorLengthRetainAction, VectorRunLayer } from "@/components/takeoff/item-detail/VectorLengthRetain";
+import {
+  PosteVerticalLinksCheck, PosteVerticalLinksDialog, replacementPlanKey, rubricEntryOf, useVerticalLinksOffered,
+} from "@/components/takeoff/item-detail/PosteVerticalLinks";
+import { posteVerticalMeasure, RUBRIC_POSTE_SENTENCES, type RubricPrefill } from "@/lib/takeoff/vertical-register-poste";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
@@ -134,9 +138,10 @@ export type ItemDetailGestureRequest = {
   prefill?: TakeoffToolPrefill;
   /**
    * « Retenir » of the hand measures: the member's own total of the tracés on this plan, the entry's quantity, unit, scope
-   * (this plan), its « Calcul documenté » and the tool's note prefilled, every one still the member's to change.
+   * (this plan), its « Calcul documenté » and the tool's note prefilled, every one still the member's to change. Without a
+   * plan (« Liaisons verticales »), the entry's scope is chosen as for any entry.
    */
-  measure?: HandMeasurePrefill & { planKey: string };
+  measure?: HandMeasurePrefill & { planKey?: string };
 };
 
 /**
@@ -1013,6 +1018,34 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
       });
     }} /> : null;
+  // « Liaisons verticales » (PosteVerticalLinks): on a poste in a metric length or counted in units, where an entry is
+  // offered (the pane shows it beside « Saisir », on the same rule) and the affaire's rubric holds a vertical. Its dialog
+  // opens over this screen, for the poste it was opened on; « Retenir » opens the same entry as the hand measures',
+  // without a plan: the scope is chosen as for any entry. Afterwards, the entry whose note the rubric wrote is compared.
+  const verticalMeasure = posteVerticalMeasure(line?.expectedUnit);
+  const verticalOffered = useVerticalLinksOffered(projectId,
+    Boolean(line && verticalMeasure && canReview && onGesture && !blocked && !hideItem));
+  const [verticalFor, setVerticalFor] = useState<string | null>(null);
+  const retainRubric = (prefill: RubricPrefill, planKey?: string) => {
+    if (!line || !onGesture || !verticalMeasure) return;
+    if (confirming) {
+      setNotice("Une confirmation est déjà ouverte : terminez-la avant de reprendre les liaisons verticales.");
+      return;
+    }
+    const offered = offer("enter_quantity");
+    if (!offered.offered) {
+      setNotice(itemDetailGestureRefusalLabel("enter_quantity", offered));
+      return;
+    }
+    onGesture({ gesture: "enter_quantity", line, initial: prefill.quantity, key, measure: { quantity: prefill.quantity, unit: prefill.unit,
+      note: prefill.note, origin: RUBRIC_POSTE_SENTENCES.origin(verticalMeasure), ...(planKey ? { planKey } : {}) } });
+  };
+  const shownEntry = choice.kind === "reading" || choice.kind === "dossier" ? choice.reading?.entry : null;
+  const rubricEntry = line && verticalMeasure && !hideItem
+    ? rubricEntryOf([shownEntry, line.entry, ...line.readings.map((entry) => entry.entry)]) : null;
+  const verticalCheck = rubricEntry ? <PosteVerticalLinksCheck key={`${itemId}:${rubricEntry.scope}:${rubricEntry.planKey ?? ""}:${rubricEntry.revision}`}
+    projectId={projectId} entry={rubricEntry} version={version} canReplace={entryOffered && canReview && Boolean(onGesture)}
+    onReplace={(prefill, entry) => retainRubric(prefill, replacementPlanKey(entry))} /> : null;
   // The plan and its page on the table, for the shell's status bar.
   usePageStatus(!blocked && !hideItem && plan.view ? { sheet: plan.view.plan.name, page: pagePosition(plan.page, plan.pageCount) } : null);
   const surfaceHref = surfaceId && answer ? takeoffReviewHref({
@@ -1258,6 +1291,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
           showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
           vectorLength={vectorLength}
+          verticalLinks={verticalOffered ? () => setVerticalFor(itemId) : null} verticalCheck={verticalCheck}
           measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading ? (
             <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line} ask={measureAsk}
               plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
@@ -1464,6 +1498,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
         </CountSymbolSearchScope>
       </CountMarksScope>
       </NewPosteOnPlanProvider>
+      {verticalFor === itemId && verticalOffered && line && verticalMeasure && line.expectedUnit ? (
+        <PosteVerticalLinksDialog projectId={projectId} itemId={itemId} label={line.label} measure={verticalMeasure} unit={line.expectedUnit}
+          onClose={() => setVerticalFor(null)}
+          onRetain={(prefill) => {
+            setVerticalFor(null);
+            retainRubric(prefill);
+          }} />
+      ) : null}
       {canReview && !hideItem ? (
         <AddManualPosteDialog projectId={projectId} open={posteDialog} onOpenChange={setPosteDialog} plan={posteOnPlan}
           onAdded={(added) => {

@@ -82,8 +82,11 @@ type Pending = {
   reason: ItemSetAsideReason | null;
   /** The quantity « Saisir une quantité » starts with, given by a browser agent: said in the dialog, never its category. */
   agent?: number;
-  /** The member's own hand measures retained: the entry starts with their unit, plan, « Calcul documenté » and note. */
-  measure?: { unit: string; note: string; planKey: string; origin?: string };
+  /**
+   * The member's own hand measures retained: the entry starts with their unit, plan, « Calcul documenté » and note. The
+   * rubric's « Liaisons verticales » names no plan: the entry's scope is then chosen as for any entry.
+   */
+  measure?: { unit: string; note: string; planKey?: string; origin?: string };
   surveyNote?: string;
   surveyOnly?: boolean;
   /**
@@ -559,7 +562,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       ...(replacesWhole ? { preferWholeEntry: true } : {}),
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
       ...(agentQuantity === null ? {} : { agent: agentQuantity }),
-      ...(measure ? { measure: { unit: measure.unit, note: measure.note, planKey: measure.planKey,
+      ...(measure ? { measure: { unit: measure.unit, note: measure.note, ...(measure.planKey && { planKey: measure.planKey }),
         ...(measure.origin && { origin: measure.origin }) } } : {}),
       byTools: request.prefill !== undefined, surveyOnly: request.surveyOnly });
   };
