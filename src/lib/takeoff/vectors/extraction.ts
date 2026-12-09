@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
 import { PDF_PATH_GRID_STEPS_PER_POINT } from "@/lib/takeoff/vectors/geometry";
+import { decodeGlyphIndexTexts, readDrawnGlyphs, readGlyphContours } from "@/lib/takeoff/vectors/glyph-index-text";
 
 // Server extraction of one PDF page's vectors (TI-662 step 1): the stroked
 // paths, their style and layer, and the text with positions. pdfjs-dist legacy
@@ -70,7 +71,8 @@ import { PDF_PATH_GRID_STEPS_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 // (stopAtErrors) instead of returning what it read.
 
 // 6 (TI-751): a closed stroke drawn over its own fill is flagged (closed value 2, VectorPath.filled).
-export const VECTOR_EXTRACTION_VERSION = 6;
+// 7: the texts of a font embedded without its character table are given back their characters (glyph-index-text.ts).
+export const VECTOR_EXTRACTION_VERSION = 7;
 export const VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE = 15_000;
 /** V8 heap of the extraction process, measured on the heaviest plans of the bench (TI-662 load criterion). */
 export const VECTOR_EXTRACTION_HEAP_MB = 1536;
@@ -79,6 +81,10 @@ export const VECTOR_EXTRACTION_LIMITS = {
   maxInputBytes: 64 * 1024 * 1024,
   maxPoints: 12_000_000,
   maxTexts: 50_000,
+  /** A font file sent to the parent to prove its glyph order; a larger one leaves its texts as read. */
+  maxFontBytes: 8 * 1024 * 1024,
+  /** All the font files of one page: past it, the next fonts' texts stay as read. */
+  maxFontsBytes: 24 * 1024 * 1024,
   maxOutputBytes: 200 * 1024 * 1024,
 } as const;
 
@@ -97,7 +103,10 @@ async function main() {
   const { OPS, Util, AnnotationMode } = pdfjs;
   const task = pdfjs.getDocument({ data: new Uint8Array(bytes), standardFontDataUrl: input.packageRoot + "/standard_fonts/",
     cMapUrl: input.packageRoot + "/cmaps/", cMapPacked: true, wasmUrl: input.packageRoot + "/wasm/", iccUrl: input.packageRoot + "/iccs/",
-    useWorkerFetch: false, isEvalSupported: false, enableScripting: false, useSystemFonts: false, verbosity: 0, stopAtErrors: true });
+    useWorkerFetch: false, isEvalSupported: false, enableScripting: false, useSystemFonts: false, verbosity: 0, stopAtErrors: true,
+    // For a font whose texts hold control characters (glyph-index-text.ts): the widths it declares, the code and the
+    // character of each glyph shown, and the font file, which pdfjs would otherwise drop once the font is loaded.
+    fontExtraProperties: true });
   try {
     const pdf = await task.promise;
     if (input.page < 1 || input.page > pdf.numPages) throw new Error("page " + input.page + " out of 1.." + pdf.numPages);
@@ -128,7 +137,10 @@ async function main() {
     const PAGE = [0, 0, viewport.width, viewport.height];
     const EDGE = 0.01;
     // clear: inside a transparency group painted at ca 0, where nothing is printed.
-    let state = { ctm: [1, 0, 0, 1, 0, 0], color: "#000000", pattern: false, fillColor: "#000000", fillPattern: false, width: 1, dash: null, clip: PAGE, strokeAlpha: 1, fillAlpha: 1, clear: false };
+    let state = { ctm: [1, 0, 0, 1, 0, 0], color: "#000000", pattern: false, fillColor: "#000000", fillPattern: false, width: 1, dash: null, clip: PAGE, strokeAlpha: 1, fillAlpha: 1, clear: false, font: null };
+    // What each font shows (glyph-index-text.ts): for each code under 256, the character of the font file pdfjs draws
+    // (-1 when one code draws two), and whether every glyph came with its own code as its character.
+    const fontShows = new Map();
     let pendingClip = false;
     // The bounding boxes of the last FILL_MEMORY printed fill-only subpaths, bucketed by the point of their
     // corner (x0, y0), oldest first in each bucket.
@@ -327,6 +339,21 @@ async function main() {
         case OPS.endGroup: if (stack.length) state = stack.pop(); break;
         case OPS.clip: case OPS.eoClip: pendingClip = true; break;
         case OPS.paintFormXObjectEnd: if (stack.length) state = stack.pop(); break;
+        case OPS.setFont: state.font = typeof args[0] === "string" ? args[0] : null; break;
+        case OPS.showText: {
+          if (!state.font || !Array.isArray(args[0])) break;
+          let seen = fontShows.get(state.font);
+          if (!seen) { seen = { draws: {}, codeAsText: true }; fontShows.set(state.font, seen); }
+          for (const glyph of args[0]) {
+            if (!glyph || typeof glyph !== "object") continue;
+            const code = glyph.originalCharCode, char = typeof glyph.fontChar === "string" ? glyph.fontChar.codePointAt(0) : undefined;
+            if (typeof code !== "number" || glyph.unicode !== String.fromCharCode(code)) { seen.codeAsText = false; continue; }
+            if (code >= 256) continue;
+            const drawn = char === undefined ? -1 : char;
+            seen.draws[code] = seen.draws[code] === undefined || seen.draws[code] === drawn ? drawn : -1;
+          }
+          break;
+        }
         case OPS.setLineWidth: state.width = args[0]; break;
         case OPS.setDash: state.dash = dashOf(args[0], args[1]); break;
         case OPS.setGState:
@@ -335,6 +362,8 @@ async function main() {
             else if (key === "D") state.dash = dashOf(value[0], value[1]);
             else if (key === "CA") state.strokeAlpha = Number(value);
             else if (key === "ca") state.fillAlpha = Number(value);
+            // An ExtGState /Font sets the font without a setFont operator.
+            else if (key === "Font" && Array.isArray(value)) state.font = typeof value[0] === "string" ? value[0] : null;
           }
           break;
         case OPS.setStrokeRGBColor: state.color = String(args[0]).toLowerCase(); state.pattern = false; break;
@@ -697,10 +726,23 @@ async function main() {
     const t2 = performance.now();
     const content = await page.getTextContent();
     const texts = [];
+    const textFonts = [];
+    // A font whose texts hold control characters returned glyph indices as characters: its name, the widths it
+    // declares for the codes of the page and its embedded file go to the parent, which decides whether it knows
+    // their characters (glyph-index-text.ts).
+    const glyphCoded = new Map();
     const lin = [vt[0], vt[1], vt[2], vt[3]];
     for (const item of content.items) {
       if (typeof item.str !== "string" || !item.str.trim()) continue;
       if (texts.length >= input.maxTexts) throw new Error("text budget");
+      const fontName = typeof item.fontName === "string" ? item.fontName : null;
+      textFonts.push(fontName);
+      if (fontName && !glyphCoded.has(fontName)) {
+        for (let k = 0; k < item.str.length; k++) {
+          const code = item.str.charCodeAt(k);
+          if (code < 32 && (code < 9 || code > 13)) { glyphCoded.set(fontName, glyphCoded.size); break; }
+        }
+      }
       const tr = item.transform;
       const x = vt[0] * tr[4] + vt[2] * tr[5] + vt[4], y = vt[1] * tr[4] + vt[3] * tr[5] + vt[5];
       const dx = lin[0] * tr[0] + lin[2] * tr[1], dy = lin[1] * tr[0] + lin[3] * tr[1];
@@ -711,11 +753,33 @@ async function main() {
         width: Math.round(item.width * pageScale * 100) / 100, height: Math.round(Math.hypot(ux, uy) * 100) / 100,
         angle: Math.round(Math.atan2(dy, dx) * 10000) / 10000 });
     }
+    const fonts = [];
+    let fontBytes = 0;
+    for (const [fontName, index] of glyphCoded) {
+      let font = null;
+      try { font = page.commonObjs.get(fontName); } catch { font = null; }
+      const widths = {};
+      texts.forEach((text, position) => {
+        if (textFonts[position] !== fontName) return;
+        text.font = index;
+        for (let k = 0; k < text.str.length; k++) {
+          const code = text.str.charCodeAt(k);
+          const width = font && font.widths && typeof font.widths[code] === "number" ? font.widths[code] : font && font.defaultWidth;
+          if (typeof width === "number" && Number.isFinite(width)) widths[code] = width;
+        }
+      });
+      const cidTrueType = !!font && font.composite === true && font.type === "CIDFontType2";
+      const data = cidTrueType && font.data instanceof Uint8Array && font.data.length <= input.maxFontBytes && fontBytes + font.data.length <= input.maxFontsBytes ? font.data : null;
+      if (data) fontBytes += data.length;
+      const seen = fontShows.get(fontName) || { draws: {}, codeAsText: false };
+      fonts[index] = { name: String(font && font.name || "").slice(0, 200), cidTrueType, widths, draws: seen.draws, codeAsText: seen.codeAsText,
+        file: data ? Buffer.from(data.buffer, data.byteOffset, data.length).toString("base64") : null };
+    }
     const t3 = performance.now();
     const view = Array.from(page.view);
     write({ ok: true, version: input.version, page: input.page, pages: pdf.numPages,
       width: viewport.width, height: viewport.height, userUnit: page.userUnit, rotate: page.rotate, view,
-      layers, groups, texts, paths, points: Buffer.from(points.buffer, 0, used * 4).toString("base64"),
+      layers, groups, texts, fonts, paths, points: Buffer.from(points.buffer, 0, used * 4).toString("base64"),
       counts: { ...counts, imageCoverage: covered.reduce((sum, cell) => sum + cell, 0) / (GRID * GRID) },
       timings: { operators_ms: Math.round(t1 - t0), walk_ms: Math.round(t2 - t1), text_ms: Math.round(t3 - t2) },
       memory: { max_rss_kb: process.resourceUsage().maxRSS, heap_used_mb: Math.round(process.memoryUsage().heapUsed / 1048576) } });
@@ -739,12 +803,23 @@ const TextSchema = z.object({
   str: z.string().max(500), x: z.number().finite(), y: z.number().finite(), width: z.number().finite(),
   height: z.number().finite().nonnegative(), angle: z.number().finite(),
 }).strict();
+/** A text as the child returns it: `font` indexes `fonts` when its font returned glyph indices as characters. */
+const RawTextSchema = TextSchema.extend({ font: z.number().int().nonnegative().optional() }).strict();
+const GlyphFontSchema = z.object({
+  name: z.string().max(200), cidTrueType: z.boolean(), widths: z.record(z.string(), z.number().finite()),
+  /** For each code under 256 the page shows in the font, the character of the font file pdfjs draws for it (-1: unknown). */
+  draws: z.record(z.string(), z.number().int().min(-1)),
+  /** Whether every glyph of the font came with its own code as its character (no ToUnicode, no encoding mapped it). */
+  codeAsText: z.boolean(),
+  /** The embedded font file as pdfjs kept it, in base64, or null when it has none or exceeds maxFontBytes or maxFontsBytes. */
+  file: z.string().nullable(),
+}).strict();
 const OutputSchema = z.discriminatedUnion("ok", [
   z.object({
     ok: z.literal(true), version: z.literal(VECTOR_EXTRACTION_VERSION), page: z.number().int().positive(), pages: z.number().int().positive(),
     width: z.number().positive(), height: z.number().positive(), userUnit: z.number().positive(), rotate: z.number().int(),
     view: z.array(z.number()).length(4), layers: z.array(LayerSchema), groups: z.array(GroupKeySchema),
-    texts: z.array(TextSchema), paths: z.array(z.number().int().nonnegative()), points: z.string(),
+    texts: z.array(RawTextSchema), fonts: z.array(GlyphFontSchema), paths: z.array(z.number().int().nonnegative()), points: z.string(),
     counts: z.object({
       operators: z.number().int(), strokePaths: z.number().int(), fillPaths: z.number().int(), clipPaths: z.number().int(),
       images: z.number().int(), imageCoverage: z.number().min(0).max(1),
@@ -805,7 +880,11 @@ function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: numbe
   }
   return {
     page: raw.page, pages: raw.pages, width: raw.width, height: raw.height, userUnit: raw.userUnit, rotate: raw.rotate,
-    layers: raw.layers, groups: raw.groups, texts: raw.texts, paths, points, counts: raw.counts,
+    layers: raw.layers, groups: raw.groups, paths, points, counts: raw.counts,
+    texts: decodeGlyphIndexTexts(raw.texts, raw.fonts.map(({ file, draws, ...font }) => {
+      const bytes = file === null ? null : Buffer.from(file, "base64");
+      return { ...font, contours: bytes && readGlyphContours(bytes), drawsCode: bytes ? readDrawnGlyphs(bytes, draws) : {} };
+    })).map(({ str, x, y, width, height, angle }) => ({ str, x, y, width, height, angle })),
     timings: { ...raw.timings, total_ms: Math.round(totalMs) }, memory: raw.memory,
   };
 }
@@ -837,7 +916,7 @@ export async function extractVectorPage(bytes: Uint8Array, page: number,
   const child = spawn(process.execPath, [
     `--max-old-space-size=${VECTOR_EXTRACTION_HEAP_MB}`, "-e", VECTOR_EXTRACTION_SCRIPT,
     JSON.stringify({ ...pdfjsLocation(), page, version: VECTOR_EXTRACTION_VERSION,
-      maxPoints: VECTOR_EXTRACTION_LIMITS.maxPoints, maxTexts: VECTOR_EXTRACTION_LIMITS.maxTexts,
+      maxPoints: VECTOR_EXTRACTION_LIMITS.maxPoints, maxTexts: VECTOR_EXTRACTION_LIMITS.maxTexts, maxFontBytes: VECTOR_EXTRACTION_LIMITS.maxFontBytes, maxFontsBytes: VECTOR_EXTRACTION_LIMITS.maxFontsBytes,
       includeFilledSymbols: options.includeFilledSymbols === true }),
   ], {
     stdio: ["pipe", "pipe", "ignore"],
