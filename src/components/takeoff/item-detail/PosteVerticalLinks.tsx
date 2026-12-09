@@ -66,7 +66,8 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const live = useRef(true);
-  useEffect(() => () => { live.current = false; }, []);
+  // Set on each mount: a development double mount (StrictMode) would otherwise leave it false and « Retenir » stuck.
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   const read = async () => unwrapTakeoffActionResult(await loadPosteVerticalRegisterAction(projectId, itemId));
   const [attempt, setAttempt] = useState(0);
@@ -160,7 +161,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
           ) : (
             <>
               {changed ? <p role="status" className="text-warning">{SAY.changed}</p> : null}
-              {view.scopes.length > 2 ? (
+              {view.scopes.length > 1 ? (
                 <div className="flex flex-col gap-1">
                   <label htmlFor={scopeId} className="typo-meta">Gaine</label>
                   <NativeSelect id={scopeId} className="sm:w-64" value={scopeValue(view.scope)} disabled={busy}

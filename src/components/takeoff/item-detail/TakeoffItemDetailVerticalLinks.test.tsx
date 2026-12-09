@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -163,14 +163,18 @@ function FreshCache({ children }: { children: ReactNode }) {
   return <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, focusThrottleInterval: 0 }}>{children}</SWRConfig>;
 }
 
+function StrictFreshCache({ children }: { children: ReactNode }) {
+  return <StrictMode><FreshCache>{children}</FreshCache></StrictMode>;
+}
+
 let member = 0;
-function open() {
+function open(wrapper = FreshCache) {
   const href = takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC,
     from: `postePlan=${PLAN_RDC}&tab=jobs` });
   const url = new URL(href, "https://app.test");
   window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   member += 1;
-  return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey={`tenant:member-${member}`} />, { wrapper: FreshCache });
+  return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey={`tenant:member-${member}`} />, { wrapper });
 }
 
 async function settle() {
@@ -282,6 +286,25 @@ describe("TakeoffItemDetailScreen, « Liaisons verticales »", () => {
     expect(rubricDialog().getByLabelText("Gaine")).toBeDisabled();
     await act(async () => { release(); });
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeInTheDocument());
+  });
+
+  it("retains under a development double mount (StrictMode): the entry opens, the dialog is not left busy", async () => {
+    open(StrictFreshCache);
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 18,50 ml" }));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeInTheDocument());
+  });
+
+  it("offers the gaine even when the rubric holds a single one: its note then follows that gaine only", async () => {
+    scenario.register = { ...BASE, verticals: BASE.verticals.filter((vertical) => vertical.shaft_id === GT1) };
+    scenario.verticals = 2;
+    open();
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
+    const gaine = await rubricDialog().findByLabelText("Gaine");
+    expect(within(gaine).getAllByRole("option").map((option) => option.textContent)).toEqual(["Toute l’affaire", "GT 1"]);
   });
 
   it("is not offered on a poste in m², beside « Saisir », and the rubric is not read", async () => {
