@@ -231,6 +231,18 @@ export function isDirectedFamily(network: NetworkCode) {
  * when it names two networks, none. Directions written as words are not read.
  */
 export function networksNamedAnywhere(text: string): NetworkCode[] {
+  const found = new Set(networksNamedIn(text, true));
+  if (!found.size) return [];
+  const combined = combinedNetwork(found);
+  return combined === "two" ? [...found] : [combined];
+}
+
+/** The networks a text names in full (« eaux usées », « eau chaude sanitaire »), each as named: EU and EV stay two. */
+export function networksNamedInFull(text: string): NetworkCode[] {
+  return networksNamedIn(text, false);
+}
+
+function networksNamedIn(text: string, codes: boolean) {
   const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
   const found = new Set<NetworkCode>();
   for (let index = 0; index < words.length;) {
@@ -240,13 +252,11 @@ export function networksNamedAnywhere(text: string): NetworkCode[] {
       index += name[0].length;
       continue;
     }
-    const code = NETWORK_TOKENS[words[index]];
+    const code = codes ? NETWORK_TOKENS[words[index]] : undefined;
     if (code) found.add(code);
     index += 1;
   }
-  if (!found.size) return [];
-  const combined = combinedNetwork(found);
-  return combined === "two" ? [...found] : [combined];
+  return [...found];
 }
 
 /**

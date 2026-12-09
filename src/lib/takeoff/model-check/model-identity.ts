@@ -1,8 +1,9 @@
 import { resolveNetworkSize } from "@/lib/takeoff/rules/network-diameters";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { isDirectedFamily, networkOfLegendText, networkOfSegments, networksNamedAnywhere, normalizeToken, parsePipeLabel }
-  from "@/lib/takeoff/vectors/vocabulary";
+import {
+  isDirectedFamily, networkOfLegendText, networkOfSegments, networksNamedAnywhere, networksNamedInFull, normalizeToken, parsePipeLabel,
+} from "@/lib/takeoff/vectors/vocabulary";
 
 /**
  * What a row of the BIM model and a poste of the list name, read the same way so that they can be compared (« Comparer à la
@@ -125,12 +126,46 @@ export function modelKeyOf(row: { label: string; category: string | null; networ
 
 const LENGTH_METRES: Record<string, number> = { m: 1, ml: 1, mm: 0.001, cm: 0.01 };
 
-/** Networks a text names by their codes (one, or several: an ambiguity kept as such), a code of the model included. */
+/** A compound code of the model (« ECS-NORD ») as a text writes it: its separator as is, nothing that prolongs it. */
+function writtenCode(key: string) {
+  const code = key.replace(/[/+-]/g, (separator) => `\\${separator}`);
+  // Neither a letter or digit, nor a separator followed by a word, spaced out or not (« ECS-NORD-EST », « ECS-NORD - EST »,
+  // « EST / ECS-NORD »), on either side.
+  return new RegExp(`(?<![A-Z0-9])(?<![A-Z0-9]\\s*[/+-]\\s*)${code}(?![A-Z0-9])(?!\\s*[/+-]\\s*[A-Z0-9])`, "g");
+}
+
+/** Hyphens as typography writes them (U+2010, U+2011, U+2012, U+2013, U+2212): a code's « - », within it or prolonging it. */
+const DASHES = /[\u2010-\u2013\u2212]/g;
+
+/** The model's compound codes a text writes in full, and the text left outside them, in capitals without accents. */
+function compoundCodes(text: string, modelNetworks: readonly ModelNetwork[]) {
+  const normalized = normalizeToken(text.replace(DASHES, "-"));
+  const found = new Map<string, ModelNetwork>();
+  let outside = normalized;
+  for (const network of modelNetworks) {
+    if ((NETWORKS as Record<string, unknown>)[network.key] || !/[/+-]/.test(network.key)) continue;
+    for (const { index, 0: written } of normalized.matchAll(writtenCode(network.key))) {
+      found.set(network.key, network);
+      outside = outside.slice(0, index) + " ".repeat(written.length) + outside.slice(index + written.length);
+    }
+  }
+  return { found: [...found.values()], outside };
+}
+
+/**
+ * Networks a text names by their codes (one, or several: an ambiguity kept as such), a code of the model included. A
+ * compound code of the model written in full (« ECS-NORD ») is one mention: its known codes (« ECS ») are read only
+ * outside it, where any network named, by code or in full, is one more (« EV-NORD et eaux usées »). `read`: that text.
+ */
 function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
-  const words = modelWords(text);
+  const compound = compoundCodes(text, modelNetworks);
+  const read = compound.found.length ? compound.outside : text;
+  // Outside a compound code, a code stuck to a « + » is a code of its own (« ECS-NORD +EF »).
+  const words = modelWords(compound.found.length ? read.replace(/\+/g, " ") : read);
   const networks = new Map<string, ModelNetwork>();
-  let known = parsePipeLabel(text).network ?? networkOfSegments(words);
-  if (known) networks.set(known, vocabularyNetwork(known));
+  // The size's series is the network's, a compound code's included (« ECS-NORD acier DN100 » is steel ECS).
+  let known = parsePipeLabel(text).network ?? networkOfSegments(modelWords(text));
+  if (known && !compound.found.length) networks.set(known, vocabularyNetwork(known));
   // Every network the text names, even when its first words give one (« Tube EF et ECS Ø20 »): two stay an ambiguity. A
   // code with its direction is one mention (« CHW-S », « HW aller »): its family alone is not a second network.
   const refined = new Map<NetworkCode, NetworkCode>(), bare = new Set<NetworkCode>();
@@ -147,6 +182,7 @@ function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
     networks.delete(family);
     if (known === family) known = directed;
   }
+  for (const network of compound.found) networks.set(network.key, network);
   for (const network of modelNetworks) {
     if (networks.has(network.key) || (NETWORKS as Record<string, unknown>)[network.key]) continue;
     const parts = modelWords(network.key.replace(/[/+-]/g, " "));
@@ -154,7 +190,10 @@ function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
       networks.set(network.key, network);
     }
   }
-  return { known, networks };
+  if (compound.found.length) {
+    for (const code of networksNamedInFull(read)) if (!networks.has(code) && !refined.has(code)) networks.set(code, vocabularyNetwork(code));
+  }
+  return { known, networks, read };
 }
 
 /**
@@ -167,9 +206,11 @@ export function posteIdentityOf(label: string, unit: string, modelNetworks: read
   const text = label.replace(/(?<![\p{L}\p{N}])[ée]p(?:aisseur)?\.?\s*(?=\d)/giu, " ");
   const words = modelWords(text);
   const pipe = parsePipeLabel(text);
-  let { known, networks } = networksNamedBy(text, modelNetworks);
-  // Two networks named in full (« Tube cuivre eau froide et ECS ») are an ambiguity, as two codes are.
-  const anywhere = networksNamedAnywhere(text);
+  const named = networksNamedBy(text, modelNetworks);
+  let { known, networks } = named;
+  // Two networks named in full (« Tube cuivre eau froide et ECS ») are an ambiguity, as two codes are; outside a compound
+  // code of the model only (« EF/ECS »).
+  const anywhere = networksNamedAnywhere(named.read);
   if (anywhere.length > 1 && networks.size < 2) for (const code of anywhere) networks.set(code, vocabularyNetwork(code));
   // One network named in full (« Tube cuivre eau froide Ø20 ») is the designation's own, before any section, and its
   // series resolves the size. A family whose direction is written in words (« retour eau glacée ») is not read so: its

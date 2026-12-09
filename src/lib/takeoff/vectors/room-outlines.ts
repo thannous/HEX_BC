@@ -8,7 +8,7 @@ import {
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import { activeCalibrationChecks, calibrationZone } from "@/lib/takeoff/vectors/calibration-check";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
-import { pointInRing, pointsToGeometryMetres, pointsToMetres, ringArea } from "@/lib/takeoff/vectors/geometry";
+import { pointInRing, pointsToGeometryMetres, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import {
   VECTOR_PERSISTENCE_SCHEMA_VERSION,
   type VectorItemGeometry,
@@ -43,12 +43,26 @@ export function roomOutlineIntersectionPieces(first: RoomOutlinePoint[], second:
   }));
 }
 
+/** Shoelace area relative to the first vertex. Small symbols far from the paper origin
+ * should not lose the area of a wall band to cancellation between large coordinate products. */
+export function outlineRingArea(ring: ReadonlyArray<readonly number[]>) {
+  if (ring.length < 3) return 0;
+  const [x0, y0] = ring[0]!;
+  let twiceArea = 0;
+  for (let i = 2; i < ring.length; i++) {
+    const [ax, ay] = ring[i - 1]!;
+    const [bx, by] = ring[i]!;
+    twiceArea += (ax - x0) * (by - y0) - (bx - x0) * (ay - y0);
+  }
+  return Math.abs(twiceArea) / 2;
+}
+
 function multiPolygonArea(polygons: RoomOutlinePoint[][][]) {
   return polygons.reduce(
     (area, polygon) =>
       area +
       polygon.reduce((subtotal, ring, index) => {
-        const current = ringArea(ring.flat(), 0, ring.length);
+        const current = outlineRingArea(ring);
         return subtotal + (index === 0 ? current : -current);
       }, 0),
     0,
@@ -61,7 +75,7 @@ export function roundAreaM2(area: number) {
 
 export function measureRoomOutlineArea(outline: readonly RoomOutlinePoint[]) {
   if (outline.length < 3) return 0;
-  return roundAreaM2(ringArea(outline.flat(), 0, outline.length));
+  return roundAreaM2(outlineRingArea(outline));
 }
 
 export function roomOutlineInsidePage(outline: readonly RoomOutlinePoint[], pageBoundsM: readonly [number, number]) {

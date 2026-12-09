@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -40,9 +41,7 @@ beforeEach(async () => {
 });
 
 describe("makeSymbolReader on a drawn page", () => {
-  it("renders at the usual size when the finer picture of a small example cannot be made", async () => {
-    vi.mocked(renderPdfPages).mockImplementationOnce(async () => ({ status: "complete", timedOut: false, pageCount: 1,
-      pages: [{ page: 1, text: "", textTruncated: false, image: null, imageIssue: "too_large", droppedImages: 0, renderMs: 1, failed: false }] }) as never);
+  async function pumpExample() {
     const [{ geometry }] = await countMarkPageFrames(sheet.bytes, [1]);
     const source = { bytes: sheet.bytes, page: 1, geometry };
     const pump = sheet.truth.find((pin) => pin.organ === "pompe")!;
@@ -50,7 +49,14 @@ describe("makeSymbolReader on a drawn page", () => {
     const half = 2 / sheet.size.width;
     const x = pump.x / sheet.size.width, y = pump.y / sheet.size.height;
     const example = { x0: x - half, y0: y - half, x1: x + half, y1: y + half };
-
+    return { source, example };
+  }
+  const timeout: Awaited<ReturnType<typeof renderPdfPages>> = { status: "partial", timedOut: true, pageCount: 1,
+    pages: [], missingPages: [1], canvasAvailable: true, durationMs: 0 };
+  it.each(["too_large", "timeout"])("renders at the usual size when the finer sample reports %s", async (reason) => {
+    vi.mocked(renderPdfPages).mockResolvedValueOnce(reason === "timeout" ? timeout : { status: "complete", timedOut: false, pageCount: 1,
+      pages: [{ page: 1, text: "", textTruncated: false, image: null, imageIssue: "too_large", droppedImages: 0, renderMs: 1, failed: false }] } as never);
+    const { source, example } = await pumpExample();
     const search = await makeSymbolReader(source, example, performance.now() + 20_000);
     expect(search).not.toBeNull();
     const found = await search!({ ...source, answerId: "answer-1", itemId: "item-1", fileId: "file-1", revision: "A" }, []);
@@ -58,5 +64,46 @@ describe("makeSymbolReader on a drawn page", () => {
     expect(found.marks.length).toBeGreaterThan(0);
     // The finer picture once, then the example and the sheet searched both at the usual size.
     expect(pictureEdges()).toEqual([4800, 1600, 1600]);
+  }, 30_000);
+
+  it.each(["time left", "page expired", "cancelled"])("bounds the target fallback after timeout: %s", async (state) => {
+    const { source, example } = await pumpExample();
+    const search = await makeSymbolReader(source, example, performance.now() + 20_000);
+    expect(search).not.toBeNull();
+    // Keep the symbols at the same paper size on a larger target sheet: the requested target edge exceeds 1600.
+    const document = await PDFDocument.load(sheet.bytes);
+    const [page] = document.getPages();
+    page.setSize(page.getWidth() * 2, page.getHeight() * 2);
+    const bytes = await document.save();
+    const [{ geometry }] = await countMarkPageFrames(bytes, [1]);
+    const controller = new AbortController();
+    const started = performance.now();
+    let now = started;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      vi.mocked(renderPdfPages).mockImplementationOnce(async (_bytes, options) => {
+        const budget = options.limits!.timeoutMs!;
+        expect(budget).toBeLessThan(4_000);
+        now += state === "page expired" ? 4_001 : budget;
+        if (state === "cancelled") controller.abort();
+        return timeout;
+      });
+      const found = await search!({ bytes, page: 1, geometry, answerId: "a", itemId: "i", fileId: "f", revision: "A" }, [],
+        { signal: controller.signal, aborted: () => controller.signal.aborted });
+      const edges = pictureEdges();
+      expect(edges[1]).toBeGreaterThan(1600);
+      if (state === "time left") {
+        expect(edges.slice(2)).toEqual([1600, 1600]);
+        for (const [, options] of vi.mocked(renderPdfPages).mock.calls.slice(2)) {
+          expect(options.limits!.timeoutMs).toBeLessThanOrEqual(started + 4_000 - now);
+        }
+        expect(found.marks.length).toBeGreaterThan(0);
+      } else {
+        expect(edges).toHaveLength(2);
+        expect(found.status).toBe("limit");
+      }
+    } finally {
+      clock.mockRestore();
+    }
   }, 30_000);
 });

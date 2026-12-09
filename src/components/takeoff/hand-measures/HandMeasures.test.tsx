@@ -896,3 +896,25 @@ describe("in « Plan seul »", () => {
     expect(screen.getByRole("region", { name: "Mesures à la main", hidden: true })).not.toBeVisible();
   });
 });
+
+describe("the scope around the screen", () => {
+  it("keeps what it holds mounted while the poste's plan arrives and leaves, an open fold staying open", async () => {
+    const { client } = double({ pages: [page()] });
+    const scope = (shown: typeof target | null) => (
+      <HandMeasuresScope projectId={PROJECT} target={shown} page={1} client={client} showPage={() => undefined}>
+        <details data-testid="pli"><summary>Pourquoi la lecture n’a rien trouvé</summary><p>Non trouvé.</p></details>
+      </HandMeasuresScope>
+    );
+    // Opened before the plan is resolved, as a member may open the detail's fold while the poste is read.
+    const { rerender } = render(scope(null));
+    const fold = screen.getByTestId("pli") as HTMLDetailsElement;
+    fold.open = true;
+    rerender(scope(target));
+    await screen.findByTestId("mesures-main-annonce");
+    expect(screen.getByTestId("pli")).toBe(fold);
+    expect(fold.open).toBe(true);
+    rerender(scope(null));
+    expect(screen.getByTestId("pli")).toBe(fold);
+    expect(fold.open).toBe(true);
+  });
+});

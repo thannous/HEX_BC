@@ -1151,7 +1151,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // The shared bands of its sheets leave out of the total what another sheet counts (shared-bands), and say it.
   const banded = useHandBandExclusion(view, itemId, measure, summary.total);
 
-  if (!target || !served) return <>{children}</>;
+  // The same provider with or without a poste served: a target arriving (the plan resolved) or leaving must not change
+  // the element around the screen, which would mount everything under it again (an open fold closes, the plan redraws).
+  if (!target || !served) return <HandMeasuresContext.Provider value={null}>{children}</HandMeasuresContext.Provider>;
   const value: HandMeasuresContextValue = {
     status, itemId, unit: target.unit, measure, gestures, page, view, pageView, traces, frame: shownFrame, setFrame, canEdit, readOnly, frozen, pointingBlocked,
     tool, setTool, draft: tip, laid: draftPoints.length, draftValue, preview, caught: tipCaught, pointer, movePointer: setPointer, act,

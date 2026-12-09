@@ -94,6 +94,7 @@ import {
   extractVectorPage, VECTOR_EXTRACTION_LIMITS, VectorExtractionError, type VectorPageExtraction,
 } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres, polylineLength } from "@/lib/takeoff/vectors/geometry";
+import { buildTrueType, contoursFor, glyphOf, glyphs } from "@/lib/takeoff/vectors/glyph-index-text.test-fixtures";
 import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
@@ -113,6 +114,27 @@ function addRawPage(doc: PDFDocument, size: [number, number], content: string[],
   page.node.set(PDFName.of("Resources"), doc.context.obj(resources));
   page.node.set(PDFName.of("Contents"), doc.context.register(doc.context.stream(content.join("\n"))));
   return page;
+}
+
+/** A CIDToGIDMap stream: each CID to the glyph of its number, but those `moved` sends elsewhere. */
+function cidToGidStream(moved: Record<number, number>) {
+  const map = new Uint8Array(2 * 256);
+  for (let cid = 0; cid < 256; cid += 1) {
+    const glyph = moved[cid] ?? cid;
+    map[2 * cid] = glyph >> 8;
+    map[2 * cid + 1] = glyph & 0xff;
+  }
+  return map;
+}
+
+/** A ToUnicode CMap that maps these codes alone. */
+function toUnicodeCMap(chars: Record<number, string>) {
+  const hex = (value: number) => value.toString(16).padStart(4, "0");
+  const lines = Object.entries(chars).map(([code, char]) => `<${hex(Number(code))}> <${hex(char.charCodeAt(0))}>`);
+  return "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Partial def /CMapType 2 def\n"
+    + "1 begincodespacerange <0000> <FFFF> endcodespacerange\n"
+    + `${lines.length} beginbfchar\n${lines.join("\n")}\nendbfchar\n`
+    + "endcmap CMapName currentdict /CMap defineresource pop end end";
 }
 
 function fontResources(doc: PDFDocument, font: PDFFont) {
@@ -610,6 +632,76 @@ describe("extractVectorPage", () => {
     expect(label!.height).toBeCloseTo(10, 2);
     expect(label!.width).toBeCloseTo(font!.widthOfTextAtSize("DN 50", 10), 1);
     expect(extraction.paths).toHaveLength(0);
+  });
+
+  it("reads the texts of a font embedded without its character table only when its file proves its glyph order", SPAWN, async () => {
+    // A CID TrueType font coded by glyph index, without ToUnicode; its file has neither cmap nor glyph names.
+    const lines = ["ECHELLE 1/100ème", "14.02 m²", "Lot 3 : sanitaires"];
+    const coded = lines.map(glyphs).sort();
+    const build = (name: string, contours: number[] | null, { cidToGid, toUnicode }: { cidToGid?: Record<number, number>; toUnicode?: Record<number, string> } = {}) => buildPdf((doc) => {
+      const file = contours ? buildTrueType(contours) : null;
+      const descriptor = doc.context.register(doc.context.obj({ Type: "FontDescriptor", FontName: name, Flags: 32,
+        FontBBox: [-665, -325, 2000, 1006], ItalicAngle: 0, Ascent: 905, Descent: -212, CapHeight: 716, StemV: 80,
+        ...(file ? { FontFile2: doc.context.register(doc.context.flateStream(file, { Length1: file.length })) } : {}) }));
+      const descendant = doc.context.register(doc.context.obj({ Type: "Font", Subtype: "CIDFontType2", BaseFont: name,
+        CIDSystemInfo: { Registry: PDFString.of("Adobe"), Ordering: PDFString.of("Identity"), Supplement: 0 },
+        FontDescriptor: descriptor, DW: 556, W: [3, [278], 17, [278], 18, [278], 80, [833], 240, [333]],
+        CIDToGIDMap: cidToGid ? doc.context.register(doc.context.flateStream(cidToGidStream(cidToGid))) : "Identity" }));
+      const font = doc.context.register(doc.context.obj({ Type: "Font", Subtype: "Type0", BaseFont: name, Encoding: "Identity-H",
+        DescendantFonts: [descendant], ...(toUnicode ? { ToUnicode: doc.context.register(doc.context.flateStream(toUnicodeCMap(toUnicode))) } : {}) }));
+      addRawPage(doc, [400, 300], lines.map((line, index) =>
+        `BT /F1 10 Tf 100 ${50 + 30 * index} Td <${[...line].map((char) => glyphOf(char).toString(16).padStart(4, "0")).join("")}> Tj ET`),
+      { Font: doc.context.obj({ F1: font }) });
+    });
+    const drawn = contoursFor(lines.join(""), 241);
+    const strs = async (bytes: Uint8Array) => (await extractVectorPage(bytes, 1)).texts.map((text) => text.str).sort();
+
+    const known = await extractVectorPage(await build("ABCDEF+ArialMT", drawn), 1);
+    expect(known.texts.map((text) => text.str).sort()).toEqual([...lines].sort());
+    expect(Object.keys(known.texts[0]!).sort()).toEqual(["angle", "height", "str", "width", "x", "y"]);
+
+    // Another font, no font file, and a file whose « 1 » is drawn with two contours: left as pdfjs read them.
+    expect(await strs(await build("ABCDEF+Georgia", drawn))).toEqual(coded);
+    expect(await strs(await build("ABCDEF+ArialMT", null))).toEqual(coded);
+    expect(await strs(await build("ABCDEF+ArialMT", drawn.map((count, glyph) => (glyph === glyphOf("1") ? 2 : count))))).toEqual(coded);
+
+    // Codes that are not the glyphs drawn, in a font whose file proves its order: a CIDToGIDMap that draws « 1 » with
+    // the glyph of « 3 », and a ToUnicode that maps « E » alone.
+    expect(await strs(await build("ABCDEF+ArialMT", drawn, { cidToGid: { [glyphOf("1")]: glyphOf("3") } }))).toEqual(coded);
+    expect(await strs(await build("ABCDEF+ArialMT", drawn, { toUnicode: { [glyphOf("E")]: "E" } })))
+      .toEqual(lines.map((line) => glyphs(line).replaceAll(String.fromCharCode(glyphOf("E")), "E")).sort());
+  });
+
+  it("files the glyphs of a font an ExtGState sets under that font, not under the font of the last Tf", SPAWN, async () => {
+    // X draws only « 0 » and « 1 », its codes are its glyphs. Y's file proves Arial's order, but its CIDToGIDMap draws
+    // code 20 (« 1 ») with glyph 19 (« 0 »). Each is set once by Tf and then replaced by the other through gs.
+    const bytes = await buildPdf((doc) => {
+      const ctx = doc.context;
+      const font = (name: string, contours: number[], cidToGid: Record<number, number> | null) => {
+        const file = buildTrueType(contours);
+        const descriptor = ctx.register(ctx.obj({ Type: "FontDescriptor", FontName: name, Flags: 32, FontBBox: [0, 0, 1000, 1000],
+          ItalicAngle: 0, Ascent: 905, Descent: -212, CapHeight: 716, StemV: 80,
+          FontFile2: ctx.register(ctx.flateStream(file, { Length1: file.length })) }));
+        const descendant = ctx.register(ctx.obj({ Type: "Font", Subtype: "CIDFontType2", BaseFont: name,
+          CIDSystemInfo: { Registry: PDFString.of("Adobe"), Ordering: PDFString.of("Identity"), Supplement: 0 }, FontDescriptor: descriptor, DW: 556,
+          CIDToGIDMap: cidToGid ? ctx.register(ctx.flateStream(cidToGidStream(cidToGid))) : "Identity" }));
+        return ctx.register(ctx.obj({ Type: "Font", Subtype: "Type0", BaseFont: name, Encoding: "Identity-H", DescendantFonts: [descendant] }));
+      };
+      const ascii = Array.from({ length: 94 }, (_, index) => String.fromCharCode(33 + index)).join("");
+      const moved: Record<number, number> = { [glyphOf("1")]: glyphOf("0"), [glyphOf("2")]: glyphOf("1") };
+      for (let cid = 0; cid < 256; cid += 1) moved[cid] ??= 1;
+      // Without .notdef outline, as the producer of such a pair would embed them.
+      const empty0 = (contours: number[]) => contours.map((count, glyph) => (glyph === 0 ? 0 : count));
+      const x = font("ABCDEF+ArialMT", empty0(contoursFor("01", 242)), null), y = font("GHIJKL+ArialMT", empty0(contoursFor(ascii, 242)), moved);
+      const state = (set: PDFObject) => ctx.obj({ Type: "ExtGState", Font: [set, PDFNumber.of(10)] });
+      addRawPage(doc, [400, 300], [
+        "BT /FY 10 Tf /GX gs 50 200 Td <0014> Tj ET",
+        "BT /FX 10 Tf /GY gs 50 100 Td <0014> Tj ET",
+      ], { Font: ctx.obj({ FX: x, FY: y }), ExtGState: ctx.obj({ GX: state(x), GY: state(y) }) });
+    });
+
+    // Neither is read: X's file proves nothing, Y's code 20 does not draw glyph 20.
+    expect((await extractVectorPage(bytes, 1)).texts.map((text) => text.str)).toEqual(["\u0014", "\u0014"]);
   });
 
   it("rejects an empty or oversized input as too_large before reading it", async () => {
