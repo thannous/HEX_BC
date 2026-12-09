@@ -623,12 +623,18 @@ describe("where the detail of a poste offers the hand measures", () => {
     expect(handMeasuresUnavailableReason({ ...offered, hidden: true, blocked: true })).toBe(
       "Ce poste est masqué : affichez-le pour tracer sur le plan.");
     expect(handMeasuresUnavailableReason({ ...offered, blocked: true })).toBe(
-      "Ce poste est retiré : le tracé est désactivé.");
+      "Ce poste ne peut pas être lu sur ce plan pour le moment : le tracé est désactivé.");
     expect(handMeasuresUnavailableReason({ ...offered, documentUnavailable: true, unit: "u" })).toBe(
       "Le plan source de ce poste n’est pas disponible pour le tracé.");
     expect(handMeasuresUnavailableReason({ ...offered, contentSha256: null })).toBe(
       "Le plan source de ce poste n’est pas disponible pour le tracé.");
     expect(handMeasuresUnavailableReason({ ...offered, planFileId: null })).toBe(
+      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+    // The dossier's copy (no reading of the poste on it): its digest is the confirmed preparation's, or it is not confirmed.
+    expect(handMeasuresUnavailableReason({ ...offered, dossier: true })).toBeNull();
+    expect(handMeasuresUnavailableReason({ ...offered, dossier: true, contentSha256: null })).toBe(
+      "Ce plan n’est pas confirmé dans la préparation du métré : confirmez-le dans « Paramètres du métré » pour tracer dessus.");
+    expect(handMeasuresUnavailableReason({ ...offered, dossier: true, contentSha256: null, documentUnavailable: true })).toBe(
       "Le plan source de ce poste n’est pas disponible pour le tracé.");
     expect(handMeasuresUnavailableReason({ ...offered, unit: "u" })).toBe(
       "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).");

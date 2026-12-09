@@ -2,6 +2,7 @@ import { browserStorageUrl } from "@/lib/supabase/browser-storage-url";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { ApiError } from "@/lib/http/api-error";
@@ -27,7 +28,8 @@ import type { Database } from "@/types/database";
  *   (checkAttestedTakeoffPlan, its own rule), else the original is said unavailable, never replaced by another copy;
  * - without one, the plan retained in the dossier: the one current copy of its piece (or the copy uploaded to the plan
  *   set), as the plan-location reader decides it for the member, signed by the plan centre's own read (getPlanFileDetail)
- *   at this request; a generation named must still be the copy's;
+ *   at this request; a generation named must still be the copy's; its digest is the one the affaire's confirmed
+ *   preparation gives that very copy (the copy a tracé is then laid on), else none;
  * - a copy that exists but that the plan centre does not serve this member (its row, its signature) is « not available
  *   to you », apart from « no copy »; a copy whose bytes are gone is said so; a signature Storage did not answer is a
  *   failure to retry, never an absence;
@@ -245,10 +247,35 @@ async function dossierPlan(context: Context, projectId: string, input: { key: st
   const url = signed.url;
   return {
     plan: { key: planKey, name: planName, planFileId: shown.id, generation: pieces.has(shown.id) ? generationOf(shown) : null,
-      contentSha256: null, pageCount: shown.page_count, pagesRead: [] },
+      contentSha256: await confirmedDigest(service, context, projectId, shown), pageCount: shown.page_count, pagesRead: [] },
     reading: null,
     document: { kind: "dossier", planSetId: shown.plan_set_id, planFileId: shown.id, url },
   };
+}
+
+const confirmedSnapshotSchema = z.object({ preparation: z.object({ sources: z.array(z.unknown()) }) });
+const confirmedPlanSourceSchema = z.object({ kind: z.literal("plan"), active: z.literal(true), confirmed: z.literal(true),
+  document_id: z.string(), plan_set_id: z.string(), content_hash: z.string().regex(/^[0-9a-f]{64}$/i) });
+
+/**
+ * The digest of the dossier's copy shown, as the affaire's current confirmed takeoff preparation gives it (a plan source,
+ * active and confirmed, naming this copy in its plan set), or null: the copy a tracé may be laid on when no reading
+ * answered on the plan, under the database writer's own rule (private.takeoff_plan_trace_confirmed_copy, which checks the
+ * copy's affaire, its recorded piece and its generation as this module names them). Read by the service once the member
+ * may read the copy: nothing else of the preparation is returned.
+ */
+async function confirmedDigest(service: Service, context: Context, projectId: string, copy: FileRow): Promise<string | null> {
+  const { data, error } = await service.from("takeoff_preparations").select("confirmed_snapshot")
+    .eq("tenant_id", context.tenantId).eq("project_id", projectId).maybeSingle();
+  if (error) readFailure(error, "Impossible de lire la préparation du métré de l’affaire.");
+  const snapshot = confirmedSnapshotSchema.safeParse(data?.confirmed_snapshot);
+  if (!snapshot.success) return null;
+  for (const entry of snapshot.data.preparation.sources) {
+    const source = confirmedPlanSourceSchema.safeParse(entry);
+    if (source.success && source.data.document_id.toLowerCase() === copy.id
+      && source.data.plan_set_id.toLowerCase() === copy.plan_set_id) return source.data.content_hash.toLowerCase();
+  }
+  return null;
 }
 
 /**

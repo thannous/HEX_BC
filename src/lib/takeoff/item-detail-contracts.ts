@@ -40,7 +40,8 @@ export const itemDetailPlanViewSchema = z.object({
     name: z.string(),
     planFileId: uuid.nullable().describe("La copie montrée : celle que la lecture a scellée, ou la copie actuelle du dossier."),
     generation: z.string().nullable(),
-    contentSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+    contentSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable()
+      .describe("Empreinte de la copie montrée : celle que la lecture a scellée, ou, sans lecture, celle que la préparation confirmée du métré donne à cette copie ; null sinon."),
     pageCount: count.nullable(),
     pagesRead: z.array(page).describe("Pages originales lues par l’analyse (vide : tout le plan, ou aucune lecture)."),
   }).strict(),

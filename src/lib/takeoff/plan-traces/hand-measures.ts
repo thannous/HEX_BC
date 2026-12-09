@@ -585,7 +585,8 @@ export function retainBlocked(sum: { leftOut: number }, quantity: number | null)
 
 /**
  * Whether the detail of a poste offers the hand measures: a poste in a metric length or in m², on the exact copy a
- * reading sealed (its digest and copy known, its bytes served), from the métré table as in the review of an analysis
+ * reading sealed or, on a plan no reading answered, the dossier's copy the affaire's confirmed preparation names (its
+ * digest and copy known, its bytes served), from the métré table as in the review of an analysis
  * (the same plan, the same right, checked again by the database's command), never on an earlier reading, on a sent
  * revision's proof, nor while the poste is withdrawn or hidden.
  */
@@ -598,11 +599,12 @@ export function handMeasuresOffered(input: { earlierReading: boolean; sentRevisi
 
 /**
  * Why the detail of a poste cannot offer hand measures on the plan right now, in priority order; returns `null` when
- * `handMeasuresOffered(input)` is true.
+ * `handMeasuresOffered(input)` is true. `dossier`: the plan shown is the dossier's current copy (no reading of the poste
+ * on it), whose digest is known only when the affaire's confirmed preparation names that copy.
  */
 export function handMeasuresUnavailableReason(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
   hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
-  planFileId: string | null | undefined }): string | null {
+  planFileId: string | null | undefined; dossier?: boolean }): string | null {
   if (input.sentRevision) {
     return "Ce métré a été envoyé en devis : le tracé sur le plan est verrouillé.";
   }
@@ -613,10 +615,17 @@ export function handMeasuresUnavailableReason(input: { earlierReading: boolean; 
     return "Ce poste est masqué : affichez-le pour tracer sur le plan.";
   }
   if (input.blocked) {
-    return "Ce poste est retiré : le tracé est désactivé.";
+    // Blocked covers a poste whose state is unknown, gone from the list, a list not read, or an address that names no
+    // reading of the poste: none of them says the poste was withdrawn.
+    return "Ce poste ne peut pas être lu sur ce plan pour le moment : le tracé est désactivé.";
   }
-  if (input.documentUnavailable || !input.contentSha256 || !input.planFileId) {
+  if (input.documentUnavailable || !input.planFileId) {
     return "Le plan source de ce poste n’est pas disponible pour le tracé.";
+  }
+  if (!input.contentSha256) {
+    return input.dossier
+      ? "Ce plan n’est pas confirmé dans la préparation du métré : confirmez-le dans « Paramètres du métré » pour tracer dessus."
+      : "Le plan source de ce poste n’est pas disponible pour le tracé.";
   }
   if (!isHandMeasureUnit(input.unit)) {
     const unit = input.unit?.trim();

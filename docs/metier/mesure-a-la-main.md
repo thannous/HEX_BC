@@ -2,11 +2,13 @@
 
 Le métré automatique peut laisser un poste sans quantité (« Incertain », « Non
 trouvé »). Le chiffreur mesure alors lui-même, sur la copie exacte du plan que la
-lecture a scellée, ce qui manque. L'outil sert les postes dont l'unité attendue
-est une longueur métrique (m, ml, cm, mm ou km), mesurés en longueurs, et les
-postes en m², mesurés en surfaces (« Un poste en m² », plus bas). Un poste en
-« Ft » est un forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent
-déjà par les repères (« Ajouter un repère »).
+lecture a scellée, ce qui manque. Sans lecture du poste sur le plan (analyses en
+échec), il mesure sur la copie du dossier que la préparation confirmée du métré
+nomme, avec son empreinte. L'outil sert les postes dont l'unité attendue est une
+longueur métrique (m, ml, cm, mm ou km), mesurés en longueurs, et les postes en
+m², mesurés en surfaces (« Un poste en m² », plus bas). Un poste en « Ft » est un
+forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent déjà par les
+repères (« Ajouter un repère »).
 
 ## Les outils
 
@@ -20,7 +22,7 @@ On les trouve à trois endroits, chacun nommé en toutes lettres :
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
   mêmes deux gestes.
 
-Lorsque le tracé ou un autre outil du plan n'est pas utilisable sur le poste ou la copie affichée (unité incompatible, lecture antérieure, métré envoyé en devis, rôle en lecture seule, plan indisponible ou page illisible), l'icône reste visible et grisée dans la colonne de gauche ou la barre d'outils : sa raison apparaît dans son infobulle au survol ou au focus clavier, et s'affiche à l'écran au clic ou au toucher sur bureau comme sur tablette.
+Lorsque le tracé ou un autre outil du plan n'est pas utilisable sur le poste ou la copie affichée (unité incompatible, lecture antérieure, métré envoyé en devis, rôle en lecture seule, plan indisponible ou non confirmé dans la préparation, page illisible), l'icône reste visible et grisée dans la colonne de gauche ou la barre d'outils : sa raison apparaît dans son infobulle au survol ou au focus clavier, et s'affiche à l'écran au clic ou au toucher sur bureau comme sur tablette.
 
 Les gestes :
 
@@ -235,6 +237,9 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 
 ## Limites connues
 
+- Sans lecture, une préparation modifiée non reconfirmée ou une nouvelle copie du
+  plan suspend les nouveaux tracés ; ceux posés restent. L'échelle s'y pose à la
+  main.
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
   Deux surfaces qui se recouvrent sont comptées deux fois.
 - « Remplir une zone » ne distingue pas une porte ouverte d'un mur (l'aperçu montre

@@ -960,7 +960,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
     emptyMessage: "Aucun plan n’est associé à ce poste pour le moment.", insets });
   // The hand measures of a poste in a metric length (lengths laid or followed on the plan) or in m² (surfaces traced):
-  // on the exact copy a reading sealed, from the table as in a review, never on an earlier reading or on a sent
+  // on the exact copy a reading sealed (or, on a plan no reading answered, the dossier's copy the confirmed preparation
+  // names), from the table as in a review, never on an earlier reading or on a sent
   // revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
   const handUnit = line?.expectedUnit ?? null;
@@ -1170,6 +1171,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     documentUnavailable: view?.document.kind === "unavailable",
     contentSha256: handPlan?.contentSha256,
     planFileId: handPlan?.planFileId,
+    dossier: view?.document.kind === "dossier",
   }) : null;
   const handUnavailable: HandMeasuresUnavailable | null = handReason
     ? { measure: handMeasureOf(handUnit), reason: handReason }
