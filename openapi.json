@@ -53374,6 +53374,11 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "newPoste": {
+                "description": "« Nouveau poste » est proposé : cette analyse est la lecture courante du plan, publiée et non envoyée.",
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [

@@ -549,6 +549,24 @@ set local role authenticated;
 select is(pg_temp.tried($$select pg_temp.send(710, 'manual_sent')$$), 'sent', 'a plan holding a manual poste is sent with it');
 reset role;
 
+-- A section title is the sealed list's or a manual poste's own: never another entry's of the revision that made it.
+set local session_replication_role = replica;
+update public.takeoff_list_revision_entries set sections = '[{"id": "retiree", "title": "Section retirée", "order": 9}]'
+where item_id = pg_temp.f(301) and revision_id = (select l.id from public.takeoff_list_revisions l
+  where l.project_id = pg_temp.f(20) and l.revision = 2);
+set local session_replication_role = origin;
+select results_eq($$select private.takeoff_item_send_section_listed(pg_temp.job(20, 1), pg_temp.f(310), 'Postes ajoutés'),
+  private.takeoff_item_send_section_listed(pg_temp.job(20, 1), pg_temp.f(310), 'Section retirée')$$, $$values (true, false)$$,
+  'the manual poste''s section is listed, another entry''s of its revision is not');
+insert into plans select 'manual_foreign_section', jsonb_set(body, '{sections}', body -> 'sections' || jsonb_build_array(
+  jsonb_build_object('key', 'list:retiree', 'title', 'Section retirée', 'parent_key', null, 'parent_id', null))), payload
+from plans where name = 'manual_sent';
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(pg_temp.tried($$select pg_temp.send(712, 'manual_foreign_section')$$),
+  '40001 TAKEOFF_ITEM_SEND_PREVIEW_STALE sections_changed', 'a plan naming a section the poste does not carry is refused');
+reset role;
+
 -- 4. Left out: the lavabo accepted and sent, the poste's proven count left out by an active « skip » rule of its
 --    designation, read from the revision that made the poste.
 select pg_temp.sign_in(1);

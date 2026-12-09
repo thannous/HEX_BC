@@ -128,7 +128,8 @@ export function CountMarksWindowTools({ bare = false }: {
   bare?: boolean } = {}) {
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
-  const newPoste = useNewPosteOnPlan();
+  // Offered where the screen knows the analysis and the server says it is the plan's current one (the command's rule).
+  const newPoste = useNewPosteOnPlan() && marks?.loaded?.view.newPoste ? true : false;
   const [creating, setCreating] = useState(false);
   const formId = useId();
   if (!marks || marks.status !== "ready" || !marks.canEdit) return null;

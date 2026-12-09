@@ -1005,7 +1005,7 @@ describe("the counted marks of the item", () => {
       }
       if (!read.pathname.endsWith("/count-marks")) return new Response(null, { status: 404 });
       return Response.json({ ok: true, data: { answerId: read.searchParams.get("reponse"), page: 2, viewerId: MEMBER, revision: 0,
-        geometry: null, total: 0, loaded: 0, nextAfter: null, marks: [], names: {}, edit: { allowed: true, reason: null },
+        geometry: null, total: 0, loaded: 0, nextAfter: null, marks: [], names: {}, edit: { allowed: true, reason: null }, newPoste: true,
         summary: { revision: 0, unit: "u", counted: true, proposed: 0, toAttribute: 0, retained: 0, removed: 0, pending: 0, reread: 0,
           scopePages: 1, verifiedPages: 0, quantity: null, state: "none", pages: [] } } });
     }));

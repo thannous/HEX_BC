@@ -64,7 +64,7 @@ const form = () => screen.getByRole("form", { name: "Nouveau poste" });
 
 describe("« Nouveau poste » in « Repères du poste »", () => {
   it("is a labelled button beside « Ajouter un repère », for a member who may correct the marks", async () => {
-    mountWith(double(view([mark(1)])).reader, context());
+    mountWith(double(view([mark(1)], { newPoste: true })).reader, context());
     await screen.findByTestId("reperes-liste");
     expect(within(tools()).getByRole("button", { name: /^Ajouter un repère/ })).toBeInTheDocument();
     const button = within(tools()).getByRole("button", { name: "Nouveau poste" });
@@ -90,9 +90,16 @@ describe("« Nouveau poste » in « Repères du poste »", () => {
     expect(screen.queryByRole("button", { name: "Nouveau poste" })).toBeNull();
   });
 
+  it("is not offered on an analysis the server says is not the plan's current one", async () => {
+    mountWith(double(view([mark(1)])).reader, context());
+    await screen.findByTestId("reperes-liste");
+    expect(within(tools()).getByRole("button", { name: /^Ajouter un repère/ })).toBeInTheDocument();
+    expect(within(tools()).queryByRole("button", { name: "Nouveau poste" })).toBeNull();
+  });
+
   it("asks the designation in French, then creates the poste once and hands it to the detail", async () => {
     const onCreated = vi.fn();
-    mountWith(double(view([mark(1)])).reader, context(onCreated));
+    mountWith(double(view([mark(1)], { newPoste: true })).reader, context(onCreated));
     await screen.findByTestId("reperes-liste");
     fireEvent.click(within(tools()).getByRole("button", { name: "Nouveau poste" }));
     fireEvent.click(within(form()).getByRole("button", { name: "Créer et pointer" }));
@@ -112,7 +119,7 @@ describe("« Nouveau poste » in « Repères du poste »", () => {
   it("says a refusal in the server's French words, keeps what was typed and sends the same tap again under its key", async () => {
     replies = ["network", { status: 409, body: { ok: false, error: { code: "TAKEOFF_MANUAL_POSTE_PLAN_SENT",
       message: "Ce plan est déjà envoyé au devis : un nouveau poste ne s’y ajoute plus." } } }];
-    mountWith(double(view([mark(1)])).reader, context());
+    mountWith(double(view([mark(1)], { newPoste: true })).reader, context());
     await screen.findByTestId("reperes-liste");
     fireEvent.click(within(tools()).getByRole("button", { name: "Nouveau poste" }));
     fireEvent.change(within(form()).getByLabelText("Désignation"), { target: { value: "Siphon de sol" } });
@@ -133,7 +140,7 @@ describe("« Nouveau poste » in « Repères du poste »", () => {
 describe("the poste created is pointed at once", () => {
   it("opens the window and arms the pointing once the poste shown is the one created, then says it", async () => {
     const onArmed = vi.fn();
-    mountWith(double(view([])).reader, context(), { armAddFor: ANSWER, onArmed });
+    mountWith(double(view([], { newPoste: true })).reader, context(), { armAddFor: ANSWER, onArmed });
     expect(await screen.findByTestId("reperes-pointage")).toHaveTextContent("Touchez le plan à l’endroit de l’objet.");
     expect(panel()).toBeVisible();
     expect(onArmed).toHaveBeenCalledTimes(1);
@@ -143,7 +150,7 @@ describe("the poste created is pointed at once", () => {
 
   it("waits while another poste is shown", async () => {
     const onArmed = vi.fn();
-    mountWith(double(view([mark(1)])).reader, context(), { armAddFor: CREATED_ANSWER, onArmed });
+    mountWith(double(view([mark(1)], { newPoste: true })).reader, context(), { armAddFor: CREATED_ANSWER, onArmed });
     await screen.findByTestId("reperes-liste");
     expect(screen.queryByTestId("reperes-pointage")).toBeNull();
     expect(onArmed).not.toHaveBeenCalled();

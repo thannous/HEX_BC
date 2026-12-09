@@ -161,6 +161,70 @@ language sql stable security definer set search_path = '' as $$
     order by h.reading_revision desc limit 1) head on true
 $$;
 
+-- Whether an analysis may take a poste added by hand: null when it may, else the refusal's code. It is the plan's current
+-- analysis: published, not sent (its job applied or bound to an estimate version, the send's own rule), a reading of the
+-- list on one plan (not a comparison reading), its copy of the plan still the current one, and no later analysis of that
+-- plan published since, but a re-reading of some items (its order names the items it asks): an analysis queued, running,
+-- failed, stopped or ended without publishing never supersedes it. The command applies it under its locks; the screen
+-- reads it (public.read_takeoff_manual_poste_allowed) to offer « Nouveau poste » only where the command accepts it.
+create function private.takeoff_manual_poste_refusal(p_job public.takeoff_jobs)
+returns text language plpgsql stable set search_path = '' as $$
+declare
+  request public.takeoff_launch_requests%rowtype;
+  plan record;
+begin
+  if p_job.id is null then
+    return 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND';
+  end if;
+  if p_job.status::text = 'applied' or p_job.estimate_version_id is not null then
+    return 'TAKEOFF_MANUAL_POSTE_PLAN_SENT';
+  end if;
+  if not exists (select 1 from public.takeoff_item_answer_publications p where p.job_id = p_job.id) then
+    return 'TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED';
+  end if;
+  if exists (select 1 from public.takeoff_item_answers c where c.job_id = p_job.id and c.comparison_only) then
+    return 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND';
+  end if;
+  select r.* into request from public.takeoff_launch_requests r
+  where r.id = p_job.launch_request_id and r.tenant_id = p_job.tenant_id and r.project_id = p_job.project_id;
+  select x.* into plan from private.takeoff_item_answer_plans(request.manifest,
+    private.takeoff_launch_unit(request.manifest, p_job.launch_unit_key)) x
+  where x.logical_id is not null order by x.logical_id limit 1;
+  if plan.logical_id is null or (select count(*) from private.takeoff_item_answer_plans(request.manifest,
+      private.takeoff_launch_unit(request.manifest, p_job.launch_unit_key))) <> 1 then
+    return 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND';
+  end if;
+  if not exists (select 1 from private.resolve_takeoff_plan_location_source(p_job.tenant_id, p_job.project_id, plan.plan_file_id) f
+      where f.current_copy and f.source_id = plan.logical_id)
+    or exists (select 1 from public.takeoff_jobs later
+      join public.takeoff_item_answer_publications published on published.job_id = later.id
+      join public.takeoff_launch_requests r on r.id = later.launch_request_id and r.tenant_id = later.tenant_id
+        and r.project_id = later.project_id
+      cross join lateral private.takeoff_item_answer_plans(r.manifest, private.takeoff_launch_unit(r.manifest, later.launch_unit_key)) p
+      where later.tenant_id = p_job.tenant_id and later.project_id = p_job.project_id and later.id <> p_job.id
+        and p.logical_id = plan.logical_id
+        and not coalesce(r.manifest #> '{order,list}' ? 'asked_item_ids', false)
+        and (later.created_at, later.id) > (p_job.created_at, p_job.id)
+        and not exists (select 1 from public.takeoff_item_answers c where c.job_id = later.id and c.comparison_only)) then
+    return 'TAKEOFF_MANUAL_POSTE_SUPERSEDED';
+  end if;
+  return null;
+end;
+$$;
+revoke all on function private.takeoff_manual_poste_refusal(public.takeoff_jobs) from public, anon, authenticated, service_role;
+
+-- For the screen: whether the member of the session may add a poste on this analysis now (the marks' operator rule and
+-- the rule above). Nothing is written; the command checks both again under its locks.
+create function public.read_takeoff_manual_poste_allowed(p_tenant_id uuid, p_project_id uuid, p_job_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select (select auth.uid()) is not null and p_tenant_id = (select public.current_tenant_id())
+    and coalesce(private.can_access_takeoff_scope(p_tenant_id, p_project_id, null, true), false)
+    and private.takeoff_manual_poste_refusal((select j from public.takeoff_jobs j
+      where j.id = p_job_id and j.tenant_id = p_tenant_id and j.project_id = p_project_id)) is null
+$$;
+revoke all on function public.read_takeoff_manual_poste_allowed(uuid, uuid, uuid) from public, anon, service_role;
+grant execute on function public.read_takeoff_manual_poste_allowed(uuid, uuid, uuid) to authenticated;
+
 -- 4. The command. p_entries: the revision that adds the poste, as the server built it (every entry of the latest
 --    revision kept whole, the poste's entry added: origin manual, a count unit, no reference quantity); p_item_id: the
 --    poste's identity in it; p_gesture_sha256: the digest of the member's gesture (designation, unit, section, plan).
@@ -224,45 +288,24 @@ begin
     return;
   end if;
 
-  if job.id is null then
-    raise exception 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND' using errcode = 'P0002';
-  end if;
-  -- A plan sent (its job applied, or bound to an estimate version) is the quote's: the send's own rule.
-  if job.status::text = 'applied' or job.estimate_version_id is not null then
-    raise exception 'TAKEOFF_MANUAL_POSTE_PLAN_SENT' using errcode = '55000';
-  end if;
+  -- The plan's current analysis only (private.takeoff_manual_poste_refusal, the rule the screen reads too).
+  case private.takeoff_manual_poste_refusal(job)
+    when 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND' then
+      raise exception 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND' using errcode = 'P0002';
+    when 'TAKEOFF_MANUAL_POSTE_PLAN_SENT' then
+      raise exception 'TAKEOFF_MANUAL_POSTE_PLAN_SENT' using errcode = '55000';
+    when 'TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED' then
+      raise exception 'TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED' using errcode = '55000';
+    when 'TAKEOFF_MANUAL_POSTE_SUPERSEDED' then
+      raise exception 'TAKEOFF_MANUAL_POSTE_SUPERSEDED' using errcode = '55000';
+    else null;
+  end case;
   select p.* into publication from public.takeoff_item_answer_publications p where p.job_id = job.id;
-  if not found then
-    raise exception 'TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED' using errcode = '55000';
-  end if;
-  -- A comparison reading (one page of one item, set beside a wider one) is not an analysis of the list.
-  if exists (select 1 from public.takeoff_item_answers c where c.job_id = job.id and c.comparison_only) then
-    raise exception 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND' using errcode = 'P0002';
-  end if;
   select r.* into request from public.takeoff_launch_requests r
   where r.id = job.launch_request_id and r.tenant_id = job.tenant_id and r.project_id = job.project_id;
   select x.* into plan from private.takeoff_item_answer_plans(request.manifest,
     private.takeoff_launch_unit(request.manifest, job.launch_unit_key)) x
   where x.logical_id is not null order by x.logical_id limit 1;
-  if plan.logical_id is null or (select count(*) from private.takeoff_item_answer_plans(request.manifest,
-      private.takeoff_launch_unit(request.manifest, job.launch_unit_key))) <> 1 then
-    raise exception 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND' using errcode = 'P0002';
-  end if;
-  -- Only the plan's current analysis takes a poste: its copy is still the plan's current one, and no later analysis of
-  -- that plan (one not failed nor cancelled) exists.
-  if not exists (select 1 from private.resolve_takeoff_plan_location_source(p_tenant_id, p_project_id, plan.plan_file_id) f
-      where f.current_copy and f.source_id = plan.logical_id)
-    or exists (select 1 from public.takeoff_jobs later
-      join public.takeoff_launch_requests r on r.id = later.launch_request_id and r.tenant_id = later.tenant_id
-        and r.project_id = later.project_id
-      cross join lateral private.takeoff_item_answer_plans(r.manifest, private.takeoff_launch_unit(r.manifest, later.launch_unit_key)) p
-      where later.tenant_id = p_tenant_id and later.project_id = p_project_id and later.id <> job.id
-        and r.item_list_revision_id is not null and p.logical_id = plan.logical_id
-        and later.status::text not in ('failed', 'canceled')
-        and (later.created_at, later.id) > (job.created_at, job.id)
-        and not exists (select 1 from public.takeoff_item_answers c where c.job_id = later.id and c.comparison_only)) then
-    raise exception 'TAKEOFF_MANUAL_POSTE_SUPERSEDED' using errcode = '55000';
-  end if;
 
   -- The revision that adds the poste, on the revision the server read.
   select r.* into previous from public.takeoff_list_revisions r
@@ -319,7 +362,8 @@ grant execute on function public.create_takeoff_manual_poste(uuid, uuid, uuid, u
 --    list revision its answer names: the sealed one for a reading, the one that created the poste for a manual answer
 --    (the server's facts and preview do the same). The writer, private.apply_takeoff_item_send_plan, read a target's
 --    entry, a part left out and a section's title in the sealed revision only: a manual poste sent or left out was then
---    refused as an item changed. Its four lookups now go through the two functions below; for a plan without a manual
+--    refused as an item changed. Its four lookups now go through the two functions below (a section title: the
+--    sealed list's, or a manual poste's own entry's); for a plan without a manual
 --    answer they give the sealed revision, as before. Its body is changed in place, each anchor found exactly once on
 --    the current catalog, as 20261206201400 does.
 create function private.takeoff_item_send_entry_revision(p_job_id uuid, p_item_id uuid, p_sealed uuid)
@@ -329,12 +373,19 @@ returns uuid language sql stable set search_path = '' as $$
 $$;
 revoke all on function private.takeoff_item_send_entry_revision(uuid, uuid, uuid) from public, anon, authenticated, service_role;
 
-create function private.takeoff_item_send_entry_revisions(p_job_id uuid, p_sealed uuid)
-returns uuid[] language sql stable set search_path = '' as $$
-  select array[p_sealed] || array(select distinct a.list_revision_id from public.takeoff_item_answers a
-    where a.job_id = p_job_id and a.origin = 'manual')
+-- A section title the plan names is one of the sealed list's, or of a manual poste's own entry (never another entry of
+-- the revision that created it).
+create function private.takeoff_item_send_section_listed(p_job_id uuid, p_sealed uuid, p_title text)
+returns boolean language sql stable set search_path = '' as $$
+  select exists (select 1 from public.takeoff_list_revision_entries entry
+      cross join lateral pg_catalog.jsonb_array_elements(entry.sections) listed(value)
+      where entry.revision_id = p_sealed and listed.value ->> 'title' = p_title)
+    or exists (select 1 from public.takeoff_item_answers a
+      join public.takeoff_list_revision_entries entry on entry.revision_id = a.list_revision_id and entry.item_id = a.item_id
+      cross join lateral pg_catalog.jsonb_array_elements(entry.sections) listed(value)
+      where a.job_id = p_job_id and a.origin = 'manual' and listed.value ->> 'title' = p_title)
 $$;
-revoke all on function private.takeoff_item_send_entry_revisions(uuid, uuid) from public, anon, authenticated, service_role;
+revoke all on function private.takeoff_item_send_section_listed(uuid, uuid, text) from public, anon, authenticated, service_role;
 
 do $migration$
 declare
@@ -350,8 +401,10 @@ begin
       $r$li.revision_id = private.takeoff_item_send_entry_revision(target_job_id, (o.part ->> 'item_id')::uuid, launch.item_list_revision_id)$r$),
     ($a$where entry.revision_id = launch.item_list_revision_id and entry.item_id = (target ->> 'item_id')::uuid;$a$,
       $r$where entry.revision_id = private.takeoff_item_send_entry_revision(target_job_id, (target ->> 'item_id')::uuid, launch.item_list_revision_id) and entry.item_id = (target ->> 'item_id')::uuid;$r$),
-    ($a$where entry.revision_id = launch.item_list_revision_id and listed.value ->> 'title' = section ->> 'title'$a$,
-      $r$where entry.revision_id = any (private.takeoff_item_send_entry_revisions(target_job_id, launch.item_list_revision_id)) and listed.value ->> 'title' = section ->> 'title'$r$)
+    ($a$not exists (select 1 from public.takeoff_list_revision_entries as entry
+          cross join lateral pg_catalog.jsonb_array_elements(entry.sections) as listed(value)
+          where entry.revision_id = launch.item_list_revision_id and listed.value ->> 'title' = section ->> 'title')$a$,
+      $r$not private.takeoff_item_send_section_listed(target_job_id, launch.item_list_revision_id, section ->> 'title')$r$)
   ) as patches(anchor, replacement) loop
     if (pg_catalog.length(body) - pg_catalog.length(pg_catalog.replace(body, change.anchor, ''))) / pg_catalog.length(change.anchor) <> 1 then
       raise exception 'Unexpected send writer anchor: %', change.anchor;

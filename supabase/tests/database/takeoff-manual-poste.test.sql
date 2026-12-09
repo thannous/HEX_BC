@@ -356,8 +356,40 @@ insert into public.takeoff_jobs select (jsonb_populate_record(j, jsonb_build_obj
   'launch_request_id', pg_temp.f(510), 'created_at', clock_timestamp() + interval '1 second'))).*
 from public.takeoff_jobs j where j.id = pg_temp.f(1001);
 set local session_replication_role = origin;
+-- What the screen reads before it offers « Nouveau poste »: the same rule, for the member of the session.
+create function pg_temp.allowed(job integer) returns boolean language sql as $$
+  select public.read_takeoff_manual_poste_allowed(pg_temp.f(10), pg_temp.f(20), pg_temp.f(job))
+$$;
+grant execute on function pg_temp.allowed(integer) to authenticated;
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(pg_temp.allowed(1001), true, 'a later analysis of the plan that published nothing does not supersede it');
+reset role;
+-- A re-reading of some items (its order names the items it asks) published since: still not a later analysis.
+set local session_replication_role = replica;
+insert into public.takeoff_item_answer_publications select (jsonb_populate_record(p, jsonb_build_object('job_id', pg_temp.f(1003),
+  'launch_request_id', pg_temp.f(510)))).* from public.takeoff_item_answer_publications p where p.job_id = pg_temp.f(1001);
+update public.takeoff_launch_requests set manifest = jsonb_set(manifest, '{order,list,asked_item_ids}',
+  jsonb_build_array(pg_temp.f(300))) where id = pg_temp.f(510);
+set local session_replication_role = origin;
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(pg_temp.allowed(1001), true, 'nor does a published re-reading of some of its items');
+reset role;
+-- A whole later analysis of the plan, published: the earlier one takes no poste, and the screen does not offer it.
+set local session_replication_role = replica;
+update public.takeoff_launch_requests set manifest = manifest #- '{order,list,asked_item_ids}' where id = pg_temp.f(510);
+set local session_replication_role = origin;
 select throws_ok($$select * from pg_temp.create_(1, 603, 403, 2, 1001, pg_temp.entries(403, 'u', 0, 3))$$, '55000', 'TAKEOFF_MANUAL_POSTE_SUPERSEDED',
-  'an analysis a later one of the same plan followed takes no poste');
+  'an analysis a later published one of the same plan followed takes no poste');
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(pg_temp.allowed(1001), false, 'and the screen is told so');
+reset role;
+select pg_temp.sign_in(3);
+set local role authenticated;
+select is(pg_temp.allowed(1003), false, 'a director, who reads, is never offered it');
+reset role;
 
 -- 6. A reading of another revision than its publication's is refused, as its former key refused it.
 select throws_ok($$insert into public.takeoff_item_answers (tenant_id, project_id, job_id, list_revision_id, item_id, plan_file_id,
