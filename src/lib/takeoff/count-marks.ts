@@ -121,6 +121,7 @@ export const TAKEOFF_COUNT_MARK_EDIT_REFUSALS = {
   TAKEOFF_MARKS_LIMIT_EXCEEDED: "Ce poste a trop de repères sur ce plan.",
   TAKEOFF_MARKS_ITEM_FOREIGN: "Ces repères ne portent pas sur ce poste : rouvrez-le avant de les situer.",
   TAKEOFF_MARKS_OBSERVATION_FOREIGN: "La lecture de ce poste a changé pendant la recherche : relancez « Situer sur le plan ».",
+  TAKEOFF_MARKS_ITEM_REMOVED: "Ce poste a été supprimé de la liste : ses repères ne se modifient plus.",
   TAKEOFF_MARKS_PLAN_SENT:
     "Ce plan a déjà été envoyé au devis : ses repères se consultent ici, une correction passera par une révision de l’apport.",
 } as const;

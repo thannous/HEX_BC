@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  ItemDetailQueue, chooseItemDetailPlan, itemDetailGestureOffer, itemDetailOpeningPage, itemDetailPagesOfInterest, itemTotalPlanCount,
+  ItemDetailQueue, chooseItemDetailPlan, itemDetailAfterRemoval, itemDetailGestureOffer, itemDetailOpeningPage, itemDetailPagesOfInterest, itemTotalPlanCount,
   type ItemDetailQueuePage,
 } from "@/lib/takeoff/item-detail";
 import { ItemDetailPlanError, createItemDetailReader, isPassingPlanFailure } from "@/lib/takeoff/item-detail-client";
@@ -135,6 +135,36 @@ describe("ItemDetailQueue", () => {
     page: { lines: ids.map((id, index) => ({ ...basinLine, itemId: id, position: offset + index })), total, offset, limit: 2,
       focusFound: false },
     canReview: true, names: {}, plans: [],
+  });
+
+  describe("after a poste is removed", () => {
+    // The list read again without the removed poste, in pages of two: a b | c d | e before « b », « d » or « e » went.
+    const reader = (ids: string[]) => {
+      const reads: number[] = [];
+      return { reads, readPage: async (offset: number) => { reads.push(offset); return page(offset, ids.slice(offset, offset + 2), ids.length); } };
+    };
+
+    it("opens the poste that took its place, moved up from the next page at a page's edge", async () => {
+      // « b », last of the first page, removed: « c » comes up from the second page, never the stale page's offset.
+      const read = reader(["a", "c", "d", "e"]);
+      await expect(itemDetailAfterRemoval({ index: 1, limit: 2, removedItemId: "b", ...read })).resolves.toBe("c");
+      expect(read.reads).toEqual([0]);
+    });
+
+    it("opens the next poste inside a page", async () => {
+      await expect(itemDetailAfterRemoval({ index: 0, limit: 2, removedItemId: "a", ...reader(["b", "c", "d", "e"]) })).resolves.toBe("b");
+    });
+
+    it("opens the poste before the last one removed, on the previous page when its own is now empty", async () => {
+      await expect(itemDetailAfterRemoval({ index: 3, limit: 2, removedItemId: "d", ...reader(["a", "b", "c", "e"]) })).resolves.toBe("e");
+      const read = reader(["a", "b", "c", "d"]);
+      await expect(itemDetailAfterRemoval({ index: 4, limit: 2, removedItemId: "e", ...read })).resolves.toBe("d");
+      expect(read.reads).toEqual([4, 2]);
+    });
+
+    it("goes back to the list when the poste removed was the last one", async () => {
+      await expect(itemDetailAfterRemoval({ index: 0, limit: 2, removedItemId: "a", ...reader([]) })).resolves.toBeNull();
+    });
   });
 
   it("finds the neighbours across a page boundary, asking for the page to read first", () => {

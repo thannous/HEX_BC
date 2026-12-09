@@ -47,7 +47,7 @@ const ISSUE_LABELS = {
 /** The first changes shown at once; the others open below them, before the gesture. */
 const CHANGES_SHOWN = 20;
 const PREPARE_LABELS = ITEM_LIST_PREPARE_LABELS;
-const CAUSE_LABELS = { initial: "Première liste", proposal: "Révision acceptée", item_added: "Poste ajouté" };
+const CAUSE_LABELS = { initial: "Première liste", proposal: "Révision acceptée", item_added: "Poste ajouté", item_removed: "Poste supprimé" };
 const referenceFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 type Query = Record<string, string | string[] | undefined>;
 

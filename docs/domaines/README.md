@@ -24,6 +24,7 @@ Le chiffreur choisit la référence CCTP qui fait foi.
 Le prix seul ne prouve pas qu'une exigence est couverte. La décision humaine s'appuie sur les citations vérifiées et se revoit si ses dépendances techniques changent. La couverture qualifie l'exigence examinée.
 Les lectures paginées et les reçus de métré doivent préserver le périmètre et la preuve sans répéter d'effet.
 En cas de reçu incohérent après mutation, relire les données avant toute nouvelle intervention.
+Un poste ajouté à la main ne se supprime pas s'il a une autre source (gabarit, DPGF, dossier, lecture), une quantité retenue ou sa propre part envoyée au devis. Ses tracés et repères partent avec lui, sauf sur un plan déjà envoyé. Le journal garde l'auteur, la date et les nombres, et plus aucun geste ne vise ce poste.
 
 ## Catalogue et achats
 

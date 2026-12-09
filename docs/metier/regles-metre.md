@@ -10,6 +10,8 @@ Le rapprochement de deux origines demande un jugement sur la prestation, éclair
 
 L’application d’un gabarit sert à compléter le périmètre à mesurer tout en préservant les mesures et corrections établies. Si l’unité du gabarit a changé, le membre doit pouvoir juger si l’unité conservée par l’affaire lui convient.
 
+Qui écrit la liste supprime un poste manuel ni retenu ni envoyé.
+
 ### Ce qu’une lecture de plan reçoit
 
 Le plan fournit la mesure et le CCTP précise les caractéristiques des ouvrages. La quantité importée de la DPGF sert de référence pour la comparaison après lecture. La lecture de quantités documentaires porte sur ce que le plan imprime. Les synonymes aident à reconnaître un ouvrage sur le plan.
