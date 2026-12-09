@@ -429,7 +429,7 @@ export function spellingKey(text: string, kind: "material" | "diameter"): string
   // Three families never grouped together: an outside diameter (« Ø », « ⌀ », « ∅ », « diam. », « diamètre »), a
   // nominal size (« DN »), a bare number. Within a family, case, spaces and a trailing « mm » do not split a total.
   const size = key.replace(/mm$/u, "");
-  const outside = /^(?:ø|⌀|∅|diamètre|diam\.?)(.*)$/u.exec(size);
+  const outside = /^(?:ø|⌀|∅|diam[èe]tre|diam\.?)(.*)$/u.exec(size);
   if (outside) return `ø:${outside[1]}`;
   const nominal = /^dn(.*)$/u.exec(size);
   if (nominal) return `dn:${nominal[1]}`;

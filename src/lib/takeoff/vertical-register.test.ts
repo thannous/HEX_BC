@@ -182,7 +182,7 @@ describe("registerQuantities", () => {
     expect(usedSpellings(spelled, "diameter")).toEqual(["Ø100", "DN 100", "100 mm"]);
     expect(usedSpellings(spelled, "material")).toEqual(["PVC", "Fonte"]);
     const key = (text: string) => spellingKey(text, "diameter");
-    expect(new Set(["Ø125", "ø 125", "⌀125", "∅ 125 mm", "diam.125", "Diam 125", "diamètre 125", "DIAMÈTRE 125MM"].map(key))).toEqual(new Set(["ø:125"]));
+    expect(new Set(["Ø125", "ø 125", "⌀125", "∅ 125 mm", "diam.125", "Diam 125", "diamètre 125", "DIAMÈTRE 125MM", "diametre 125"].map(key))).toEqual(new Set(["ø:125"]));
     expect(new Set(["DN125", " dn 125 ", "DN 125 mm"].map(key))).toEqual(new Set(["dn:125"]));
     expect(new Set(["125", "125 mm", "125MM"].map(key))).toEqual(new Set(["125"]));
     expect(spellingKey("DN", "material")).toBe("dn");
