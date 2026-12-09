@@ -151,6 +151,22 @@ export function nextVerticalNumber(verticals: readonly Pick<EditableVertical, "n
   return String(next).length <= 6 ? String(next) : "1";
 }
 
+/** The numbers of a series of this nature: the next free ones after its highest number in digits. */
+export function nextVerticalNumbers(verticals: readonly Pick<EditableVertical, "nature" | "number">[], nature: string, count: number): string[] {
+  const used = new Set(verticals.filter((vertical) => vertical.nature === nature).map((vertical) => vertical.number));
+  const first = Number(nextVerticalNumber(verticals, nature));
+  const numbers: string[] = [];
+  for (let number = first; numbers.length < count && String(number).length <= 6; number += 1) {
+    if (!used.has(String(number))) numbers.push(String(number));
+  }
+  return numbers;
+}
+
+/** The names a series will take, as the screen says them before adding: « EU.4 à EU.9 », or « EU.4 ». */
+export function seriesLabel(names: readonly string[]) {
+  return names.length > 1 ? `${names[0]} à ${names.at(-1)}` : names[0] ?? "";
+}
+
 export function shaftName(number: number) {
   return `GT ${number}`;
 }
@@ -290,13 +306,26 @@ export type RunQuantities = {
   missing: string[];
 };
 export type VerticalQuantities = { route: string | null; runs: RunQuantities[] };
-export type LengthTotal = { nature: string; material: string; diameter: string; length_m: number; counted: number; left_out: number };
-export type SlabTotal = { nature: string; slabs: number; counted: number; left_out: number };
+/** One line of totals: a nature, a material and a diameter (spellings grouped), with what it counts and leaves out. */
+export type QuantityLine = {
+  nature: string;
+  material: string;
+  diameter: string;
+  /** Verticals with a tronçon on this line. */
+  verticals: number;
+  length_m: number;
+  slabs: number;
+  /** Tronçons left out of the length, and out of the slabs crossed, of this line. */
+  left_out_of_length: number;
+  left_out_of_slabs: number;
+};
 export type RegisterQuantities = {
   verticals: Map<string, VerticalQuantities>;
-  lengths: LengthTotal[];
-  slabs: SlabTotal[];
-  /** Tronçons left out of the length totals, and out of the slab counts. */
+  /** The affaire's totals. */
+  lines: QuantityLine[];
+  /** The same lines as a subtotal under each « GT n », then « Hors gaine » (a group without a tronçon has none). */
+  groups: Array<{ shaft: EditableShaft | null; lines: QuantityLine[] }>;
+  /** Tronçons left out of the lengths, and out of the slab counts. */
   left_out_of_lengths: number;
   left_out_of_slabs: number;
 };
@@ -355,19 +384,52 @@ export function runQuantities(run: EditableRun, levels: ReadonlyMap<string, Vert
   return { height, length, slabs, missing };
 }
 
-function groupText(text: string) {
-  return cleanLevelText(text, Infinity) || "non précisé";
+export const NOT_GIVEN = "non précisé";
+
+/**
+ * What groups two spellings of a material or a diameter in the totals: case, spaces and, for a diameter, the « Ø », « DN »
+ * or « diam. » before it do not split a total. Empty: not given.
+ */
+export function spellingKey(text: string, kind: "material" | "diameter"): string {
+  const key = text.normalize("NFKC").toLocaleLowerCase("fr").replace(/\s+/gu, "");
+  return kind === "diameter" ? key.replace(/^(?:ø|⌀|dn|diamètre|diam\.?)/u, "") : key;
+}
+
+/** The spellings the rubric already uses, the first entered of each group: what the screen offers to type. */
+export function usedSpellings(register: EditableRegister, kind: "material" | "diameter"): string[] {
+  const spellings = new Map<string, string>();
+  for (const vertical of register.verticals) for (const run of vertical.runs) {
+    const text = cleanLevelText(run[kind], Infinity);
+    const key = spellingKey(text, kind);
+    if (key && !spellings.has(key)) spellings.set(key, text);
+  }
+  return [...spellings.values()];
+}
+
+function natureOrder(nature: string) {
+  const index = VERTICAL_NATURES.findIndex((entry) => entry.code === nature);
+  return index < 0 ? VERTICAL_NATURES.length : index;
 }
 
 /**
- * Every vertical's quantities and the rubric's totals: lengths per nature, material and diameter, slabs per nature,
- * and how many tronçons each total leaves out (« à compléter », or a route the stack made invalid).
+ * Every vertical's quantities and the rubric's totals: one line per nature, material and diameter (spellings grouped,
+ * shown as first entered) with its verticals, length and slabs crossed, for the affaire and under each gaine, and on
+ * each line how many tronçons it leaves out (« à compléter », or a route the stack made invalid).
  */
 export function registerQuantities(register: EditableRegister, levelList: readonly VerticalLevel[]): RegisterQuantities {
   const levels = new Map(levelList.map((level) => [level.id, level]));
+  const spelling = { material: new Map<string, string>(), diameter: new Map<string, string>() };
+  const shown = (text: string, kind: "material" | "diameter") => {
+    const key = spellingKey(cleanLevelText(text, Infinity), kind);
+    if (!key) return { key, text: NOT_GIVEN };
+    if (!spelling[kind].has(key)) spelling[kind].set(key, cleanLevelText(text, Infinity));
+    return { key, text: spelling[kind].get(key)! };
+  };
+  type Line = QuantityLine & { mm: number; keys: Set<string> };
+  const affaire = new Map<string, Line>();
+  const groups = verticalGroups(register).map((group) => ({ ...group, lines: new Map<string, Line>() }));
+  const groupOf = new Map(groups.flatMap((group) => group.verticals.map((vertical) => [vertical.key, group.lines] as const)));
   const verticals = new Map<string, VerticalQuantities>();
-  const lengths = new Map<string, LengthTotal & { mm: number }>();
-  const slabs = new Map<string, SlabTotal>();
   let leftOutOfLengths = 0, leftOutOfSlabs = 0;
   for (const vertical of register.verticals) {
     const route = verticalRouteIssue(vertical.runs, levels);
@@ -375,53 +437,160 @@ export function registerQuantities(register: EditableRegister, levelList: readon
     verticals.set(vertical.key, { route, runs });
     vertical.runs.forEach((run, index) => {
       const quantities = runs[index];
-      const lengthKey = [vertical.nature, groupText(run.material), groupText(run.diameter)].join("|");
-      const length = lengths.get(lengthKey) ?? { nature: vertical.nature, material: groupText(run.material), diameter: groupText(run.diameter),
-        length_m: 0, mm: 0, counted: 0, left_out: 0 };
-      if (route === null && quantities.length !== null) {
-        length.mm += millimetres(quantities.length);
-        length.counted += 1;
-      } else {
-        length.left_out += 1;
-        leftOutOfLengths += 1;
+      const material = shown(run.material, "material"), diameter = shown(run.diameter, "diameter");
+      const key = [vertical.nature, material.key, diameter.key].join("|");
+      const counted = { length: route === null && quantities.length !== null, slabs: route === null && quantities.slabs !== null };
+      if (!counted.length) leftOutOfLengths += 1;
+      if (!counted.slabs) leftOutOfSlabs += 1;
+      for (const lines of [affaire, groupOf.get(vertical.key)]) {
+        if (!lines) continue;
+        const line = lines.get(key) ?? { nature: vertical.nature, material: material.text, diameter: diameter.text, verticals: 0, length_m: 0, slabs: 0,
+          left_out_of_length: 0, left_out_of_slabs: 0, mm: 0, keys: new Set<string>() };
+        line.keys.add(vertical.key);
+        if (counted.length) line.mm += millimetres(quantities.length!); else line.left_out_of_length += 1;
+        if (counted.slabs) line.slabs += quantities.slabs!; else line.left_out_of_slabs += 1;
+        lines.set(key, line);
       }
-      lengths.set(lengthKey, length);
-      const slab = slabs.get(vertical.nature) ?? { nature: vertical.nature, slabs: 0, counted: 0, left_out: 0 };
-      if (route === null && quantities.slabs !== null) {
-        slab.slabs += quantities.slabs;
-        slab.counted += 1;
-      } else {
-        slab.left_out += 1;
-        leftOutOfSlabs += 1;
-      }
-      slabs.set(vertical.nature, slab);
     });
   }
-  const order = (nature: string) => {
-    const index = VERTICAL_NATURES.findIndex((entry) => entry.code === nature);
-    return index < 0 ? VERTICAL_NATURES.length : index;
-  };
+  const finish = (lines: Map<string, Line>): QuantityLine[] => [...lines.values()]
+    .map(({ mm, keys, ...line }) => ({ ...line, verticals: keys.size, length_m: mm / 1000 }))
+    .sort((left, right) => natureOrder(left.nature) - natureOrder(right.nature) || left.nature.localeCompare(right.nature)
+      || left.material.localeCompare(right.material, "fr") || left.diameter.localeCompare(right.diameter, "fr", { numeric: true }));
   return {
     verticals,
-    lengths: [...lengths.values()].map(({ mm, ...total }) => ({ ...total, length_m: mm / 1000 }))
-      .sort((left, right) => order(left.nature) - order(right.nature) || left.nature.localeCompare(right.nature)
-        || left.material.localeCompare(right.material, "fr") || left.diameter.localeCompare(right.diameter, "fr", { numeric: true })),
-    slabs: [...slabs.values()].sort((left, right) => order(left.nature) - order(right.nature) || left.nature.localeCompare(right.nature)),
+    lines: finish(affaire),
+    groups: groups.filter((group) => group.lines.size > 0).map((group) => ({ shaft: group.shaft, lines: finish(group.lines) })),
     left_out_of_lengths: leftOutOfLengths,
     left_out_of_slabs: leftOutOfSlabs,
   };
 }
 
-/** A vertical added by the member: its nature, the number proposed or typed, its gaine, and one tronçon to fill. */
-export function addVertical(register: EditableRegister, input: { nature: string; number: string; shaft: number | "new" | null }): EditableRegister {
+/** Metres with a French comma and two decimals, no thousands separator: what a spreadsheet reads as a number. */
+export function frenchMetres(value: number) {
+  return value.toFixed(2).replace(".", ",");
+}
+
+function altitude(value: number) {
+  return value.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3, useGrouping: false });
+}
+
+/**
+ * How a tronçon's length is reached, to check it without opening the cadrage: « R+2 (37,50) − RDC (31,20) = 6,30 »,
+ * or « 2,80 saisie », then « + 0,50 (raccordement) = 6,80 m ». Null while the height is to complete.
+ */
+export function runCalculation(run: EditableRun, levels: ReadonlyMap<string, VerticalLevel>, quantities: RunQuantities): string | null {
+  if (!quantities.height || quantities.length === null) return null;
+  const name = (level: VerticalLevel) => verticalLevelName(level);
+  let text: string;
+  if (quantities.height.typed) {
+    text = `${frenchMetres(quantities.height.value)} saisie`;
+  } else {
+    const top = levels.get(run.top.level_id!)!, bottom = levels.get(run.bottom.level_id!)!;
+    text = `${name(top)} (${altitude(top.altitude_m!)}) − ${name(bottom)} (${altitude(bottom.altitude_m!)}) = ${frenchMetres(quantities.height.value)}`;
+  }
+  if (!run.extra_length_m) return `${text} m`;
+  const note = cleanLevelText(run.extra_note, Infinity);
+  return `${text} + ${frenchMetres(run.extra_length_m)}${note ? ` (${note})` : ""} = ${frenchMetres(quantities.length)} m`;
+}
+
+/** A cell of the copied table: one line, no tab, and never read as a formula by the spreadsheet. */
+function cell(value: string | number) {
+  const text = String(value).replace(/[\t\r\n]+/gu, " ").trim();
+  return /^[=+@]|^-\D/u.test(text) ? `'${text}` : text;
+}
+
+const LINE_COLUMNS = ["Nature", "Matériau", "Diamètre", "Liaisons", "Longueur (m)", "Dalles traversées", "Tronçons hors longueur", "Tronçons hors dalles"];
+
+function lineCells(line: QuantityLine) {
+  return [line.nature, line.material, line.diameter, line.verticals, frenchMetres(line.length_m), line.slabs, line.left_out_of_length, line.left_out_of_slabs];
+}
+
+/**
+ * « Copier le tableau »: the affaire's totals, the subtotals per gaine, then the detail per vertical and tronçon, as
+ * tab-separated lines with French decimals, which paste into a spreadsheet as columns.
+ */
+export function registerTableText(register: EditableRegister, levelList: readonly VerticalLevel[]): string {
+  const levels = new Map(levelList.map((level) => [level.id, level]));
+  const totals = registerQuantities(register, levelList);
+  const rows: Array<Array<string | number>> = [["Totaux de l’affaire"], LINE_COLUMNS, ...totals.lines.map(lineCells), []];
+  rows.push(["Sous-totaux par gaine"], ["Gaine", ...LINE_COLUMNS]);
+  for (const group of totals.groups) {
+    const title = group.shaft ? shaftName(group.shaft.number) : "Hors gaine";
+    for (const line of group.lines) rows.push([title, ...lineCells(line)]);
+  }
+  rows.push([], ["Détail par liaison"], ["Gaine", "Liaison", "Tronçon", "Niveau bas", "Niveau haut", "Hauteur (m)", "Hauteur", "Complément (m)",
+    "Motif du complément", "Matériau", "Diamètre", "Longueur (m)", "Dalles traversées", "À compléter"]);
+  const end = (value: RunEnd) => {
+    const level = value.level_id ? levels.get(value.level_id) : undefined;
+    return level ? verticalLevelName(level) : value.label ? `${value.label} (niveau retiré)` : "";
+  };
+  for (const { shaft, verticals } of verticalGroups(register)) for (const vertical of verticals) {
+    const quantities = totals.verticals.get(vertical.key)!;
+    vertical.runs.forEach((run, index) => {
+      const counted = quantities.runs[index];
+      const missing = [...(quantities.route ? [`tracé invalide : ${quantities.route}`] : []), ...counted.missing].join(", ");
+      rows.push([shaft ? shaftName(shaft.number) : "Hors gaine", verticalName(vertical), index + 1, end(run.bottom), end(run.top),
+        counted.height ? frenchMetres(counted.height.value) : "", counted.height ? (counted.height.typed ? "saisie" : "calculée") : "",
+        frenchMetres(run.extra_length_m), run.extra_note, run.material, run.diameter,
+        counted.length !== null && !quantities.route ? frenchMetres(counted.length) : "", counted.slabs ?? "", missing]);
+    });
+  }
+  return rows.map((row) => row.map(cell).join("\t")).join("\n");
+}
+
+/** The buildings of the stack, in the order the screen offers them. */
+export function verticalBuildings(levels: readonly VerticalLevel[]): string[] {
+  return [...new Set(levels.map((level) => level.building))].sort((left, right) => left.localeCompare(right, "fr"));
+}
+
+/** The tronçon proposed for a new vertical: from the lowest to the highest level of its building, when it has two. */
+export function proposedRun(levels: readonly VerticalLevel[], building: string): EditableRun {
+  const own = levels.filter((level) => level.building === building).sort((left, right) => left.rank - right.rank);
+  if (own.length < 2) return emptyRun();
+  return { ...emptyRun({ level_id: own[0].id, label: own[0].level }), top: { level_id: own.at(-1)!.id, label: own.at(-1)!.level } };
+}
+
+export const VERTICAL_SERIES_MAX = 30;
+
+export type AddVerticalInput = {
+  nature: string;
+  /** The number typed for one vertical; empty: the next free one. A series always takes the next free ones. */
+  number: string;
+  shaft: number | "new" | null;
+  /** How many verticals to add, the same tronçons each (1 to 30). */
+  count?: number;
+  /** The stack, and the building whose levels the first tronçon is proposed between. */
+  levels?: readonly VerticalLevel[];
+  building?: string;
+};
+
+/** The verticals a series adds, by name, or the reason it cannot. */
+export function verticalSeriesNames(register: EditableRegister, input: Pick<AddVerticalInput, "nature" | "number" | "count">): string[] {
   const nature = normalizeVerticalNature(input.nature);
   if (!nature) throw new RangeError("Saisissez une nature : des lettres et chiffres, 8 au plus, commençant par une lettre (EU, EP, CS…).");
-  const number = normalizeVerticalNumber(input.number || nextVerticalNumber(register.verticals, nature));
+  const count = input.count ?? 1;
+  if (!Number.isInteger(count) || count < 1 || count > VERTICAL_SERIES_MAX) throw new RangeError(`Ajoutez de 1 à ${VERTICAL_SERIES_MAX} liaisons à la fois.`);
+  if (register.verticals.length + count > VERTICAL_LIMITS.verticals) throw new RangeError(`Une affaire compte au plus ${VERTICAL_LIMITS.verticals} liaisons verticales.`);
+  if (count > 1 || !input.number.trim()) {
+    const numbers = nextVerticalNumbers(register.verticals, nature, count);
+    if (numbers.length < count) throw new RangeError(`Plus de numéro libre pour la nature ${nature}.`);
+    return numbers.map((number) => `${nature}.${number}`);
+  }
+  const number = normalizeVerticalNumber(input.number);
   if (!number) throw new RangeError("Saisissez un numéro : des lettres et chiffres, 6 au plus (1, 2, B1…).");
   if (register.verticals.some((vertical) => vertical.nature === nature && vertical.number === number)) {
     throw new RangeError(`La liaison ${nature}.${number} existe déjà.`);
   }
-  if (register.verticals.length >= VERTICAL_LIMITS.verticals) throw new RangeError(`Une affaire compte au plus ${VERTICAL_LIMITS.verticals} liaisons verticales.`);
+  return [`${nature}.${number}`];
+}
+
+/**
+ * Verticals added by the member: one, or a series of the next free numbers, in the same gaine, each with the same
+ * proposed tronçon (from the lowest to the highest level of the building) to adjust.
+ */
+export function addVertical(register: EditableRegister, input: AddVerticalInput): EditableRegister {
+  const names = verticalSeriesNames(register, input);
   let shafts = register.shafts;
   let shaft = input.shaft === "new" ? null : input.shaft;
   if (input.shaft === "new") {
@@ -429,8 +598,27 @@ export function addVertical(register: EditableRegister, input: { nature: string;
     shafts = [...shafts, added];
     shaft = added.number;
   }
-  const vertical: EditableVertical = { key: newKey("vertical"), id: null, nature, number, shaft, note: "", runs: [emptyRun()] };
-  return { shafts, verticals: [...register.verticals, vertical] };
+  const template = input.levels ? proposedRun(input.levels, input.building ?? "") : emptyRun();
+  const added = names.map((name): EditableVertical => {
+    const [nature, number] = name.split(".");
+    return { key: newKey("vertical"), id: null, nature, number, shaft, note: "", runs: [{ ...template, key: newKey("run") }] };
+  });
+  return { shafts, verticals: [...register.verticals, ...added] };
+}
+
+/**
+ * A copy of a vertical, right after it: same nature, gaine and tronçons (a level the stack removed is left to choose),
+ * the next free number. Returns the copy's key, which the screen opens for editing.
+ */
+export function duplicateVertical(register: EditableRegister, key: string): { register: EditableRegister; key: string } {
+  const index = register.verticals.findIndex((vertical) => vertical.key === key);
+  if (index < 0) throw new RangeError("Liaison introuvable.");
+  const source = register.verticals[index];
+  const [name] = verticalSeriesNames(register, { nature: source.nature, number: "", count: 1 });
+  const keep = (end: RunEnd) => end.level_id ? { ...end } : NO_END;
+  const copy: EditableVertical = { ...source, key: newKey("vertical"), id: null, number: name.split(".")[1], note: "",
+    runs: source.runs.map((run) => ({ ...run, key: newKey("run"), id: null, bottom: keep(run.bottom), top: keep(run.top) })) };
+  return { register: { ...register, verticals: [...register.verticals.slice(0, index + 1), copy, ...register.verticals.slice(index + 1)] }, key: copy.key };
 }
 
 function newShaft(shafts: readonly EditableShaft[]): EditableShaft {
@@ -454,14 +642,17 @@ export function updateRun(vertical: EditableVertical, key: string, change: (run:
   return { ...vertical, runs: vertical.runs.map((run) => run.key === key ? change(run) : run) };
 }
 
-/** A tronçon added on top of the vertical: it starts where the last one ends (a change of diameter or material). */
+/**
+ * A tronçon added on top of the vertical (a change of diameter or material): it starts where the last one ends, with its
+ * material and diameter proposed.
+ */
 export function addRun(vertical: EditableVertical): EditableVertical {
   if (vertical.runs.length >= VERTICAL_LIMITS.runsPerVertical) {
     throw new RangeError(`Une liaison compte au plus ${VERTICAL_LIMITS.runsPerVertical} tronçons.`);
   }
   const last = vertical.runs.at(-1);
   const start = last?.top.level_id ? { ...last.top } : NO_END;
-  return { ...vertical, runs: [...vertical.runs, { ...emptyRun(start), material: last?.material ?? "" }] };
+  return { ...vertical, runs: [...vertical.runs, { ...emptyRun(start), material: last?.material ?? "", diameter: last?.diameter ?? "" }] };
 }
 
 /** A tronçon's end set by the member: a level of the stack (its label read now), or none. */

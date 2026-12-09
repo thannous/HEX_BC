@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  addRun, addVertical, editableRegister, nextVerticalNumber, normalizeVerticalNature, normalizeVerticalNumber, parseVerticalMetres,
+  addRun, addVertical, duplicateVertical, editableRegister, nextVerticalNumber, nextVerticalNumbers, proposedRun, registerTableText, runCalculation,
+  seriesLabel, spellingKey, usedSpellings, verticalSeriesNames, normalizeVerticalNature, normalizeVerticalNumber, parseVerticalMetres,
   registerQuantities, removeShaft, runQuantities, setRunEnd, toRegisterPayload, verticalGroups, verticalNatureLabel, verticalRegisterIssues,
   verticalRouteIssue, type EditableRegister, type EditableRun, type StoredVerticalRegister, type VerticalLevel,
 } from "@/lib/takeoff/vertical-register";
@@ -93,15 +94,38 @@ describe("registerQuantities", () => {
     ],
   };
 
-  it("sums lengths per nature, material and diameter, and slabs per nature, stating what is left out", () => {
+  it("gives one line per nature, material and diameter with its verticals, length and slabs, stating what each leaves out", () => {
     const totals = registerQuantities(register, levels);
-    expect(totals.lengths).toEqual([
-      { nature: "EU", material: "PVC", diameter: "100", length_m: 5.95, counted: 2, left_out: 1 },
-      { nature: "EU", material: "PVC", diameter: "125", length_m: 6.3, counted: 1, left_out: 0 },
-      { nature: "EP", material: "PVC", diameter: "100", length_m: 0, counted: 0, left_out: 1 },
-    ]);
-    expect(totals.slabs).toEqual([{ nature: "EU", slabs: 5, counted: 4, left_out: 0 }, { nature: "EP", slabs: 0, counted: 0, left_out: 1 }]);
+    const eu100 = { nature: "EU", material: "PVC", diameter: "100", verticals: 2, length_m: 5.95, slabs: 3, left_out_of_length: 1, left_out_of_slabs: 0 };
+    const eu125 = { nature: "EU", material: "PVC", diameter: "125", verticals: 1, length_m: 6.3, slabs: 2, left_out_of_length: 0, left_out_of_slabs: 0 };
+    const ep100 = { nature: "EP", material: "PVC", diameter: "100", verticals: 1, length_m: 0, slabs: 0, left_out_of_length: 1, left_out_of_slabs: 1 };
+    expect(totals.lines).toEqual([eu100, eu125, ep100]);
+    expect(totals.groups.map(({ shaft, lines }) => [shaft?.number ?? null, lines])).toEqual([[1, [eu100, eu125]], [null, [ep100]]]);
     expect([totals.left_out_of_lengths, totals.left_out_of_slabs]).toEqual([2, 1]);
+  });
+
+  it("sums a line over several gaines for the affaire, each gaine keeping its subtotal", () => {
+    const split = { ...register, shafts: [...register.shafts, { key: "s2", id: null, number: 2, label: "" }],
+      verticals: register.verticals.map((vertical) => vertical.key === "eu2" ? { ...vertical, shaft: 2 } : vertical) };
+    const totals = registerQuantities(split, levels);
+    expect(totals.lines[0]).toMatchObject({ diameter: "100", verticals: 2, length_m: 5.95 });
+    expect(totals.groups.map(({ shaft, lines }) => [shaft?.number ?? null, lines.map((line) => [line.diameter, line.verticals, line.length_m])]))
+      .toEqual([[1, [["100", 1, 2.8], ["125", 1, 6.3]]], [2, [["100", 1, 3.15]]], [null, [["100", 1, 0]]]]);
+  });
+
+  it("never splits a total on spelling: case, spaces, « Ø », « DN » or « diam. », shown as first entered", () => {
+    const spelled = { shafts: [], verticals: [
+      { key: "a", id: null, nature: "EU", number: "1", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "PVC", diameter: "Ø100" })] },
+      { key: "b", id: null, nature: "EU", number: "2", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "pvc ", diameter: "DN 100" })] },
+      { key: "c", id: null, nature: "EU", number: "3", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "P V C", diameter: "diam.100" })] },
+      { key: "d", id: null, nature: "EU", number: "4", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "Fonte", diameter: "100" })] },
+    ] };
+    expect(registerQuantities(spelled, levels).lines.map((line) => [line.material, line.diameter, line.verticals, line.length_m]))
+      .toEqual([["Fonte", "Ø100", 1, 3.15], ["PVC", "Ø100", 3, 9.45]]);
+    expect(usedSpellings(spelled, "diameter")).toEqual(["Ø100"]);
+    expect(usedSpellings(spelled, "material")).toEqual(["PVC", "Fonte"]);
+    expect(spellingKey(" DN 125 ", "diameter")).toBe(spellingKey("ø125", "diameter"));
+    expect(spellingKey("DN", "material")).toBe("dn");
   });
 
   it("leaves a route the stack made invalid out of every total, even with a typed height", () => {
@@ -111,7 +135,8 @@ describe("registerQuantities", () => {
   it("names a material or diameter not given « non précisé »", () => {
     const totals = registerQuantities({ shafts: [], verticals: [{ key: "cs", id: null, nature: "CS", number: "B1", shaft: null, note: "",
       runs: [run(end("RDC"), end("R+1"), { material: "", diameter: " " })] }] }, levels);
-    expect(totals.lengths).toEqual([{ nature: "CS", material: "non précisé", diameter: "non précisé", length_m: 3.15, counted: 1, left_out: 0 }]);
+    expect(totals.lines).toEqual([{ nature: "CS", material: "non précisé", diameter: "non précisé", verticals: 1, length_m: 3.15, slabs: 1,
+      left_out_of_length: 0, left_out_of_slabs: 0 }]);
   });
 });
 
@@ -147,7 +172,7 @@ describe("editing", () => {
   it("starts a new tronçon where the last one ends", () => {
     const vertical = { key: "v", id: null, nature: "EU", number: "1", shaft: null, note: "", runs: [run(end("RDC"), end("R+2"))] };
     const next = addRun(vertical);
-    expect(next.runs[1]).toMatchObject({ bottom: end("R+2"), top: none, material: "PVC", id: null });
+    expect(next.runs[1]).toMatchObject({ bottom: end("R+2"), top: none, material: "PVC", diameter: "100", id: null });
     expect(setRunEnd(next.runs[1], "top", level("R+3")).top).toEqual(end("R+3"));
   });
 
@@ -175,6 +200,90 @@ describe("editing", () => {
     expect(parseVerticalMetres("0", { min: 0, max: 999 })).toBe(0);
     expect(parseVerticalMetres("2,805", { min: 0, max: 999 })).toBeNull();
     expect(parseVerticalMetres("1000", { min: 0, max: 999 })).toBeNull();
+  });
+});
+
+describe("adding in series and duplicating", () => {
+  const empty: EditableRegister = { shafts: [], verticals: [] };
+  const withEu = addVertical(addVertical(empty, { nature: "EU", number: "", shaft: null }), { nature: "EU", number: "3", shaft: null });
+
+  it("names a series with the next free numbers, as the screen announces it", () => {
+    expect(nextVerticalNumbers([{ nature: "EU", number: "1" }, { nature: "EU", number: "3" }, { nature: "EP", number: "7" }], "EU", 3)).toEqual(["4", "5", "6"]);
+    const names = verticalSeriesNames(withEu, { nature: "eu", number: "", count: 6 });
+    expect(seriesLabel(names)).toBe("EU.4 à EU.9");
+    expect(seriesLabel(verticalSeriesNames(withEu, { nature: "EP", number: "", count: 1 }))).toBe("EP.1");
+    expect(() => verticalSeriesNames(withEu, { nature: "EU", number: "", count: 31 })).toThrow("Ajoutez de 1 à 30 liaisons à la fois.");
+    expect(() => verticalSeriesNames(withEu, { nature: "EU", number: "", count: 0 })).toThrow(RangeError);
+  });
+
+  it("adds a series in the same gaine with the same proposed tronçon, from the lowest to the highest level of the building", () => {
+    const added = addVertical(withEu, { nature: "EU", number: "", shaft: "new", count: 3, levels, building: "" });
+    const series = added.verticals.slice(2);
+    expect(series.map((vertical) => [vertical.number, vertical.shaft])).toEqual([["4", 1], ["5", 1], ["6", 1]]);
+    for (const vertical of series) expect(vertical.runs).toEqual([expect.objectContaining({ bottom: end("SS1"), top: end("TOITURE"), id: null })]);
+    expect(new Set(series.flatMap((vertical) => [vertical.key, vertical.runs[0].key])).size).toBe(6);
+    expect(added.shafts).toHaveLength(1);
+  });
+
+  it("proposes the tronçon in the building asked, and nothing when it has a single level", () => {
+    expect(proposedRun(levels, "B")).toMatchObject({ bottom: none, top: none });
+    const twoBuildings = [...levels, { id: id(8), building: "B", level: "R+1", rank: 1, altitude_m: 34.6, altitude_nature: "fini" as const, altitude_datum: "NGF" }];
+    expect(proposedRun(twoBuildings, "B")).toMatchObject({ bottom: { level_id: id(7), label: "RDC" }, top: { level_id: id(8), label: "R+1" } });
+  });
+
+  it("duplicates a vertical right after it: same nature, gaine and tronçons, next free number, a removed level left to choose", () => {
+    const source = { key: "src", id: id(50), nature: "EU", number: "2", shaft: 1, note: "Cuisine", runs: [
+      { ...run(end("RDC"), end("R+2"), { diameter: "125" }), id: id(51) }, { ...run(end("R+2"), removed("R+4")), id: id(52) }] };
+    const register = { shafts: [{ key: "s1", id: id(53), number: 1, label: "" }], verticals: [source,
+      { key: "other", id: null, nature: "EU", number: "7", shaft: null, note: "", runs: [] }] };
+    const { register: next, key } = duplicateVertical(register, "src");
+    expect(next.verticals.map((vertical) => vertical.number)).toEqual(["2", "8", "7"]);
+    const copy = next.verticals[1];
+    expect(copy.key).toBe(key);
+    expect(copy).toMatchObject({ id: null, nature: "EU", shaft: 1, note: "" });
+    expect(copy.runs.map((entry) => [entry.id, entry.bottom, entry.top, entry.diameter])).toEqual([[null, end("RDC"), end("R+2"), "125"],
+      [null, end("R+2"), none, "100"]]);
+    expect(copy.runs[0].key).not.toBe(source.runs[0].key);
+  });
+});
+
+describe("runCalculation", () => {
+  const show = (entry: EditableRun) => runCalculation(entry, byId, runQuantities(entry, byId));
+
+  it("shows the two levels with their altitudes, the difference, then the complement and its note", () => {
+    expect(show(run(end("RDC"), end("R+2")))).toBe("R+2 (37,50) − RDC (31,20) = 6,30 m");
+    expect(show(run(end("RDC"), end("R+2"), { extra_length_m: 0.5, extra_note: "Raccordement en pied" })))
+      .toBe("R+2 (37,50) − RDC (31,20) = 6,30 + 0,50 (Raccordement en pied) = 6,80 m");
+  });
+
+  it("marks a typed height, and shows nothing while the height is to complete", () => {
+    expect(show(run(none, none, { typed_height_m: 2.8, extra_length_m: 1.2 }))).toBe("2,80 saisie + 1,20 = 4,00 m");
+    expect(show(run(end("R+2"), end("R+3")))).toBeNull();
+  });
+});
+
+describe("registerTableText", () => {
+  it("copies the totals, the subtotals per gaine, then the detail, tab-separated with French decimals", () => {
+    const register: EditableRegister = { shafts: [{ key: "s1", id: null, number: 1, label: "" }], verticals: [
+      { key: "eu1", id: null, nature: "EU", number: "1", shaft: 1, note: "", runs: [run(end("RDC"), end("R+2"), { extra_length_m: 0.5, extra_note: "pied\tde chute" })] },
+      { key: "ep1", id: null, nature: "EP", number: "1", shaft: null, note: "", runs: [run(end("R+2"), removed("R+4"), { material: "=Fonte" })] },
+    ] };
+    expect(registerTableText(register, levels).split("\n")).toEqual([
+      "Totaux de l’affaire",
+      "Nature\tMatériau\tDiamètre\tLiaisons\tLongueur (m)\tDalles traversées\tTronçons hors longueur\tTronçons hors dalles",
+      "EU\tPVC\t100\t1\t6,80\t2\t0\t0",
+      "EP\t'=Fonte\t100\t1\t0,00\t0\t1\t1",
+      "",
+      "Sous-totaux par gaine",
+      "Gaine\tNature\tMatériau\tDiamètre\tLiaisons\tLongueur (m)\tDalles traversées\tTronçons hors longueur\tTronçons hors dalles",
+      "GT 1\tEU\tPVC\t100\t1\t6,80\t2\t0\t0",
+      "Hors gaine\tEP\t'=Fonte\t100\t1\t0,00\t0\t1\t1",
+      "",
+      "Détail par liaison",
+      "Gaine\tLiaison\tTronçon\tNiveau bas\tNiveau haut\tHauteur (m)\tHauteur\tComplément (m)\tMotif du complément\tMatériau\tDiamètre\tLongueur (m)\tDalles traversées\tÀ compléter",
+      "GT 1\tEU.1\t1\tRDC\tR+2\t6,30\tcalculée\t0,50\tpied de chute\tPVC\t100\t6,80\t2\t",
+      "Hors gaine\tEP.1\t1\tR+2\tR+4 (niveau retiré)\t\t\t0,00\t\t'=Fonte\t100\t\t\tniveau retiré : R+4",
+    ]);
   });
 });
 
