@@ -7,6 +7,7 @@ import {
 } from "@/lib/affaires/import-flow";
 import { toRpcImportItems } from "@/lib/affaires/import-flow-server";
 import { readImportedReserveMark } from "@/lib/estimates/offer-choice";
+import { attachImportRowStructure } from "@/lib/imports/payload";
 import { analyzeImportStructure } from "@/lib/imports/structure";
 import { guessTargetFieldFromColumn } from "@/lib/mappings/server";
 
@@ -138,6 +139,29 @@ describe("PU de vente imposé HT à l'import (moteur 3)", () => {
     const withoutColumn = structure((source) => Object.fromEntries(
       Object.entries(source.payload.mapped_row).filter(([key]) => key !== "imposed_pu_ht"))).summary;
     expect(withoutColumn).toMatchObject({ zero_price_rows: rows.length, not_priced_rows: 0 });
+  });
+
+  it("garde ligne une désignation en gras qui porte une quantité et un PU imposé, à l'aperçu comme à la confirmation", () => {
+    const boldRow = (id: string, rowIndex: number, mapped: Record<string, unknown>) => {
+      const source = row(id, rowIndex, mapped);
+      const title = source.payload.mapped_row.designation;
+      return { id, payload: { ...source.payload, raw_row: attachImportRowStructure({ Désignation: title }, {
+        sheet_name: "DPGF", source_row_number: rowIndex + 1, bold_columns: ["Désignation"], merged_columns: [],
+        outline_level: null, column_order: ["Désignation"] }) } };
+    };
+    const rows = [
+      boldRow("T1", 1, { designation: "Lot plomberie", quantity: null, unit: null, imposed_pu_ht: "" }),
+      boldRow("B1", 2, { quantity: 2, unit: "u", imposed_pu_ht: "120,00" }),
+    ];
+    // Aperçu de la structure : seul le vrai titre est proposé en section.
+    const preview = analyzeImportStructure(rows.map((source) => ({ id: source.id, rowIndex: source.payload.row_index,
+      rawRow: source.payload.raw_row, mappedRow: source.payload.mapped_row })));
+    expect(preview.candidates.map((candidate) => [candidate.row_index, candidate.suggested_kind])).toEqual([[1, "section"]]);
+    // Confirmation : la création détecte la structure et garde la ligne, sa quantité et ses 240 €.
+    const created = normalizeMappedRowsForEstimateCreation(rows, V3_PREVIEW, { detectStructure: true });
+    expect(created.validSections.map((section) => section.mappedRowId)).toEqual(["T1"]);
+    expect(lineById(created, "B1")).toMatchObject({ quantity: 2 });
+    expect(created.imposedPu).toMatchObject({ imposedLines: 1, imposedTotalHtCents: 24_000 });
   });
 
   it("garde la réserve du fichier identifiable sur la ligne créée", () => {

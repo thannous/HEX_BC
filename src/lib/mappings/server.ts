@@ -1508,6 +1508,9 @@ export async function loadMappedImportRowsForPreview(input: {
   });
 }
 
+/** Targets that let the engine compute a line's price: the supply cost and the hours. */
+const COST_OR_HOURS_TARGETS: ReadonlySet<MappingTargetField> = new Set(["unit_price_ht", "labor_hours", "labor_hours_per_unit"]);
+
 export async function suggestMapping(input: { import_id: string }): Promise<MappingSuggestion> {
   const { supabase, userId, tenantId, isTenantAdmin } = await getAuthenticatedContext();
   const importSummary = await ensureImportAccess(supabase, input.import_id, {
@@ -1648,6 +1651,17 @@ export async function suggestMapping(input: { import_id: string }): Promise<Mapp
         usage_count: null,
         memory_confidence: null,
       });
+    }
+  }
+
+  // An imposed PU replaces the price the engine computes from the supply cost and the hours: beside such columns (a
+  // MergeOne export carries its « PU imposé HT » column), it is only ever the estimator's choice, never proposed.
+  // A saved template is that choice.
+  if (!exactTemplateMatch) {
+    const carriesCostOrHours = [...candidatesBySource.values()].some((candidate) =>
+      COST_OR_HOURS_TARGETS.has(candidate.target_field));
+    for (const [sourceColumn, candidate] of candidatesBySource) {
+      if (carriesCostOrHours && candidate.target_field === IMPOSED_PU_MAPPING_TARGET) candidatesBySource.delete(sourceColumn);
     }
   }
 

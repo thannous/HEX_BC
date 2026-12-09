@@ -113,10 +113,15 @@ function parseNumericValue(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+/**
+ * A row priced by the file: a positive PU or total, or a « PU de vente imposé HT » read as the normalisation reads it.
+ * Shared by the heading detection and the price summary: a priced row is never proposed as a section.
+ */
 function hasUsablePrice(mappedRow: JsonRecord) {
   const unitPrice = parseNumericValue(mappedRow.unit_price_ht);
   const total = parseNumericValue(mappedRow.total_ht);
-  return (unitPrice !== null && unitPrice > 0) || (total !== null && total > 0);
+  return (unitPrice !== null && unitPrice > 0) || (total !== null && total > 0) ||
+    readImposedPuField(mappedRow[IMPOSED_PU_MAPPING_TARGET]).status === "value";
 }
 
 export type ImposedPuField =
