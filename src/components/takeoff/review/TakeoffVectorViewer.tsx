@@ -10,7 +10,7 @@ import { MetreDxfDownload } from "./MetreDxfDownload";
 import { MeasuredPlanTools } from "./MeasuredPlanTools";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
 import { usePlanPan } from "@/components/takeoff/usePlanPan";
-import { networkLabel, networkSources, percent, planMessage, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
+import { networkDisplayLabel, networkLabel, networkSources, percent, planMessage, subNetworkLengths, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
 import { useSurfaceProposalTools } from "@/components/takeoff/review/useSurfaceProposalTools";
@@ -253,7 +253,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       totals.set(networkLabel(item), (totals.get(networkLabel(item)) ?? 0) + (item.geometry.length_m ?? 0));
     }
     return [...totals.entries()].sort(([left], [right]) => (left < right ? -1 : 1)).map(([name, length], index) => ({
-      name, length, color: PALETTE[index % PALETTE.length],
+      name, length, color: PALETTE[index % PALETTE.length], subNetworks: subNetworkLengths(pageItems, name),
     }));
   }, [pageItems]);
   const sources = useMemo(() => networkSources(page), [page]);
@@ -710,7 +710,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const geometryControl = (item: VectorItem, interactive: boolean) => {
     if (!contextual || !interactive) return {};
     const id = item.takeoff_item_id;
-    const label = item.geometry.kind === "surface" ? "Surface mesurée" : "Réseau " + networkLabel(item);
+    const label = item.geometry.kind === "surface" ? "Surface mesurée" : "Réseau " + networkDisplayLabel(item);
     const name = focus.has(id) ? label + " · " + workshop?.postLabel : label;
     return {
       "data-workshop-geometry": id,
@@ -1201,7 +1201,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             {workshop.poste}
           </WorkspacePanel>}
           {planShown && inspectorOpen && pickedItem && <AtelierInspector key={pickedItem.takeoff_item_id} item={pickedItem} closeRef={inspectorClose} onClose={closeInspector}
-            title={pickedItem.geometry.kind === "surface" ? "Surface mesurée" : `Réseau ${networkLabel(pickedItem)}`}
+            title={pickedItem.geometry.kind === "surface" ? "Surface mesurée" : `Réseau ${networkDisplayLabel(pickedItem)}`}
             color={pickedItem.geometry.kind === "surface" ? null : colorOf.get(networkLabel(pickedItem)) ?? PALETTE[0]}
             postLabel={focus.has(pickedItem.takeoff_item_id) ? workshop.postLabel : null}
             sheet={`${page?.source_file_name ?? sourceName} · p. ${page?.source_page}`} metres={metres}

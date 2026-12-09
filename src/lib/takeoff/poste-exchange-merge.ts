@@ -15,6 +15,8 @@ import {
 } from "@/lib/takeoff/poste-publication-size";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { haveComparableQuantities } from "@/lib/takeoff/quantity-compatibility";
+import { NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { foldSubNetwork, networkOfHead } from "@/lib/takeoff/vectors/vocabulary";
 import { MEASUREMENT_UNITS, normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 /**
@@ -139,6 +141,8 @@ export type PosteVectorReading = {
   kind: "network" | "insulation" | "surface";
   /** A surface's room, as printed in it (vectors/persistence.ts); none for a network. */
   room: string | null;
+  /** A network's sub-network, as its plan labels print it (vectors/measure.ts rule 23); absent or null without one. */
+  subNetwork?: string | null;
   designation: string;
   quantity: number;
   unit: string;
@@ -221,17 +225,34 @@ function oneUnitTotal(observations: readonly PosteReadingObservation[]) {
 
 /**
  * The item a vector reading measures: a network or its insulation of the same network, material and size as the item's
- * own words, in a length; a room's surface whose name the item's label holds, in an area.
+ * own words, in a length; a room's surface whose name the item's label holds, in an area. An item whose network names a
+ * sub-network as a plan label's head would (vocabulary.ts networkOfHead: « EF-Nord », « EFS-Lot ») reads its network's
+ * code, and is measured only by the readings of that sub-network (case, accents and punctuation aside); when the plan's
+ * readings print no sub-network of that network at all, by all of them. Any other item reads its own words, as before:
+ * « EF » or « Eau froide » are measured by all the readings of EF, sub-networks included.
  */
-function vectorMatches(item: PosteReadingItem, reading: PosteVectorReading) {
+function vectorMatches(item: PosteReadingItem, reading: PosteVectorReading, subNetworkFamilies: ReadonlySet<NetworkCode>) {
   if (!item.expectedUnit) return false;
   if (reading.kind === "surface") {
     const room = reading.room ? folded(reading.room) : "";
     return unitCode(item.expectedUnit) === "m2" && room.length > 0 && ` ${folded(item.label)} `.includes(` ${room} `);
   }
-  const words = [item.label, item.qualifiers.network, item.qualifiers.material, item.qualifiers.diameter].filter(Boolean).join(" ");
+  const head = item.qualifiers.network ? networkOfHead(item.qualifiers.network) : null;
+  const named = head?.subNetwork ? { network: head.network, subNetwork: head.subNetwork } : null;
+  if (named && subNetworkFamilies.has(named.network)
+    && (!reading.subNetwork || foldSubNetwork(reading.subNetwork) !== foldSubNetwork(named.subNetwork))) return false;
+  const network = named ? NETWORKS[named.network].aliases[0] : item.qualifiers.network;
+  const words = [item.label, network, item.qualifiers.material, item.qualifiers.diameter].filter(Boolean).join(" ");
   return haveComparableQuantities({ designation: words, unit: item.expectedUnit, quantity: 1 },
     { designation: reading.designation, unit: reading.unit, quantity: reading.quantity });
+}
+
+/** The networks some of these readings print a sub-network of: its own head names its network (networkOfHead). */
+function subNetworkFamiliesOf(readings: readonly PosteVectorReading[]) {
+  return new Set(readings.flatMap((reading) => {
+    const network = reading.subNetwork ? networkOfHead(reading.subNetwork)?.network : undefined;
+    return network ? [network] : [];
+  }));
 }
 
 type Draft = {
@@ -378,8 +399,9 @@ function storableVectorReading(reading: PosteVectorReading) {
 function attachVectorReadings(drafts: readonly Draft[], readings: readonly PosteVectorReading[], budget: { left: number }) {
   const unattached: string[] = [];
   const shared = new Set<string>();
+  const subNetworkFamilies = subNetworkFamiliesOf(readings);
   for (const reading of readings) {
-    const matched = drafts.filter((draft) => vectorMatches(draft.item, reading));
+    const matched = drafts.filter((draft) => vectorMatches(draft.item, reading, subNetworkFamilies));
     if (!storableVectorReading(reading)) {
       matched.forEach((draft) => flag(draft, "VECTOR_READINGS_UNATTACHED"));
       unattached.push(reading.key);

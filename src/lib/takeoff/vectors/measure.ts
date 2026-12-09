@@ -21,7 +21,7 @@ import { straightPathIds } from "@/lib/takeoff/vectors/pipe-insulation";
 import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
-import type { SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
+import { foldSubNetwork, preferredSpelling, subNetworkOfLabel, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 import { findDiagramFrames } from "@/lib/takeoff/vectors/drawing-frames";
 import { darkLeaderIndex, traceLeaderTips } from "@/lib/takeoff/vectors/label-leaders";
 import { ANGLE_SPAN, BAND_GAP_PT, BAND_MAX_PT, JOIN_PT, LEADER_REACH_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
@@ -123,7 +123,8 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // measured, nor a network for the frames and leaders.
 // Real lengths: sheet points × 25.4/72 mm × the page's denominator; null when
 // the page scale is not measurable.
-// Totals keep the network, material, size and printed notation (TI-683).
+// Totals keep the network, material, size and printed notation (TI-683), and the sub-network the runs' labels print
+// (rule 23).
 
 // 11: count band outlines once and stop an inferred size at a visible change of bore.
 // 12: a closed outline drawn over its own fill is one band between the edges facing each other across its inside (TI-751).
@@ -138,7 +139,10 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // 21 (TI-788): a DN goes to the nearest runs by drawn length, straight on at tees; a branch inherits the DN of the pipe it leaves.
 // 22 (TI-788 review): a held label is fallback evidence; a size starts at its label's station; ties by geometry; a
 // leg overshooting its corner is no tee; a branch is inherited where its network prints several diameters on the page.
-export const MEASURE_RULE_VERSION = 22;
+// 23: a total keeps the sub-network its runs' labels print in their head (« EF-Nord » of an EF run, vocabulary.ts
+// networkOfHead), spelled as most of its runs print it; two sub-networks of one network are two totals, a run without one
+// stays in the network's own. A run's own label without DN keeps naming its sub-network when a size reaches it.
+export const MEASURE_RULE_VERSION = 23;
 
 export type NetworkRun = {
   materialLegend?: string;
@@ -173,6 +177,11 @@ export type MeasuredNetwork = {
   dn: number | null;
   /** The notation of its size, as its runs' labels print it: « DN 100 » and « Ø 100 » are two totals (TI-683). */
   notation?: SizeNotation | null;
+  /**
+   * The sub-network its runs' labels print (« EF-Nord » of an EF run: vocabulary.ts subNetworkOfLabel), as the first of
+   * its runs prints it; two sub-networks of one network are two totals. Absent without one, and from readings of before.
+   */
+  subNetwork?: string;
   /** Length of the runs the labels say are insulated (part of length_pt). */
   insulated_pt: number;
   insulated_m: number | null;
@@ -344,6 +353,9 @@ export function measureNetworks(input: {
   const seeds: SizeSeed[] = [];
   for (const [id, { block, networks }] of labelled) {
     const run = result[id];
+    // A run's own label without DN still names its sub-network: the size it is given along the pipe keeps that label
+    // (size-spread.ts), never the one of the pipe the size comes from.
+    if (block.label.dn === null && !block.heldTint && run.attached !== "conflict") run.label = block.text;
     if (block.label.dn === null || run.attached === "conflict") continue;
     // Labels held at a detached tint size a piece only where no label is attached to it directly (run-labels.ts): their
     // DN, and their material and their insulation each where they all print the same (« + calo » on one alone: no
@@ -407,17 +419,31 @@ export function measureNetworks(input: {
   const edits = measureBranchesAtFaces(runs, result, neighbours, terminals, raw, model.extraction.groups, JOIN_PT, trimmed);
   const measuredRuns = edits.size ? result.flatMap((row, id) => edits.get(id) ?? [row]) : result;
   const totals = new Map<string, MeasuredNetwork>();
+  const spellings = new Map<string, Map<string, number>>();
   for (const run of measuredRuns) {
     if (run.network === null) continue;
-    const key = JSON.stringify([run.network, run.material, run.dn, run.notation ?? null, run.reviewExtent ?? false]);
-    const total = totals.get(key) ?? { ...(run.reviewExtent && { reviewExtent: true as const }), network: run.network, material: run.material, dn: run.dn, notation: run.notation ?? null, runs: 0,
+    const subNetwork = subNetworkOfLabel(run.label, run.network);
+    const key = JSON.stringify([run.network, run.material, run.dn, run.notation ?? null, run.reviewExtent ?? false,
+      subNetwork === null ? null : foldSubNetwork(subNetwork)]);
+    const total = totals.get(key) ?? { ...(run.reviewExtent && { reviewExtent: true as const }), network: run.network,
+      ...(subNetwork !== null && { subNetwork }), material: run.material, dn: run.dn, notation: run.notation ?? null, runs: 0,
       length_pt: 0, length_m: null, insulated_pt: 0, insulated_m: null };
     total.runs += 1;
+    if (subNetwork !== null) {
+      const counts = spellings.get(key) ?? new Map<string, number>();
+      spellings.set(key, counts.set(subNetwork, (counts.get(subNetwork) ?? 0) + 1));
+    }
     if (run.materialLegend && !total.materialLegend) total.materialLegend = run.materialLegend;
     total.length_pt += run.length_pt;
     if (run.insulated) total.insulated_pt += run.length_pt;
     if (run.attached === "inherited") total.inherited_pt = (total.inherited_pt ?? 0) + run.length_pt;
     totals.set(key, total);
+  }
+  // A sub-network printed two ways (« EF-Nord », « EF Nord ») is spelled as most of its runs print it.
+  for (const [key, counts] of spellings) {
+    const total = totals.get(key);
+    const spelling = preferredSpelling(counts);
+    if (total && spelling !== null) total.subNetwork = spelling;
   }
   const metresOf = (points: number) => input.denominator === null ? null : Math.round(pointsToMetres(points, input.denominator) * 1000) / 1000;
   const measured = [...totals.values()].map((total) => ({

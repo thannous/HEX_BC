@@ -146525,6 +146525,11 @@
                           }
                         ]
                       },
+                      "sub_network": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24
+                      },
                       "material": {
                         "anyOf": [
                           {
@@ -146972,6 +146977,11 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "sub_network": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24
                       },
                       "material": {
                         "anyOf": [
@@ -151768,6 +151778,11 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "sub_network": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 24
                               },
                               "material": {
                                 "anyOf": [

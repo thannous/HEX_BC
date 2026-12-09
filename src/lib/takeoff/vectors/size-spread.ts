@@ -319,7 +319,8 @@ export function spreadSizes(input: {
     run.notation = carried.notation;
     run.material = carried.material;
     run.insulated = carried.insulated;
-    run.label = carried.label;
+    // A run that holds its own label (without DN: measure.ts) keeps it, and the sub-network it names.
+    run.label ??= carried.label;
     run.attached = pass === 2 && severalSizes(run.network ?? carried.network) ? "inherited" : "propagated";
     if (carried.mappedBand) mappedBands.set(id, carried.mappedBand);
   }

@@ -8,6 +8,7 @@ import {
   readTargetedReviewFilters,
   takeoffPricingIndex,
   targetedReviewLineValues,
+  targetedReviewSubNetworkNames,
   writeTargetedReviewFilters,
   type TargetedReviewFacts,
   type TargetedReviewFilters,
@@ -124,6 +125,19 @@ describe("filterTargetedReview: OR within a kind, AND across kinds", () => {
     expect(visible(filters({ location: ["RDC|Z1", "R+1|Z1", "RDC|Z2"] }))).toEqual(["l1", "l2", "l3", "l4"]);
   });
 
+  it("lists a sub-network's lines under its network, and offers the network for them", () => {
+    const lines = [facts("n1", { network: "EF|EFNORD" }), facts("n2", { network: "EF|EFSUD" }), facts("n3", { network: "EF" }),
+      facts("n4", { network: "EU|EUNORD" }), facts("n5", { network: "EFA" })];
+    const result = (chosen: string[]) => filterTargetedReview(lines, filters({ network: chosen }), { available: ALL, kept: null });
+    expect(result(["EF"]).visible).toEqual(["n1", "n2", "n3"]);
+    expect(result(["EF|EFNORD"]).visible).toEqual(["n1"]);
+    expect(result(["EU"]).visible).toEqual(["n4"]);
+    expect(result([]).counts.facets.network).toEqual([
+      { value: "EF", count: 3 }, { value: "EF|EFNORD", count: 1 }, { value: "EF|EFSUD", count: 1 }, { value: "EFA", count: 1 },
+      { value: "EU", count: 1 }, { value: "EU|EUNORD", count: 1 },
+    ]);
+  });
+
   it("counts each choice with the other kinds' filters, never its own", () => {
     const result = filterTargetedReview(LINES, filters({ network: ["EF"], large: true }), { available: ALL, kept: null });
     expect(result.visible).toEqual(["l1"]);
@@ -221,6 +235,14 @@ describe("what each line holds for the filters", () => {
     expect(targetedReviewLineValues({ ...ITEM, metadata: ruleInputs("EF") }, { sources: [], lot: LOT }).network).toBe("EF");
     expect(targetedReviewLineValues(ITEM, { sources: [], lot: LOT }).network).toBe("lot:lot-1");
     expect(targetedReviewLineValues(ITEM, { sources: [], lot: null }).network).toBeNull();
+  });
+
+  it("tells apart the sub-networks a vector line's plan labels print, one value however printed", () => {
+    const sub = (name: string) => ({ rule_inputs: { ...ruleInputs("EF").rule_inputs, source: "vector", sub_network: name } });
+    expect(targetedReviewLineValues({ ...ITEM, metadata: sub("EF-Nord") }, { sources: [], lot: LOT }).network).toBe("EF|EFNORD");
+    expect(targetedReviewLineValues({ ...ITEM, metadata: sub("EF Nord") }, { sources: [], lot: LOT }).network).toBe("EF|EFNORD");
+    const lines = [sub("EF Nord"), sub("EF-Nord"), sub("EF-Nord"), sub("EF-Sud"), ruleInputs("EF")].map((metadata) => ({ item: { metadata } }));
+    expect(targetedReviewSubNetworkNames(lines)).toEqual(new Map([["EF|EFNORD", "EF · EF-Nord"], ["EF|EFSUD", "EF · EF-Sud"]]));
   });
 
   it("reads the page's level and zone from the triage, else the line's own location", () => {

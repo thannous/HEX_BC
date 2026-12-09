@@ -9,10 +9,10 @@ import { pointsToGeometryMetres, pointsToMetres } from "@/lib/takeoff/vectors/ge
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
-import { inheritedBranchEvidence, materialLegendEvidence, pricedSurfaceQuantity, surfaceWording, UNRESOLVED_EXTENT, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, vectorLineConfidence } from "@/lib/takeoff/vectors/items";
+import { inheritedBranchEvidence, materialLegendEvidence, pricedSurfaceQuantity, surfaceWording, UNRESOLVED_EXTENT, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, vectorLineConfidence, vectorNetworkName } from "@/lib/takeoff/vectors/items";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
-import { OTHER_CLASSES, printedSize, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
+import { OTHER_CLASSES, printedSize, SUB_NETWORK_MAX_LENGTH, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 import { cutToCodeUnits } from "@/lib/text-cut";
 
 // What the takeoff worker persists of a vector reading (TI-662, TI-664 §0 input
@@ -28,7 +28,8 @@ import { cutToCodeUnits } from "@/lib/text-cut";
 //   Decisions in the worker, its summary (calls by kind, tokens, latency and
 //   why it stopped: never the evidence nor the images), optional: rows of
 //   before it stay valid at the same schema version;
-// - per item: network, material, DN, insulated, zone and level, the groups it
+// - per item: network (and the sub-network its labels print, optional: rows of
+//   before it stay valid), material, DN, insulated, zone and level, the groups it
 //   comes from, its centreline segments (or room polygon) in metres from the
 //   page's top-left corner at the page scale, length, area, and the transform
 //   to the common frame (null until TI-664 computes it). A length of more
@@ -143,6 +144,8 @@ export const VectorItemGeometrySchema = z.object({
   schema_version: z.literal(VECTOR_PERSISTENCE_SCHEMA_VERSION),
   kind: z.enum(["network", "insulation", "surface"]),
   network: z.enum(NETWORK_CODES).nullable(),
+  /** The sub-network the labels print, as printed (« EF-Nord », measure.ts rule 23); absent without one and from rows of before it. */
+  sub_network: z.string().min(1).max(SUB_NETWORK_MAX_LENGTH).optional(),
   material: z.enum(MATERIAL_CODES).nullable(),
   dn: finite.positive().nullable(),
   zone: text(16).nullable(),
@@ -329,8 +332,9 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
     const size = total.dn === null ? null : printedSize(total.dn, total.notation);
     // A reading of before the notation was kept has none to carry: its sizes stay « DN n », read either way.
     const notation = total.notation === undefined ? {} : { notation: total.notation };
-    const code = total.network === "EUV" ? "EU/EV" : total.network;
-    const base = { ...(zone && { scale_zone: total.scale_zone }), network: total.network, material: total.material, dn: total.dn, zone: location.zone, level: location.level,
+    const code = vectorNetworkName(total.network, total.subNetwork);
+    const base = { ...(zone && { scale_zone: total.scale_zone }), network: total.network,
+      ...(total.subNetwork !== undefined && { sub_network: total.subNetwork }), material: total.material, dn: total.dn, zone: location.zone, level: location.level,
       groups: groupsOf(total.network), polygon_m: null, area_m2: null, transform: null };
     const pipes = lengthParts(runs, total.length_m, denominator);
     pipes.forEach((part, index) => {
