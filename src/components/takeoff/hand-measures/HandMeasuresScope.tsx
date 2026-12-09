@@ -1070,7 +1070,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
 
   const summary = useMemo(() => handMeasureSummary(view, itemId, measure, page), [itemId, measure, page, view]);
 
-  if (!target || !served) return <>{children}</>;
+  // The same provider with or without a poste served: a target arriving (the plan resolved) or leaving must not change
+  // the element around the screen, which would mount everything under it again (an open fold closes, the plan redraws).
+  if (!target || !served) return <HandMeasuresContext.Provider value={null}>{children}</HandMeasuresContext.Provider>;
   const value: HandMeasuresContextValue = {
     status, itemId, unit: target.unit, measure, gestures, page, view, pageView, traces, frame: shownFrame, setFrame, canEdit, readOnly, frozen, pointingBlocked,
     tool, setTool, draft: tip, laid: draftPoints.length, draftValue, preview, caught: tipCaught, pointer, movePointer: setPointer, act,
