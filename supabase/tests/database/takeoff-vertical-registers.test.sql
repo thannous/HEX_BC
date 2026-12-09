@@ -220,6 +220,10 @@ select throws_ok($$select pg_temp.save(0, 1, pg_temp.stored_shafts(), pg_temp.st
 select throws_ok($$select pg_temp.save(5, 1, pg_temp.stored_shafts(), pg_temp.stored_verticals())$$, '40001',
   'TAKEOFF_VERTICAL_REGISTER_CONFLICT', '2 a register generation never reached is refused');
 select is(pg_temp.snapshot(), (select value from vertical_snapshots where label = '2'), '2 nothing changed');
+select throws_ok($$select pg_temp.save(0, 0, '[]', jsonb_build_array(pg_temp.vertical('EU', '1',
+  jsonb_build_array(pg_temp.run(pg_temp.level_id('RDC'), null)))), 25)$$, '22023', 'TAKEOFF_VERTICAL_REGISTER_INVALID',
+  '2 an affaire without a stack refuses a run naming a level, even one that exists (another affaire''s)');
+select is(pg_temp.revision(25), 0, '2 and creates no register there');
 
 -- 3. The rubric: two shafts, five verticals (a nature outside the base list with a lettered mark among them). The stored
 --    vertical and its run keep their ids; level labels are read from the levels.
@@ -251,12 +255,21 @@ select is(jsonb_array_length(public.read_takeoff_vertical_register(pg_temp.fixtu
 
 -- 4. Saved again unchanged: accepted, one generation on; nothing else moves.
 reset role;
+-- Not rewritten either: an update makes a new row version (a new ctid) even with equal values.
+create function pg_temp.versions(project integer default 20) returns text language sql as $$
+  select (select string_agg(ctid::text, ',' order by id) from public.takeoff_vertical_shafts where project_id = pg_temp.fixture(project))
+    || '|' || (select string_agg(ctid::text, ',' order by id) from public.takeoff_verticals where project_id = pg_temp.fixture(project))
+    || '|' || (select string_agg(ctid::text, ',' order by id) from public.takeoff_vertical_runs where project_id = pg_temp.fixture(project))
+$$;
 update public.takeoff_verticals set set_at = '2026-01-01T00:00:00Z' where project_id = pg_temp.fixture(20);
 set local role authenticated;
 insert into vertical_snapshots values ('4', pg_temp.snapshot());
+insert into vertical_snapshots values ('4 versions', to_jsonb(pg_temp.versions()));
 select is(pg_temp.resave(), 3, '4 an unchanged save is accepted and moves the generation once');
 select is(pg_temp.snapshot() - 'register', (select value - 'register' from vertical_snapshots where label = '4'),
   '4 no shaft, vertical or run changed, not even an author or a date');
+select is(to_jsonb(pg_temp.versions()), (select value from vertical_snapshots where label = '4 versions'),
+  '4 no shaft, vertical or run row is rewritten by an unchanged save');
 
 -- 5. A malformed or impossible payload is refused before anything changes.
 insert into vertical_snapshots values ('5', pg_temp.snapshot());
@@ -747,17 +760,21 @@ select is(pg_temp.race_runs(120), 'EU.3:->-', '14b holding the first save''s rub
 -- The affaire's stack, saved and committed.
 select is(pg_temp.race_begin('vertical_a'), 'SET', '14 the first tab signs in');
 select is(pg_temp.race_run('vertical_a', pg_temp.race_stack_call(120, 0, jsonb_build_array(pg_temp.lvl(null, 'RDC', 0, 31.20),
-  pg_temp.lvl(null, 'R+1', 1, 34.35), pg_temp.lvl(null, 'R+2', 2, 37.50), pg_temp.lvl(null, 'R+3', 3, 40.65)))), 'DO', '14 a stack is saved');
+  pg_temp.lvl(null, 'R+1', 1, 34.35), pg_temp.lvl(null, 'R+2', 2, 37.50), pg_temp.lvl(null, 'R+3', 3, 40.65),
+  pg_temp.lvl(null, 'R+4', 4, 43.80), pg_temp.lvl(null, 'R+5', 5, 46.95)))), 'DO', '14 a stack is saved');
 select is(extensions.dblink_exec('vertical_a', 'commit'), 'COMMIT', '14 and committed');
 
--- 14d. The register first, against a stack save that deletes a level it names: the stack save waits, then detaches.
+-- 14d, 14f and 14i prove the lock on the stack's row: the register save names only levels the stack save leaves
+-- untouched (not deleted, rank unchanged), so no lock a foreign key takes on a level is shared by the two saves.
+-- 14d. The register first, against a stack save that deletes another level: the stack save waits on the stack's row,
+--      then goes through.
 select is(pg_temp.race_begin('vertical_a'), 'SET', '14d the first tab signs in');
 select is(pg_temp.race_run('vertical_a', pg_temp.race_register_call(120, 2, 1, jsonb_build_array(pg_temp.vertical('EU', '5',
-  jsonb_build_array(pg_temp.run(pg_temp.race_level(120, 'R+1'), pg_temp.race_level(120, 'R+2'))))))), 'DO',
-  '14d the first tab saves a run from R+1 to R+2');
+  jsonb_build_array(pg_temp.run(pg_temp.race_level(120, 'R+1'), pg_temp.race_level(120, 'R+3'))))))), 'DO',
+  '14d the first tab saves a run from R+1 to R+3');
 select is(pg_temp.race_begin('vertical_b'), 'SET', '14d the second tab signs in');
-select is(extensions.dblink_send_query('vertical_b', pg_temp.race_stack_sql(120, 1, pg_temp.race_stack(120, 'R+2'))), 1,
-  '14d the second tab removes R+2 from the stack');
+select is(extensions.dblink_send_query('vertical_b', pg_temp.race_stack_sql(120, 1, pg_temp.race_stack(120, 'R+5'))), 1,
+  '14d the second tab removes R+5 (the top: no other level moves)');
 select ok(pg_temp.waits((select pid from vertical_race_pids)), '14d the stack save waits for the register save');
 select is(extensions.dblink_exec('vertical_a', 'commit'), 'COMMIT', '14d the register save commits');
 select is((select (value::jsonb ->> 'revision') from extensions.dblink_get_result('vertical_b') as remote(value text)), '2',
@@ -765,7 +782,7 @@ select is((select (value::jsonb ->> 'revision') from extensions.dblink_get_resul
 select is((select count(*)::integer from extensions.dblink_get_result('vertical_b', false) as remote(value text)), 0, '14d its save is over');
 select is(extensions.dblink_exec('vertical_b', 'commit'), 'COMMIT', '14d and commits');
 select is(pg_temp.race_revisions(120), '3/2', '14d both generations moved once');
-select is(pg_temp.race_runs(120), 'EU.5:R+1>R+2(retiré)', '14d the run lost its top level, its label kept');
+select is(pg_temp.race_runs(120), 'EU.5:R+1>R+3', '14d the run keeps both its levels');
 
 -- 14e. The stack first, deleting a level, against a register save: the register save waits, then is told of a conflict.
 select is(pg_temp.race_begin('vertical_a'), 'SET', '14e the first tab signs in');
@@ -782,16 +799,17 @@ select throws_ok($$select * from extensions.dblink_get_result('vertical_b') as r
 select is((select count(*)::integer from extensions.dblink_get_result('vertical_b', false) as remote(value text)), 0, '14e its save is over');
 select is(extensions.dblink_exec('vertical_b', 'rollback'), 'ROLLBACK', '14e and rolled back');
 select is(pg_temp.race_revisions(120), '3/3', '14e the stack moved, the register did not');
-select is(pg_temp.race_runs(120), 'EU.5:R+1(retiré)>R+2(retiré)', '14e the stored run is detached from R+1 too');
+select is(pg_temp.race_runs(120), 'EU.5:R+1(retiré)>R+3', '14e the stored run is detached from R+1');
 
--- 14f. The register first, against a stack reorder: the reorder waits, then goes through; the route it inverts stays.
+-- 14f. The register first, against a stack reorder of other levels (RDC and R+2 swap): the reorder waits on the stack's
+--      row, then goes through.
 select is(pg_temp.race_begin('vertical_a'), 'SET', '14f the first tab signs in');
 select is(pg_temp.race_run('vertical_a', pg_temp.race_register_call(120, 3, 3, jsonb_build_array(pg_temp.vertical('EU', '6',
-  jsonb_build_array(pg_temp.run(pg_temp.race_level(120, 'RDC'), pg_temp.race_level(120, 'R+3'))))))), 'DO',
-  '14f the first tab saves a run from RDC to R+3');
+  jsonb_build_array(pg_temp.run(pg_temp.race_level(120, 'R+3'), pg_temp.race_level(120, 'R+4'))))))), 'DO',
+  '14f the first tab saves a run from R+3 to R+4');
 select is(pg_temp.race_begin('vertical_b'), 'SET', '14f the second tab signs in');
-select is(extensions.dblink_send_query('vertical_b', pg_temp.race_stack_sql(120, 3, pg_temp.race_stack(120, null, array['RDC', 'R+3']))), 1,
-  '14f the second tab swaps RDC and R+3 in the stack');
+select is(extensions.dblink_send_query('vertical_b', pg_temp.race_stack_sql(120, 3, pg_temp.race_stack(120, null, array['RDC', 'R+2']))), 1,
+  '14f the second tab swaps RDC and R+2 in the stack');
 select ok(pg_temp.waits((select pid from vertical_race_pids)), '14f the reorder waits for the register save');
 select is(extensions.dblink_exec('vertical_a', 'commit'), 'COMMIT', '14f the register save commits');
 select is((select (value::jsonb ->> 'revision') from extensions.dblink_get_result('vertical_b') as remote(value text)), '4',
@@ -799,10 +817,25 @@ select is((select (value::jsonb ->> 'revision') from extensions.dblink_get_resul
 select is((select count(*)::integer from extensions.dblink_get_result('vertical_b', false) as remote(value text)), 0, '14f its save is over');
 select is(extensions.dblink_exec('vertical_b', 'commit'), 'COMMIT', '14f and commits');
 select is(pg_temp.race_revisions(120), '4/4', '14f both generations moved once');
-select is(pg_temp.race_value(format('select (select rank from public.takeoff_building_levels where id = x.bottom_level_id)
-    > (select rank from public.takeoff_building_levels where id = x.top_level_id) from public.takeoff_vertical_runs x
-    join public.takeoff_verticals v on v.id = x.vertical_id where v.project_id = %L and v.nature = ''EU'' and v.number = ''6''', pg_temp.fixture(120))),
-  't', '14f the run is kept, its route now going down (the screen flags it)');
+select is(pg_temp.race_runs(120), 'EU.6:R+3>R+4', '14f the rubric is the register save''s');
+
+-- 14i. The stack reorder first (RDC and R+2 swap back), against a register save naming other levels: the register save
+--      waits on the stack's row, then is told of a conflict.
+select is(pg_temp.race_begin('vertical_a'), 'SET', '14i the first tab signs in');
+select is(pg_temp.race_run('vertical_a', pg_temp.race_stack_call(120, 4, pg_temp.race_stack(120, null, array['RDC', 'R+2']))), 'DO',
+  '14i the first tab swaps RDC and R+2 again, not yet committed');
+select is(pg_temp.race_begin('vertical_b'), 'SET', '14i the second tab signs in');
+select is(extensions.dblink_send_query('vertical_b', pg_temp.race_register_sql(120, 4, 4, jsonb_build_array(pg_temp.vertical('EU', '7',
+  jsonb_build_array(pg_temp.run(pg_temp.race_level(120, 'R+3'), pg_temp.race_level(120, 'R+4'))))))), 1,
+  '14i the second tab saves a run from R+3 to R+4');
+select ok(pg_temp.waits((select pid from vertical_race_pids)), '14i the register save waits for the reorder');
+select is(extensions.dblink_exec('vertical_a', 'commit'), 'COMMIT', '14i the reorder commits');
+select throws_ok($$select * from extensions.dblink_get_result('vertical_b') as remote(value text)$$, '40001', 'TAKEOFF_VERTICAL_REGISTER_CONFLICT',
+  '14i the register save is told the levels changed');
+select is((select count(*)::integer from extensions.dblink_get_result('vertical_b', false) as remote(value text)), 0, '14i its save is over');
+select is(extensions.dblink_exec('vertical_b', 'rollback'), 'ROLLBACK', '14i and rolled back');
+select is(pg_temp.race_revisions(120), '4/5', '14i the stack moved, the register did not');
+select is(pg_temp.race_runs(120), 'EU.6:R+3>R+4', '14i the rubric is as it was');
 
 -- 14c. A first stack save against a typed-only register save, on an affaire without a stack: the register save names no
 --      level, so it neither waits nor is waited for; both commit, and a later save that saw no stack is refused.
@@ -844,15 +877,15 @@ select is(extensions.dblink_exec('vertical_setup', $sql$begin;
   update public.estimate_projects set is_archived = true where id = 'c7b30000-0000-4000-8000-000000000120'$sql$),
   'UPDATE 1', '14h the fixture session holds the register and archives the affaire, not yet committed');
 select is(pg_temp.race_begin('vertical_b'), 'SET', '14h the second tab signs in');
-select is(extensions.dblink_send_query('vertical_b', pg_temp.race_register_sql(120, 4, 4, '[]')), 1, '14h the second tab saves');
+select is(extensions.dblink_send_query('vertical_b', pg_temp.race_register_sql(120, 4, 5, '[]')), 1, '14h the second tab saves');
 select ok(pg_temp.waits((select pid from vertical_race_pids)), '14h the save waits for the register');
 select is(extensions.dblink_exec('vertical_setup', 'commit'), 'COMMIT', '14h the archive commits');
 select throws_ok($$select * from extensions.dblink_get_result('vertical_b') as remote(value text)$$, '42501', 'TAKEOFF_VERTICAL_REGISTER_FORBIDDEN',
   '14h the save is refused: the affaire can no longer be written');
 select is((select count(*)::integer from extensions.dblink_get_result('vertical_b', false) as remote(value text)), 0, '14h its save is over');
 select is(extensions.dblink_exec('vertical_b', 'rollback'), 'ROLLBACK', '14h and rolled back');
-select is(pg_temp.race_revisions(120), '4/4', '14h nothing moved');
-select is(pg_temp.race_runs(120), 'EU.6:RDC>R+3', '14h the rubric is as it was');
+select is(pg_temp.race_revisions(120), '4/5', '14h nothing moved');
+select is(pg_temp.race_runs(120), 'EU.6:R+3>R+4', '14h the rubric is as it was');
 
 select is(extensions.dblink_exec('vertical_setup', $cleanup$
 begin;

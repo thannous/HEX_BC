@@ -413,10 +413,19 @@ begin
     raise exception 'TAKEOFF_VERTICAL_REGISTER_FORBIDDEN' using errcode = '42501';
   end if;
   -- Then the level stack, read and held as it is: a stack save waits for this one, or this one waits for it and then
-  -- finds its generation moved. Without a stack, no level is named (checked below): nothing races its first save.
+  -- finds its generation moved. Without a stack, no level may be named, refused here: the checks below read newer
+  -- snapshots, where a first stack committed meanwhile would let a level through unheld.
   select s.revision into stack_revision from public.takeoff_level_stacks s
   where s.tenant_id = tenant and s.project_id = p_project_id for share;
-  stack_revision := coalesce(stack_revision, 0);
+  if not found then
+    if exists (select 1 from pg_catalog.jsonb_array_elements(p_verticals) v
+        cross join pg_catalog.jsonb_array_elements(v -> 'runs') r
+        cross join lateral (values (r -> 'bottom_level_id'), (r -> 'top_level_id')) as e(level)
+        where not private.takeoff_vertical_json_absent(e.level)) then
+      raise exception 'TAKEOFF_VERTICAL_REGISTER_INVALID' using errcode = '22023';
+    end if;
+    stack_revision := 0;
+  end if;
   -- Then the register: compared and moved one generation on under its row lock. Two first saves both expecting 0: the
   -- second waits on the first's insert and finds it there.
   select * into register from public.takeoff_vertical_registers r
@@ -510,11 +519,11 @@ begin
       returning id into saved_id;
     else
       saved_id := private.takeoff_level_json_uuid(shaft -> 'id');
+      -- Rewritten only when a value differs.
       update public.takeoff_vertical_shafts t set number = private.takeoff_level_json_integer(shaft -> 'number', 1, 999),
-        label = shaft ->> 'label',
-        updated_at = case when (t.number, t.label) is distinct from
-          (private.takeoff_level_json_integer(shaft -> 'number', 1, 999), shaft ->> 'label') then now() else t.updated_at end
-      where t.id = saved_id;
+        label = shaft ->> 'label', updated_at = now()
+      where t.id = saved_id and (t.number, t.label) is distinct from
+        (private.takeoff_level_json_integer(shaft -> 'number', 1, 999), shaft ->> 'label');
     end if;
     shaft_ids := shaft_ids || pg_catalog.jsonb_build_object(private.takeoff_level_json_integer(shaft -> 'number', 1, 999)::text,
       saved_id);
@@ -590,12 +599,13 @@ begin
       changed := changed or run_changed;
     end loop;
 
-    if stored_vertical.id is not null then
+    -- A vertical is rewritten only when it or its runs changed, or its place did.
+    if stored_vertical.id is not null and (changed or stored_vertical.rank <> vertical_rank) then
       update public.takeoff_verticals t set nature = vertical ->> 'nature', number = vertical ->> 'number', shaft_id = shaft_ref,
         rank = vertical_rank, note = vertical ->> 'note',
         set_by = case when changed then actor else t.set_by end,
         set_at = case when changed then now() else t.set_at end,
-        updated_at = case when changed or t.rank <> vertical_rank then now() else t.updated_at end
+        updated_at = now()
       where t.id = saved_id;
     end if;
   end loop;
