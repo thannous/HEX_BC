@@ -15,7 +15,8 @@ une conduite la laissent à revoir. De même diamètre, ils donnent la matière 
 le calorifuge chacun seulement s’ils l’impriment tous pareil.
 
 Une police embarquée sans table de caractères n’est relue que si son nom, son
-fichier, ses codes et ses largeurs concordent.
+fichier, ses codes et ses largeurs concordent, ici comme dans « Lire les
+échelles » et la recherche dans les plans.
 
 Revoir le linéaire aux épingles, aux coudes aigus et aux tés ou croix dessinés
 d’un seul contour. [Bandes en contour fermé](../../src/lib/takeoff/vectors/pipe-outlines.ts)

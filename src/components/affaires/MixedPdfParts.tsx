@@ -53,7 +53,7 @@ export function MixedPdfParts({
       const kinds: AffaireIntakeDocumentKind[] = [];
       for (let p = 1; p <= doc.numPages; p++) {
         const page = await doc.getPage(p),
-          info = await inspectPlanPage(page);
+          info = await inspectPlanPage(page, reader);
         page.cleanup();
         kinds.push(
           info.kind === "plan"

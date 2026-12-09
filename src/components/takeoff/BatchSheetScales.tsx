@@ -127,7 +127,7 @@ export function BatchSheetScales({
             throw new Error("Sélectionnez au plus 2 000 feuilles par revue.");
           for (const page of numbers) {
             const sheet = await doc.getPage(page),
-              info = await inspectPlanPage(sheet);
+              info = await inspectPlanPage(sheet, task);
             sheet.cleanup();
             const saved =
               source.sheet_scales?.sha256 === hash

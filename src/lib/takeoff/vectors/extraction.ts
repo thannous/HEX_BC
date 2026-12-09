@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { NEAR_WHITE } from "@/lib/takeoff/vectors/colors";
 import { PDF_PATH_GRID_STEPS_PER_POINT } from "@/lib/takeoff/vectors/geometry";
-import { decodeGlyphIndexTexts, readDrawnGlyphs, readGlyphContours } from "@/lib/takeoff/vectors/glyph-index-text";
+import { decodeGlyphIndexTexts, GLYPH_INDEX_FONT_LIMITS, glyphIndexFont } from "@/lib/takeoff/vectors/glyph-index-text";
 
 // Server extraction of one PDF page's vectors (TI-662 step 1): the stroked
 // paths, their style and layer, and the text with positions. pdfjs-dist legacy
@@ -81,10 +81,8 @@ export const VECTOR_EXTRACTION_LIMITS = {
   maxInputBytes: 64 * 1024 * 1024,
   maxPoints: 12_000_000,
   maxTexts: 50_000,
-  /** A font file sent to the parent to prove its glyph order; a larger one leaves its texts as read. */
-  maxFontBytes: 8 * 1024 * 1024,
-  /** All the font files of one page: past it, the next fonts' texts stay as read. */
-  maxFontsBytes: 24 * 1024 * 1024,
+  /** A font file sent to the parent to prove its glyph order (maxFontBytes), and all those of one page (maxFontsBytes). */
+  ...GLYPH_INDEX_FONT_LIMITS,
   maxOutputBytes: 200 * 1024 * 1024,
 } as const;
 
@@ -881,10 +879,9 @@ function decode(raw: z.infer<typeof OutputSchema> & { ok: true }, totalMs: numbe
   return {
     page: raw.page, pages: raw.pages, width: raw.width, height: raw.height, userUnit: raw.userUnit, rotate: raw.rotate,
     layers: raw.layers, groups: raw.groups, paths, points, counts: raw.counts,
-    texts: decodeGlyphIndexTexts(raw.texts, raw.fonts.map(({ file, draws, ...font }) => {
-      const bytes = file === null ? null : Buffer.from(file, "base64");
-      return { ...font, contours: bytes && readGlyphContours(bytes), drawsCode: bytes ? readDrawnGlyphs(bytes, draws) : {} };
-    })).map(({ str, x, y, width, height, angle }) => ({ str, x, y, width, height, angle })),
+    texts: decodeGlyphIndexTexts(raw.texts, raw.fonts.map(({ file, ...font }) =>
+      glyphIndexFont({ ...font, file: file === null ? null : Buffer.from(file, "base64") })))
+      .map(({ str, x, y, width, height, angle }) => ({ str, x, y, width, height, angle })),
     timings: { ...raw.timings, total_ms: Math.round(totalMs) }, memory: raw.memory,
   };
 }
