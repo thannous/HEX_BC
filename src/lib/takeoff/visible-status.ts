@@ -1,3 +1,4 @@
+import { apiKeyErrorMessage } from "@/lib/ai/access/api-key-errors";
 import type {
   TakeoffJobStatus,
   TakeoffProcessingStrategy,
@@ -75,7 +76,29 @@ export const TAKEOFF_KEY_STOP_MESSAGES = {
   callOverBound: "Un appel a coûté plus que le montant réservé pour lui : la demande avec la clé API OpenAI est arrêtée. Les résultats déjà enregistrés sont conservés. Pour lire ce qui manque, lancez une nouvelle demande.",
 } as const;
 
-/** One of the three texts above, compared as written: no other text, stored or not, passes. */
+/**
+ * Recorded under AI_PROVIDER by a request paid by a personal key when the key it was sealed with is no longer the one
+ * this Mac reads: replaced or removed in « Accès IA », or its secret missing from this installation's Keychain (a
+ * checkout whose `.private/chatgpt-local` is not the one the key was saved from). Rows already stored carry this text.
+ */
+export const TAKEOFF_API_CONNECTION_CHANGED =
+  "La clé API OpenAI du payeur a été remplacée ou retirée. Les résultats déjà enregistrés sont conservés.";
+/** What its readers are shown for it: what happened, then what to do, as TAKEOFF_KEY_STOP_MESSAGES. */
+export const TAKEOFF_API_KEY_LOST_MESSAGE = "La clé API OpenAI du payeur a été remplacée ou retirée, ou ce Mac ne retrouve plus la clé "
+  + "enregistrée : l’analyse s’est arrêtée. Les résultats déjà enregistrés sont conservés. Vérifiez la clé dans Mon profil › Accès IA, "
+  + "enregistrez-la de nouveau si besoin, puis relancez ce plan.";
+
+/**
+ * Recorded under AI_PROVIDER by a request paid by a personal key when its call reached OpenAI and no readable answer came
+ * back (AI_KEY_RESPONSE_LOST: the connection ended, the wait ran out or the reply could not be read). A plan read in one
+ * call, such as a single dense sheet of large format, fails this way again when relaunched as is.
+ */
+export const TAKEOFF_API_RESPONSE_LOST_MESSAGE = "L’appel a bien été envoyé à OpenAI, mais sa réponse n’est pas arrivée ou "
+  + "n’était pas lisible : ce plan n’a pas été lu. Cet appel a pu être facturé : vérifiez la consommation de votre projet OpenAI. "
+  + "Un plan très chargé (grand format sur une seule page dense) échouera sans doute de la même façon s’il est relancé tel quel : "
+  + "métrez-le à la main avec les outils de mesure, ou découpez-le en plans plus petits avant de les relancer.";
+
+/** One of the three stops of TAKEOFF_KEY_STOP_MESSAGES, compared as written: no other text, stored or not, passes. */
 export function isTakeoffKeyStopMessage(message: string | null | undefined): message is string {
   return Object.values(TAKEOFF_KEY_STOP_MESSAGES).some((stop) => stop === message);
 }
@@ -90,6 +113,8 @@ export const TAKEOFF_KEY_STOP_PLAN_FACT = "Une limite de cette demande payée av
 export function storedTakeoffFailureMessage(code: string | null | undefined, storedMessage: string | null | undefined) {
   const rejected = rejectedProviderAnswerMessage(code, storedMessage);
   if (rejected) return rejected;
+  if (code === "AI_PROVIDER" && storedMessage === TAKEOFF_API_CONNECTION_CHANGED) return TAKEOFF_API_KEY_LOST_MESSAGE;
+  if (code === "AI_PROVIDER" && storedMessage === apiKeyErrorMessage("AI_KEY_RESPONSE_LOST")) return TAKEOFF_API_RESPONSE_LOST_MESSAGE;
   return code === "TAKEOFF_REQUEST_BUDGET_EXHAUSTED" && isTakeoffKeyStopMessage(storedMessage) ? storedMessage : undefined;
 }
 
