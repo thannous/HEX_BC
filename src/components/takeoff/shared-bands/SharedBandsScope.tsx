@@ -164,9 +164,23 @@ export function SharedBandsScope({ projectId, sheet, suggestedName, canEdit, chi
         if (!drawn || !placing) return "Cette bande n’existe plus.";
         if (placing.sides[0].key === key) return "La bande a été déclarée sur cette feuille : placez-la sur l’autre.";
         const name = placing.sides[1].name;
-        if (!write((current) => ({ ...current,
-          bands: current.bands.map((band) => (band.id === placing.id ? { ...band, sides: [band.sides[0], { name, key, outline: drawn.outline }] } : band)),
-          sheetNames: { ...current.sheetNames, [key]: name } }))) return NOT_KEPT;
+        // Checked again against the bands as stored: another tab may have placed it meanwhile, its outline is never replaced.
+        let refused = null as string | null;
+        const kept = write((current) => {
+          const stored = current.bands.find((band) => band.id === placing.id);
+          if (!stored) refused = "Cette bande n’existe plus.";
+          else if (stored.sides[1].key !== null) refused = `Cette bande a déjà été placée sur ${stored.sides[1].name}, dans un autre onglet : rien n’est remplacé.`;
+          return refused ? current : { ...current,
+            bands: current.bands.map((band) => (band.id === placing.id ? { ...band, sides: [band.sides[0], { name, key, outline: drawn.outline }] } : band)),
+            sheetNames: { ...current.sheetNames, [key]: name } };
+        });
+        if (refused) {
+          // The drawing has nothing left to place: it closes, and the bar says why.
+          setDrawn(null);
+          setNotice({ text: refused, tone: "warning" });
+          return null;
+        }
+        if (!kept) return NOT_KEPT;
         setDrawn(null);
         setNotice({ text: `Bande placée sur ${name} : comptée ${placing.counted === 1 ? "ici" : `sur ${placing.sides[0].name}`}.`, tone: "neutral" });
         return null;

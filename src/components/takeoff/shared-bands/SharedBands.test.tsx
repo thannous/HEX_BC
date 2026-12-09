@@ -124,20 +124,21 @@ describe("a shared band on the sheet that does not count it", () => {
     expect(readSharedBands(PROJECT).bands).toEqual([]);
   });
 
-  it("offers the poste's counted marks inside the band to be removed as duplicates, by the member's gesture", async () => {
-    const remove = vi.fn();
+  it("offers the poste's counted marks inside the band to be removed as duplicates, by the member's gesture, in one batch", async () => {
+    const removeLegendMarks = vi.fn(() => true);
     const shown = [{ markId: "m-in", x: 0.5, y: 0.5 }, { markId: "m-out", x: 0.1, y: 0.5 }]
       .map((mark) => ({ ...mark, state: "retained" as const, origin: "machine" as const, mark: {} as never, unsaved: false }));
     const setPanel = vi.fn();
-    const marks = { status: "ready", canEdit: true, shown, remove, mode: { kind: "idle" }, panel: { set: setPanel } } as unknown as CountMarksContextValue;
+    const marks = { status: "ready", canEdit: true, shown, removeLegendMarks, mode: { kind: "idle" }, panel: { set: setPanel } } as unknown as CountMarksContextValue;
     const { client } = double({ pages: [page({ traces: [] })] });
     mount(client, { marks });
     await declareBand("Z1", "other");
     const said = await screen.findByTestId("bande-commune-reperes");
     expect(said).toHaveTextContent("1 repère du poste est dans la bande comptée sur Z1.");
     fireEvent.click(within(said).getByRole("button", { name: "Retirer ce repère" }));
-    expect(remove).toHaveBeenCalledWith("m-in", "duplicate", "Bande commune : compté sur Z1.");
-    expect(remove).toHaveBeenCalledTimes(1);
+    // The batch is the marks' own (refused whole past one save's limit, CountMarksScope); its panel opens either way.
+    expect(removeLegendMarks).toHaveBeenCalledWith(["m-in"], { reason: "duplicate", note: "Bande commune : compté sur Z1." });
+    expect(removeLegendMarks).toHaveBeenCalledTimes(1);
     expect(setPanel).toHaveBeenCalledWith(true);
   });
 });
@@ -163,6 +164,28 @@ describe("the other sheet of the band", () => {
     expect(screen.queryByTestId("mesures-main-bande-exclue")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Placer ici/ })).not.toBeInTheDocument();
     expect(readSharedBands(PROJECT).bands[0]!.sides[1]).toMatchObject({ name: "Z1", key: `${OTHER_PLAN.contentSha256}#1` });
+  });
+
+  it("refuses to place a band another tab placed meanwhile, and keeps that placement", async () => {
+    const { client } = double({ pages: [page({ traces: [trace(1, RUN)] })] });
+    const first = mount(client);
+    await declareBand("Z1", "other");
+    await screen.findByRole("button", { name: "Bande commune avec Z1 : comptée sur Z1" });
+    first.unmount();
+
+    const other = double({ pages: [page({ traces: [trace(1, RUN)] })] });
+    mount(other.client, { plan: OTHER_PLAN });
+    await openPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Placer ici : Bande de Z2 avec Z1, comptée sur Z1" }));
+    tapBand(0, 0);
+    tapBand(150, 500);
+    const placing = await screen.findByTestId("bande-commune-placer");
+    // Another tab places it on another sheet while this one draws.
+    const elsewhere = { name: "Z1", key: `${"e".repeat(64)}#1`, outline: rectangleOutline({ x: 0.2, y: 0 }, { x: 0.3, y: 1 }) };
+    writeSharedBands(PROJECT, (state) => ({ ...state, bands: state.bands.map((band) => ({ ...band, sides: [band.sides[0], elsewhere] })) }));
+    fireEvent.click(within(placing).getByRole("button", { name: "Enregistrer la bande" }));
+    expect(await screen.findByText(/a déjà été placée sur Z1, dans un autre onglet : rien n’est remplacé/)).toBeInTheDocument();
+    expect(readSharedBands(PROJECT).bands[0]!.sides[1]).toEqual(elsewhere);
   });
 });
 

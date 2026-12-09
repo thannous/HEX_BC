@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ENTRY_NOTE_LIMIT,
   exclusionSentence,
   exclusionZones,
   flaggedSentence,
   joinNames,
   marksInBands,
+  noteWithBandSentence,
+  zonesCrossedBySegments,
   segmentsShareInBands,
   sharedBandExclusion,
   sharedBandSheetKey,
@@ -63,6 +66,7 @@ describe("what a sheet shows of its bands", () => {
     expect(joinNames(["Z1"])).toBe("Z1");
     expect(joinNames(["Z1", "Z3", "Z1"])).toBe("Z1 et Z3");
     expect(joinNames(["Z1", "Z3", "Z4"])).toBe("Z1, Z3 et Z4");
+    expect(joinNames(["Z1", "Z3", "Z4", "Z5"])).toBe("Z1, Z3 et 2 autres");
   });
 });
 
@@ -101,7 +105,54 @@ describe("sharedBandExclusion", () => {
       { id: "s1", page: 1, kind: "surface", points: rectangleOutline({ x: 0.45, y: 0.1 }, { x: 0.55, y: 0.2 }), value: 2 },
     ] });
     expect(flagged).toMatchObject({ excluded: 0, flagged: 1 });
-    expect(flaggedSentence(1)).toBe("1 surface touche une bande commune à angle rentrant : comptée en entier, à vérifier.");
+    expect(flaggedSentence(1)).toBe("1 surface touche une bande commune à angle rentrant ou trop de bandes à la fois : "
+      + "sa part dans la bande ne se calcule pas exactement. Retracez la bande sans angle rentrant avant de retenir.");
+  });
+
+  // Two bands of 30 % of the page each, 10 % of it in common: the union is 50 %, never 60 %.
+  const overlapping = new Map([[1, { size: { width: 10, height: 10 }, zones: [
+    { countedOn: "Z1", outline: rectangleOutline({ x: 0, y: 0 }, { x: 0.3, y: 1 }) },
+    { countedOn: "Z3", outline: rectangleOutline({ x: 0.2, y: 0 }, { x: 0.5, y: 1 }) },
+  ] }]]);
+
+  it("leaves out of a surface the union of two overlapping bands, their common part once", () => {
+    // 100 m² over the whole page: 30 + 30 − 10 = 50 m² inside, 50 m² left.
+    const exclusion = sharedBandExclusion({ measure: "surface", pages: overlapping, traces: [
+      { id: "s1", page: 1, kind: "surface", points: rectangleOutline({ x: 0, y: 0 }, { x: 1, y: 1 }), value: 100 },
+    ] });
+    expect(exclusion?.excluded).toBeCloseTo(50);
+    expect(exclusion?.flagged).toBe(0);
+  });
+
+  it("leaves out of a length the part inside two overlapping bands once", () => {
+    // 10 m across the page at mid-height: 3 m in the first band, 3 m in the second, 1 m in both: 5 m out.
+    const exclusion = sharedBandExclusion({ measure: "length", pages: overlapping, traces: [
+      { id: "t1", page: 1, kind: "length", points: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }], value: 10 },
+    ] });
+    expect(exclusion?.excluded).toBeCloseTo(5);
+  });
+
+  it("names only the bands a tracé meets", () => {
+    const length = sharedBandExclusion({ measure: "length", pages: overlapping, traces: [
+      { id: "t1", page: 1, kind: "length", points: [{ x: 0.05, y: 0.5 }, { x: 0.15, y: 0.5 }], value: 1 },
+    ] });
+    expect(exclusionSentence(length!)).toBe("1,00 m exclus : bande commune comptée sur Z1");
+    const surface = sharedBandExclusion({ measure: "surface", pages: overlapping, traces: [
+      { id: "s1", page: 1, kind: "surface", points: rectangleOutline({ x: 0.35, y: 0.1 }, { x: 0.45, y: 0.2 }), value: 1 },
+    ] });
+    expect(surface?.countedOn).toEqual(["Z3"]);
+    const zones = overlapping.get(1)!.zones;
+    expect(zonesCrossedBySegments([{ x0: 0.35, y0: 0.5, x1: 0.45, y1: 0.5 }], zones, { width: 10, height: 10 }).map((zone) => zone.countedOn))
+      .toEqual(["Z3"]);
+  });
+
+  it("keeps the bands' sentence in a note at the entry's limit, the note before it shortened", () => {
+    const sentence = exclusionSentence({ excluded: 4.2, measure: "length", countedOn: ["Z1", "Z3", "Z4", "Z5"] });
+    expect(sentence).toBe("4,20 m exclus : bande commune comptée sur Z1, Z3 et 2 autres");
+    const note = noteWithBandSentence("x".repeat(480), sentence);
+    expect(note).toHaveLength(ENTRY_NOTE_LIMIT);
+    expect(note.endsWith(`… ${sentence}.`)).toBe(true);
+    expect(noteWithBandSentence("Mesuré à la main.", sentence)).toBe(`Mesuré à la main. ${sentence}.`);
   });
 
   it("finds the marks inside the band and the share of a vector run", () => {

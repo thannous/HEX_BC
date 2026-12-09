@@ -8,7 +8,7 @@ import {
   retainBlocked,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 
-import { exclusionSentence, type SharedBandExclusion } from "@/lib/takeoff/shared-bands/bands";
+import { exclusionSentence, flaggedSentence, noteWithBandSentence, type SharedBandExclusion } from "@/lib/takeoff/shared-bands/bands";
 
 import type { HandMeasuresContextValue } from "./handMeasuresContext";
 
@@ -37,11 +37,10 @@ export type HandRetainState =
     open: () => void;
   };
 
-/** The note, with what the shared bands left out of the total said after it (the entry keeps the note's 500 characters). */
+/** The note, with what the shared bands left out of the total said after it, kept within the entry's 500 characters. */
 function bandedNote(note: string, excluded: SharedBandExclusion | null) {
   if (!excluded || !(excluded.excluded > 0)) return note;
-  const said = `${note} ${exclusionSentence(excluded)}.`;
-  return said.length <= 500 ? said : note;
+  return noteWithBandSentence(note, exclusionSentence(excluded));
 }
 
 export function handRetainState(hand: HandMeasuresContextValue): HandRetainState {
@@ -53,6 +52,8 @@ export function handRetainState(hand: HandMeasuresContextValue): HandRetainState
   // A partial total, or one that rounds to nothing, is not retained.
   const blocked = retainBlocked(sum, quantity);
   if (blocked) return { kind: "blocked", sentence: blocked };
+  // A surface whose part in a band cannot be told exactly: no total that might count the band twice.
+  if (hand.excluded?.flagged) return { kind: "blocked", sentence: flaggedSentence(hand.excluded.flagged) };
   const entry = retain.entry;
   return {
     kind: "offer", shown: formatHandQuantity(quantity, hand.unit), entry, agrees: entry ? entryAgrees(entry, sum.total, hand.unit) : null,

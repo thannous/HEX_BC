@@ -8,6 +8,7 @@ import {
   polylineInside,
   polylinePiecesInside,
   rectangleOutline,
+  SURFACE_BANDS_EXACT_LIMIT,
   surfaceInside,
 } from "./geometry";
 
@@ -80,6 +81,26 @@ describe("surfaces", () => {
     expect(measured.inside).toBeCloseTo(400 * 200);
     expect(measured.exact).toBe(true);
     expect(measured.meets).toBe(true);
+  });
+
+  it("measures the union of overlapping bands over a surface, their common part once", () => {
+    // A concave room and three bands: two that overlap over its top arm, one apart that overlaps neither.
+    const room = [{ x: 0.2, y: 0.2 }, { x: 0.6, y: 0.2 }, { x: 0.6, y: 0.4 }, { x: 0.3, y: 0.4 }, { x: 0.3, y: 0.8 }, { x: 0.2, y: 0.8 }];
+    const left = rectangleOutline({ x: 0.4, y: 0 }, { x: 0.5, y: 1 });
+    const right = rectangleOutline({ x: 0.45, y: 0 }, { x: 0.55, y: 1 });
+    const low = rectangleOutline({ x: 0, y: 0.7 }, { x: 1, y: 0.9 });
+    // Top arm, 0.4 to 0.55 across 0.2 tall: 300 × 200 points; lower arm, 0.2 to 0.3 across 0.7 to 0.8: 200 × 100 points.
+    expect(surfaceInside(room, [left, right, low], SIZE)).toMatchObject({ exact: true, meets: true });
+    expect(surfaceInside(room, [left, right, low], SIZE).inside).toBeCloseTo(300 * 200 + 200 * 100);
+    // The same band twice is still one band.
+    expect(surfaceInside(room, [left, left], SIZE).inside).toBeCloseTo(200 * 200);
+  });
+
+  it("is not exact over more bands than it unites", () => {
+    const room = rectangleOutline({ x: 0, y: 0 }, { x: 1, y: 1 });
+    const many = Array.from({ length: SURFACE_BANDS_EXACT_LIMIT + 1 }, (_, index) =>
+      rectangleOutline({ x: index * 0.05, y: 0 }, { x: index * 0.05 + 0.1, y: 1 }));
+    expect(surfaceInside(room, many, SIZE)).toMatchObject({ exact: false, meets: true });
   });
 
   it("only says that a surface meets a band whose outline has a re-entrant corner", () => {

@@ -41,6 +41,7 @@ import { SharedBandsLayer } from "@/components/takeoff/shared-bands/SharedBandsL
 import { SharedBandsScope } from "@/components/takeoff/shared-bands/SharedBandsScope";
 import { useReadingBandSignal } from "@/components/takeoff/shared-bands/useReadingBandSignal";
 import { useVectorOfferBand } from "@/components/takeoff/shared-bands/useVectorOfferBand";
+import { noteWithBandSentence } from "@/lib/takeoff/shared-bands/bands";
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
@@ -1026,7 +1027,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
         if (!still || latestVectorOffer.current !== tapped) return;
         const note = vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null);
         retainLatest.current({ quantity: formatHandFigure(vectorBand?.quantity ?? vectorOffer.quantity), unit: vectorOffer.unit,
-          note: vectorBand && `${note} ${vectorBand.sentence}.`.length <= 500 ? `${note} ${vectorBand.sentence}.` : note,
+          note: vectorBand ? noteWithBandSentence(note, vectorBand.sentence) : note,
           origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
       });
     }} /> : null;

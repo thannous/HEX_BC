@@ -223,38 +223,26 @@ doutes, sans le bouton.
 
 ## Bande commune entre deux feuilles
 
-Quand un niveau est dessiné sur deux feuilles (Z1 et Z2) qui se recouvrent, la
-partie dessinée sur les deux compterait deux fois. Le chiffreur la déclare une
-fois et dit quelle feuille la compte.
+Un niveau dessiné sur deux feuilles qui se recouvrent (Z1, Z2) compterait deux
+fois leur partie commune. « Déclarer une bande commune » la fait tracer
+(rectangle ou polygone), nommer les deux feuilles et dire laquelle la compte ;
+l'autre feuille la place à son tour, avec son propre contour.
 
-- **Déclarer** : au-dessus du plan, « Déclarer une bande commune », puis deux
-  coins opposés (« Rectangle ») ou chaque sommet (« Polygone », fermé sur le
-  premier sommet ou « Fermer la bande »). Il nomme ensuite cette feuille (Z2),
-  l'autre feuille du niveau (Z1) et celle qui compte la bande.
-- **Voir** : la bande est hachurée avec son étiquette, « Bande commune avec Z1 :
-  comptée sur Z1 » ou « … comptée ici ». Sur Z1, « Placer ici : Bande de Z2 avec
-  Z1… » la fait tracer là où Z1 la dessine. Les deux feuilles ne partagent pas
-  leurs coordonnées : chacune porte son propre contour. Une tape sur l'étiquette
-  offre « Compter ici » ou « Compter sur Z1 » et « Retirer la bande », avec
-  « Rétablir ».
-- **Exclure** sur la feuille qui ne la compte pas :
-  - la part d'une longueur dans la bande sort du total du poste, tiretée sur le
-    tracé, qui reste entier et visible ;
-  - une surface est coupée par une bande convexe (un rectangle l'est toujours) ;
-    une bande à angle rentrant la laisse entière et la signale ;
-  - le total le dit : « 12,40 m exclus : bande commune comptée sur Z1 » ;
-    « Retenir » propose le total net et l'écrit dans sa note ;
-  - les repères du poste dans la bande sont nommés, et « Retirer ces repères »
-    les retire comme doublons ; l'enregistrement des repères reste à faire.
-- **Lecture automatique** : quand « Retenir cette longueur » est offert et que sa
-  conduite traverse la bande, la saisie s'ouvre sur la longueur hors bande et sa
-  note dit ce qui est exclu. Les autres longueurs de la lecture du poste qui
-  la traversent sont signalées avec leurs mètres dedans, sans recalcul.
+Sur la feuille qui ne la compte pas :
 
-Les bandes sont gardées dans ce navigateur, pour l'affaire. Un autre
-navigateur, un autre profil ou une autre adresse de l'application ne les voit
-pas. Elles ne vont ni en base, ni au devis : seule la saisie confirmée y va,
-avec sa note.
+- la part d'une longueur dans la bande, ou d'une surface dans une bande
+  convexe, sort du total, une seule fois si des bandes se chevauchent ; le tracé
+  reste entier ;
+- une surface touchée par une bande à angle rentrant bloque « Retenir » ;
+- la note de « Retenir » garde toujours le montant exclu (« 12,40 m exclus :
+  bande commune comptée sur Z1 ») ;
+- « Retirer ces repères » retire comme doublons les repères du poste dans la
+  bande ;
+- une longueur de la lecture automatique qui la traverse est signalée ;
+  « Retenir cette longueur » s'ouvre sur la longueur hors bande.
+
+Les bandes restent dans ce navigateur, pour l'affaire : rien en base ni au devis
+hors de la saisie confirmée et de sa note.
 
 ## Droits et figement
 

@@ -12,6 +12,7 @@ import {
   joinNames,
   segmentsShareInBands,
   sharedBandSheetKey,
+  zonesCrossedBySegments,
   type SharedBand,
 } from "@/lib/takeoff/shared-bands/bands";
 import { readSharedBands, subscribeSharedBands } from "@/lib/takeoff/shared-bands/store";
@@ -55,7 +56,8 @@ export function readingInBands(runs: readonly Run[], places: VectorPlaces, planF
     if (!(share > 0)) continue;
     count += 1;
     metres += run.metres * share;
-    countedOn.push(...zones.map((zone) => zone.countedOn));
+    countedOn.push(...zonesCrossedBySegments(segments, zones, { width: place.reading.size_pt[0], height: place.reading.size_pt[1] })
+      .map((zone) => zone.countedOn));
   }
   return count ? { count, metres, countedOn: [...new Set(countedOn)] } : null;
 }

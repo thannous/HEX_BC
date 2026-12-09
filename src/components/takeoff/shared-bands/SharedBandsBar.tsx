@@ -48,8 +48,9 @@ function Idle({ bands, vectorSentence }: { bands: SharedBandsContextValue; vecto
   const countedOn = joinNames(bands.zones.map((zone) => zone.countedOn));
   const removeMarks = () => {
     if (!marks) return;
-    for (const mark of inBand) marks.remove(mark.markId, "duplicate", `Bande commune : compté sur ${countedOn}.`);
-    // The removals wait for the marks' own save: their panel opens on it.
+    // One batch, refused whole when the draft would pass one save's limit. The removals wait for the marks' own save:
+    // their panel opens on it, or on the notice that says why nothing was removed.
+    marks.removeLegendMarks(inBand.map((mark) => mark.markId), { reason: "duplicate", note: `Bande commune : compté sur ${countedOn}.` });
     marks.panel?.set(true);
   };
   if (!bands.here.length && !bands.toPlace.length && !notice && !bands.canEdit) return null;

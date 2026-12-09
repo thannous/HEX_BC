@@ -5,7 +5,7 @@ import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { formatHandQuantity, HAND_MEASURE_UNIT, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import { plural } from "@/lib/text/plural";
 
-import { pointInAnyOutline, polylineInside, surfaceInside, type BandOutline } from "./geometry";
+import { outlinesMeet, pointInAnyOutline, polylineInside, surfaceInside, type BandOutline } from "./geometry";
 
 /**
  * A shared band (« bande commune »): the part of a building that two sheets of the same level both draw (Z1 and Z2 cover
@@ -87,10 +87,26 @@ export type SharedBandExclusionZone = { outline: BandOutline; countedOn: string 
 export const exclusionZones = (bands: readonly SharedBand[], key: string): SharedBandExclusionZone[] =>
   sharedBandsHere(bands, key).flatMap((here) => (here.countedHere ? [] : [{ outline: here.outline, countedOn: here.other }]));
 
-/** « Z1 », « Z1 et Z3 », « Z1, Z3 et Z4 ». */
+/** « Z1 », « Z1 et Z3 », « Z1, Z3 et Z4 »; beyond three, « Z1, Z3 et 2 autres », so a note keeps room for its figure. */
 export function joinNames(names: readonly string[]) {
   const unique = [...new Set(names)];
+  if (unique.length > 3) return `${unique.slice(0, 2).join(", ")} et ${unique.length - 2} autres`;
   return unique.length <= 1 ? unique[0] ?? "" : `${unique.slice(0, -1).join(", ")} et ${unique.at(-1)}`;
+}
+
+/** An entry's note holds 500 characters (the entry's own limit). */
+export const ENTRY_NOTE_LIMIT = 500;
+
+/**
+ * The note an entry is opened with, the bands' sentence after it: the sentence is always kept, as the only record of why
+ * the quantity is less than what was measured (the bands live in this browser only); the note before it is shortened,
+ * with « … », when both pass the entry's limit.
+ */
+export function noteWithBandSentence(note: string, sentence: string) {
+  const tail = `${sentence}.`;
+  if (note.length + 1 + tail.length <= ENTRY_NOTE_LIMIT) return `${note} ${tail}`;
+  const room = ENTRY_NOTE_LIMIT - tail.length - 2;
+  return room > 0 ? `${note.slice(0, room).trimEnd()}… ${tail}` : tail.slice(0, ENTRY_NOTE_LIMIT);
 }
 
 /** A tracé of a poste on a page, with its value as the reader derived it (a value refused carries none). */
@@ -132,16 +148,19 @@ export function sharedBandExclusion(input: {
     if (trace.kind !== input.measure || trace.value === null || !page?.zones.length) continue;
     const outlines = page.zones.map((zone) => zone.outline);
     const share = trace.kind === "length" ? lengthShare(trace.points, outlines, page.size) : surfaceShare(trace.points, outlines, page.size);
+    if (share !== "flagged" && !(share > 0)) continue;
+    // Only the bands the tracé itself meets are named: another band of the page says nothing of this quantity.
+    for (const zone of page.zones) {
+      const meets = trace.kind === "length" ? polylineInside(trace.points, [zone.outline], page.size).inside > 0 : outlinesMeet(trace.points, zone.outline);
+      if (meets) countedOn.add(zone.countedOn);
+    }
     if (share === "flagged") {
       flagged += 1;
-      for (const zone of page.zones) countedOn.add(zone.countedOn);
       continue;
     }
-    if (!(share > 0)) continue;
     const part = trace.value * share;
     excluded += part;
     cut.push({ id: trace.id, page: trace.page, excluded: part });
-    for (const zone of page.zones) countedOn.add(zone.countedOn);
   }
   return cut.length || flagged ? { measure: input.measure, excluded, traces: cut, flagged, countedOn: [...countedOn] } : null;
 }
@@ -163,15 +182,26 @@ export function exclusionSentence(exclusion: Pick<SharedBandExclusion, "excluded
   return `${formatHandQuantity(exclusion.excluded, HAND_MEASURE_UNIT[exclusion.measure])} exclus : bande commune comptée sur ${joinNames(exclusion.countedOn)}`;
 }
 
-/** « 1 surface touche une bande commune à angle rentrant : comptée en entier, à vérifier. » */
+/**
+ * Why « Retenir » is refused while a surface meets a band its part in which cannot be told exactly (a band with a re-entrant
+ * angle, or more bands over it than SURFACE_BANDS_EXACT_LIMIT): no total is offered that might count the band twice.
+ */
 export const flaggedSentence = (count: number) =>
-  `${plural(count, "surface touche", "surfaces touchent")} une bande commune à angle rentrant : ${count > 1 ? "comptées" : "comptée"} en entier, à vérifier.`;
+  `${plural(count, "surface touche", "surfaces touchent")} une bande commune à angle rentrant ou trop de bandes à la fois : `
+  + `${count > 1 ? "leur" : "sa"} part dans la bande ne se calcule pas exactement. Retracez la bande sans angle rentrant avant de retenir.`;
 
 /** The marks (counted pieces, symbols) of a page inside the bands this sheet does not count. */
 export function marksInBands<T extends { x: number; y: number }>(marks: readonly T[], zones: readonly SharedBandExclusionZone[]): T[] {
   if (!zones.length) return [];
   const outlines = zones.map((zone) => zone.outline);
   return marks.filter((mark) => pointInAnyOutline(mark, outlines));
+}
+
+/** The zones a vector run's segments pass through, in the order of the zones. */
+export function zonesCrossedBySegments(segments: ReadonlyArray<{ x0: number; y0: number; x1: number; y1: number }>,
+  zones: readonly SharedBandExclusionZone[], size: PlanPageSize) {
+  return zones.filter((zone) => segments.some((segment) =>
+    polylineInside([{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }], [zone.outline], size).inside > 0));
 }
 
 /**

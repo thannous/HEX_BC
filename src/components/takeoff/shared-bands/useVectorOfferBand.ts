@@ -3,7 +3,9 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 import { formatHandQuantity } from "@/lib/takeoff/plan-traces/hand-measures";
-import { EMPTY_SHARED_BANDS, exclusionZones, joinNames, segmentsShareInBands, sharedBandSheetKey } from "@/lib/takeoff/shared-bands/bands";
+import {
+  EMPTY_SHARED_BANDS, exclusionZones, joinNames, segmentsShareInBands, sharedBandSheetKey, zonesCrossedBySegments,
+} from "@/lib/takeoff/shared-bands/bands";
 import { readSharedBands, subscribeSharedBands } from "@/lib/takeoff/shared-bands/store";
 import type { VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
 
@@ -34,7 +36,9 @@ export function useVectorOfferBand(projectId: string, planContentSha256: string 
     if (!(share > 0)) return null;
     const left = Math.round(offer.quantity * (1 - share) * 100) / 100;
     const out = Math.round((offer.quantity - left) * 100) / 100;
-    const sentence = `${formatHandQuantity(out, offer.unit)} exclus : bande commune comptée sur ${joinNames(zones.map((zone) => zone.countedOn))}`;
+    // Only the bands the run passes through are named.
+    const crossed = zonesCrossedBySegments(run.segments, zones, run.size);
+    const sentence = `${formatHandQuantity(out, offer.unit)} exclus : bande commune comptée sur ${joinNames(crossed.map((zone) => zone.countedOn))}`;
     return { quantity: left, sentence,
       said: `Lecture automatique : la longueur proposée passe par la bande. « Retenir cette longueur » ouvrira la saisie à ${formatHandQuantity(left, offer.unit)} (${sentence}).` };
   }, [offer, planContentSha256, run, state.bands]);

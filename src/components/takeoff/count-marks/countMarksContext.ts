@@ -165,7 +165,8 @@ export type CountMarksContextValue = {
   cancelMode: () => void;
   answerQuestion: (word: CountMarkObjectAnswer | "cancel") => void;
   remove: (markId: string, reason: TakeoffCountMarkRemovalReason, note: string | null) => void;
-  removeLegendMarks: (markIds: readonly string[]) => boolean;
+  /** Removes the marks in one batch (the legend's by default), or none when the draft would pass one save's limit. */
+  removeLegendMarks: (markIds: readonly string[], removal?: { reason: TakeoffCountMarkRemovalReason; note: string | null }) => boolean;
   decide: (op: "retain" | "restore", markId?: string | null) => void;
   reattribute: (markId: string, target: CountMarksTarget) => Promise<void>;
   verifyPage: () => void;

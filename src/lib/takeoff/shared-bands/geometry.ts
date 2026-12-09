@@ -170,23 +170,35 @@ export function outlinesMeet(polygon: readonly PlanTracePoint[], outline: BandOu
   return false;
 }
 
+/** Beyond this many bands over one surface, the union of their parts is not computed (2ⁿ intersections): not exact. */
+export const SURFACE_BANDS_EXACT_LIMIT = 8;
+
 /**
- * The part of a surface inside the outlines, in square points, when it can be told exactly: every outline it meets is
- * convex. Otherwise `exact` is false and the surface is only said to meet a band. Two bands that overlap over the same
- * surface count their common part twice: the result never exceeds the surface's own area.
+ * The part of a surface inside the union of the outlines, in square points, when it can be told exactly: every outline
+ * it meets is convex, and there are at most SURFACE_BANDS_EXACT_LIMIT of them. Two bands that overlap over the surface
+ * leave their common part out once (inclusion–exclusion over the intersections, each one clipped by convex outlines in
+ * turn). Otherwise `exact` is false and the surface is only said to meet a band.
  */
 export function surfaceInside(points: readonly PlanTracePoint[], outlines: readonly BandOutline[], size: PlanPageSize) {
   const total = areaInSquarePoints(points, size);
-  let inside = 0, exact = true, meets = false;
-  for (const outline of outlines) {
-    if (!outlinesMeet(points, outline)) continue;
-    meets = true;
-    if (!isConvexOutline(outline)) {
-      exact = false;
-      continue;
-    }
-    const common = clipByConvexOutline(points, outline);
-    if (common.length >= 3) inside += areaInSquarePoints(common, size);
+  const met = outlines.filter((outline) => outlinesMeet(points, outline));
+  if (!met.length) return { inside: 0, total, exact: true, meets: false };
+  if (met.length > SURFACE_BANDS_EXACT_LIMIT || met.some((outline) => !isConvexOutline(outline))) {
+    return { inside: 0, total, exact: false, meets: true };
   }
-  return { inside: Math.min(inside, total), total, exact, meets };
+  let inside = 0;
+  // Each intersection of k outlines with the surface adds its area when k is odd, takes it away when k is even; an empty
+  // intersection empties every larger one that contains it, so the walk stops there.
+  const visit = (from: number, polygon: readonly PlanTracePoint[], depth: number) => {
+    for (let index = from; index < met.length; index += 1) {
+      const common = clipByConvexOutline(polygon, met[index]!);
+      if (common.length < 3) continue;
+      const area = areaInSquarePoints(common, size);
+      if (!(area > 0)) continue;
+      inside += depth % 2 === 1 ? area : -area;
+      visit(index + 1, common, depth + 1);
+    }
+  };
+  visit(0, points, 1);
+  return { inside: Math.min(Math.max(inside, 0), total), total, exact: true, meets: true };
 }

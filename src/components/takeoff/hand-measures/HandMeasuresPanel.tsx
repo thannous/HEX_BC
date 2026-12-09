@@ -227,7 +227,8 @@ function BandExclusion({ hand }: { hand: HandMeasuresContextValue }) {
   return (
     <>
       {excluded.excluded > 0 ? <p className="text-sm text-warning" data-testid="mesures-main-bande-exclue">{exclusionSentence(excluded)}.</p> : null}
-      {excluded.flagged > 0 ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-bande-signalee">
+      {/* Said once: where « Retenir » is offered, its refusal already says it. */}
+      {excluded.flagged > 0 && handRetainState(hand).kind !== "blocked" ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-bande-signalee">
         {flaggedSentence(excluded.flagged)}</p> : null}
     </>
   );
