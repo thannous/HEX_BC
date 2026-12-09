@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { FICTION_SEED } from "@/lib/takeoff/bench/count-pins/fiction";
+import { measureCopies } from "@/lib/takeoff/bench/count-pins/fiction-copies";
 import { REPLAY_SCHEMA_VERSION, TILE_OVERLAP, WIDE_PAGE } from "@/lib/takeoff/bench/count-pins/replay";
 import { METHODS, runCountBench, type Method } from "@/lib/takeoff/bench/count-pins/run";
 import { MATCH_RADIUS, NEGATIVE_ZONE_TOLERANCE } from "@/lib/takeoff/bench/count-pins/score";
@@ -45,6 +46,8 @@ async function main() {
   checkDirty(startedDirty);
   process.chdir(repository);
   const report = await runCountBench(methods as Method[], seed);
+  // The copies' judgement (symbol-doubts.ts), read as the product reads a framed symbol.
+  const copies = await measureCopies();
   if (git("rev-parse", "HEAD") !== revision) throw new Error("HEAD changed during the benchmark.");
   const dirty = isDirty() || startedDirty;
   checkDirty(dirty);
@@ -66,7 +69,7 @@ async function main() {
     },
     fusion: { algorithm: "same-poste-one-to-one", radius: MATCH_RADIUS },
   };
-  console.log(JSON.stringify({ configuration, ...report }, null, 2));
+  console.log(JSON.stringify({ configuration, ...report, copies }, null, 2));
 }
 
 main().catch((error: unknown) => {

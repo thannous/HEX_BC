@@ -1310,6 +1310,7 @@
         "src/app/api/affaires/[projectId]/takeoff/count-marks/**",
         "src/lib/takeoff/count-marks*.ts",
         "src/lib/takeoff/count-mark-reading.ts",
+        "src/lib/takeoff/symbol-doubt-words.ts",
         "src/lib/takeoff/bench/count-pins/**",
         "supabase/migrations/*_takeoff_symbol_example_search.sql",
         "supabase/migrations/*_takeoff_count_marks.sql",
@@ -1336,6 +1337,7 @@
         "src/lib/takeoff/count-marks-symbol-raster.ts",
         "src/components/takeoff/item-detail/ItemDetailWorkspaceParts.tsx",
         "src/components/takeoff/count-marks/CountSymbolSearch.tsx",
+        "src/lib/takeoff/symbol-doubt-words.ts",
         "src/lib/takeoff/bench/count-pins/**",
         "e2e/army/takeoff/symbol-search-support.ts",
         "e2e/army/takeoff/poste-send-support.ts"

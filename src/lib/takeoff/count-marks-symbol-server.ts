@@ -371,7 +371,9 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
           throw internalError(UNFINISHED);
         });
         if (signal.aborted) throw conflict(INTERRUPTED);
-        Object.assign(row, { status: result.status, matches: result.marks.length });
+        Object.assign(row, { status: result.status, matches: result.marks.length,
+          ...(result.doubtful ? { doubtful: result.doubtful } : {}), ...(result.unpresented ? { unpresented: result.unpresented } : {}),
+          ...(result.setAside ? { setAside: result.setAside } : {}) });
         if (row.status === "vector" || row.status === "raster" || row.status === "limited") {
           seen.add(key);
           writes.push({ answerId: plan.answerId, page, geometry, marks: result.marks });

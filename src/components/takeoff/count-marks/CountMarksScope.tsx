@@ -593,8 +593,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     setAnnouncement(`Repère retiré page ${page}, non enregistré.`);
   }, [markOf, page, refuseGesture, touchesInFlight, updateDraft]);
 
-  // Several marks removed at once (the legend's, or a shared band's duplicates): one batch, refused whole when the draft
-  // it makes would pass one save's limit, so no mark disappears that could not be saved.
+  // Several marks removed at once (the legend's, a shared band's duplicates, a symbol search's doubtful copies): one batch,
+  // refused whole when the draft it makes would pass one save's limit, so no mark disappears that could not be saved.
   const removeLegendMarks = useCallback((markIds: readonly string[], removal?: { reason: TakeoffCountMarkRemovalReason; note: string | null }) => {
     if (!markIds.length || refuseGesture() || pointingBlocked || savingRef.current) return false;
     const selected = new Set(markIds);
@@ -613,9 +613,14 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       return false;
     }
     if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return false;
-    setAnnouncement(`${targets.length} repère${targets.length > 1 ? "s retirés" : " retiré"}${removal ? "" : " dans la légende"}, à enregistrer.`);
+    const removed = `${targets.length} repère${targets.length > 1 ? "s" : ""}`;
+    setAnnouncement(removal?.reason === "not_this_item"
+      ? `${removed} ${targets.length > 1 ? "écartés" : "écarté"} avec le motif Pas ce poste, à enregistrer.`
+      : `${removed} ${targets.length > 1 ? "retirés" : "retiré"}${removal ? "" : " dans la légende"}, à enregistrer.`);
     return true;
   }, [answerId, listed, page, pointingBlocked, refuseGesture, updateDraft]);
+  const removeMarks = useCallback((markIds: readonly string[], reason: "legend_or_detail" | "not_this_item") =>
+    removeLegendMarks(markIds, reason === "legend_or_detail" ? undefined : { reason, note: null }), [removeLegendMarks]);
 
   const removedMarks = removed?.marks;
   const decide = useCallback((op: "retain" | "restore", markId?: string | null) => {
@@ -941,7 +946,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setAttempt((value) => value + 1);
     },
     dialog, panel, proofAsked, openDialog, closeDialog: () => setDialog(null),
-    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, decide, reattribute,
+    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, decide, reattribute,
     verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, giveDistinct, save, discard, loadMore, showRemoved,
     dismissNotice: () => setNotice(""),
     start, screen, readAgain,

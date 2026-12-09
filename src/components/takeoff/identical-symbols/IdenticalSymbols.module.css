@@ -1,5 +1,5 @@
 /* « Symboles identiques »: a backdrop over the page with a clear window around each copy, a ring of the member's colour
-   around it, the legend's copies dashed and neutral. The backdrop is a veil of ink, or the paper washing the plan out
+   around it, the legend's copies dashed and neutral, the doubtful ones dashed in the colour. The backdrop is a veil of ink, or the paper washing the plan out
    while each counted copy's strokes take the colour. Strokes are in pixels of the screen: the drawing is laid out in them. */
 
 .highlight {
@@ -72,6 +72,11 @@
 .ring[data-legend] {
   stroke: var(--muted-foreground);
   stroke-dasharray: 4 3;
+}
+
+/* A doubtful copy: asked, not counted, in the copies' colour but broken. */
+.ring[data-doubtful] {
+  stroke-dasharray: 2 2;
 }
 
 .badge {

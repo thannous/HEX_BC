@@ -38,3 +38,14 @@ describe("where the copies are", () => {
     expect(identicalSymbolAt(counted, { x: 0.3, y: 0.3 }, 0)).toBe(-1);
   });
 });
+
+it("counts the copies without doubt, visits the doubtful after them, and keeps the legend's and the announced apart", () => {
+  const doubtful = { ...copy(0.7, 0.7), doubts: ["size" as const] };
+  const shown = identicalSymbolsShown({ status: "vector", example: null, elapsedMs: 1, setAside: 2, unpresented: 5,
+    occurrences: [copy(0.5, 0.5), doubtful, copy(0.2, 0.2), copy(0.9, 0.1, true)] });
+  expect(shown.counted).toHaveLength(2);
+  expect(shown.doubtful).toEqual([doubtful]);
+  expect(shown.visited.at(-1)).toBe(doubtful);
+  expect(shown.legend).toHaveLength(1);
+  expect([shown.setAside, shown.unpresented, shown.partial]).toEqual([2, 5, false]);
+});

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { CountSymbolDoubtReview } from "@/components/takeoff/count-marks/CountSymbolDoubtReview";
 import { CountSymbolLegendReview, CountSymbolReview } from "@/components/takeoff/count-marks/CountSymbolReview";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { CountSymbolSearchInstruction, CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
@@ -216,6 +217,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
           )}
           {marks.reloading ? <p className="px-4 pt-2"><Spinner aria-label="Rechargement des repères" className="size-3" /></p> : null}
           <CountSymbolLegendReview key={`${loaded.answerId}:${marks.page}`} returnFocus={heading} />
+          <CountSymbolDoubtReview key={`doubts:${loaded.answerId}:${marks.page}`} returnFocus={heading} />
           {/* No mark at all: the action first (the tools under « Aucun repère »), then what a mark is for, then the page
               declared verified, quietly; there is no foot. */}
           <CountMarksSummary marks={marks} sent={sent} symbolReview={symbolReview} confirmationHref={confirmationHref} measured={measured}

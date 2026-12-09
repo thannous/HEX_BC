@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageProposals, readCountMarkTiles } from "./count-mark-reading";
+import { pageProposals, readCountMarkTiles, symbolPageProposals } from "./count-mark-reading";
 import { tileLayout } from "./bench/count-pins/replay";
 
 import { countMarkSchedule, countMarkReaderStatus, describeMarkCoverage, publishedMarkCoverage } from "./count-mark-schedule";
@@ -115,4 +115,16 @@ describe("the coverage of a page read by sanitary block", () => {
     expect(page.blocks).toBeUndefined();
     expect(describeMarkCoverage(page)).toContain("2 tuiles lues sur 6");
   });
+});
+
+it("proposes every copy of a symbol, a question carrying its doubts in its method version", () => {
+  const box = { x0: 60, y0: 50, x1: 80, y1: 70 };
+  const marks = symbolPageProposals(page, "item-1", [
+    { x: 70, y: 60, box, method: "symbol_vector", confidence: 1, doubts: [] },
+    { x: 170, y: 60, box: { ...box, x0: 160, x1: 180 }, method: "symbol_vector", confidence: 0.475, doubts: ["pen"] },
+    { x: 270, y: 60, box: { ...box, x0: 260, x1: 280 }, method: "symbol_raster", confidence: 0.8 },
+  ]);
+  expect(marks.map(({ proposals: [proposal] }) => [proposal.state, proposal.method_version, proposal.confidence])).toEqual([
+    ["proposed", "symbol-v2", 1], ["proposed", "symbol-v2.q.pen", 0.475], ["proposed", "symbol-v1", 0.8],
+  ]);
 });

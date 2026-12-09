@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { fictionalSheets } from "./bench/count-pins/fiction";
+import { COPY_FAMILIES, fictionalCopySheets } from "./bench/count-pins/fiction-copies";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { installationOf } from "./count-marks-symbol-reader-server";
 import { symbolPattern, symbolPatternOrNull, vectorSymbolHits, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
@@ -270,5 +271,29 @@ describe("the copies framed on a drawn page", () => {
     const { page, box } = sheet();
     const answer = identicalRasterSymbols(page, box, performance.now() + 10_000);
     expect(columns(answer)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+  });
+});
+
+describe("the copies judged against the symbol framed (the count bench's fictional copies)", () => {
+  async function framed(family: string) {
+    const index = COPY_FAMILIES.findIndex(({ id }) => id === family);
+    const { x, y } = COPY_FAMILIES[index].copies[0];
+    const page = await extractVectorPage(await fictionalCopySheets(), index + 1, { includeFilledSymbols: true });
+    const box = { x0: (x - 10) / page.width, y0: (y - 10) / page.height, x1: (x + 10) / page.width, y1: (y + 10) / page.height };
+    const vector = { page, index: indexSymbolPage(page), area: symbolNeighbourhood(page), onInstallation: null };
+    return (await identicalSymbolsInBox(vector, box, Infinity))!;
+  }
+
+  it("shows the copies of another pen after the copies counted, each with its doubt", async () => {
+    const answer = await framed("plume");
+    expect(answer.occurrences.map(({ doubts }) => doubts ?? [])).toEqual([[], [], [], [], ["pen"], ["pen"], ["pen"]]);
+    expect(answer.setAside).toBeUndefined();
+  });
+
+  it("sets aside the bubbles of another text, counts them apart, and asks of the empty one", async () => {
+    const answer = await framed("bulle-texte");
+    expect(answer.occurrences.filter(({ doubts }) => !doubts)).toHaveLength(4);
+    expect(answer.occurrences.filter(({ doubts }) => doubts).map(({ doubts }) => doubts)).toEqual([["notext"]]);
+    expect(answer.setAside).toBe(3);
   });
 });

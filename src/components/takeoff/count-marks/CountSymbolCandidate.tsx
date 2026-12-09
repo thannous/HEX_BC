@@ -7,7 +7,8 @@ import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymb
 import { Button, buttonVariants } from "@/components/ui/button";
 import { paintExcerpt, PREVIEW_HEIGHT, PREVIEW_WIDTH } from "@/components/takeoff/count-marks/countSymbolExcerpt";
 import type { TakeoffCountMark } from "@/lib/takeoff/count-marks";
-import { countSymbolSimilarity } from "@/lib/takeoff/count-marks-view";
+import { countSymbolSimilarity, symbolSearchDoubts } from "@/lib/takeoff/count-marks-view";
+import { symbolDoubtPhrase } from "@/lib/takeoff/symbol-doubt-words";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 
 
@@ -18,6 +19,8 @@ const MATCH_REASONS: Record<string, string> = {
   symbol_raster: "La forme sur le scan correspond au motif du symbole d’exemple.",
   symbol_keypoints: "Les points caractéristiques correspondent au symbole d’exemple.",
 };
+/** A copy the vector search doubted (symbol-doubts.ts): proposed as a question, never counted until retained. */
+const DOUBTFUL_REASON = "Le tracé a le contour du symbole d’exemple, mais un écart reste à vérifier.";
 
 
 export function CountSymbolCandidate({ markId, proposal, name, large = false }: {
@@ -78,6 +81,7 @@ export function CountSymbolEvidence({ proposal }: { proposal: Proposal }) {
   const search = useCountSymbolSearch();
   const preview = useRef<HTMLCanvasElement>(null);
   const proof = proposal.symbolProof;
+  const doubts = symbolSearchDoubts({ proposals: [proposal] });
   const example = proof?.example;
   const reference = proof?.reference;
   const plan = search?.result?.report.plans.find(({ answerId }) => answerId === proposal.answerId);
@@ -132,8 +136,11 @@ export function CountSymbolEvidence({ proposal }: { proposal: Proposal }) {
       </div> : null}
       <div>
         <dt className="inline font-medium">Rapprochement</dt>{" · "}
-        <dd className="inline">{MATCH_REASONS[proposal.method] ?? "Recherche par exemple."}</dd>
+        <dd className="inline">{doubts.length ? DOUBTFUL_REASON : MATCH_REASONS[proposal.method] ?? "Recherche par exemple."}</dd>
       </div>
+      {doubts.length ? <div data-testid="symbol-doubts">
+        <dt className="inline font-medium">À vérifier</dt>{" · "}<dd className="inline">{symbolDoubtPhrase(doubts)}</dd>
+      </div> : null}
     </dl>
   );
 }

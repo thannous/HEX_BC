@@ -23,10 +23,11 @@ export const HIGHLIGHT_WINDOWS_AT_MOST = 400;
 
 /** The test ids of a highlight's drawing, of each ring, and of its recolouring: each viewer names its own. */
 export type HighlightIds = { drawing: string; ring: string; colour: string };
+const NONE: readonly never[] = [];
 const IDENTICAL_SYMBOLS_IDS: HighlightIds = { drawing: "symboles-identiques-surlignage", ring: "symbole-identique",
   colour: "symboles-identiques-couleur" };
 
-/** What is highlighted: a box of the page; a legend's copy is shown apart (dashed), never counted. */
+/** What is highlighted: a box of the page; a legend's copy and a doubtful one are shown apart (dashed), never counted. */
 type Highlighted = Pick<IdenticalSymbolOccurrence, "box">;
 
 /**
@@ -59,10 +60,12 @@ export function highlightedPage(frame: Pick<ItemDetailPageFrame, "size" | "scale
  * « Surbrillance du poste » (PosteHighlightLayer) draws a poste's located elements with it, the same way: `ids` names
  * each drawing apart.
  */
-export function IdenticalSymbolsHighlight({ counted, legend, current, page, visible, around = visible, appearKey, display,
-  ids = IDENTICAL_SYMBOLS_IDS }: {
+export function IdenticalSymbolsHighlight({ counted, legend, doubtful = NONE, current, page, visible, around = visible, appearKey,
+  display, ids = IDENTICAL_SYMBOLS_IDS }: {
   counted: readonly Highlighted[];
   legend: readonly Highlighted[];
+  /** Copies asked, not counted (symbol-doubts.ts): dashed in the colour, visited after the counted, numbered after them. */
+  doubtful?: readonly Highlighted[];
   current: number;
   /** The page drawn, in pixels. */
   page: { width: number; height: number };
@@ -96,10 +99,12 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
     const ring = (occurrence: Highlighted) => identicalSymbolRing(occurrence.box, { width: pageWidth, height: pageHeight },
       { pad: WINDOW_PAD_PX, min: RING_MIN_PX });
     return [
-      ...counted.map((occurrence, index) => ({ box: ring(occurrence), index, legend: false, key: `c${index}` })),
-      ...legend.map((occurrence, index) => ({ box: ring(occurrence), index: -1, legend: true, key: `l${index}` })),
+      ...counted.map((occurrence, index) => ({ box: ring(occurrence), index, legend: false, doubtful: false, key: `c${index}` })),
+      ...doubtful.map((occurrence, index) => ({ box: ring(occurrence), index: counted.length + index, legend: false, doubtful: true,
+        key: `d${index}` })),
+      ...legend.map((occurrence, index) => ({ box: ring(occurrence), index: -1, legend: true, doubtful: false, key: `l${index}` })),
     ];
-  }, [counted, legend, pageHeight, pageWidth]);
+  }, [counted, doubtful, legend, pageHeight, pageWidth]);
   const within = (area: typeof visible, box: (typeof rings)[number]["box"]) => box.x + box.width >= area.x
     && box.x <= area.x + area.width && box.y + box.height >= area.y && box.y <= area.y + area.height;
   const shown = rings.filter(({ box, index }) => within(around, box) || index === current);
@@ -112,7 +117,7 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
     {recolouring && underLayers && !crowded ? createPortal(
       <svg aria-hidden="true" data-testid={ids.colour} className={`${styles.highlight} ${styles.recolour}`}
         style={placed} width={around.width} height={around.height} viewBox={viewBox}>
-        {shown.filter(({ legend: inLegend }) => !inLegend).map(({ box, key }) => {
+        {shown.filter(({ legend: inLegend, doubtful: asked }) => !inLegend && !asked).map(({ box, key }) => {
           const x = Math.max(0, box.x), y = Math.max(0, box.y);
           const width = Math.min(page.width, box.x + box.width) - x, height = Math.min(page.height, box.y + box.height) - y;
           return width > 0 && height > 0
@@ -133,13 +138,13 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
       </defs>
       <rect className={styles.veil} x={around.x} y={around.y} width={around.width} height={around.height} mask={`url(#${mask})`} /></>}
       {/* Keyed by the copy, not its place: a zoom moves the rings without replaying their emphasis. */}
-      {shown.map(({ box, index, legend: inLegend, key }) => (
+      {shown.map(({ box, index, legend: inLegend, doubtful: asked, key }) => (
         // The tapped symbol (the first copy) is ringed at once; the others arrive just after it.
         <g key={key} data-testid={ids.ring} className={index === 0 ? undefined : styles.later}
-          data-legend={inLegend ? "" : undefined} data-current={index === current ? "" : undefined}>
+          data-legend={inLegend ? "" : undefined} data-doubtful={asked ? "" : undefined} data-current={index === current ? "" : undefined}>
           <rect className={styles.halo} x={box.x} y={box.y} width={box.width} height={box.height} rx={box.radius} />
-          <rect className={styles.ring} data-legend={inLegend ? "" : undefined} data-current={index === current ? "" : undefined}
-            x={box.x} y={box.y} width={box.width} height={box.height} rx={box.radius} />
+          <rect className={styles.ring} data-legend={inLegend ? "" : undefined} data-doubtful={asked ? "" : undefined}
+            data-current={index === current ? "" : undefined} x={box.x} y={box.y} width={box.width} height={box.height} rx={box.radius} />
           {index === current ? <>
             <circle className={styles.badge} cx={box.x + box.width} cy={box.y} r={9} />
             <text className={styles.badgeText} x={box.x + box.width} y={box.y}>{index + 1}</text>

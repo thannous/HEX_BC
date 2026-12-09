@@ -1,7 +1,9 @@
 import { uiString } from "@/components/i18n/ui-copy";
+import type { SymbolDoubt } from "@/lib/takeoff/bench/count-pins/symbol-doubts";
 import type { IdenticalSymbolsResponse } from "@/lib/takeoff/identical-symbols-contracts";
 import type { IdenticalSymbolsBackdrop, IdenticalSymbolsColor, IdenticalSymbolsIntensity } from "@/lib/takeoff/identical-symbols-display";
 import { identicalSymbolsShown, type IdenticalSymbolsEdge } from "@/lib/takeoff/identical-symbols-view";
+import { symbolDoubtPhrase } from "@/lib/takeoff/symbol-doubt-words";
 
 /**
  * What « Symboles identiques » says: its bar's sentences, its names and labels. Each text is a literal of `uiString`, read
@@ -14,14 +16,21 @@ const fill = (template: string, values: Readonly<Record<string, string | number>
   template.replace(/\{(\w+)\}/g, (token, key: string) => Object.hasOwn(values, key) ? String(values[key]) : token);
 
 /**
- * The bar's sentence for an answer with copies: « 9 symboles identiques sur cette feuille · 1 dans la légende, non
- * compté »; the tapped symbol alone, « Ce symbole n’apparaît qu’une fois sur cette feuille ».
+ * The bar's sentence for an answer with copies: « 9 symboles identiques sur cette feuille · 2 copies douteuses, non
+ * comptées · 3 écartées : texte différent · 1 dans la légende, non compté »; the tapped symbol alone, « Ce symbole
+ * n’apparaît qu’une fois sur cette feuille ». The doubtful and set aside copies are said only when there are some.
  */
 export function identicalSymbolsSentence(answer: IdenticalSymbolsResponse) {
-  const { counted, legend, partial } = identicalSymbolsShown(answer);
+  const { counted, doubtful, legend, partial, setAside, unpresented } = identicalSymbolsShown(answer);
   const parts = [counted.length > 1 ? fill(uiString("{count} symboles identiques sur cette feuille"), { count: counted.length })
     : counted.length === 1 ? uiString("Ce symbole n’apparaît qu’une fois sur cette feuille")
       : uiString("Aucun symbole identique compté sur cette feuille")];
+  if (doubtful.length === 1) parts.push(uiString("1 copie douteuse, non comptée"));
+  else if (doubtful.length) parts.push(fill(uiString("{count} copies douteuses, non comptées"), { count: doubtful.length }));
+  if (unpresented === 1) parts.push(uiString("1 autre douteuse non présentée"));
+  else if (unpresented) parts.push(fill(uiString("{count} autres douteuses non présentées"), { count: unpresented }));
+  if (setAside === 1) parts.push(uiString("1 écartée : texte différent"));
+  else if (setAside) parts.push(fill(uiString("{count} écartées : texte différent"), { count: setAside }));
   if (legend.length === 1) parts.push(uiString("1 dans la légende, non compté"));
   else if (legend.length) parts.push(fill(uiString("{count} dans la légende, non comptés"), { count: legend.length }));
   if (partial) parts.push(uiString("résultat partiel"));
@@ -60,6 +69,10 @@ export const identicalSymbolsLabels = {
 /** The copy visited, announced: « Symbole 2 sur 9 ». */
 export const identicalSymbolsPosition = (current: number, count: number) =>
   fill(uiString("Symbole {current} sur {count}"), { current, count });
+
+/** A doubtful copy visited, announced with why it is not counted: « Copie douteuse 1 sur 3 : autre taille ». */
+export const identicalSymbolsDoubtPosition = (current: number, count: number, doubts: readonly SymbolDoubt[]) =>
+  fill(uiString("Copie douteuse {current} sur {count} : {reason}"), { current, count, reason: symbolDoubtPhrase(doubts) });
 
 /** An edge's chip: how many counted copies lie beyond it, and that a press shows the nearest. */
 export function identicalSymbolsEdgeLabel(edge: IdenticalSymbolsEdge, count: number) {

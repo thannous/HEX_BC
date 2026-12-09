@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { combineReaders } from "./bench/count-pins/fusion";
+import { symbolDoubtVersion, type SymbolDoubt } from "./bench/count-pins/symbol-doubts";
 import { replayTiles, tileLayout } from "./bench/count-pins/replay";
 import type { JudgedPin, PageFrame, Pin } from "./bench/count-pins/types";
 
@@ -131,10 +132,14 @@ export function pageProposals(
   return { marks, limited: fused.length > marks.length };
 }
 
-/** The symbol reader uses the same visible-page evidence as the regular mark reader. */
+/**
+ * The symbol reader uses the same visible-page evidence as the regular mark reader. A copy found in the vector drawing
+ * carries its doubts in its method version (symbolDoubtVersion: « symbol-v2 », or « symbol-v2.q.pen » for a question) and
+ * its likelihood as its confidence; a match of the picture keeps « symbol-v1 » and its similarity.
+ */
 export function symbolPageProposals(page: PageFrame, itemId: string, hits: readonly {
   x: number; y: number; box: { x0: number; y0: number; x1: number; y1: number };
-  method: "symbol_vector" | "symbol_raster" | "symbol_keypoints"; confidence: number;
+  method: "symbol_vector" | "symbol_raster" | "symbol_keypoints"; confidence: number; doubts?: readonly SymbolDoubt[];
 }[]) {
   return hits.map((hit) => {
     const x = hit.x / page.width, y = hit.y / page.height;
@@ -146,7 +151,7 @@ export function symbolPageProposals(page: PageFrame, itemId: string, hits: reado
       item_id: itemId,
       state: "proposed",
       method: hit.method,
-      method_version: "symbol-v1",
+      method_version: hit.method === "symbol_vector" ? symbolDoubtVersion(hit.doubts ?? []) : "symbol-v1",
       source_key: ["symbol", page.page, hit.x.toFixed(5), hit.y.toFixed(5)].join(":"),
       raw_frame: "visible_page_points",
       raw_centre: [hit.x, hit.y],
