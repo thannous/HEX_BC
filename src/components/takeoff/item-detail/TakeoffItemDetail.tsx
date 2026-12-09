@@ -10,7 +10,7 @@ import { AddManualPosteDialog, AddManualPosteTrigger, type AddedManualPoste, typ
 import { MeasureRetention } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
-import { ClipboardList, Info, ListChecks, ReceiptText, ScanSearch } from "lucide-react";
+import { ClipboardList, Info, ListChecks, ReceiptText, ScanSearch, Search } from "lucide-react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { BreadcrumbItem } from "@/components/layout/breadcrumbs";
@@ -53,6 +53,7 @@ import {
 import { posteVerticalMeasure, readRubricNote, RUBRIC_POSTE_SENTENCES, type RubricNote, type RubricPrefill } from "@/lib/takeoff/vertical-register-poste";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
+import { useItemDetailPlanSearch } from "./ItemDetailPlanSearch";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
@@ -234,15 +235,15 @@ const identities = { next: 0 };
 /** The identity of a reader: the detail is rebuilt from nothing for another one. */
 /** The detail's panels the screen keeps the open state of: the queue of posts, the post itself, and what frames them
  *  (the review's ouvrages repérés and its frame, the quote's contribution). The tools' own panels are kept by their scopes. */
-const DETAIL_PANELS = ["postes", "poste", "findings", "calques", "cadre", "apport"] as const;
+const DETAIL_PANELS = ["postes", "poste", "findings", "recherche", "calques", "cadre", "apport"] as const;
 // Under 64rem, columns and sheets as before: the list open, what frames the review folded, the rest as the frame folds it.
-const NARROW_PANELS = { postes: true, findings: false, calques: false, cadre: false } as const;
+const NARROW_PANELS = { postes: true, findings: false, recherche: false, calques: false, cadre: false } as const;
 // From 64rem, windows against the end rail: the post at first, and the quote's contribution where the plan has one (the
 // only place to act on a plan already sent); the others one press away.
-const WINDOW_PANELS = { postes: false, poste: true, findings: false, calques: false, cadre: false, apport: true } as const;
+const WINDOW_PANELS = { postes: false, poste: true, findings: false, recherche: false, calques: false, cadre: false, apport: true } as const;
 /** The windows' ids in the page, which their rail buttons name. */
 const WINDOW_IDS = { postes: "poste-detail-fenetre-postes", poste: "poste-detail-fenetre-poste", findings: "poste-detail-fenetre-ouvrages",
-  calques: "poste-detail-fenetre-calques", cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
+  recherche: "poste-detail-fenetre-recherche", calques: "poste-detail-fenetre-calques", cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
 
 function readerIdentity(reader: ItemDetailReader) {
   const known = readers.get(reader);
@@ -1277,6 +1278,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       <PlanPageTurnerContext.Provider value={turnPlanPage}>{reviewFindings}</PlanPageTurnerContext.Provider>
     </ReviewFindingsWindowContext.Provider>
   );
+  // « Rechercher dans le plan »: a text of the plan shown (a network, a diameter, a tag), found and brought into view.
+  const planSearch = useItemDetailPlanSearch({ plan, enabled: showItem, open: panels.open.recherche === true,
+    onOpen: () => setPanel("recherche", true) });
+  const searchPanel = planSearch.panel ? (
+    <WorkspacePanel key="recherche" id={WINDOW_IDS.recherche} title="Rechercher dans le plan" control={panels.control("recherche")}
+      count={planSearch.count}>{planSearch.panel}</WorkspacePanel>
+  ) : null;
   const marksPanel = blocked ? null
     : <CountMarksPanel key={`reperes:${itemId}`} sent={!!sentJob} confirmationHref={confirmationHref} sheet className={styles.marksPanel}
       measured={marksMeasure} />;
@@ -1386,6 +1394,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       detail: posteTag?.variant === "warning" ? posteTag.label : undefined }] : []),
     ...(findingsPanel ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: <ScanSearch />,
       badge: findingsCount > 0 ? findingsCount : undefined, detail: findingsCount > 0 ? String(findingsCount) : undefined }] : []),
+    ...(searchPanel ? [{ ...toggles("recherche"), label: "Rechercher dans le plan", icon: <Search />, badge: planSearch.count }] : []),
   ];
   const contextWindows: ItemDetailWindow[] = [
     ...(cadrePanel ? [{ ...toggles("cadre"), label: "Cadre de cette analyse", icon: <Info /> }] : []),
@@ -1434,6 +1443,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
                   <>
                     <PlanLayersOverlay frame={frame} />
+                    {planSearch.mark(frame)}
                     {/* Under the marks, so their signs stay crisp in its windows; kept from one poste to the next (its live region). */}
                     {highlightAnswer ? <PosteHighlightLayer frame={frame} selection={highlightSelection} summaries={highlightSummaries} posteKey={itemId}
                       answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
@@ -1502,9 +1512,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   onStep: (step) => void move(step) }}
                 reading={analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null, formatItemDetailDate(analysis.at)]
                   .filter(Boolean).join(" · ") : null} />}
-              start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
+              start={narrow ? <>{postesPanel}{findingsPanel}{searchPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
               end={laid(narrow ? [postePanel, apportPanel]
-                : [postesPanel, postePanel, findingsPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
+                : [postesPanel, postePanel, findingsPanel, searchPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
               startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem}
                 posteHighlight={Boolean(highlightAnswer)} handUnavailable={handUnavailable}
                 countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}

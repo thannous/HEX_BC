@@ -13,6 +13,8 @@ import { broughtView, withView, type TakeoffVectorViews } from "./AtelierVectorV
 import type { resolveValidatedPipePath } from "./validated-pipe-path";
 
 type VectorPage = TakeoffVectorReadingResponse["pages"][number];
+/** A bring asked for a page: its focus, or a box of it (a hit of « Rechercher dans les plans »), brought once the page is shown. */
+export type WorkshopAim = { pageId: string; focusKey: string; box?: PlanBox };
 
 /** What the viewer draws of a geometry, so a bring aims at it: a network's centreline, a room's outline (as `missingLocation`). */
 export function drawnGeometry(geometry: VectorPage["items"][number]["geometry"]) {
@@ -41,7 +43,7 @@ export function useWorkshopBring({ workshop, page, base, fit, fitArea, pageOffse
   scale: number;
   setViews: Dispatch<SetStateAction<TakeoffVectorViews>>;
   focus: ReadonlySet<string>;
-  aimed: { pageId: string; focusKey: string } | null;
+  aimed: WorkshopAim | null;
   setAimed: (value: null) => void;
   /** A programmatic move under way. */
   moving: RefObject<Animation | null>;
@@ -73,7 +75,7 @@ export function useWorkshopBring({ workshop, page, base, fit, fitArea, pageOffse
     if (!aimed || !page || aimed.pageId !== page.id || !base || !(fitArea.width > 0) || !(fitArea.height > 0)) return;
     setAimed(null);
     // Only what the viewer draws is brought to (a network's centreline, a room's outline), as `missingLocation` reads it.
-    bringInto(page, unionBoxes(page.items.filter((item) => focus.has(item.takeoff_item_id) && drawnGeometry(item.geometry))
+    bringInto(page, aimed.box ?? unionBoxes(page.items.filter((item) => focus.has(item.takeoff_item_id) && drawnGeometry(item.geometry))
       .map((item) => vectorGeometryBox(item.geometry, page.reading))), aimed.focusKey);
   }, [aimed, page, base, fitArea.width, fitArea.height, bringInto, focus, setAimed]);
   const receiptChosen = useRef<{ id: string; at: number } | null>(null);

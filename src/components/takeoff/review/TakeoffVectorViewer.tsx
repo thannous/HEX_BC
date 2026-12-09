@@ -48,7 +48,9 @@ import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, focusAtelierTo
   type WorkshopPanel, type WorkshopPanelNames } from "./AtelierVectorParts";
 import { fitScale, fittedOrigin, FITTED, type TakeoffVectorViews, type View, viewIn, withView, zoomed } from "./AtelierVectorViews";
 import { PlanBroughtOutline } from "../item-detail/PlanBroughtOutline";
-import { useWorkshopBring } from "./useWorkshopBring";
+import { useWorkshopBring, type WorkshopAim } from "./useWorkshopBring";
+import { usePlanSearch } from "./plan-search/usePlanSearch";
+import { vectorPagePdfUrl } from "./vector-page-pdf";
 
 export type { TakeoffVectorViews } from "./AtelierVectorViews";
 export type { RoomOutlineReportPayload, RoomOutlineReportTarget };
@@ -141,7 +143,7 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  * tool layout panel instead of its fixed frame.
  */
 export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
-  editDeductions = false, readOnly = false, initialSurfaceId = null, surfaceReportTarget, roomReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
+  editDeductions = false, readOnly: readOnlyProp = false, initialSurfaceId = null, surfaceReportTarget, roomReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
   onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false, roomAsked = false, onRoomAskSettled }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
   workshop?: Workshop; sourcePage?: number; sourceName?: string; sourcePlanFileId?: string;
@@ -194,9 +196,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const [location, setLocation] = useState<SurfaceLocation | null>(null);
   // In the workshop, a focus the member asked for (a post, a sheet, a point of an analysis, a line of the targeted review)
   // is brought into view on its page, unless the member comes back to a view they already had of it.
-  const [aimed, setAimed] = useState<{ pageId: string; focusKey: string } | null>(null);
+  const [aimed, setAimed] = useState<WorkshopAim | null>(null);
   const [newReports, setNewReports] = useState<ReadonlyMap<string, SurfaceDeductionReport>>(() => new Map());
   const [readRevision, setReadRevision] = useState(0);
+  const [sheets, setSheets] = useState<readonly VectorPage[]>([]);
 
   // The page of the first focused line that has geometry, turned to when the reading or the focus changes; a line
   // without geometry leaves the page as it is. Settled while rendering, so the page list shows it: an effect ran after
@@ -289,6 +292,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           (sourcePlanFileId ? entry.plan_file_id === sourcePlanFileId : entry.source_file_name === sourceName));
         const pages = sourcePage !== undefined && matching.length !== 1 ? [] : matching;
         setReading({ ...parsed, pages });
+        setSheets(parsed.pages);
         clearRoomOverrides();
         setPageId(current => pages.some(entry => entry.id === current) ? current : pages[0]?.id ?? null);
         setError("");
@@ -350,11 +354,15 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   // a takeoff found attested, loads the plan again.
   const pdfSource = useMemo<PdfPageSource | null>(() => (hasPage ? {
     key: JSON.stringify([sourceKey, attestedPlan, attestedUrl, planFileId, planSetId, uploadUrl]),
-    url: () => (!attestedPlan && planFileId && planSetId
-      ? readJson(`/api/takeoff/plan-sets/${encodeURIComponent(planSetId)}/files/${encodeURIComponent(planFileId)}?include_download_url=true`)
-        .then((body) => (body.data as { plan_file?: { download_url?: string | null } } | undefined)?.plan_file?.download_url ?? null)
-      : Promise.resolve(attestedPlan ? attestedUrl : uploadUrl)),
-  } : null), [attestedPlan, attestedUrl, hasPage, planFileId, planSetId, sourceKey, uploadUrl]);
+    url: () => vectorPagePdfUrl({ jobId, planSetId, attested: attestedPlan, planFileId, uploadUrl }),
+  } : null), [attestedPlan, attestedUrl, hasPage, jobId, planFileId, planSetId, sourceKey, uploadUrl]);
+  // « Rechercher dans les plans » reads every sheet of the takeoff; a sheet it opens beside the post's is read-only.
+  // A pipe trace and a surface deduction are drawn on the sheet they started on: changing sheet would drop them, so the
+  // search keeps them as a room in progress.
+  const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
+  const search = usePlanSearch({ enabled: Boolean(workshop), jobId, planSetId, attested: attestedPlan, reading, sheets, pageId, setPageId, setReading, setAimed,
+    navigationBlocked: roomBusy ? "room" : trace.active ? "trace" : editor.draft || editor.pending ? "surface" : null });
+  const readOnly = readOnlyProp || search.consulting;
 
   const [frameMetrics, setFrameMetrics] = useState({ size: EMPTY_FRAME, fitArea: EMPTY_AREA });
   const contextual = Boolean(workshop);
@@ -429,8 +437,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const answerRevision = workshop?.answerRevision;
   const visitId = workshop?.visitId;
   const atelierPlan = useMemo(() => answerRevision !== undefined && visitId !== undefined && page ? {
-    name: sourceName ?? page.source_file_name, query: reviewQuery, answerRevision, visitId, painted: plan.painted, unavailable: planWarning || null,
-  } : null, [answerRevision, visitId, page, sourceName, reviewQuery, plan.painted, planWarning]);
+    name: (search.consulting ? null : sourceName) ?? page.source_file_name, query: reviewQuery, answerRevision, visitId, painted: plan.painted, unavailable: planWarning || null,
+  } : null, [answerRevision, visitId, page, search.consulting, sourceName, reviewQuery, plan.painted, planWarning]);
   useTakeoffToolView("atelierPlan", atelierPlan);
   const rendering = plan.rendering;
   const roomDrawMode = roomEditor.draft?.mode === "find" || roomEditor.draft?.mode === "trace";
@@ -470,7 +478,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   }, [contextual, reading, pageId, rebase, releaseDrag, setViews]);
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
-  const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
   const selectionMode = contextual && !panMode && !trace.active && !capture && !editor.draft && !editor.pending && !roomBusy;
   const blocksNavigation = workshop?.blocksNavigation;
   useLayoutEffect(() => {
@@ -578,7 +585,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const pixelsPerMetre = geometryDenominator ? scale / pointsToMetres(1, geometryDenominator) : 0;
   const toScreen = (metres: number) => metres * pixelsPerMetre;
   // Said of the host's subject (the post of the atelier, the line chosen in the review) when it has nothing to draw here.
-  const missingLocation = workshop && page && workshop.noLocation !== null && !page.items.some(({ takeoff_item_id, geometry }) => {
+  const missingLocation = workshop && page && workshop.noLocation !== null && !search.consulting && !page.items.some(({ takeoff_item_id, geometry }) => {
     if (!focus.has(takeoff_item_id)) return false;
     if (geometry.kind === "surface") return pixelsPerMetre > 0 && (geometry.polygon_m?.length ?? 0) >= 6;
     const zone = geometry.scale_zone === undefined ? undefined : pageScale?.zones?.[geometry.scale_zone];
@@ -949,7 +956,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     ? (trace.more && !selectedReceipt ? "Chargez les parcours précédents pour retrouver cette preuve." : "Cette preuve ne peut pas être située sur la feuille affichée.")
     : null;
   const planFrame = (
-    <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
+    <div ref={frame} data-workshop-frame={contextual || undefined} data-plan-search-scope="" tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
       className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pan.panning ? "cursor-grabbing" : pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
       {...pan.frame} onKeyDown={onPointKey} onPointerDownCapture={(event) => { moving.current?.cancel(); pan.frame.onPointerDownCapture(event); }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
@@ -967,6 +974,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       <div ref={sheet} data-workshop-sheet={contextual || undefined} className="absolute left-0 top-0" style={{ transform: `translate(${pageOffset.x}px, ${pageOffset.y}px)` }}>
         {outlined && outlined.pageId === pageId && base ? <PlanBroughtOutline key={outlined.serial} box={outlined.box}
           page={{ width: base.width * scale, height: base.height * scale }} /> : null}
+        {base && search.mark({ width: base.width * scale, height: base.height * scale })}
         <canvas ref={canvas} aria-hidden className="block" />
         <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
         {base ? (
@@ -1109,7 +1117,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     posts: names?.posts?.title ?? uiText("Liste des postes"), poste: names?.poste?.title ?? uiText("Poste sélectionné"),
     networks: uiText("Réseaux"), settings: uiText("Réglages et preuves"),
   };
-  const hostPanels = workshop.startPanels ?? [];
+  const hostPanels = [...(workshop.startPanels ?? []), ...search.panels];
   const pages = reading?.pages ?? [];
   const pageControl = !page ? null : sourcePage !== undefined ? { position: `Page ${page.source_page}`, fixed: "page de la feuille" }
     // The sheet's own page number, then its rank among the pages read: reading pages 2 and 7, « Page 7 · 2 / 2 pages lues ».

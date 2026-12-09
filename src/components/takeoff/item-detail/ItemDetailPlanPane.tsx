@@ -829,7 +829,7 @@ export function ItemDetailPlanFrame({ plan, layer, className, children }: {
     placement.moving.current = animatePlanMove(placement.sheet, from, placement);
   }, [placement]);
   return (
-    <div ref={plan.attach.frame} data-testid="poste-detail-plan" data-symbol-tool={plan.symbolTool.engaged ? "" : undefined}
+    <div ref={plan.attach.frame} data-testid="poste-detail-plan" data-plan-search-scope="" data-symbol-tool={plan.symbolTool.engaged ? "" : undefined}
       className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden active:cursor-grabbing", fitArea && "touch-none",
         // A tool that waits for a tap shows the cross where the pointer is precise; a pan under way, the grabbing hand.
         plan.symbolTool.engaged && !plan.panning && "pointer-fine:cursor-crosshair pointer-fine:active:cursor-crosshair",
