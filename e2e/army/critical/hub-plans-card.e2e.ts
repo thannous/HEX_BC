@@ -5,9 +5,42 @@ import { expect } from "e2e";
 import { localTakeoffFixture } from "../takeoff/fixtures";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence } from "./fixtures";
 import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openAdvancedSettings, openPreparationStep, openTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
+import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-plans"], timeout: 180_000 };
+
+armyTest("HUB-PERIMETRE a PDF contour survives saving and reopening the cadrage before measuring", options, async ({ app, screen, browser, army }) => {
+  const ui = { app, screen, browser, army };
+  requireLocalPlansBackend();
+  const estimate = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-perimetre`, title: "Périmètre fictif" }, army);
+  const set = await createPlanSet(ui, army, estimate, "Plan fictif");
+  const file = await uploadSamplePlan(ui, army, set);
+  await app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
+  await openTakeoffPreparation(ui);
+  let preparation = await fillTakeoffPreparation(ui, { sources: [file.file_name], objective: "measure_length", confirm: false });
+  await openScopeFilters(preparation);
+  await preparation.getByRole("button", "Délimiter une zone", { exact: true }).click();
+  const dialog = screen.getByRole("dialog", "Délimiter une zone sur le plan", { exact: true });
+  await dialog.getByLabel("Nom de la zone", { exact: true }).fill("Local AEP fictif");
+  const plan = dialog.getByRole("button", "Pointer sur le plan, page 1", { exact: true });
+  await expect(plan).toBeEnabled({ timeout: 45_000 });
+  await plan.focus();
+  for (const key of ["Enter", "Shift+ArrowRight", "Enter", "Shift+ArrowDown", "Enter", "Shift+ArrowLeft", "Enter"]) {
+    await browser.keyboard.press(key);
+  }
+  await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("table")).toHaveCount(0);
+  await dialog.getByRole("button", "Retenir le périmètre", { exact: true }).click();
+  await expect(preparation.getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
+  await saveTakeoffPreparation(ui);
+  await browser.reload();
+  await openTakeoffPreparation(ui);
+  preparation = screen.getByRole("region", "Préparer le métré", { exact: true });
+  await openScopeFilters(preparation);
+  await expect(preparation.getByText("Local AEP fictif · À exclure", { exact: true })).toBeVisible();
+  await preparation.getByRole("button", "Modifier la zone Local AEP fictif", { exact: true }).click();
+  await expect(dialog.getByRole("status").getByText("4 sommets", { exact: true })).toBeVisible({ timeout: 45_000 });
+});
 
 armyTest("HUB03 a fresh affaire without plans hides the plans section, the takeoff's zone and any launch", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };

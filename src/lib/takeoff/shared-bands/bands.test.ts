@@ -27,6 +27,18 @@ const OTHER = sharedBandSheetKey("c".repeat(64), 3);
 const SIZE = { width: 2000, height: 1000 };
 const STRIP = rectangleOutline({ x: 0.4, y: 0 }, { x: 0.6, y: 1 });
 
+it("cuts a calibrated trace once where a confirmed exclusion overlaps a shared band", () => {
+  const excluded = sharedBandExclusion({ measure: "length",
+    traces: [{ id: "trace", page: 1, kind: "length", value: 20, points: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }] }],
+    pages: new Map([[1, { size: SIZE, zones: [{ outline: STRIP, countedOn: "Z1" }], areas: [{
+      id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: "plan-a", source_sha256: "a".repeat(64),
+      mode: "exclude", page: 1, label: "Local AEP", outline: rectangleOutline({ x: 0.5, y: 0 }, { x: 0.7, y: 1 }),
+    }] }]]),
+  });
+  expect(excluded?.excluded).toBeCloseTo(6);
+  expect(excluded?.planAreaCut).toBe(true);
+});
+
 /** Declared on Z2, named « Z1 » on the other side, counted on Z1 unless said. */
 const band = (counted: 0 | 1 = 1, placed = false): SharedBand => ({
   id: "6f1c1c55-4b7a-4a43-9a3c-2d3c3d4e5f60",

@@ -9,7 +9,12 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { downloadBlob } from "@/lib/browser-download";
-import { MODEL_CSV_MAX_BYTES, ModelCsvError, readModelCsv, type ModelCsv } from "@/lib/takeoff/model-check/model-csv";
+import { MODEL_CSV_MAX_BYTES, ModelCsvError, readModelCsv, type ModelCsv, type ModelRow } from "@/lib/takeoff/model-check/model-csv";
+import { REGISTERED_AXES_HEADINGS, readRegisteredAxes, registeredAxisLengths, type RegisteredModelAxis, type RegisteredModelSheet } from "@/lib/takeoff/model-check/registered-axes";
+import type { SafeTakeoffActionResult } from "@/lib/takeoff/action-result";
+import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
+import { handMeasureOf } from "@/lib/takeoff/plan-traces/hand-measures";
 import {
   buildModelCheck,
   DEFAULT_MODEL_CHECK_THRESHOLD,
@@ -25,7 +30,8 @@ import { isFlaggedModelRow } from "./model-check-format";
 import { ModelCheckLinks } from "./ModelCheckLinks";
 import { ModelCheckTable } from "./ModelCheckTable";
 
-type Retained = { state: "idle" } | { state: "loading" } | { state: "ready"; read: RetainedRead } | { state: "failed"; message: string };
+type ComparisonAreas = { confirmed: boolean; areas: TakeoffPlanArea[]; sheets: RegisteredModelSheet[] };
+type Retained = { state: "idle" } | { state: "loading" } | { state: "ready"; read: RetainedRead; scope: ComparisonAreas } | { state: "failed"; message: string };
 type Links = Record<string, string | null>;
 
 const SUMMARY: ModelCheckStatus[] = ["gap", "model_partial", "absent_takeoff", "absent_model", "unmatched", "unit_mismatch", "ok"];
@@ -46,9 +52,11 @@ function relink(links: Links, key: string, choice: string | null | undefined): L
  * in this browser only: never sent, never stored, never given to a WebMCP tool or the assistant (the dialog is hidden from
  * the UI agent's snapshot), and a reload of the page forgets it, its settings and its corrections.
  */
-export function ModelCheckButton({ projectId }: { projectId: string }) {
+export function ModelCheckButton({ projectId, loadComparisonAreas }: { projectId: string;
+  loadComparisonAreas?: (projectId: string) => Promise<SafeTakeoffActionResult<ComparisonAreas>> }) {
   const [open, setOpen] = useState(false);
-  const [model, setModel] = useState<{ fileName: string; csv: ModelCsv } | null>(null);
+  const [model, setModel] = useState<{ fileName: string; csv: ModelCsv; axes: RegisteredModelAxis[] | null } | null>(null);
+  const [sameScope, setSameScope] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [retained, setRetained] = useState<Retained>({ state: "idle" });
   const [threshold, setThreshold] = useState(String(DEFAULT_MODEL_CHECK_THRESHOLD));
@@ -62,6 +70,7 @@ export function ModelCheckButton({ projectId }: { projectId: string }) {
   const [copied, setCopied] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const reading = useRef<AbortController | null>(null);
+  const fileRead = useRef(0);
 
   useEffect(() => () => reading.current?.abort(), []);
 
@@ -70,8 +79,11 @@ export function ModelCheckButton({ projectId }: { projectId: string }) {
     const controller = new AbortController();
     reading.current = controller;
     setRetained({ state: "loading" });
-    loadRetainedQuantities(projectId, controller.signal).then(
-      (read) => { if (!controller.signal.aborted) setRetained({ state: "ready", read }); },
+    setSameScope(false);
+    Promise.all([loadRetainedQuantities(projectId, controller.signal),
+      loadComparisonAreas ? loadComparisonAreas(projectId).then(unwrapTakeoffActionResult) : { confirmed: true, areas: [], sheets: [] },
+    ]).then(
+      ([read, scope]) => { if (!controller.signal.aborted) setRetained({ state: "ready", read, scope }); },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         setRetained({ state: "failed", message: error instanceof Error ? error.message : "Impossible de lire les postes du métré." });
@@ -81,31 +93,46 @@ export function ModelCheckButton({ projectId }: { projectId: string }) {
 
   const chooseFile = async (file: File | undefined) => {
     if (!file) return;
+    const request = ++fileRead.current;
     setFileError(null);
     if (file.size > MODEL_CSV_MAX_BYTES) {
       setFileError("Le fichier dépasse 5 Mo : exportez la maquette par niveau ou par réseau.");
       return;
     }
     try {
-      const csv = readModelCsv(await file.text());
-      setModel({ fileName: file.name, csv });
+      const text = await file.text();
+      if (request !== fileRead.current) return;
+      const axes = readRegisteredAxes(text);
+      const csv = axes ? { rows: registeredAxisLengths(axes, []), layout: "tranche" as const, issues: [], skipped: 0 } : readModelCsv(text);
+      setModel({ fileName: file.name, csv, axes });
       setExcluded(defaultExcludedNetworks(csv.rows));
       // A correspondence chosen names a line or a level of the file replaced: the new file is matched afresh.
       setLevelLinks({});
       setPosteLinks({});
       setCopied(null);
-      if (retained.state !== "ready") readTakeoff();
+      readTakeoff();
     } catch (error) {
+      if (request !== fileRead.current) return;
       setFileError(error instanceof ModelCsvError ? error.message : "Le fichier n’a pas pu être lu comme un CSV.");
     }
   };
 
   const thresholdValue = Number(threshold.replace(",", "."));
   const thresholdValid = threshold.trim() !== "" && Number.isFinite(thresholdValue) && thresholdValue >= 0 && thresholdValue <= 1000;
-  const check = useMemo(() => model && retained.state === "ready" ? buildModelCheck(model.csv.rows, retained.read.quantities, {
+  const scope = retained.state === "ready" ? retained.scope : null;
+  const registered = useMemo(() => {
+    if (!model?.axes || !scope?.confirmed) return null;
+    try { return { rows: registeredAxisLengths(model.axes, scope.areas, scope.sheets) }; }
+    catch (error) { return { message: error instanceof ModelCsvError ? error.message : "Le recalage est illisible." }; }
+  }, [model, scope]);
+  const scoped = Boolean(model?.axes || scope?.areas.length || scope?.confirmed === false);
+  const hasRetainedLengths = retained.state === "ready" && retained.read.quantities.some((quantity) => handMeasureOf(quantity.unit) === "length");
+  const comparableRows = scoped ? (sameScope && hasRetainedLengths ? registered?.rows : null) : model?.csv.rows;
+  const check = useMemo(() => comparableRows && retained.state === "ready" ? buildModelCheck(comparableRows,
+    scoped ? retained.read.quantities.filter((quantity) => handMeasureOf(quantity.unit) === "length") : retained.read.quantities, {
     threshold: thresholdValid ? thresholdValue : DEFAULT_MODEL_CHECK_THRESHOLD, excludedNetworks: excluded, includeOutOfScope, byLevel,
-    levelLinks, posteLinks,
-  }) : null, [model, retained, thresholdValid, thresholdValue, excluded, includeOutOfScope, byLevel, levelLinks, posteLinks]);
+    levelLinks, posteLinks, modelZeroIsMeasurement: scoped,
+  }) : null, [comparableRows, retained, scoped, thresholdValid, thresholdValue, excluded, includeOutOfScope, byLevel, levelLinks, posteLinks]);
   const rows = check ? check.rows.filter((row) => !onlyFlagged || isFlaggedModelRow(row.status)) : [];
   const counts = new Map<ModelCheckStatus, number>();
   for (const row of check?.rows ?? []) counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
@@ -165,6 +192,10 @@ export function ModelCheckButton({ projectId }: { projectId: string }) {
             )}
           </div>
           {fileError && <p role="alert" className="text-sm text-danger">{fileError}</p>}
+          <Disclosure label="Format des axes recalés">
+            <p className="text-sm">Un segment droit par ligne, avec un identifiant unique, l’empreinte SHA-256 du PDF et le numéro de sa page d’origine. Les coordonnées se lisent depuis le coin supérieur gauche du PDF, de 0 à 1. Renseignez la longueur réelle en mètres de chaque segment sur le niveau indiqué.</p>
+            <code className="block overflow-auto text-xs">{REGISTERED_AXES_HEADINGS}</code>
+          </Disclosure>
           {model && model.csv.issues.length > 0 && (
             <Disclosure label="Lignes du fichier non lues" count={model.csv.skipped}>
               <ul className="space-y-1 text-sm text-muted-foreground">
@@ -183,6 +214,18 @@ export function ModelCheckButton({ projectId }: { projectId: string }) {
               quantité retenue (à accepter dans la revue) : non comparé{retained.read.unretained > 1 ? "s" : ""}.
             </p>
           )}
+
+          {model && scope && scoped && <div className="space-y-2">
+            {!scope.confirmed ? <p className="text-sm">Confirmez le cadrage du métré pour utiliser ses contours dans la comparaison.</p>
+              : registered?.message ? <p role="alert" className="text-sm">{registered.message}</p>
+                : !model.axes ? <p className="text-sm">Longueurs brutes de l’export. Importez des axes recalés sur le PDF pour appliquer les contours et comparer les écarts.</p>
+                  : !hasRetainedLengths ? <p className="text-sm">Retenez des longueurs dans la revue du métré pour afficher la comparaison.</p>
+                    : <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={sameScope} onChange={(event) => setSameScope(event.target.checked)} />
+                      J’ai vérifié le recalage et le périmètre commun aux longueurs retenues et aux axes importés.
+                    </label>}
+            {hasRetainedLengths && scope.confirmed && <ModelScopeLengths rows={model.csv.rows} net={sameScope ? registered?.rows : undefined} />}
+          </div>}
 
           {check && (
             <>
@@ -261,4 +304,30 @@ export function ModelCheckButton({ projectId }: { projectId: string }) {
       </Dialog>
     </>
   );
+}
+
+function ModelScopeLengths({ rows, net }: { rows: readonly ModelRow[]; net?: readonly ModelRow[] }) {
+  const totals = new Map<string, { level: string; label: string; diameter: number | null; gross: number; net: number }>();
+  const format = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
+  for (const [index, row] of rows.entries()) {
+    if (row.length === null || row.inScope === false) continue;
+    const key = JSON.stringify([row.level, row.label, row.diameter]);
+    const group = totals.get(key) ?? { level: row.level, label: row.label, diameter: row.diameter, gross: 0, net: 0 };
+    group.gross += row.length;
+    group.net += net?.[index]?.length ?? 0;
+    totals.set(key, group);
+  }
+  if (!totals.size) return null;
+  return <Disclosure label={net ? "Longueurs maquette avant et après découpe" : "Longueurs brutes de la maquette"}>
+    <div className="overflow-auto">
+      <table className="w-full text-left text-sm">
+        <thead><tr><th scope="col">Niveau</th><th scope="col">Réseau</th><th scope="col">Diamètre (mm)</th><th scope="col">Brut (m)</th>
+          {net && <><th scope="col">Écarté (m)</th><th scope="col">Net (m)</th></>}</tr></thead>
+        <tbody>{Array.from(totals, ([key, row]) => <tr key={key} className="border-t border-border">
+          <td>{row.level}</td><td>{row.label}</td><td>{row.diameter ?? "—"}</td><td>{format.format(row.gross)}</td>
+          {net && <><td>{format.format(Math.max(0, row.gross - row.net))}</td><td>{format.format(row.net)}</td></>}
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </Disclosure>;
 }

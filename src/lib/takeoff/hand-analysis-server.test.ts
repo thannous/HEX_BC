@@ -15,6 +15,8 @@ import { openHandAnalysis, readHandAnalysisPlans } from "./hand-analysis-server"
 import { readPlanCopyBytes } from "./plan-copy-digest-server";
 import { parsePreparationSnapshot } from "./preparation-source-loader";
 import { sha256Hex } from "./sha256";
+import { rectangleOutline } from "./shared-bands/geometry";
+import type { TakeoffPlanArea } from "./plan-areas";
 
 // « Mesurer ce plan à la main » over a database double: what the server reads itself (the copy's bytes, their digest and
 // page count), what it takes from the confirmed preparation (through the reader: its digest and retained pages), what it
@@ -46,11 +48,12 @@ const plan = (values: Partial<PlanRow> = {}): PlanRow => ({ plan_file_id: FILE, 
 const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
 /** The request an intention key already opened (a retry), and the affaire's preparation revision, as the service reads them. */
 let replay: { id: string; intent: string; manifest: unknown } | null;
+let confirmedAreas: TakeoffPlanArea[];
 const serviceRows: Record<string, () => unknown> = {
   takeoff_launch_requests: () => replay,
   takeoff_jobs: () => (replay ? { id: JOB } : null),
   takeoff_item_answer_publications: () => (replay ? { answer_count: 5 } : null),
-  takeoff_preparations: () => ({ revision: 4 }),
+  takeoff_preparations: () => ({ revision: 4, confirmed_snapshot: { preparation: { scope: { plan_areas: confirmedAreas } } } }),
 };
 const serviceTable = (name: string) => {
   const builder = { select: () => builder, eq: () => builder,
@@ -88,6 +91,7 @@ beforeEach(async () => {
   answer = { data: [{ job_id: JOB, request_id: INTENT, plan_logical_id: PIECE, answer_count: 5, replayed: false }], error: null };
   plans = [plan()];
   replay = null;
+  confirmedAreas = [];
   vi.mocked(requireAffaireAccess).mockResolvedValue(member() as never);
   vi.mocked(isTakeoffHandAnalysisEnabled).mockResolvedValue(true);
   vi.mocked(readPlanCopyBytes).mockImplementation(async () => bytes);
@@ -104,6 +108,14 @@ beforeEach(async () => {
 const commands = () => calls.filter(({ name }) => name === "open_takeoff_hand_analysis");
 
 describe("openHandAnalysis", () => {
+  it("carries only the confirmed contours of the opened copy into the manual analysis", async () => {
+    const area: TakeoffPlanArea = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: FILE, source_sha256: sha256Hex(bytes),
+      mode: "exclude", page: 2, label: "Local AEP fictif", outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.3, y: 0.9 }) };
+    confirmedAreas = [area, { ...area, id: "c85115f5-4024-4920-ad2d-241b14a30002", document_id: OTHER }];
+    await openHandAnalysis(PROJECT, request());
+    expect(parsePreparationSnapshot(commands()[0]?.args.p_snapshot)?.preparation.scope.plan_areas).toEqual([area]);
+  });
+
   it("seals the confirmed copy by the digest and page count of the bytes it read itself, for the session's member", async () => {
     const opened = await openHandAnalysis(PROJECT, request());
     expect(opened).toEqual({ job_id: JOB, plan_key: PIECE, answer_count: 5, replayed: false });

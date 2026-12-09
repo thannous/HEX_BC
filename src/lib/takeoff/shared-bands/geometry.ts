@@ -38,6 +38,16 @@ export function pointInOutline(point: PlanTracePoint, outline: BandOutline): boo
 export const pointInAnyOutline = (point: PlanTracePoint, outlines: readonly BandOutline[]) =>
   outlines.some((outline) => pointInOutline(point, outline));
 
+export function pointInClosedOutline(point: PlanTracePoint, outline: BandOutline) {
+  return pointInOutline(point, outline) || outline.some((a, index) => {
+    const b = outline[(index + 1) % outline.length]!;
+    const distance = Math.hypot(b.x - a.x, b.y - a.y);
+    return distance > 0 && Math.abs((point.x - a.x) * (b.y - a.y) - (point.y - a.y) * (b.x - a.x)) <= 1e-10 * distance
+      && point.x >= Math.min(a.x, b.x) - 1e-10 && point.x <= Math.max(a.x, b.x) + 1e-10
+      && point.y >= Math.min(a.y, b.y) - 1e-10 && point.y <= Math.max(a.y, b.y) + 1e-10;
+  });
+}
+
 /** Where segment AB crosses segment CD, as the parameter along AB in (0, 1); null when they do not cross. */
 function crossingAlong(a: PlanTracePoint, b: PlanTracePoint, c: PlanTracePoint, d: PlanTracePoint): number | null {
   const rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y;
@@ -54,12 +64,24 @@ function crossingAlong(a: PlanTracePoint, b: PlanTracePoint, c: PlanTracePoint, 
  * never count a piece twice.
  */
 export function polylineInside(points: readonly PlanTracePoint[], outlines: readonly BandOutline[], size: PlanPageSize) {
+  const length = polylineInRegion(points, outlines, [], size, pointInOutline);
+  return outlines.length ? length : { inside: 0, total: length.total };
+}
+
+/** Length in the union of included outlines (all the page when empty), minus the union of excluded outlines. */
+export function polylineInRegion(points: readonly PlanTracePoint[], included: readonly BandOutline[],
+  excluded: readonly BandOutline[], size: PlanPageSize, contains = pointInClosedOutline) {
+  const outlines = [...included, ...excluded];
   let inside = 0, total = 0;
   for (let index = 1; index < points.length; index += 1) {
     const a = points[index - 1]!, b = points[index]!;
     const length = Math.hypot((b.x - a.x) * size.width, (b.y - a.y) * size.height);
     total += length;
-    if (!(length > 0) || !outlines.length) continue;
+    if (!(length > 0)) continue;
+    if (!outlines.length) {
+      inside += length;
+      continue;
+    }
     const cuts = [0, 1];
     for (const outline of outlines) {
       for (let edge = 0; edge < outline.length; edge += 1) {
@@ -72,7 +94,8 @@ export function polylineInside(points: readonly PlanTracePoint[], outlines: read
       const from = cuts[cut - 1]!, to = cuts[cut]!;
       if (to - from < 1e-12) continue;
       const middle = { x: a.x + (b.x - a.x) * ((from + to) / 2), y: a.y + (b.y - a.y) * ((from + to) / 2) };
-      if (pointInAnyOutline(middle, outlines)) inside += length * (to - from);
+      if ((!included.length || included.some((outline) => contains(middle, outline)))
+        && !excluded.some((outline) => contains(middle, outline))) inside += length * (to - from);
     }
   }
   return { inside, total };

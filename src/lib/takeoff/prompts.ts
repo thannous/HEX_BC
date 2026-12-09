@@ -6,6 +6,7 @@ import {
 } from "@/lib/takeoff/plan-reading-inputs";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { PosteExchangeManifest } from "@/lib/takeoff/poste-exchange";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { promptLine } from "@/lib/takeoff/prompt-text";
 
 export type TakeoffPromptLevel = z.infer<typeof takeoffLevelSchema>;
@@ -284,6 +285,7 @@ export function getTakeoffItemReadingPrompt(input: {
   manifest: PosteExchangeManifest;
   sourceHint: string;
   preparation?: TakeoffPreparationSnapshot | null;
+  regions?: ReadonlyArray<Pick<TakeoffPlanArea, "page" | "mode" | "outline">>;
   /** The references attached to the call, as the reading rule admitted them. */
   references?: readonly PlanReadingReference[];
 }): string {
@@ -312,6 +314,14 @@ export function getTakeoffItemReadingPrompt(input: {
         "Pour un poste qui ne relève d’aucun objectif choisi, répondre uncertain, reason_code OTHER, observations vide, et expliquer que le type de mesure est hors des objectifs retenus.",
       ] : []),
       JSON.stringify(itemReadingPreparation(input.preparation!)),
+    ] : []),
+    ...(input.regions?.length ? [
+      "",
+      "PÉRIMÈTRES DESSINÉS",
+      "Les pages ci-dessous sont celles du fragment joint. Les coordonnées vont de 0 à 1 depuis le coin supérieur gauche de la page visible.",
+      "Sur chaque page, conserve l’union des contours include (toute la page en leur absence), puis écarte l’union des contours exclude. Pour un tracé traversant la limite, relève uniquement la partie conservée.",
+      "Si une observation ne peut pas être située de façon fiable dans ce périmètre, laisse sa quantité vide et indique le doute.",
+      JSON.stringify(input.regions),
     ] : []),
     ...(input.references?.length ? [
       "",

@@ -28,7 +28,7 @@ import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "@/lib/take
 import { takeoffPaymentChoiceRequired, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
 import { resolveTakeoffPayment, sealTakeoffPayment } from "@/lib/takeoff/payment-server";
 import { itemListReadingTooLarge, sealItemListReading } from "@/lib/takeoff/poste-reading-admission-server";
-import { createTakeoffPreparationSnapshot, TakeoffPreparationNotReadyError, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
+import { createTakeoffPreparationSnapshot, scopeForSelectedPlans, TakeoffPreparationNotReadyError, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
 import { assertConfirmedTakeoffPreparation, confirmedReferenceCoverage } from "@/lib/takeoff/preparation-server";
 import {
@@ -304,9 +304,10 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   }
   let snapshot: TakeoffPreparationSnapshot;
   try {
+    const sources = confirmed.preparation.sources.map((source) =>
+      source.kind === "plan" && source.active && !scope.includes(source.document_id) ? { ...source, active: false } : source);
     snapshot = createTakeoffPreparationSnapshot({
-      preparation: { ...confirmed.preparation, sources: confirmed.preparation.sources.map((source) =>
-        source.kind === "plan" && source.active && !scope.includes(source.document_id) ? { ...source, active: false } : source) },
+      preparation: { ...confirmed.preparation, sources, scope: scopeForSelectedPlans(confirmed.preparation.scope, sources) },
       confirmedBy: confirmed.confirmed_by, confirmedAt: confirmed.confirmed_at, revision: confirmed.preparation_revision,
       executionSelection: confirmed.execution_selection, referenceCoverage: confirmed.reference_coverage,
     });

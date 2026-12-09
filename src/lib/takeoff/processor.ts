@@ -306,6 +306,10 @@ async function processTakeoffLevel(
       job,
       level,
     });
+    if (sourceFile.preparationSnapshot?.preparation.scope.plan_areas?.length && (level !== TAKEOFF_LEVEL_C || !itemList.order)) {
+      throw new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, retryable: false, jobId: job.id,
+        message: "Les contours confirmés s’appliquent à la lecture détaillée poste par poste et au métré à la main." });
+    }
     if (level === TAKEOFF_LEVEL_C) {
       levelCSourceFileName = sourceFile.fileName;
     }

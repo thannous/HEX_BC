@@ -66,6 +66,7 @@ import {
   type TracePickAttach,
 } from "./handMeasuresContext";
 import { useHandBandExclusion } from "@/components/takeoff/shared-bands/sharedBandsContext";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
 import { HandMeasuresRemoveDialog } from "./HandMeasuresRemoveDialog";
 import { useHandCarry, type HandCarry } from "./useHandCarry";
@@ -135,13 +136,14 @@ type After = { kind: "trace" } | { kind: "fill" } | { kind: "take"; ids: string[
   | { kind: "remove"; restore: HandNotice["restore"] | null; said: string } | { kind: "restore" } | { kind: "scale" };
 
 export function HandMeasuresScope({ projectId, target, page, showPage, retain = null, client: given, onRefused, carry = null, onCarried,
-  children }: {
+  children, planAreas }: {
   projectId: string;
   /** The poste and its plan's sealed copy; null where the screen offers no hand measure. */
   target: HandMeasuresTarget | null;
   page: number;
   showPage: (page: number) => void;
   retain?: HandMeasuresRetain | null;
+  planAreas?: readonly TakeoffPlanArea[];
   /** The reader and the command to use; by default the affaire's route. */
   client?: PlanTracesClient;
   /** Told of a read refused for the member's right: the screen withdraws itself. Returns whether it was one. */
@@ -1300,7 +1302,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setErased(null);
     setAnnouncement(TRACE_PICK_SENTENCES.restored);
   }, [applyTool, erased, page]);
-  const pickUnavailable = canEdit || (readLazily && !pickAsked) ? null : tracePickUnavailableReason({ outside: null, status, readOnly,
+  const pickUnavailable = planAreas?.length ? "Pour prendre en compte le contour validé, mesurez le poste ouvert puis retenez son total."
+    : canEdit || (readLazily && !pickAsked) ? null : tracePickUnavailableReason({ outside: null, status, readOnly,
     pointingBlocked, planSent: frozen }) ?? TRACE_PICK_SENTENCES.noPage;
   // The tool asked before the tracés were read: on once they are, or why not said.
   useEffect(() => {
@@ -1349,7 +1352,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
 
   const summary = useMemo(() => handMeasureSummary(view, itemId, measure, page), [itemId, measure, page, view]);
   // The shared bands of its sheets leave out of the total what another sheet counts (shared-bands), and say it.
-  const banded = useHandBandExclusion(view, itemId, measure, summary.total);
+  const banded = useHandBandExclusion(view, itemId, measure, summary.total, planAreas);
 
   // The same provider with or without a target: a target arriving (the plan resolved) or leaving must not change the
   // element around the screen, which would mount everything under it again (an open fold closes, the plan redraws, the

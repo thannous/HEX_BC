@@ -28,6 +28,7 @@ import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
 import { withoutTakeoffLinkNotice } from "@/lib/takeoff/review-link";
 import { PLAN_REVIEW_RETURN_JOB, TAKEOFF_ACTIVITY_FILTER_KEYS } from "@/lib/takeoff/plan-review-navigation";
 import { notFoundOrRethrow } from "../_lib/not-found";
+import { loadTakeoffComparisonAreasAction } from "../../_actions/takeoff-preparation";
 
 type Props = {
   projectId: string;
@@ -128,7 +129,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       {canAddManualPoste ? <AffaireAddManualPosteButton projectId={projectId} size="sm" /> : null}
       <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
       {/* After measuring: the BIM model's quantities, read in the browser only, beside what the list retains. */}
-      <ModelCheckButton projectId={projectId} />
+      <ModelCheckButton projectId={projectId} loadComparisonAreas={loadTakeoffComparisonAreasAction} />
       <Link href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`} className={buttonVariants({ variant: "outline", size: "sm" })}>Liaisons verticales</Link>
       {embedded && <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
         className={buttonVariants({ variant: "link", size: "sm" })}>
