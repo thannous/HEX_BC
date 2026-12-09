@@ -3,6 +3,7 @@ import type { ItemAnswerAnomaly, ItemIneligibility, ItemLineDecision, ItemSetAsi
 import type { TakeoffUnitState } from "./launch-request-coverage";
 import { sameTakeoffDpgfUnit } from "./dpgf-unit";
 import { describePosteStatus, describeStoredPosteReason } from "./poste-aggregation";
+import { HAND_ANALYSIS_ITEM_STATE, HAND_ANALYSIS_REASON } from "./hand-analysis-contracts";
 import { COUNT_FORMAT, QUANTITY_FORMAT as quantityFormat } from "@/lib/format/fr";
 
 /** The words of the table of items, in French: every code its contract carries has its label here, never on screen as is. */
@@ -10,6 +11,22 @@ import { COUNT_FORMAT, QUANTITY_FORMAT as quantityFormat } from "@/lib/format/fr
 /** The item's state, in the reading's words (describePosteStatus). */
 export const ITEM_STATE_LABELS = Object.fromEntries(ITEM_AGGREGATE_STATES.map((state) => [state, describePosteStatus(state)])) as
   Record<ItemAggregateState, string>;
+
+type StatedLine = Pick<ItemTableLine, "state"> & { readings?: ReadonlyArray<{ answer?: { reasonCode: string | null } | null }> };
+
+/**
+ * A line whose every answer is a plan opened for measuring by hand (« Mesurer ce plan à la main »), nothing measured yet:
+ * no reading doubted it, it waits for the member's marks or tracés.
+ */
+export function isHandMeasureLine(line: StatedLine) {
+  const answers = (line.readings ?? []).flatMap(({ answer }) => answer ? [answer] : []);
+  return line.state === "uncertain" && answers.length > 0 && answers.every(({ reasonCode }) => reasonCode === HAND_ANALYSIS_REASON);
+}
+
+/** The line's state in French: « À mesurer à la main » for a line opened by hand, never a reading's « incertain ». */
+export function describeItemLineState(line: StatedLine) {
+  return isHandMeasureLine(line) ? HAND_ANALYSIS_ITEM_STATE : ITEM_STATE_LABELS[line.state];
+}
 
 export const ITEM_DECISION_LABELS: Record<ItemLineDecision, string> = {
   pending: "À décider",
@@ -70,6 +87,7 @@ export function itemReasonLabel(reason: string): string {
   if (reason.startsWith("anomaly:")) {
     return ITEM_ANOMALY_LABELS[reason.slice("anomaly:".length) as ItemAnswerAnomaly] ?? "À vérifier";
   }
+  if (reason === `answer_reason:${HAND_ANALYSIS_REASON}`) return HAND_ANALYSIS_ITEM_STATE;
   if (reason.startsWith("answer_reason:")) return describeStoredPosteReason(reason.slice("answer_reason:".length)) ?? "Motif de la lecture";
   switch (reason) {
     case "dpgf_gap": return ITEM_RETAINED_GAP_LABEL;

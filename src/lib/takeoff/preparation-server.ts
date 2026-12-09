@@ -51,6 +51,7 @@ import {
   runTakeoffPageTriage, TAKEOFF_PAGE_TRIAGE_CALL_ESTIMATE_TOKENS, TAKEOFF_PAGE_TRIAGE_MAX_PAGES, TAKEOFF_PAGE_TRIAGE_MAX_TOKENS, TAKEOFF_PAGE_TRIAGE_TEXT,
 } from "@/lib/takeoff/page-triage-server";
 import { getTakeoffDecisionsCapability } from "@/lib/takeoff/takeoff-decisions-server";
+import { isTakeoffHandAnalysisEnabled } from "@/lib/takeoff/feature-flags";
 
 const projectIdSchema = z.string().uuid();
 const revisionSchema = z.number().int().positive();
@@ -140,6 +141,10 @@ export async function loadPreparation(context: Pick<AuthenticatedTenantContext, 
   const ownConfirmation = confirmedAt && record?.confirmed_by === context.userId
     ? storedPreparationSnapshotSchema.safeParse(record?.confirmed_snapshot) : null;
   const execution = ownConfirmation?.success ? ownConfirmation.data.execution_selection : undefined;
+  // Confirmed to be measured by hand (« Confirmer sans lancer »): sealed without a subscription, so no launch may reuse it
+  // as it stands (a launch confirms it again, with the subscription it pins).
+  const storedSelection = (record?.confirmed_snapshot as { execution_selection?: unknown } | null)?.execution_selection;
+  const confirmedWithoutExecution = Boolean(confirmedAt && draft.provenance && storedSelection === undefined);
   return {
     draft, revision: record?.revision ?? null, availableSources, changedSourceIds, needsSave,
     confirmedAt,
@@ -147,6 +152,8 @@ export async function loadPreparation(context: Pick<AuthenticatedTenantContext, 
     sourceFingerprint: getPreparationSourcesFingerprint(availableSources),
     readiness: evaluateTakeoffPreparation(draft),
     ...(execution && { confirmedExecutionFingerprint: takeoffSelectionFingerprint(execution) }),
+    // Always said, so that a state merged over an earlier one (the panel's) drops it once a launch confirmed it again.
+    confirmedWithoutExecution,
   };
 }
 
@@ -589,10 +596,21 @@ export async function saveTakeoffPreparation(input: {
   return readPreparationRevision(context, input.projectId, revision, false);
 }
 
+/**
+ * « Confirmer sans lancer », for « Mesurer ce plan à la main »: the same confirmation (the member's answers, the bytes of
+ * each plan read and sealed), without any subscription or payment — nothing is pinned, sealed or spent, and nothing is
+ * launched. A launch later confirms the preparation again with its subscription. Offered only with the company's flag.
+ */
+export async function confirmTakeoffPreparationForHandMeasure(input: {
+  projectId: string; expectedRevision: number; planFileIds?: string[]; combineIdenticalPlans?: true;
+}) {
+  return confirmTakeoffPreparation({ ...input, requireExplicitConfirmations: true }, { withoutExecution: true });
+}
+
 export async function confirmTakeoffPreparation(input: {
   projectId: string; expectedRevision: number; expectedExecutionFingerprint?: string; planFileIds?: string[]; paymentChoice?: TakeoffPaymentChoice;
   requireExplicitConfirmations?: true; combineIdenticalPlans?: true;
-}) {
+}, { withoutExecution = false }: { withoutExecution?: boolean } = {}) {
   projectIdSchema.parse(input.projectId);
   revisionSchema.parse(input.expectedRevision);
   z.string().regex(/^[a-f0-9]{64}$/).optional().parse(input.expectedExecutionFingerprint);
@@ -607,8 +625,15 @@ export async function confirmTakeoffPreparation(input: {
   const chosen = z.array(z.string().uuid()).min(1).max(20).optional().parse(input.planFileIds);
   const ids = chosen && new Set(chosen);
   if (chosen && ids?.size !== chosen.length) preparationConflict("Chaque plan ne peut être choisi qu’une fois.");
+  if (withoutExecution && (input.paymentChoice || input.expectedExecutionFingerprint)) {
+    preparationConflict("Une confirmation sans lancement ne choisit ni forfait ni paiement.");
+  }
   const context = await getAuthenticatedContext();
   await assertPreparationProjectAccess(context, input.projectId, true);
+  if (withoutExecution && !await isTakeoffHandAnalysisEnabled(context.tenantId, { supabase: context.supabase })) {
+    throw new ApiError({ status: 403, code: "TAKEOFF_HAND_ANALYSIS_DISABLED",
+      message: "La mesure à la main n’est pas activée pour cette entreprise." });
+  }
   const [record, { sources, documents }] = await Promise.all([
     readPreparationRecord(context, input.projectId), readPreparationSourceRows(context, input.projectId),
   ]);
@@ -618,22 +643,26 @@ export async function confirmTakeoffPreparation(input: {
     assertTakeoffPreparationProcessing(confirmed);
     assertDossierSourcesReviewed(confirmed, sources);
     validateCanonicalSources(confirmed, sources);
-    if (confirmed.provenance) {
+    let reusable = true;
+    if (confirmed.provenance && !withoutExecution) {
       await selectionForConfirmation(context, input);
       const stored = storedPreparationSnapshotSchema.parse(record.confirmed_snapshot);
-      if (stored.confirmed_by !== context.userId || !stored.execution_selection ||
+      // Sealed without a subscription (« Confirmer sans lancer », to measure by hand): this launch confirms it again
+      // below, with the subscription it pins.
+      if (!stored.execution_selection) reusable = false;
+      else if (stored.confirmed_by !== context.userId ||
           takeoffSelectionFingerprint(stored.execution_selection) !== input.expectedExecutionFingerprint) {
         preparationConflict("Cette confirmation utilise une autre sélection ChatGPT. Préparez une nouvelle analyse avec votre forfait.");
       }
     }
-    if (reconcilePreparationSources(confirmed, sources).changedSourceIds.length) {
+    if (reusable && reconcilePreparationSources(confirmed, sources).changedSourceIds.length) {
       preparationConflict("Les sources ont changé. Vérifiez la préparation avant une nouvelle confirmation.");
     }
     const retainedPlanFileIds = confirmed.sources.filter((source) => source.kind === "plan" && source.active).map((source) => source.document_id);
     const candidates = getDeducedPlanCandidates(confirmed.sources);
     const matches = ids ? candidates.length === ids.size && candidates.every((source) => ids.has(source.document_id))
       : !confirmed.sources.some((source) => source.plan_set_id === confirmed.provenance?.plan_set_id && source.selected_in_plan_set !== undefined);
-    if (matches) {
+    if (reusable && matches) {
       assertExplicitConfirmation(confirmed);
       return { ...await readPreparationRevision(context, input.projectId, record.revision, true), retainedPlanFileIds };
     }
@@ -707,7 +736,7 @@ export async function confirmTakeoffPreparation(input: {
   // to say), so that the member's command that follows tells it in its coverage as an automatic start does.
   const snapshot = createTakeoffPreparationSnapshot({ preparation: draft, confirmedBy: context.userId, confirmedAt, revision,
     referenceCoverage: { references_omitted: sealed.unattachedReferences, references_withheld: sealed.withheldPassages } });
-  if (draft.provenance) {
+  if (draft.provenance && !withoutExecution) {
     const pinned = await selectionForConfirmation(context, input);
     snapshot.execution_selection = pinned.selection;
     await pinned.seal();

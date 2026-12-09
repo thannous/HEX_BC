@@ -4,7 +4,7 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { itemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
-import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS } from "@/lib/takeoff/item-table-labels";
+import { ITEM_DECISION_LABELS, describeItemLineState } from "@/lib/takeoff/item-table-labels";
 import { loadItemLines, readAffaireItemTable, readItemReviewRight, type ItemTableQuery } from "@/lib/takeoff/item-table-server";
 
 import { AssistantToolError } from "./loop";
@@ -65,7 +65,7 @@ export async function readAssistantTakeoffGaps(projectId: string, section?: stri
     ecartPct: line.gap?.percent ?? null,
     // The poste's vertical part counted in the gap (lot 2c), said only where it counts: « mesure » is the plans' alone.
     ...(line.verticalPart?.status === "counted" ? { dontLiaisonsVerticales: line.verticalPart.quantity } : {}),
-    etat: ITEM_STATE_LABELS[line.state],
+    etat: describeItemLineState(line),
     decision: ITEM_DECISION_LABELS[line.decision],
   }));
   while (postes.length && JSON.stringify(postes).length > CHARACTERS) postes.pop();

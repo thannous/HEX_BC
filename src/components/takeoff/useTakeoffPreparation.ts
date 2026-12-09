@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   confirmTakeoffPreparationAction,
+  confirmTakeoffPreparationForHandMeasureAction,
   loadTakeoffExecutionPreviewAction,
   loadTakeoffPreparationPanelAction,
   saveTakeoffPreparationAction,
@@ -18,6 +19,7 @@ export const PREPARATION_LOAD_TIMEOUT_MS = TAKEOFF_READ_REQUEST_TIMEOUT_MS;
 export const PREPARATION_LOAD_TIMEOUT_MESSAGE = "Le chargement de la préparation prend trop de temps. Vos réponses enregistrées sont conservées.";
 
 type PanelLoad = Awaited<ReturnType<typeof loadTakeoffPreparationPanelAction>>;
+type ConfirmedPreparation = Extract<Awaited<ReturnType<typeof confirmTakeoffPreparationAction>>, { ok: true }>["data"];
 type PreparationRecord = Extract<PanelLoad["preparation"], { ok: true }>["data"];
 export type TakeoffPageTriageAvailability = Extract<PanelLoad["pageTriage"], { ok: true }>["data"];
 
@@ -189,6 +191,21 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
     }
   }, [save]);
 
+  /** Adopts what a confirmation answers as the saved draft: its revision and the plans it retains, or null if not confirmed. */
+  const adoptConfirmation = useCallback((confirmed: ConfirmedPreparation) => {
+    revision.current = confirmed.revision;
+    needsSave.current = confirmed.needsSave;
+    savedJson.current = JSON.stringify(confirmed.draft);
+    currentDraft.current = confirmed.draft;
+    setDraft(confirmed.draft);
+    setRecord((previous) => previous ? { ...previous, ...confirmed } : confirmed);
+    if (!confirmed.confirmedAt || confirmed.revision === null) return null;
+    return {
+      revision: confirmed.revision,
+      planFileCount: confirmed.retainedPlanFileIds.length, planFileIds: confirmed.retainedPlanFileIds,
+    };
+  }, []);
+
   const confirm = useCallback(async (planFileIds: string[] | undefined, paymentChoice: TakeoffPaymentChoice | undefined, { combineIdenticalPlans }: { combineIdenticalPlans: boolean }) => {
     const execution = paymentChoice
       ? unwrapTakeoffActionResult(await loadTakeoffExecutionPreviewAction({ projectId, paymentChoice })) : support?.chatGpt;
@@ -207,19 +224,21 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
         setSupport((previous) => previous ? { ...previous, chatGpt: latest?.ok ? latest.data : null } : previous);
       }
     }
-    const confirmed = unwrapTakeoffActionResult(result);
-    revision.current = confirmed.revision;
-    needsSave.current = confirmed.needsSave;
-    savedJson.current = JSON.stringify(confirmed.draft);
-    currentDraft.current = confirmed.draft;
-    setDraft(confirmed.draft);
-    setRecord((previous) => previous ? { ...previous, ...confirmed } : confirmed);
-    if (!confirmed.confirmedAt || confirmed.revision === null) return null;
-    return {
-      revision: confirmed.revision,
-      planFileCount: confirmed.retainedPlanFileIds.length, planFileIds: confirmed.retainedPlanFileIds,
-    };
-  }, [projectId, record, renew, saveOptions, support?.chatGpt]);
+    return adoptConfirmation(unwrapTakeoffActionResult(result));
+  }, [adoptConfirmation, projectId, record, renew, saveOptions, support?.chatGpt]);
+
+  /**
+   * « Confirmer sans lancer », to measure plans by hand: the same confirmation without any subscription or payment, and no
+   * launch after it.
+   */
+  const confirmForHand = useCallback(async (planFileIds: string[] | undefined, { combineIdenticalPlans }: { combineIdenticalPlans: boolean }) => {
+    const savedRevision = await saveOptions();
+    if (savedRevision === null) throw new Error("Enregistrez la préparation avant de confirmer.");
+    return adoptConfirmation(unwrapTakeoffActionResult(await confirmTakeoffPreparationForHandMeasureAction({
+      projectId, expectedRevision: savedRevision, ...(planFileIds ? { planFileIds } : {}),
+      ...(combineIdenticalPlans && { combineIdenticalPlans: true as const }),
+    })));
+  }, [adoptConfirmation, projectId, saveOptions]);
 
   /** Adopts a state returned by a server mutation (page triage) as the saved draft. */
   const adopt = useCallback((state: PreparationRecord) => {
@@ -238,5 +257,6 @@ export function useTakeoffPreparation(projectId: string, planSetId?: string | nu
     setSupport((previous) => previous ? { ...previous, profiles: [...previous.profiles, profile] } : previous);
   }, []);
 
-  return { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, adopt, addProfile };
+  return { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, confirmForHand, adopt,
+    addProfile };
 }

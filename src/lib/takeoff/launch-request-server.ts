@@ -272,6 +272,8 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
       .select("id, origin, state, reason_code, reason_details, payer_id, mandate_revision, created_at, updated_at, admitted_at, closed_at, outcome, units_expected, units_succeeded, units_failed, units_canceled, units_not_started")
       .eq("tenant_id", context.tenantId).eq("project_id", projectId)
       .or("reason_code.is.null,reason_code.neq.ANALYSIS_NOT_REQUESTED")
+      // A plan opened by hand (« Mesurer ce plan à la main ») is no launch: the zone and « Lancer le métré » never take it.
+      .neq("intent", "hand_measure")
       .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(5),
     context.supabase.from("affaire_briefs").select("status").eq("tenant_id", context.tenantId).eq("project_id", projectId).maybeSingle(),
     import("@/lib/takeoff/resume-viewer-server").then(({ readTakeoffResumeViewers }) => readTakeoffResumeViewers({

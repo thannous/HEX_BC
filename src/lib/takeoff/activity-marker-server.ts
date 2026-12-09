@@ -109,6 +109,8 @@ async function readMarkerRow(tenantId: string, projectId: string) {
   ].join(", ") as "id")
     .eq("tenant_id", tenantId).eq("id", projectId)
     .in("open.state", [...OPEN_STATES])
+    // A plan opened by hand is no launch: the marker shows the request the zone shows.
+    .neq("open.intent", "hand_measure").neq("recent.intent", "hand_measure")
     .order("created_at", { referencedTable: "open", ascending: false }).order("id", { referencedTable: "open", ascending: false })
     .limit(ROW_LIMIT + 1, { referencedTable: "open" })
     .order("id", { referencedTable: "open.jobs" }).limit(ROW_LIMIT + 1, { referencedTable: "open.jobs" })

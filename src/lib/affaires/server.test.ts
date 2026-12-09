@@ -200,6 +200,7 @@ function createFromMock(
     const builder = {
       select: vi.fn(),
       eq: vi.fn(),
+      neq: vi.fn(),
       in: vi.fn(),
       order: vi.fn(),
       limit: vi.fn(),
@@ -215,6 +216,7 @@ function createFromMock(
       return builder;
     });
     builder.eq.mockReturnValue(builder);
+    builder.neq.mockReturnValue(builder);
     builder.in.mockImplementation((column: string, values: string[]) => {
       if (isListCurrencyRead && column === "id") currencyIds = values;
       return builder;
@@ -1241,6 +1243,8 @@ describe("affaires hub server", () => {
     const jobsRead = vi.mocked(context.supabase.from).mock.calls.findIndex(([table]) => table === "takeoff_jobs");
     const builder = vi.mocked(context.supabase.from).mock.results[jobsRead].value as { eq: ReturnType<typeof vi.fn> };
     expect(builder.eq.mock.calls).toEqual(expect.arrayContaining([["tenant_id", TENANT_ID], ["project_id", PROJECT_ID]]));
+    // A plan opened by hand read nothing: it is never the affaire's latest analysis.
+    expect((builder as unknown as { neq: ReturnType<typeof vi.fn> }).neq).toHaveBeenCalledWith("execution_provider", "hand");
   });
 
   // A request whose last plan failed still closes « partial »: the answers of its finished plans await their decisions.

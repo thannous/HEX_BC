@@ -8,7 +8,7 @@ import { DefinitionList } from "@/components/ui/definition-list";
 import type { StateSignKind } from "@/components/ui/state-sign";
 import { TAKEOFF_REVIEW_GESTURE_LABELS } from "@/lib/assistant/takeoff-review-contract";
 import type { ItemLineDecision } from "@/lib/takeoff/item-table";
-import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, describeItemRetainedGap, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { ITEM_DECISION_LABELS, describeItemLineState, describeItemRetainedGap, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 
 import {
   AssistantCard, AssistantCardButton, AssistantCardEnd, AssistantCardNote, AssistantCardSource, AssistantCardState, type AssistantCardTone,
@@ -92,7 +92,7 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
         { term: "Quantité à retenir : écart DPGF", value: gap },
       ]} />
       <AssistantCardNote>
-        {ITEM_STATE_LABELS[line.state]} · {sign ? <AssistantCardState kind={sign}>{decided}</AssistantCardState> : decided}
+        {describeItemLineState(line)} · {sign ? <AssistantCardState kind={sign}>{decided}</AssistantCardState> : decided}
       </AssistantCardNote>
       <AssistantCardNote>
         Preuve : {planName ? `plan « ${planName} », page ${planIdentity.page}` : "aucun plan"}

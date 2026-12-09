@@ -40,6 +40,9 @@ export type ItemDetailLineRead = Pick<ItemTableLineResponse, "canReview" | "name
 /** What the detail says in place of a plan for a poste no reading has covered and no plan of the dossier is offered to. */
 export const ITEM_NEVER_READ_MESSAGE =
   "Ce poste n’a encore été lu sur aucun plan. Sa mesure, automatique ou à la main, commence par une lecture du métré.";
+/** The same, said to a member who may open a plan by hand (« Mesurer ce plan à la main »): no reading is needed. */
+export const ITEM_NEVER_READ_HAND_MESSAGE = "Ce poste n’a encore été lu sur aucun plan. Lancez le métré, ou confirmez "
+  + "un plan dans « Paramètres du métré » pour le mesurer à la main, sans lecture automatique.";
 
 export type ItemDetailPlanChoice =
   | { kind: "reading"; planKey: string; planName: string; jobId: string; reading: ItemDetailReading; current: boolean;

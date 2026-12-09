@@ -264,6 +264,33 @@ Sur la feuille qui ne la compte pas :
 Les bandes restent dans ce navigateur, pour l'affaire : rien en base ni au devis
 hors de la saisie confirmée et de sa note.
 
+## Mesurer ce plan à la main
+
+Un plan qu'aucune analyse n'a lu peut être ouvert à la mesure à la main, sans
+lecture : « Mesurer ce plan à la main », dans le détail d'un poste montré sur la
+copie du dossier et dans « Préparer le métré », à part de « Lancer le métré ».
+La confirmation nomme le plan et ses pages et dit « Aucune lecture automatique,
+aucun coût. ». Le plan devient une analyse « Mesure à la main » : chaque poste de
+la liste y est « À mesurer à la main », jamais « introuvable », et repères,
+tracés, « Retenir », revue et envoi s'y appliquent comme après une lecture.
+
+Un plan pas encore confirmé se confirme dans cette section par « Confirmer sans
+lancer » : la même vérification des octets, sans forfait, paiement ni lecture.
+« Lancer le métré » reconfirme ensuite avec son forfait.
+
+Le serveur n'ouvre que la copie et les octets que la préparation confirmée
+nomme, avec ses pages ; il compte les pages dans les octets. Sous le verrou du
+dossier, il revérifie que la copie est toujours la courante. Sont refusés, une
+phrase par cause : drapeau éteint pour la société, membre qui n'est ni
+administrateur ni ingénieur de l'affaire, plan non confirmé tel quel, pages ou
+copie changées depuis, plan déjà analysé (l'écran mène à son analyse), affaire
+sans liste de postes, lecture en cours. Une seule analyse à la main par copie ;
+un nouvel indice ne la déplace pas ; elle ne compte pas comme lancement et « Lancer le
+métré » reste possible. Une lecture ultérieure du plan publie ses
+réponses et dit quand la mesure à la main qu'elle remplace a été faite
+(`replaces_manual_at`) ; une quantité retenue reste et l'emporte, sans être
+réécrite.
+
 ## Droits et figement
 
 Tout lecteur de l'affaire voit les tracés. Seul un opérateur du métré de
@@ -329,6 +356,8 @@ même poste au moment d’enregistrer la commande.
 - Sans lecture, une préparation modifiée non reconfirmée ou une nouvelle copie du
   plan suspend les nouveaux tracés ; ceux posés restent. L'échelle s'y pose à la
   main.
+- Le filtre « État » du tableau compte les postes à mesurer à la main parmi
+  « Incertain ».
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
   Deux postes peuvent compter la même surface « quand même ».
 - Le recouvrement de deux longueurs n'est pas vu sous 10 mm de papier commun, ni

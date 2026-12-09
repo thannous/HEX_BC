@@ -98,6 +98,8 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
   const models = new Set<string>();
   const engines = new Set<string>();
   for (const job of visibleJobs) {
+    // A plan opened for measuring by hand has no engine, model or reading method to report.
+    if (job.execution_provider === "hand") continue;
     const snapshot = asRecord(job.preparation_snapshot);
     const preparation = asRecord(snapshot?.preparation);
     const source = asRecord(snapshot?.execution_selection)?.source;

@@ -36,18 +36,22 @@ import {
 import {
   ITEM_DETAIL_GESTURE_LABELS,
   ITEM_DETAIL_OUTCOME_LABELS,
+  isHandAnswer,
+  itemDetailOutcomeLabel,
   formatItemDetailDate,
   formatItemDetailPages,
   itemDetailCategoryLabel,
   itemDetailIneligibilityLabel,
 } from "@/lib/takeoff/item-detail-labels";
+import { HAND_ANALYSIS_ITEM_STATE } from "@/lib/takeoff/hand-analysis-contracts";
 import {
   ITEM_ANOMALY_LABELS,
   ITEM_DECISION_LABELS,
   ITEM_SET_ASIDE_REASON_LABELS,
-  ITEM_STATE_LABELS,
   ITEM_UNIT_STATE_LABELS,
+  describeItemLineState,
   formatItemQuantity,
+  isHandMeasureLine,
   itemLineReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
@@ -134,6 +138,10 @@ type Props = {
    * checking it (`pending`) or could not (`unproven`). Nothing calls it an earlier reading of the item before it is proven.
    */
   proof?: "pending" | "proven" | "unproven" | null;
+  /** On a plan no reading answered: « Mesurer ce plan à la main », when the member may open it (HandAnalysisOpenControl). */
+  handAnalysis?: ReactNode;
+  /** What a poste no reading covered and no plan is offered to says (ITEM_NEVER_READ_MESSAGE by default). */
+  neverReadMessage?: string;
 };
 
 export type ItemDetailDecide = {
@@ -199,8 +207,9 @@ export function itemDetailTag(line: ItemDetailLine, { earlierOutcome, showPosteD
 }): { label: string; variant: "warning" | "success" | "neutral" } {
   if (earlierOutcome !== undefined) return { label: earlierOutcome ?? "Lecture antérieure", variant: "neutral" };
   const decision = showPosteDecision && line.decision !== "none" ? line.decision : null;
-  const label = decision ? ITEM_DECISION_LABELS[decision] : ITEM_STATE_LABELS[line.state];
-  const variant = decision === "accepted" ? "success" : decision === "pending" || line.state === "uncertain" ? "warning" : "neutral";
+  const label = decision ? ITEM_DECISION_LABELS[decision] : describeItemLineState(line);
+  const variant = decision === "accepted" ? "success"
+    : decision === "pending" || (line.state === "uncertain" && !isHandMeasureLine(line)) ? "warning" : "neutral";
   return { label, variant };
 }
 
@@ -300,7 +309,7 @@ function firstSentence(text: string | null | undefined) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, removal = null, vectorLength = null, verticalLinks = null, verticalPart = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, measure, removal = null, vectorLength = null, verticalLinks = null, verticalPart = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null, handAnalysis = null, neverReadMessage = ITEM_NEVER_READ_MESSAGE }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -308,6 +317,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const unavailable = currentAnswer?.outcome === "uncertain" && (currentAnswer.uncertainty?.planUnavailable
     || (plan?.document.kind === "unavailable" && plan.document.reason === "not_available_to_you"));
   const answer = unavailable ? null : currentAnswer;
+  // A plan opened by hand: its answer is a poste to measure, never a reading that found nothing.
+  const hand = isHandAnswer(answer);
+  const toVerify = hand ? HAND_ANALYSIS_ITEM_STATE : COMPARED.toVerify;
   const historical = historicalEvidence;
   const comparison = itemComparison(line, { listOrigin, wholeAffaire });
   // The item's totals add up every plan it was read on, not only the plan shown: from two plans on, each says how many,
@@ -323,7 +335,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const severalPlans = observedPlans > 1 || retainedPlans > 1 || (!earlier && itemDetailPlanKeys(line).size > 1);
   const measuredText = comparison.measured.kind === "value"
     ? `${formatItemQuantity(comparison.measured.quantity, comparison.measured.unit)}${comparison.measured.partial ? " (partiel)" : ""}`
-    : comparison.measured.kind === "to_verify" ? COMPARED.toVerify : "—";
+    : comparison.measured.kind === "to_verify" ? toVerify : "—";
   const referenceText = comparison.reference.kind === "value"
     ? `${describeItemReference(comparison.reference)}${comparison.reference.dpgfReference ? ` (réf. ${comparison.reference.dpgfReference})` : ""}`
     : describeItemReference(comparison.reference);
@@ -337,7 +349,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
   const wholeEntry = line.wholeEntry ?? (line.entry?.scope === "affaire" ? line.entry : null);
   const canEnter = decide.offer("enter_quantity");
-  const rawMeasuredText = unavailable ? "Indisponible" : answer?.outcome === "uncertain" ? COMPARED.toVerify
+  const rawMeasuredText = unavailable ? "Indisponible" : answer?.outcome === "uncertain" ? toVerify
     : answer?.outcome === "measured" && answer.quantity ? formatItemQuantity(answer.quantity.quantity, answer.quantity.unit)
       : answer?.outcome === "not_found" ? ITEM_DETAIL_OUTCOME_LABELS.not_found : "—";
   const uncertainty = answer?.outcome === "uncertain" ? describeItemUncertainty(answer, line.expectedUnit,
@@ -375,8 +387,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       : comparison.measured.kind === "value" ? { value: comparison.measured.quantity, unit: comparison.measured.unit, partial: comparison.measured.partial,
         state: stateWord("mesuré", comparison.measured.unit, comparison.measured.quantity), label: observedPlans > 1 ? overPlans(COMPARED.measured, observedPlans) : undefined }
         : traced ? { value: traced.value, unit: traced.unit, state: stateWord("tracé", traced.unit, Number(traced.value.replace(",", "."))) }
-          : { value: null, unit: line.expectedUnit, state: comparison.measured.kind === "to_verify" ? "à vérifier"
-            : answer || unavailable ? "rien de mesuré sur ce plan" : ITEM_STATE_LABELS[line.state].toLocaleLowerCase("fr") };
+          : { value: null, unit: line.expectedUnit, state: comparison.measured.kind === "to_verify" ? toVerify.toLocaleLowerCase("fr")
+            : answer || unavailable ? "rien de mesuré sur ce plan" : describeItemLineState(line).toLocaleLowerCase("fr") };
   const figureValue = shown.value === null ? null : typeof shown.value === "number" ? QUANTITY_FORMAT.format(shown.value) : shown.value;
   const figureUnit = [shown.unit, shown.value === null ? "·" : null, shown.state].filter(Boolean).join(" ");
   const reference = earlier ? historical?.reference ?? null
@@ -396,7 +408,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         : reading ? ITEM_UNIT_STATE_LABELS[reading.unit] : null;
   // The fold of the proof: why nothing was found where the reading answered without a quantity, the whole proof otherwise.
   const proofTitle = measuredHere || (earlier && historical?.quantity) ? "Preuve complète"
-    : answer || unavailable ? "Pourquoi la lecture n’a rien trouvé" : "Preuve";
+    : (answer && !hand) || unavailable ? "Pourquoi la lecture n’a rien trouvé" : "Preuve";
   // « Valider » accepts every answer of the poste in the table's scope (its targets, maybe several plans): it names a
   // quantity only when it accepts the answer shown alone, never this plan's figure for a command over several.
   const acceptsShown = Boolean(answer && line.targets.answers.length === 1
@@ -496,9 +508,12 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
             <p>Lecture antérieure du poste sur ce plan : sa preuve n’est pas celle de la lecture actuelle, qui est montrée
               depuis les autres plans du poste.</p>
           ) : choice.kind === "dossier" || choice.kind === "source" ? (
-            <p>À mesurer : aucune analyse n’a encore lu ce poste sur ce plan. Le plan affiché est celui du dossier.</p>
+            <>
+              <p>À mesurer : aucune analyse n’a encore lu ce poste sur ce plan. Le plan affiché est celui du dossier.</p>
+              {choice.kind === "dossier" ? handAnalysis : null}
+            </>
           ) : choice.kind === "none" ? (
-            <p>{ITEM_NEVER_READ_MESSAGE}</p>
+            <p>{neverReadMessage}</p>
           ) : choice.kind === "mismatch" ? (
             <p>Aucun plan n’est associé à ce poste pour le moment.</p>
           ) : unavailable ? (
@@ -524,10 +539,10 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
                   ) : null}
                 </div>
               ) : (
-                <p>{ITEM_DETAIL_OUTCOME_LABELS[answer.outcome]}{answer.quantity ? ` · ${formatItemQuantity(answer.quantity.quantity,
+                <p>{itemDetailOutcomeLabel(answer)}{answer.quantity ? ` · ${formatItemQuantity(answer.quantity.quantity,
                   answer.quantity.unit)}` : ""}{answer.reasonText ? ` — ${answer.reasonText}` : ""}</p>
               )}
-              {!reading?.verifiedMarks?.pages.length && !answer.observations.some(({ page }) => page !== null) &&
+              {!hand && !reading?.verifiedMarks?.pages.length && !answer.observations.some(({ page }) => page !== null) &&
                 <p>La lecture n’indique aucun emplacement pour ce poste.</p>}
               <ItemDetailLocateMarks key={answer.answerId} projectId={projectId} answerId={answer.answerId}
                 locatable={locatableObservations(answer, line.expectedUnit).length > 0} />
@@ -552,7 +567,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         </Fold>
 
         <Fold title="État">
-          <p>{ITEM_STATE_LABELS[line.state]}{showPosteDecision && line.decision !== "none" ? ` · ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
+          <p>{describeItemLineState(line)}{showPosteDecision && line.decision !== "none" ? ` · ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
           <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
             {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
           {proofObservation ? (

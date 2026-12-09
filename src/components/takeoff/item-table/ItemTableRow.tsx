@@ -26,7 +26,7 @@ import {
 } from "@/lib/takeoff/item-comparison";
 import type { ItemListOrigin } from "@/lib/takeoff/item-comparison";
 import type { ItemTableResponse, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
-import { formatItemQuantity, itemLineReasonLabel, itemReasonBlocks } from "@/lib/takeoff/item-table-labels";
+import { formatItemQuantity, isHandMeasureLine, itemLineReasonLabel, itemReasonBlocks } from "@/lib/takeoff/item-table-labels";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import type { UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 
@@ -267,7 +267,7 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
       <td>
         <span className="flex flex-wrap items-center gap-x-2">
           <ItemUncertainReadings line={line} projectId={projectId} planKey={planKey} query={query} canReview={canReview}
-            lead={<ItemStateLabel state={line.state} />} />
+            lead={<ItemStateLabel state={line.state} hand={isHandMeasureLine(line)} />} />
         </span>
       </td>
       <td data-figure>{line.coverage.expected > 0 ? `${line.coverage.answered}/${line.coverage.expected}` : null}</td>

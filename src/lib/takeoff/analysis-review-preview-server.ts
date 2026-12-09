@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { HAND_ANALYSIS_ITEM_STATE, HAND_ANALYSIS_REASON } from "@/lib/takeoff/hand-analysis-contracts";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
@@ -35,7 +36,7 @@ async function readListReview(client: SupabaseClient<Database>, scope: Scope, re
     client.from("takeoff_item_answers").select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId).eq("project_id", projectId).eq("list_revision_id", revisionId)
       .in("job_id", jobIds).eq("comparison_only", false).eq("outcome", "measured"),
-    client.from("takeoff_item_answers").select("id, item_id, job_id, plan_file_id, candidate_quantity, candidate_unit", { count: "exact" })
+    client.from("takeoff_item_answers").select("id, item_id, job_id, plan_file_id, candidate_quantity, candidate_unit, reason_code", { count: "exact" })
       .eq("tenant_id", tenantId).eq("project_id", projectId).eq("list_revision_id", revisionId)
       .in("job_id", jobIds).eq("comparison_only", false).eq("outcome", "uncertain").order("item_id").order("id").limit(PREVIEW_SIZE),
     client.from("takeoff_item_answers").select("id", { count: "exact", head: true })
@@ -65,7 +66,8 @@ async function readListReview(client: SupabaseClient<Database>, scope: Scope, re
       return label ? [{ id: row.id, label, quantity: row.candidate_quantity, unit: row.candidate_unit,
         ...(planName ? { planName } : {}),
         target: { kind: "answer", itemId: row.item_id, answerId: row.id, jobId: row.job_id },
-        reason: "Quantité à confirmer ou à remesurer" }] : [];
+        // A plan opened by hand was never read: its postes are to measure, not a reading's doubt.
+        reason: row.reason_code === HAND_ANALYSIS_REASON ? HAND_ANALYSIS_ITEM_STATE : "Quantité à confirmer ou à remesurer" }] : [];
     }),
   };
 }
