@@ -1273,6 +1273,27 @@
       ]
     },
     {
+      "id": "takeoff-trace-pick",
+      "note": "TPC01 trace sans poste puis ajoute le tracé à un autre poste, efface et rétablit un tracé sans rien écrire, crée un poste en mètres depuis le tracé et retient son total sur le plan.",
+      "paths": [
+        "src/components/takeoff/trace-pick/**",
+        "src/components/takeoff/hand-measures/**",
+        "src/components/takeoff/item-detail/TakeoffItemDetail.tsx",
+        "src/components/takeoff/AddManualPosteDialog.tsx",
+        "src/components/takeoff/shared-bands/sharedBandsContext.ts",
+        "src/lib/takeoff/plan-traces/**",
+        "src/lib/takeoff/manual-poste*.ts",
+        "src/lib/takeoff/poste-preselection*.ts",
+        "src/app/api/affaires/[projectId]/takeoff/manual-postes/**",
+        "supabase/migrations/*_takeoff_manual_poste*.sql",
+        "e2e/army/takeoff/item-table-support.ts",
+        "e2e/army/takeoff/poste-send-support.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/poste-trace-pick.e2e.ts"
+      ]
+    },
+    {
       "id": "takeoff-plan-layers",
       "note": "CALQUES01 affiche les calques multi-postes et les pièces mesurées d’une feuille en lecture seule, filtre un poste voisin et l’ouvre sur la même feuille.",
       "paths": [

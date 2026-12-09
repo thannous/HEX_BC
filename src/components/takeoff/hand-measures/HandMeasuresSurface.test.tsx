@@ -50,7 +50,7 @@ describe("the tools of a poste in m²", () => {
       children: <section aria-label="Poste"><PosteWayIn unit="m²" /></section> });
     const set = await screen.findByRole("group", { name: "Mesure à la main" });
     expect(within(set).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
-      .toEqual(["Tracer une surface", "Remplir une zone", "Mesures à la main"]);
+      .toEqual(["Tracer une surface", "Remplir une zone", "Tracer puis choisir", "Mesures à la main"]);
     expect(within(set).getByRole("button", { name: "Tracer une surface" })).toHaveTextContent("Tracer");
     expect(within(set).getByRole("button", { name: "Remplir une zone" })).toHaveTextContent("Remplir");
     // The way in names the two gestures; nothing speaks of a printed line.
@@ -74,7 +74,7 @@ describe("the tools of a poste in m²", () => {
     mount(double({ pages: [page()] }).client);
     const set = await screen.findByRole("group", { name: "Mesure à la main" });
     expect(within(set).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
-      .toEqual(["Tracer une longueur", "Suivre un trait du plan", "Mesures à la main"]);
+      .toEqual(["Tracer une longueur", "Suivre un trait du plan", "Tracer puis choisir", "Mesures à la main"]);
     fireEvent.keyDown(document.body, { key: "z" });
     expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Remplir/);

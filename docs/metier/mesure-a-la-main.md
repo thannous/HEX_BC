@@ -21,6 +21,7 @@ On les trouve à trois endroits, chacun nommé en toutes lettres :
   (l'icône seule sur un téléphone) ;
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
   mêmes deux gestes.
+- [« Tracer puis choisir »](tracer-puis-choisir.md) : tracer puis choisir le poste.
 
 Lorsque le tracé ou un autre outil du plan n'est pas utilisable sur le poste ou la copie affichée (unité incompatible, poste pas encore lu sur ce plan et plan non confirmé dans la préparation, lecture antérieure, métré envoyé en devis, rôle en lecture seule, plan indisponible ou page illisible), l'icône reste visible et grisée dans la colonne de gauche ou la barre d'outils : sa raison apparaît dans son infobulle au survol ou au focus clavier, et s'affiche à l'écran au clic ou au toucher sur bureau comme sur tablette.
 

@@ -26,6 +26,7 @@ import {
   takeoffResponseUuidSchema as uuid,
 } from "@/lib/takeoff/response-contracts";
 import { TAKEOFF_ITEM_UNIT_MAX_LENGTH } from "@/lib/takeoff/types";
+import { SHARED_BAND_LIMITS, sharedBandExclusionZoneSchema } from "@/lib/takeoff/shared-bands/bands";
 
 /**
  * The contracts of the table of items of an affaire's takeoff (lot 4): its read (GET /api/affaires/{projectId}/takeoff/
@@ -338,6 +339,28 @@ const commandBase = {
   targets: z.array(itemReviewTargetSchema).min(1).max(ITEM_REVIEW_LIMITS.items),
 };
 
+/**
+ * What an entry computed from the tracés of a plan saw of them (« Tracer puis choisir »; any entry made from them may send
+ * it): the copy, every page of it that has tracés with its revision (a tracé added or removed, a hand scale set or cleared
+ * moves it) and the fingerprint of the vector readings its scale was chosen among, the shared bands' zones the net was read under (they live
+ * in the member's browser only), and each poste's net as announced: its tracés of the measure less what those zones leave
+ * out. The server derives the net again from the tracés, the scales it reads now and those zones; the database compares
+ * the pages and their readings' fingerprints under the affaire's lock, in the entry's transaction: anything changed, nothing is written.
+ */
+export const itemTracesSeenSchema = z.object({
+  plan_content_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  pages: z.array(z.object({ page: z.number().int().min(1).max(100_000), revision: z.number().int().min(1).max(1_000_000),
+    readings_sha256: z.string().regex(/^[0-9a-f]{64}$/).optional()
+      .describe("L’empreinte des lectures vectorielles candidates à l’échelle de la page, telle que la page l’a donnée.") }).strict())
+    .max(1000),
+  bands: z.array(z.object({ page: z.number().int().min(1).max(100_000),
+    zones: z.array(sharedBandExclusionZoneSchema).min(1).max(SHARED_BAND_LIMITS.bands) }).strict()).max(1000).optional(),
+  totals: z.array(z.object({ item_id: uuid, measure: z.enum(["length", "surface"]), total: z.number().finite().nonnegative()
+    .describe("Le net annoncé, en mètres ou en m² : ses tracés moins les bandes communes.") }).strict())
+    .min(1).max(ITEM_REVIEW_LIMITS.items),
+}).strict();
+export type ItemTracesSeen = z.infer<typeof itemTracesSeenSchema>;
+
 /** The note of « Autre », in code points without the blanks at its ends. */
 export const ITEM_SET_ASIDE_NOTE = { min: 3, max: 500 } as const;
 
@@ -350,7 +373,9 @@ export const itemReviewCommandSchema = z.discriminatedUnion("gesture", [
     values: z.array(z.object({ item_id: uuid, quantity: positiveQuantity, unit: entryUnit }).strict()).min(1).max(ITEM_REVIEW_LIMITS.items)
       .describe("Une valeur et une unité par poste, saisies séparément : jamais un nombre recopié sur tous."),
     entry: quantityEntrySchema.describe("Catégorie choisie une fois pour la sélection, et sa note."),
-    dpgf_proposal: itemDpgfProposalSchema.optional() }).strict(),
+    dpgf_proposal: itemDpgfProposalSchema.optional(),
+    traces_seen: itemTracesSeenSchema.optional()
+      .describe("Facultatif, sur un plan : les tracés vus pour calculer la valeur ; changés depuis, rien n’est écrit.") }).strict(),
   z.object({ ...commandBase, gesture: z.literal("include_entry"), targets: z.array(itemReviewTargetSchema).length(1) }).strict(),
 ]);
 
