@@ -60,6 +60,8 @@ const sealedSourceSchema = z.object({
 });
 
 type ItemLabelEntry = { label: string; expectedUnit: string | null };
+/** Earlier revisions of the list read at once for the items the latest one no longer holds. */
+const LABEL_REVISIONS_AT_ONCE = 6;
 
 async function readItemLabels(access: AffaireAccess, itemIds: readonly string[]): Promise<Map<string, ItemLabelEntry>> {
   const labels = new Map<string, ItemLabelEntry>();
@@ -78,30 +80,36 @@ async function readItemLabels(access: AffaireAccess, itemIds: readonly string[])
   if (revisionsResult.error) throw mapSupabaseError(revisionsResult.error as never, READ_FAILURE);
 
   const orderedRevisions = [...(revisionsResult.data ?? [])].sort((a, b) => b.revision - a.revision);
-  let remainingIds = uniqueIds;
-
-  for (const rev of orderedRevisions) {
-    if (!remainingIds.length) break;
-    const entriesResult = await readAllRowsInChunks<
-      { item_id: string; label: string; expected_unit: string | null },
-      unknown
-    >(
-      remainingIds,
-      (ids) =>
+  const readRevision = (revisionId: string, ids: readonly string[]) =>
+    readAllRowsInChunks<{ item_id: string; label: string; expected_unit: string | null }, unknown>(
+      ids,
+      (chunk) =>
         client
           .from("takeoff_list_revision_entries")
           .select("item_id, label, expected_unit", { count: "exact" })
           .eq("tenant_id", context.tenantId)
           .eq("project_id", project.id)
-          .eq("revision_id", rev.id)
-          .in("item_id", ids) as never,
+          .eq("revision_id", revisionId)
+          .in("item_id", chunk) as never,
       { primaryKey: "item_id" },
     );
-    if (entriesResult.error) throw mapSupabaseError(entriesResult.error as never, READ_FAILURE);
-    for (const entry of entriesResult.data ?? []) {
-      const key = entry.item_id.toLowerCase();
-      if (!labels.has(key)) {
-        labels.set(key, { label: entry.label, expectedUnit: entry.expected_unit ?? null });
+
+  // Each item's label in the newest revision that holds it: the latest list first, then the items it no longer holds in
+  // the earlier revisions, several at once (LABEL_REVISIONS_AT_ONCE) instead of one after the other.
+  let remainingIds = uniqueIds;
+  for (let start = 0; start < orderedRevisions.length && remainingIds.length; ) {
+    const batch = orderedRevisions.slice(start, start === 0 ? 1 : start + LABEL_REVISIONS_AT_ONCE);
+    start += batch.length;
+    const asked = remainingIds;
+    const results = await Promise.all(batch.map((rev) => readRevision(rev.id, asked)));
+    // Newest revision first: an item keeps the label of the newest one that holds it.
+    for (const entriesResult of results) {
+      if (entriesResult.error) throw mapSupabaseError(entriesResult.error as never, READ_FAILURE);
+      for (const entry of entriesResult.data ?? []) {
+        const key = entry.item_id.toLowerCase();
+        if (!labels.has(key)) {
+          labels.set(key, { label: entry.label, expectedUnit: entry.expected_unit ?? null });
+        }
       }
     }
     remainingIds = remainingIds.filter((id) => !labels.has(id));
@@ -275,8 +283,13 @@ type VectorPageRow = {
   job_id: string;
   plan_file_id: string | null;
   source_page: number;
-  reading: unknown;
+  size_pt: unknown;
+  rotate: unknown;
+  scale: unknown;
 };
+
+/** The three fields of a page's reading the rooms use (its size, rotation and scale), validated as the whole reading's. */
+const roomPageGeometrySchema = VectorPageRecordSchema.pick({ size_pt: true, rotate: true, scale: true });
 
 type JobRow = {
   id: string;
@@ -355,7 +368,9 @@ async function readSheetRoomOutlines(
     (ids) =>
       client
         .from("takeoff_vector_pages")
-        .select("id, job_id, plan_file_id, source_page, reading", { count: "exact" })
+        // The reading's size, rotation and scale only: not its groups and cotes, which can weigh megabytes per page.
+        .select("id, job_id, plan_file_id, source_page, size_pt:reading->size_pt, rotate:reading->rotate, scale:reading->scale",
+          { count: "exact" })
         .eq("tenant_id", context.tenantId)
         .in("plan_file_id", ids)
         .eq("source_page", page) as never,
@@ -411,7 +426,7 @@ async function readSheetRoomOutlines(
     });
     if (!sealed) continue;
 
-    const reading = VectorPageRecordSchema.safeParse(vp.reading);
+    const reading = roomPageGeometrySchema.safeParse({ size_pt: vp.size_pt, rotate: vp.rotate, scale: vp.scale });
     if (!reading.success) continue;
     const { size_pt: sizePt, rotate, scale } = reading.data;
     if (

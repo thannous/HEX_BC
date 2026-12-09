@@ -221,6 +221,35 @@ describe("PlanLayersScope, PlanLayersPanel, and PlanLayersOverlay", () => {
     expect(onOpenItem).toHaveBeenCalledWith(SIBLING_B);
   });
 
+  it("keeps the sheet's layers when another poste of the sheet opens, and reads them again once they are 30 s old", async () => {
+    const scope = (activeItemId: string) => (
+      <PlanLayersScope
+        projectId={PROJECT_ID}
+        sheet={{ planLogicalId: PLAN_ID, planContentSha256: SHA, planFileId: PLAN_FILE_ID, page: 1 }}
+        activeItemId={activeItemId}
+        panelOpen={true}
+      >
+        <PlanLayersPanel onOpenItem={() => undefined} />
+      </PlanLayersScope>
+    );
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const { rerender } = render(scope(ACTIVE_ITEM));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Prises 16A")).toBeVisible();
+
+    // A sibling poste of the same sheet: the same layers, filtered here, without another read.
+    rerender(scope(SIBLING_B));
+    expect(await screen.findByText("Poste actif")).toBeVisible();
+    expect(screen.queryByText("Prises 16A")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 30 s later, the next poste reads them again.
+    now.mockReturnValue(1_030_000);
+    rerender(scope(ACTIVE_ITEM));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    now.mockRestore();
+  });
+
   it("enables only the clicked poste when checking a single poste while master toggle is off", async () => {
     render(
       <PlanLayersScope

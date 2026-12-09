@@ -64,6 +64,7 @@ const USABLE_SCALE = {
 
 type MockQueryState = {
   table: string;
+  columns?: string;
   eqs: Record<string, unknown>;
   ins: Record<string, readonly unknown[]>;
   orders: Array<{ column: string; ascending?: boolean }>;
@@ -76,12 +77,16 @@ function createMockSupabase(handlers: {
   tableRows?: Record<string, (state: MockQueryState) => unknown[]>;
 }) {
   const readAllCalls: Array<{ table: string; options: unknown }> = [];
+  const chunkReads: MockQueryState[] = [];
   const rangeCalls: Array<[number, number]> = [];
 
   const from = (table: string) => {
     const state: MockQueryState = { table, eqs: {}, ins: {}, orders: [] };
     const builder = {
-      select: () => builder,
+      select: (columns?: string) => {
+        state.columns = columns;
+        return builder;
+      },
       eq: (column: string, value: unknown) => {
         state.eqs[column] = value;
         return builder;
@@ -131,12 +136,18 @@ function createMockSupabase(handlers: {
   mockReadAllRowsInChunks.mockImplementation(
     (ids: readonly unknown[], factory: (chunk: readonly unknown[]) => { __state: MockQueryState }) => {
       const built = factory(ids);
+      chunkReads.push(built.__state);
       const fn = handlers.tableRows?.[built.__state.table];
       return Promise.resolve({ data: fn ? fn(built.__state) : [], error: null });
     },
   );
 
-  return { supabase: { from }, readAllCalls, rangeCalls };
+  return { supabase: { from }, readAllCalls, rangeCalls, chunkReads };
+}
+
+/** The three fields of a page's reading the server reads for the rooms (its JSON paths), from a whole reading. */
+function roomGeometry(reading: VectorPageRecord) {
+  return { size_pt: reading.size_pt, rotate: reading.rotate, scale: reading.scale };
 }
 
 function validVectorReading(overrides: Partial<VectorPageRecord> = {}): VectorPageRecord {
@@ -176,7 +187,7 @@ describe("readPlanLayers", () => {
     const widthM = pointsToMetres(1000, 100);
     const heightM = pointsToMetres(800, 100);
 
-    const { supabase, readAllCalls } = createMockSupabase({
+    const { supabase, readAllCalls, chunkReads } = createMockSupabase({
       countPage: { id: COUNT_PAGE_ID, plan_file_id: PLAN_FILE_ID, width: 1000, height: 800, rotation: 0 },
       attributions: [
         {
@@ -222,7 +233,7 @@ describe("readPlanLayers", () => {
             job_id: JOB_ID,
             plan_file_id: PLAN_FILE_ID,
             source_page: 1,
-            reading: validVectorReading(),
+            ...roomGeometry(validVectorReading()),
           },
         ],
         takeoff_jobs: () => [
@@ -417,6 +428,59 @@ describe("readPlanLayers", () => {
     expect(result.rooms[0]!.points[1]!.x).toBeCloseTo(0.5, 4);
     expect(result.rooms[0]!.points[2]!.y).toBeCloseTo(0.25, 4);
     expect(result.truncated).toEqual({ countMarks: false, rooms: false });
+
+    // The rooms read the page's size, rotation and scale from its reading, never the whole reading.
+    const pages = chunkReads.find((read) => read.table === "takeoff_vector_pages")!;
+    expect(pages.columns).toContain("size_pt:reading->size_pt");
+    expect(pages.columns).not.toMatch(/(^|,\s*)reading(\s*,|$)/u);
+    // The labels: the latest list first, then the item it no longer holds in the earlier one.
+    expect(chunkReads.filter((read) => read.table === "takeoff_list_revision_entries").map((read) => [read.eqs.revision_id,
+      [...read.ins.item_id!].sort()])).toEqual([[REV_2, [ITEM_A, ITEM_B, ITEM_C].sort()], [REV_1, [ITEM_B]]]);
+  });
+
+  it("looks up the labels of items withdrawn from the latest list in the earlier revisions together, newest first", async () => {
+    const revisions = [1, 2, 3, 4, 5].map((n) => ({ id: `90000000-0000-4000-8000-00000000000${n}`, revision: n }));
+    const { supabase, chunkReads } = createMockSupabase({
+      countPage: null,
+      tableRows: {
+        takeoff_item_answers: () => [],
+        takeoff_list_revisions: () => revisions,
+        // ITEM_A only in revisions 1 and 2, ITEM_B in revision 1, ITEM_C in the latest.
+        takeoff_list_revision_entries: (state) => {
+          const n = revisions.find((rev) => rev.id === state.eqs.revision_id)!.revision;
+          return [
+            ...(n <= 2 ? [{ item_id: ITEM_A, label: `Cloisons indice ${n}`, expected_unit: "ml" }] : []),
+            ...(n === 1 ? [{ item_id: ITEM_B, label: "Prises 16A", expected_unit: "u" }] : []),
+            ...(n === 5 ? [{ item_id: ITEM_C, label: "Gaine technique", expected_unit: "ml" }] : []),
+          ].filter((entry) => (state.ins.item_id ?? []).includes(entry.item_id));
+        },
+      },
+    });
+    mockRequireAffaireAccess.mockResolvedValue({ context: { supabase, tenantId: TENANT_ID }, project: { id: PROJECT_ID } });
+    // Each read of a revision's entries takes a turn of the event loop: how many are asked before the first answers.
+    const answerAtOnce = mockReadAllRowsInChunks.getMockImplementation()!;
+    const entries = { inFlight: 0, most: 0 };
+    mockReadAllRowsInChunks.mockImplementation(async (ids: readonly unknown[], factory: (chunk: readonly unknown[]) => { __state: MockQueryState },
+      options?: unknown) => {
+      if (factory(ids).__state.table !== "takeoff_list_revision_entries") return answerAtOnce(ids, factory, options);
+      entries.inFlight += 1;
+      entries.most = Math.max(entries.most, entries.inFlight);
+      await new Promise((resolve) => setImmediate(resolve));
+      entries.inFlight -= 1;
+      return answerAtOnce(ids, factory, options);
+    });
+    const trace = (id: string, itemId: string) => ({ id, itemId, kind: "length", origin: "hand",
+      points: [{ x: 0.1, y: 0.1 }, { x: 0.3, y: 0.1 }], value: { measure: "length", metres: 1, scale: USABLE_SCALE } });
+    mockReadPlanTraces.mockResolvedValue({ pages: [{ page: 1, geometry: { width: 1000, height: 800, rotation: 0 },
+      traces: [trace(TRACE_1, ITEM_A), trace(TRACE_2, ITEM_B), trace(TRACE_3, ITEM_C)] }] });
+
+    const result = await readPlanLayers(PROJECT_ID, { planLogicalId: PLAN_ID, planContentSha256: SHA, page: 1, planFileId: null });
+    expect(Object.fromEntries(result.items.map((item) => [item.itemId, item.label]))).toEqual({
+      [ITEM_A]: "Cloisons indice 2", [ITEM_B]: "Prises 16A", [ITEM_C]: "Gaine technique" });
+    // The latest list, then the four earlier revisions in one go, for the two items it no longer holds.
+    expect(chunkReads.filter((read) => read.table === "takeoff_list_revision_entries").map((read) => read.eqs.revision_id))
+      .toEqual([revisions[4]!.id, revisions[3]!.id, revisions[2]!.id, revisions[1]!.id, revisions[0]!.id]);
+    expect(entries.most).toBe(4);
   });
 
   it("tolerates TAKEOFF_TRACES_NOT_FOUND and still returns count marks", async () => {
@@ -493,7 +557,7 @@ describe("readPlanLayers", () => {
             job_id: JOB_ID,
             plan_file_id: PLAN_FILE_ID,
             source_page: 1,
-            reading: validVectorReading({
+            ...roomGeometry(validVectorReading({
               scale: {
                 status: "unverified",
                 denominator: null,
@@ -503,7 +567,7 @@ describe("readPlanLayers", () => {
                 cotes: [],
                 calibration: null,
               },
-            }),
+            })),
           },
         ],
         takeoff_jobs: () => [
