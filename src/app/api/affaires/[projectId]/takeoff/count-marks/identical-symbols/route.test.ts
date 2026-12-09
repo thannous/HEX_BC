@@ -29,6 +29,7 @@ import { identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-
 import { forgetIdenticalSymbolPages } from "@/lib/takeoff/identical-symbols-server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { checkAttestedTakeoffPlan, readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
+import { computeSymbolsInProcess } from "@/lib/takeoff/symbol-thread.test-utils";
 
 import { POST } from "./route";
 
@@ -88,6 +89,8 @@ const tapOnPump = (extra: Record<string, unknown> = {}) => ({ jobId: JOB, planFi
   at: { x: pump().x / sheets[0].size.width, y: pump().y / sheets[0].size.height, tolerance: 0.0125 }, ...extra });
 
 beforeAll(async () => {
+  // The symbol thread's work in this process, where the doubles below hold or fail its page reads.
+  computeSymbolsInProcess();
   sheets = await fictionalSheets();
 }, 30_000);
 

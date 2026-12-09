@@ -21,7 +21,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const { projectId } = await uuidRouteParamsOr404(params, "Affaire introuvable.", "projectId");
     const command = symbolSearchRequestSchema.safeParse(await parseJsonBody(request, badRequest));
     if (!command.success) throw unprocessableEntity("Rectangle de recherche invalide. Encadrez un seul symbole dans la légende.");
-    return ok(await searchCountSymbols(projectId, command.data));
+    // A member who leaves stops the search: the page under way stops, nothing is saved.
+    return ok(await searchCountSymbols(projectId, command.data, request.signal));
   } catch (error) {
     return toErrorResponse(error);
   }

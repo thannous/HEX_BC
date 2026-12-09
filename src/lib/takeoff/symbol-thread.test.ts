@@ -1,0 +1,139 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { toErrorResponse } from "@/lib/http/api-response";
+
+import { fictionalSheets } from "./bench/count-pins/fiction";
+import { countMarkPageFrames } from "./count-mark-geometry-server";
+import { makeSymbolReader } from "./count-marks-symbol-reader-server";
+import { identicalSymbolPages } from "./identical-symbols-pages";
+import { denseFictionalSheet } from "./identical-symbols-dense.test-utils";
+import { sharedBytes, toInstant } from "./symbol-thread-protocol";
+import {
+  MAX_SYMBOL_SEARCHES, openSymbolReader, setSymbolThreadFactory, symbolSearchBusy, SymbolThread, takeSymbolSearchThread,
+} from "./symbol-thread-server";
+import { inProcessSymbolThread, sourceWorkerThread } from "./symbol-thread.test-utils";
+
+// The symbol thread computes what the server's process computed before (count-marks-symbol-reader-server.ts,
+// identical-symbols-pages.ts): the same results on the count bench's fictional sheets, read here in the test's process
+// and there in a real worker thread. Fictional sheets only.
+
+type Sheet = Awaited<ReturnType<typeof fictionalSheets>>[number];
+let sheets: Sheet[];
+let thread: SymbolThread;
+const LONG = 60_000;
+const normalised = (sheet: Sheet, box: { x0: number; y0: number; x1: number; y1: number }) => ({
+  x0: box.x0 / sheet.size.width, y0: box.y0 / sheet.size.height, x1: box.x1 / sheet.size.width, y1: box.y1 / sheet.size.height,
+});
+
+beforeAll(async () => {
+  setSymbolThreadFactory(sourceWorkerThread);
+  thread = new SymbolThread(LONG);
+  sheets = await fictionalSheets();
+}, 30_000);
+
+afterAll(() => {
+  thread.terminate();
+  setSymbolThreadFactory(null);
+});
+
+describe("symbol thread", () => {
+  it("reads the pages' frames as the server's process did", async () => {
+    for (const sheet of sheets) {
+      const pages = [sheet.page, 99];
+      expect(await thread.call("frames", { bytes: sharedBytes(sheet.bytes), pages, omitUnreadable: true }))
+        .toEqual(await countMarkPageFrames(sheet.bytes, pages, { omitUnreadable: true }));
+    }
+  }, 60_000);
+
+  it("finds the same copies of each example, drawn or scanned, as the reader in the server's process", async () => {
+    let compared = 0;
+    for (const sheet of sheets) {
+      const [frame] = await countMarkPageFrames(sheet.bytes, [sheet.page]);
+      for (const example of sheet.examples.slice(0, 2)) {
+        const box = normalised(sheet, example.box);
+        const target = { page: sheet.page, geometry: frame.geometry, answerId: "a", itemId: "i", fileId: "f", revision: "r" };
+        const here = await makeSymbolReader({ bytes: sheet.bytes, ...frame }, box, performance.now() + LONG);
+        const shared = sharedBytes(sheet.bytes);
+        const there = await openSymbolReader(thread, { bytes: shared, key: "plan", ...frame }, box, performance.now() + LONG);
+        expect(there === null).toBe(here === null);
+        if (!here || !there) continue;
+        const expected = await here({ ...target, bytes: sheet.bytes }, []);
+        expect(await there.search({ ...target, bytes: shared, key: "plan" }, [])).toEqual(expected);
+        await there.close();
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThanOrEqual(sheets.length);
+  }, 120_000);
+
+  it("answers « Symboles identiques » as the server's process did, asking it for the bytes once", async () => {
+    const sheet = sheets[0];
+    const pump = sheet.truth.find((pin) => pin.organ === "pompe")!;
+    const request = { jobId: "f0000000-0000-4000-8000-000000000001", planFileId: "c0000000-0000-4000-8000-000000000001", page: 1,
+      at: { x: pump.x / sheet.size.width, y: pump.y / sheet.size.height, tolerance: 0.0125 } };
+    const here = await identicalSymbolPages().find("k", request, 1, performance.now() + LONG, new AbortController().signal,
+      async () => sheet.bytes);
+    let asked = 0;
+    const bytes = async () => { asked++; return sharedBytes(sheet.bytes); };
+    const call = () => thread.call("identical.find", { key: "k", request, page: 1, deadline: toInstant(performance.now() + LONG) },
+      { callbacks: { bytes } });
+    expect(here.status).toBe("vector");
+    expect(await call()).toEqual(here);
+    expect(await call()).toEqual(here);
+    expect(asked).toBe(1);
+  }, 60_000);
+
+  it("stops a match whose request aborts, and keeps answering", async () => {
+    const sheet = await denseFictionalSheet(130_000);
+    const [frame] = await countMarkPageFrames(sheet.bytes, [1]);
+    const [valve] = sheet.valves;
+    const request = { jobId: "f0000000-0000-4000-8000-000000000001", planFileId: "c0000000-0000-4000-8000-000000000001", page: 1,
+      box: { x0: (valve.x - 14) / frame.geometry.width, y0: (valve.y - 14) / frame.geometry.height,
+        x1: (valve.x + 14) / frame.geometry.width, y1: (valve.y + 14) / frame.geometry.height } };
+    const controller = new AbortController();
+    const started = performance.now();
+    const aborted = thread.call("identical.find", { key: "dense", request, page: 1, deadline: toInstant(performance.now() + LONG) },
+      { signal: controller.signal, callbacks: { bytes: async () => sharedBytes(sheet.bytes) } });
+    setTimeout(() => controller.abort(), 300);
+    expect((await aborted).occurrences).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect((await thread.call("frames", { bytes: sharedBytes(sheet.bytes), pages: [1] }))).toEqual([frame]);
+  }, 60_000);
+});
+
+describe("searches at once", () => {
+  it(`gives a thread to ${MAX_SYMBOL_SEARCHES} searches at most, and to the next once one ends`, () => {
+    const taken = Array.from({ length: MAX_SYMBOL_SEARCHES }, () => takeSymbolSearchThread());
+    expect(taken.every(Boolean)).toBe(true);
+    expect(new Set(taken.map((slot) => slot!.thread)).size).toBe(MAX_SYMBOL_SEARCHES);
+    expect(takeSymbolSearchThread()).toBeNull();
+    taken[0]!.release();
+    taken[0]!.release();
+    const next = takeSymbolSearchThread();
+    expect(next?.thread).toBe(taken[0]!.thread);
+    expect(takeSymbolSearchThread()).toBeNull();
+    for (const slot of [next, ...taken.slice(1)]) slot!.release();
+  });
+});
+
+describe("a search refused, a thread lost", () => {
+  it("refuses a search beyond them with a French message to try again in a few seconds", async () => {
+    const response = toErrorResponse(symbolSearchBusy());
+    expect(response.status).toBe(503);
+    expect((await response.json()).error).toMatchObject({ code: "SYMBOL_SEARCH_BUSY",
+      message: "Le serveur termine une autre recherche de symboles. Relancez la recherche dans quelques secondes." });
+  });
+
+  it("fails the calls of a thread that stops, and starts another one for the next call", async () => {
+    const exits: Array<(error: Error) => void> = [];
+    setSymbolThreadFactory(() => ({ ...inProcessSymbolThread(), onExit: (listener) => { exits.push(listener); } }));
+    const lost = new SymbolThread(LONG);
+    const bytes = sharedBytes(sheets[0].bytes);
+    const pending = lost.call("frames", { bytes, pages: [1] });
+    exits[0](new Error("Mémoire du fil épuisée."));
+    await expect(pending).rejects.toThrow("Mémoire du fil épuisée.");
+    expect(await lost.call("frames", { bytes, pages: [1] })).toHaveLength(1);
+    expect(exits).toHaveLength(2);
+    lost.terminate();
+  });
+});

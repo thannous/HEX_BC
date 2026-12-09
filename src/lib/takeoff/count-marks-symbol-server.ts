@@ -7,7 +7,7 @@ import { badRequest, conflict, forbidden, notFound } from "@/lib/http/api-error"
 import { internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
-import { countMarkPageFrames } from "./count-mark-geometry-server";
+import type { countMarkPageFrames } from "./count-mark-geometry-server";
 import {
   SYMBOL_SEARCH_LIMITS,
   symbolSearchResultSchema,
@@ -16,13 +16,15 @@ import {
   type SymbolSearchResult,
 } from "./count-marks-symbol-contracts";
 import { readCountMarkSummariesForAccess } from "./count-marks-server";
-import { makeSymbolReader } from "./count-marks-symbol-reader-server";
+import type { SearchPageResult } from "./count-marks-symbol-reader-server";
 import { readAffaireItemLine } from "./item-table-server";
 import { getAuthenticatedTakeoffContext } from "./job-read-server";
 import { takeoffPreparationSchema, type TakeoffPreparationSource } from "./preparation";
 import { readPreparationRecord, type PreparationRecordRow } from "./preparation-repository";
 import { parsePreparationSnapshot } from "./preparation-source-loader";
 import { readPlanRevisionSelection } from "./rules/plan-revisions-server";
+import { sharedBytes } from "./symbol-thread-protocol";
+import { openSymbolReader, symbolSearchBusy, takeSymbolSearchThread, type SymbolThread } from "./symbol-thread-server";
 import { isTakeoffCountUnit } from "./units";
 import { boxContains } from "./vectors/geometry";
 import { readAttestedTakeoffPlan } from "./vectors/read-server";
@@ -34,7 +36,9 @@ const MAX_REPORTED_PAGES = 1000;
 
 type Plan = SymbolSearchReport["plans"][number];
 type Geometry = Awaited<ReturnType<typeof countMarkPageFrames>>[number]["geometry"];
-type SearchResult = Awaited<ReturnType<NonNullable<Awaited<ReturnType<typeof makeSymbolReader>>>>>;
+type SearchResult = SearchPageResult;
+const INTERRUPTED = "La recherche de symboles a été interrompue.";
+const UNFINISHED = "La recherche de symboles n’a pas pu aboutir. Relancez-la.";
 
 function sealedPlans(snapshot: unknown) {
   try {
@@ -165,7 +169,17 @@ export async function readSymbolSearch(projectId: string, itemId: string) {
   return currentSearchResult(access, result, preparation);
 }
 
-export async function searchCountSymbols(projectId: string, command: SymbolSearchRequest) {
+/** The pages' frames read in the search's thread: a plan's structure is parsed there, not in the server's process. */
+function pageFrames(thread: SymbolThread, bytes: Uint8Array, pages: number[], signal: AbortSignal, omitUnreadable?: boolean) {
+  return thread.call("frames", { bytes, pages, omitUnreadable }, { signal });
+}
+
+/**
+ * The search across sheets. Its reading and matching run in a thread of its own (symbol-thread-server.ts): beyond the
+ * searches a process runs at once, it is refused at once, to be tried again. `signal` (the member left) stops it: the page
+ * under way stops, no other page is read, nothing is saved.
+ */
+export async function searchCountSymbols(projectId: string, command: SymbolSearchRequest, signal: AbortSignal = new AbortController().signal) {
   const started = performance.now();
   const deadline = started + SYMBOL_SEARCH_LIMITS.elapsedMs;
   const context = await getAuthenticatedTakeoffContext();
@@ -224,129 +238,149 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
   if (!first?.source || first.source.content_hash !== first.plan.sha256 || retainedRevision(first.source).length
     || first.prepared?.active === false) throw conflict(SCOPE_CHANGED);
   if (!await isCurrentSearchCopy(access, first.plan)) throw conflict(SCOPE_CHANGED);
-  const sourceBytes = await readAttestedTakeoffPlan(first.plan.jobId, first.plan.fileId)
-    .then((bytes) => new Uint8Array(bytes), () => null);
-  if (!sourceBytes) throw conflict("Le plan de l’exemple est indisponible.");
-  const sourceFrame = (await countMarkPageFrames(sourceBytes, [command.example.page]).catch(() => []))[0];
-  if (!sourceFrame) throw badRequest("La page de l’exemple n’est pas lisible.");
-  const search = await makeSymbolReader({ bytes: sourceBytes, ...sourceFrame }, command.example.box, deadline);
-  if (!search) throw badRequest(UNSUITABLE);
+  // The reading and matching hold a thread of their own while the pages are searched (symbol-thread-server.ts).
+  const taken = takeSymbolSearchThread();
+  if (!taken) throw symbolSearchBusy();
+  const { thread } = taken;
+  let reader: Awaited<ReturnType<typeof openSymbolReader>> = null;
+  try {
+    const sourceBytes = await readAttestedTakeoffPlan(first.plan.jobId, first.plan.fileId).then(sharedBytes, () => null);
+    if (!sourceBytes) throw conflict("Le plan de l’exemple est indisponible.");
+    if (signal.aborted) throw conflict(INTERRUPTED);
+    const sourceFrame = (await pageFrames(thread, sourceBytes, [command.example.page], signal).catch(() => []))[0];
+    if (!sourceFrame) throw badRequest("La page de l’exemple n’est pas lisible.");
+    reader = await openSymbolReader(thread, { bytes: sourceBytes, key: first.plan.answerId, ...sourceFrame }, command.example.box,
+      deadline, signal).catch(() => { if (signal.aborted) return null; throw internalError(UNFINISHED); });
+    if (signal.aborted) throw conflict(INTERRUPTED);
+    if (!reader) throw badRequest(UNSUITABLE);
+    const search = reader.search;
 
-  const reportedAnswers = new Set(entries.map(({ plan }) => plan.answerId));
-  const omittedAnswers = searchAnswers.filter(({ answerId }) => !reportedAnswers.has(answerId));
-  // The key of a dossier reading can name its intake piece, not the actual plan file it read.
-  const omittedFiles = new Map<string, Set<string>>();
-  for (let offset = 0; offset < omittedAnswers.length; offset += 100) {
-    const omittedIds = omittedAnswers.slice(offset, offset + 100).map(({ answerId }) => answerId);
-    const omitted = await supabase.from("takeoff_item_answers").select("plan_file_id, plan_content_sha256")
-      .eq("tenant_id", tenantId).eq("project_id", projectId).eq("item_id", command.itemId).eq("comparison_only", false).in("id", omittedIds);
-    if (omitted.error) throw mapSupabaseError(omitted.error, FAILURE);
-    for (const { plan_file_id, plan_content_sha256 } of omitted.data ?? []) {
-      const hashes = omittedFiles.get(plan_file_id) ?? new Set<string>();
-      hashes.add(plan_content_sha256);
-      omittedFiles.set(plan_file_id, hashes);
-    }
-  }
-  const unreadSources = [...current.sources.values()].filter((saved) => saved.active
-    && !(saved.content_hash ? omittedFiles.get(saved.document_id)?.has(saved.content_hash.toLowerCase()) : omittedFiles.has(saved.document_id))
-    && !retainedRevision(saved).some(({ issue }) => issue === "replaced")
-    && !entries.some(({ plan, prepared }) => plan.fileId === saved.document_id && prepared));
-  const unreadPlans = unreadSources.slice(0, SYMBOL_SEARCH_LIMITS.plans).map((source) => {
-    const pages = selectedPages(source, source.page_count);
-    const total = source.pages.length || source.page_count || 0;
-    return { fileId: source.document_id, planName: source.document_name, revision: source.revision,
-      pages: pages?.slice(0, MAX_REPORTED_PAGES) ?? null, ...(total > MAX_REPORTED_PAGES && { omitted: total - MAX_REPORTED_PAGES }) };
-  });
-  const { planKey, jobId, fileId, planName, revision } = first.plan;
-  const { example, exclusions } = command;
-  const centre = { x: (example.box.x0 + example.box.x1) / 2, y: (example.box.y0 + example.box.y1) / 2 };
-  const inLegend = !example.isEquipment && exclusions.some(({ answerId, page, box }) =>
-    answerId === example.answerId && page === example.page && boxContains(box, centre));
-  const report: SymbolSearchReport = { scopeKey: current.scopeKey, scopeStamp, example, exclusions, elapsedMs: 0,
-    reference: { planKey, jobId, fileId, planName, revision, itemLabel: detail.line.label, inLegend },
-    proofTargets: entries.map(({ plan: { answerId, planName, revision } }) => ({ answerId, planName, revision })),
-    plans: entries.map(({ plan }) => plan), ...(unreadPlans.length && { unreadPlans }),
-    omittedPlans: omittedAnswers.length + unreadSources.length - unreadPlans.length };
-  // Results sharing the same bytes and page are the same drawing, including copies stored in another set.
-  const seen = new Set<string>();
-  const excludedAreas = command.example.isEquipment ? command.exclusions : [command.example, ...command.exclusions];
-  const writes: Array<{ answerId: string; page: number; geometry: Geometry; marks: SearchResult["marks"] }> = [];
-  let pagesStarted = 0;
-  for (const { plan, pages, scope, source, prepared, kept, sent } of entries) {
-    const selected = kept ? new Set(kept) : null;
-    const issues = source ? retainedRevision(source) : [];
-    if (prepared?.active === false || issues.some(({ issue }) => issue === "replaced")) {
-      plan.pages = pages.map((page) => ({ page, status: "revision", matches: 0 }));
-      continue;
-    }
-    if (!source || source.content_hash !== plan.sha256 || issues.length
-      || (plan !== first.plan && !await isCurrentSearchCopy(access, plan))) {
-      plan.pages = pages.map((page) => ({ page, status: selected && !selected.has(page) ? "outside" : "revision_unresolved", matches: 0 }));
-      continue;
-    }
-    const sealed = new Set(source.pages);
-    const withinSeal = (page: number) => scope.has(page) && (!sealed.size || sealed.has(page));
-    let bytes = plan === first.plan ? sourceBytes : undefined;
-    let frames: Map<number, Geometry> | undefined;
-    for (const page of pages) {
-      const row: Plan["pages"][number] = { page, status: "unreadable", matches: 0 };
-      plan.pages.push(row);
-      if (selected && !selected.has(page)) {
-        row.status = "outside";
-        continue;
-      }
-      if (!withinSeal(page)) {
-        row.status = selected ? "not_read" : "outside";
-        continue;
-      }
-      if (sent) {
-        row.status = "sent";
-        continue;
-      }
-      const key = plan.sha256 + ":" + page;
-      if (seen.has(key)) {
-        row.status = "duplicate";
-        continue;
-      }
-      if (pagesStarted >= SYMBOL_SEARCH_LIMITS.pages || performance.now() >= deadline) {
-        row.status = "limit";
-        continue;
-      }
-      pagesStarted++;
-      if (!frames) {
-        bytes ??= await readAttestedTakeoffPlan(plan.jobId, plan.fileId)
-          .then((buffer) => new Uint8Array(buffer), () => undefined);
-        const wanted = pages.slice(pages.indexOf(page)).filter((number) =>
-          withinSeal(number) && (!selected || selected.has(number)) && !seen.has(plan.sha256 + ":" + number))
-          .slice(0, SYMBOL_SEARCH_LIMITS.pages - pagesStarted + 1);
-        const found = bytes ? await countMarkPageFrames(bytes, wanted, { omitUnreadable: true }).catch(() => []) : [];
-        frames = new Map(found.map((frame) => [frame.page, frame.geometry]));
-      }
-      const geometry = frames.get(page);
-      if (!bytes || !geometry) continue;
-      const exclusions = excludedAreas.filter((exclusion) => {
-        const excludedPlan = entries.find(({ plan: target }) => target.answerId === exclusion.answerId)?.plan;
-        return excludedPlan?.sha256 === plan.sha256 && exclusion.page === page;
-      }).map(({ box }) => box);
-      const result = await search({ bytes, page, geometry, answerId: plan.answerId, itemId: command.itemId,
-        fileId: plan.fileId, revision: plan.sha256 }, exclusions);
-      Object.assign(row, { status: result.status, matches: result.marks.length });
-      if (row.status === "vector" || row.status === "raster" || row.status === "limited") {
-        seen.add(key);
-        writes.push({ answerId: plan.answerId, page, geometry, marks: result.marks });
+    const reportedAnswers = new Set(entries.map(({ plan }) => plan.answerId));
+    const omittedAnswers = searchAnswers.filter(({ answerId }) => !reportedAnswers.has(answerId));
+    // The key of a dossier reading can name its intake piece, not the actual plan file it read.
+    const omittedFiles = new Map<string, Set<string>>();
+    for (let offset = 0; offset < omittedAnswers.length; offset += 100) {
+      const omittedIds = omittedAnswers.slice(offset, offset + 100).map(({ answerId }) => answerId);
+      const omitted = await supabase.from("takeoff_item_answers").select("plan_file_id, plan_content_sha256")
+        .eq("tenant_id", tenantId).eq("project_id", projectId).eq("item_id", command.itemId).eq("comparison_only", false).in("id", omittedIds);
+      if (omitted.error) throw mapSupabaseError(omitted.error, FAILURE);
+      for (const { plan_file_id, plan_content_sha256 } of omitted.data ?? []) {
+        const hashes = omittedFiles.get(plan_file_id) ?? new Set<string>();
+        hashes.add(plan_content_sha256);
+        omittedFiles.set(plan_file_id, hashes);
       }
     }
-  }
+    const unreadSources = [...current.sources.values()].filter((saved) => saved.active
+      && !(saved.content_hash ? omittedFiles.get(saved.document_id)?.has(saved.content_hash.toLowerCase()) : omittedFiles.has(saved.document_id))
+      && !retainedRevision(saved).some(({ issue }) => issue === "replaced")
+      && !entries.some(({ plan, prepared }) => plan.fileId === saved.document_id && prepared));
+    const unreadPlans = unreadSources.slice(0, SYMBOL_SEARCH_LIMITS.plans).map((source) => {
+      const pages = selectedPages(source, source.page_count);
+      const total = source.pages.length || source.page_count || 0;
+      return { fileId: source.document_id, planName: source.document_name, revision: source.revision,
+        pages: pages?.slice(0, MAX_REPORTED_PAGES) ?? null, ...(total > MAX_REPORTED_PAGES && { omitted: total - MAX_REPORTED_PAGES }) };
+    });
+    const { planKey, jobId, fileId, planName, revision } = first.plan;
+    const { example, exclusions } = command;
+    const centre = { x: (example.box.x0 + example.box.x1) / 2, y: (example.box.y0 + example.box.y1) / 2 };
+    const inLegend = !example.isEquipment && exclusions.some(({ answerId, page, box }) =>
+      answerId === example.answerId && page === example.page && boxContains(box, centre));
+    const report: SymbolSearchReport = { scopeKey: current.scopeKey, scopeStamp, example, exclusions, elapsedMs: 0,
+      reference: { planKey, jobId, fileId, planName, revision, itemLabel: detail.line.label, inLegend },
+      proofTargets: entries.map(({ plan: { answerId, planName, revision } }) => ({ answerId, planName, revision })),
+      plans: entries.map(({ plan }) => plan), ...(unreadPlans.length && { unreadPlans }),
+      omittedPlans: omittedAnswers.length + unreadSources.length - unreadPlans.length };
+    // Results sharing the same bytes and page are the same drawing, including copies stored in another set.
+    const seen = new Set<string>();
+    const excludedAreas = command.example.isEquipment ? command.exclusions : [command.example, ...command.exclusions];
+    const writes: Array<{ answerId: string; page: number; geometry: Geometry; marks: SearchResult["marks"] }> = [];
+    let pagesStarted = 0;
+    for (const { plan, pages, scope, source, prepared, kept, sent } of entries) {
+      const selected = kept ? new Set(kept) : null;
+      const issues = source ? retainedRevision(source) : [];
+      if (prepared?.active === false || issues.some(({ issue }) => issue === "replaced")) {
+        plan.pages = pages.map((page) => ({ page, status: "revision", matches: 0 }));
+        continue;
+      }
+      if (!source || source.content_hash !== plan.sha256 || issues.length
+        || (plan !== first.plan && !await isCurrentSearchCopy(access, plan))) {
+        plan.pages = pages.map((page) => ({ page, status: selected && !selected.has(page) ? "outside" : "revision_unresolved", matches: 0 }));
+        continue;
+      }
+      const sealed = new Set(source.pages);
+      const withinSeal = (page: number) => scope.has(page) && (!sealed.size || sealed.has(page));
+      let bytes = plan === first.plan ? sourceBytes : undefined;
+      let frames: Map<number, Geometry> | undefined;
+      for (const page of pages) {
+        const row: Plan["pages"][number] = { page, status: "unreadable", matches: 0 };
+        plan.pages.push(row);
+        if (selected && !selected.has(page)) {
+          row.status = "outside";
+          continue;
+        }
+        if (!withinSeal(page)) {
+          row.status = selected ? "not_read" : "outside";
+          continue;
+        }
+        if (sent) {
+          row.status = "sent";
+          continue;
+        }
+        const key = plan.sha256 + ":" + page;
+        if (seen.has(key)) {
+          row.status = "duplicate";
+          continue;
+        }
+        if (pagesStarted >= SYMBOL_SEARCH_LIMITS.pages || performance.now() >= deadline) {
+          row.status = "limit";
+          continue;
+        }
+        if (signal.aborted) throw conflict(INTERRUPTED);
+        pagesStarted++;
+        if (!frames) {
+          bytes ??= await readAttestedTakeoffPlan(plan.jobId, plan.fileId).then(sharedBytes, () => undefined);
+          const wanted = pages.slice(pages.indexOf(page)).filter((number) =>
+            withinSeal(number) && (!selected || selected.has(number)) && !seen.has(plan.sha256 + ":" + number))
+            .slice(0, SYMBOL_SEARCH_LIMITS.pages - pagesStarted + 1);
+          const found = bytes ? await pageFrames(thread, bytes, wanted, signal, true).catch(() => []) : [];
+          frames = new Map(found.map((frame) => [frame.page, frame.geometry]));
+        }
+        const geometry = frames.get(page);
+        if (!bytes || !geometry) continue;
+        const exclusions = excludedAreas.filter((exclusion) => {
+          const excludedPlan = entries.find(({ plan: target }) => target.answerId === exclusion.answerId)?.plan;
+          return excludedPlan?.sha256 === plan.sha256 && exclusion.page === page;
+        }).map(({ box }) => box);
+        // The bytes of one entry are named by its answer: the example's own are known to the reader as such.
+        const result = await search({ bytes, key: plan.answerId, page, geometry, answerId: plan.answerId, itemId: command.itemId,
+          fileId: plan.fileId, revision: plan.sha256 }, exclusions).catch(() => {
+          if (signal.aborted) throw conflict(INTERRUPTED);
+          throw internalError(UNFINISHED);
+        });
+        if (signal.aborted) throw conflict(INTERRUPTED);
+        Object.assign(row, { status: result.status, matches: result.marks.length });
+        if (row.status === "vector" || row.status === "raster" || row.status === "limited") {
+          seen.add(key);
+          writes.push({ answerId: plan.answerId, page, geometry, marks: result.marks });
+        }
+      }
+    }
+    // The pages are searched: the thread is another search's while this one is saved.
+    taken.release();
 
-  report.elapsedMs = Math.round(performance.now() - started);
-  const { data, error } = await createServiceRoleClient().rpc("save_takeoff_symbol_search", {
-    p_tenant_id: tenantId, p_project_id: projectId, p_actor_id: userId, p_item_id: command.itemId,
-    p_intent_key: command.intentKey, p_preparation_revision: preparation?.revision ?? 0,
-    p_report: report,
-    p_pages: writes.map(({ geometry, ...entry }) => ({ ...entry, geometry: { ...geometry, view_box: [...geometry.view_box] } })),
-  });
-  if (error?.message === "TAKEOFF_SYMBOL_SCOPE_CHANGED") throw conflict(SCOPE_CHANGED);
-  if (error) throw mapSupabaseError(error, FAILURE);
-  const result = symbolSearchResultSchema.parse(data);
-  return currentSearchResult(access, result, await readPreparationRecord(context, projectId));
+    report.elapsedMs = Math.round(performance.now() - started);
+    const { data, error } = await createServiceRoleClient().rpc("save_takeoff_symbol_search", {
+      p_tenant_id: tenantId, p_project_id: projectId, p_actor_id: userId, p_item_id: command.itemId,
+      p_intent_key: command.intentKey, p_preparation_revision: preparation?.revision ?? 0,
+      p_report: report,
+      p_pages: writes.map(({ geometry, ...entry }) => ({ ...entry, geometry: { ...geometry, view_box: [...geometry.view_box] } })),
+    });
+    if (error?.message === "TAKEOFF_SYMBOL_SCOPE_CHANGED") throw conflict(SCOPE_CHANGED);
+    if (error) throw mapSupabaseError(error, FAILURE);
+    const result = symbolSearchResultSchema.parse(data);
+    return currentSearchResult(access, result, await readPreparationRecord(context, projectId));
+  } finally {
+    void reader?.close();
+    taken.release();
+  }
 }

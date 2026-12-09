@@ -159,6 +159,8 @@ export type PdfRenderOptions = {
   limits?: Partial<PdfRenderLimits>;
   /** Stop as soon as the document reports more pages (`status: "failed"`, `pageCount` set). */
   maxDocumentPages?: number;
+  /** Kills the reading when it aborts, as at its deadline (`timedOut`, the pages read so far kept). */
+  signal?: AbortSignal;
 };
 
 export type PdfRenderLimits = {
@@ -440,6 +442,7 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
   const done = () => ({ ...result, durationMs: Date.now() - started });
   const pages = [...new Set(options.pages)].filter((page) => Number.isInteger(page) && page >= 1);
   if (!bytes.byteLength || bytes.byteLength > limits.maxInputBytes || pages.length === 0 || pages.length > limits.maxPages) return done();
+  if (options.signal?.aborted) return { ...done(), timedOut: true };
   const image = options.image
     ? { ...PDF_THUMBNAIL_DEFAULTS, ...options.image, jpegQualities: options.image.jpegQualities?.length ? options.image.jpegQualities : [...PDF_THUMBNAIL_DEFAULTS.jpegQualities] }
     : null;
@@ -486,6 +489,7 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
+        options.signal?.removeEventListener("abort", abort);
         child.kill("SIGKILL");
         result.status = status ?? (result.pages.length ? "partial" : "failed");
         resolve(done());
@@ -494,6 +498,11 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
         result.timedOut = true;
         finish();
       }, limits.timeoutMs);
+      const abort = () => {
+        result.timedOut = true;
+        finish();
+      };
+      options.signal?.addEventListener("abort", abort, { once: true });
       child.stdout.on("data", (chunk: Buffer) => {
         if (settled) return;
         outputBytes += chunk.byteLength;
