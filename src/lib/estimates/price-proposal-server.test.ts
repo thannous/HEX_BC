@@ -5,16 +5,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // du moteur 3 sont les vrais. Q 12 u, offre 2,45 € × K FO 1 × c_FO 1,30 = PU 3,19 € (318,5 arrondi au centime) : la
 // simulation de l'écrivain le renvoie, sauf quand un test lui fait écrire un autre PU (K FO automatique) ou refuser.
 
+type SourceVersion = { id: string; engine?: number; currency?: string; error?: { status: 404 | 500 }; items?: unknown[] };
+
 const mocks = vi.hoisted(() => ({
   executeEstimateBatch: vi.fn(),
+  receipt: vi.fn(),
   suggest: vi.fn(),
   items: [] as unknown[],
   status: "draft",
+  updatedAt: "2026-12-09T08:00:00Z",
+  role: "engineer",
+  lockHeld: true,
+  sources: [] as SourceVersion[],
   writerPu: 319,
   writerRefuses: false,
 }));
 
-vi.mock("@/lib/estimates/batch", () => ({ executeEstimateBatch: mocks.executeEstimateBatch }));
+vi.mock("@/lib/estimates/batch", () => ({ executeEstimateBatch: mocks.executeEstimateBatch, getEstimateBatchReceipt: mocks.receipt }));
 vi.mock("@/lib/estimates/supplier-comparison-server", () => ({ suggestEstimateCataloguePrices: mocks.suggest }));
 vi.mock("@/lib/estimates/supplier-offer-conditions", () => ({
   readSupplierOfferConditions: vi.fn(async (_supabase: unknown, _tenant: string, ids: string[]) =>
@@ -24,8 +31,11 @@ vi.mock("@/lib/estimates/version-totals", () => ({
   resolveEstimateV3LineContext: vi.fn(async () => ({ laborRatesById: new Map(), laborSplitEnabled: false })),
 }));
 vi.mock("@/lib/estimates/section-copy-read-server", () => ({
-  listEstimateImportSources: vi.fn(async () => ({ items: [] })),
-  readAllItemsForCopy: vi.fn(async () => mocks.items),
+  listEstimateImportSources: vi.fn(async () => ({ items: mocks.sources.map((source, index) => ({
+    id: source.id, status: "accepted", project_name: `Affaire fictive ${index + 1}`, version_number: 1,
+  })) })),
+  readAllItemsForCopy: vi.fn(async (_supabase: unknown, _tenant: string, version: { id: string }) =>
+    mocks.sources.find((source) => source.id === version.id)?.items ?? mocks.items),
 }));
 vi.mock("@/lib/estimates/server-context", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/estimates/server-context")>();
@@ -34,11 +44,26 @@ vi.mock("@/lib/estimates/server-context", async (importOriginal) => {
     select: () => query, eq: () => query, in: () => query,
     then: (resolve: (value: typeof rows) => unknown) => resolve(rows),
   };
+  const { ApiError } = await import("@/lib/http/api-response");
   return {
     assertDraftStatus: original.assertDraftStatus,
-    getAuthenticatedContext: vi.fn(async () => ({ supabase: { from: () => query }, tenantId: "tenant", userId: "owner" })),
+    assertDraftLockOwnedByCurrentUser: vi.fn(async () => {
+      if (!mocks.lockHeld) throw new ApiError({ status: 409, code: "LOCK_REQUIRED", message: "Verrou requis." });
+      return { session_id: "50000000-0000-4000-8000-000000000001" };
+    }),
+    getAuthenticatedContext: vi.fn(async () => ({ supabase: { from: () => query }, tenantId: "tenant", userId: "owner",
+      tenantRole: mocks.role })),
+    getEditorVersionAccessOrThrow: vi.fn(async (_supabase: unknown, id: string) => {
+      const source = mocks.sources.find((entry) => entry.id === id)!;
+      if (source.error) throw new ApiError({ status: source.error.status, code: "SOURCE_READ", message: "Lecture impossible." });
+      return {
+        version: { id, updated_at: "2026-10-01T08:00:00Z", status: "accepted", calc_engine_version: source.engine ?? 3,
+          currency: source.currency ?? "EUR", sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2 },
+        project: { id: `project-${id}`, user_id: "owner", name: "Affaire fictive" },
+      };
+    }),
     getVersionAccessOrThrow: vi.fn(async (_supabase: unknown, id: string) => ({
-      version: { id, updated_at: "2026-12-09T08:00:00Z", status: mocks.status, calc_engine_version: 3, tax_rate_bp: 2000,
+      version: { id, updated_at: mocks.updatedAt, status: mocks.status, calc_engine_version: 3, tax_rate_bp: 2000,
         sale_coefficient_fo: 1.3, sale_coefficient_mo: 1.2, total_ht_cents: 100000, currency: "EUR", rounding_mode: "none",
         rounding_step_cents: 1, discount_bp: 0, discount_amount_cents: null },
       project: { id: "project", user_id: "owner", name: "Affaire fictive" },
@@ -88,8 +113,22 @@ async function refusal(run: () => Promise<unknown>) {
   return null;
 }
 
+/** A sold line of an issued estimate, same article and unit as the draft's line. */
+const soldLine = (versionId: string, id: string) => line(id, { version_id: versionId, unit_price_ht_cents: 245, pu_ht_cents: 400 });
+const source = (index: number, extra: Partial<SourceVersion> = {}): SourceVersion => {
+  const id = `60000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+  return { id, items: [soldLine(id, `70000000-0000-4000-8000-${String(index).padStart(12, "0")}`)], ...extra };
+};
+const previousProposals = (preview: Awaited<ReturnType<typeof previewPriceProposals>>) =>
+  preview.lines.find((entry) => entry.line_id === LINE)!.proposals.filter((proposal) => proposal.source === "previous_estimate");
+
 beforeEach(() => {
   mocks.status = "draft";
+  mocks.updatedAt = TOKEN;
+  mocks.role = "engineer";
+  mocks.lockHeld = true;
+  mocks.sources = [];
+  mocks.receipt.mockReset().mockResolvedValue(null);
   mocks.items = [line(LINE), line(PRICED, { unit_price_ht_cents: 500 }), line(METRES, { unit_code: "ml" })];
   mocks.suggest.mockReset().mockResolvedValue({ query: "", stale_price_days: 180, suggestions: [suggestion] });
   mocks.writerPu = 319;
@@ -147,6 +186,41 @@ describe("previewPriceProposals", () => {
     expect(commits()).toHaveLength(0);
   });
 
+  it("keeps sources in the draft's currency only: an issued estimate or an offer in USD is left out", async () => {
+    mocks.sources = [source(1, { currency: "USD" })];
+    mocks.suggest.mockResolvedValue({ query: "", stale_price_days: 180, suggestions: [{ ...suggestion, currency: "USD" }] });
+    const preview = await previewPriceProposals(VERSION);
+    expect(preview.sources.previous_estimates).toEqual([]);
+    expect(preview.lines.find((entry) => entry.line_id === LINE)?.proposals).toEqual([]);
+    mocks.sources = [source(1, { currency: "eur" })];
+    expect(previousProposals(await previewPriceProposals(VERSION))).toHaveLength(1);
+  });
+
+  it("reads issued estimates past the first twenty until it finds an engine-3 source", async () => {
+    mocks.sources = [...Array.from({ length: 24 }, (_, index) => source(index + 1, { engine: 2 })), source(25)];
+    const preview = await previewPriceProposals(VERSION);
+    expect(preview.sources.previous_estimates.map((entry) => entry.version_id)).toEqual([source(25).id]);
+    const sold = source(25).items![0] as { id: string };
+    expect(previousProposals(preview)[0]).toMatchObject({ proposal_id: `estimate-line:${sold.id}` });
+  });
+
+  it("marks the search partial when an issued estimate cannot be read, but not for an access refusal", async () => {
+    mocks.sources = [source(1, { error: { status: 500 } }), source(2, { error: { status: 404 } }), source(3)];
+    const preview = await previewPriceProposals(VERSION);
+    expect(preview.sources.unreadable_previous_estimates).toBe(1);
+    expect(preview.sources.previous_estimates.map((entry) => entry.version_id)).toEqual([source(3).id]);
+  });
+
+  it("refuses a reader, or a page without the draft's lease, before any search", async () => {
+    mocks.role = "viewer";
+    expect(await refusal(() => previewPriceProposals(VERSION))).toBe("ESTIMATE_WRITE_ROLE_REQUIRED");
+    mocks.role = "engineer";
+    mocks.lockHeld = false;
+    expect(await refusal(() => previewPriceProposals(VERSION))).toBe("LOCK_REQUIRED");
+    expect(mocks.suggest).not.toHaveBeenCalled();
+    expect(batchCalls()).toHaveLength(0);
+  });
+
   it("never searches an issued version", async () => {
     mocks.status = "sent";
     expect(await refusal(() => previewPriceProposals(VERSION))).toBe("READ_ONLY");
@@ -184,6 +258,25 @@ describe("applyPriceProposals", () => {
     mocks.suggest.mockResolvedValue({ query: "", stale_price_days: 180, suggestions: [{ ...suggestion, adjusted_unit_price_cents: 250 }] });
     expect(await refusal(() => apply())).toBe("PRICE_PROPOSAL_PRICE_CHANGED");
     expect(commits()).toHaveLength(0);
+  });
+
+  it("replays a key that already succeeded: the original success, even though the draft's token has moved", async () => {
+    mocks.updatedAt = "2026-12-09T08:05:00Z";
+    mocks.items = [line(LINE, { unit_price_ht_cents: 245, selected_supplier_price_id: OFFER, product_id: PRODUCT })];
+    mocks.receipt.mockResolvedValue({
+      committed: true, replayed: false, version: { id: VERSION, updated_at: "2026-12-09T08:05:00Z" },
+      receipt: { expected_updated_at: TOKEN, operations: [{ op: "update", id: LINE, data: {
+        pricing_status: "priced", product_id: PRODUCT, unit_price_ht_cents: 245, selected_supplier_price_id: OFFER,
+        fo_price_origin: { selection_id: "80000000-0000-4000-8000-000000000001", kind: "supplier", source_id: OFFER, transport_mode: null },
+      } }] },
+      results: [{ index: 0, op: "update", status: "ok", data: { item: { id: LINE, pu_ht_cents: 319 } } }],
+    });
+    expect(await apply()).toEqual({ applied_count: 1, version: { id: VERSION, updated_at: "2026-12-09T08:05:00Z" },
+      lines: [{ line_id: LINE, title: "Coude cuivre à souder 90° DN 20", proposal_id: `offer:${OFFER}`, pu_ht_cents: 319 }] });
+    expect(mocks.receipt).toHaveBeenCalledWith(VERSION, "40000000-0000-4000-8000-000000000001");
+    expect(await refusal(() => apply({ selections: [{ ...selection, expected_supply_cost_cents: 250 }] })))
+      .toBe("PRICE_PROPOSAL_IDEMPOTENCY_CONFLICT");
+    expect(batchCalls()).toHaveLength(0);
   });
 
   it("refuses without writing when the writer would now write another PU than the one confirmed", async () => {

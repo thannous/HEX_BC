@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
 import {
   cataloguePriceProposals, isLineWithoutPrice, matchPreviousEstimateLines, planPriceProposalOperations,
-  PriceProposalPlanError, rankPriceProposalCandidates, type PlannedPriceProposal, type PreviousEstimateLine,
-  type PriceProposalLine, type PriceProposalSelection,
+  priceProposalCurrency, priceProposalReplayMatches, PriceProposalPlanError, rankPriceProposalCandidates,
+  requiresExplicitChoice, type PlannedPriceProposal, type PreviousEstimateLine, type PriceProposalLine,
+  type PriceProposalSelection,
 } from "@/lib/estimates/price-proposal-plan";
 import type { SupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
 
@@ -20,6 +21,9 @@ import type { SupplierOfferConditions } from "@/lib/estimates/supplier-offer-con
  * 7. An issued version is written.
  * 8. What is written differs from what was shown: a proposal recalculated with another price, or no longer current.
  * 9. Two selections for one line write twice.
+ * 10. A price in another currency is copied as is: 100 USD become 100 EUR.
+ * 11. A supply-only price is applied without anyone choosing it, and the line counts no installation.
+ * 12. A retried application writes twice, or another request is answered with the first one's success.
  */
 
 const LINE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -134,6 +138,15 @@ describe("cataloguePriceProposals", () => {
     expect(inexact[0]?.confidence).not.toBe("high");
   });
 
+  it("never proposes a reference price in another currency, nor an offer in another currency (10)", () => {
+    const reference = suggestion({ price_source: "reference", supplier_price_id: null, supplier_id: null, supplier_name: null,
+      supplier_reference: null, adjusted_unit_price_cents: 310, unit_price_cents: 310, currency: "USD" });
+    expect(proposals(line(), [reference], {})).toEqual([]);
+    expect(proposals(line(), [suggestion({ currency: "USD" })])).toEqual([]);
+    expect(priceProposalCurrency(" usd ")).toBe("USD");
+    expect(priceProposalCurrency(null)).toBe("EUR");
+  });
+
   it("proposes the article's reference price in its own unit, with its age (catalogue reference)", () => {
     const reference = suggestion({ price_source: "reference", supplier_price_id: null, supplier_id: null, supplier_name: null,
       supplier_reference: null, adjusted_unit_price_cents: 310, unit_price_cents: 310, updated_at: "2025-01-10T00:00:00Z" });
@@ -236,5 +249,41 @@ describe("planPriceProposalOperations", () => {
     const fractional = { ...planned, supplyCostCents: 245.5, data: { ...planned.data, unit_price_ht_cents: 245.5 } };
     expect(refusal(() => plan({ proposals: new Map([[LINE, [fractional]]]), selections: [{ ...selection, expected_supply_cost_cents: 245.5 }] })))
       .toBe("PRICE_PROPOSAL_INVALID_AMOUNT");
+  });
+});
+
+describe("requiresExplicitChoice (11)", () => {
+  it("asks for a line-by-line choice of a supply-only price, unless the line itself is supply only", () => {
+    expect(requiresExplicitChoice(line(), { scope: "supply_only" })).toBe(true);
+    expect(requiresExplicitChoice(line({ line_nature: "supply_and_labor" }), { scope: "supply_only" })).toBe(true);
+    expect(requiresExplicitChoice(line({ line_nature: "supply_only" }), { scope: "supply_only" })).toBe(false);
+    expect(requiresExplicitChoice(line(), { scope: "supply_and_labor" })).toBe(false);
+  });
+});
+
+describe("priceProposalReplayMatches (12)", () => {
+  const TOKEN = "2026-12-09T08:00:00Z";
+  const selection: PriceProposalSelection = { line_id: LINE, proposal_id: `offer:${OFFER}`, expected_supply_cost_cents: 245,
+    expected_pu_ht_cents: 319 };
+  const receipt = { expected_updated_at: "2026-12-09T08:00:00.000Z", operations: [{ op: "update", id: LINE.toUpperCase(), data: {
+    pricing_status: "priced", product_id: PRODUCT, unit_price_ht_cents: 245, selected_supplier_price_id: OFFER,
+    fo_price_origin: { selection_id: "ffffffff-ffff-4fff-8fff-ffffffffffff", kind: "supplier", source_id: OFFER, transport_mode: null },
+  } }] };
+  const matches = (patch: Partial<PriceProposalSelection> = {}, token = TOKEN) =>
+    priceProposalReplayMatches({ receipt, input: { target_updated_at: token, selections: [{ ...selection, ...patch }] } });
+
+  it("recognises the same request, whatever the FO selection token and the PU the writer computed", () => {
+    expect(matches()).toBe(true);
+    expect(matches({ expected_pu_ht_cents: 330 })).toBe(true);
+  });
+
+  it("refuses another token, line, source or supply cost", () => {
+    expect(matches({}, "2026-12-09T08:01:00Z")).toBe(false);
+    expect(matches({ line_id: OFFER_2 })).toBe(false);
+    expect(matches({ proposal_id: `offer:${OFFER_2}` })).toBe(false);
+    expect(matches({ proposal_id: `article:${PRODUCT}` })).toBe(false);
+    expect(matches({ expected_supply_cost_cents: 250 })).toBe(false);
+    expect(priceProposalReplayMatches({ receipt, input: { target_updated_at: TOKEN,
+      selections: [selection, { ...selection, line_id: OFFER_2 }] } })).toBe(false);
   });
 });

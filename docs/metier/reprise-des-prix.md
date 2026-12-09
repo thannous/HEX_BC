@@ -30,6 +30,11 @@ comme référence.
 « Proposer les prix » cherche un prix pour les lignes sans prix d'un brouillon au moteur 3, dans le catalogue et
 dans les devis envoyés ou acceptés de l'entreprise. Un prix n'est proposé que dans l'unité de la ligne, ou par la
 conversion d'une offre. Une cote contraire exclut un article. Une pose seule ne prend que le prix d'une pose seule.
+Une source dans une autre devise que le brouillon est écartée. Un devis émis illisible rend la recherche partielle,
+et l'écran le dit.
+
+Une fourniture seule ne compte aucune pose : sauf sur une ligne elle-même en fourniture seule, elle n'est jamais
+cochée d'office ni par « Tout accepter », et se retient ligne par ligne.
 
 Un prix repris d'un autre devis n'impose pas son PU vendu : le PU vient des coefficients de ce devis. Le PU affiché
 est celui que l'enregistrement écrirait, simulé sans écrire. L'impact sur le total HT est montré avant remise et

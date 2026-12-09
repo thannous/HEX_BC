@@ -39,6 +39,8 @@ export const priceProposalPreviewSchema = z.object({
       /** Brut HT de la ligne avec ce prix, quantité comprise, avant remise de version. */
       line_gross_ht_cents: cents,
       scope: z.enum(PRICE_PROPOSAL_SCOPES),
+      /** Fourniture seule sur une ligne qui ne se dit pas fourniture seule : aucune pose comptée, à retenir ligne par ligne. */
+      explicit_choice_required: z.boolean(),
       price_date: z.string().nullable(),
       is_stale: z.boolean(),
       supplier_name: z.string().nullable(),
@@ -56,6 +58,8 @@ export const priceProposalPreviewSchema = z.object({
     catalogue_searches: count,
     catalogue_failures: count,
     previous_estimates: z.array(z.object({ version_id: uuid, project_name: z.string(), version_number: count, status: z.string() })),
+    /** Devis émis illisibles pour une autre raison qu'un refus d'accès : la recherche est partielle. */
+    unreadable_previous_estimates: count,
   }),
 });
 

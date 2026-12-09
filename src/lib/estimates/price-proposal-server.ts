@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 
-import { executeEstimateBatch } from "@/lib/estimates/batch";
+import { executeEstimateBatch, getEstimateBatchReceipt } from "@/lib/estimates/batch";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import type { CataloguePriceSuggestion } from "@/lib/estimates/catalogue-suggestions";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
@@ -13,7 +13,8 @@ import {
   type PriceProposalPreview,
 } from "@/lib/estimates/price-proposal-contracts";
 import {
-  cataloguePriceProposals, isLineWithoutPrice, matchPreviousEstimateLines, planPriceProposalOperations,
+  cataloguePriceProposals, isLineWithoutPrice, matchPreviousEstimateLines, planPriceProposalOperations, priceProposalCurrency,
+  priceProposalReplayMatches, requiresExplicitChoice,
   PRICE_PROPOSAL_MAX_CANDIDATES, PriceProposalPlanError, previousEstimateConfidence, previousLineScope, priceProposalOperation,
   rankPriceProposalCandidates, type PlannedPriceProposal, type PriceProposalCandidate, type PriceProposalOperation,
   type PriceProposalPlanErrorCode,
@@ -21,11 +22,15 @@ import {
 import { PRICE_REUSE_COPIED_FIELDS, planPriceReuseOperations, PriceReusePlanError, type PriceReuseRole } from "@/lib/estimates/price-reuse-plan";
 import { sectionPaths } from "@/lib/estimates/section-paths";
 import { listEstimateImportSources, readAllItemsForCopy } from "@/lib/estimates/section-copy-read-server";
-import { assertDraftStatus, getAuthenticatedContext, getVersionAccessOrThrow } from "@/lib/estimates/server-context";
+import {
+  assertDraftLockOwnedByCurrentUser, assertDraftStatus, getAuthenticatedContext, getEditorVersionAccessOrThrow,
+  getVersionAccessOrThrow,
+} from "@/lib/estimates/server-context";
 import { readSupplierOfferConditions, type SupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
 import { suggestEstimateCataloguePrices } from "@/lib/estimates/supplier-comparison-server";
 import { buildEstimateV3Input } from "@/lib/estimates/v3-persistence";
 import { resolveEstimateV3LineContext } from "@/lib/estimates/version-totals";
+import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { ApiError, badRequest, conflict, mapSupabaseError } from "@/lib/http/api-response";
 import type { Database } from "@/types/database";
 
@@ -42,8 +47,10 @@ type Access = Awaited<ReturnType<typeof getVersionAccessOrThrow>>;
 
 /** Recherches catalogue simultanées : chacune fait une dizaine de lectures. */
 const CATALOGUE_CONCURRENCY = 6;
-/** Devis émis lus comme sources, les plus récents d'abord. */
+/** Devis émis retenus comme sources, les plus récents d'abord. */
 const PREVIOUS_ESTIMATES_MAX = 10;
+/** Devis émis lus ensemble pendant le parcours de la liste. */
+const PREVIOUS_ESTIMATES_WINDOW = 5;
 const ISSUED_STATUSES = new Set(["sent", "accepted"]);
 const OFFER_CONDITIONS_CHUNK = 150;
 /** Opérations par simulation de l'écrivain, bien sous ses limites de 1 000 opérations et de 1 Mio. */
@@ -59,6 +66,7 @@ type SourcedCandidate = PriceProposalCandidate & { originVersionId: string | nul
 type ServerProposal = PlannedPriceProposal & SourcedCandidate & { grossHtCents: number };
 type Proposals = { byLine: Map<string, ServerProposal[]>; currentGross: Map<string, number>; sources: PriceProposalPreview["sources"];
   origins: Map<string, SourceLabel> };
+type PreviousRead = { source: PreviousSource } | { skipped: true } | { unreadable: true };
 
 function assertV3(access: Access) {
   if (usesPerUnitLabor(resolveEstimateEngineVersion(access.version))) return;
@@ -124,24 +132,45 @@ async function readRoles(context: Context, userId: string): Promise<PriceReuseRo
   return data ?? [];
 }
 
-/** Les devis émis (envoyés ou acceptés) au moteur 3 que le membre peut ouvrir, les plus récents d'abord. */
-async function readPreviousEstimates(context: Context, targetVersionId: string): Promise<PreviousSource[]> {
-  const listed = await listEstimateImportSources({ exclude_version_id: targetVersionId });
-  const issued = listed.items.filter((item) => ISSUED_STATUSES.has(item.status)).slice(0, PREVIOUS_ESTIMATES_MAX * 2);
+/** A refusal the search expects: a version the member cannot (or can no longer) open. */
+const isAccessRefusal = (error: unknown) => error instanceof ApiError && (error.status === 403 || error.status === 404);
+
+async function readPreviousEstimate(context: Context, item: { id: string; project_name: string; version_number: number;
+  status: string }, currency: string): Promise<PreviousRead> {
+  try {
+    const access = await getEditorVersionAccessOrThrow(context.supabase, item.id, context);
+    if (!usesPerUnitLabor(resolveEstimateEngineVersion(access.version))) return { skipped: true };
+    // A price in another currency is not a price of this estimate: no conversion exists.
+    if (priceProposalCurrency(access.version.currency) !== currency) return { skipped: true };
+    const items = await readAllItemsForCopy(context.supabase, context.tenantId, access.version);
+    return { source: { access, items, label: { version_id: item.id, project_name: item.project_name,
+      version_number: item.version_number, status: item.status } } };
+  } catch (error) {
+    return isAccessRefusal(error) ? { skipped: true } : { unreadable: true };
+  }
+}
+
+/**
+ * Les devis émis (envoyés ou acceptés) au moteur 3 et dans la devise du brouillon que le membre peut ouvrir, les plus
+ * récents d'abord, jusqu'à en retenir 10 ou épuiser la liste. Un devis illisible pour une autre raison qu'un refus
+ * d'accès est compté : la recherche est alors partielle.
+ */
+async function readPreviousEstimates(context: Context, target: Access) {
+  const listed = await listEstimateImportSources({ exclude_version_id: target.version.id });
+  const issued = listed.items.filter((item) => ISSUED_STATUSES.has(item.status));
+  const currency = priceProposalCurrency(target.version.currency);
   const sources: PreviousSource[] = [];
-  for (const item of issued) {
-    if (sources.length >= PREVIOUS_ESTIMATES_MAX) break;
-    try {
-      const access = await getVersionAccessOrThrow(context.supabase, item.id, context);
-      if (!usesPerUnitLabor(resolveEstimateEngineVersion(access.version))) continue;
-      const items = await readAllItemsForCopy(context.supabase, context.tenantId, access.version);
-      sources.push({ access, items, label: { version_id: item.id, project_name: item.project_name, version_number: item.version_number,
-        status: item.status } });
-    } catch {
-      // A version that became unreadable between the list and its read is skipped: it is not a source this time.
+  let unreadable = 0;
+  for (let start = 0; start < issued.length && sources.length < PREVIOUS_ESTIMATES_MAX; start += PREVIOUS_ESTIMATES_WINDOW) {
+    const reads = await Promise.all(issued.slice(start, start + PREVIOUS_ESTIMATES_WINDOW)
+      .map((item) => readPreviousEstimate(context, item, currency)));
+    for (const read of reads) {
+      if (sources.length >= PREVIOUS_ESTIMATES_MAX) break;
+      if ("source" in read) sources.push(read.source);
+      else if ("unreadable" in read) unreadable += 1;
     }
   }
-  return sources;
+  return { sources, unreadable };
 }
 
 const priceKey = (item: ItemRow) =>
@@ -242,12 +271,13 @@ async function writerPus(target: Access, targetItems: readonly ItemRow[], operat
 async function buildProposals(input: { context: Context; target: Access; targetItems: ItemRow[]; lines: ItemRow[];
   catalogue: boolean; previous: boolean; only?: ReadonlyMap<string, string> }): Promise<Proposals> {
   const { context, target, lines } = input;
-  const currency = target.version.currency?.trim() || "EUR";
-  const [search, supplyTypes, previousSources] = await Promise.all([
+  const currency = priceProposalCurrency(target.version.currency);
+  const [search, supplyTypes, previousRead] = await Promise.all([
     input.catalogue ? searchCatalogue(target.version.id, lines) : Promise.resolve({ byQuery: new Map(), searches: 0, failures: 0 }),
     input.catalogue ? readSupplyTypes(context) : Promise.resolve([]),
-    input.previous ? readPreviousEstimates(context, target.version.id) : Promise.resolve([]),
+    input.previous ? readPreviousEstimates(context, target) : Promise.resolve({ sources: [], unreadable: 0 }),
   ]);
+  const previousSources = previousRead.sources;
   const conditions = await readConditions(context, [...search.byQuery.values()].flatMap((entry) => entry.suggestions));
   const previous = await previousEstimateProposals(context, target, lines, previousSources);
   const now = Date.now();
@@ -311,27 +341,34 @@ async function buildProposals(input: { context: Context; target: Access; targetI
   return {
     byLine, currentGross, origins,
     sources: { catalogue_searches: search.searches, catalogue_failures: search.failures,
-      previous_estimates: previousSources.map((source) => source.label) },
+      previous_estimates: previousSources.map((source) => source.label), unreadable_previous_estimates: previousRead.unreadable },
   };
 }
 
+/** The writer's own conditions, checked before anything is read or searched: a member who can write estimates. */
 async function readTarget(versionId: string) {
   const context = await getAuthenticatedContext();
+  assertCanWriteEstimateWorkflows(context.tenantRole);
   const target = await getVersionAccessOrThrow(context.supabase, versionId, context);
   assertV3(target);
-  const targetItems = await readAllItemsForCopy(context.supabase, context.tenantId, target.version);
-  return { context, target, targetItems };
+  return { context, target };
 }
 
+const readItems = (context: Context, target: Access) => readAllItemsForCopy(context.supabase, context.tenantId, target.version);
+
 export async function previewPriceProposals(versionId: string): Promise<PriceProposalPreview> {
-  const { context, target, targetItems } = await readTarget(versionId);
+  const { context, target } = await readTarget(versionId);
   assertDraftStatus(target.version.status);
+  // The search runs the writer's simulation: only the page that holds the draft's lease may run it.
+  await assertDraftLockOwnedByCurrentUser({ supabase: context.supabase, tenantId: context.tenantId, versionId: target.version.id,
+    userId: context.userId });
+  const targetItems = await readItems(context, target);
   const lines = targetItems.filter(isLineWithoutPrice);
   const proposals = await buildProposals({ context, target, targetItems, lines, catalogue: true, previous: true });
   const path = sectionPaths(targetItems);
   return priceProposalPreviewSchema.parse({
     version: { id: target.version.id, updated_at: target.version.updated_at, total_ht_cents: target.version.total_ht_cents,
-      currency: target.version.currency?.trim() || "EUR" },
+      currency: priceProposalCurrency(target.version.currency) },
     searched_line_count: lines.length,
     lines: lines.map((line) => ({
       line_id: line.id, title: line.title, unit_code: line.unit_code, quantity: line.quantity === null ? null : Number(line.quantity),
@@ -343,7 +380,8 @@ export async function previewPriceProposals(versionId: string): Promise<PricePro
           score: proposal.score, differences: proposal.differences, designation: proposal.designation,
           supply_cost_cents: proposal.supplyCostCents, hours_per_unit: proposal.hoursPerUnit, pu_ht_cents: proposal.puHtCents,
           line_gross_ht_cents: proposal.grossHtCents,
-          scope: proposal.scope, price_date: proposal.priceDate, is_stale: proposal.isStale, supplier_name: proposal.supplierName,
+          scope: proposal.scope, explicit_choice_required: requiresExplicitChoice(line, proposal),
+          price_date: proposal.priceDate, is_stale: proposal.isStale, supplier_name: proposal.supplierName,
           supplier_reference: proposal.supplierReference, product_reference: proposal.productReference,
           transport_mode: proposal.transportMode,
           origin_estimate: origin ? { ...origin, sold_pu_ht_cents: proposal.soldPuHtCents } : null,
@@ -360,10 +398,39 @@ const PLAN_ERROR_STATUS: Record<PriceProposalPlanErrorCode, 400 | 403 | 409 | 41
   PRICE_PROPOSAL_PRICE_CHANGED: 409, PRICE_PROPOSAL_INVALID_AMOUNT: 422,
 };
 
+type BatchResults = Extract<Awaited<ReturnType<typeof executeEstimateBatch>>, { committed: true }>["results"];
+
+function applyResult(input: PriceProposalApplyInput, items: readonly ItemRow[], lineIds: readonly string[],
+  results: BatchResults, version: { id: string; updated_at: string }): PriceProposalApplyResult {
+  const titleOf = new Map(items.map((item) => [item.id, item.title]));
+  const saved = new Map(results.flatMap((entry) => {
+    const item = entry.status === "ok" ? (entry.data as { item?: { id?: string; pu_ht_cents?: number | null } }).item : undefined;
+    return item?.id ? [[item.id, item.pu_ht_cents ?? null] as const] : [];
+  }));
+  const proposalOf = new Map(input.selections.map((selection) => [selection.line_id.toLowerCase(), selection.proposal_id]));
+  return priceProposalApplySchema.parse({
+    applied_count: lineIds.length,
+    lines: lineIds.map((id) => ({ line_id: id, title: titleOf.get(id) ?? "",
+      proposal_id: proposalOf.get(id.toLowerCase())!, pu_ht_cents: saved.get(id) ?? null })),
+    version: { id: version.id, updated_at: version.updated_at },
+  });
+}
+
 export async function applyPriceProposals(versionId: string, input: PriceProposalApplyInput,
   concurrencyToken: string | null): Promise<PriceProposalApplyResult> {
+  const { context, target } = await readTarget(versionId);
+  const targetItems = await readItems(context, target);
+  // A replay of a key that already succeeded returns that success, whatever the draft's token has become since.
+  const receipt = await getEstimateBatchReceipt(target.version.id, input.operation_key);
+  if (receipt) {
+    if (!priceProposalReplayMatches({ receipt: receipt.receipt, input })) {
+      throw conflict("Cette clé d’opération correspond à une autre application de prix. Aucun prix n’a été appliqué.",
+        undefined, "PRICE_PROPOSAL_IDEMPOTENCY_CONFLICT");
+    }
+    const lineIds = receipt.receipt.operations.map((operation) => String((operation as { id?: unknown }).id ?? ""));
+    return applyResult(input, targetItems, lineIds, receipt.results, receipt.version);
+  }
   if (!concurrencyToken?.trim()) throw badRequest("Jeton de concurrence manquant (If-Match).", undefined, "VERSION_TOKEN_REQUIRED");
-  const { context, target, targetItems } = await readTarget(versionId);
   assertDraftStatus(target.version.status);
   // The editor's queue sends its latest token: the search's own token proves the user saw these lines as they are.
   if (Date.parse(target.version.updated_at) !== Date.parse(input.target_updated_at)) {
@@ -386,7 +453,7 @@ export async function applyPriceProposals(versionId: string, input: PriceProposa
     throw new ApiError({ status: PLAN_ERROR_STATUS[error.code], code: error.code, message: `${error.message} Aucun prix n’a été appliqué.`,
       details: error.lineId ? { line_id: error.lineId } : undefined });
   }
-  const result = await executeEstimateBatch(target.version.id, operations as Parameters<typeof executeEstimateBatch>[1], {
+  const result = await executeEstimateBatch(target.version.id, operations as BatchOperations, {
     concurrencyToken, operationKey: input.operation_key, maxOperations: operations.length, targetItems,
   }).catch((error: unknown) => {
     if (error instanceof ApiError && error.code === "ESTIMATE_BATCH_RECEIPT_TOO_LARGE") {
@@ -395,24 +462,13 @@ export async function applyPriceProposals(versionId: string, input: PriceProposa
     }
     throw error;
   });
-  const titleOf = new Map(targetItems.map((item) => [item.id, item.title]));
   if (!result.committed) {
     const failed = result.results.at(-1);
-    const title = failed ? titleOf.get(operations[failed.index]?.id ?? "") : undefined;
+    const title = failed ? targetItems.find((item) => item.id === operations[failed.index]?.id)?.title : undefined;
     const code = failed?.status === "error" ? failed.code : "PRICE_PROPOSAL_REFUSED";
     const cause = failed?.status === "error" ? failed.message : "Application refusée.";
     throw new ApiError({ status: /CONFLICT|STALE|LOCK/.test(code) ? 409 : 400, code,
       message: `${title ? `« ${title} » : ` : ""}${cause} Aucun prix n’a été appliqué.` });
   }
-  const saved = new Map(result.results.flatMap((entry) => {
-    const item = entry.status === "ok" ? (entry.data as { item?: { id?: string; pu_ht_cents?: number | null } }).item : undefined;
-    return item?.id ? [[item.id, item.pu_ht_cents ?? null] as const] : [];
-  }));
-  const proposalOf = new Map(input.selections.map((selection) => [selection.line_id, selection.proposal_id]));
-  return priceProposalApplySchema.parse({
-    applied_count: operations.length,
-    lines: operations.map((operation) => ({ line_id: operation.id, title: titleOf.get(operation.id) ?? "",
-      proposal_id: proposalOf.get(operation.id)!, pu_ht_cents: saved.get(operation.id) ?? null })),
-    version: { id: result.version.id, updated_at: result.version.updated_at },
-  });
+  return applyResult(input, targetItems, operations.map((operation) => operation.id), result.results, result.version);
 }

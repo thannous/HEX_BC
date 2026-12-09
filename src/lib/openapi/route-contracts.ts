@@ -144,6 +144,7 @@ export type RouteContract = {
   tags: string[];
   pathParameters?: ParameterContract[];
   queryParameters?: ParameterContract[];
+  headerParameters?: ParameterContract[];
   body?: BodyContract;
   success?: SuccessContract[];
   rawErrors?: boolean;
@@ -160,7 +161,7 @@ function contractName(id: string, suffix: string): string {
 
 function toParameter(
   id: string,
-  location: "path" | "query",
+  location: "path" | "query" | "header",
   input: ParameterContract
 ): OpenApiParameterDefinition {
   return {
@@ -253,6 +254,9 @@ export function buildOpenApiRouteOperation(
       ...(input.queryParameters ?? []).map((parameter) =>
         toParameter(input.id, "query", parameter)
       ),
+      ...(input.headerParameters ?? []).map((parameter) =>
+        toParameter(input.id, "header", parameter)
+      ),
     ],
     requestBody: input.body ? toRequestBody(input.id, input.body) : undefined,
     responses,
@@ -263,6 +267,20 @@ const projectIdParameter: ParameterContract = {
   name: "projectId",
   schema: uuidSchema,
   description: "Identifiant UUID de l'affaire.",
+};
+/** Jeton de concurrence exact de la version (updated_at), obligatoire pour une écriture. */
+export const ifMatchRequiredHeaderParameter: ParameterContract = {
+  name: "if-match",
+  schema: z.string().trim().min(1, "Jeton de concurrence invalide."),
+  description: "Jeton de concurrence obligatoire (updated_at).",
+  required: true,
+};
+/** Page d'édition qui tient le bail du brouillon. */
+export const draftLockSessionHeaderParameter: ParameterContract = {
+  name: "x-estimate-draft-lock-session-id",
+  schema: uuidSchema,
+  description: "Identifiant UUID stable de la page d'edition qui tient le verrou du brouillon.",
+  required: true,
 };
 export const versionIdParameter: ParameterContract = {
   name: "versionId",

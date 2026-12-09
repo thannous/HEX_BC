@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { LoadingState } from "@/components/layout/loading-state";
 import { Alert } from "@/components/ui/alert";
@@ -18,7 +18,7 @@ import {
 import { NativeSelect } from "@/components/ui/native-select";
 import type { PriceProposalDialogProps } from "@/hooks/estimate-editor-view-props";
 import { downloadBlob } from "@/lib/browser-download";
-import { formatEUR } from "@/lib/money";
+import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { previewEstimatePriceProposals } from "@/lib/estimates/price-proposal-client";
 import {
   consultationCsv, consultationTsv, groupConsultationArticles,
@@ -36,7 +36,8 @@ type RowState = { proposalId: string | null; checked: boolean };
 type Group = PriceProposalConfidence | "none";
 
 const GROUPS: Array<{ key: Group; title: string; help: string }> = [
-  { key: "high", title: "Confiance élevée", help: "Même article (mots, cotes et unité) à un prix récent : cochées d’office." },
+  { key: "high", title: "Confiance élevée",
+    help: "Même article (mots, cotes et unité) à un prix récent : cochées d’office, sauf une fourniture seule (aucune pose comptée)." },
   { key: "medium", title: "Confiance moyenne", help: "Désignation proche sans cote contraire, ou prix ancien : à vérifier." },
   { key: "low", title: "Confiance faible", help: "Désignation seulement voisine : à vérifier ligne par ligne." },
   { key: "none", title: "Aucun prix comparable", help: "Rien dans le catalogue ni dans les devis émis, dans l’unité de la ligne." },
@@ -49,6 +50,8 @@ const SCOPE_LABEL: Record<PriceProposalScope, string> = {
   supply_only: "Fourniture seule", supply_and_labor: "Fourni posé", labor_only: "Pose seule", unknown: "Contenu non précisé",
 };
 const STATUS_LABEL: Record<string, string> = { sent: "envoyé", accepted: "accepté" };
+const SUPPLY_ONLY_WARNING = "Fourniture seule : aucune pose comptée";
+type Money = (cents: number) => string;
 const hours = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 });
 const quantityFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 const frenchDate = (value: string | null) => {
@@ -56,14 +59,22 @@ const frenchDate = (value: string | null) => {
   return Number.isFinite(time) ? new Date(time).toLocaleDateString("fr-FR") : null;
 };
 
+/** Amounts in the draft's own currency, as the editor shows them. */
+function moneyFormatter(currency: string): Money {
+  const supported = normalizeEstimateCurrency(currency);
+  if (supported) return (cents) => formatCurrency(cents, supported);
+  const amount = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (cents) => `${amount.format(cents / 100)} ${currency.trim().toUpperCase()}`;
+}
+
 /** Source of a price in the words of the estimator: offer, catalogue article or issued estimate, with its date. */
-function sourceText(proposal: PriceProposalView) {
+function sourceText(proposal: PriceProposalView, money: Money) {
   const date = frenchDate(proposal.price_date);
   if (proposal.source === "previous_estimate" && proposal.origin_estimate) {
     const origin = proposal.origin_estimate;
     return `Devis ${STATUS_LABEL[origin.status] ?? origin.status} « ${origin.project_name} » v${origin.version_number}` +
       `${date ? ` du ${date}` : ""} — ligne « ${proposal.designation} »` +
-      `${origin.sold_pu_ht_cents !== null ? `, vendue ${formatEUR(origin.sold_pu_ht_cents)} HT/u` : ""}`;
+      `${origin.sold_pu_ht_cents !== null ? `, vendue ${money(origin.sold_pu_ht_cents)} HT/u` : ""}`;
   }
   const article = `article « ${proposal.designation} »${proposal.product_reference ? ` (réf. ${proposal.product_reference})` : ""}`;
   if (proposal.source === "supplier_offer") {
@@ -73,10 +84,11 @@ function sourceText(proposal: PriceProposalView) {
   return `Prix de référence du catalogue${date ? ` du ${date}` : ""} — ${article}`;
 }
 
-function optionLabel(proposal: PriceProposalView) {
+function optionLabel(proposal: PriceProposalView, money: Money) {
   const source = proposal.source === "previous_estimate" ? `Devis « ${proposal.origin_estimate?.project_name ?? ""} »`
     : proposal.source === "supplier_offer" ? `Offre ${proposal.supplier_name ?? ""}` : "Prix catalogue";
-  return `${formatEUR(proposal.pu_ht_cents)} HT/u · ${source} · ${SCOPE_LABEL[proposal.scope]} · confiance ${CONFIDENCE_LABEL[proposal.confidence].toLowerCase()}`;
+  const scope = proposal.explicit_choice_required ? SUPPLY_ONLY_WARNING : SCOPE_LABEL[proposal.scope];
+  return `${money(proposal.pu_ht_cents)} HT/u · ${source} · ${scope} · confiance ${CONFIDENCE_LABEL[proposal.confidence].toLowerCase()}`;
 }
 
 function groupOf(line: PriceProposalPreviewLine): Group {
@@ -86,7 +98,9 @@ function groupOf(line: PriceProposalPreviewLine): Group {
 function initialRows(preview: PriceProposalPreview): Record<string, RowState> {
   return Object.fromEntries(preview.lines.map((line) => {
     const best = line.proposals[0];
-    return [line.line_id, { proposalId: best?.proposal_id ?? null, checked: best?.confidence === "high" }];
+    // A supply-only price counts no installation: it is never checked for the estimator.
+    return [line.line_id, { proposalId: best?.proposal_id ?? null,
+      checked: best?.confidence === "high" && !best.explicit_choice_required }];
   }));
 }
 
@@ -102,7 +116,10 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  /** One operation key per request: a retry of the same selection replays the write instead of doing it twice. */
+  const operationRef = useRef<{ request: string; key: string } | null>(null);
   const isBusy = isSearching || isSubmitting;
+  const money = useMemo(() => moneyFormatter(preview?.version.currency ?? "EUR"), [preview]);
 
   const search = useCallback(async () => {
     setIsSearching(true);
@@ -154,8 +171,13 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
       .map((line) => ({ ...line, id: line.line_id })));
   }, [preview, selections]);
 
-  function updateRow(lineId: string, patch: Partial<RowState>) {
-    setRows((current) => ({ ...current, [lineId]: { ...(current[lineId] ?? { proposalId: null, checked: false }), ...patch } }));
+  function updateRow(line: PriceProposalPreviewLine, patch: Partial<RowState>) {
+    setRows((current) => {
+      const row = { ...(current[line.line_id] ?? { proposalId: null, checked: false }), ...patch };
+      // Choosing a supply-only price leaves the line unchecked: the estimator checks it himself.
+      if (patch.proposalId !== undefined && chosenProposal(line, row)?.explicit_choice_required) row.checked = false;
+      return { ...current, [line.line_id]: row };
+    });
   }
 
   function checkGroup(group: Group, checked: boolean) {
@@ -163,7 +185,9 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
       const next = { ...current };
       for (const line of grouped.get(group) ?? []) {
         const row = next[line.line_id];
-        if (row?.proposalId) next[line.line_id] = { ...row, checked };
+        const proposal = chosenProposal(line, row);
+        // « Tout accepter » never takes a supply-only price: it is retained line by line.
+        if (row && proposal && !(checked && proposal.explicit_choice_required)) next[line.line_id] = { ...row, checked };
       }
       return next;
     });
@@ -186,14 +210,17 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
     if (!preview || selections.length === 0) return;
     setIsSubmitting(true);
     setSubmitError(null);
+    const request = {
+      target_updated_at: preview.version.updated_at,
+      selections: selections.map(({ line, proposal }) => ({
+        line_id: line.line_id, proposal_id: proposal.proposal_id,
+        expected_supply_cost_cents: proposal.supply_cost_cents, expected_pu_ht_cents: proposal.pu_ht_cents,
+      })),
+    };
+    const signature = JSON.stringify(request);
+    if (operationRef.current?.request !== signature) operationRef.current = { request: signature, key: crypto.randomUUID() };
     try {
-      await onConfirm({
-        target_updated_at: preview.version.updated_at, operation_key: crypto.randomUUID(),
-        selections: selections.map(({ line, proposal }) => ({
-          line_id: line.line_id, proposal_id: proposal.proposal_id,
-          expected_supply_cost_cents: proposal.supply_cost_cents, expected_pu_ht_cents: proposal.pu_ht_cents,
-        })),
-      });
+      await onConfirm({ ...request, operation_key: operationRef.current.key });
       onClose();
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Impossible d’appliquer les prix.");
@@ -203,6 +230,7 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
   }
 
   const proposedCount = (preview?.lines ?? []).filter((line) => line.proposals.length > 0).length;
+  const unreadableSources = preview ? preview.sources.unreadable_previous_estimates + preview.sources.catalogue_failures : 0;
 
   return (
     <Dialog open={isOpen} closeOnOutsidePress={false} onOpenChange={(open) => { if (!open && !isBusy) onClose(); }}>
@@ -241,14 +269,22 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                         : "aucun devis émis au moteur 3 à reprendre"}
                     </p>
                   </div>
+                  {unreadableSources > 0 ? (
+                    <Alert variant="warning" data-testid="price-proposal-partial">
+                      Recherche partielle : {plural(unreadableSources, "source illisible", "sources illisibles")}
+                      {preview.sources.unreadable_previous_estimates > 0
+                        ? ` (dont ${plural(preview.sources.unreadable_previous_estimates, "devis émis", "devis émis")})` : ""}.
+                      Des prix existants ont pu ne pas être trouvés ; relancez la recherche plus tard.
+                    </Alert>
+                  ) : null}
 
                   <section aria-labelledby="price-proposal-impact-title"
                     className="rounded-control border border-border bg-surface-subtle p-4">
                     <h3 id="price-proposal-impact-title" className="text-sm font-medium text-foreground">Impact sur le total HT</h3>
                     <p data-testid="price-proposal-impact" className="mt-1 text-sm text-foreground">
                       {plural(selections.length, "prix coché", "prix cochés")} : {impactCents >= 0 ? "+" : "−"}
-                      {formatEUR(Math.abs(impactCents))} HT · total HT actuel {formatEUR(preview.version.total_ht_cents)}, soit environ{" "}
-                      {formatEUR(preview.version.total_ht_cents + impactCents)} HT
+                      {money(Math.abs(impactCents))} HT · total HT actuel {money(preview.version.total_ht_cents)}, soit environ{" "}
+                      {money(preview.version.total_ht_cents + impactCents)} HT
                     </p>
                     <p className="mt-1 text-xs text-foreground-secondary">
                       Montant brut des lignes (quantité × PU de ce devis), avant remise et arrondi du devis, recalculés à
@@ -281,8 +317,8 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
                         </div>
                         <ul className="grid gap-2" aria-labelledby={titleId}>
                           {lines.map((line) => (
-                            <ProposalRow key={line.line_id} line={line} row={rows[line.line_id]} disabled={isBusy}
-                              onChange={(patch) => updateRow(line.line_id, patch)} />
+                            <ProposalRow key={line.line_id} line={line} row={rows[line.line_id]} disabled={isBusy} money={money}
+                              onChange={(patch) => updateRow(line, patch)} />
                           ))}
                         </ul>
                       </section>
@@ -330,10 +366,11 @@ export function PriceProposalDialog({ isOpen, targetVersionId, onClose, prepareS
   );
 }
 
-function ProposalRow({ line, row, disabled, onChange }: {
+function ProposalRow({ line, row, disabled, money, onChange }: {
   line: PriceProposalPreviewLine;
   row: RowState | undefined;
   disabled: boolean;
+  money: Money;
   onChange: (patch: Partial<RowState>) => void;
 }) {
   const proposal = chosenProposal(line, row);
@@ -357,7 +394,9 @@ function ProposalRow({ line, row, disabled, onChange }: {
                 <Badge size="sm" variant={CONFIDENCE_VARIANT[proposal.confidence]}>
                   Confiance {CONFIDENCE_LABEL[proposal.confidence].toLowerCase()}
                 </Badge>
-                <Badge size="sm" variant="info">{SCOPE_LABEL[proposal.scope]}</Badge>
+                {proposal.explicit_choice_required
+                  ? <Badge size="sm" variant="warning">{SUPPLY_ONLY_WARNING}</Badge>
+                  : <Badge size="sm" variant="info">{SCOPE_LABEL[proposal.scope]}</Badge>}
                 {proposal.is_stale ? <Badge size="sm" variant="warning">Prix ancien</Badge> : null}
               </>
             ) : <Badge size="sm" variant="neutral">Aucun prix comparable</Badge>}
@@ -366,18 +405,24 @@ function ProposalRow({ line, row, disabled, onChange }: {
           {line.proposals.length > 1 ? (
             <NativeSelect aria-label={`Prix proposé pour « ${line.title} »`} value={row?.proposalId ?? ""} disabled={disabled}
               onChange={(event) => onChange({ proposalId: event.target.value || null })}>
-              {line.proposals.map((entry) => <option key={entry.proposal_id} value={entry.proposal_id}>{optionLabel(entry)}</option>)}
+              {line.proposals.map((entry) => <option key={entry.proposal_id} value={entry.proposal_id}>{optionLabel(entry, money)}</option>)}
             </NativeSelect>
           ) : null}
           {proposal ? (
             <>
               <p data-testid="price-proposal-price" className="text-sm text-foreground">
-                PU proposé <strong>{formatEUR(proposal.pu_ht_cents)} HT</strong>
-                {line.unit_code ? ` /${line.unit_code}` : ""} · ligne {formatEUR(proposal.line_gross_ht_cents)} HT
-                {proposal.supply_cost_cents !== null ? ` · coût fourniture ${formatEUR(proposal.supply_cost_cents)}` : ""}
+                PU proposé <strong>{money(proposal.pu_ht_cents)} HT</strong>
+                {line.unit_code ? ` /${line.unit_code}` : ""} · ligne {money(proposal.line_gross_ht_cents)} HT
+                {proposal.supply_cost_cents !== null ? ` · coût fourniture ${money(proposal.supply_cost_cents)}` : ""}
                 {proposal.hours_per_unit ? ` · ${hours.format(proposal.hours_per_unit)} h/u` : ""}
               </p>
-              <p className="text-xs text-foreground-secondary">{sourceText(proposal)}</p>
+              <p className="text-xs text-foreground-secondary">{sourceText(proposal, money)}</p>
+              {proposal.explicit_choice_required ? (
+                <p data-testid="price-proposal-supply-only" className="text-xs font-medium text-warning">
+                  {SUPPLY_ONLY_WARNING} sur cette ligne. Ce prix n’est jamais coché d’office : cochez-le ligne par ligne si la
+                  pose est chiffrée ailleurs.
+                </p>
+              ) : null}
               <p className="text-xs text-foreground-secondary">
                 {proposal.scope === "supply_only"
                   ? "Comprend la fourniture seule : la pose n’est pas chiffrée par ce prix."

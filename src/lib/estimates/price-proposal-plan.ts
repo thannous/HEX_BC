@@ -15,6 +15,7 @@ import { hasPriceReuseInput } from "@/lib/estimates/price-reuse-plan";
 import type { SupplierOfferConditions } from "@/lib/estimates/supplier-offer-conditions";
 import { supplierOfferIneligibility } from "@/lib/estimates/supplier-offer-eligibility";
 import { alternativePriceForLineUnit } from "@/lib/estimates/supplier-offer-purchase-unit";
+import { isSupplierAlternativeCurrencyCompatible } from "@/lib/estimates/supplier-preselection";
 import { measurementUnitToken, normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 export const PRICE_PROPOSAL_SOURCES = ["previous_estimate", "supplier_offer", "catalogue_reference"] as const;
@@ -101,6 +102,19 @@ export function isLineWithoutPrice(line: PriceProposalLine): boolean {
 
 /** La fourniture n'est pas due sur une pose : le catalogue ne la chiffre pas. */
 const acceptsSupplyPrice = (line: PriceProposalLine) => line.line_nature !== "labor_only" && line.line_nature !== "pose_only";
+
+/** Devise d'une version ou d'une source, en code majuscule (EUR par défaut, comme l'éditeur). */
+export function priceProposalCurrency(currency: string | null | undefined) {
+  return (currency?.trim() || "EUR").toUpperCase();
+}
+
+/**
+ * Une fourniture seule ne compte aucune pose : sur une ligne qui ne se dit pas elle-même « fourniture seule », elle
+ * n'est jamais cochée d'office ni par groupe. Le chiffreur la retient ligne par ligne.
+ */
+export function requiresExplicitChoice(line: Pick<PriceProposalLine, "line_nature">, proposal: Pick<PriceProposalCandidate, "scope">) {
+  return proposal.scope === "supply_only" && line.line_nature !== "supply_only";
+}
 
 function confidenceOf(exact: boolean, score: number, stale: boolean): PriceProposalConfidence {
   if (exact) return stale ? "medium" : "high";
@@ -195,7 +209,8 @@ export function cataloguePriceProposals(input: {
       });
     }
     // The article's own reference price, in the article's unit: no conversion exists for it.
-    const referencePrice = suggestion.price_source === "reference" ? suggestion.adjusted_unit_price_cents : 0;
+    const referencePrice = suggestion.price_source === "reference" && isSupplierAlternativeCurrencyCompatible(suggestion, input.currency)
+      ? suggestion.adjusted_unit_price_cents : 0;
     if (priceProposalUnitToken(suggestion.unit) === lineUnit && validCents(referencePrice)) {
       const stale = isOlderThan(suggestion.updated_at, input.stalePriceDays, input.now);
       const transportMode = suggestion.transport_mode ?? null;
@@ -353,5 +368,36 @@ export function planPriceProposalOperations(input: {
       throw new PriceProposalPlanError("PRICE_PROPOSAL_INVALID_AMOUNT", `« ${line.title} » : montant invalide.`, line.id);
     }
     return priceProposalOperation(line.id, proposal, input.newSelectionId);
+  });
+}
+
+/**
+ * Une clé d'opération déjà validée correspond-elle à cette demande ? Même jeton de recherche, mêmes lignes et, pour
+ * chacune, même source (offre ou article) au même PR FO. Ni le jeton de sélection de l'origine FO, tiré au hasard, ni
+ * le PU, recalculé par l'écrivain, ne sont comparés.
+ */
+export function priceProposalReplayMatches(input: {
+  receipt: { expected_updated_at: string; operations: readonly unknown[] };
+  input: { target_updated_at: string; selections: readonly PriceProposalSelection[] };
+}): boolean {
+  const { receipt, input: request } = input;
+  if (Date.parse(receipt.expected_updated_at) !== Date.parse(request.target_updated_at)) return false;
+  if (receipt.operations.length !== request.selections.length) return false;
+  const selections = new Map(request.selections.map((selection) => [selection.line_id.toLowerCase(), selection]));
+  const seen = new Set<string>();
+  return receipt.operations.every((raw) => {
+    const operation = raw as { op?: unknown; id?: unknown; data?: Record<string, unknown> | null };
+    if (operation.op !== "update" || typeof operation.id !== "string") return false;
+    const id = operation.id.toLowerCase();
+    const selection = selections.get(id);
+    if (!selection || seen.has(id)) return false;
+    seen.add(id);
+    const data = operation.data ?? {};
+    const [kind, sourceId] = selection.proposal_id.toLowerCase().split(":");
+    const offerId = typeof data.selected_supplier_price_id === "string" ? data.selected_supplier_price_id.toLowerCase() : null;
+    if (kind === "offer" ? offerId !== sourceId : offerId !== null) return false;
+    if (kind === "article" && String(data.product_id ?? "").toLowerCase() !== sourceId) return false;
+    const cost = typeof data.unit_price_ht_cents === "number" ? data.unit_price_ht_cents : null;
+    return selection.expected_supply_cost_cents === null ? !cost : cost === selection.expected_supply_cost_cents;
   });
 }
