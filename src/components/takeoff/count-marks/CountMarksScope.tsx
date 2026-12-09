@@ -593,7 +593,9 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     setAnnouncement(`Repère retiré page ${page}, non enregistré.`);
   }, [markOf, page, refuseGesture, touchesInFlight, updateDraft]);
 
-  const removeLegendMarks = useCallback((markIds: readonly string[]) => {
+  // Several marks removed at once (the legend's, or a shared band's duplicates): one batch, refused whole when the draft
+  // it makes would pass one save's limit, so no mark disappears that could not be saved.
+  const removeLegendMarks = useCallback((markIds: readonly string[], removal?: { reason: TakeoffCountMarkRemovalReason; note: string | null }) => {
     if (!markIds.length || refuseGesture() || pointingBlocked || savingRef.current) return false;
     const selected = new Set(markIds);
     const targets = listed.filter(({ markId, mark, state }) => mark && canRemoveRecordedCountMark(state) && selected.has(markId));
@@ -601,15 +603,17 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     if (!session || session.draft.answerId !== answerId || targets.length !== selected.size) return false;
     const intent = newKey();
     const removeAll = (draft: CountMarkDraft) => targets.reduce((next, mark) => draftRemove(next, {
-      id: newKey(), markId: mark.markId, page, state: mark.state, reason: "legend_or_detail", note: null,
+      id: newKey(), markId: mark.markId, page, state: mark.state, reason: removal?.reason ?? "legend_or_detail",
+      note: removal?.note ?? null,
     }, intent), draft);
     const next = removeAll(session.draft);
     if (!countMarksEditRequestSchema.safeParse(draftCommand(next)).success) {
-      setNotice("Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours ou encadrez une zone plus petite.");
+      setNotice(removal ? "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours, puis retirez ces repères."
+        : "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours ou encadrez une zone plus petite.");
       return false;
     }
     if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return false;
-    setAnnouncement(`${targets.length} repère${targets.length > 1 ? "s retirés" : " retiré"} dans la légende, à enregistrer.`);
+    setAnnouncement(`${targets.length} repère${targets.length > 1 ? "s retirés" : " retiré"}${removal ? "" : " dans la légende"}, à enregistrer.`);
     return true;
   }, [answerId, listed, page, pointingBlocked, refuseGesture, updateDraft]);
 

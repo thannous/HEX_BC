@@ -221,6 +221,29 @@ ou des tracés à la main du poste sur ce plan : rien en un geste. Une longueur
 sous le seuil de confiance ou dont la ligne porte un doute est montrée avec ses
 doutes, sans le bouton.
 
+## Bande commune entre deux feuilles
+
+Un niveau dessiné sur deux feuilles qui se recouvrent (Z1, Z2) compterait deux
+fois leur partie commune. « Déclarer une bande commune » la fait tracer
+(rectangle ou polygone), nommer les deux feuilles et dire laquelle la compte ;
+l'autre feuille la place à son tour, avec son propre contour.
+
+Sur la feuille qui ne la compte pas :
+
+- la part d'une longueur dans la bande, ou d'une surface dans une bande
+  convexe, sort du total, une seule fois si des bandes se chevauchent ; le tracé
+  reste entier ;
+- une surface touchée par une bande à angle rentrant bloque « Retenir » ;
+- la note de « Retenir » garde toujours le montant exclu (« 12,40 m exclus :
+  bande commune comptée sur Z1 ») ;
+- « Retirer ces repères » retire comme doublons les repères du poste dans la
+  bande ;
+- une longueur de la lecture automatique qui la traverse est signalée ;
+  « Retenir cette longueur » s'ouvre sur la longueur hors bande.
+
+Les bandes restent dans ce navigateur, pour l'affaire : rien en base ni au devis
+hors de la saisie confirmée et de sa note.
+
 ## Droits et figement
 
 Tout lecteur de l'affaire voit les tracés. Seul un opérateur du métré de
