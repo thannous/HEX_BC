@@ -1,4 +1,4 @@
-import { readItemKey } from "@/lib/takeoff/bench/item-keys";
+import { readInchSizes, readItemKey } from "@/lib/takeoff/bench/item-keys";
 import { normalizeTakeoffZone, takeoffLevelTokens } from "@/lib/takeoff/page-triage";
 import { findNetworkDiameterEntries } from "@/lib/takeoff/rules/network-diameters";
 import { MATERIALS, NETWORKS, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
@@ -96,14 +96,13 @@ export function sheetPlaces(planName: string | null, pageTexts: readonly string[
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /**
- * A size as printed: inches with their mark (« 1/2" », « 1"1/4 », « 1 1/4" », « 1-1/4" », « 3/4 pouce », never a pair), a DN, a diameter, an
- * ID/OD pair (« 20/22 »). « 400x200 » (a duct) or « 3x2,5 » (a cable) are the dimensions of other trades, never a pipe's.
+ * A size as printed, once the inch sizes are read (bench/item-keys.ts readInchSizes, as every reader of designations
+ * reads them): a DN, a diameter, an ID/OD pair (« 20/22 »). A fraction still followed by its inch mark is never a pair.
+ * « 400x200 » (a duct) or « 3x2,5 » (a cable) are the dimensions of other trades, never a pipe's.
  */
-const INCH_MARK = String.raw`(?:"|''|″|”|\s*pouces?\b)`;
 const PRINTED_SIZE = new RegExp([
-  String.raw`(?<![\d.,/])(?:\d{1,2}(?:\s+|-)\d{1,2}\/\d{1,2}${INCH_MARK}|\d+(?:"|'')\d+\/\d+(?:"|'')?|\d+(?:\s*\/\s*\d+)?${INCH_MARK})`,
   String.raw`(?:\bdn|[øφ⌀])\s*\d+(?:[.,]\d+)?`,
-  String.raw`(?<![\d.,/])\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?(?![\d.,]|${INCH_MARK})`,
+  String.raw`(?<![\d.,/])\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?(?![\d.,"])`,
 ].join("|"), "gu");
 
 function outerDiameters(size: string, network: NetworkCode | null, material: MaterialCode | null) {
@@ -169,21 +168,20 @@ function readKey(poste: PreselectionPoste): PosteKey {
 
 type PrintedSize = { printed: string; generic: readonly number[] };
 
-/** The sizes a text prints, each once, as a label prints them (« Ø 100 », « DN 100 », « 20/22 »). */
+/**
+ * The sizes a text prints, each once, as a label prints them (« Ø 100 », « DN 100 », « 20/22 »), its inches as the
+ * generic reader reads them (« 1"1/4 », « 1/2" »).
+ */
 function printedSizes(text: string) {
-  const found = (fold(text).match(PRINTED_SIZE) ?? []).map((size) => {
-    // A mixed number of inches is one size, as the table writes it: « 1 1/4" », « 1-1/4" » are « 1"1/4 ».
-    const mixed = /^(\d+)(?:\s+|-)(\d+\/\d+)/.exec(size);
-    if (mixed) return `${mixed[1]}"${mixed[2]}`;
+  const inches = readInchSizes(fold(text));
+  const others = (inches.rest.match(PRINTED_SIZE) ?? []).map((size) => {
     const compacted = size.replace(/\s+/g, "");
     const value = /\d+(?:[.,]\d+)?$/.exec(compacted)?.[0] ?? compacted;
     if (compacted.startsWith("dn")) return `DN ${value}`;
     if (/^[øφ⌀]/u.test(compacted)) return `Ø ${value}`;
-    // Inches as the diameter table writes them: « 1/2" », « 1"1/4 ».
-    const inches = compacted.replace(/pouces?|''|″|”/gu, '"');
-    return inches.includes('"') ? inches.replace(/"$/, "").replace(/^(\d+(?:\/\d+)?)$/, '$1"') : compacted;
+    return compacted;
   });
-  return [...new Set(found)];
+  return [...new Set([...inches.sizes, ...others])];
 }
 
 /**
@@ -359,13 +357,15 @@ const PRINTED_SIZE_UNIT = new RegExp(`(?:${PRINTED_SIZE.source})(?:\\s*mm(?![\\p
  * words (« Feuille 20/22 ») is none.
  */
 export function labelNamesPipe(text: string) {
-  let rest = fold(text).replace(PRINTED_SLOPE, " ");
+  const inches = readInchSizes(fold(text).replace(PRINTED_SLOPE, " "));
+  let rest = inches.rest;
   const clue = clueFromLabel(text, { measure: null, places: [] });
   // A percentage without « pente » is a slope only after a size, in a text naming a network or a material (« Ø110 mm
   // EU 2 % »): a title block's « 90 % EF » or « 20/22 90 % » is none.
   const percentages = [...rest.matchAll(PERCENTAGE)];
   if (percentages.length) {
-    const size = rest.search(PRINTED_SIZE);
+    const sizes = [...inches.at, rest.search(PRINTED_SIZE)].filter((index) => index >= 0);
+    const size = sizes.length ? Math.min(...sizes) : -1;
     if (size < 0 || percentages.some(({ index }) => index < size) || !(clue.network || clue.material)) return false;
     rest = rest.replace(PERCENTAGE, " ");
   }

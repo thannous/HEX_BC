@@ -237,6 +237,26 @@ function inchText(match: readonly string[]) {
   return `${alone ?? inches}"`;
 }
 
+/**
+ * The inch sizes a text prints, in order, as the diameter table writes them (« 1"1/4 », « 3/4" », « 2" »), and the text
+ * left with each replaced by a space (`at`: where each stood in it). Every reader of inches reads them here (« Postes
+ * compatibles » too), so that a new way of printing them is read the same everywhere.
+ */
+export function readInchSizes(text: string): { sizes: string[]; at: number[]; rest: string } {
+  const sizes: string[] = [];
+  const at: number[] = [];
+  let removed = 0;
+  const marked = unquote(text).replace(/[″”“]|''/g, "\"").replace(/\s*\bpouces?\b/gi, "\"");
+  const rest = marked.replace(INCH_SIZE, (...match: Array<string | number>) => {
+    const printed = String(match[0]);
+    at.push(Number(match.at(-2)) - removed);
+    removed += printed.length - 1;
+    sizes.push(inchText(match.slice(0, 7).map((group) => group as string)));
+    return " ";
+  });
+  return { sizes, at, rest };
+}
+
 type DiameterRead = Read<ItemDiameter> | { found: true; unknown: true };
 
 const AFTER_DN_OR_DIAMETER = /(?:\bDN|[Øø⌀])\s*-?\s*\d+(?:[.,]\d+)?$/iu;
@@ -298,11 +318,9 @@ function readDiameterField(text: string, material: MaterialCode | null): Diamete
     if (entries.length > 0) values.push({ printed, entries });
     else if (unknownWithoutEntry) unknown = true;
   };
-  const marked = unquote(text).replace(/[″”“]|''/g, "\"").replace(/\s*\bpouces?\b/gi, "\"");
-  let normalized = normalizeDimensionText(marked.replace(INCH_SIZE, (...match: string[]) => {
-    resolve(inchText(match), true);
-    return " ";
-  }));
+  const inches = readInchSizes(text);
+  for (const printed of inches.sizes) resolve(printed, true);
+  let normalized = normalizeDimensionText(inches.rest);
   for (const { kind, pattern, value } of DIMENSION_PATTERNS) {
     normalized = normalized.replace(pattern, (...match: string[]) => {
       // The thickness pattern (« ep 32 mm ») shares the mm kind: it is never a diameter.

@@ -155,7 +155,7 @@ describe("rankPostesForClue", () => {
     expect(count("EF DN15", [reducer])).toEqual([reducer.itemId]);
     expect(count("EF DN50", [reducer])).toEqual([]);
     expect(readPosteKey(reducer).sizes).toEqual([{ printed: '1"1/4', outer: [42.4] }, { printed: '1/2"', outer: [21.3] }]);
-    for (const label of ['Tube acier EF 1-1/4"', 'Tube acier EF 1"1/4', 'Tube acier EF 1 1/4"']) {
+    for (const label of ['Tube acier EF 1-1/4"', 'Tube acier EF 1"1/4', 'Tube acier EF 1 1/4"', 'Tube acier EF 1" 1/4"']) {
       expect(readPosteKey(poste(label, "ml", ALIMENTATION)).sizes.map(({ outer }) => outer)).toEqual([[42.4]]);
     }
     const tube = poste('Tube acier 1-1/4"', "ml", ALIMENTATION);
@@ -163,6 +163,20 @@ describe("rankPostesForClue", () => {
     // An inch size the table does not have restricts nothing, never another size.
     const odd = poste('Raccord acier EF 7 5/8"', "u", ALIMENTATION);
     expect(count("EF DN15", [odd])).toEqual([odd.itemId]);
+  });
+
+  it("reads inches as the generic reader does: « 1\" 1/4\" 1/2\" » is a reducer 1\"1/4 to 1/2\", never a 1\" size", () => {
+    const reducer = poste('Réduction acier EF 1" 1/4" 1/2"', "u", ALIMENTATION);
+    const count = (printed: string) => rankPostesForClue(clueFromLabel(printed, { measure: "count", places: [] }), [reducer]).map(({ itemId }) => itemId);
+    expect(readPosteKey(reducer).sizes).toEqual([{ printed: '1"1/4', outer: [42.4] }, { printed: '1/2"', outer: [21.3] }]);
+    expect(count("EF DN32")).toEqual([reducer.itemId]);
+    expect(count("EF DN15")).toEqual([reducer.itemId]);
+    expect(count("EF DN25")).toEqual([]);
+    expect(count("EF DN50")).toEqual([]);
+    // A label printing its inches so, with a slope after them, is a pipe annotation; a slope before them is not.
+    expect(labelNamesPipe('EF acier 1" 1/4" pente 1 %')).toBe(true);
+    expect(labelNamesPipe('EF acier 1-1/4" 2 %')).toBe(true);
+    expect(labelNamesPipe('2 % EF acier 1-1/4"')).toBe(false);
   });
 
   it("compares an outer diameter printed outside the table with a poste's resolved one, in mm", () => {
