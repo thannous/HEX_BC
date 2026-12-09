@@ -104,3 +104,52 @@ it("asks of a copy drawn at another size than the model and the copies sharing i
   const pins = index.match([0], { onePerPathSet: true });
   expect(pins.map(({ scale, doubts }) => [Math.round(scale * 100) / 100, doubts])).toEqual([[1, []], [1, []], [1, []], [2, ["size"]]]);
 });
+
+// A fill and a closed outline sharing their vertex count, centroid and box but not their contour (a filled diamond inscribed
+// in a stroked square) are two parts of the symbol: the fill is kept, and a filled square is no copy of it.
+it("keeps a fill whose contour differs from the outline around it, and counts no filled square for that symbol", () => {
+  const black = { layer: null, color: "#000000" }, fill = { layer: null, color: "#000000", fill: true };
+  const diamond = (x: number) => [x + 5, 0, x + 10, 5, x + 5, 10, x, 5];
+  const page = drawnPage([
+    { xy: square(0, 0), closed: true }, { xy: diamond(0), closed: true, group: 1 },
+    { xy: square(40, 0), closed: true }, { xy: diamond(40), closed: true, group: 1 },
+    { xy: square(80, 0), closed: true, group: 1 },
+  ], [black, fill]);
+  const index = indexSymbolPage(page);
+  const pins = index.match(index.inside({ x0: -1, y0: -1, x1: 11, y1: 11 }), { onePerPathSet: true });
+  expect(pins.filter(({ doubts }) => doubts.length === 0).map(({ x }) => x)).toEqual([5, 45]);
+  // The same contour from another starting vertex and the other way round is still one subpath painted twice.
+  const twice = drawnPage([
+    { xy: [10, 0, 0, 0, 0, 10, 10, 10], closed: true, group: 1 }, { xy: square(0, 0), closed: true },
+    { xy: square(40, 0), closed: true, group: 1 },
+  ], [black, fill]);
+  const both = indexSymbolPage(twice);
+  expect(both.match(both.inside({ x0: -1, y0: -1, x1: 11, y1: 11 }), { onePerPathSet: true })
+    .map(({ x, doubts }) => [x, doubts])).toEqual([[5, []], [45, []]]);
+});
+
+// Subpath ids are a page's own: on another page, the copy made of the pattern's ids is not the model, and its size is judged.
+it("finds the model only on the page its pattern was taken on", () => {
+  const black = { layer: null, color: "#000000" };
+  const source = indexSymbolPage(drawnPage([{ xy: square(0, 0), closed: true }], [black]));
+  const target = indexSymbolPage(drawnPage([
+    { xy: square(0, 0, 20), closed: true }, { xy: square(40, 0), closed: true }, { xy: square(80, 0), closed: true },
+  ], [black]));
+  const pattern = source.pattern([0]);
+  const elsewhere = target.matchPattern(pattern, { onePerPathSet: true, modelPage: false }).pins;
+  expect(elsewhere.some(({ model }) => model)).toBe(false);
+  expect(target.matchPattern(pattern, { onePerPathSet: true }).pins.find(({ x }) => x === 10)?.model).toBe(true);
+});
+
+// A symmetric symbol with differently coloured parts: a pose may swap the colours, another match them. The copy is judged
+// by its least doubtful pose, whatever order its strokes were painted in.
+it("judges a symmetric copy by its least doubtful pose, whatever the order of its strokes", () => {
+  const black = { layer: null, color: "#000000" }, blue = { layer: null, color: "#0059e6" };
+  const page = drawnPage([
+    { xy: [0, 5, 10, 5] }, { xy: [5, 0, 5, 10], group: 1 },
+    { xy: [45, 0, 45, 10], group: 1 }, { xy: [40, 5, 50, 5] },
+  ], [black, blue]);
+  const index = indexSymbolPage(page);
+  const pins = index.matchPattern(index.pattern([0, 1]), { onePerPathSet: true }).pins;
+  expect(pins.map(({ x, doubts }) => [x, doubts])).toEqual([[5, []], [45, []]]);
+});

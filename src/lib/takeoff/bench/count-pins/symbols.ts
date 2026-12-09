@@ -109,11 +109,28 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     return found;
   }
   const sameBounds = (a: number, b: number) => [0, 1, 2, 3].every((k) => Math.abs(bounds[4 * a + k] - bounds[4 * b + k]) <= EPS);
-  // A fill with its outline stroked over it (two paints of one subpath): the outline stands for both, marked filled.
+  /** The same closed contour, vertex for vertex within EPS, from any starting vertex and in either direction. */
+  function sameContour(a: number, b: number) {
+    const n = vertices[a];
+    if (n !== vertices[b]) return false;
+    const from = paths[a].start, to = paths[b].start;
+    const close = (i: number, j: number) => Math.abs(points[2 * (from + i)] - points[2 * (to + j)]) <= EPS
+      && Math.abs(points[2 * (from + i) + 1] - points[2 * (to + j) + 1]) <= EPS;
+    for (let shift = 0; shift < n; shift++) {
+      for (const step of [1, -1]) {
+        let all = true;
+        for (let i = 0; i < n && all; i++) all = close(i, ((shift + step * i) % n + n) % n);
+        if (all) return true;
+      }
+    }
+    return false;
+  }
+  // A fill with its outline stroked over it (two paints of one subpath): the outline stands for both, marked filled. The
+  // contours must be the same, not only their vertex count, centroid and box (a filled diamond inscribed in a square).
   paths.forEach((p, id) => {
     if (!vertices[id] || !fill[p.group]) return;
     const outline = near(vertices[id], centers[2 * id], centers[2 * id + 1]).find((other) => other !== id
-      && paint[paths[other].group] === "stroke" && paths[other].closed && sameBounds(id, other));
+      && paint[paths[other].group] === "stroke" && paths[other].closed && sameBounds(id, other) && sameContour(id, other));
     if (outline === undefined) return;
     filledOutline[outline] = 1;
     vertices[id] = 0;
@@ -329,8 +346,12 @@ export function indexSymbolPage(page: VectorPageExtraction) {
    * differs) is no copy: it is answered apart, in `setAside`, and spends no match.
    */
   type MatchCursor = { id: number; orientation: number };
+  /**
+   * `modelPage`: whether the pattern was taken on this very page (the default, as `match` does). Subpath ids are the page's
+   * own: on another page, the copy made of the pattern's ids is not the model, and keeps every check of its size.
+   */
   type MatchOptions = { onePerPathSet?: boolean; maxAttempts?: number; maxMatches?: number; deadline?: number; aborted?: () => boolean;
-    pause?: number; resume?: MatchCursor };
+    pause?: number; resume?: MatchCursor; modelPage?: boolean };
   function matchPattern(p: Pattern, options: MatchOptions = {}) {
     const { shapes, far, ux, uy, norm, px, py } = p;
     const first = shapes[0];
@@ -338,7 +359,9 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     const setAside = new Map<string, SetAsideCopy>();
     // A symmetric outline is tried under several poses: a copy kept under one is no longer set aside under another.
     const kept = new Set<string>();
-    const repeatedPathSets = new Set<string>();
+    // A path set's pin, by its key: of its valid poses, the least doubtful is kept (a symmetric symbol's first pose may
+    // swap its differently coloured parts, a later one match them).
+    const pathSetPins = new Map<string, number>();
     let attempts = 0;
     let limited = false;
     // A pause is taken only once an orientation has been tried through: an orientation longer than a slice still ends.
@@ -428,16 +451,18 @@ export function indexSymbolPage(page: VectorPageExtraction) {
           }
           kept.add(key);
           let x = mapX(t, px, py), y = mapY(t, px, py);
+          const known = options.onePerPathSet ? pathSetPins.get(key) : undefined;
+          if (known !== undefined && verdict.doubts.length >= pins[known].doubts.length) continue;
           if (options.onePerPathSet) {
-            if (repeatedPathSets.has(key)) continue;
-            repeatedPathSets.add(key);
             x = (box.x0 + box.x1) / 2;
             y = (box.y0 + box.y1) / 2;
           }
-          const model = key === p.ids.join(",");
-          if (options.onePerPathSet || !pins.some((pin) => Math.abs(pin.x - x) <= EPS && Math.abs(pin.y - y) <= EPS))
-            pins.push({ x, y, scale, angle: Math.atan2(b, a), mirrored: parity < 0, doubts: verdict.doubts,
-              ...(model ? { model } : {}), ...(options.onePerPathSet ? { pathIds: matched, box } : {}) });
+          const model = options.modelPage !== false && key === p.ids.join(",");
+          const pin = { x, y, scale, angle: Math.atan2(b, a), mirrored: parity < 0, doubts: verdict.doubts,
+            ...(model ? { model } : {}), ...(options.onePerPathSet ? { pathIds: matched, box } : {}) };
+          if (known !== undefined) pins[known] = pin;
+          else if (options.onePerPathSet) pathSetPins.set(key, pins.push(pin) - 1);
+          else if (!pins.some((other) => Math.abs(other.x - x) <= EPS && Math.abs(other.y - y) <= EPS)) pins.push(pin);
         }
       }
     }

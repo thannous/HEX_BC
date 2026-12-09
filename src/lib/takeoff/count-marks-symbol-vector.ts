@@ -24,11 +24,19 @@ function inPoints(bounds: Box, width: number, height: number) {
 type SymbolIndex = ReturnType<typeof indexSymbolPage>;
 export type SymbolPattern = ReturnType<SymbolIndex["pattern"]>;
 
+/**
+ * The page each pattern was taken on: its model is found only there (subpath ids are a page's own). A pattern whose page is
+ * not known here, such as one copied across a thread, finds no model and keeps every check of size.
+ */
+const patternPages = new WeakMap<SymbolPattern, VectorPageExtraction>();
+const isModelPage = (pattern: SymbolPattern, vector: VectorPageExtraction) => patternPages.get(pattern) === vector;
+
 /** The pattern of the drawing made of these subpaths, or null when it is too large or not discriminating. */
 export function symbolPattern(page: VectorPageExtraction, index: SymbolIndex, paths: readonly number[] | null) {
   if (!paths?.length || paths.length > 256 || paths.some((id) => page.paths[id].count > 256)
     || paths.reduce((total, id) => total + page.paths[id].count, 0) > 4096) return null;
   const pattern = index.pattern([...paths]);
+  patternPages.set(pattern, page);
   // A single straight segment is not a discriminating symbol.
   return pattern.shapes.length > 1 || pattern.shapes[0].n > 2 ? pattern : null;
 }
@@ -74,7 +82,8 @@ function judgedHits(vector: VectorPageExtraction, found: readonly Found[], setAs
 export function vectorSymbolHits(vector: VectorPageExtraction, pattern: SymbolPattern, deadline: number,
   options: { index?: SymbolIndex; keep?: (centre: Point) => boolean; maxAttempts?: number; aborted?: () => boolean } = {}) {
   const { index = indexSymbolPage(vector), keep = () => true, maxAttempts = VECTOR_MATCH_ATTEMPTS, aborted } = options;
-  const match = index.matchPattern(pattern, { onePerPathSet: true, maxAttempts, maxMatches: 1200, deadline, aborted });
+  const match = index.matchPattern(pattern, { onePerPathSet: true, maxAttempts, maxMatches: 1200, deadline, aborted,
+    modelPage: isModelPage(pattern, vector) });
   const found = match.pins.flatMap(({ x, y, box, pathIds, scale, doubts, model }) => box
     ? [{ x, y, box, pathIds: pathIds ?? [], scale, doubts, model }] : []);
   return { ...judgedHits(vector, found, match.setAside, keep), limited: match.limited || performance.now() >= deadline };
@@ -105,10 +114,12 @@ export async function vectorSymbolHitsInSlices(vector: VectorPageExtraction, pat
       break;
     }
     const slice = index.matchPattern(pattern, { onePerPathSet: true, maxMatches: maxMatches - found.size, deadline, aborted,
-      resume, pause: performance.now() + SLICE_MS });
+      resume, pause: performance.now() + SLICE_MS, modelPage: isModelPage(pattern, vector) });
     for (const { x, y, box, pathIds, scale, doubts, model } of slice.pins) {
       const key = (pathIds ?? []).join(",");
-      if (box && !found.has(key)) found.set(key, { x, y, box, pathIds: pathIds ?? [], scale, doubts, model });
+      // Of a path set's poses across slices, the least doubtful is kept, as within one slice.
+      const known = found.get(key);
+      if (box && (!known || doubts.length < known.doubts.length)) found.set(key, { x, y, box, pathIds: pathIds ?? [], scale, doubts, model });
     }
     for (const copy of slice.setAside) if (!setAside.has(copy.key)) setAside.set(copy.key, copy);
     if (slice.limited) {

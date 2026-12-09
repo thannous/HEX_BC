@@ -1,5 +1,5 @@
 import { symbolSeedPaths } from "./bench/count-pins/legend";
-import { QUESTIONS_PRESENTED } from "./bench/count-pins/symbol-doubts";
+import { presentQuestions, QUESTIONS_PRESENTED } from "./bench/count-pins/symbol-doubts";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { collapseSymbolOccurrences, cropRasterSymbol, matchRasterSymbol, type RasterSymbol } from "./count-marks-symbol-raster";
 import { symbolPatternOrNull, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
@@ -301,15 +301,16 @@ async function vectorReading({ page, index, onInstallation }: VectorReading, pat
     return { box: normalised(box, width, height), legend, ...(doubts.length && !legend ? { doubts } : {}) };
   });
   const questions = occurrences.filter(({ doubts }) => doubts);
-  const presented = questions.slice(0, QUESTIONS_PRESENTED);
   const copies = occurrences.filter(({ doubts }) => !doubts);
-  const limited = found.limited || copies.length + presented.length > IDENTICAL_SYMBOLS_LIMITS.occurrences;
+  const limited = found.limited
+    || copies.length + Math.min(questions.length, QUESTIONS_PRESENTED) > IDENTICAL_SYMBOLS_LIMITS.occurrences;
   const shown = example ? normalised(example, width, height) : null;
   const exampleLegend = example ? legendAt((example.x0 + example.x1) / 2, (example.y0 + example.y1) / 2) : false;
-  return { status: limited ? "limited" : "vector", example: shown,
-    occurrences: [...withTheExample(copies, shown, exampleLegend), ...presented].slice(0, IDENTICAL_SYMBOLS_LIMITS.occurrences),
+  // Every question the list leaves out, by the questions' limit or the list's, is announced.
+  const listed = presentQuestions(withTheExample(copies, shown, exampleLegend), questions, IDENTICAL_SYMBOLS_LIMITS.occurrences);
+  return { status: limited ? "limited" : "vector", example: shown, occurrences: listed.shown,
     ...(found.setAside ? { setAside: found.setAside } : {}),
-    ...(questions.length > presented.length ? { unpresented: questions.length - presented.length } : {}) };
+    ...(listed.unpresented ? { unpresented: listed.unpresented } : {}) };
 }
 
 /**

@@ -8,7 +8,7 @@ import { symbolPageProposals } from "./count-mark-reading";
 import { cropRasterSymbol, matchRasterSymbol, symbolBitmap } from "./count-marks-symbol-raster";
 import { SYMBOL_SEARCH_LIMITS, type SymbolSearchPageStatus } from "./count-marks-symbol-contracts";
 import { extractVectorPage } from "./vectors/extraction";
-import { QUESTIONS_PRESENTED } from "./bench/count-pins/symbol-doubts";
+import { presentQuestions, QUESTIONS_PRESENTED } from "./bench/count-pins/symbol-doubts";
 import { installationOf, vectorPattern, vectorSymbolHits } from "./count-marks-symbol-vector";
 import { boxContains, type Box, type Point } from "./vectors/geometry";
 import { isRasterExtraction } from "./vectors/pipeline";
@@ -175,15 +175,16 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
       const found = vectorSymbolHits(vector, pattern, pageDeadline, { aborted: pageStop?.aborted,
         keep: (centre) => eligible({ x: centre.x / width, y: centre.y / height }) && onInstallation(centre) });
       // The copies without doubt first, then the questions, the most probable first (vectorSymbolHits): at most
-      // QUESTIONS_PRESENTED of them are proposed, the others only announced; the page's limit keeps the copies first.
+      // QUESTIONS_PRESENTED of them are proposed, the page's limit keeps the copies first, and every question left out
+      // by either limit is announced.
       const questions = found.hits.filter(({ doubts }) => doubts.length);
-      const presented = [...found.hits.filter(({ doubts }) => !doubts.length), ...questions.slice(0, QUESTIONS_PRESENTED)];
-      const hits = presented.map(({ x, y, box, method, confidence, doubts }) => ({ x, y, box, method, confidence, doubts }))
-        .slice(0, SYMBOL_SEARCH_LIMITS.pageHits);
-      const limited = found.limited || presented.length > SYMBOL_SEARCH_LIMITS.pageHits || performance.now() >= pageDeadline;
+      const copies = found.hits.filter(({ doubts }) => !doubts.length);
+      const { shown, unpresented } = presentQuestions(copies, questions, SYMBOL_SEARCH_LIMITS.pageHits);
+      const hits = shown.map(({ x, y, box, method, confidence, doubts }) => ({ x, y, box, method, confidence, doubts }));
+      const limited = found.limited || copies.length + Math.min(questions.length, QUESTIONS_PRESENTED) > SYMBOL_SEARCH_LIMITS.pageHits
+        || performance.now() >= pageDeadline;
       return { status: limited ? "limited" : "vector", marks: symbolPageProposals(frame, target.itemId, hits),
-        doubtful: hits.filter(({ doubts }) => doubts.length).length, setAside: found.setAside,
-        unpresented: Math.max(0, questions.length - QUESTIONS_PRESENTED) };
+        doubtful: hits.filter(({ doubts }) => doubts.length).length, setAside: found.setAside, unpresented };
     }
 
     const bothDrawn = drawn && sourceDrawn;

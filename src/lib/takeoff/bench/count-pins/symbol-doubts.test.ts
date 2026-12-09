@@ -1,8 +1,31 @@
 import { describe, expect, it } from "vitest";
 import {
-  copyLikelihood, normalizedLettering, PEN_DIFFERENCE, penDifference, referenceScale, sameSize, SYMBOL_DOUBTS,
-  symbolDoubtsOf, symbolDoubtVersion, withSizeDoubt,
+  copyLikelihood, normalizedLettering, PEN_DIFFERENCE, penDifference, presentQuestions, QUESTIONS_PRESENTED, referenceScale,
+  sameSize, SYMBOL_DOUBTS, symbolDoubtsOf, symbolDoubtVersion, withSizeDoubt,
 } from "./symbol-doubts";
+
+// A page's list (200 at most, SYMBOL_SEARCH_LIMITS.pageHits) keeps the copies first: every question it leaves out, by the
+// questions' limit or by the list's, is announced, in the search across sheets as in « Symboles identiques ».
+describe("the questions a list presents", () => {
+  const copies = (count: number) => Array.from({ length: count }, (_, index) => `copie-${index}`);
+  const questions = (count: number) => Array.from({ length: count }, (_, index) => `question-${index}`);
+
+  it("announces the questions the list's limit leaves out, after the copies", () => {
+    const listed = presentQuestions(copies(190), questions(30), 200);
+    expect(listed.shown).toHaveLength(200);
+    expect(listed.shown.filter((entry) => entry.startsWith("question-"))).toEqual(questions(10));
+    expect(listed.unpresented).toBe(20);
+    expect(presentQuestions(copies(200), questions(30), 200)).toMatchObject({ unpresented: 30 });
+    expect(presentQuestions(copies(230), questions(3), 200)).toEqual({ shown: copies(200), unpresented: 3 });
+  });
+
+  it("presents at most QUESTIONS_PRESENTED questions, the most probable first", () => {
+    const listed = presentQuestions(copies(5), questions(QUESTIONS_PRESENTED + 7), 200);
+    expect(listed.shown).toEqual([...copies(5), ...questions(QUESTIONS_PRESENTED)]);
+    expect(listed.unpresented).toBe(7);
+    expect(presentQuestions(copies(5), questions(3), 200)).toEqual({ shown: [...copies(5), ...questions(3)], unpresented: 0 });
+  });
+});
 
 describe("the pen", () => {
   it("keeps a CAD export's near black and tells a grey or a blue apart", () => {

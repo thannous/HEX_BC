@@ -33,6 +33,15 @@ export const PEN_DIFFERENCE = 25;
 /** The questions the review presents one by one, most probable first; the rest are announced, not presented. */
 export const QUESTIONS_PRESENTED = 40;
 
+/**
+ * What a list of at most `limit` copies shows: the copies without doubt first, then at most QUESTIONS_PRESENTED questions,
+ * the most probable first; `unpresented` is every question left out once every limit applies, announced only.
+ */
+export function presentQuestions<T>(copies: readonly T[], questions: readonly T[], limit: number) {
+  const kept = Math.max(0, Math.min(questions.length, QUESTIONS_PRESENTED, limit - copies.length));
+  return { shown: [...copies.slice(0, limit), ...questions.slice(0, kept)], unpresented: questions.length - kept };
+}
+
 function linear(channel: number) {
   const value = channel / 255;
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
