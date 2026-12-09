@@ -45,7 +45,9 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 29 (TI-788): a DN follows its pipe straight on at tees; a branch inherits the DN of the pipe it leaves (measure rule 21).
 // 30 (TI-788 review): measure rule 22.
 // 31: totals split by the sub-network their labels print (measure rule 23).
-export const VECTOR_READING_VERSION = 31;
+// 32: the texts of a font embedded without its character table are read (extraction 7, glyph-index-text.ts): the scale
+// of a title block, the printed surfaces and the labels set in such a font.
+export const VECTOR_READING_VERSION = 32;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
