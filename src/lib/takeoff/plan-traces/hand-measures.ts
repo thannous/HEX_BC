@@ -602,7 +602,9 @@ export function handMeasuresOffered(input: { earlierReading: boolean; sentRevisi
  */
 export function handMeasuresUnavailableReason(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
   hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
-  planFileId: string | null | undefined }): string | null {
+  planFileId: string | null | undefined;
+  /** The poste has no reading on the plan shown (« plan »), or on any plan (« any »): no copy is sealed to trace on. */
+  unread?: "plan" | "any" | null }): string | null {
   if (input.sentRevision) {
     return "Ce métré a été envoyé en devis : le tracé sur le plan est verrouillé.";
   }
@@ -615,7 +617,12 @@ export function handMeasuresUnavailableReason(input: { earlierReading: boolean; 
   if (input.blocked) {
     return "Ce poste est retiré : le tracé est désactivé.";
   }
-  if (input.documentUnavailable || !input.contentSha256 || !input.planFileId) {
+  // A poste nobody read has no sealed copy: saying its plan « is not available » would blame the plan. A poste the
+  // tracé never serves keeps its unit as the reason: a reading would not bring it the tool.
+  if (input.unread && isHandMeasureUnit(input.unit)) {
+    return input.unread === "any" ? HAND_MEASURES_NEVER_READ_REASON : HAND_MEASURES_PLAN_UNREAD_REASON;
+  }
+  if (!input.unread && (input.documentUnavailable || !input.contentSha256 || !input.planFileId)) {
     return "Le plan source de ce poste n’est pas disponible pour le tracé.";
   }
   if (!isHandMeasureUnit(input.unit)) {
@@ -626,3 +633,9 @@ export function handMeasuresUnavailableReason(input: { earlierReading: boolean; 
   }
   return null;
 }
+
+/** Why no hand tool serves a poste that no reading of the métré has covered yet: the tracé is laid on a reading's plan. */
+export const HAND_MEASURES_NEVER_READ_REASON =
+  "Ce poste n’a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d’une lecture du métré.";
+export const HAND_MEASURES_PLAN_UNREAD_REASON =
+  "Ce poste n’a pas encore été lu sur ce plan : le tracé à la main se fait sur le plan d’une lecture du métré.";

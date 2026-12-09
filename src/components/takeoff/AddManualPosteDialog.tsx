@@ -400,11 +400,11 @@ export function AddManualPosteDialog({
           <>
             <DialogBody className="space-y-4">
               <Alert variant="warning">
-                La liste des postes de cette affaire n’est pas encore initialisée.
+                Cette affaire n’a pas encore de liste des postes. Enregistrez-la d’abord dans « Postes à mesurer », puis ajoutez votre poste.
               </Alert>
               <div>
-                <Button variant="outline" size="sm" render={<Link href={`/dashboard/affaires/${projectId}/takeoff`} />} onClick={() => onOpenChange(false)}>
-                  Ouvrir les métrés de l’affaire
+                <Button variant="outline" size="sm" render={<Link href={`/dashboard/affaires/${projectId}/takeoff?postes=liste#postes-a-mesurer`} />} onClick={() => onOpenChange(false)}>
+                  Ouvrir « Postes à mesurer »
                 </Button>
               </div>
             </DialogBody>

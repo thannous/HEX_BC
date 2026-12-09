@@ -212,10 +212,13 @@ describe("AddManualPosteButton & AddManualPosteDialog", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(snapshot({ currentNull: true }))));
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Ajouter un poste manuel" }));
-    expect(await screen.findByText("La liste des postes de cette affaire n’est pas encore initialisée.")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Ouvrir les métrés de l’affaire" })).toHaveAttribute(
+    // The way out names where the list is recorded, and opens that panel: the Métrés page alone hides it once the
+    // affaire has an estimate.
+    expect(await screen.findByText(
+      "Cette affaire n’a pas encore de liste des postes. Enregistrez-la d’abord dans « Postes à mesurer », puis ajoutez votre poste.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Ouvrir « Postes à mesurer »" })).toHaveAttribute(
       "href",
-      `/dashboard/affaires/${PROJECT_ID}/takeoff`,
+      `/dashboard/affaires/${PROJECT_ID}/takeoff?postes=liste#postes-a-mesurer`,
     );
   });
 
