@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EstimateApprovalActions } from "@/components/estimates/EstimateApprovalActions";
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
+import { TakeoffZoneShown } from "@/components/takeoff/takeoff-zone-shown";
 import { EstimateApprovalDecisionJournalCard } from "@/components/estimates/EstimateApprovalDecisionJournalCard";
 import { EstimateApprovalSummaryCard } from "@/components/estimates/EstimateApprovalSummaryCard";
 import {
@@ -628,6 +629,9 @@ export function AffaireHub({
   const requestedPlanSet = documentSearchParams.get("launchPlanSet");
   const takeoffOptionsPlanSetId = requestedPlanSet && /^[0-9a-f-]{36}$/i.test(requestedPlanSet) ? requestedPlanSet.toLowerCase() : null;
   const showTakeoffZone = activeSection === "estimate" || (activeSection === "takeoff" && (takeoffZoneFocusRequest > 0 || takeoffOptionsRequested));
+  // One condition for the zone and for what the section's content knows of it: the gesture of a request that waits is
+  // the zone's when it is on the page, the reading card's otherwise.
+  const takeoffZoneOnPage = takeoffEnabled && liveDossier && showTakeoffZone && !showImportFlow;
   const needsTakeoffContent = !takeoffContent || takeoffDetailsRequested !== takeoffDetails;
   // A refresh streams the requested Métrés content into the workbench after its local tab change.
   useEffect(() => {
@@ -1284,7 +1288,10 @@ export function AffaireHub({
       <AffaireWorkbench>
         {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {activeSection === "takeoff" && !takeoffOptionsRequested ? (
-          !needsTakeoffContent ? takeoffContent : <p className="text-sm text-muted-foreground" role="status">
+          // The zone, when this section shows it too, holds the gesture of a request that waits: said once on the page.
+          !needsTakeoffContent ? <TakeoffZoneShown.Provider value={takeoffZoneOnPage}>
+            {takeoffContent}
+          </TakeoffZoneShown.Provider> : <p className="text-sm text-muted-foreground" role="status">
             {takeoffEnabled ? "Chargement des métrés…" : "Les métrés sont indisponibles pour cette affaire."}
           </p>
         ) : null}
@@ -1324,7 +1331,7 @@ export function AffaireHub({
         />
       ) : (
         <>
-          {takeoffEnabled && liveDossier && showTakeoffZone ? (
+          {takeoffZoneOnPage ? (
             <div className="mb-4">
               <AffaireTakeoffZone
                 key={takeoffOptionsRequested ? takeoffOptionsPlanSetId ?? "options" : "status"}

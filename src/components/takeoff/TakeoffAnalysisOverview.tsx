@@ -27,10 +27,12 @@ import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
 import { fetchItemLine } from "@/lib/takeoff/item-table-client";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import { PLAN_REVIEW_RETURN_JOB, planReviewHref, readPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
+import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
 import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { cn } from "@/lib/utils";
 
+import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
 import { shownTakeoffReading, takeoffReadings, type StandaloneJob, type TakeoffReading } from "./TakeoffAnalysisOverviewReadings";
 import { TakeoffPlanReviewChooser } from "./TakeoffPlanReviewChooser";
 import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
@@ -419,9 +421,9 @@ function readingTitle(analysis: TakeoffReading | undefined) {
   return analysis ? `Lecture du ${readingDate.format(new Date(analysis.createdAt))}` : "Lecture";
 }
 
-function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTemplate, reviewLeads, query, compact, busy }: {
+function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTemplate, reviewLeads, query, compact, busy, onRequestChanged }: {
   projectId: string; viewerKey: string; analysis: TakeoffReading | undefined; selection: string | undefined;
-  canManageTemplate: boolean; reviewLeads: boolean; query: string; compact: boolean; busy: boolean;
+  canManageTemplate: boolean; reviewLeads: boolean; query: string; compact: boolean; busy: boolean; onRequestChanged?: () => void;
 }) {
   const { settings, error, mutate } = useAnalysisSettings(projectId, viewerKey, analysis);
   const pending = !analysis || (!settings && !error);
@@ -442,7 +444,7 @@ function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTempl
         <div key={selection} className="takeoff-card-body" inert={busy}>
           <SelectedReading projectId={projectId} viewerKey={viewerKey} analysis={analysis} canManageTemplate={canManageTemplate}
             query={query} pilotage={compact && Boolean(analysis.planReview)} reviewLeads={reviewLeads && !busy}
-            settings={settings} error={error} reread={() => void mutate()} />
+            settings={settings} error={error} reread={() => void mutate()} onRequestChanged={onRequestChanged} />
         </div>
       ) : <p className="takeoff-overview-note">Chargement de la lecture…</p>}
     </section>
@@ -477,10 +479,38 @@ function preparedFacts(projectId: string, prepared: TakeoffAnalysisPreparation) 
   });
 }
 
-function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads, settings, query, pilotage, error, reread }: {
+/**
+ * A reading that has not started: why it waits and, where the page shows the request through this card alone, the gesture
+ * that starts it (« Reprendre », « Prendre en charge »), so that the member does not have to look for it in the estimate.
+ * Beside a gesture that reads « avec ma clé API », the reason names no plan to resume with.
+ */
+function WaitingReading({ projectId, analysis, waiting, onRequestChanged }: {
+  projectId: string; analysis: TakeoffReading; waiting: string | null; onRequestChanged?: () => void;
+}) {
+  const [viaKey, setViaKey] = useState(false);
+  const held = onRequestChanged ? analysis.held : undefined;
+  const action = held?.action;
+  const assumes = action && (action.kind === "take_on" || action.kind === "resume") && action.label ? { kind: action.kind, label: action.label } : null;
+  // The request's own reason first, read with its gesture: the settings' sentence may still be the one of before a gesture.
+  const reason = (assumes && viaKey ? describeTakeoffLaunchReasonWithKey(held?.reason?.code) : null) ?? held?.reason?.message ?? waiting;
+  return (
+    <div className="takeoff-reading-figure">
+      <p className="takeoff-reading-legend" role="status">{reason ?? "La lecture n’a pas encore démarré."}</p>
+      {action && assumes && onRequestChanged ? (
+        <TakeoffAssumeControls key={`${analysis.id}:${action.mandateRevision}`} projectId={projectId} requestId={analysis.id}
+          revision={action.mandateRevision} action={assumes.kind} label={assumes.label} busyLabel="Enregistrement…"
+          className="pointer-coarse:min-h-11" onChanged={onRequestChanged} onSource={setViaKey} />
+      ) : action?.kind === "open_mac" ? (
+        <p className="takeoff-reading-legend">Ouvrez MergeOne sur le Mac connecté pour reprendre ce métré avec votre forfait.</p>
+      ) : null}
+    </div>
+  );
+}
+
+function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads, settings, query, pilotage, error, reread, onRequestChanged }: {
   projectId: string; viewerKey: string; analysis: TakeoffReading; canManageTemplate: boolean; reviewLeads: boolean;
   query: string; pilotage: boolean;
-  settings: TakeoffAnalysisSettings | undefined; error: unknown; reread: () => void;
+  settings: TakeoffAnalysisSettings | undefined; error: unknown; reread: () => void; onRequestChanged?: () => void;
 }) {
   const prepared = settings?.preparation;
   const source = settings?.list?.source;
@@ -494,11 +524,10 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
   return (
     <>
       {pilotage ? <PlanReviewNavigation projectId={projectId} viewerKey={viewerKey} analysis={analysis} settings={settings}
-        query={query} leads={reviewLeads} /> : prepared ? (
-        // Not started: why it waits, where the reading's progress will be.
-        <div className="takeoff-reading-figure">
-          <p className="takeoff-reading-legend" role="status">{prepared.waiting ?? "La lecture n’a pas encore démarré."}</p>
-        </div>
+        query={query} leads={reviewLeads} /> : prepared || (onRequestChanged && analysis.held) ? (
+        // Not started: why it waits, where the reading's progress will be. A request held for a member says so with its
+        // gesture whether or not its preparation was read.
+        <WaitingReading projectId={projectId} analysis={analysis} waiting={prepared?.waiting ?? null} onRequestChanged={onRequestChanged} />
       ) : <ReviewProgress analysis={analysis} review={settings?.review ?? null} />}
       <DefinitionList className="takeoff-reading-facts" items={prepared ? preparedFacts(projectId, prepared) : [
         // The two facts that gain a link once read hold that line's height before it: the card does not move.
@@ -561,7 +590,8 @@ function historyName(analysis: TakeoffReading) {
 }
 
 export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs,
-  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, saysEmpty = true, reviewLeads = true, compact = false, busy = false }: {
+  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, saysEmpty = true, reviewLeads = true, compact = false, busy = false,
+  onRequestChanged }: {
   projectId: string;
   viewerKey: string;
   current: TakeoffRequestActivity | null;
@@ -582,6 +612,11 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
    * controls inert, never the step.
    */
   busy?: boolean;
+  /**
+   * Given where the reading card is all the page shows of a request: the card then offers the gesture of a request that
+   * waits for a member, and tells the page when it was made. Absent where a request panel holds that gesture.
+   */
+  onRequestChanged?: () => void;
 }) {
   const query = useSearchParams()?.toString() ?? "";
   const selectedKey = new URLSearchParams(query).get(TAKEOFF_ANALYSIS_PARAM);
@@ -612,7 +647,8 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
       {/* The reading is the work; the history only picks which reading, so it stays beside it, narrower. */}
       <div className="takeoff-overview-band">
         {selected || loading ? <ReadingCard projectId={projectId} viewerKey={viewerKey} analysis={selected} selection={selection}
-          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} query={proofQuery.toString()} compact={compact} busy={busy} /> : null}
+          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} query={proofQuery.toString()} compact={compact} busy={busy}
+          onRequestChanged={onRequestChanged} /> : null}
         <section className="takeoff-overview-card takeoff-overview-history" aria-labelledby="takeoff-overview-history"
           data-pending={loading && analyses.length === 0 ? "" : undefined} aria-busy={(loading && analyses.length === 0) || busy || undefined}>
           <header className="takeoff-overview-card-heading"><h2 id="takeoff-overview-history">Historique</h2></header>

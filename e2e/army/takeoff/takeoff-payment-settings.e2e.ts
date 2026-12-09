@@ -385,11 +385,17 @@ describe("Paid takeoff request settings", () => {
       expect((await providerReads()).slice(before)).toEqual([]);
       await saveProfileKey(ui);
       await ui.browser.setViewport({ width: 375, height: 812 });
+      // The Métrés section, opened from its tab (no zone): the reading that did not start holds the gesture itself.
+      const gestures = ui.screen.getByRole("button", "Reprendre avec ma clé API", { exact: true });
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff`);
+      await expect(gestures).toHaveCount(1, DEV_SERVER_WORK);
       await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
       const zone = takeoffZone(ui);
       await showOverride(zone, "les lectures reprises");
       const resume = zone.getByRole("button", "Reprendre avec ma clé API", { exact: true });
       await resume.scrollIntoView();
+      // With the zone on the page the gesture is the zone's alone: never offered twice.
+      await expect(gestures).toHaveCount(1);
       // Beside a gesture that names the key, the reason does not tell the member to resume with a plan.
       await expect(zone.getByText("Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie.", { exact: true })).toBeVisible();
       // The button, its wrapper and the row of the zone's actions share one width, and the page does not scroll sideways.
