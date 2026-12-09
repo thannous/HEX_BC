@@ -347,6 +347,16 @@ describe("registerTableText", () => {
       "Hors gaine\tEP.1\t1\tR+2\tR+4 (niveau retiré)\t\t\t0,00\t\t'=Fonte\t100\t\t\tniveau retiré : R+4",
     ]);
   });
+
+  it("quotes a text a spreadsheet would compute, a minus followed by digits included, and leaves plain numbers", () => {
+    const register: EditableRegister = { shafts: [], verticals: [
+      { key: "eu1", id: null, nature: "EU", number: "1", shaft: null, note: "", runs: [
+        run(end("RDC"), end("R+2"), { material: "-1+2", diameter: "-100", extra_length_m: 0.5, extra_note: "+SUM(A1)" }),
+        run(end("R+2"), end("R+3"), { material: "@cmd", diameter: "-1,5*2" })] },
+    ] };
+    const detail = registerTableText(register, levels).split("\n").filter((line) => line.startsWith("Hors gaine\tEU.1")).map((line) => line.split("\t"));
+    expect(detail.map((cells) => [cells[8], cells[9], cells[10]])).toEqual([["'+SUM(A1)", "'-1+2", "-100"], ["", "'@cmd", "'-1,5*2"]]);
+  });
 });
 
 describe("toRegisterPayload", () => {

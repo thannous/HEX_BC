@@ -95,6 +95,23 @@ describe("Liaisons verticales", () => {
     expect(actions.save.mock.calls[0][0].verticals.map((vertical: { number: string }) => vertical.number)).toEqual(["2"]);
   });
 
+  it("refuses to copy the table while a height shown is invalid, then copies once corrected", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    render(<TakeoffVerticalRegister projectId={PROJECT} initial={stored} />);
+    const height = screen.getByRole("textbox", { name: "Hauteur saisie du tronçon 1 de EU.1" });
+    await user.type(height, "2,805");
+    await user.click(screen.getByRole("button", { name: "Copier le tableau" }));
+    expect(screen.getByRole("alert").textContent).toContain("corrigez-le avant de copier le tableau");
+    expect(writeText).not.toHaveBeenCalled();
+    await user.clear(height);
+    await user.type(height, "2,80");
+    await user.click(screen.getByRole("button", { name: "Copier le tableau" }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0][0]).toContain("\t2,80\tsaisie\t");
+    writeText.mockRestore();
+  });
+
   it("names a changed invalid route next to its vertical before sending, and saves an unchanged one back", async () => {
     const user = userEvent.setup();
     const moved = { ...stored, verticals: [...stored.verticals,

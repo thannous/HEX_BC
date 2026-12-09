@@ -214,6 +214,11 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
   }
 
   async function copyTable() {
+    // The table is built from the last valid values: a field still showing an invalid text would copy a stale quantity.
+    if (invalidTexts.length) {
+      setNotice({ tone: "alert", text: "Une hauteur ou un complément est invalide : corrigez-le avant de copier le tableau." });
+      return;
+    }
     try {
       await navigator.clipboard.writeText(registerTableText(register, levels));
       setNotice({ tone: "status", text: "Tableau copié : collez-le dans un tableur, une valeur par colonne." });

@@ -571,10 +571,13 @@ export function runCalculation(run: EditableRun, levels: ReadonlyMap<string, Ver
   return `${text} + ${frenchMetres(run.extra_length_m)}${note ? ` (${note})` : ""} = ${frenchMetres(quantities.length)} m`;
 }
 
-/** A cell of the copied table: one line, no tab, and never read as a formula by the spreadsheet. */
+/**
+ * A cell of the copied table: one line, no tab, and never read as a formula by the spreadsheet. A text that starts like
+ * a formula (« = », « + », « - », « @ ») is quoted, unless it is a plain number (« -1 », « -0,50 »): « -1+2 » is a text.
+ */
 function cell(value: string | number) {
   const text = String(value).replace(/[\t\r\n]+/gu, " ").trim();
-  return /^[=+@]|^-\D/u.test(text) ? `'${text}` : text;
+  return /^[=+\-@]/u.test(text) && !/^-?\d+(?:,\d+)?$/u.test(text) ? `'${text}` : text;
 }
 
 const LINE_COLUMNS = ["Nature", "Matériau", "Diamètre", "Liaisons", "Longueur (m)", "Dalles traversées", "Tronçons hors longueur", "Tronçons hors dalles"];
