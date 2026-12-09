@@ -133,7 +133,7 @@ function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
   if (known) networks.set(known, vocabularyNetwork(known));
   // Every network the text names, even when its first words give one (« Tube EF et ECS Ø20 »): two stay an ambiguity. A
   // code with its direction is one mention (« CHW-S », « HW aller »): its family alone is not a second network.
-  const refined = new Map<NetworkCode, NetworkCode>(), bare = new Set<NetworkCode>();
+  const refined = new Map<NetworkCode, NetworkCode>(), bare = new Set<NetworkCode>(), read = new Map<NetworkCode, number[]>();
   words.forEach((word, index) => {
     const code = networkOfSegments([word]);
     if (!code) return;
@@ -141,19 +141,25 @@ function networksNamedBy(text: string, modelNetworks: readonly ModelNetwork[]) {
     if (directed !== code) refined.set(code, directed);
     else bare.add(code);
     networks.set(directed, vocabularyNetwork(directed));
+    read.set(directed, [...read.get(directed) ?? [], index]);
   });
   for (const [family, directed] of refined) {
     if (bare.has(family)) continue;
     networks.delete(family);
     if (known === family) known = directed;
   }
+  const covered = new Set<number>();
   for (const network of modelNetworks) {
     if (networks.has(network.key) || (NETWORKS as Record<string, unknown>)[network.key]) continue;
     const parts = modelWords(network.key.replace(/[/+-]/g, " "));
-    if (parts.length && words.some((_, index) => parts.every((part, offset) => words[index + offset] === part))) {
-      networks.set(network.key, network);
-    }
+    const starts = parts.length ? words.flatMap((_, index) => parts.every((part, offset) => words[index + offset] === part) ? [index] : []) : [];
+    if (starts.length) networks.set(network.key, network);
+    for (const start of starts) parts.forEach((_, offset) => covered.add(start + offset));
   }
+  // A model's compound code is one mention (« ECS-NORD »): its known prefix, read nowhere else, by code or in full (« et eau
+  // chaude sanitaire »), is not a second network.
+  const elsewhere = new Set(covered.size ? networksNamedAnywhere(words.filter((_, index) => !covered.has(index)).join(" ")) : []);
+  for (const [code, at] of read) if (!elsewhere.has(code) && at.every((index) => covered.has(index))) networks.delete(code);
   return { known, networks };
 }
 

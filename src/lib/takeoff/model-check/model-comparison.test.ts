@@ -92,6 +92,22 @@ describe("model identity", () => {
     expect(posteIdentityOf("Tube CHW et CHW-S Ø50", "ml", networks).networks.map(({ key }) => key).sort()).toEqual(["CHW", "CHW-S"]);
   });
 
+  it("reads a model's compound code as one network, never its known prefix as a second one", () => {
+    const keys = [modelKeyOf({ label: "Tube ECS-NORD", category: null, network: null, diameter: 100 }),
+      modelKeyOf({ label: "Tube ECS", category: null, network: null, diameter: 100 })];
+    const networks = keys.flatMap(({ network }) => network ? [network] : []);
+    const match = (label: string) => matchPoste(posteIdentityOf(label, "ml", networks), keys);
+    expect(keys[0].network?.key).toBe("ECS-NORD");
+    expect(match("Tube ECS-NORD Ø100")).toEqual({ status: "matched", key: keys[0].key, how: "printed", network: "label" });
+    expect(match("Tube ECS Ø100")).toMatchObject({ status: "matched", key: keys[1].key });
+    expect(matchPoste(posteIdentityOf("Tube cuivre Ø100", "ml", networks, ["Réseau ECS-NORD"]), keys))
+      .toEqual({ status: "matched", key: keys[0].key, how: "printed", network: "section" });
+    // The prefix named on its own elsewhere stays a second mention.
+    expect(match("Tube ECS-NORD Ø100 et ECS")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    expect(match("Tube ECS et ECS-NORD Ø100")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+    expect(match("Tube ECS-NORD et eau chaude sanitaire Ø100")).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+  });
+
   it("matches a poste by network and printed size, and never guesses between two", () => {
     const keys = MODEL.map(modelKeyOf);
     const networks = keys.flatMap(({ network }) => network ? [network] : []);
