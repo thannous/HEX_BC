@@ -318,8 +318,8 @@ export const IMPORT_DECISIONS_NOT_RECORDED_MESSAGE =
  * sale prices: the creation of the draft is cancelled (one transaction), typically before the creation learns them.
  */
 export const IMPORT_IMPOSED_PU_NOT_RECORDED_MESSAGE =
-  "Création annulée : les prix imposés n'ont pas pu être enregistrés. Vérifiez que la migration de l'import à PU " +
-  "imposés est appliquée.";
+  "Création annulée : les montants calculés n'ont pas pu être enregistrés tels quels. Vérifiez d'abord que la " +
+  "migration de l'import à PU imposés est appliquée ; si elle l'est, l'écart vient d'une autre ligne (TVA ou total).";
 
 export function toRpcImportLines(lines: ValidImportFlowLine[]): RpcImportLinesPayload[] {
   return lines.map((line) => ({

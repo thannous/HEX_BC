@@ -560,8 +560,9 @@ describe("confirmUnifiedImportFlow — the rows and decisions a confirmation rec
     await expect(confirmUnifiedImportFlow({ importId: IMPORT_ID, projectId: PROJECT_ID, mapping: { ...imposedColumns },
       createEstimate: true, structurePlan: { decisions: [] }, rowsDigest: PREVIEW_DIGEST })).resolves.toEqual({
       mode: "refused", reason: "imposed_pu_not_recorded", importId: IMPORT_ID,
-      message: "Création annulée : les prix imposés n'ont pas pu être enregistrés. Vérifiez que la migration de " +
-        "l'import à PU imposés est appliquée.",
+      message: "Création annulée : les montants calculés n'ont pas pu être enregistrés tels quels. Vérifiez d'abord "
+        + "que la migration de l'import à PU imposés est appliquée ; si elle l'est, l'écart vient d'une autre ligne "
+        + "(TVA ou total).",
     });
     expect(vi.mocked(persistCanonicalEstimate).mock.calls[0]?.[0].source).toMatchObject({ engine: 3 });
     // Without imposed prices, the same failure stays the generic one.
