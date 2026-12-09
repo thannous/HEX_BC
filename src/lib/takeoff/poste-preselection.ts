@@ -93,8 +93,11 @@ export function sheetPlaces(planName: string | null, pageTexts: readonly string[
 }
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-/** A size as printed: an ID/OD pair (« 20/22 »), a DN, a diameter. */
-const PRINTED_SIZE = /(?:\bdn|[øφ⌀])\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*[/x×]\s*\d+(?:[.,]\d+)?/gu;
+/**
+ * A size as printed: an ID/OD pair (« 20/22 »), a DN, a diameter. « 400x200 » (a duct) or « 3x2,5 » (a cable) are the
+ * dimensions of other trades, never a pipe's.
+ */
+const PRINTED_SIZE = /(?:\bdn|[øφ⌀])\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?/gu;
 
 function outerDiameters(size: string, network: NetworkCode | null, material: MaterialCode | null) {
   return [...new Set(findNetworkDiameterEntries(size, network, material).map((entry) => entry.od_mm))];
@@ -283,8 +286,13 @@ export function clueFromLabel(text: string, context: { measure: PreselectionMeas
   const loose = readItemKey({ designation: text, unit: "ml" }, { rooms: [] });
   const key = loose.status === "out_of_score" ? null : loose.key;
   const material = label.material ?? key?.material ?? null;
+  // A text naming two networks, wherever they stand (« EF Cuivre 20/22 ECS »: two lines read as one), gives none, unless
+  // one confounded network holds them all (« EG-D / EG-R »: CHW).
+  const several = loose.status === "unreadable" && loose.reason === "network_ambiguous" ? loose.among as NetworkCode[] : null;
+  const holding = several ? (Object.keys(NETWORKS) as NetworkCode[])
+    .find((confounded) => several.every((network) => network === confounded || holds(confounded, network))) ?? null : null;
   return {
-    network: label.network ?? key?.network ?? null, material,
+    network: several ? holding : label.network ?? key?.network ?? null, material,
     materialLabel: label.material ? label.materialLabel : material ? MATERIALS[material].aliases[0] ?? null : null,
     size: label.dn !== null ? printedSize(label.dn, label.notation) : key?.dn?.printed ?? null,
     measure: context.measure, places: context.places, printed: text.replace(/\s+/g, " ").trim(),
@@ -296,8 +304,9 @@ const PIPE_WORDS = [...new Set([...Object.values(NETWORKS), ...Object.values(MAT
   .sort((left, right) => right.length - left.length)
   .map((word) => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"));
 
-/** A slope as a pipe annotation prints it: « pente 1 % », « 2 % ». */
-const PRINTED_SLOPE = /(?:\bpente\s*:?\s*)?\d+(?:[.,]\d+)?\s*%/gu;
+/** A slope as a pipe annotation prints it: « pente 1 % »; a bare percentage (« 2 % ») only after a size (labelNamesPipe). */
+const PRINTED_SLOPE = /\bpente\s*:?\s*\d+(?:[.,]\d+)?\s*%/gu;
+const PERCENTAGE = /\d+(?:[.,]\d+)?\s*%/gu;
 /** A size followed by its unit: « 20/22 mm », « Ø110mm ». */
 const PRINTED_SIZE_UNIT = new RegExp(`(?:${PRINTED_SIZE.source})(?:\\s*mm(?![\\p{L}\\p{N}]))?`, "gu");
 
@@ -308,12 +317,33 @@ const PRINTED_SIZE_UNIT = new RegExp(`(?:${PRINTED_SIZE.source})(?:\\s*mm(?![\\p
  * words (« Feuille 20/22 ») is none.
  */
 export function labelNamesPipe(text: string) {
-  let rest = fold(text).replace(PRINTED_SLOPE, " ").replace(PRINTED_SIZE_UNIT, " ");
+  let rest = fold(text).replace(PRINTED_SLOPE, " ");
+  const clue = clueFromLabel(text, { measure: null, places: [] });
+  // A percentage without « pente » is a slope only after a size, in a text naming a network or a material (« Ø110 mm
+  // EU 2 % »): a title block's « 90 % EF » or « 20/22 90 % » is none.
+  const percentages = [...rest.matchAll(PERCENTAGE)];
+  if (percentages.length) {
+    const size = rest.search(PRINTED_SIZE);
+    if (size < 0 || percentages.some(({ index }) => index < size) || !(clue.network || clue.material)) return false;
+    rest = rest.replace(PERCENTAGE, " ");
+  }
+  rest = rest.replace(PRINTED_SIZE_UNIT, " ");
   for (const word of PIPE_WORDS) rest = rest.replace(word, " ");
   if (/[\p{L}\p{N}]/u.test(rest)) return false;
-  const clue = clueFromLabel(text, { measure: null, places: [] });
   return clue.network !== null || clue.size !== null;
 }
+
+/**
+ * A printed line that heads its own label as « Postes compatibles » reads it: one naming a network wherever it stands
+ * (« Cuivre 20/22 ECS » under « EF » is another pipe's), as the pipe label's reader starts one at a network in its head.
+ */
+export function lineNamesNetwork(text: string) {
+  const loose = readItemKey({ designation: text, unit: "ml" }, { rooms: [] });
+  return loose.status !== "out_of_score" && (loose.key.network !== null || loose.status === "unreadable" && loose.reason === "network_ambiguous");
+}
+
+/** How « Postes compatibles » groups the page's text into labels (vectors/labels.ts readLabelBlocks). */
+export const PRESELECTION_LABEL_BLOCKS = { alsoKeeps: labelNamesPipe, alsoStarts: lineNamesNetwork };
 
 /**
  * The clue of several labels read along what was pointed (a long run passes several): what they all agree on, the rest

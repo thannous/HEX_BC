@@ -211,6 +211,25 @@ describe("readers", () => {
     expect(["Cuivre", "Voir détail 3", "LOT 12 PLOMBERIE", "Échelle 1/50", "Feuille 20/22", "Lot 20/22", "Cote 20/22",
       "Cartouche – Plan du réseau EF", "Pente 1 %", "Feuille 20/22 mm"].map(labelNamesPipe)).toEqual(Array(10).fill(false));
   });
+
+  it("reads a percentage without « pente » as a slope only after a size, in a text naming a network or a material", () => {
+    expect(["90 % EF", "20/22 90 %", "EF 90 % 20/22"].map(labelNamesPipe)).toEqual([false, false, false]);
+    expect(["Ø110 mm EU 2 %", "Cuivre 20/22 1 %", "EF 20/22 pente 1 %"].map(labelNamesPipe)).toEqual([true, true, true]);
+  });
+
+  it("reads no network in a text naming two, wherever they stand (two lines read as one)", () => {
+    expect(clueFromLabel("EF Cuivre 20/22 ECS", { measure: null, places: [] })).toMatchObject({ network: null, size: "20/22", material: "cuivre" });
+    expect(clueFromLabel("Cuivre 20/22 ECS", { measure: null, places: [] })).toMatchObject({ network: "ECS", size: "20/22" });
+  });
+
+  it("reads the confounded network holding every network a text names: a supply and its return, EU and EV", () => {
+    const supplyAndReturn = clueFromLabel("EG-D / EG-R DN50", { measure: "length", places: [] });
+    expect(supplyAndReturn).toMatchObject({ network: "CHW", size: "DN 50" });
+    const hvac = [poste("Tube acier EG-D DN50", "ml", ["LOT 14 CVC"]), poste("Tube acier EG-R DN50", "ml", ["LOT 14 CVC"]),
+      poste("Tube acier EC-D DN50", "ml", ["LOT 14 CVC"])];
+    expect(rankPostesForClue(supplyAndReturn, hvac).map(({ itemId }) => itemId)).toEqual([hvac[0]!.itemId, hvac[1]!.itemId]);
+    expect(clueFromLabel("EU EV Ø100", { measure: null, places: [] })).toMatchObject({ network: "EUV" });
+  });
 });
 
 describe("labels near what was pointed", () => {

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { shownPageLabelsReader } from "@/components/plan-traces/readShownPageLabels";
 import { agreedClue, clueFromLabel, rankPostesForClue, type PreselectionPoste } from "@/lib/takeoff/poste-preselection";
 import { labelAt, labelsAlong } from "@/lib/takeoff/poste-preselection-labels";
+import { readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 
 // A fictional plumbing sheet: each line of text at its top-left corner in page points (y down), 8 pt high.
 const HEIGHT = 842;
@@ -53,6 +54,36 @@ describe("shownPageLabelsReader", () => {
       // A run beside both: they do not agree on anything, nothing ranks.
       expect(rank(labelsAlong(labels, [[{ x: 50, y: 118 }, { x: 300, y: 118 }]]).map(({ text }) => text))).toEqual([]);
     }
+  });
+
+  it("reads a line naming its network after its size as another pipe's label: never the network of the line over it", async () => {
+    const labels = await labelsOf([{ str: "EF", x: 100, y: 100 }, { str: "Cuivre 20/22 ECS", x: 100, y: 110 }]);
+    expect(labels.map(({ text }) => text)).toEqual(["EF", "Cuivre 20/22 ECS"]);
+    const rank = (texts: readonly string[]) => rankPostesForClue(agreedClue(texts.map((text) => clueFromLabel(text, { measure: "length", places: [] }))),
+      postes);
+    expect(rank([labelAt(labels, { x: 110, y: 107 })!.text])).toEqual([{ itemId: "ecs", score: 11, reasons: "ECS 20/22 · Cuivre · ml" }]);
+    expect(rank([labelAt(labels, { x: 103, y: 97 })!.text]).map(({ itemId }) => itemId)).toEqual(["ef", "ef-pvc"]);
+    expect(rank(labelsAlong(labels, [[{ x: 50, y: 113 }, { x: 300, y: 113 }]]).map(({ text }) => text))).toEqual([]);
+  });
+
+  it("keeps no percentage of a title block as a slope: « 90 % EF », « 20/22 90 % »", async () => {
+    expect(await labelsOf([{ str: "90 % EF", x: 100, y: 100 }, { str: "20/22 90 %", x: 100, y: 300 }])).toEqual([]);
+    const labels = await labelsOf([{ str: "Ø110 mm EU 2 %", x: 100, y: 100 }]);
+    expect(labels.map(({ text }) => text)).toEqual(["Ø110 mm EU 2 %"]);
+  });
+
+  it("reads the texts of other trades as the vector reading does: ducts, cables, slopes and title blocks", async () => {
+    const lines = [
+      { str: "Gaine 400x200", x: 100, y: 100 }, { str: "400x200", x: 300, y: 100 }, { str: "Soufflage Ø250", x: 500, y: 100 },
+      { str: "Câble U1000 R2V 3G2,5", x: 100, y: 200 }, { str: "3x2,5 mm²", x: 300, y: 200 }, { str: "Chemin de câbles 300x60", x: 500, y: 200 },
+      { str: "CFO", x: 100, y: 300 }, { str: "Pente 2 %", x: 300, y: 300 }, { str: "Taux de remplissage 90 %", x: 500, y: 300 },
+    ];
+    const labels = await labelsOf(lines);
+    const vector = readLabelBlocks(lines.map(({ str, x, y }) => ({ str, x, y, width: str.length * 5, height: 8, angle: 0 })));
+    expect(labels.map(({ text }) => text)).toEqual(vector.map(({ text }) => text));
+    expect(labels.map(({ text }) => text)).toEqual(["Soufflage Ø250"]);
+    // A duct run beside its dimensions reads no label: nothing is proposed, as on the vector reading.
+    expect(labelsAlong(labels, [[{ x: 90, y: 104 }, { x: 450, y: 104 }]])).toEqual([]);
   });
 
   it("reads a size in millimetres or with its slope as a pipe annotation", async () => {

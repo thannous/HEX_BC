@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HandMeasuresContext, type HandMeasuresContextValue } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { PostePreselection, type PreselectionDecision } from "@/components/takeoff/item-detail/PostePreselection";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
-import { labelNamesPipe } from "@/lib/takeoff/poste-preselection";
+import { PRESELECTION_LABEL_BLOCKS } from "@/lib/takeoff/poste-preselection";
 import { readLabelBlocks } from "@/lib/takeoff/vectors/labels";
 
 // A fictional sheet of 1000 × 500 points: one run along y = 100, its label printed just above it, another label far away.
@@ -125,7 +125,7 @@ describe("PostePreselection", () => {
   });
 
   it("never gives a size the network of another label: printed over it, on a pipe beside, or at the run's other end", async () => {
-    const reading = (printed: typeof texts) => vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(printed, labelNamesPipe),
+    const reading = (printed: typeof texts) => vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(printed, PRESELECTION_LABEL_BLOCKS),
       lines: printed.map(({ str }) => str) }));
     const run = { kind: "run", polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100), candidates: 1, candidate: 0, axis: null, paths: 0,
       path: 0, reading: false };
@@ -149,7 +149,7 @@ describe("PostePreselection", () => {
   it("reads two complete labels of pipes running side by side each on its own: a tap on EF preselects EF alone", async () => {
     const side = [{ str: "EF - Cuivre Ø22", x: 100, y: 94, width: 60, height: 3, angle: 0 },
       { str: "ECS - Cuivre Ø22", x: 100, y: 98.5, width: 60, height: 3, angle: 0 }];
-    const printedLabels = vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(side, labelNamesPipe), lines: side.map(({ str }) => str) }));
+    const printedLabels = vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(side, PRESELECTION_LABEL_BLOCKS), lines: side.map(({ str }) => str) }));
     show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels },
       follow: { shown: null, tappedAt: at(110, 93) } } as unknown as HandMeasuresContextValue, null,
     [line("p-ecs22", "Tube cuivre ECS Ø22", "ml"), line("p-ef22", "Tube cuivre EF Ø22", "ml")]);

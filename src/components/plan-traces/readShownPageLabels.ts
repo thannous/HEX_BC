@@ -1,6 +1,6 @@
 import type { PDFPageProxy } from "pdfjs-dist";
 
-import { labelNamesPipe } from "@/lib/takeoff/poste-preselection";
+import { PRESELECTION_LABEL_BLOCKS } from "@/lib/takeoff/poste-preselection";
 import { hiddenOptionalContent, type DrawnStrokesOptionalContent } from "@/lib/takeoff/plan-traces/drawn-strokes-pdf";
 import { readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
@@ -9,7 +9,8 @@ import type { VectorText } from "@/lib/takeoff/vectors/extraction";
  * The printed text of the page a viewer shows, read in the browser from the viewer's own pdf.js page (nothing fetched
  * again): its pipe labels (vectors/labels.ts readLabelBlocks: network, material, size) and its text lines, in page points
  * at scale 1, as the strokes the hand measures read (readShownPageStrokes.ts). « Postes compatibles » reads its clue there,
- * so a block its own reader reads a network or a size in is a label too (« Cuivre 20/22 EF », « 20/22 »).
+ * so a block its own reader reads a network or a size in is a label too (« Cuivre 20/22 EF », « 20/22 »), and a line
+ * naming a network after its size starts another (poste-preselection.ts PRESELECTION_LABEL_BLOCKS).
  *
  * pdf.js gives a page's text whatever the optional content that holds it: a page that hides a layer could give a label
  * nobody sees, so it gives none (as count-mark-labels.ts labelPageReadable). A page without text (a scan) gives none.
@@ -35,7 +36,7 @@ export function shownPageLabelsReader(page: PDFPageProxy,
           angle: Math.atan2(b * xx + d * xy, a * xx + c * xy) }];
       });
       if (!texts.length) return { status: "none", reason: "no_text" };
-      return { status: "read", labels: readLabelBlocks(texts, labelNamesPipe), lines: texts.map((text) => text.str) };
+      return { status: "read", labels: readLabelBlocks(texts, PRESELECTION_LABEL_BLOCKS), lines: texts.map((text) => text.str) };
     })().catch((caught: unknown) => {
       read = null;
       throw caught;
