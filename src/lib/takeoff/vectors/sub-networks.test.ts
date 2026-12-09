@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readItemKey } from "@/lib/takeoff/bench/item-keys";
+import { foundArticleQualifiers } from "@/lib/takeoff/found-articles";
 import { vectorItemRuleData } from "@/lib/takeoff/bench/vector-rules";
 import { readRuleInputs, TakeoffRuleInputsSchema, writableRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { ruleInputsFromVectorRecord } from "@/lib/takeoff/rules/inputs";
@@ -115,6 +116,15 @@ describe("sub-network of a label head", () => {
     expect(subNetworkOfLabel(label, network)).toBeNull();
   });
 
+  it("never takes the words before the network's code for a sub-network (PR review 5)", () => {
+    for (const [label, network] of [["Canalisations EF cuivre DN 22", "EF"], ["Collecteur EP en fonte DN 150", "EP"],
+      ["Évacuation EV en PVC Me DN 125", "EV"]] as const) {
+      expect(networkOfHead(label), label).toEqual({ network, subNetwork: null });
+      expect(foundArticleQualifiers(label)?.network, label).toBe(network);
+    }
+    expect(foundArticleQualifiers("Canalisations EF-Nord cuivre DN 22")?.network).toBe("EF-Nord");
+  });
+
   it("keeps the number that ends a word of a sub-network, so that two lots or buildings stay apart", () => {
     for (const head of ["EF-Lot 2", "EF Lot 1", "EF Bât 1", "EF Bât 2", "EF Bur. 2"]) {
       expect(networkOfHead(head), head).toEqual({ network: "EF", subNetwork: head });
@@ -217,6 +227,28 @@ describe("totals by sub-network", () => {
       { network: "EF", subNetwork: "EF-Nord", dn: 22, length_pt: 200 },
       { network: "EF", subNetwork: "EF-Sud", dn: 22, length_pt: 200 },
     ]);
+  });
+
+  it("carries past a run labelled without DN the sub-network that run prints, the size still coming from beyond (PR review 3)", () => {
+    // EF-Sud with its size, then a leg labelled EF-Nord alone, then an unlabelled leg: 200 points each.
+    const reading = read(page([pipe(100, 300, 300), { color: ORANGE, points: [300, 300, 300, 500] }, pipe(300, 500, 500)],
+      [text("EF-Sud - cuivre DN 22", 150, 297), { ...text("EF-Nord - cuivre", 0, 0), x: 297, y: 480, angle: -Math.PI / 2 }]));
+    expect(totalsOf(reading)).toEqual([
+      { network: "EF", subNetwork: "EF-Nord", dn: 22, length_pt: 400 },
+      { network: "EF", subNetwork: "EF-Sud", dn: 22, length_pt: 200 },
+    ]);
+  });
+
+  it("cuts one straight run where its labels change sub-network, or doubts it when they share a place (PR review 2)", () => {
+    // One 400-point pipe, labelled EF-Nord on its first half and EF-Sud on its second.
+    const split = totalsOf(read(page([pipe(100, 500, 300)], [text("EF-Nord - cuivre DN 22", 120, 297), text("EF-Sud - cuivre DN 22", 380, 297)])));
+    // Cut between the two labels (the rule of a change of size): each keeps its side, the whole pipe counted once.
+    expect(split.map(({ subNetwork, dn }) => [subNetwork, dn])).toEqual([["EF-Nord", 22], ["EF-Sud", 22]]);
+    expect(split.every((total) => total.length_pt > 100)).toBe(true);
+    expect(split.reduce((sum, total) => sum + total.length_pt, 0)).toBeCloseTo(400, 1);
+    // The two printed at one place, above and below: never all given to the first.
+    const together = read(page([pipe(100, 300, 300)], [text("EF-Nord - cuivre DN 22", 150, 297), text("EF-Sud - cuivre DN 22", 150, 311)]));
+    expect(totalsOf(together).filter((total) => total.subNetwork !== null && total.dn === 22)).toEqual([]);
   });
 
   it("spells a total the same whatever order the plan draws its pipes and labels in", () => {

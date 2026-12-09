@@ -9,6 +9,7 @@ import { runLabelTargets } from "@/lib/takeoff/vectors/pipe-callouts";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
 import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
+import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 export const fitsNetwork = (run: Pick<Run, "network" | "candidates">, network: NetworkCode | null) => network === null || run.network === network
   || run.candidates.includes(network) || (run.network !== null && commonNetwork([run.network, network]) === run.network);
@@ -90,10 +91,16 @@ function places(values: readonly number[]) {
   return groups.map((group) => group.reduce((sum, value) => sum + value, 0) / group.length);
 }
 
-const valueOf = (block: LabelBlock) => (block.label.dn === null ? null
-  : JSON.stringify([block.label.dn, block.label.notation, block.label.material, block.label.insulated]));
+// The sub-network a label prints (vocabulary.ts subNetworkOfLabel), folded: two sub-networks of one network on one run
+// cut it as two sizes would, or make it a conflict where they are printed at one place.
+const valueOf = (block: LabelBlock) => {
+  if (block.label.dn === null) return null;
+  const subNetwork = subNetworkOfLabel(block.text, block.label.network);
+  return JSON.stringify([block.label.dn, block.label.notation, block.label.material, block.label.insulated,
+    subNetwork === null ? null : foldSubNetwork(subNetwork)]);
+};
 
-/** Whether the DN-bearing labels of a piece disagree (DN, its notation, material or insulation). */
+/** Whether the DN-bearing labels of a piece disagree (DN, its notation, material, insulation or sub-network). */
 function disagree(labels: readonly Attachment[]) {
   return new Set(labels.map((entry) => valueOf(entry.block)).filter((value) => value !== null)).size > 1;
 }
@@ -106,7 +113,7 @@ const heldDisagree = (labels: readonly Attachment[]) =>
 const valuesOf = (cluster: readonly Attachment[]) => [...new Set(cluster.map((entry) => valueOf(entry.block)))].sort().join("|");
 
 /**
- * Runs cut where their labels change DN, material or insulation. A label held at a detached tint (`heldTint`) is fallback
+ * Runs cut where their labels change DN, material, insulation or sub-network. A label held at a detached tint (`heldTint`) is fallback
  * evidence: it never cuts a run, and a piece holding a label attached directly drops it; a piece with held labels alone
  * takes them, « conflict » when their DN differ. The DN-bearing labels are grouped by place: each
  * within LABEL_CUT_MIN_PT of the previous one along the run (printed at the same place, above and below) is in its

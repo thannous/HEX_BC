@@ -527,7 +527,9 @@ function candidateReadings(item: PosteReadingItem, observations: readonly PosteR
   return !item.measurementBasis && stated.size > 1 ? counts : [...counts, ...measures];
 }
 
-const candidateLocation = (entry: PosteReadingObservation) => `${entry.source}|${entry.page}|${folded(entry.evidence)}`;
+// A vector reading is its own total (its key): two sub-networks alike in length, runs and page are two readings.
+const candidateLocation = (entry: PosteReadingObservation) => (entry.vectorKey ? `vector|${entry.vectorKey}`
+  : `${entry.source}|${entry.page}|${folded(entry.evidence)}`);
 const candidateKey = (entry: PosteReadingObservation) =>
   `${candidateLocation(entry)}|${entry.quantity}|${unitCode(entry.unit)}`;
 

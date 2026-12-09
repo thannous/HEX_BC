@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { Button } from "@/components/ui/button";
@@ -30,28 +30,50 @@ import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
 export type VectorRun = { status: "reading" } | { status: "located"; label: string | null; segments: PlanBox[]; doubts: string[] }
   | { status: "missing" };
 
-export function useVectorRun(request: { viewer: string; jobId: string; planFileId: string; offer: VectorLengthOffer } | null): VectorRun | null {
+type RunRequest = { viewer: string; jobId: string; planFileId: string; page: number; itemId: string; metres: number };
+
+/**
+ * The run as the vector pages give it now, read fresh: the line's exclusion and quantity may have changed in the
+ * targeted review since the pages were kept (ItemDetailPlanAim keeps them for the visit).
+ */
+async function readRun({ viewer, jobId, planFileId, page, itemId, metres }: RunRequest): Promise<VectorRun> {
+  const places = await vectorReading(viewer, jobId, { fresh: true });
+  const shown = places?.find((entry) => entry.plan_file_id === planFileId && entry.source_page === page);
+  const item = shown?.located.find((entry) => entry.takeoff_item_id.toLowerCase() === itemId.toLowerCase());
+  const segments = item && shown && vectorLineStillSays({ metres }, item) ? vectorGeometrySegments(item.geometry, shown.reading) : null;
+  return item && segments ? { status: "located", label: item.dxf_label?.trim() || null, segments, doubts: vectorLineDoubts(item) }
+    : { status: "missing" };
+}
+
+/**
+ * The offer's run, read when the offer appears and at each new `version` (the detail's read of its item), and `recheck`,
+ * which reads it again before anything is prefilled: true only when it may still be retained in one tap.
+ */
+export function useVectorRun(request: { viewer: string; jobId: string; planFileId: string; offer: VectorLengthOffer; version?: number } | null):
+  { run: VectorRun | null; recheck: () => Promise<boolean> } {
   const viewer = request?.viewer ?? null, jobId = request?.jobId ?? null, planFileId = request?.planFileId ?? null;
   const page = request?.offer.page ?? null, itemId = request?.offer.vectorItemId ?? null, metres = request?.offer.metres ?? null;
   const key = viewer && jobId && planFileId && page !== null && itemId && metres !== null
-    ? `${viewer}|${jobId}|${planFileId}|${page}|${itemId}|${metres}` : null;
+    ? `${viewer}|${jobId}|${planFileId}|${page}|${itemId}|${metres}|${request?.version ?? 0}` : null;
+  const runRequest = useMemo<RunRequest | null>(() => (viewer && jobId && planFileId && page !== null && itemId && metres !== null
+    ? { viewer, jobId, planFileId, page, itemId, metres } : null), [itemId, jobId, metres, page, planFileId, viewer]);
   const [read, setRead] = useState<{ key: string; run: VectorRun } | null>(null);
   useEffect(() => {
-    if (!key || !viewer || !jobId || !planFileId || page === null || !itemId || metres === null) return;
+    if (!key || !runRequest) return;
     let live = true;
-    void vectorReading(viewer, jobId).then((places) => {
-      if (!live) return;
-      const shown = places?.find((entry) => entry.plan_file_id === planFileId && entry.source_page === page);
-      const item = shown?.located.find((entry) => entry.takeoff_item_id.toLowerCase() === itemId.toLowerCase());
-      const segments = item && shown && vectorLineStillSays({ metres }, item) ? vectorGeometrySegments(item.geometry, shown.reading) : null;
-      setRead({ key, run: item && segments
-        ? { status: "located", label: item.dxf_label?.trim() || null, segments, doubts: vectorLineDoubts(item) } : { status: "missing" } });
-    });
+    void readRun(runRequest).then((run) => { if (live) setRead({ key, run }); });
     return () => { live = false; };
-  }, [itemId, jobId, key, metres, page, planFileId, viewer]);
-  if (!key || !request) return null;
+  }, [key, runRequest]);
+  const offerDoubts = request?.offer.doubts.length ?? 0;
+  const recheck = useCallback(async () => {
+    if (!key || !runRequest) return false;
+    const run = await readRun(runRequest);
+    setRead({ key, run });
+    return run.status === "located" && run.doubts.length === 0 && offerDoubts === 0;
+  }, [key, offerDoubts, runRequest]);
+  if (!key || !request) return { run: null, recheck };
   const run = read?.key === key ? read.run : { status: "reading" as const };
-  return run.status === "located" ? { ...run, doubts: [...request.offer.doubts, ...run.doubts] } : run;
+  return { run: run.status === "located" ? { ...run, doubts: [...request.offer.doubts, ...run.doubts] } : run, recheck };
 }
 
 /** Whether the offer is the window's to show: none while the poste has hand tracés of its own on this plan. */

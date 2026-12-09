@@ -82,10 +82,11 @@ const KEPT_READINGS = 4;
 const READING_LIFE_MS = 120_000;
 const readings = new Map<string, { at: number; read: Promise<VectorPlaces | null> }>();
 /** A job's vector pages as this member reads them (`viewer`: the member and tenant), dropped on failure. */
-export function vectorReading(viewer: string, jobId: string) {
+// `fresh`: read now, whatever is kept (what a review changes since: a line excluded or corrected), and keep that read.
+export function vectorReading(viewer: string, jobId: string, options: { fresh?: boolean } = {}) {
   const key = `${viewer}:${jobId}`;
   const kept = readings.get(key);
-  if (kept && performance.now() - kept.at < READING_LIFE_MS) return kept.read;
+  if (!options.fresh && kept && performance.now() - kept.at < READING_LIFE_MS) return kept.read;
   const read = fetch(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`, { cache: "no-store" })
     .then(async (response) => response.ok ? placesOf(((await response.json()) as { data?: unknown }).data) : null)
     .catch(() => null);

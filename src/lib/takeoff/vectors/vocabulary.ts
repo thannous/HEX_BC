@@ -464,7 +464,11 @@ function withoutPlaces(head: string) {
  */
 export function networkOfHead(text: string): NetworkHead | null {
   const clean = text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
-  const head = clean.slice(0, headStop(clean)).replace(/[\s\-/.]+$/, "");
+  const stopped = clean.slice(0, headStop(clean)).replace(/[\s\-/.]+$/, "");
+  // Only what follows a network's code can name a sub-network: words before it are the article's (« Canalisations EF »,
+  // « Collecteur EP », « Évacuation EV »).
+  const code = headWords(stopped).find((word) => NETWORK_TOKENS[word.token] !== undefined);
+  const head = code ? stopped.slice(code.start) : stopped;
   const { printed, segments } = withoutPlaces(head);
   const network = segments.length === 0 ? null : networkOfSegments(segments);
   if (!network) return null;

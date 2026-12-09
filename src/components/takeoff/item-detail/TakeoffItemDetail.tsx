@@ -964,8 +964,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const vectorOffer = handRetain && !handRetain.refusal && line && !line.retained && choice.kind === "reading" && choice.current
     && !choice.reading.sent && !choice.reading.decision && answer && view?.reading?.jobId === answer.jobId && view.plan.planFileId
     ? vectorLengthOffer(answer, line.expectedUnit) : null;
-  const vectorRun = useVectorRun(vectorOffer && answer && view?.plan.planFileId
-    ? { viewer: String(readerIdentity(reader)), jobId: answer.jobId, planFileId: view.plan.planFileId, offer: vectorOffer } : null);
+  const { run: vectorRun, recheck: recheckVectorRun } = useVectorRun(vectorOffer && answer && view?.plan.planFileId
+    ? { viewer: String(readerIdentity(reader)), jobId: answer.jobId, planFileId: view.plan.planFileId, offer: vectorOffer, version } : null);
   const showVectorLength = (offer: VectorLengthOffer) => {
     go({ page: offer.page, observationId: offer.observationId, answerId: answer?.answerId ?? null });
     aimAt({ itemId, page: offer.page, observationId: offer.observationId, document: planDocument(answer?.jobId, view?.plan.planFileId) });
@@ -974,9 +974,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onShow={() => showVectorLength(vectorOffer)}
     onRetain={() => {
       showVectorLength(vectorOffer);
-      retainLatest.current({ quantity: formatHandFigure(vectorOffer.quantity), unit: vectorOffer.unit,
-        note: vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null),
-        origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
+      // The line read again first: one excluded or corrected in the review meanwhile is never prefilled.
+      void recheckVectorRun().then((still) => {
+        if (!still) return;
+        retainLatest.current({ quantity: formatHandFigure(vectorOffer.quantity), unit: vectorOffer.unit,
+          note: vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null),
+          origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
+      });
     }} /> : null;
   // The plan and its page on the table, for the shell's status bar.
   usePageStatus(!blocked && !hideItem && plan.view ? { sheet: plan.view.plan.name, page: pagePosition(plan.page, plan.pageCount) } : null);

@@ -171,6 +171,15 @@ describe("vector totals of a poste naming a sub-network", () => {
     expect(codes(answer!)).toContain("CANDIDATE_PARTIAL");
   });
 
+  it("adds two sub-networks alike in length, runs and page for a poste naming their network (PR review 1)", () => {
+    // EF-Nord and EF-Sud, 200 points each at 1/50: two totals of 3.53 m with the same evidence on the same page.
+    const alike = (key: string, subNetwork: string) => ({ ...vector(key, `EF · ${subNetwork} cuivre DN 22`, subNetwork), quantity: 3.53 });
+    const [answer] = answersOf([poste("00000000-0000-4000-8000-000000000061", "Tube cuivre", "EF")],
+      [alike("v-nord", "EF-Nord"), alike("v-sud", "EF-Sud")]);
+    expect(answer!.observations.map(({ vectorKey }) => vectorKey)).toEqual(["v-nord", "v-sud"]);
+    expect(answer!.candidate).toEqual({ value: 7.06, unit: "ml" });
+  });
+
   it("still requires the material and size of the poste", () => {
     const steel = { ...poste("00000000-0000-4000-8000-000000000007", "Tube acier nord", "EF-Nord"),
       qualifiers: { network: "EF-Nord", material: "acier", diameter: "DN 22" } };

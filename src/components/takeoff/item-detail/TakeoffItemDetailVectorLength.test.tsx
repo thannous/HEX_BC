@@ -287,6 +287,26 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     expect(runOnPlan()).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["excluded", { ...INCLUDED, is_excluded: true, current_quantity: undefined }],
+    ["corrected", { ...INCLUDED, current_quantity: { quantity: 9.8, unit: "ml" } }],
+  ])("reads the line again at the tap, and prefills nothing once it was %s in the review meanwhile (PR review 4)", async (_case, line) => {
+    open();
+    await settle();
+    // « Voir sur le plan » keeps the pages for the visit (the plan's aim reads them too).
+    fireEvent.click(await foot().findByRole("button", { name: "Voir sur le plan" }));
+    await settle();
+    vectorPages = vectorPagesWith(line);
+    const reads = fetched.filter((path) => path.endsWith("/vector-pages")).length;
+    fireEvent.click(foot().getByRole("button", { name: "Retenir cette longueur" }));
+    await waitFor(() => expect(fetched.filter((path) => path.endsWith("/vector-pages")).length).toBeGreaterThan(reads));
+    await settle();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
+    expect(runOnPlan()).not.toBeInTheDocument();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
   it("shows the doubts of the run's line in place of « Retenir », the run still shown on the plan", async () => {
     vectorPages = vectorPagesWith({ ...INCLUDED, confidence_doubts: ["SCALE_NOT_CHECKED", "DN_INHERITED_AT_BRANCH"] });
     open();
