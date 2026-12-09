@@ -16,6 +16,7 @@ import {
 import { takeoffPageTriageRenderLimits } from "@/lib/takeoff/page-triage-server";
 import { takeoffSourceRetainedPages } from "@/lib/takeoff/page-triage";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
+import { resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import { readPlanBytes } from "@/lib/takeoff/plan-location-server";
 import { loadPreparation } from "@/lib/takeoff/preparation-server";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
@@ -99,7 +100,9 @@ export async function readTakeoffLevelProposal(input: { projectId: string }): Pr
   const context = await getAuthenticatedContext();
   await assertPreparationProjectAccess(context, projectId, true);
   const { draft } = await loadPreparation(context, projectId);
-  const plans = draft.sources.filter((source) => source.kind === "plan" && source.plan_set_id && !source.document_id.startsWith("upload:"));
+  // The plan revisions the member chose apply as on the cadrage's panel: a revision set aside is not read.
+  const retained = draft.provenance ? resolveDeducedPlanVersions(draft, { combineIdenticalPlans: false }) : draft;
+  const plans = retained.sources.filter((source) => source.kind === "plan" && source.plan_set_id && !source.document_id.startsWith("upload:"));
   const started = Date.now();
   const readings: LevelSheetReading[] = [];
   const unread: LevelUnreadSheet[] = [];
@@ -177,6 +180,12 @@ const sheetColumns = "source_kind,source_id,content_hash,page,document_name,plan
 
 /** Reads of the stack before a load gives up while other saves keep landing between them. */
 const LEVEL_STACK_LOAD_ATTEMPTS = 3;
+/**
+ * The rows of one answer: PostgREST's max_rows (supabase/config.toml), which bounds embedded rows too. The links of a
+ * stack (up to 2,000 per level) are read in pages of this size; its levels (200 at most, the writer's bound) fit one.
+ */
+const LEVEL_LINK_PAGE_ROWS = 1000;
+type StoredLinkRow = StoredLevelStack["levels"][number]["plans"][number] & { level_id: string };
 
 /**
  * The stored stack of the affaire (generation 0 and no level before its first save), and whether the member may save it.
@@ -195,13 +204,34 @@ export async function loadTakeoffLevelStack(input: { projectId: string }): Promi
   };
   for (let attempt = 0; attempt < LEVEL_STACK_LOAD_ATTEMPTS; attempt += 1) {
     const before = await revision();
+    // At most 200 levels (the writer's bound): one answer holds them.
     const levels = await context.supabase.from("takeoff_building_levels")
-      .select(`id,building,level,rank,altitude_m,altitude_nature,altitude_datum,altitude_source,proof_source_kind,proof_source_id,proof_content_hash,proof_page,proof_text,proof_document_name,plans:takeoff_level_plans(${sheetColumns})`)
+      .select("id,building,level,rank,altitude_m,altitude_nature,altitude_datum,altitude_source,proof_source_kind,proof_source_id,proof_content_hash,proof_page,proof_text,proof_document_name")
       .eq("tenant_id", context.tenantId).eq("project_id", projectId).order("building").order("rank");
     if (levels.error) throw mapSupabaseError(levels.error, "Impossible de charger les niveaux du bâtiment.");
+    // The links, page by page in a stable order, until a short page: a level may link more pages than one answer holds.
+    const links: StoredLinkRow[] = [];
+    for (let from = 0; ; from += LEVEL_LINK_PAGE_ROWS) {
+      const page = await context.supabase.from("takeoff_level_plans").select(`level_id,${sheetColumns}`)
+        .eq("tenant_id", context.tenantId).eq("project_id", projectId)
+        .order("level_id").order("document_name").order("page").order("id")
+        .range(from, from + LEVEL_LINK_PAGE_ROWS - 1);
+      if (page.error) throw mapSupabaseError(page.error, "Impossible de charger les niveaux du bâtiment.");
+      const rows = (page.data ?? []) as unknown as StoredLinkRow[];
+      links.push(...rows);
+      if (rows.length < LEVEL_LINK_PAGE_ROWS) break;
+    }
     if (await revision() !== before) continue;
+    const byLevel = new Map<string, StoredLevelStack["levels"][number]["plans"]>();
+    for (const { level_id: levelId, ...sheet } of links) {
+      const plans = byLevel.get(levelId) ?? [];
+      plans.push(sheet);
+      byLevel.set(levelId, plans);
+    }
+    const stored = ((levels.data ?? []) as unknown as Array<Omit<StoredLevelStack["levels"][number], "plans">>)
+      .map((level) => ({ ...level, plans: byLevel.get(level.id) ?? [] }));
     const canWrite = await assertPreparationProjectAccess(context, projectId, true).then(() => true, () => false);
-    return { revision: before, levels: (levels.data ?? []) as unknown as StoredLevelStack["levels"], can_write: canWrite };
+    return { revision: before, levels: stored, can_write: canWrite };
   }
   throw new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, retryable: true,
     message: "La pile des niveaux est en cours de modification par un autre membre : rechargez-la dans un instant." });
