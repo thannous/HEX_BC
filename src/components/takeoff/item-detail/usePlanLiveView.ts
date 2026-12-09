@@ -31,24 +31,28 @@ const DRAWN_ATTRIBUTE = "data-plan-drawn";
 /**
  * Of the points a layer may draw around the frame (planDrawnArea), the `room` closest to the part shown, the distance taken
  * in frames along the farther axis. When some are left out, `drawn` is the area within the first one's distance, given to
- * the layer's element as `data-plan-drawn`: a gesture that reaches it draws the view again, and the layer draws them.
+ * the layer's element as `data-plan-drawn`: a gesture that reaches it draws the view again, and the layer draws them. A
+ * layer whose ceiling is reached in the part shown gives those it left out there, with no room: `drawn` is then about the
+ * part shown, and a pan that shows more of the page draws the view again.
  */
 export function planNearest<T extends { x: number; y: number }>(points: readonly T[], { frame, offset, scale, size }: {
   frame: { width: number; height: number }; offset: { x: number; y: number }; scale: number; size: { width: number; height: number };
 }, room: number): { kept: readonly T[]; drawn?: string } {
   const width = size.width * scale, height = size.height * scale;
-  if (points.length <= room || !(width > 0) || !(height > 0) || !(frame.width > 0) || !(frame.height > 0)) {
-    return { kept: points.slice(0, Math.max(0, room)) };
+  const kept = Math.max(0, room);
+  if (points.length <= kept || !(width > 0) || !(height > 0) || !(frame.width > 0) || !(frame.height > 0)) {
+    return { kept: points.slice(0, kept) };
   }
   // The part shown, in fractions of the page (past its edges when the page is not wholly in the frame).
   const shown = { x0: -offset.x / width, y0: -offset.y / height, x1: (frame.width - offset.x) / width, y1: (frame.height - offset.y) / height };
   const spanX = shown.x1 - shown.x0, spanY = shown.y1 - shown.y0;
   const distance = ({ x, y }: T) => Math.max(Math.max(0, shown.x0 - x, x - shown.x1) / spanX, Math.max(0, shown.y0 - y, y - shown.y1) / spanY);
+  const within = (reach: number) =>
+    [shown.x0 - reach * spanX, shown.y0 - reach * spanY, shown.x1 + reach * spanX, shown.y1 + reach * spanY].join(" ");
+  // No room: only the closest point left out counts, and nothing is sorted.
+  if (kept === 0) return { kept: [], drawn: within(points.reduce((closest, point) => Math.min(closest, distance(point)), Infinity)) };
   const nearest = points.map((point) => ({ point, distance: distance(point) })).sort((left, right) => left.distance - right.distance);
-  const kept = Math.max(0, room);
-  const reach = nearest[kept]!.distance;
-  return { kept: nearest.slice(0, kept).map(({ point }) => point),
-    drawn: [shown.x0 - reach * spanX, shown.y0 - reach * spanY, shown.x1 + reach * spanX, shown.y1 + reach * spanY].join(" ") };
+  return { kept: nearest.slice(0, kept).map(({ point }) => point), drawn: within(nearest[kept]!.distance) };
 }
 
 /** What the layers of the sheet drew all of (planNearest), together: null when none left anything out. */

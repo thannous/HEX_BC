@@ -566,6 +566,38 @@ describe("a gesture and its end", () => {
     expect(commits.length - from).toBeLessThanOrEqual(4);
     fireEvent.pointerUp(plan, { ...mouse, clientX: 340, clientY: 300 });
   });
+
+  it("draws, before the pointer lifts, the marks a pan brings in sight when the frame held more than the ceiling", async () => {
+    // Two thousand four hundred marks in the part shown, past the ceiling, and one more a quarter of a frame to the right.
+    const crowd = Array.from({ length: 2400 }, (_, n) => mark(n + 1, { x: 0.46 + (0.22 * (n % 50)) / 49, y: 0.33 + (0.22 * Math.floor(n / 50)) / 47 }));
+    const beyond = mark(2401, { x: 0.77, y: 0.42 });
+    marks = marksDouble(view([...crowd, beyond]));
+    const plan = await mount();
+    for (let notch = 0; notch < 12; notch += 1) await act(async () => { fireEvent.wheel(plan, { ctrlKey: true, deltaY: -10, clientX: 500, clientY: 300 }); });
+    await nextFrame();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, WHEEL_REST_MS + 20)); });
+    await settle();
+    expect(marksInSight(crowd)).toHaveLength(2400);
+    expect(screen.getByTestId("reperes-calque")).toHaveAttribute("data-drawn", "2000");
+    expect(drawnMarks().has(id(2401))).toBe(false);
+    const from = commits.length;
+    // A pan of 560 pixels to the left, by steps: about a thousand of the marks stay in sight, and the one to the right comes.
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 900, clientY: 300 });
+    for (let x = 860; x >= 340; x -= 40) {
+      await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: x, clientY: 300 }); });
+      await nextFrame();
+    }
+    const inSight = marksInSight([...crowd, beyond]);
+    const drawn = drawnMarks();
+    expect(inSight.length).toBeGreaterThan(800);
+    expect(inSight.length).toBeLessThan(2000);
+    expect(inSight).toContain(id(2401));
+    expect(inSight.filter((markId) => !drawn.has(markId))).toEqual([]);
+    // Drawn again at each step while the part shown held more than the ceiling (about the first 280 pixels), then as a pan
+    // under it is: past what was drawn around the frame only.
+    expect(commits.length - from).toBeLessThanOrEqual(10);
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 340, clientY: 300 });
+  });
 });
 
 describe("the plan fitted during the guided review", () => {

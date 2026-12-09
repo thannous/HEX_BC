@@ -131,9 +131,9 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const visible = margin ? shown.filter((mark) => isDrawnCountMark(mark) && inCountRegion(mark, margin)) : [];
   const drawn = visible.slice(0, DRAWN_AT_MOST);
   // Around the frame too (the page off it included), the closest within what is left of the ceiling: a pan shows them
-  // before the view is drawn again, and draws it again once it reaches those left out.
+  // before the view is drawn again, and draws it again once it reaches those left out (in sight, past the ceiling).
   const around = visibleCountRegion({ ...planDrawnArea(frame), scale: frame.scale, size: frame.size });
-  const nearby = planNearest(around && visible.length <= DRAWN_AT_MOST ? shown.filter((mark) => isDrawnCountMark(mark)
+  const nearby = planNearest(visible.length > DRAWN_AT_MOST ? visible.slice(DRAWN_AT_MOST) : around ? shown.filter((mark) => isDrawnCountMark(mark)
     && !(margin && inCountRegion(mark, margin)) && inCountRegion(mark, around)) : [], frame, DRAWN_AT_MOST - drawn.length);
   const total = loaded?.view.total ?? 0;
   const active = activeId && frame.drawing?.answerId === marks.answer?.answerId && !marks.pointingBlocked
