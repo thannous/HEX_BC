@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { MANUAL_POSTE_UNITS } from "@/lib/takeoff/manual-poste-contracts";
 import { createManualPoste, MANUAL_POSTE_UNANSWERED, readManualPosteAllowed } from "@/lib/takeoff/manual-poste-client";
+import { proposeManualPosteUnit } from "@/lib/takeoff/poste-unit-proposal";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { cn } from "@/lib/utils";
@@ -58,6 +59,9 @@ export const MANUAL_POSTE_LIST_ONLY_NOTE = "Ce plan n’a pas d’analyse publi�
 /** Said when the unit typed is not a count: only a poste counted in pieces is pointed on the plan. */
 export const MANUAL_POSTE_COUNT_UNIT_NOTE = `Seul un poste compté à la pièce (${MANUAL_POSTE_UNITS.join(", ")}) se pointe sur le plan : `
   + "avec une autre unité, il est ajouté à la liste seulement.";
+
+/** Said under the unit while it is the one the poste's name proposes (proposeManualPosteUnit), until the member touches it. */
+export const MANUAL_POSTE_UNIT_PROPOSED_NOTE = "Proposée d’après le nom";
 
 export type AddedManualPoste = {
   itemId: string | null;
@@ -129,6 +133,7 @@ export function AddManualPosteDialog({
   const titleId = useId();
   const labelId = useId();
   const unitId = useId();
+  const unitNoteId = useId();
   const sectionId = useId();
   const basisId = useId();
   const networkId = useId();
@@ -142,7 +147,12 @@ export function AddManualPosteDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [label, setLabel] = useState("");
-  const [unit, setUnit] = useState("");
+  // The unit the member typed or chose; until then (`unitTouched` false) it is the form's default (empty, « u » on a
+  // plan), and the unit the poste's name proposes takes its place, on a plan too: a length named so (« Tuyauterie PVC EU
+  // Ø125 ») is not counted, and the note says it is added to the list only. Focusing the field chooses nothing; a unit
+  // the member typed or picked is never replaced.
+  const [unitValue, setUnitValue] = useState("");
+  const [unitTouched, setUnitTouched] = useState(false);
   const [section, setSection] = useState("");
   const [basis, setBasis] = useState("");
   const [network, setNetwork] = useState("");
@@ -157,7 +167,8 @@ export function AddManualPosteDialog({
   const resetForm = useCallback(() => {
     setLabel("");
     // On a plan, a poste is pointed by default: counted in units.
-    setUnit(planJob ? "u" : "");
+    setUnitValue(planJob ? "u" : "");
+    setUnitTouched(false);
     setSection("");
     setBasis("");
     setNetwork("");
@@ -204,6 +215,12 @@ export function AddManualPosteDialog({
     return () => { current = false; };
   }, [open, planJob, projectId]);
   const pointing = Boolean(plan && planAllowed);
+  const proposedUnit = unitTouched ? null : proposeManualPosteUnit(label);
+  const unit = proposedUnit ?? unitValue;
+  const chooseUnit = (next: string) => {
+    setUnitValue(next);
+    setUnitTouched(true);
+  };
   const countedUnit = isTakeoffCountUnit(unit.trim());
 
   const canFormRender = Boolean(!loading && !loadError && snapshot?.canWrite && snapshot.current);
@@ -383,11 +400,11 @@ export function AddManualPosteDialog({
           <>
             <DialogBody className="space-y-4">
               <Alert variant="warning">
-                La liste des postes de cette affaire n’est pas encore initialisée.
+                Cette affaire n’a pas encore de liste des postes. Enregistrez-la d’abord dans « Postes à mesurer », puis ajoutez votre poste.
               </Alert>
               <div>
-                <Button variant="outline" size="sm" render={<Link href={`/dashboard/affaires/${projectId}/takeoff`} />} onClick={() => onOpenChange(false)}>
-                  Ouvrir les métrés de l’affaire
+                <Button variant="outline" size="sm" render={<Link href={`/dashboard/affaires/${projectId}/takeoff?postes=liste#postes-a-mesurer`} />} onClick={() => onOpenChange(false)}>
+                  Ouvrir « Postes à mesurer »
                 </Button>
               </div>
             </DialogBody>
@@ -422,10 +439,16 @@ export function AddManualPosteDialog({
                   id={unitId}
                   name="unit"
                   value={unit}
-                  onChange={(event) => setUnit(event.target.value)}
+                  onChange={(event) => chooseUnit(event.target.value)}
                   maxLength={16}
                   placeholder="ex. m, m², u, Ft"
+                  aria-describedby={proposedUnit ? unitNoteId : undefined}
                 />
+                {proposedUnit ? (
+                  <p id={unitNoteId} className="text-xs text-muted-foreground" data-testid="poste-manuel-unite-proposee">
+                    {MANUAL_POSTE_UNIT_PROPOSED_NOTE}
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap items-center gap-2 pt-1" role="group" aria-label="Unités rapides">
                   {QUICK_UNITS.map((quick) => {
                     const active = unit.trim() === quick;
@@ -437,7 +460,7 @@ export function AddManualPosteDialog({
                         variant={active ? "secondary" : "outline"}
                         className="pointer-coarse:min-h-11 pointer-coarse:px-4"
                         aria-pressed={active}
-                        onClick={() => setUnit(quick)}
+                        onClick={() => chooseUnit(quick)}
                       >
                         {quick}
                       </Button>

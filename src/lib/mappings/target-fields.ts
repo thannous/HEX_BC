@@ -6,12 +6,15 @@
 // Value targets feed estimate lines. `h_mo_majoration` keeps the legacy meaning "unit not
 // declared": the import refuses a non-empty value until the column declares % (100 = neutral),
 // a coefficient or the OPTIMA additive convention (P-11, D11, sub-lot 2.3).
+// `imposed_pu_ht`: the sale unit price set outside the tool, imposed on the engine 3 line (its PU de vente
+// imposé); « Prix unitaire de vente » stays a check and « Prix fourniture » the supply cost.
 const VALUE_MAPPING_TARGET_FIELDS = [
   "hex_code",
   "designation",
   "quantity",
   "unit",
   "unit_price_ht",
+  "imposed_pu_ht",
   "total_ht",
   "category",
   "supply_type",
@@ -60,6 +63,9 @@ export const MAPPING_TARGET_FIELDS = [
 ] as const;
 
 export type MappingTargetField = (typeof MAPPING_TARGET_FIELDS)[number];
+
+/** The imposed sale unit price target (« PU de vente imposé HT »), read by the import's normalisation. */
+export const IMPOSED_PU_MAPPING_TARGET = "imposed_pu_ht" satisfies MappingTargetField;
 export type MappingTargetGroup = "value" | "control" | "param" | "unsupported";
 export const REQUIRED_MAPPING_TARGET_FIELDS: MappingTargetField[] = [
   "designation",
@@ -86,6 +92,7 @@ const MAPPING_TARGET_LABELS: Record<MappingTargetField, string> = {
   quantity: "Quantité",
   unit: "Unité",
   unit_price_ht: "Prix fourniture",
+  imposed_pu_ht: "PU de vente imposé HT",
   total_ht: "Montant HT",
   category: "Catégorie",
   supply_type: "Famille FO",

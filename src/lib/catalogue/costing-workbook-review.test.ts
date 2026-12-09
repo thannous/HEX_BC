@@ -36,6 +36,14 @@ describe("articleFindings", () => {
     // Without a supply type, the default classification is no longer the point.
     expect(articleFindings(articles[1], true)).toEqual(["price_missing", "unit_defaulted", "without_supply_type", "material_missing"]);
   });
+
+  it("asks to check a unit read in the designation, in place of a default one", () => {
+    const { articles } = readCostingWorkbookRows([
+      HEADERS,
+      ["A.1", "Tube cuivre 14/16 (ml)", "Cuivre", "", 4.2, "I4L", null, null, null, null, "Art"],
+    ]);
+    expect(articleFindings(articles[0], false)).toEqual(["unit_from_designation"]);
+  });
 });
 
 describe("missingColumnWarnings", () => {

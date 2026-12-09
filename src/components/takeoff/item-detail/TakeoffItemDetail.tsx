@@ -10,7 +10,7 @@ import { AddManualPosteDialog, AddManualPosteTrigger, type AddedManualPoste, typ
 import { MeasureRetention } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
-import { ClipboardList, Info, ListChecks, ReceiptText, ScanSearch } from "lucide-react";
+import { ClipboardList, Info, ListChecks, ReceiptText, ScanSearch, Search } from "lucide-react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { BreadcrumbItem } from "@/components/layout/breadcrumbs";
@@ -36,6 +36,12 @@ import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasur
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
+import { SharedBandsBar } from "@/components/takeoff/shared-bands/SharedBandsBar";
+import { SharedBandsLayer } from "@/components/takeoff/shared-bands/SharedBandsLayer";
+import { SharedBandsScope } from "@/components/takeoff/shared-bands/SharedBandsScope";
+import { useReadingBandSignal } from "@/components/takeoff/shared-bands/useReadingBandSignal";
+import { useVectorOfferBand } from "@/components/takeoff/shared-bands/useVectorOfferBand";
+import { noteWithBandSentence } from "@/lib/takeoff/shared-bands/bands";
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
@@ -48,6 +54,7 @@ import { posteVerticalMeasure, readRubricNote, RUBRIC_POSTE_SENTENCES, type Rubr
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { PostePreselection, usePreselectionChoice, type PreselectionChoice } from "./PostePreselection";
+import { useItemDetailPlanSearch } from "./ItemDetailPlanSearch";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
@@ -93,6 +100,7 @@ import {
   type ItemDetailLine,
   type ItemDetailLineRead,
   type ItemDetailObservation,
+  ITEM_NEVER_READ_MESSAGE,
   type ItemDetailOfferedGesture,
   type ItemDetailPlanChoice,
 } from "@/lib/takeoff/item-detail";
@@ -228,15 +236,15 @@ const identities = { next: 0 };
 /** The identity of a reader: the detail is rebuilt from nothing for another one. */
 /** The detail's panels the screen keeps the open state of: the queue of posts, the post itself, and what frames them
  *  (the review's ouvrages repérés and its frame, the quote's contribution). The tools' own panels are kept by their scopes. */
-const DETAIL_PANELS = ["postes", "poste", "findings", "calques", "cadre", "apport"] as const;
+const DETAIL_PANELS = ["postes", "poste", "findings", "recherche", "calques", "cadre", "apport"] as const;
 // Under 64rem, columns and sheets as before: the list open, what frames the review folded, the rest as the frame folds it.
-const NARROW_PANELS = { postes: true, findings: false, calques: false, cadre: false } as const;
+const NARROW_PANELS = { postes: true, findings: false, recherche: false, calques: false, cadre: false } as const;
 // From 64rem, windows against the end rail: the post at first, and the quote's contribution where the plan has one (the
 // only place to act on a plan already sent); the others one press away.
-const WINDOW_PANELS = { postes: false, poste: true, findings: false, calques: false, cadre: false, apport: true } as const;
+const WINDOW_PANELS = { postes: false, poste: true, findings: false, recherche: false, calques: false, cadre: false, apport: true } as const;
 /** The windows' ids in the page, which their rail buttons name. */
 const WINDOW_IDS = { postes: "poste-detail-fenetre-postes", poste: "poste-detail-fenetre-poste", findings: "poste-detail-fenetre-ouvrages",
-  calques: "poste-detail-fenetre-calques", cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
+  recherche: "poste-detail-fenetre-recherche", calques: "poste-detail-fenetre-calques", cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
 
 function readerIdentity(reader: ItemDetailReader) {
   const known = readers.get(reader);
@@ -959,7 +967,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
-    emptyMessage: "Aucun plan n’est associé à ce poste pour le moment.", insets });
+    emptyMessage: choice.kind === "none" && line ? ITEM_NEVER_READ_MESSAGE : "Aucun plan n’est associé à ce poste pour le moment.", insets });
   // The hand measures of a poste in a metric length (lengths laid or followed on the plan) or in m² (surfaces traced):
   // on the exact copy a reading sealed, from the table as in a review, never on an earlier reading or on a sent
   // revision's proof. Nothing of them goes to the reader or the assistant.
@@ -1006,6 +1014,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     ? { viewer: String(readerIdentity(reader)), jobId: answer.jobId, planFileId: view.plan.planFileId, offer: vectorOffer, version } : null);
   // What the offer shown is of: the poste, its answer (its reading), the plan and the vector observation.
   const vectorOfferShown = vectorOffer ? `${itemId}|${answer?.answerId ?? ""}|${view?.plan.key ?? ""}|${vectorOffer.observationId}` : null;
+  // A shared band this sheet does not count leaves the part of the run inside it out of the entry it opens.
+  const vectorBand = useVectorOfferBand(projectId, view?.plan.contentSha256 ?? null, vectorOffer, vectorRun);
+  // The other lengths of the reading only say what of them lies in such a band: they are not recalculated.
+  const readingBand = useReadingBandSignal({ projectId, planContentSha256: view?.plan.contentSha256 ?? null, viewer: String(readerIdentity(reader)),
+    jobId: answer?.jobId ?? null, planFileId: view?.plan.planFileId ?? null, observations: answer?.observations ?? null, skip: Boolean(vectorBand) });
   const latestVectorOffer = useRef<string | null>(null);
   latestVectorOffer.current = vectorOfferShown;
   const showVectorLength = (offer: VectorLengthOffer) => {
@@ -1021,8 +1034,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       const tapped = vectorOfferShown;
       void recheckVectorRun().then((still) => {
         if (!still || latestVectorOffer.current !== tapped) return;
-        retainLatest.current({ quantity: formatHandFigure(vectorOffer.quantity), unit: vectorOffer.unit,
-          note: vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null),
+        const note = vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null);
+        retainLatest.current({ quantity: formatHandFigure(vectorBand?.quantity ?? vectorOffer.quantity), unit: vectorOffer.unit,
+          note: vectorBand ? noteWithBandSentence(note, vectorBand.sentence) : note,
           origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
       });
     }} /> : null;
@@ -1177,6 +1191,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     documentUnavailable: view?.document.kind === "unavailable",
     contentSha256: handPlan?.contentSha256,
     planFileId: handPlan?.planFileId,
+    unread: choice.kind === "none" ? "any" : choice.kind === "dossier" || choice.kind === "source" ? "plan" : null,
   }) : null;
   const handUnavailable: HandMeasuresUnavailable | null = handReason
     ? { measure: handMeasureOf(handUnit), reason: handReason }
@@ -1273,6 +1288,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       <PlanPageTurnerContext.Provider value={turnPlanPage}>{reviewFindings}</PlanPageTurnerContext.Provider>
     </ReviewFindingsWindowContext.Provider>
   );
+  // « Rechercher dans le plan »: a text of the plan shown (a network, a diameter, a tag), found and brought into view.
+  const planSearch = useItemDetailPlanSearch({ plan, enabled: showItem, open: panels.open.recherche === true,
+    onOpen: () => setPanel("recherche", true) });
+  const searchPanel = planSearch.panel ? (
+    <WorkspacePanel key="recherche" id={WINDOW_IDS.recherche} title="Rechercher dans le plan" control={panels.control("recherche")}
+      count={planSearch.count}>{planSearch.panel}</WorkspacePanel>
+  ) : null;
   const marksPanel = blocked ? null
     : <CountMarksPanel key={`reperes:${itemId}`} sent={!!sentJob} confirmationHref={confirmationHref} sheet className={styles.marksPanel}
       measured={marksMeasure} />;
@@ -1382,6 +1404,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       detail: posteTag?.variant === "warning" ? posteTag.label : undefined }] : []),
     ...(findingsPanel ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: <ScanSearch />,
       badge: findingsCount > 0 ? findingsCount : undefined, detail: findingsCount > 0 ? String(findingsCount) : undefined }] : []),
+    ...(searchPanel ? [{ ...toggles("recherche"), label: "Rechercher dans le plan", icon: <Search />, badge: planSearch.count }] : []),
   ];
   const contextWindows: ItemDetailWindow[] = [
     ...(cadrePanel ? [{ ...toggles("cadre"), label: "Cadre de cette analyse", icon: <Info /> }] : []),
@@ -1408,6 +1431,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           onScopeRead={updateSymbolCountRead}
           onPage={(plan, page) => go({ planKey: plan.planKey, jobId: plan.jobId, page, answerId: plan.answerId, observationId: null, source: null },
             tableScope.kind === "plan" && tableScope.planKey !== plan.planKey ? tableQueryForPlan(tableQuery, plan.planKey) : undefined)}>
+          <SharedBandsScope projectId={projectId} canEdit={canReview}
+            sheet={layersSheet ? { planContentSha256: layersSheet.planContentSha256, page: layersSheet.page } : null}
+            suggestedName={`${view?.plan.name ?? "Cette feuille"}${(plan.pageCount ?? 1) > 1 ? ` · p. ${opening.page}` : ""}`}>
           <HandMeasuresScope projectId={projectId} target={handTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
             carry={preselection.carry} onCarried={preselection.carried}
             showPage={(next) => go({ page: next, observationId: null })}>
@@ -1428,6 +1454,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
                   <>
                     <PlanLayersOverlay frame={frame} />
+                    {planSearch.mark(frame)}
                     {/* Under the marks, so their signs stay crisp in its windows; kept from one poste to the next (its live region). */}
                     {highlightAnswer ? <PosteHighlightLayer frame={frame} selection={highlightSelection} summaries={highlightSummaries} posteKey={itemId}
                       answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
@@ -1438,6 +1465,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
+                      {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
+                      <SharedBandsLayer frame={frame} />
                       {vectorOffer ? <VectorRunLayer frame={frame} page={vectorOffer.page} run={vectorRun} /> : null}
                       <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
                     </Fragment>
@@ -1451,6 +1480,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
                   {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
+                  {showItem ? <SharedBandsBar vectorSentence={vectorBand?.said ?? readingBand} /> : null}
                   {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
                   {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
                     <Spinner aria-label="Chargement" />Chargement du plan…
@@ -1493,9 +1523,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   onStep: (step) => void move(step) }}
                 reading={analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null, formatItemDetailDate(analysis.at)]
                   .filter(Boolean).join(" · ") : null} />}
-              start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
+              start={narrow ? <>{postesPanel}{findingsPanel}{searchPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
               end={laid(narrow ? [postePanel, apportPanel]
-                : [postesPanel, postePanel, findingsPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
+                : [postesPanel, postePanel, findingsPanel, searchPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
               startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem}
                 posteHighlight={Boolean(highlightAnswer)} handUnavailable={handUnavailable}
                 countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}
@@ -1510,6 +1540,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           </CountSymbolReviewReader>
             </PlanLayersScope>
           </HandMeasuresScope>
+          </SharedBandsScope>
         </CountSymbolSearchScope>
       </CountMarksScope>
       </NewPosteOnPlanProvider>

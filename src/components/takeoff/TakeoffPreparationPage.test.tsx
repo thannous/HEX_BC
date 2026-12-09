@@ -35,6 +35,15 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({
   getTakeoffPreparationSourcePreviewAction: actions.preview,
   proposeTakeoffPageTriageAction: actions.triage,
 }));
+// The plan viewer of the scale check is replaced by one cote: 10 mm on the sheet, one metre at 1/100.
+const POINTED = vi.hoisted(() => ({ span: 10 / (25.4 / 72), sha256: "c".repeat(64) }));
+vi.mock("@/components/takeoff/TakeoffCalibrationReferencePicker", () => ({
+  TakeoffCalibrationReferencePicker: ({ onMeasure, onUse }: { onMeasure?: (span: number | null) => void; onUse: (line: unknown) => void }) => (
+    <button type="button" onClick={() => { onMeasure?.(POINTED.span); onUse({ points: [{ x: 0, y: 0 }, { x: POINTED.span, y: 0 }], source_sha256: POINTED.sha256 }); }}>
+      Pointer la cote d’essai
+    </button>
+  ),
+}));
 const readItemList = vi.hoisted(() => vi.fn());
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-dossier-item-list", () => ({
   readPreparationItemListAction: readItemList, prepareDossierItemListAction: vi.fn(),
@@ -309,6 +318,39 @@ describe("TakeoffPreparationPanel as a page", () => {
     await waitFor(() => expect(screen.queryByRole("list", { name: "Pour lancer le métré" })).not.toBeInTheDocument());
     await user.click(step("Vérifier et lancer"));
     expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+  });
+
+  it("retains for a sheet the ratio checked by a pointed cote, without typing it again in the sheets' list", async () => {
+    // Two retained pages: no single page to calibrate, the check is the only pointing offered.
+    const plan = { ...SOURCE, document_id: "44444444-4444-4444-8444-444444444444", pages: [1, 2], page_count: 2, content_hash: POINTED.sha256,
+      sheet_scales: { sha256: POINTED.sha256, pages: [{ page: 1, denominator: 50, basis: "cartouche_format" as const }] } };
+    stored = validatedDraft(buildDeducedTakeoffPreparation({ sources: [plan], planSetId: PLAN_SET_ID }));
+    availableSources = stored.sources;
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    await user.click(step("Ce que je veux mesurer"));
+    const scale = screen.getByRole("group", { name: "Échelle du plan" });
+    await user.click(within(scale).getByText("Vérifier l’échelle sur une page"));
+    await user.selectOptions(within(scale).getByRole("combobox", { name: "Page du PDF" }), "2");
+    await user.click(within(scale).getByRole("button", { name: "Vérifier l’échelle sur le plan" }));
+    const check = within(await screen.findByRole("dialog", { name: "Vérifier l’échelle du plan" }));
+    await user.type(check.getByRole("textbox", { name: "Échelle indiquée sur le plan (facultatif)" }), "100");
+    await user.click(check.getByRole("button", { name: "Pointer la cote d’essai" }));
+    await user.type(check.getByRole("textbox", { name: "Longueur réelle de la référence" }), "1");
+    await user.click(check.getByRole("button", { name: "Retenir 1/100 pour cette feuille" }));
+
+    expect(within(scale).getByRole("status")).toHaveTextContent(`Échelle 1/100 retenue pour ${SOURCE.document_name}, page 2.`);
+    await user.click(step("Vérifier et lancer"));
+    await waitFor(() => expect((actions.save.mock.lastCall?.[0].draft as TakeoffPreparation | undefined)?.sources[0].sheet_scales).toEqual({
+      sha256: POINTED.sha256,
+      pages: [{ page: 1, denominator: 50, basis: "cartouche_format" }, { page: 2, denominator: 100, basis: "confirmed" }],
+    }));
+    const saved = actions.save.mock.lastCall![0].draft as TakeoffPreparation;
+    // The server reads a sheet's retained ratio on these bases only.
+    expect(saved.conventions.measurement_basis).toBe("dimensioned");
+    // A ratio changes what the launch reads: the recap is confirmed again.
+    expect(recapConfirmation()).not.toBeChecked();
   });
 
   it("leads from calibration to the plan and page selection, then offers point picking", async () => {

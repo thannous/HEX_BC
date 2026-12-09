@@ -37,6 +37,10 @@ export type ItemDetailLineRead = Pick<ItemTableLineResponse, "canReview" | "name
  * `mismatch` when the address names a plan, an answer or an observation that is not this item's: such an address opens
  * nothing (a stale bookmark never shows another evidence as its own).
  */
+/** What the detail says in place of a plan for a poste no reading has covered and no plan of the dossier is offered to. */
+export const ITEM_NEVER_READ_MESSAGE =
+  "Ce poste n’a encore été lu sur aucun plan. Sa mesure, automatique ou à la main, commence par une lecture du métré.";
+
 export type ItemDetailPlanChoice =
   | { kind: "reading"; planKey: string; planName: string; jobId: string; reading: ItemDetailReading; current: boolean;
     observationId: string | null }

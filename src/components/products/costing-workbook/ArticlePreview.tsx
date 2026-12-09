@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   COSTING_WORKBOOK_COLUMN_LABELS,
+  costingWorkbookUnitDeduced,
   inspectCostingWorkbookColumns,
   readCostingWorkbookRowsIncrementally,
   type CostingWorkbookArticle,
@@ -28,7 +29,7 @@ import {
   type ArticleFinding,
 } from "@/lib/catalogue/costing-workbook-review";
 import { workbookCellText } from "@/lib/catalogue/costing-workbook-edits";
-import { normalizeMeasurementUnit } from "@/lib/units/normalize";
+import { measurementUnitSymbol, normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { exportToExcelWithSheets } from "@/lib/export";
 import { formatEUR } from "@/lib/money";
 import { foldText } from "@/lib/text/fold";
@@ -681,7 +682,10 @@ export function ArticlePreview({
                 <tbody className="divide-y divide-border">
                   {differences.slice(start, start + DECISIONS_PER_PAGE).map(({ row, article, product_id, unit_price_cents, unit, is_active }) => {
                     const priceDiffers = article.unit_price_cents > 0 && article.unit_price_cents !== unit_price_cents;
-                    const unitDiffers = !article.unit_defaulted && foldText(article.unit) !== foldText(unit ?? "");
+                    const unitDiffers = !costingWorkbookUnitDeduced(article) && foldText(article.unit) !== foldText(unit ?? "");
+                    // Each price with the unit it is for: 20 €/u is never read as 20 €/ml.
+                    const deducedUnit = article.unit_from_designation ? ARTICLE_FINDINGS.unit_from_designation.label
+                      : article.unit_defaulted ? ARTICLE_FINDINGS.unit_defaulted.label : null;
                     return (
                       <tr key={row} className="align-top wrap-anywhere [&>td]:px-4 [&>td]:py-2">
                         <td className="tabular-nums">{row}</td>
@@ -699,9 +703,12 @@ export function ArticlePreview({
                           ) : null}
                         </td>
                         <td className={`text-right tabular-nums ${priceDiffers ? "font-semibold" : "text-muted-foreground"}`}>
-                          {article.unit_price_cents === 0 ? "—" : formatEUR(article.unit_price_cents)}
+                          {article.unit_price_cents === 0 ? "—" : `${formatEUR(article.unit_price_cents)}/${measurementUnitSymbol(article.unit)}`}
+                          {deducedUnit ? <span className="block text-xs font-normal text-muted-foreground">{deducedUnit}</span> : null}
                         </td>
-                        <td className="text-right tabular-nums">{formatEUR(unit_price_cents)}</td>
+                        <td className="text-right tabular-nums">
+                          {unit ? `${formatEUR(unit_price_cents)}/${measurementUnitSymbol(unit)}` : `${formatEUR(unit_price_cents)} (sans unité)`}
+                        </td>
                         <td className={unitDiffers ? "font-semibold" : "text-muted-foreground"}>
                           {unitDiffers ? `${article.unit} au classeur, ${unit || "aucune"} au catalogue` : article.unit}
                         </td>

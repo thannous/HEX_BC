@@ -206,7 +206,7 @@ export function EstimateStatusActions({
           if (code === "ESTIMATE_GATING_BLOCKED") {
             const flags = await readSendBlockers();
             if (flags && flags.length > 0) {
-              setError("Envoi refusé : levez d’abord les anomalies listées ci-dessous.");
+              setError("Envoi refusé : levez d’abord les points bloquants listés ci-dessous.");
               return;
             }
             message =

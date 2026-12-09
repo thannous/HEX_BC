@@ -35,6 +35,14 @@ export type SupplierAlternative = {
   purchase_rounding?: string | null;
 };
 
+/** The article's own reference price, in its own unit. Products have no currency column. */
+export type CatalogueReferencePrice = {
+  unit: string | null;
+  unit_price_cents: number;
+  updated_at: string | null;
+  transport_mode: "included" | "excluded" | null;
+};
+
 export type CataloguePriceSuggestion = {
   price_source: CatalogueSuggestionPriceSource;
   supplier_price_id: string | null;
@@ -77,6 +85,11 @@ export type CataloguePriceSuggestion = {
   purchase_rounding?: string | null;
   supplier_offer_count: number;
   alternatives: SupplierAlternative[];
+  /**
+   * Only when asked (withReferencePrices, « Proposer les prix »): the reference price of an article whose suggestion
+   * is one of its supplier offers, so that it stays a price when every offer is refused.
+   */
+  reference_price?: CatalogueReferencePrice | null;
 };
 
 export type SupplierBackedCatalogueSuggestion = CataloguePriceSuggestion & {
@@ -203,6 +216,8 @@ export function mergeCatalogueProductSuggestions(input: {
   products: CatalogueProductSuggestionRecord[];
   supplierSuggestions: CataloguePriceSuggestion[];
   limit?: number;
+  /** Keeps the reference price of an article that has supplier offers (reference_price). Off for the other screens. */
+  withReferencePrices?: boolean;
 }) {
   const suggestionByProductId = new Map(
     input.supplierSuggestions.map((suggestion) => [
@@ -212,7 +227,21 @@ export function mergeCatalogueProductSuggestions(input: {
   );
 
   input.products.forEach((product) => {
-    if (suggestionByProductId.has(product.id)) return;
+    const supplierSuggestion = suggestionByProductId.get(product.id);
+    if (supplierSuggestion) {
+      if (input.withReferencePrices && product.unit_price_cents > 0) {
+        suggestionByProductId.set(product.id, {
+          ...supplierSuggestion,
+          reference_price: {
+            unit: product.unit,
+            unit_price_cents: product.unit_price_cents,
+            updated_at: product.updated_at,
+            transport_mode: product.reference_transport_mode ?? null,
+          },
+        });
+      }
+      return;
+    }
 
     const relevanceScore = computeCatalogueSearchRelevance({
       query: input.query,

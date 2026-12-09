@@ -20,7 +20,7 @@ On les trouve à trois endroits, chacun nommé en toutes lettres :
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
   mêmes deux gestes.
 
-Lorsque le tracé ou un autre outil du plan n'est pas utilisable sur le poste ou la copie affichée (unité incompatible, lecture antérieure, métré envoyé en devis, rôle en lecture seule, plan indisponible ou page illisible), l'icône reste visible et grisée dans la colonne de gauche ou la barre d'outils : sa raison apparaît dans son infobulle au survol ou au focus clavier, et s'affiche à l'écran au clic ou au toucher sur bureau comme sur tablette.
+Lorsque le tracé ou un autre outil du plan n'est pas utilisable sur le poste ou la copie affichée (unité incompatible, poste pas encore lu sur ce plan, lecture antérieure, métré envoyé en devis, rôle en lecture seule, plan indisponible ou page illisible), l'icône reste visible et grisée dans la colonne de gauche ou la barre d'outils : sa raison apparaît dans son infobulle au survol ou au focus clavier, et s'affiche à l'écran au clic ou au toucher sur bureau comme sur tablette.
 
 Les gestes :
 
@@ -238,6 +238,29 @@ Deux longueurs ou plus, un tracé partagé, une ligne exclue ou corrigée depuis
 ou des tracés à la main du poste sur ce plan : rien en un geste. Une longueur
 sous le seuil de confiance ou dont la ligne porte un doute est montrée avec ses
 doutes, sans le bouton.
+
+## Bande commune entre deux feuilles
+
+Un niveau dessiné sur deux feuilles qui se recouvrent (Z1, Z2) compterait deux
+fois leur partie commune. « Déclarer une bande commune » la fait tracer
+(rectangle ou polygone), nommer les deux feuilles et dire laquelle la compte ;
+l'autre feuille la place à son tour, avec son propre contour.
+
+Sur la feuille qui ne la compte pas :
+
+- la part d'une longueur dans la bande, ou d'une surface dans une bande
+  convexe, sort du total, une seule fois si des bandes se chevauchent ; le tracé
+  reste entier ;
+- une surface touchée par une bande à angle rentrant bloque « Retenir » ;
+- la note de « Retenir » garde toujours le montant exclu (« 12,40 m exclus :
+  bande commune comptée sur Z1 ») ;
+- « Retirer ces repères » retire comme doublons les repères du poste dans la
+  bande ;
+- une longueur de la lecture automatique qui la traverse est signalée ;
+  « Retenir cette longueur » s'ouvre sur la longueur hors bande.
+
+Les bandes restent dans ce navigateur, pour l'affaire : rien en base ni au devis
+hors de la saisie confirmée et de sa note.
 
 ## Droits et figement
 

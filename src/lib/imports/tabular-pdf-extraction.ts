@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 
 import type { Worker } from "node:worker_threads";
 import { dpgfColumnRole, isDpgfHeading } from "./dpgf-column-role";
+import { readFullLine, readHeadedRows, type CellBounds, type HeadedLine } from "./tabular-pdf-headed-table";
 
 import type {
   TabularPdfDetectedRow,
@@ -21,7 +22,6 @@ type PdfTextItem = {
   hasEOL: boolean;
 };
 
-type CellBounds = [left: number, right: number];
 type NativePdfLayout = { text: string; positions: (CellBounds[] | null)[][] };
 type PdfLayout = string | NativePdfLayout;
 
@@ -273,7 +273,7 @@ function estimateLineUnit(lines) {
 // Keep geometry apart from source text. A tab or pipe printed in a PDF is never a position receipt.
 function physicalCells(line, rendered) {
   const cells = rendered.trim().split(/\s{2,}/);
-  if (cells.length < 2 || cells.length > 128 || rendered.includes("|")) return null;
+  if (!cells[0] || cells.length > 128 || rendered.includes("|")) return null;
   const tokens = line.items.filter(item => item.str.trim());
   let tokenIndex = 0;
   const bounds = [];
@@ -322,9 +322,9 @@ function buildPageLayoutText(content, outputBudget, pagePositions) {
     const yGap = line.y - nextLine.y;
     const blankLineCount = Math.max(
       0,
-      Math.min(1, Math.round(yGap / lineUnit) - 1)
+      Math.min(3, Math.round(yGap / lineUnit) - 1)
     );
-    if (blankLineCount) pagePositions.push(null);
+    for (let blank = 0; blank < blankLineCount; blank += 1) pagePositions.push(null);
     const separatorLength = 1 + blankLineCount;
     outputBudget.reserveAscii(separatorLength);
     pageOutput += "\n".repeat(separatorLength);
@@ -486,40 +486,18 @@ type DetectedLayoutLine = { text: string; bounds?: CellBounds[] | null };
 function readPositionedRows(lines: DetectedLayoutLine[], headers: string[]): TabularPdfDetectedRow[] {
   const header = lines[0];
   const roles = headers.map(dpgfColumnRole);
-  const financial = roles.flatMap((role, i) =>
-    role === "quantity" || role === "unit-price" || role === "total" ? [i] : []);
+  const financial = roles.some(role => role === "quantity" || role === "unit-price" || role === "total");
   const bounds = header.bounds;
-  const boundaries = bounds?.slice(1).map(([start], i) => (bounds[i][1] + start) / 2);
-  const description = roles.indexOf("description");
-  const total = roles.indexOf("total");
   return lines.slice(1).map(({ text, bounds: rowBounds }, row_index) => {
     const cells = splitColumns(text);
     const row = { row_index, cells };
-    if (header.bounds === undefined || (!financial.length && !cells.some(cell => /\d/u.test(cell)))) return row;
-    if (!bounds || !rowBounds || !boundaries || bounds.length !== headers.length || rowBounds.length !== cells.length) {
+    if (header.bounds === undefined || (!financial && !cells.some(cell => /\d/u.test(cell)))) return row;
+    if (!bounds || !rowBounds || bounds.length !== headers.length || rowBounds.length !== cells.length) {
       return { ...row, position_uncertain: true };
     }
-
-    // Only a labelled subtotal directly under the actual description and total headings
-    // can restore otherwise lost empty slots. Other short rows still go to manual review.
-    if (cells.length === 2 && headers.length > 2 && description >= 0 && total > description &&
-        roles.lastIndexOf("total") === total && roles.lastIndexOf("description") === description &&
-        /^(?:sous[- ]?total|total)(?:\s+(?:HT|TTC|général))?\s*:?$/iu.test(cells[0]) &&
-        /^-?\d[\d .,\u00a0\u202f]*(?:\s*€)?$/u.test(cells[1])) {
-      const printedSlots = [description, total];
-      const matches = printedSlots.every((slot, index) => bounds.every(([x], i) =>
-        (Math.abs(x - rowBounds[index][0]) <= 2) === (i === slot)));
-      if (matches) {
-        const aligned: string[] = Array(headers.length).fill("");
-        aligned[description] = cells[0];
-        aligned[total] = cells[1];
-        return { row_index, cells: aligned };
-      }
-    }
-
-    if (cells.length === headers.length && rowBounds.every(([left, right], i) =>
-      left >= (boundaries[i - 1] ?? -Infinity) && right <= (boundaries[i] ?? Infinity))) return row;
-    return { ...row, position_uncertain: true };
+    // A full line, or a labelled subtotal under the description and total headings. Other short rows go to manual review.
+    const read = readFullLine(roles, bounds, cells, rowBounds);
+    return read ? { row_index, cells: read } : { ...row, position_uncertain: true };
   });
 }
 
@@ -541,34 +519,77 @@ function buildDetectedTable(input: {
   };
 }
 
-function detectTablesOnPage(pageText: string, pageNumber: number, positions?: (CellBounds[] | null)[]) {
-  const detectedTables: TabularPdfDetectedTable[] = [];
-  let currentLines: DetectedLayoutLine[] = [];
-  let lastNonEmptyLine: string | null = null;
+type LineRun = { start: number; lines: DetectedLayoutLine[]; title: string | null };
 
-  const flush = () => {
-    const table = buildDetectedTable({
-      pageNumber, tableIndex: detectedTables.length, title: lastNonEmptyLine, lines: currentLines,
-    });
-    if (table) detectedTables.push(table);
-    currentLines = [];
+/** Runs of lines with wide gaps, each read as a table whose first line is its heading. */
+function detectLineRuns(lines: DetectedLayoutLine[]): LineRun[] {
+  const runs: LineRun[] = [];
+  let title: string | null = null;
+  let current: DetectedLayoutLine[] = [];
+  const flush = (next: number) => {
+    if (current.length) runs.push({ start: next - current.length, lines: current, title });
+    current = [];
   };
-
-  pageText.split("\n").forEach((raw, index) => {
-    const text = raw.trimEnd();
-    const cells = splitColumns(text);
+  lines.forEach((line, index) => {
+    const cells = splitColumns(line.text);
     if (cells.length < 2) {
-      flush();
-      if (text.trim()) lastNonEmptyLine = text.trim();
+      flush(index);
+      if (line.text.trim()) title = line.text.trim();
       return;
     }
-    if (currentLines.length >= 2 && isDpgfHeading(cells)) {
-      flush();
-      lastNonEmptyLine = null;
+    if (current.length >= 2 && isDpgfHeading(cells)) {
+      flush(index);
+      title = null;
     }
-    currentLines.push({ text, bounds: positions && (positions[index] ?? null) });
+    current.push(line);
   });
-  flush();
+  flush(lines.length);
+  return runs;
+}
+
+function detectTablesOnPage(pageText: string, pageNumber: number, positions?: (CellBounds[] | null)[]) {
+  const detectedTables: TabularPdfDetectedTable[] = [];
+  const lines = pageText.split("\n").map((raw, index): DetectedLayoutLine =>
+    ({ text: raw.trimEnd(), bounds: positions && (positions[index] ?? null) }));
+  const pushRun = (run: LineRun) => {
+    const table = buildDetectedTable({ pageNumber, tableIndex: detectedTables.length, title: run.title, lines: run.lines });
+    if (table) detectedTables.push(table);
+  };
+  const runs = detectLineRuns(lines);
+  const startsWithHeading = (run: LineRun) => isDpgfHeading(splitColumns(run.lines[0].text));
+
+  // The runs of lines stand as they are read, but for a run that starts with a DPGF heading printed with its place
+  // on the page and is not read with every cell in place: its table is then read from the place of each cell, down
+  // to the next run that starts with a DPGF heading, and what follows its last line is read by runs again. When
+  // that reading gives up, the runs stand too.
+  for (let index = 0; index < runs.length; index += 1) {
+    const run = runs[index];
+    const [heading] = run.lines;
+    const headers = splitColumns(heading.text);
+    const readByRuns = run.lines.length > 1 && !readPositionedRows(run.lines, headers).some((row) => row.position_uncertain);
+    if (readByRuns || !heading.bounds || heading.bounds.length !== headers.length || !startsWithHeading(run)) {
+      pushRun(run);
+      continue;
+    }
+    let next = index + 1;
+    while (next < runs.length && !startsWithHeading(runs[next])) next += 1;
+    const body = lines.slice(run.start + 1, runs[next]?.start ?? lines.length);
+    const located: HeadedLine[] = [];
+    const everyLineLocated = body.every((line) => {
+      const cells = splitColumns(line.text);
+      if (cells.length && line.bounds?.length !== cells.length) return false;
+      located.push(line.bounds && cells.length ? { cells, bounds: line.bounds } : null);
+      return true;
+    });
+    const table = everyLineLocated ? readHeadedRows(headers, heading.bounds, located) : null;
+    if (!table) {
+      pushRun(run);
+      continue;
+    }
+    detectedTables.push({ source_page: pageNumber, table_index: detectedTables.length, title: run.title, headers, rows: table.rows });
+    detectLineRuns(body.slice(table.consumed)).forEach(pushRun);
+    index = next - 1;
+  }
   return detectedTables;
 }
 
@@ -800,7 +821,7 @@ function buildPageLayoutText(
     const yGap = line.y - nextLine.y;
     const blankLineCount = Math.max(
       0,
-      Math.min(1, Math.round(yGap / lineUnit) - 1)
+      Math.min(3, Math.round(yGap / lineUnit) - 1)
     );
     const separatorLength = 1 + blankLineCount;
     outputBudget.reserveAscii(separatorLength);
@@ -1034,7 +1055,7 @@ async function extractLayoutTextFromPdfWithPdftotext(
       if (line.length > PDF_EXTRACTION_MAX_RENDERED_LINE_CHARS || line.includes("\t") || line.includes("|")) return null;
       const cells = Array.from(line.matchAll(/\S+(?: \S+)*/gu), match =>
         [match.index, match.index + match[0].length] as CellBounds);
-      return cells.length >= 2 && cells.length <= 128 ? cells : null;
+      return cells.length >= 1 && cells.length <= 128 ? cells : null;
     }));
     return { text, positions };
   } finally {

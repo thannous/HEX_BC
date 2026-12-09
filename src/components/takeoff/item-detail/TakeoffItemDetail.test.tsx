@@ -2255,6 +2255,21 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     expect(screen.getByText(/^Lecture par poste · Lecture fictive/)).toBeVisible();
   });
 
+  // In a field test, the workshop's text search was nowhere on the poste's screen, and « Trouver
+  // dans les pièces » opened a measure instead.
+  it("offers « Rechercher dans le plan » among the windows of a plan's review, its field focused when it opens", async () => {
+    open(address({}));
+    await settle();
+    const search = rail("Fenêtres").getByRole("button", { name: "Rechercher dans le plan" });
+    expect(search).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(search);
+    await settle();
+    expect(search).toHaveAttribute("aria-expanded", "true");
+    expect(search).toHaveAttribute("aria-controls", screen.getByRole("region", { name: "Rechercher dans le plan" }).id);
+    const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
+    await waitFor(() => expect(field).toHaveFocus());
+  });
+
   it("takes the plans as tabs: the arrows move between them, choosing one opens it through the address", async () => {
     open(address({}));
     await settle();
@@ -2808,6 +2823,40 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     expect(dimmedOlder).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(dimmedOlder);
     expect(screen.getByTestId("poste-detail-notice")).toHaveTextContent("Une lecture plus récente remplace celle-ci");
+    expect(traceReads).toEqual([]);
+  });
+
+  // An affaire with a list of postes and no reading yet: the tools stay in sight and say what they wait for, a reading,
+  // instead of blaming the plan (« Le plan source de ce poste n’est pas disponible »).
+  it("says a poste no reading has covered waits for a reading, on the tools and in place of the plan", async () => {
+    serve(false);
+    // A plan of the dossier is offered for a first measure: it is shown, unread.
+    open(address({ itemId: ITEMS.notFound }), { items, readings: [], canReview: true });
+    await settle();
+    const unreadPlan = await waitFor(() => rail("Outils du plan").getByRole("button", {
+      name: /^Tracer une longueur · Ce poste n’a pas encore été lu sur ce plan : le tracé à la main se fait sur le plan d’une lecture du métré\./,
+    }));
+    expect(unreadPlan).toHaveAttribute("aria-disabled", "true");
+    expect(traceReads).toEqual([]);
+
+    // No plan offered either: the place of the plan says what the poste waits for.
+    cleanup();
+    open(address({ itemId: ITEMS.notFound }), { items, readings: [], canReview: true }, (reader) => {
+      const read = reader.readQueue.bind(reader);
+      reader.readQueue = async (request) => {
+        const response = await read(request);
+        return { ...response, plans: [],
+          page: { ...response.page, lines: response.page.lines.map((line) => ({ ...line, readings: [], remeasurePlans: [] })) } };
+      };
+    });
+    await settle();
+    const neverRead = await waitFor(() => rail("Outils du plan").getByRole("button", {
+      name: /^Tracer une longueur · Ce poste n’a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d’une lecture du métré\./,
+    }));
+    expect(neverRead).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getAllByText("Ce poste n’a encore été lu sur aucun plan. Sa mesure, automatique ou à la main, commence par une lecture du métré.").length)
+      .toBeGreaterThan(0);
+    expect(screen.queryByText("Aucun plan n’est associé à ce poste pour le moment.")).toBeNull();
     expect(traceReads).toEqual([]);
   });
 

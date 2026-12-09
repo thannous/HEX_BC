@@ -161,6 +161,7 @@ describe("UnifiedImportFlow", () => {
         high_confidence_candidates: 0,
         medium_confidence_candidates: 0,
         zero_price_rows: 0,
+        not_priced_rows: 0,
         ignored_footer_rows: 0,
         footer_start_row_index: null,
       },
@@ -369,6 +370,29 @@ describe("UnifiedImportFlow", () => {
     await user.click(screen.getByRole("button", { name: /Suivant : Aperçu/i }));
     expect(await screen.findByText("DPGF · Ligne 5 de la feuille (ligne du tableau 3) · détection sémantique"))
       .toBeInTheDocument();
+  });
+
+  // Recette : un DPGF à PU de vente imposés annonçait toutes ses lignes « à 0 € » dans la structure et la confirmation.
+  it("announces the lines left without an imposed PU « Non chiffrée », not at 0 €, in the structure and the confirmation", async () => {
+    const user = userEvent.setup();
+    structurePreviewResponse = {
+      ...structurePreviewResponse,
+      summary: { ...(structurePreviewResponse.summary as object), total_rows: 419, zero_price_rows: 0, not_priced_rows: 223 },
+    };
+
+    render(<UnifiedImportFlow projectId="22222222-2222-4222-8222-222222222222" />);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Suivant : Aperçu/i })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /Suivant : Aperçu/i }));
+    expect(await screen.findByText("223 ligne(s) « Non chiffrée »")).toBeInTheDocument();
+    expect(screen.getByText(/Les lignes sans PU de vente imposé seront créées « Non chiffrée », jamais à 0 €\./u)).toBeInTheDocument();
+    expect(screen.queryByText(/ligne\(s\) à 0 €/u)).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: /Suivant : Confirmation/i }));
+    expect(await screen.findByText("Lignes « Non chiffrée »")).toBeInTheDocument();
+    expect(screen.getByText("223")).toBeInTheDocument();
+    expect(screen.queryByText("Lignes à 0 €")).not.toBeInTheDocument();
   });
 
   it("waits for the carry-over preview before enabling version creation", async () => {

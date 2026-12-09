@@ -64,9 +64,9 @@ const LINE = "Reconnu par son code d’import « A-12 » : article";
 const ARTICLE_LINK = "« PLB-0012 — Tube cuivre 12 » (nouvel onglet)";
 const articleHref = `/dashboard/products?product_id=${RENAMED}`;
 
-function costingWorkbook() {
+function costingWorkbook(rows: unknown[][] = SHEET_ROWS) {
   const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(SHEET_ROWS), "All_data");
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), "All_data");
   const bytes = XLSX.write(book, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
   const file = new File([bytes], "classeur-fictif.xlsx");
   Object.defineProperty(file, "arrayBuffer", { value: () => Promise.resolve(bytes) });
@@ -115,9 +115,37 @@ describe("CostingWorkbookImport, rows recognised by an imported code", () => {
     const gaps = await screen.findByRole("table", { name: /diffère du classeur/ });
     expect(within(gaps).getByRole("link", { name: ARTICLE_LINK })).toHaveAttribute("href", articleHref);
 
+    // Each price with the unit it is for.
+    const gap = within(gaps).getAllByRole("row")[1]!;
+    expect(within(gap).getAllByRole("cell").slice(2, 4).map((cell) => cell.textContent?.replace(/\s/g, " "))).toEqual(["4,20 €/ml", "3,90 €/ml"]);
+
     await user.click(screen.getByRole("tab", { name: "Références fournisseur" }));
     const proposed = await screen.findByRole("table", { name: "Références proposées à l’import" });
     expect(within(proposed).getByText(LINE, { exact: false })).toBeVisible();
     await waitFor(() => expect(within(proposed).getByRole("link", { name: ARTICLE_LINK })).toHaveAttribute("href", articleHref));
+  });
+
+  it("writes each gap's prices with their units, and says a unit read in the designation (never 4,20 €/ml for 3,90 €/u)", async () => {
+    const rows = SHEET_ROWS.map((row, index) => (index === 1 ? ["A-12", "Tube cuivre 12 (ml)", "Cuivre", "", 4.2, "CUI", null, null, "Art"] : row));
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>((input) => {
+      const url = String(input);
+      if (url.endsWith("/supplier-references")) return respond({ ...SUPPLIERS, proposed: [], to_import: 0 });
+      if (url.startsWith("/api/catalogue/supplier-aliases")) return respond({ items: [] });
+      if (url.startsWith("/api/suppliers")) return respond({ items: [] });
+      if (url.endsWith("/suggestions")) return respond({ providers: {} });
+      return respond({
+        ...ARTICLES, catalogue_matches: [],
+        catalogue_differences: [{ row: 2, product_id: RENAMED, unit_price_cents: 390, unit: "u", is_active: true }],
+      });
+    }));
+    const user = userEvent.setup();
+    render(<CostingWorkbookImport catalogueHref="/dashboard/products" draftsHref="/dashboard/products?catalogue_status=draft" onImported={vi.fn()} />);
+    await user.upload(screen.getByLabelText("Fichier Excel") as HTMLInputElement, costingWorkbook(rows));
+    await user.click(await screen.findByRole("button", { name: "Afficher l’aperçu" }));
+    await user.click(await screen.findByRole("button", { name: /Écarts avec le catalogue/ }));
+    const gaps = await screen.findByRole("table", { name: /diffère du classeur/ });
+    const gap = within(gaps).getAllByRole("row")[1]!;
+    expect(within(gap).getAllByRole("cell").slice(2, 4).map((cell) => cell.textContent?.replace(/\s/g, " ")))
+      .toEqual(["4,20 €/mlUnité lue dans la désignation", "3,90 €/u"]);
   });
 });

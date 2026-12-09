@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { PlanTracesLayer, type PlanTraceDraft } from "@/components/plan-traces/PlanTracesLayer";
 import { usePlanPointers } from "@/components/plan-traces/usePlanPointers";
-import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { onPlanPage, planSheetPoint, type ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Button } from "@/components/ui/button";
 import { nudgeCountPoint, visibleCountRegion } from "@/lib/takeoff/count-marks-view";
 import { PLAN_POINTER_SLOP, type PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
@@ -110,11 +110,8 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
 
   const width = frame.size.width * frame.scale;
   const height = frame.size.height * frame.scale;
-  const toPoint = (at: { x: number; y: number }): PlanTracePoint | null => {
-    if (!(width > 0) || !(height > 0)) return null;
-    const point = { x: at.x / width, y: at.y / height };
-    return point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 ? point : null;
-  };
+  // A pointer is on the sheet as the screen lays it, which a zoom under way scales before it is drawn again.
+  const toPoint = (at: { x: number; y: number }): PlanTracePoint | null => planSheetPoint(rootElement, at);
   const onIntent = (intent: PlanPointerIntent) => {
     if (!hand?.tool) return;
     switch (intent.type) {
@@ -172,9 +169,10 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   // A mouse previews: the stroke's next segment follows it, the run under it shows before the click.
   const onPointerMove = (event: ReactPointerEvent) => {
     if (event.pointerType !== "mouse" || event.buttons !== 0) return;
+    // On the sheet as it is laid out now, whatever moves it (a gesture, a move to a place brought into view).
     const box = surface.current?.getBoundingClientRect();
-    const point = box && box.width > 0 ? toPoint({ x: (event.clientX - box.left) * (width / box.width),
-      y: (event.clientY - box.top) * (height / box.height) }) : null;
+    const point = box && box.width > 0 && box.height > 0
+      ? onPlanPage({ x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height }) : null;
     if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current);
     hoverFrame.current = requestAnimationFrame(() => {
       hoverFrame.current = null;

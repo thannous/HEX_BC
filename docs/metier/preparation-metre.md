@@ -24,7 +24,8 @@ mène à son réglage par **Modifier**. Une seule case, **Je confirme ce
 récapitulatif**, donne les cinq confirmations que le serveur exige : documents
 et pages, objectifs, périmètre, conventions de mesure, destination et revue.
 Toute modification décoche la case. Le serveur vérifie la préparation avant le
-lancement. Le pointage de l’échelle ouvre le plan en plein écran.
+lancement. Le pointage de l’échelle ouvre le plan en plein écran. Une cote
+concordante peut retenir l’échelle de sa feuille.
 **Confirmer le brief sans lancer** n’analyse rien.
 
 Un lien peut ouvrir la page sur une étape : `metreEtape=plans`, `quantities`,
