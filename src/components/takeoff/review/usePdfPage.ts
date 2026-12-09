@@ -371,9 +371,12 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       const previewBytes = preview ? bytesOf(preview) : 0;
       loaded.previews.pause(retained || preview ? bytes + Math.max(bytes, retainedBytes, previewBytes) : bytes);
     }
-    // The bounds of the page's operations are recorded on a render the member does not wait for (a zoom's), or on the
-    // first one when the page is already past its ceiling: a tile then draws only what reaches it. pdf.js records them
-    // once per page.
+    // The bounds of the page's operations, by which a tile draws only what reaches it, are recorded once per page (pdf.js
+    // would not record them again either). pdf.js keeps them in 256ths of the page, whatever the scale they were recorded
+    // at: bounds recorded on the fitted page give a tile at 4 × and 16 × the same pixels as every operation run
+    // (takeoff:plan-viewer-bench). Recording adds 0.1 to 0.4 s to a heavy plan's render, so it is done on a render the
+    // member does not wait for, a zoom's (the page drawn before stays shown). The first render, which the member waits
+    // for, records only when the page is already past its ceiling, a tile being needed at once.
     const record = retained || backing < scale * dpr;
     let active = true;
     let task: RenderTask | undefined;
@@ -421,7 +424,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       try {
         target.width = pixels.width;
         target.height = pixels.height;
-        task = shown.page.render({ canvas: target, viewport, recordOperations: record });
+        task = shown.page.render({ canvas: target, viewport, recordOperations: recording });
         await task.promise;
         recording = false;
         if (!active) return;

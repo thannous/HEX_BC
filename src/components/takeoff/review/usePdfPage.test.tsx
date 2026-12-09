@@ -48,7 +48,8 @@ function stubPdfjs() {
               : document.rotated?.has(number)
                 ? { width: A3.height * scale, height: A3.width * scale } : { width: A3.width * scale, height: A3.height * scale }),
             render(params: RenderParameters) {
-              // pdf.js records once per page, and keeps what it recorded even of a render stopped part way.
+              // pdf.js records once per page, and keeps what it recorded even of a render stopped part way (a finished
+              // render cancelled sets its whole bounds again).
               const records = !!params.recordOperations && !this.recordedBBoxes;
               let release: () => void = () => undefined;
               let reject: (error: Error) => void = () => undefined;
@@ -65,7 +66,7 @@ function stubPdfjs() {
               if (!document.held) entry.release();
               return { promise, cancel: () => {
                 entry.cancelled = true;
-                if (records) this.recordedBBoxes = boundsOf(true);
+                if (records) this.recordedBBoxes = boundsOf(!entry.settled);
                 reject(new Error("Rendering cancelled"));
               } };
             },
@@ -442,6 +443,12 @@ describe("usePdfPage", () => {
     expect(proxy.recordedBBoxes).toBeNull();
     await waitFor(() => expect(renders).toHaveLength(3));
     await act(async () => renders[2]!.release());
+    expect(proxy.recordedBBoxes).toMatchObject({ partial: false });
+    // Kept in fractions of the page, the bounds serve every later zoom: none records them again.
+    rerender(<Sheet source={source} page={1} scale={4} />);
+    await waitFor(() => expect(renders).toHaveLength(4));
+    expect(renders[3]!.params.recordOperations).toBe(false);
+    await act(async () => renders[3]!.release());
     expect(proxy.recordedBBoxes).toMatchObject({ partial: false });
   });
 
