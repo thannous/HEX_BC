@@ -32,7 +32,7 @@ import { computeEstimateTotals, computeStoredDiscountCents } from "@/lib/estimat
 import { loadMarginTiersForTotals } from "@/lib/estimates/margin-tiers-loader";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { COMPANY_INFO } from "@/lib/company-info";
-import { offerPdfFilename, offerPdfFilenameFromSnapshot } from "@/lib/estimates/offer-pdf-filename";
+import { offerPdfFilename, offerPdfFilenameFromSnapshot, withDownloadFilename } from "@/lib/estimates/offer-pdf-filename";
 import { normalizeDocumentIssuerDisplay } from "@/lib/documents/issuer-display";
 import {
   applyEstimateTermsPolicy,
@@ -549,7 +549,7 @@ async function createSignedUrlOrThrow(input: {
 }) {
   const { data, error } = await input.supabase.storage
     .from(ESTIMATE_DOCUMENTS_BUCKET)
-    .createSignedUrl(input.filePath, SIGNED_URL_TTL_SECONDS, { download: input.downloadFilename });
+    .createSignedUrl(input.filePath, SIGNED_URL_TTL_SECONDS);
 
   if (error || !data?.signedUrl) {
     const failure = classifyEstimatePdfStorageFailure(
@@ -563,7 +563,7 @@ async function createSignedUrlOrThrow(input: {
     );
   }
 
-  return browserStorageUrl(data.signedUrl);
+  return withDownloadFilename(await browserStorageUrl(data.signedUrl), input.downloadFilename);
 }
 
 async function getDocumentRow(input: {

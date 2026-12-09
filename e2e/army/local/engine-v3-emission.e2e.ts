@@ -1360,16 +1360,16 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       await generatePdf(browser, record, "s5", ids.versionId);
       await expectIssuedDocument(ui, record, "s5", ids.versionId, S5, await storedPdfBytes(browser, ids.versionId));
 
-      // Revue 2.7 (§12) : une v3 sans ligne chiffrée a un récapitulatif de TVA vide ; l'en-tête de validité du
-      // document client reprend le taux par défaut de la version (3a8e576a ; rouge sans lui : « TVA : » vide).
+      // Revue 2.7 (§12) : une v3 sans ligne chiffrée a un récapitulatif de TVA vide ; les informations de l'offre, en
+      // couverture, reprennent le taux par défaut de la version sous la validité (3a8e576a ; rouge sans lui : « TVA » vide).
       await app.open("/dashboard/affaires");
       const unpriced = await createV3(browser, army, record, "V3M02-unpriced");
       await settleOneLineV3(browser, army, record, "V3M02-unpriced", unpriced, { unitCode: "u", pricingStatus: "included" });
       await generatePdf(browser, record, "unpriced", unpriced.versionId);
       const unpricedText = await pdfText(await storedPdfBytes(browser, unpriced.versionId));
-      const header = { versionRate: /Validité : 30 jours [—–-] TVA : 20 %/u.test(unpricedText.text) };
+      const header = { versionRate: /Valable jusqu’au \d{2}\/\d{2}\/\d{4} TVA 20 %/u.test(unpricedText.text) };
       await record("unpriced-header", { versionId: unpriced.versionId, sha256: unpricedText.sha256, expected: { versionRate: true },
-        actual: { ...header, excerpt: /Validité : .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
+        actual: { ...header, excerpt: /Valable jusqu’au .{0,40}/u.exec(unpricedText.text)?.[0] ?? null } });
       expect(header).toEqual({ versionRate: true });
     });
 }

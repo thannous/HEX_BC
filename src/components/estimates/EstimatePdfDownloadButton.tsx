@@ -80,7 +80,7 @@ export function EstimatePdfDownloadButton({
       if (status.status !== "ready" || !status.downloadUrl) {
         throw new Error("Le PDF original de ce devis n’est pas disponible.");
       }
-      await downloadEstimatePdf(versionId, status.downloadFilename);
+      await downloadEstimatePdf(versionId, { downloadUrl: status.downloadUrl, downloadFilename: status.downloadFilename });
       onSuccess?.(status.downloadUrl);
     } catch (error) {
       const message = toSafeErrorMessage(error);
@@ -129,7 +129,7 @@ export function EstimatePdfDownloadButton({
             ? { downloadUrl: initial.downloadUrl, downloadFilename: initial.downloadFilename }
             : await pollUntilReady();
 
-        await downloadEstimatePdf(versionId, ready.downloadFilename);
+        await downloadEstimatePdf(versionId, ready);
         onSuccess?.(ready.downloadUrl);
       } catch (error) {
         const message = toSafeErrorMessage(error);

@@ -13,8 +13,19 @@ describe("commercial document text", () => {
     expect(offerValidUntil("2026-06-15", 0)).toBe("2026-06-15");
   });
 
-  it("formats a frozen date without the local time zone", () => {
+  // Revue de 2283fff9f : Date.UTC lisait 0099 comme 1999 ; une validité immense (acceptée par le contrat) levait RangeError.
+  it("keeps years before 100 and returns null when the end date leaves four-digit years", () => {
+    expect(offerValidUntil("0099-12-31", 1)).toBe("0100-01-01");
+    expect(offerValidUntil("0001-01-01", 0)).toBe("0001-01-01");
+    expect(offerValidUntil("9999-12-31", 0)).toBe("9999-12-31");
+    expect(offerValidUntil("9999-12-31", 1)).toBeNull();
+    expect(offerValidUntil("2026-12-09", 2_147_483_647)).toBeNull();
+  });
+
+  it("formats a frozen date without the local time zone, with a four-digit year", () => {
     expect(formatOfferDate("2026-12-09")).toBe("09/12/2026");
+    expect(formatOfferDate("0099-12-31")).toBe("31/12/0099");
+    expect(formatOfferDate("2026-10-01T12:00:00.000Z")).toBe("01/10/2026");
   });
 
   it("builds the header line of the pages after the cover", () => {
@@ -22,6 +33,8 @@ describe("commercial document text", () => {
       projectName: "Résidence fictive" })).toBe("Offre HEX_D26042CM_V2 – Version 2 – 09/12/2026 – Résidence fictive");
     expect(offerRunningHeader({ estimateReference: null, versionNumber: 1, dateDevis: "2026-11-30",
       projectName: "Maison fictive" })).toBe("Offre – Version 1 – 30/11/2026 – Maison fictive");
+    expect(offerRunningHeader({ estimateReference: null, versionNumber: 1, dateDevis: "2026-11-30",
+      projectName: "  Maison\nfictive\r\n\tbâtiment B " })).toBe("Offre – Version 1 – 30/11/2026 – Maison fictive bâtiment B");
   });
 
   it("turns lines starting with a dash, a bullet or a star into bullets and keeps other lines as paragraphs", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_ESTIMATE_PDF_LAYOUT, ESTIMATE_PDF_PRESETS, applyEstimateTermsPolicy, estimateEstimatePdfPageCount, parseEstimatePdfLayoutSearchParams, writeEstimatePdfLayoutSearchParams } from "@/lib/estimates/pdf-layout";
+import { summarizeEstimateDocumentStructure, type EstimateItem } from "@/lib/estimates/prepare-estimate-document-data";
 
 describe("estimate PDF layout", () => {
 
@@ -19,6 +20,22 @@ describe("estimate PDF layout", () => {
     expect(estimateEstimatePdfPageCount(ESTIMATE_PDF_PRESETS.decision_summary, { ...configuration, hasConditions: false }))
       .toBe(3);
     expect(estimateEstimatePdfPageCount(detailed, null)).toBeNull();
+  });
+
+  // Revue de 2283fff9f : un kit de 108 composants annonçait 7 pages pour un PDF de 3.
+  it("does not count the components of a kit, which neither the PDF nor the print shows", () => {
+    const item = (id: string, parentId: string | null, itemType: "section" | "line", kit = false) =>
+      ({ id, parent_id: parentId, item_type: itemType, position: 0, source_metadata: kit ? { kit_metier: true } : null });
+    const items = [
+      item("lot", null, "section"), item("ligne", "lot", "line"),
+      item("kit", "lot", "section", true), item("sous-kit", "kit", "section"),
+      ...Array.from({ length: 107 }, (_, index) => item(`composant-${index}`, index % 2 ? "kit" : "sous-kit", "line")),
+    ] as unknown as EstimateItem[];
+    const structure = summarizeEstimateDocumentStructure(items);
+    expect(structure).toEqual({ lineCount: 1, sectionCountsByLevel: { 1: 1, 2: 1, 3: 0, 4: 0 } });
+    const configuration = { ...structure, hasConditions: false,
+      terms: { available: false, policy: "optional" as const, title: null, version: null } };
+    expect(estimateEstimatePdfPageCount({ ...ESTIMATE_PDF_PRESETS.client_detailed, includeTerms: false }, configuration)).toBe(3);
   });
 
   it("keeps the printed page estimate, where the precisions may take their own page", () => {

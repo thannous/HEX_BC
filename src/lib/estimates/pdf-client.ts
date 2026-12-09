@@ -1,6 +1,6 @@
 import { toNumber, toBooleanValue, getRootPayload } from "@/lib/estimates/client-json";
-import { EstimateApiError, isEstimateApiError, toErrorMessage, extractErrorDetails, extractErrorCode } from "@/lib/estimates/client-errors";
-import { readJson, requestJsonUncoordinated, extractFilenameFromContentDisposition } from "@/lib/estimates/client-http";
+import { EstimateApiError, isEstimateApiError } from "@/lib/estimates/client-errors";
+import { requestJsonUncoordinated, extractFilenameFromContentDisposition } from "@/lib/estimates/client-http";
 import { requestJson } from "@/lib/estimates/client-requests";
 import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
@@ -180,22 +180,22 @@ export async function fetchEstimatePdfLayoutConfiguration(
 
 /** Fetch the authorized binary before announcing success. Opening a popup after
  * asynchronous generation can be blocked even though the server job is ready.
- * `filename` is the name of the ready status (the server's), which a redirected
- * response no longer exposes. */
-export async function downloadEstimatePdf(versionId: string, filename?: string): Promise<void> {
-  const response = await fetch(`/api/estimates/${versionId}/pdf`, { credentials: "same-origin" });
+ * Bytes and name come from the same ready status: its signed link names a
+ * content-addressed object (`<hash>.pdf`), so a publication made between the
+ * status read and the download cannot slip other bytes under this name. */
+export async function downloadEstimatePdf(
+  versionId: string,
+  ready: { downloadUrl: string; downloadFilename?: string },
+): Promise<void> {
+  const response = await fetch(ready.downloadUrl, { credentials: "same-origin" });
   if (!response.ok) {
-    const payload = await readJson(response);
-    throw new EstimateApiError(
-      toErrorMessage(payload, "Impossible de télécharger le PDF."), response.status,
-      extractErrorDetails(payload), extractErrorCode(payload),
-    );
+    throw new EstimateApiError("Impossible de télécharger le PDF.", response.status, null, null);
   }
   const blob = await response.blob();
   if (await blob.slice(0, 5).text() !== "%PDF-") {
     throw new Error("Le fichier reçu n'est pas un PDF valide.");
   }
-  downloadBlob(blob, filename
+  downloadBlob(blob, ready.downloadFilename
     ?? extractFilenameFromContentDisposition(response.headers.get("content-disposition")) ?? `devis-${versionId}.pdf`);
 }
 

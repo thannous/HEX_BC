@@ -332,7 +332,7 @@ function createSupabasePdfMock(input?: PdfMockInput) {
   const upload = vi.fn().mockResolvedValue({ error: input?.uploadError ?? null });
   const createSignedUrl = vi
     .fn()
-    .mockResolvedValue({ data: { signedUrl: "https://example.com/signed" }, error: null });
+    .mockResolvedValue({ data: { signedUrl: "https://example.com/signed?token=fictive.token" }, error: null });
   const from = vi.fn((table: string) => {
     if (table === "tenant_memberships") {
       return { select: vi.fn(() => tenantMembershipBuilder) };
@@ -584,8 +584,13 @@ describe("estimate pdf generator", () => {
     expect(renderedTotals).toContain("Total HT");
     expect(renderedTotals).not.toContain("Total TTC");
     expect(renderedDocument).not.toMatch(
-      /"children":(?:\["TVA"\]|"TVA")/
+      /"children":(?:\["TVA(?: [^"]*)?"\]|"TVA(?: [^"]*)?")/
     );
+    expect(renderedTotals).not.toContain("TVA");
+    // Revue de 2283fff9f : hors autoliquidation, le récapitulatif nomme le taux (« TVA 0,20 € » le taisait).
+    const taxedTotals = JSON.stringify(PdfEstimateTotalsCard({ totalHtCents: 12000, totalTaxCents: 660,
+      amountDueCents: 12660, roundingAdjustmentCents: 0, currency: "EUR", taxRateBp: 550, vatReverseCharge: false }));
+    expect(taxedTotals).toContain('"children":"TVA 5,5 %"');
   });
 
   // TI-686 D10/D12 (H9): a takeoff line forced past the apply guard, or entered as a hypothesis, prints as an ordinary
@@ -827,16 +832,18 @@ describe("estimate pdf generator", () => {
     );
 
     // A historical document has no copy: the placeholder name of the e-mail attachment, as for a sent one.
-    await expect(getEstimatePdfStatus(VERSION_ID)).resolves.toMatchObject({
+    const status = await getEstimatePdfStatus(VERSION_ID);
+    expect(status).toMatchObject({
       status: "ready",
       file_path: legacyCommercialPath,
       download_filename: "Devis_émis.pdf",
     });
-    expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalledWith(
-      legacyCommercialPath,
-      3600,
-      { download: "Devis_émis.pdf" },
-    );
+    // Revue de 2283fff9f : storage-js encodait deux fois `download` (`Devis_%C3%A9mis.pdf`) ; il est posé une fois.
+    expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalledWith(legacyCommercialPath, 3600);
+    const signed = new URL(status.status === "ready" ? status.download_url : "");
+    expect(signed.searchParams.get("download")).toBe("Devis_émis.pdf");
+    expect(signed.searchParams.get("token")).toBe("fictive.token");
+    expect(signed.search).not.toContain("%25");
   });
 
   it("keeps a failed regeneration failed when an older publication remains", async () => {
@@ -931,11 +938,8 @@ describe("estimate pdf generator", () => {
     );
     // The saved file is named after the frozen reference, like the e-mail attachment.
     expect(result).toMatchObject({ download_filename: "HEX_D26001MM.pdf" });
-    expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalledWith(
-      result.file_path,
-      3600,
-      { download: "HEX_D26001MM.pdf" },
-    );
+    expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalledWith(result.file_path, 3600);
+    expect(new URL(result.download_url).searchParams.get("download")).toBe("HEX_D26001MM.pdf");
   });
 
   it("does not sign a forged cached path and regenerates the canonical PDF", async () => {
@@ -963,11 +967,7 @@ describe("estimate pdf generator", () => {
       buffer,
       expect.any(Object)
     );
-    expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalledWith(
-      expectedPath,
-      3600,
-      { download: "HEX_D26001MM.pdf" }
-    );
+    expect(authenticatedSupabase.__mocks.createSignedUrl).toHaveBeenCalledWith(expectedPath, 3600);
     expect(authenticatedSupabase.__mocks.createSignedUrl).not.toHaveBeenCalledWith(
       "foreign-tenant/foreign-project/private.pdf",
       expect.any(Number)

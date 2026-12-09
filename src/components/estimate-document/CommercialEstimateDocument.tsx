@@ -10,7 +10,8 @@ import {
   formatOfferDate, offerLimitBlocks, offerRunningHeader, offerValidUntil,
 } from "@/lib/estimates/commercial-document-text";
 import {
-  ESTIMATE_ACCORD_INSTRUCTION, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_SERVICE_LIMITS_TITLE, ESTIMATE_VAT_REVERSE_CHARGE_NOTICE,
+  ESTIMATE_ACCORD_INSTRUCTION, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_FINANCIAL_SUMMARY_TITLE, ESTIMATE_SERVICE_LIMITS_TITLE,
+  ESTIMATE_VAT_REVERSE_CHARGE_NOTICE,
 } from "@/lib/estimates/document-copy";
 import { poseOnlyDesignation } from "@/lib/estimates/line-nature";
 import { offerClientContactLines } from "@/lib/estimates/offer-client-contact";
@@ -29,6 +30,7 @@ import {
   ESTIMATE_V3_STATUS_DOCUMENT_LABELS,
   footerFromClientContract2,
   formatEstimateV3FooterAmount,
+  formatEstimateV3Rate,
   type EstimateV3FooterRow,
 } from "@/lib/estimates/v3-document-presentation";
 import { formatCurrency } from "@/lib/money";
@@ -252,8 +254,9 @@ const pdfStyles = StyleSheet.create({
   running: { paddingTop: BUSINESS_DOCUMENT_THEME.page.topPaddingPt + 14 },
   blue: { position: "absolute", left: 0, top: 0, bottom: 0, width: 9, backgroundColor: colors.brandBlue },
   orange: { position: "absolute", left: 0, bottom: 0, width: 9, height: 92, backgroundColor: colors.brandOrange },
+  /** Une seule ligne : le nom complet du chantier reste sur la couverture. */
   header: { position: "absolute", top: 18, left: 44, right: 36, paddingBottom: 3, fontSize: 7.5, color: colors.muted,
-    borderBottom: `0.5px solid ${colors.border}` },
+    borderBottom: `0.5px solid ${colors.border}`, maxLines: 1, textOverflow: "ellipsis" },
   /**
    * Pied et numéro de page sont ancrés par `top` : react-pdf place mal un nœud
    * dynamique (`render`) ancré par `bottom`. Le numéro s'aligne sur la dernière
@@ -290,9 +293,9 @@ const pdfStyles = StyleSheet.create({
   block: { marginBottom: 16 },
   blockTitle: { fontSize: 11, fontWeight: 700, color: colors.brandBlue, marginBottom: 7 },
   paragraph: { marginBottom: 4 },
-  bullet: { flexDirection: "row", marginBottom: 3 },
-  bulletMark: { width: 12, color: colors.brandBlue },
-  bulletText: { flexGrow: 1, flexBasis: 0 },
+  /** Retrait par le conteneur, puce en absolu : la suite d'une puce coupée par la page garde son retrait. */
+  bullet: { position: "relative", paddingLeft: 12, marginBottom: 3 },
+  bulletMark: { position: "absolute", left: 0, top: 0, color: colors.brandBlue },
   accord: { border: `1px solid ${colors.brandBlue}`, borderRadius: 8, padding: 14 },
   fields: { flexDirection: "row", gap: 14, marginTop: 14 },
   field: { flexGrow: 1, flexBasis: 0 },
@@ -355,14 +358,28 @@ function PdfInfoRow({ label, children }: { label: string; children: ReactNode })
   return <View style={pdfStyles.infoRow}><Text style={pdfStyles.infoLabel}>{label}</Text><View style={pdfStyles.infoValue}>{children}</View></View>;
 }
 
-/** Page 1 : couverture « Proposition commerciale ». */
-/** Couverture, construite en ligne dans l'arbre du document (comme la page unique d'avant). */
-function pdfCover(model: OfferPresentation, logoDataUri: string | null) {
-  const { contract: c, layout, terms } = model;
-  // Sans CGV, la page « Conditions, précisions et accord » est la dernière ; avec elles, elle les précède.
-  const termsFollow = layout.includeTerms && terms !== null;
+/**
+ * Taux de TVA de la couverture : celui de l'en-tête de validité (`validityTax`), ou « Autoliquidation ». Contrat 2
+ * sans ligne chiffrée : récapitulatif vide, le taux par défaut de la version reste imprimé.
+ */
+function pdfTaxRate(contract: ClientContract1 | ClientContract2): string {
+  if (contract.version.contractorRole === "subcontractor" || (contract.schemaVersion === 2 && contract.totals.reverseCharge)) {
+    return "Autoliquidation";
+  }
+  if (contract.schemaVersion === 2 && contract.totals.taxByRate.length > 0) return describeEstimateV3Rates(contract.totals);
+  return `${formatEstimateV3Rate(contract.version.taxRateBp)} %`;
+}
+
+/** Renvoi vers un titre de la page « Conditions, précisions et accord », jamais vers une position de page. */
+function pdfSeeTitle(title: string): string {
   // Espaces insécables (Helvetica les encode) : un guillemet ne reste jamais seul en début de ligne.
-  const conditionsPage = `«\u00a0${ESTIMATE_CONDITIONS_PAGE_TITLE}\u00a0»`;
+  return `Voir «\u00a0${title}\u00a0»`;
+}
+
+/** Page 1 : couverture « Proposition commerciale », construite en ligne dans l'arbre du document. */
+function pdfCover(model: OfferPresentation, logoDataUri: string | null) {
+  const { contract: c } = model;
+  const validUntil = offerValidUntil(c.version.dateDevis, c.version.validiteJours);
   const issuerDetails = [c.issuer.displayRole, c.issuer.phone, c.issuer.email].filter((value): value is string => Boolean(value));
   return <>
     <PdfBrand contract={c} logoDataUri={logoDataUri} />
@@ -382,13 +399,13 @@ function pdfCover(model: OfferPresentation, logoDataUri: string | null) {
         {c.project.estimateReference ? <PdfInfoRow label="Référence devis"><Text>{c.project.estimateReference}</Text></PdfInfoRow> : null}
         <PdfInfoRow label="Version"><Text>{c.version.number}</Text></PdfInfoRow>
         <PdfInfoRow label="Date d’émission"><Text>{formatOfferDate(c.version.dateDevis)}</Text></PdfInfoRow>
-        <PdfInfoRow label="Valable jusqu’au"><Text>{formatOfferDate(offerValidUntil(c.version.dateDevis, c.version.validiteJours))}</Text></PdfInfoRow>
+        {validUntil ? <PdfInfoRow label="Valable jusqu’au"><Text>{formatOfferDate(validUntil)}</Text></PdfInfoRow>
+          : <PdfInfoRow label="Validité"><Text>{c.version.validiteJours} jours</Text></PdfInfoRow>}
+        <PdfInfoRow label="TVA"><Text>{pdfText(pdfTaxRate(c))}</Text></PdfInfoRow>
         <PdfInfoRow label="Émetteur"><Text hyphenationCallback={hyphenatePdfIdentity}>{c.issuer.displayName}</Text>
           {issuerDetails.map((line, index) => <Text key={`${index}:${line}`} style={pdfStyles.infoDetail} hyphenationCallback={hyphenatePdfIdentity}>{line}</Text>)}</PdfInfoRow>
-        <PdfInfoRow label="Conditions"><Text hyphenationCallback={keepPdfWords}>{termsFollow
-          ? `Voir page ${conditionsPage}` : "Voir dernière page"}</Text></PdfInfoRow>
-        <PdfInfoRow label="Montant"><Text hyphenationCallback={keepPdfWords}>{termsFollow
-          ? `Voir récapitulatif, page ${conditionsPage}` : "Voir récapitulatif en dernière page"}</Text></PdfInfoRow>
+        <PdfInfoRow label="Conditions"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_CONDITIONS_PAGE_TITLE)}</Text></PdfInfoRow>
+        <PdfInfoRow label="Montant"><Text hyphenationCallback={keepPdfWords}>{pdfSeeTitle(ESTIMATE_FINANCIAL_SUMMARY_TITLE)}</Text></PdfInfoRow>
       </View>
     </View>
   </>;
@@ -400,27 +417,48 @@ function sectionStyle(row: CommercialRow) {
   return [row.depth === 0 ? pdfStyles.section1 : row.depth === 1 ? pdfStyles.section2 : pdfStyles.section3];
 }
 
+/**
+ * Rangées en blocs insécables : une section part avec sa première rangée visible (une sous-section, de proche en
+ * proche, avec la sienne), jamais seule en bas de page.
+ */
+function keepSectionsWithFirstChild(rows: CommercialRow[]): CommercialRow[][] {
+  const groups: CommercialRow[][] = [];
+  rows.forEach((row, index) => {
+    const previous = rows[index - 1];
+    const group = groups.at(-1);
+    if (group && previous?.kind === "section" && row.depth > previous.depth) group.push(row);
+    else groups.push([row]);
+  });
+  return groups;
+}
+
 function PdfTable({ model }: { model: OfferPresentation }) {
   const { layout } = model;
   const widths = layout.priceMode === "fo_mo_and_total" ? [46, 8, 7, 13, 13, 13]
     : layout.priceMode === "unit_and_total" ? [51, 9, 8, 14, 18] : [64, 10, 8, 18];
   const rowPadding = layout.density === "compact" ? 4 : layout.density === "comfortable" ? 8 : 6;
+  const pdfRow = (row: CommercialRow) => <View key={row.id} style={[pdfStyles.row, ...sectionStyle(row), { paddingVertical: rowPadding }]} wrap={false}>
+    {rowValues(row, model).map((value, index) => <Text key={index} style={{ width: `${widths[index]}%`, paddingHorizontal: 5,
+      paddingLeft: index === 0 ? 5 + row.depth * 9 : 5, textAlign: index === 0 ? "left" : "right" }}>{pdfText(value)}</Text>)}
+  </View>;
   return <View>
     {/* Fixed: repeated at the top of every quote page after a break. */}
     <View style={pdfStyles.heading} wrap={false} fixed>{headings(layout).map((label, index) =>
       <Text key={label} style={{ width: `${widths[index]}%`, paddingHorizontal: 5, textAlign: index === 0 ? "left" : "right" }}>{label}</Text>)}</View>
-    {visibleRows(model).map((row) => <View key={row.id} style={[pdfStyles.row, ...sectionStyle(row), { paddingVertical: rowPadding }]} wrap={false}>
-      {rowValues(row, model).map((value, index) => <Text key={index} style={{ width: `${widths[index]}%`, paddingHorizontal: 5,
-        paddingLeft: index === 0 ? 5 + row.depth * 9 : 5, textAlign: index === 0 ? "left" : "right" }}>{pdfText(value)}</Text>)}
-    </View>)}
+    {keepSectionsWithFirstChild(visibleRows(model)).map((group) => group.length === 1 ? pdfRow(group[0]!)
+      : <View key={group[0]!.id} wrap={false}>{group.map(pdfRow)}</View>)}
   </View>;
 }
 
+/**
+ * Une puce longue continue sur la page suivante (5 000 caractères dépassent une page A4) ; une puce courte ne se coupe
+ * pas, le texte gardant au moins deux lignes de chaque côté (veuves et orphelines de react-pdf).
+ */
 function PdfLimits({ text }: { text: string }) {
   return <View style={pdfStyles.block}>
     <Text style={pdfStyles.blockTitle}>{ESTIMATE_SERVICE_LIMITS_TITLE}</Text>
     {offerLimitBlocks(text).map((entry, index) => entry.kind === "bullet"
-      ? <View key={index} style={pdfStyles.bullet} wrap={false}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText}>{entry.text}</Text></View>
+      ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text>{entry.text}</Text></View>
       : <Text key={index} style={pdfStyles.paragraph}>{entry.text}</Text>)}
   </View>;
 }
@@ -437,22 +475,27 @@ function PdfField({ label }: { label: string }) {
   return <View style={pdfStyles.field}><Text style={pdfStyles.fieldLabel}>{label}</Text><View style={pdfStyles.fieldLine} /></View>;
 }
 
-/** Dernière page avant les CGV : précisions, récapitulatif financier et bon pour accord, construite en ligne. */
+/**
+ * Dernière page avant les CGV : précisions, récapitulatif financier et bon pour accord, construite en ligne. Le
+ * récapitulatif et l'accord forment un bloc insécable : l'accord ne se retrouve pas seul sur une page.
+ */
 function pdfConditionsAndAccord(c: ClientContract1 | ClientContract2) {
   const limits = c.exclusions?.trim() || null;
   return <>
     <Text style={pdfStyles.pageTitle}>{ESTIMATE_CONDITIONS_PAGE_TITLE}</Text>
     {limits ? <PdfLimits text={limits} /> : null}
-    <View style={pdfStyles.block} wrap={false}>
-      <Text style={pdfStyles.blockTitle}>Récapitulatif financier</Text>
-      <PdfTotals contract={c} />
-      {c.version.contractorRole === "subcontractor" ? <Text style={pdfStyles.reverseCharge}>{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</Text> : null}
-    </View>
-    <View style={pdfStyles.accord} wrap={false}>
-      <Text style={pdfStyles.blockTitle}>Bon pour accord du client</Text>
-      <Text>{ESTIMATE_ACCORD_INSTRUCTION}</Text>
-      <View style={pdfStyles.fields}><PdfField label="Nom / Société" /><PdfField label="Date" /></View>
-      <View style={pdfStyles.signature}><Text style={pdfStyles.fieldLabel}>Cachet et signature</Text></View>
+    <View wrap={false}>
+      <View style={pdfStyles.block}>
+        <Text style={pdfStyles.blockTitle}>{ESTIMATE_FINANCIAL_SUMMARY_TITLE}</Text>
+        <PdfTotals contract={c} />
+        {c.version.contractorRole === "subcontractor" ? <Text style={pdfStyles.reverseCharge}>{ESTIMATE_VAT_REVERSE_CHARGE_NOTICE}</Text> : null}
+      </View>
+      <View style={pdfStyles.accord}>
+        <Text style={pdfStyles.blockTitle}>Bon pour accord du client</Text>
+        <Text>{ESTIMATE_ACCORD_INSTRUCTION}</Text>
+        <View style={pdfStyles.fields}><PdfField label="Nom / Société" /><PdfField label="Date" /></View>
+        <View style={pdfStyles.signature}><Text style={pdfStyles.fieldLabel}>Cachet et signature</Text></View>
+      </View>
     </View>
   </>;
 }

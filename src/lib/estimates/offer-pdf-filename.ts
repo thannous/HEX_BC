@@ -24,3 +24,14 @@ export function offerPdfFilenameFromSnapshot(snapshot: unknown): string {
     name: project.name,
   });
 }
+
+/**
+ * Signed Storage link that downloads under `filename`. The parameter is set once, here: storage-js's
+ * `createSignedUrl(…, { download })` runs `encodeURI` over an already encoded query, so `é` came back as `%25C3%25A9`
+ * and Storage named the file `Devis_%C3%A9mis.pdf`.
+ */
+export function withDownloadFilename(signedUrl: string, filename: string): string {
+  const url = new URL(signedUrl);
+  url.searchParams.set("download", filename);
+  return url.toString();
+}

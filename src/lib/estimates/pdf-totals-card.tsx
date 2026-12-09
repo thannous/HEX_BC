@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
+import { formatEstimateV3Rate } from "@/lib/estimates/v3-document-presentation";
 import {
   formatCurrency,
   type SupportedEstimateCurrency,
@@ -69,7 +70,7 @@ export function PdfEstimateTotalsCard({
       </View>
       {!vatReverseCharge && taxRateBp > 0 ? (
         <View style={styles.secondary}>
-          <Text>TVA</Text>
+          <Text>{`TVA ${formatEstimateV3Rate(taxRateBp)} %`}</Text>
           <Text>{formatPdfCurrency(totalTaxCents, currency)}</Text>
         </View>
       ) : null}
