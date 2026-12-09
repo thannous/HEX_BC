@@ -19,7 +19,8 @@ function snapshot(overrides: {
   currentNull?: boolean;
   items?: Array<{ id: string; label: string; sections?: Array<{ id: string; title: string }>; origin?: { kind?: string; intentId?: string | null } }>;
 } = {}) {
-  return {
+  // The GET route's real answer: the API envelope around the snapshot.
+  return { ok: true, data: {
     canWrite: overrides.canWrite ?? true,
     current: overrides.currentNull ? null : {
       revision: overrides.revision ?? 3,
@@ -28,7 +29,7 @@ function snapshot(overrides: {
         { id: ITEM_2, label: "Robinet d’arrêt", sections: [{ id: "s1", title: "Plomberie" }, { id: "s2", title: "Alimentation" }], origin: { kind: "dpgf" } },
       ],
     },
-  };
+  } };
 }
 
 function mount(props: Partial<React.ComponentProps<typeof AddManualPosteButton>> = {}) {

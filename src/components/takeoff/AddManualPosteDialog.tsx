@@ -63,14 +63,16 @@ async function fetchItemListSnapshot(projectId: string, signal?: AbortSignal): P
     cache: "no-store",
     signal,
   });
-  const payload = await response.json().catch(() => null) as (ItemListSnapshot & { error?: { message?: string } }) | null;
+  // The route answers in the API envelope (`ok()`, src/lib/http/api-response.ts): `{ ok: true, data }` or `{ ok: false, error }`.
+  const payload = await response.json().catch(() => null) as { data?: ItemListSnapshot; error?: { message?: string } } | null;
   if (!response.ok) {
     throw new Error(payload?.error?.message ?? "La liste des postes n’a pas pu être chargée.");
   }
-  if (!payload || typeof payload.canWrite !== "boolean") {
+  const snapshot = payload?.data;
+  if (!snapshot || typeof snapshot.canWrite !== "boolean") {
     throw new Error("Réponse inattendue lors du chargement de la liste des postes.");
   }
-  return payload;
+  return snapshot;
 }
 
 function findCreatedItemId(items: readonly ItemListSnapshotItem[], sentIntent: string, label: string): string | null {
