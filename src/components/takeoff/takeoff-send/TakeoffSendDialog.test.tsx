@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Review of the redrawn send dialogs (2026-12-05): « Envoyer au devis » for a takeoff, on its real components, the network
@@ -82,9 +82,35 @@ describe("TakeoffSendDialog", () => {
     await waitFor(() => expect(screen.getAllByRole("status").some((status) =>
       status.textContent?.includes("Un autre envoi de ce métré est en cours."))).toBe(true));
     expect(screen.queryByText(REASSURANCE)).toBeNull();
-    const button = screen.getByRole("button", { name: /^Envoyer \d+ lignes? dans V1$/ });
+    // The refusal counts no line: the confirmation no longer names a number of lines.
+    const button = screen.getByRole("button", { name: "Envoyer au devis" });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(/a changé depuis l’aperçu.*Un autre envoi de ce métré est en cours\./);
+  });
+
+  // Dogfood N83-N84: the draft made from the DPGF was offered like any other, refused only once chosen, and the dialog
+  // then promised « Envoyer 0 ligne dans V2 » and a comparison « une fois la destination choisie ».
+  it("names a draft that holds DPGF lines before it is chosen, and counts no line for a destination that refuses the send", async () => {
+    const dpgf = { kind: "existing_draft", version_id: "00000000-0000-4000-8000-000000000108" } as const;
+    const destinations = [{ destination: dpgf, label: "V2 — Import DPGF · brouillon", blocked: "dpgf_reconciliation_required" as const },
+      { destination: draft, label: "V1 · brouillon", blocked: null }];
+    network.preview.mockResolvedValue(response({
+      destinations, destination: dpgf, destination_label: "V2 — Import DPGF · brouillon", section: null, section_options: [],
+      blocked: { reason: "dpgf_reconciliation_required", message: "Ce devis contient des lignes DPGF." }, engine: null, lines: [],
+      estimate_lines: null,
+      controls: { evaluated_for: null, not_evaluated_reason: null, cross_takeoff: null, blocked_items: [], medium_items: [], threshold: 0 },
+      impact: { sent_count: 0, accumulated_count: 0, version_created: false, section_created: false },
+    }));
+    render(view());
+    const choice = await screen.findByRole("combobox", { name: "Devis qui reçoit le métré" });
+    expect(within(choice).getByRole("option", { name: "V2 — Import DPGF · brouillon (lignes DPGF : envoi impossible)" })).toBeInTheDocument();
+    expect(within(choice).getByRole("option", { name: "V1 · brouillon" })).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Envoyer au devis" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/Ce devis contient des lignes DPGF\./);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).not.toHaveTextContent(/0 ligne|0 mesure|une fois la destination choisie/);
+    expect(dialog).toHaveTextContent("Lignes non comptées : ce devis ne peut pas recevoir ce métré.");
   });
 
   it("tells only a member who cannot force that an administrator can", async () => {
