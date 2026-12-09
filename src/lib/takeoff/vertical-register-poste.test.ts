@@ -142,7 +142,7 @@ describe("defaultRubricKeys", () => {
   it("ticks the lines of the poste's material and diameter, spellings grouped as the totals group them", () => {
     expect(ticked({ network: "EU/EV", material: "PVC", diameter: "Ø100" })).toEqual(["EU Ø100", "EV Ø100"]);
     expect(ticked({ network: "EU/EV", material: " pvc ", diameter: "⌀ 100 mm" })).toEqual(["EU Ø100", "EV Ø100"]);
-    expect(ticked({ material: "fonte smu", diameter: "diam. 150" })).toEqual(["EUG Ø150"]);
+    expect(ticked({ network: "EUG", material: "fonte smu", diameter: "diam. 150" })).toEqual(["EUG Ø150"]);
   });
 
   it("narrows to the network when the poste names one", () => {
@@ -185,17 +185,34 @@ describe("defaultRubricKeys", () => {
     expect(ticked({ network: "EV", material: "PVC", diameter: "Ø100" }, "Chute EU")).toEqual(["EV Ø100"]);
   });
 
-  it("ticks nothing when the poste's lines hold several natures it does not name, one nature alone if only one", () => {
+  it("ticks nothing for a poste that names no network the application reads, even when its lines have one nature only", () => {
     expect(ticked({ material: "PVC", diameter: "Ø100" })).toEqual([]);
     expect(ticked({ material: "PVC", diameter: "Ø100" }, "Chute")).toEqual([]);
-    expect(ticked({ material: "Fonte SMU", diameter: "Ø150" }, "Collecteur")).toEqual(["EUG Ø150"]);
+    expect(ticked({ material: "Fonte SMU", diameter: "Ø150" }, "Collecteur")).toEqual([]);
+    // A rubric whose only PVC Ø100 lines are waste water: a label of another network, written in words the reader does
+    // not know or with its code away from the head, never ticks them.
+    const wasteOnly = rubricView(register()).lines!.filter((line) => line.nature === "EU");
+    const tick = (label: string, network?: string) => defaultRubricKeys(wasteOnly, { network, material: "PVC", diameter: "Ø100" }, label);
+    for (const label of ["Descente pluviale PVC Ø100", "Chute eaux pluviales PVC Ø100", "Chute PVC Ø100 EP", "Gaine VMC PVC Ø100",
+      "Ventilation primaire PVC Ø100"]) expect(tick(label), label).toEqual([]);
+    expect(tick("Chute EU PVC Ø100")).toHaveLength(1);
+  });
+
+  it("ticks nothing when the qualifier or the label spells the codes of several networks, « EU/EV » apart", () => {
+    for (const label of ["Chute EU+EP PVC Ø100", "Chute EP/EU PVC Ø100", "Chute EP raccordée EU PVC Ø100", "Chute EU et EUG"]) {
+      expect(ticked({ material: "PVC", diameter: "Ø100" }, label), label).toEqual([]);
+    }
+    expect(ticked({ network: "EU+EP", material: "PVC", diameter: "Ø100" })).toEqual([]);
+    expect(ticked({ network: "EU, EP", material: "PVC", diameter: "Ø100" }, "Chute EU")).toEqual([]);
+    expect(ticked({ network: "EU/EV", material: "PVC", diameter: "Ø100" })).toEqual(["EU Ø100", "EV Ø100"]);
+    expect(ticked({ material: "PVC", diameter: "Ø100" }, "Chute EU/EV PVC Ø100")).toEqual(["EU Ø100", "EV Ø100"]);
   });
 
   it("says what the ticks matched, the network and where it was read included", () => {
     const said = (qualifiers: Parameters<typeof defaultRubricKeys>[1], label = "") => rubricDefaults(lines, qualifiers, label).matched;
     expect(said({ network: "EU", material: "PVC", diameter: "Ø100" })).toBe("PVC, Ø100, réseau EU");
     expect(said({ material: "PVC", diameter: "Ø100" }, "Chute EU PVC Ø100")).toBe("PVC, Ø100, réseau EU d’après le libellé du poste");
-    expect(said({ material: "Fonte SMU", diameter: "Ø150" })).toBe("Fonte SMU, Ø150, seule nature EUG de ces lignes");
+    expect(said({ material: "Fonte SMU", diameter: "Ø150" })).toBeNull();
     expect(said({ material: "PVC", diameter: "Ø100" })).toBeNull();
   });
 

@@ -167,9 +167,11 @@ export function natureMatchesNetwork(nature: string, network: string) {
 /**
  * The lines ticked on opening, and what they were ticked by, said in the dialog. Only when the poste gives both a material
  * and a diameter, both the line's (spellings grouped as the totals group them; a diameter in its family: « DN 100 » never
- * ticks « Ø100 », a bare « 100 » only a bare « 100 »). Then the nature: the network the poste's qualifier names; else the
- * network its label names (« Chute EU »); else the one nature those lines have, and nothing when they have several. A
- * wrong line ticked silently costs more than one box to tick by hand: summing networks or materials is never proposed.
+ * ticks « Ø100 », a bare « 100 » only a bare « 100 »). Then the nature, which the poste must name: the network of its
+ * qualifier, else the network its label names (« Chute EU »). A poste that names no network the application reads, or
+ * that spells the codes of several (« EU+EP », « Chute EP raccordée EU »), ticks nothing: a label the reader does not
+ * understand (« Descente pluviale ») may well name another network than the one the lines have. A wrong line ticked
+ * silently costs more than one box to tick by hand: summing networks or materials is never proposed.
  */
 export function rubricDefaults(lines: readonly RubricLine[], qualifiers: PosteVerticalQualifiers, label: string):
   { keys: string[]; matched: string | null } {
@@ -180,11 +182,17 @@ export function rubricDefaults(lines: readonly RubricLine[], qualifiers: PosteVe
   const candidates = lines.filter((line) => line.materialKey === materialKey && line.diameterKey === diameterKey);
   const ticked = (chosen: readonly RubricLine[], words: string) => (chosen.length
     ? { keys: chosen.map((line) => line.key), matched: `${material}, ${diameter}, ${words}` } : none);
-  if (network !== null) return ticked(candidates.filter((line) => natureMatchesNetwork(line.nature, network)), `réseau ${network}`);
-  const named = given(label) === null ? null : networkOfHead(label)?.network ?? null;
-  if (named) return ticked(candidates.filter((line) => natureIsCode(line.nature, named)), `réseau ${codeWords(named)} d’après le libellé du poste`);
-  const natures = new Set(candidates.map((line) => line.nature));
-  return natures.size === 1 ? ticked(candidates, `seule nature ${[...natures][0]} de ces lignes`) : none;
+  // The codes a text spells as words, among the base list's and the rubric's natures; « EU » with « EV » is one network.
+  const known = new Set([...VERTICAL_NATURES.map((entry) => entry.code), ...lines.map((line) => line.nature)]);
+  const several = (text: string) => {
+    const codes = new Set(text.toLocaleUpperCase("fr").split(/[^\p{L}\p{N}]+/u).filter((word) => known.has(word)));
+    return codes.size > 1 && !(codes.size === 2 && codes.has("EU") && codes.has("EV"));
+  };
+  if (network !== null) {
+    return several(network) ? none : ticked(candidates.filter((line) => natureMatchesNetwork(line.nature, network)), `réseau ${network}`);
+  }
+  const named = given(label) === null || several(label) ? null : networkOfHead(label)?.network ?? null;
+  return named ? ticked(candidates.filter((line) => natureIsCode(line.nature, named)), `réseau ${codeWords(named)} d’après le libellé du poste`) : none;
 }
 
 export const defaultRubricKeys = (lines: readonly RubricLine[], qualifiers: PosteVerticalQualifiers, label: string) =>
