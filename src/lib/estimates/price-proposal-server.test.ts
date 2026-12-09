@@ -293,6 +293,25 @@ describe("applyPriceProposals", () => {
     expect(new Set(mocks.receipt.mock.calls.map(([, key]) => key)).size).toBe(3);
   });
 
+  it("applies an issued estimate's price across equivalent unit spellings, and still refuses another unit", async () => {
+    mocks.suggest.mockResolvedValue({ query: "", stale_price_days: 180, suggestions: [] });
+    const sold = "70000000-0000-4000-8000-000000000099";
+    for (const [lineUnit, soldUnit] of [["Pce", "u"], ["m.l.", "ml"]] as const) {
+      mocks.items = [line(LINE, { unit_code: lineUnit })];
+      mocks.sources = [source(1, { items: [{ ...soldLine(source(1).id, sold), unit_code: soldUnit }] })];
+      const [proposal] = previousProposals(await previewPriceProposals(VERSION));
+      expect(proposal).toMatchObject({ proposal_id: `estimate-line:${sold}`, supply_cost_cents: 245 });
+      const result = await apply({ selections: [{ line_id: LINE, proposal_id: proposal!.proposal_id,
+        expected_supply_cost_cents: proposal!.supply_cost_cents, expected_pu_ht_cents: proposal!.pu_ht_cents }] });
+      expect(result).toMatchObject({ applied_count: 1, lines: [{ line_id: LINE, proposal_id: proposal!.proposal_id }] });
+      // The line keeps its own unit spelling: the unit is never written.
+      expect(commits().at(-1)![1][0]!.data).not.toHaveProperty("unit_code");
+    }
+    mocks.items = [line(LINE, { unit_code: "ens" })];
+    mocks.sources = [source(1)];
+    expect(previousProposals(await previewPriceProposals(VERSION))).toEqual([]);
+  });
+
   it("matches line and proposal ids whatever their case, like the fingerprint", async () => {
     const upper = { ...selection, line_id: LINE.toUpperCase(), proposal_id: `offer:${OFFER.toUpperCase()}` };
     expect(await apply({ selections: [upper] }))

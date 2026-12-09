@@ -292,24 +292,26 @@ export function matchPreviousEstimateLines(input: {
   priceKey: (reference: PreviousEstimateLine) => string;
 }): Map<string, Array<{ reference: PreviousEstimateLine; exact: boolean; score: number; differences: string[]; severalPrices: boolean }>> {
   const byId = new Map(input.references.map((reference) => [reference.id, reference]));
-  const matches = matchPriceReuseLines({
-    targets: input.lines.map((line) => ({ id: line.id, title: line.title, unitCode: priceProposalUnitToken(line.unit_code), sectionPath: [] })),
-    references: input.references.map((reference) => ({
-      id: reference.id, title: reference.title, unitCode: priceProposalUnitToken(reference.unit_code), sectionPath: [],
-      priced: reference.item_type === "line" && reference.pricing_status === "priced" &&
-        hasPriceReuseInput(reference as Parameters<typeof hasPriceReuseInput>[0]),
-      priceKey: input.priceKey(reference),
-    })),
+  const poseOnly = (line: Pick<PriceProposalLine, "line_nature">) => line.line_nature === "pose_only";
+  // Each nature is matched against its own references, before the matcher keeps its five best: prices of the other
+  // nature never take a place.
+  const matches = [true, false].flatMap((nature) => {
+    const lines = input.lines.filter((line) => poseOnly(line) === nature);
+    if (lines.length === 0) return [];
+    return matchPriceReuseLines({
+      targets: lines.map((line) => ({ id: line.id, title: line.title, unitCode: priceProposalUnitToken(line.unit_code), sectionPath: [] })),
+      references: input.references.filter((reference) => poseOnly(reference) === nature).map((reference) => ({
+        id: reference.id, title: reference.title, unitCode: priceProposalUnitToken(reference.unit_code), sectionPath: [],
+        priced: reference.item_type === "line" && reference.pricing_status === "priced" &&
+          hasPriceReuseInput(reference as Parameters<typeof hasPriceReuseInput>[0]),
+        priceKey: input.priceKey(reference),
+      })),
+    });
   });
-  const lineById = new Map(input.lines.map((line) => [line.id, line]));
   return new Map(matches.map((match) => {
-    const line = lineById.get(match.lineId)!;
     const severalPrices = match.notes.some((note) => note.startsWith("Plusieurs prix"));
-    return [match.lineId, match.candidates.flatMap((candidate) => {
-      const reference = byId.get(candidate.referenceId)!;
-      if ((reference.line_nature === "pose_only") !== (line.line_nature === "pose_only")) return [];
-      return [{ reference, exact: candidate.exact, score: candidate.score, differences: candidate.differences, severalPrices }];
-    })];
+    return [match.lineId, match.candidates.map((candidate) => ({ reference: byId.get(candidate.referenceId)!,
+      exact: candidate.exact, score: candidate.score, differences: candidate.differences, severalPrices }))];
   }));
 }
 

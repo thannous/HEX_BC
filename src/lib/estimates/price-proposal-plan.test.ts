@@ -251,6 +251,24 @@ describe("matchPreviousEstimateLines", () => {
     expect(matches.get("line-pose")?.map((match) => match.reference.id)).toEqual(["33333333-3333-4333-8333-333333333333"]);
   });
 
+  it("matches each nature apart before keeping five: five references of the other nature leave room for a sixth (6)", () => {
+    const reference = (index: number, patch: Partial<PreviousEstimateLine> = {}) =>
+      previous({ id: `5555555${index}-5555-4555-8555-555555555555`, unit_price_ht_cents: 240 + index, ...patch });
+    const poseOnly = (index: number) =>
+      reference(index, { line_nature: "pose_only", unit_price_ht_cents: 0, h_mo_per_unit: 0.2 + index / 100 });
+    // Five exact supplied-and-installed prices listed first, then one exact pose seule price.
+    const forPose = matchPreviousEstimateLines({
+      lines: [line({ line_nature: "pose_only" })], references: [1, 2, 3, 4, 5].map((index) => reference(index)).concat(poseOnly(6)),
+      priceKey: (entry) => entry.id,
+    });
+    expect(forPose.get(LINE)?.map((match) => match.reference.id)).toEqual([poseOnly(6).id]);
+    // And the other way round: five pose seule prices, then one supplied price.
+    const forSupply = matchPreviousEstimateLines({
+      lines: [line()], references: [1, 2, 3, 4, 5].map(poseOnly).concat(reference(6)), priceKey: (entry) => entry.id,
+    });
+    expect(forSupply.get(LINE)?.map((match) => match.reference.id)).toEqual([reference(6).id]);
+  });
+
   it("never takes an unfilled reference line as a price", () => {
     const matches = matchPreviousEstimateLines({ lines: [line()], references: [previous({ unit_price_ht_cents: 0, h_mo_per_unit: null })],
       priceKey: (reference) => reference.id });

@@ -14,7 +14,7 @@ import {
 } from "@/lib/estimates/price-proposal-contracts";
 import {
   cataloguePriceProposals, isLineWithoutPrice, matchPreviousEstimateLines, planPriceProposalOperations, priceProposalCurrency,
-  priceProposalRequestFingerprint, requiresExplicitChoice,
+  priceProposalRequestFingerprint, priceProposalUnitToken, requiresExplicitChoice,
   PRICE_PROPOSAL_MAX_CANDIDATES, PriceProposalPlanError, previousEstimateConfidence, previousLineScope, priceProposalOperation,
   rankPriceProposalCandidates, type PlannedPriceProposal, type PriceProposalCandidate, type PriceProposalOperation,
   type PriceProposalPlanErrorCode,
@@ -193,9 +193,13 @@ async function previousEstimateProposals(context: Context, target: Access, lines
       let data;
       try {
         // The price reuse plan: inputs copied, roles mapped by name to this owner's roles. No PU is imposed here: another
-        // client's sold price is shown for comparison, the PU comes from this estimate's coefficients.
+        // client's sold price is shown for comparison, the PU comes from this estimate's coefficients. Both units are
+        // read as the matching read them (« Pce » is « u », « m.l. » is « ml »); the plan never writes the unit, and a
+        // real difference is still refused.
         [{ data }] = planPriceReuseOperations({
-          targets: [line], references: [reference], selections: [{ line_id: line.id, reference_line_id: reference.id }],
+          targets: [{ ...line, unit_code: priceProposalUnitToken(line.unit_code) }],
+          references: [{ ...reference, unit_code: priceProposalUnitToken(reference.unit_code) }],
+          selections: [{ line_id: line.id, reference_line_id: reference.id }],
           targetRoles: roles.get(target.project.user_id) ?? [], referenceRoles: roles.get(source.access.project.user_id) ?? [],
           imposedPuByReferenceId: new Map([[reference.id, null]]),
         }).operations;
