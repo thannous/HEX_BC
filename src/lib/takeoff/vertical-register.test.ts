@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addRun, addVertical, duplicateVertical, editableRegister, nextVerticalNumber, nextVerticalNumbers, proposedRun, registerTableText, runCalculation,
   seriesLabel, spellingKey, usedSpellings, verticalSeriesNames, normalizeVerticalNature, normalizeVerticalNumber, parseVerticalMetres,
-  registerQuantities, removeShaft, runQuantities, setRunEnd, toRegisterPayload, verticalGroups, verticalNatureLabel, verticalRegisterIssues,
+  registerPayloadBytes, registerQuantities, removeShaft, VERTICAL_PAYLOAD_MAX_BYTES, runQuantities, setRunEnd, toRegisterPayload, verticalGroups, verticalNatureLabel, verticalRegisterIssues,
   verticalRouteIssue, type EditableRegister, type EditableRun, type StoredVerticalRegister, type VerticalLevel,
 } from "@/lib/takeoff/vertical-register";
 
@@ -325,5 +325,18 @@ describe("toRegisterPayload", () => {
     const register = addVertical({ shafts: [], verticals: [] }, { nature: "EU", number: "", shaft: null });
     register.verticals[0].runs[0] = { ...register.verticals[0].runs[0], material: "  PVC  ", extra_note: " " };
     expect(toRegisterPayload(register).verticals[0].runs[0]).toMatchObject({ material: "PVC", extra_note: null, id: null });
+  });
+});
+
+describe("registerPayloadBytes", () => {
+  const rubric = (glyph: string) => ({ projectId: id(20), expectedRevision: 1, expectedStackRevision: 1, shafts: [],
+    verticals: Array.from({ length: 100 }, (_, index) => ({ id: id(index), nature: "ABCDEFGH", number: String(100_001 + index), shaft: null,
+      note: glyph.repeat(120), runs: Array.from({ length: 12 }, () => ({ id: id(1), bottom_level_id: id(2), top_level_id: id(3),
+        crosses_top_slab: false, typed_height_m: 998.99, extra_length_m: 998.99, extra_note: glyph.repeat(120), material: glyph.repeat(60),
+        diameter: glyph.repeat(20) })) })) });
+
+  it("weighs the payload in UTF-8: an ASCII rubric at its bounds passes, one written in 3-byte characters does not", () => {
+    expect(registerPayloadBytes(rubric("x"))).toBeLessThan(VERTICAL_PAYLOAD_MAX_BYTES);
+    expect(registerPayloadBytes(rubric("€"))).toBeGreaterThan(VERTICAL_PAYLOAD_MAX_BYTES);
   });
 });

@@ -19,8 +19,8 @@ import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import {
   addRun, addVertical, duplicateVertical, editableRegister, frenchMetres, nextVerticalNumber, normalizeVerticalNature, parseVerticalMetres,
-  registerQuantities, registerTableText, removeShaft, runCalculation, seriesLabel, setRunEnd, shaftName, toRegisterPayload, updateRun, updateVertical,
-  usedSpellings, VERTICAL_LIMITS, VERTICAL_NATURES, VERTICAL_SERIES_MAX, VERTICAL_TEXT_MAX, verticalBuildings, verticalGroups, verticalLevelName,
+  registerPayloadBytes, registerQuantities, registerTableText, removeShaft, runCalculation, seriesLabel, setRunEnd, shaftName, toRegisterPayload, updateRun, updateVertical,
+  usedSpellings, VERTICAL_LIMITS, VERTICAL_NATURES, VERTICAL_PAYLOAD_MAX_BYTES, VERTICAL_SERIES_MAX, VERTICAL_TEXT_MAX, verticalBuildings, verticalGroups, verticalLevelName,
   verticalLevelOptions, verticalName, verticalNatureLabel, verticalRegisterIssues, verticalSeriesNames,
   type EditableRegister, type EditableRun, type EditableVertical, type QuantityLine, type RunEnd, type RunQuantities, type StoredVerticalRegister,
   type VerticalLevel,
@@ -126,12 +126,15 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
       setNotice({ tone: "alert", text: issues.join(" ") });
       return;
     }
+    const input = { projectId, expectedRevision: loaded.revision, expectedStackRevision: loaded.stackRevision, ...toRegisterPayload(register) };
+    if (registerPayloadBytes(input) > VERTICAL_PAYLOAD_MAX_BYTES) {
+      setNotice({ tone: "alert", text: "La rubrique est trop volumineuse pour être enregistrée en une fois : raccourcissez des notes, motifs ou matériaux, ou retirez des tronçons." });
+      return;
+    }
     setBusy("save");
     setNotice(null);
     try {
-      const stored = unwrapTakeoffActionResult(await saveTakeoffVerticalRegisterAction({
-        projectId, expectedRevision: loaded.revision, expectedStackRevision: loaded.stackRevision, ...toRegisterPayload(register),
-      }));
+      const stored = unwrapTakeoffActionResult(await saveTakeoffVerticalRegisterAction(input));
       show(stored, loaded.canWrite);
       setNotice({ tone: "status", text: "Liaisons verticales enregistrées." });
     } catch (error) {

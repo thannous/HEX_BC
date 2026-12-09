@@ -248,6 +248,18 @@ export function toRegisterPayload(register: EditableRegister): RegisterPayload {
   };
 }
 
+/**
+ * What a save may send: under the Server Action's body limit (1 MB by default), with a margin for the action's own
+ * envelope. At the bounds (1,200 tronçons, every text at its length) an ASCII rubric weighs about 0.6 MB; texts made
+ * of multi-byte characters can pass the limit, which the transport would refuse without a word.
+ */
+export const VERTICAL_PAYLOAD_MAX_BYTES = 1_000_000;
+
+/** The payload's weight in bytes as the transport sends it (UTF-8 JSON). */
+export function registerPayloadBytes(payload: RegisterPayload & Record<string, unknown>): number {
+  return new TextEncoder().encode(JSON.stringify([payload])).length;
+}
+
 /** A length in metres as typed (« 2,80 »): at most two decimals, within the bounds; else null. */
 export function parseVerticalMetres(text: string, bounds: { min: number; max: number; exclusiveMin?: boolean }): number | null {
   const value = text.trim().replace(/\s+/gu, "").replace(",", ".");
