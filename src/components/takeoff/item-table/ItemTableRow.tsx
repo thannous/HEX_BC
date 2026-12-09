@@ -1,5 +1,7 @@
 "use client";
 
+import { VerticalPosteStatus } from "../VerticalPosteStatus";
+import type { VerticalStatus } from "@/lib/takeoff/vertical-status";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { ChevronDown, CircleHelp } from "lucide-react";
@@ -153,9 +155,11 @@ type Revisions = ReturnType<typeof useContributionRevisions>;
  * cut in the line's detail. An opened disclosure, the quantities already sent per version and, once « Motifs » has
  * folded, the blocking reason said under the label add height.
  */
-export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listOrigin, canReview, showDpgf, selected, focused,
+export function ItemTableRow({ line, verticalStatuses, verticalStatusError, projectId, viewerKey, query, planKey, listOrigin, canReview, showDpgf, selected, focused,
   open, draft, revisions, sourceFind, onSelect, onToggle, onDraft, onMeasureFind }: {
   line: ItemTableResponseLine;
+  verticalStatuses?: VerticalStatus[];
+  verticalStatusError?: boolean;
   projectId: string;
   viewerKey: string;
   query: URLSearchParams;
@@ -313,6 +317,7 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
         </>
       ) : null}
       <td data-figure>
+        {line.verticalPart && <VerticalPosteStatus projectId={projectId} rows={verticalStatuses} active={line.verticalPart.active} error={verticalStatusError} />}
         {line.retained ? (
           <>{formatItemQuantity(line.retained.quantity, line.retained.unit)}
             {line.retained.source !== "measured" || line.retained.partial || line.verticalPart?.status === "counted" ? (

@@ -238,7 +238,8 @@ export async function confirmItemSendFor(ctx: Context, jobId: string, request: I
   // The plan again, from the stored facts and the member's choices only: what the request may name is a choice among
   // those the preview offered, never a quantity, a part, a page, a setting or a price.
   const state = await computeItemSendState(ctx, jobId, { destination: request.destination, breakdown: request.breakdown,
-    resolutions: request.resolutions, page_decisions: request.page_decisions, review_measures: request.review_measures });
+    resolutions: request.resolutions, page_decisions: request.page_decisions, review_measures: request.review_measures,
+    contract_version: request.contract_version });
   if (!state.writePlan) {
     if (state.blocker === "already_sent") {
       // Committed meanwhile under this key (a lost answer sent again while the first one ran): its receipt.

@@ -1,4 +1,5 @@
 import "server-only";
+import { readVerticalLineSources } from "@/lib/takeoff/vertical-line-source-server";
 import { parseEstimateEditorResponse } from "@/lib/estimates/editor-read-contracts";
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
@@ -302,10 +303,11 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
   tenantId: string;
   targetVersionId: string;
   items: EstimateItemRow[];
+  projectId: string;
   versionApplications?: VersionApplicationReads;
 }): Promise<EstimateItemWithTruthRow[]> {
   if (input.items.length === 0) return [];
-  const [withTakeoff, withAiStructure, withGeneratedOuvrage, withVersionZero] = await Promise.all([
+  const [withTakeoff, withAiStructure, withGeneratedOuvrage, withVersionZero, verticals] = await Promise.all([
     enrichEstimateItemsWithTakeoffProvenance(input),
     enrichEstimateItemsWithAiStructureProvenance({
       supabase: input.supabase,
@@ -326,6 +328,8 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
       tenantId: input.tenantId,
       items: input.items,
     }),
+    readVerticalLineSources(input.supabase,input.tenantId,input.projectId,input.targetVersionId,
+      input.items.filter(item => item.item_type === "line" && isRecord(item.source_metadata) && item.source_metadata.takeoff_item_send).map(item => item.id)),
   ]);
 
   const layers: ReadonlyArray<readonly EstimateItemWithProvenanceRow[]> = [
@@ -346,6 +350,8 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
     const finalItem = (merged ?? baseItem) as EstimateItemWithProvenanceRow;
     return {
       ...finalItem,
+      ...(verticals.has(baseItem.id) ? { source_metadata: { ...(isRecord(finalItem.source_metadata) ? finalItem.source_metadata : {}),
+        takeoff_vertical_proof: verticals.get(baseItem.id)! } } : {}),
       line_truth: resolveEstimateLineTruth(finalItem),
     };
   });
@@ -503,7 +509,7 @@ export async function getEstimateVersionDetails(
         enrichEstimateItemsWithSourceMetadata({
           supabase,
           tenantId,
-          targetVersionId: versionId,
+          projectId: version.project_id, targetVersionId: versionId,
           items: rawItems,
           versionApplications,
         }),
@@ -582,7 +588,7 @@ export async function listEstimateItems(versionId: string) {
   const items = await enrichEstimateItemsWithSourceMetadata({
     supabase,
     tenantId,
-    targetVersionId: versionId,
+    projectId: version.project_id, targetVersionId: versionId,
     items: rawItems,
     versionApplications,
   });

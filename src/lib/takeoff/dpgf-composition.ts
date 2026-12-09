@@ -87,8 +87,8 @@ export function upgradeDpgfComposition(stored: Extract<StoredDpgfComposition, { 
 }
 
 /** What a composition writes: the measure, its protective part and the maximum with the DPGF reference. */
-export function composeDpgfTarget(reference: number | null, contributions: readonly DpgfContribution[]) {
-  const measured = round4(contributions.reduce((sum, entry) => sum + entry.quantity, 0));
+export function composeDpgfTarget(reference: number | null, contributions: readonly DpgfContribution[], verticalQuantity = 0) {
+  const measured = round4(contributions.reduce((sum, entry) => sum + entry.quantity, verticalQuantity));
   const protective = round4(contributions.reduce((sum, entry) => sum + entry.protective, 0));
   const printedGap = contributions.reduce((sum, entry) => sum + entry.printed_gap, 0);
   const priced = round4(Math.max(reference ?? 0, measured + protective));

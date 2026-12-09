@@ -94,6 +94,7 @@ const partSchema = z.object({
 const breakdownSchema = z.enum(["together", "by_level", "by_building", "dpgf"]);
 
 const draftSchema = z.object({
+  sent_verticals: z.array(z.object({ id: uuid, item_id: uuid, estimate_item_id: uuid.nullable(), quantity: z.number().positive(), unit_code: z.string() })).default([]),
   earlier_targets: z.array(z.object({ estimate_item_id: uuid, item_id: uuid, compartment_key: z.string(), breakdown: breakdownSchema,
     parts: z.array(partSchema) })),
   displaced_targets: z.array(z.object({ item_id: uuid, compartment_key: z.string(), breakdown: breakdownSchema,
@@ -185,7 +186,7 @@ export async function readItemSendFacts(member: Member, input: {
  * plan the draft already holds from another analysis (the writer's page guard, on the same pages).
  */
 export async function readItemSendEarlierState(member: Member, input: { projectId: string; versionId: string; jobId: string; incomingCountItems: readonly string[] }):
-  Promise<{ targets: ItemSendEarlierTarget[]; displaced: ItemSendDisplacedTarget[]; sections: ItemSendEarlierSection[];
+  Promise<{ sentVerticals?: z.infer<typeof draftSchema>["sent_verticals"]; targets: ItemSendEarlierTarget[]; displaced: ItemSendDisplacedTarget[]; sections: ItemSendEarlierSection[];
     pagesInEstimate: ItemSendPageInEstimate[] }> {
   const { data, error } = await member.supabase.rpc("read_takeoff_item_send_draft" as never, { p_tenant_id: member.tenantId,
     p_project_id: input.projectId, p_version_id: input.versionId, p_job_id: input.jobId } as never);
@@ -233,6 +234,7 @@ export async function readItemSendEarlierState(member: Member, input: { projectI
     return readingRevision ? { ...partOf(part), readingRevision } : partOf(part);
   });
   return {
+    sentVerticals: draft.sent_verticals,
     targets: draft.earlier_targets.map((target) => ({ itemId: target.item_id, breakdown: breakdownOf(target.breakdown),
       compartmentKey: target.compartment_key, estimateItemId: target.estimate_item_id, parts: partsOf(target) })),
     displaced: draft.displaced_targets.map((target) => ({ itemId: target.item_id, breakdown: breakdownOf(target.breakdown),

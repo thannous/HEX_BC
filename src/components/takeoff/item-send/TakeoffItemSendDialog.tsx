@@ -153,7 +153,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
       ? previewTakeoffItemSend(jobId, itemSendRequestOf({ ...ask, choices: { ...ask.choices, pageDecisions: new Map() } }),
         { signal: controller.signal })
       : Promise.resolve(null);
-    void Promise.all([previewTakeoffItemSend(jobId, { ...request, review_measures: true, vertical_parts: true }, { signal: controller.signal }), holders]).then(([data, bare]) => {
+    void Promise.all([previewTakeoffItemSend(jobId, { ...request, contract_version: 2, review_measures: true, vertical_parts: true }, { signal: controller.signal }), holders]).then(([data, bare]) => {
       if (!completion.current()) return;
       const fresh = (bare?.to_resolve ?? []).filter((point) => point.kind === "page_decision");
       const movedPages = [...ask.choices.pageDecisions.keys()].filter((key) => {
@@ -321,6 +321,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
         inFlight.current.add(lockVersionId);
       }
       response = await confirmTakeoffItemSend(jobId, { ...request, request_id: key.id, plan_digest: digest,
+        ...(data.contract_version ? { contract_version: data.contract_version } : {}),
         ...(data.measure_reviews?.length ? { review_measures: true, measure_reviews_checked: true } : {}) });
     } catch (error) {
       failure = error;
