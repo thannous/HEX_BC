@@ -239,6 +239,18 @@ const heldPage = { ...entry, key: "page:2", kind: "page_decision", label: null, 
   earlier_lines: [{ estimate_item_id: lineA, title: "Ancien apport", quantity: 3 }],
   held_item_ids: [item], options: [{ kind: "leave_out" }] } satisfies Preview["to_resolve"][number];
 
+it("reads a decided page's holders under the vertical contract too", async () => {
+  network.preview.mockImplementation(async (_job: string, request: ItemSendPreviewRequest) =>
+    request.page_decisions?.length
+      ? response({ lines: [{ ...line(), quantity_before: 3 }] })
+      : response({ lines: [], to_resolve: [heldPage], confirmable: false, plan_digest: null }));
+  render(view());
+  fireEvent.click(await screen.findByRole("radio", { name: /^Remplacer/ }));
+  await waitFor(() => expect(network.preview.mock.calls.some(([, request]) => request.page_decisions?.length)).toBe(true));
+  // A draft holding a sent vertical refuses any preview without contract 2: the holders' read must carry it.
+  expect(network.preview.mock.calls.map(([, request]) => request.contract_version)).not.toContain(undefined);
+});
+
 it("asks for a new page decision when another contribution has become the replacement target", async () => {
   let latest = false;
   network.preview.mockImplementation(async (_job: string, request: ItemSendPreviewRequest) =>
