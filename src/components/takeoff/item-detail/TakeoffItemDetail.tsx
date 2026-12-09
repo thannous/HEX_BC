@@ -8,7 +8,7 @@ import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
 import { AddManualPosteDialog, AddManualPosteTrigger, type AddedManualPoste, type ManualPostePlan } from "@/components/takeoff/AddManualPosteDialog";
 import { MeasureRetention } from "./MeasureRetention";
-import { canEnterUnmeasuredBimSurvey, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
+import { canEnterUnmeasuredBimSurvey, itemPlansRetained, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
 import { ClipboardList, Info, ListChecks, ReceiptText, ScanSearch, Search } from "lucide-react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -48,9 +48,10 @@ import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered
 import { vectorLengthNote, vectorLengthOffer, type VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
 import { useVectorRun, VectorLengthRetainAction, VectorRunLayer } from "@/components/takeoff/item-detail/VectorLengthRetain";
 import {
-  PosteVerticalLinksCheck, PosteVerticalLinksDialog, replacementPlanKey, rubricEntryOf, useVerticalLinksOffered,
+  PosteVerticalLinksDialog, PosteVerticalPartSection, useVerticalLinksOffered,
 } from "@/components/takeoff/item-detail/PosteVerticalLinks";
-import { posteVerticalMeasure, readRubricNote, RUBRIC_POSTE_SENTENCES, type RubricNote, type RubricPrefill } from "@/lib/takeoff/vertical-register-poste";
+import { formatRubricQuantity, posteVerticalMeasure, RUBRIC_POSTE_SENTENCES } from "@/lib/takeoff/vertical-register-poste";
+import type { PosteVerticalPartResult } from "@/lib/takeoff/vertical-register-poste-server";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { useItemDetailPlanSearch } from "./ItemDetailPlanSearch";
@@ -1002,7 +1003,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // « Retenir cette longueur »: the one vector length of this plan the poste may retain in one tap (vector-length-offer.ts),
   // where the hand measures may retain here, on the current reading shown, not yet decided nor sent. Its run is drawn on
   // the plan while it is offered; the tap brings it into view and opens the same entry as the hand measures' « Retenir ».
-  const vectorOffer = handRetain && !handRetain.refusal && line && !line.retained && choice.kind === "reading" && choice.current
+  const vectorOffer = handRetain && !handRetain.refusal && line && !itemPlansRetained(line) && choice.kind === "reading" && choice.current
     && !choice.reading.sent && !choice.reading.decision && answer && view?.reading?.jobId === answer.jobId && view.plan.planFileId
     ? vectorLengthOffer(answer, line.expectedUnit) : null;
   const { run: vectorRun, recheck: recheckVectorRun } = useVectorRun(vectorOffer && answer && view?.plan.planFileId
@@ -1035,37 +1036,36 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
       });
     }} /> : null;
-  // « Liaisons verticales » (PosteVerticalLinks): on a poste in a metric length or counted in units, where an entry is
-  // offered (the pane shows it beside « Saisir », on the same rule) and the affaire's rubric holds a vertical. Its dialog
-  // opens over this screen, for the poste it was opened on; « Retenir » opens the same entry as the hand measures',
-  // without a plan: the scope is chosen as for any entry. Afterwards, the entry whose note the rubric wrote is compared.
+  // « Liaisons verticales » (PosteVerticalLinks): the tool's own rule, whatever the poste's readings, decisions or sends: a
+  // takeoff operator, a poste in a metric length or counted in units, the affaire's rubric holding a vertical. Its dialog
+  // opens over this screen, for the poste it was opened on, and writes the part itself; the poste is read again after.
   const verticalMeasure = posteVerticalMeasure(line?.expectedUnit);
-  const verticalOffered = useVerticalLinksOffered(projectId,
-    Boolean(line && verticalMeasure && canReview && onGesture && !blocked && !hideItem));
-  // The poste the dialog was opened on, and the entry's note when it was opened to replace that entry.
-  const [verticalFor, setVerticalFor] = useState<{ itemId: string; from: RubricNote | null } | null>(null);
-  const retainRubric = (prefill: RubricPrefill, planKey?: string) => {
-    if (!line || !onGesture || !verticalMeasure) return;
-    if (confirming) {
-      setNotice("Une confirmation est déjà ouverte : terminez-la avant de reprendre les liaisons verticales.");
-      return;
-    }
-    const offered = offer("enter_quantity");
-    if (!offered.offered) {
-      setNotice(itemDetailGestureRefusalLabel("enter_quantity", offered));
-      return;
-    }
-    const opened = onGesture({ gesture: "enter_quantity", line, initial: prefill.quantity, key, measure: { quantity: prefill.quantity,
-      unit: prefill.unit, note: prefill.note, origin: RUBRIC_POSTE_SENTENCES.origin(verticalMeasure), ...(planKey ? { planKey } : {}) } });
-    if (opened === false) setNotice(RUBRIC_POSTE_SENTENCES.refused);
+  // In a plan's scope the line does not carry the part: the affaire's is read, for a reader too, once the rubric holds a
+  // vertical (an empty rubric costs no read per poste).
+  const verticalHolds = useVerticalLinksOffered(projectId,
+    Boolean(line && verticalMeasure && !blocked && !hideItem && (canReview || tableScope.kind !== "affaire")));
+  const verticalOffered = verticalHolds && canReview;
+  // The poste the dialog was opened on.
+  const [verticalFor, setVerticalFor] = useState<string | null>(null);
+  const [verticalWrites, setVerticalWrites] = useState(0);
+  const verticalWritten = (result: PosteVerticalPartResult) => {
+    setVerticalFor(null);
+    setVerticalWrites((value) => value + 1);
+    setNotice(result.part.active ? RUBRIC_POSTE_SENTENCES[result.action === "set" ? "added" : "updated"](
+      formatRubricQuantity(result.part.quantity, result.part.measure, result.part.unit)) : RUBRIC_POSTE_SENTENCES.withdrawn);
+    if (onMeasureChanged) onMeasureChanged(itemId); else rereadItem(itemId);
   };
-  const shownEntry = choice.kind === "reading" || choice.kind === "dossier" ? choice.reading?.entry : null;
-  const rubricEntry = line && verticalMeasure && !hideItem
-    ? rubricEntryOf([shownEntry, line.entry, ...line.readings.map((entry) => entry.entry)]) : null;
-  const verticalCheck = rubricEntry ? <PosteVerticalLinksCheck key={`${itemId}:${rubricEntry.scope}:${rubricEntry.planKey ?? ""}:${rubricEntry.revision}`}
-    projectId={projectId} entry={rubricEntry} version={version} canReplace={entryOffered && canReview && Boolean(onGesture)}
-    onReplace={(prefill, entry) => retainRubric(prefill, replacementPlanKey(entry))}
-    onReview={verticalOffered ? () => setVerticalFor({ itemId, from: readRubricNote(rubricEntry.note) }) : null} /> : null;
+  // A refusal of the part's gesture (the poste or the rubric changed meanwhile): the poste is read again with its part.
+  const verticalStale = () => {
+    if (onMeasureChanged) onMeasureChanged(itemId); else rereadItem(itemId);
+  };
+  // The part's block also stands on a poste whose unit no longer takes a vertical: its part is to withdraw from there.
+  const verticalPart = line && (verticalMeasure || line.verticalPart?.active) && !hideItem ? (obtainOffers: boolean) => (
+    <PosteVerticalPartSection key={itemId} projectId={projectId} itemId={itemId} line={line} wholeAffaire={tableScope.kind === "affaire"}
+      readAffaire={verticalHolds}
+      version={version + verticalWrites} offered={verticalOffered} canWithdraw={canReview && !blocked} obtainOffers={obtainOffers}
+      onOpen={() => setVerticalFor(itemId)} onWritten={verticalWritten} onStale={verticalStale} />
+  ) : null;
   // The plan and its page on the table, for the shell's status bar.
   usePageStatus(!blocked && !hideItem && plan.view ? { sheet: plan.view.plan.name, page: pagePosition(plan.page, plan.pageCount) } : null);
   const surfaceHref = surfaceId && answer ? takeoffReviewHref({
@@ -1321,7 +1321,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
           showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
           vectorLength={vectorLength}
-          verticalLinks={verticalOffered ? () => setVerticalFor({ itemId, from: null }) : null} verticalCheck={verticalCheck}
+          verticalLinks={verticalOffered && tableScope.kind === "affaire" && !line.verticalPart?.active ? () => setVerticalFor(itemId) : null}
+          verticalPart={verticalPart}
           measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading ? (
             <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line} ask={measureAsk}
               plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
@@ -1537,14 +1538,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
         </CountSymbolSearchScope>
       </CountMarksScope>
       </NewPosteOnPlanProvider>
-      {verticalFor?.itemId === itemId && verticalOffered && line && verticalMeasure && line.expectedUnit ? (
+      {verticalFor === itemId && verticalOffered && line && verticalMeasure && line.expectedUnit ? (
         <PosteVerticalLinksDialog projectId={projectId} itemId={itemId} label={line.label} measure={verticalMeasure} unit={line.expectedUnit}
-          from={verticalFor.from} onClose={() => setVerticalFor(null)}
-          onRetain={(prefill) => {
-            const replacing = verticalFor.from && rubricEntry ? replacementPlanKey(rubricEntry) : undefined;
-            setVerticalFor(null);
-            retainRubric(prefill, replacing);
-          }} />
+          onClose={() => setVerticalFor(null)} onWritten={verticalWritten} />
       ) : null}
       {canReview && !hideItem ? (
         <AddManualPosteDialog projectId={projectId} open={posteDialog} onOpenChange={setPosteDialog} plan={posteOnPlan}

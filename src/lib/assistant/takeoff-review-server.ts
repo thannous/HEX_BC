@@ -53,7 +53,7 @@ export async function readAssistantTakeoffGaps(projectId: string, section?: stri
     }
     sections = [found];
   }
-  const table = await readAffaireItemTable(projectId, query({ gap: "review", sections }), false, false);
+  const table = await readAffaireItemTable(projectId, query({ gap: "review", sections }), false, false, { includeVerticalPart: true });
   const postes = table.page.lines.slice(0, LINES).map((line) => ({
     libelle: cut(line.label, 80),
     lot: line.sectionPath[0] === undefined ? null : cut(line.sectionPath[0], 80),
@@ -63,6 +63,8 @@ export async function readAssistantTakeoffGaps(projectId: string, section?: stri
     mesure: line.observed?.quantity ?? null,
     ecart: line.gap?.quantity ?? null,
     ecartPct: line.gap?.percent ?? null,
+    // The poste's vertical part counted in the gap (lot 2c), said only where it counts: « mesure » is the plans' alone.
+    ...(line.verticalPart?.status === "counted" ? { dontLiaisonsVerticales: line.verticalPart.quantity } : {}),
     etat: ITEM_STATE_LABELS[line.state],
     decision: ITEM_DECISION_LABELS[line.decision],
   }));

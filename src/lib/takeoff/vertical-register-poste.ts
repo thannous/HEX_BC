@@ -1,20 +1,20 @@
+import { verticalPartInPosteUnit, type ItemVerticalPart, type ItemVerticalPartLine, type ItemVerticalPartScope } from "@/lib/takeoff/item-table";
 import { cleanLevelText } from "@/lib/takeoff/level-stack";
 import { formatHandFigure, handMeasureOf, quantityInUnit } from "@/lib/takeoff/plan-traces/hand-measures";
-import { QUANTITY_ENTRY_NOTE_MAX } from "@/lib/takeoff/quantity-entry";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import {
-  editableRegister, NOT_GIVEN, registerQuantities, shaftName, spellingKey, VERTICAL_NATURES, verticalGroups, verticalNatureLabel,
-  type EditableRegister, type EditableVertical, type QuantityLine, type RegisterQuantities, type StoredVerticalRegister,
+  editableRegister, NOT_GIVEN, registerQuantities, shaftName, spellingKey, VERTICAL_NATURES, verticalGroups, verticalLineKey,
+  verticalNatureLabel, type EditableRegister, type EditableVertical, type QuantityLine, type RegisterQuantities, type StoredVerticalRegister,
 } from "@/lib/takeoff/vertical-register";
 import { networkOfHead, networkOfLegendText } from "@/lib/takeoff/vectors/vocabulary";
 import { stripAccents } from "@/lib/text/fold";
 
 /**
- * « Liaisons verticales » taken into a poste (lot 2b): the rubric's total lines a poste may retain, through the confirmed
- * entry (« Calcul documenté »), and what the poste says afterwards. A poste in a metric length takes the lines' lengths; a
- * poste counted in units takes their slabs crossed. The entry's note is the only link back to the rubric: it is written
- * by `writeRubricNote` and read by `readRubricNote`, its inverse; a note the member rewrote reads as nothing. Pure and
- * client-safe: the rubric comes from 2a's reader, the qualifiers from the poste's list entry.
+ * « Liaisons verticales » taken into a poste: the rubric's total lines a poste may take (lot 2b) as its vertical part
+ * (lot 2c), and what the poste says afterwards. A poste in a metric length takes the lines' lengths; a poste counted in
+ * units takes their slabs crossed. The part stores its selection (scope and lines by their keys), so the poste compares
+ * it with the rubric as it is now. Pure and client-safe: the rubric comes from 2a's reader, the qualifiers from the
+ * poste's list entry; the server computes the part again with these same functions before writing it.
  */
 
 /** What a poste takes from the rubric, from its unit: the lengths, the slabs crossed, or nothing. */
@@ -36,7 +36,7 @@ export function posteVerticalMeasure(unit: string | null | undefined): PosteVert
  * Which verticals the lines add up: the whole affaire, one « GT n » (with its label when it has one: what tells it from
  * another gaine that later took its number), or those out of any gaine.
  */
-export type RubricScope = { kind: "affaire" } | { kind: "shaft"; number: number; label?: string } | { kind: "unshafted" };
+export type RubricScope = { kind: "affaire" } | { kind: "shaft"; number: number; label?: string; id?: string } | { kind: "unshafted" };
 
 /**
  * A total line as the tool lists it: the rubric's figures, its identity (the nature and the material's and diameter's
@@ -57,12 +57,10 @@ export type RubricView = {
 };
 
 /** A line's identity: its nature and the spelling keys of its material and diameter, as the rubric's totals group them. */
-const lineKey = (nature: string, materialKey: string, diameterKey: string) => JSON.stringify([nature, materialKey, diameterKey]);
-/** The spelling key of a material or diameter as a note names it (« » when not given). */
-const noteTextKey = (text: string, kind: "material" | "diameter") => (text === "" ? "" : spellingKey(cleanLevelText(text, Infinity), kind));
+const lineKey = verticalLineKey;
 
 export const sameRubricScope = (left: RubricScope, right: RubricScope) => left.kind === right.kind
-  && (left.kind !== "shaft" || right.kind !== "shaft" || left.number === right.number);
+  && (left.kind !== "shaft" || right.kind !== "shaft" || (left.id && right.id ? left.id === right.id : left.number === right.number));
 
 export function rubricScopeLabel(scope: RubricScope) {
   if (scope.kind === "affaire") return "Toute l’affaire";
@@ -125,10 +123,12 @@ export function rubricView(stored: StoredVerticalRegister, scope: RubricScope = 
   const scopeOf = (group: (typeof groups)[number]): RubricScope => {
     if (!group.shaft) return { kind: "unshafted" };
     const label = cleanLevelText(group.shaft.label, Infinity);
-    return label ? { kind: "shaft", number: group.shaft.number, label } : { kind: "shaft", number: group.shaft.number };
+    return { kind: "shaft", number: group.shaft.number, ...(label && { label }), ...(group.shaft.id && { id: group.shaft.id }) };
   };
-  const group = scope.kind === "affaire" ? null : groups.find((entry) => (scope.kind === "unshafted"
-    ? entry.shaft === null : entry.shaft?.number === scope.number)) ?? null;
+  // A gaine named by its identifier is that gaine whatever its number now; one named by its number alone, the gaine of
+  // that number.
+  const group = scope.kind === "affaire" ? null : groups.find((entry) => (scope.kind === "unshafted" ? entry.shaft === null
+    : scope.id ? entry.shaft?.id === scope.id : entry.shaft?.number === scope.number)) ?? null;
   const scoped = scope.kind === "affaire" ? register.verticals : group?.verticals ?? null;
   return {
     revision: stored.revision, stackRevision: stored.stack_revision, verticals: register.verticals.length,
@@ -248,274 +248,163 @@ export function formatRubricQuantity(quantity: number, measure: PosteVerticalMea
 export const rubricQuantityText = (quantity: number, measure: PosteVerticalMeasure) =>
   (measure === "length" ? formatHandFigure(quantity) : String(quantity));
 
-// ── The note ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** A line as the note names it: the nature, and the material and diameter as the rubric shows them (empty: not given). */
-export type RubricNoteLine = { nature: string; material: string; diameter: string };
-export type RubricNote = {
-  measure: PosteVerticalMeasure;
-  scope: RubricScope;
-  /** The lines named, or only their count when naming them would not fit the note: such a note is not compared. */
-  lines: RubricNoteLine[] | { count: number };
-  verticals: number;
-  revision: number;
-  stackRevision: number;
-};
-
-const PREFIX = "Liaisons verticales";
-const SLABS = " (dalles traversées)";
-const SEPARATOR = " · ";
-const LINE_SEPARATOR = " ; ";
-/** A material or diameter not given. */
-const EMPTY = "—";
-const NATURE = /^[A-Z][A-Z0-9]{0,7}/u;
-const BARE = /^[^\s;«»]+/u;
-
-const quoted = (text: string) => `«${text.replaceAll("»", "»»")}»`;
-
-/** A material or diameter in the note: as written when it is one word, else between « » with any » doubled (and « — » alone is « not given »). */
-function noteToken(text: string) {
-  if (text === "") return EMPTY;
-  return !text.startsWith(EMPTY) && BARE.exec(text)?.[0] === text ? text : quoted(text);
-}
-
-/** The scope in the note: « Hors gaine », « GT n », or « GT n «label» » (the label always between « »). */
-function noteScope(scope: RubricScope) {
-  if (scope.kind === "shaft") return scope.label ? `${shaftName(scope.number)} ${quoted(scope.label)}` : shaftName(scope.number);
-  return rubricScopeLabel(scope);
-}
-
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
-function noteText(note: RubricNote, lines: RubricNoteLine[] | { count: number }) {
-  const named = Array.isArray(lines)
-    ? lines.map((line) => `${line.nature} ${noteToken(line.material)} ${noteToken(line.diameter)}`).join(LINE_SEPARATOR)
-    : plural(lines.count, "ligne", "lignes");
-  return [
-    `${PREFIX}${note.measure === "slabs" ? SLABS : ""}`,
-    ...(note.scope.kind === "affaire" ? [] : [noteScope(note.scope)]),
-    named,
-    plural(note.verticals, "verticale", "verticales"),
-    `rubrique ${note.revision}, niveaux ${note.stackRevision}`,
-  ].join(SEPARATOR);
+// ── The part ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What a part stores of a selection, besides its identity and the list revision: what the server writes. */
+export type VerticalPartFacts = Pick<ItemVerticalPart, "measure" | "quantity" | "unit" | "scope" | "lines" | "verticals" | "leftOut"
+  | "registerRevision" | "stackRevision">;
+
+/** Two texts in code point order: the order the database checks the lines in (`collate "C"`, UTF-8 bytes). */
+function byCodePoints(left: string, right: string) {
+  const [a, b] = [[...left], [...right]];
+  for (let index = 0; index < Math.min(a.length, b.length); index += 1) {
+    const difference = a[index]!.codePointAt(0)! - b[index]!.codePointAt(0)!;
+    if (difference) return difference;
+  }
+  return a.length - b.length;
+}
+
+function partScope(scope: RubricScope): ItemVerticalPartScope | null {
+  if (scope.kind === "affaire") return { kind: "all" };
+  if (scope.kind === "unshafted") return { kind: "outside" };
+  return scope.id ? { kind: "shaft", id: scope.id, number: scope.number, label: scope.label ?? null } : null;
 }
 
 /**
- * The entry's note for a selection, for example « Liaisons verticales · EU PVC Ø100 ; EV PVC Ø100 · 26 verticales ·
- * rubrique 7, niveaux 3 ». It names each line; when that would pass the entry's note limit, it says how many lines
- * instead (never a cut name). `fits` says whether the lines are named, and so whether the entry can be compared later.
+ * The part a selection gives a poste: its figure in the poste's unit (`rubricQuantity`), the scope as the rubric holds it
+ * now (a gaine by its identifier, number and label as read), its lines by their keys with the spellings shown (null where
+ * the key says « not given »), in code point order, and the rubric's two generations. Null when there is nothing to add.
  */
-export function writeRubricNote(note: RubricNote): { text: string; named: boolean } {
-  if (Array.isArray(note.lines)) {
-    const text = noteText(note, note.lines);
-    if ([...text].length <= QUANTITY_ENTRY_NOTE_MAX) return { text, named: true };
-  }
-  return { text: noteText(note, { count: Array.isArray(note.lines) ? note.lines.length : note.lines.count }), named: false };
+export function verticalPartFacts(view: Pick<RubricView, "revision" | "stackRevision" | "scope">, selection: RubricSelection,
+  measure: PosteVerticalMeasure, unit: string): VerticalPartFacts | null {
+  const quantity = rubricQuantity(selection.total, measure, unit);
+  const scope = partScope(view.scope);
+  if (quantity === null || !(quantity > 0) || !selection.lines.length || !scope) return null;
+  const lines: ItemVerticalPartLine[] = selection.lines.map((line) => ({ nature: line.nature, materialKey: line.materialKey,
+    diameterKey: line.diameterKey, material: line.materialKey ? line.material : null, diameter: line.diameterKey ? line.diameter : null }))
+    .sort((left, right) => byCodePoints(left.nature, right.nature) || byCodePoints(left.materialKey, right.materialKey)
+      || byCodePoints(left.diameterKey, right.diameterKey));
+  return { measure, quantity, unit: unit.trim(), scope, lines, verticals: selection.verticals, leftOut: selection.leftOut,
+    registerRevision: view.revision, stackRevision: view.stackRevision };
 }
 
-/** A small reader over the note: each step consumes what it expects, or fails the whole note. */
-class NoteReader {
-  constructor(private readonly text: string, public at = 0) {}
-  next(expected: string) {
-    return this.text.startsWith(expected, this.at);
-  }
-  take(expected: string) {
-    if (!this.text.startsWith(expected, this.at)) return false;
-    this.at += expected.length;
-    return true;
-  }
-  match(pattern: RegExp) {
-    const found = pattern.exec(this.text.slice(this.at))?.[0];
-    if (found === undefined) return null;
-    this.at += found.length;
-    return found;
-  }
-  token(): string | null {
-    if (this.take(EMPTY)) return "";
-    return this.next("«") ? this.quoted() : this.match(BARE);
-  }
-  quoted(): string | null {
-    if (!this.take("«")) return null;
-    let value = "";
-    while (this.at < this.text.length) {
-      const char = this.text[this.at]!;
-      this.at += 1;
-      if (char !== "»") value += char;
-      else if (this.take("»")) value += "»";
-      else return value;
-    }
-    return null;
-  }
-  get done() { return this.at === this.text.length; }
+/** The scope the dialog opens on to modify a part: the gaine by its identifier. */
+export function verticalPartRubricScope(part: Pick<ItemVerticalPart, "scope">): RubricScope {
+  if (part.scope.kind === "all") return { kind: "affaire" };
+  if (part.scope.kind === "outside") return { kind: "unshafted" };
+  return { kind: "shaft", number: part.scope.number, id: part.scope.id, ...(part.scope.label && { label: part.scope.label }) };
 }
 
-const count = (text: string | null) => (text === null ? null : Number(text));
+/** The keys of a part's lines, as the rubric keys its lines. */
+export const verticalPartKeys = (part: Pick<ItemVerticalPart, "lines">) =>
+  part.lines.map((line) => lineKey(line.nature, line.materialKey, line.diameterKey));
 
-/** The scope at the reader's place, its separator consumed; null when none is there. */
-function readScope(reader: NoteReader): RubricScope | null {
-  const shaft = reader.match(/^(?:Hors gaine|GT [1-9]\d{0,2})/u);
-  if (shaft === null) return null;
-  let scope: RubricScope = { kind: "unshafted" };
-  if (shaft !== "Hors gaine") {
-    const number = Number(shaft.slice(3));
-    const label = reader.next(" «") && reader.take(" ") ? reader.quoted() : undefined;
-    if (label === null || label === "") return null;
-    scope = label === undefined ? { kind: "shaft", number } : { kind: "shaft", number, label };
-  }
-  return reader.take(SEPARATOR) ? scope : null;
-}
+/** How a part's line is named in a sentence: « EU PVC Ø100 ». */
+export const verticalPartLineName = (line: ItemVerticalPartLine) =>
+  [line.nature, line.material ?? NOT_GIVEN, line.diameter ?? NOT_GIVEN].join(" ");
 
-/**
- * The note an entry carries, read back; null for anything `writeRubricNote` does not write (a note the member rewrote).
- * What follows the measure is read first as a scope, then, if the rest does not read, as the lines of the whole affaire:
- * « GT 2 «x» » may be the gaine GT 2 or a line of a nature « GT »; only one reading leaves a note the writer writes.
- */
-export function readRubricNote(text: string | null | undefined): RubricNote | null {
-  if (!text) return null;
-  const reader = new NoteReader(text);
-  if (!reader.take(PREFIX)) return null;
-  const measure: PosteVerticalMeasure = reader.take(SLABS) ? "slabs" : "length";
-  if (!reader.take(SEPARATOR)) return null;
-  const start = reader.at;
-  const scope = readScope(reader);
-  if (scope) {
-    const scoped = readRest(text, reader, measure, scope);
-    if (scoped) return scoped;
-  }
-  return readRest(text, new NoteReader(text, start), measure, { kind: "affaire" });
-}
-
-function readRest(text: string, reader: NoteReader, measure: PosteVerticalMeasure, scope: RubricScope): RubricNote | null {
-  let lines: RubricNote["lines"];
-  const counted = count(reader.match(/^[1-9]\d* (?=lignes?\b)/u));
-  if (counted !== null) {
-    if (!reader.take(counted > 1 ? "lignes" : "ligne")) return null;
-    lines = { count: counted };
-  } else {
-    const named: RubricNoteLine[] = [];
-    do {
-      const nature = reader.match(NATURE);
-      if (nature === null || !reader.take(" ")) return null;
-      const material = reader.token();
-      if (material === null || !reader.take(" ")) return null;
-      const diameter = reader.token();
-      if (diameter === null) return null;
-      named.push({ nature, material, diameter });
-    } while (reader.take(LINE_SEPARATOR));
-    lines = named;
-  }
-  if (!reader.take(SEPARATOR)) return null;
-  const verticals = count(reader.match(/^(?:0|[1-9]\d*)(?= verticales?\b)/u));
-  if (verticals === null || !reader.take(verticals > 1 ? " verticales" : " verticale")) return null;
-  if (!reader.take(`${SEPARATOR}rubrique `)) return null;
-  const revision = count(reader.match(/^(?:0|[1-9]\d*)/u));
-  if (revision === null || !reader.take(", niveaux ")) return null;
-  const stackRevision = count(reader.match(/^(?:0|[1-9]\d*)/u));
-  if (stackRevision === null || !reader.done) return null;
-  const note: RubricNote = { measure, scope, lines, verticals, revision, stackRevision };
-  // Only what the writer writes: the same note written again is the text read (one spelling per note).
-  return writeRubricNote(note).text === text ? note : null;
-}
-
-/** The note's lines for a selection: each line as the rubric shows it, empty where its key says « not given ». */
-export const rubricNoteLines = (lines: readonly RubricLine[]): RubricNoteLine[] =>
-  lines.map((line) => ({ nature: line.nature, material: line.materialKey ? line.material : "", diameter: line.diameterKey ? line.diameter : "" }));
-
-/** The key of a line a note names: its nature and spelling keys, as the rubric keys its lines. */
-export const rubricNoteLineKey = (line: RubricNoteLine) =>
-  lineKey(line.nature, noteTextKey(line.material, "material"), noteTextKey(line.diameter, "diameter"));
-
-/** How a line of the note is named in a sentence: « EU PVC Ø100 ». */
-export const rubricNoteLineName = (line: RubricNoteLine) =>
-  [line.nature, line.material || NOT_GIVEN, line.diameter || NOT_GIVEN].join(" ");
-
-/** The entry a selection opens: its quantity as the field starts with it, its unit and its note. */
-export type RubricPrefill = { quantity: string; value: number; unit: string; note: string; named: boolean };
-
-export function rubricPrefill(view: Pick<RubricView, "revision" | "stackRevision" | "scope">, selection: RubricSelection,
-  measure: PosteVerticalMeasure, unit: string): RubricPrefill | null {
-  const value = rubricQuantity(selection.total, measure, unit);
-  if (value === null || !(value > 0) || !selection.lines.length) return null;
-  const { text, named } = writeRubricNote({ measure, scope: view.scope, lines: rubricNoteLines(selection.lines),
-    verticals: selection.verticals, revision: view.revision, stackRevision: view.stackRevision });
-  return { quantity: rubricQuantityText(value, measure), value, unit: unit.trim(), note: text, named };
-}
+/** The scope of a part as a sentence names it: « GT 2 — noyau nord », « Hors gaine », « Toute l’affaire ». */
+export const verticalPartScopeLabel = (part: Pick<ItemVerticalPart, "scope">) => rubricScopeLabel(verticalPartRubricScope(part));
 
 // ── Afterwards ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * What the poste says of an entry the rubric gave, compared with the rubric now for the same lines and scope:
- * - `equal`: the rubric still gives the quantity retained;
- * - `different`: it gives another one, and the entry that would replace it;
- * - `gone`: lines the note names are no longer in the rubric, or give nothing now: no figure is guessed;
- * - `gaine`: the gaine (or « Hors gaine ») the note names is gone, or no longer the one it was: another label, or other
- *   verticals on its lines (a new gaine that took its number); no figure is guessed;
+ * What the poste says of its part, compared with the rubric now for the same scope and lines:
+ * - `equal`: the rubric still gives the part's figure;
+ * - `different`: it gives another one, and the part that would replace it;
+ * - `gone`: lines the part names are no longer in the rubric, or give nothing now: no figure is guessed;
+ * - `gaine`: the gaine (or « Hors gaine ») the part names is gone (a gaine is known by its identifier: renamed or
+ *   renumbered, it is still the same; another that took its number is not); no figure is guessed.
+ * - `unit`: the poste is no longer in the part's unit (a new list): the part counts nothing and is not compared; it is to
+ *   redo in the poste's unit or to withdraw, never updated in its old one.
  * `leftOut` counts the tronçons of the lines the totals leave out now (to complete, or on a route made invalid).
- * - `unnamed`: the note counts its lines without naming them, so nothing can be compared.
  */
-export type RubricEntryCheck =
+export type VerticalPartCheck =
+  | { kind: "unit"; part: string; poste: string | null }
   | { kind: "equal"; leftOut: number }
-  | { kind: "different"; now: string; retained: string; prefill: RubricPrefill; leftOut: number }
-  | { kind: "gone"; missing: string[]; leftOut?: number }
-  | { kind: "gaine"; name: string }
-  | { kind: "unnamed"; lines: number };
+  | { kind: "different"; now: string; retained: string; facts: VerticalPartFacts; leftOut: number }
+  | { kind: "gone"; missing: string[]; leftOut: number }
+  | { kind: "gaine"; name: string };
 
 /**
- * The comparison for an entry (its quantity, unit and note) against the rubric as read now; null when its note is not
- * one the application wrote and can read back, or when its unit no longer takes the note's measure.
+ * The comparison of a part with the rubric as read now, for the poste in its unit now; null once the part's unit no
+ * longer takes its measure.
  */
-export function checkRubricEntry(entry: { quantity: number; unit: string; note: string | null }, stored: StoredVerticalRegister):
-  RubricEntryCheck | null {
-  const note = readRubricNote(entry.note);
-  if (!note || posteVerticalMeasure(entry.unit) !== note.measure) return null;
-  if (!Array.isArray(note.lines)) return { kind: "unnamed", lines: note.lines.count };
-  const view = rubricView(stored, note.scope);
-  const gaine = { kind: "gaine", name: rubricScopeLabel(note.scope) } as const;
-  if (view.lines === null) return gaine;
-  if (note.scope.kind === "shaft" && (view.scope.kind !== "shaft" || (view.scope.label ?? null) !== (note.scope.label ?? null))) return gaine;
+export function checkVerticalPart(part: Pick<ItemVerticalPart, "measure" | "quantity" | "unit" | "scope" | "lines">,
+  stored: StoredVerticalRegister, posteUnit: string | null): VerticalPartCheck | null {
+  if (!verticalPartInPosteUnit(part.unit, posteUnit)) return { kind: "unit", part: part.unit, poste: posteUnit?.trim() || null };
+  if (posteVerticalMeasure(part.unit) !== part.measure) return null;
+  const view = rubricView(stored, verticalPartRubricScope(part));
+  if (view.lines === null) return { kind: "gaine", name: verticalPartScopeLabel(part) };
   const present = new Set(view.lines.map((line) => line.key));
-  const named = note.lines.map((line) => ({ line, key: rubricNoteLineKey(line) }));
-  const missing = named.filter(({ key }) => !present.has(key)).map(({ line }) => rubricNoteLineName(line));
-  if (missing.length) return { kind: "gone", missing };
-  const selection = rubricSelection(view.lines, named.map(({ key }) => key), note.measure);
-  // A gaine's note counted its verticals: others on its lines mean another gaine, or another selection, than the one retained.
-  if (note.scope.kind === "shaft" && selection.verticals !== note.verticals) return gaine;
-  const now = rubricQuantity(selection.total, note.measure, entry.unit);
+  const keys = verticalPartKeys(part);
+  const missing = part.lines.filter((_, index) => !present.has(keys[index]!)).map(verticalPartLineName);
+  const selection = rubricSelection(view.lines, keys, part.measure);
+  if (missing.length) return { kind: "gone", missing, leftOut: selection.leftOut };
+  const now = rubricQuantity(selection.total, part.measure, part.unit);
   if (now === null) return null;
-  const same = note.measure === "length" ? Math.abs(now - entry.quantity) < 0.005 : now === entry.quantity;
+  const same = part.measure === "length" ? Math.abs(now - part.quantity) < 0.005 : now === part.quantity;
   if (same) return { kind: "equal", leftOut: selection.leftOut };
-  const prefill = rubricPrefill(view, selection, note.measure, entry.unit);
-  if (!prefill) return { kind: "gone", missing: [], leftOut: selection.leftOut };
-  return { kind: "different", now: formatRubricQuantity(now, note.measure, entry.unit),
-    retained: formatRubricQuantity(entry.quantity, note.measure, entry.unit), prefill, leftOut: selection.leftOut };
+  // Written in the poste's spelling of the unit (the same unit, another case or space): the one the server compares.
+  const facts = verticalPartFacts(view, selection, part.measure, posteUnit?.trim() || part.unit);
+  if (!facts) return { kind: "gone", missing: [], leftOut: selection.leftOut };
+  return { kind: "different", now: formatRubricQuantity(now, part.measure, part.unit),
+    retained: formatRubricQuantity(part.quantity, part.measure, part.unit), facts, leftOut: selection.leftOut };
 }
 
 /** The tool's words, in one place. */
 export const RUBRIC_POSTE_SENTENCES = {
   tool: "Liaisons verticales",
-  title: "Reprendre les liaisons verticales",
-  equal: "La saisie correspond à la rubrique.",
+  title: "Liaisons verticales du poste",
+  add: (figure: string) => `Ajouter ${figure} au poste`,
+  update: (figure: string) => `Remplacer la part par ${figure}`,
+  modify: "Modifier",
+  withdraw: "Retirer",
+  withdrawn: "Liaisons verticales retirées du poste.",
+  added: (figure: string) => `Liaisons verticales ajoutées au poste : ${figure}.`,
+  updated: (figure: string) => `Part des liaisons verticales mise à jour : ${figure}.`,
+  equal: "La part correspond à la rubrique.",
   different: (now: string, retained: string) => `La rubrique donne maintenant ${now} (retenu : ${retained}).`,
-  replace: (now: string) => `Remplacer la saisie par ${now}`,
-  gaine: (name: string) => `« ${name} » n’est plus dans la rubrique telle que la saisie l’a reprise. La quantité retenue n’est plus comparée ; reprenez les lignes depuis « Liaisons verticales ».`,
-  throughDialog: "Pour remplacer la saisie, reprenez les lignes depuis « Liaisons verticales » : les tronçons à compléter y sont signalés avant de retenir.",
-  rereadFailed: "La rubrique n’a pas pu être relue : la saisie n’est pas ouverte. Réessayez.",
-  movedAgain: "La rubrique a encore changé : vérifiez le nouveau chiffre avant de remplacer la saisie.",
-  refused: "Le poste affiché a changé : la saisie n’est pas ouverte. Reprenez les liaisons verticales depuis ce poste.",
+  refresh: "Mettre à jour",
+  gaine: (name: string) => `« ${name} » n’est plus dans la rubrique : la part n’est plus comparée. Modifiez-la pour reprendre les lignes.`,
+  throughDialog: "Pour mettre la part à jour, modifiez-la : les tronçons à compléter y sont signalés avant d’ajouter.",
+  rereadFailed: "La rubrique n’a pas pu être relue : la part n’est pas modifiée. Réessayez.",
+  movedAgain: "La rubrique a encore changé : vérifiez le nouveau chiffre avant de mettre la part à jour.",
+  changed: "La rubrique a changé : relisez le total. Les lignes et le total ci-dessous sont relus ; vérifiez-les avant d’ajouter.",
+  posteRead: "Le poste a changé entre-temps : il est relu avec la rubrique. Vérifiez sa part, les lignes et le total ci-dessous avant d’ajouter.",
   gone: (missing: readonly string[]) => missing.length
-    ? `${missing.length > 1 ? "Ces lignes ne sont" : "Cette ligne n’est"} plus dans la rubrique : ${missing.join(" ; ")}. La quantité retenue n’est plus comparée ; reprenez les lignes depuis « Liaisons verticales ».`
-    : "La rubrique ne donne plus de quantité pour ces lignes. La quantité retenue n’est plus comparée.",
-  unnamed: (lines: number) => `La saisie reprend ${plural(lines, "ligne", "lignes")} de la rubrique sans les nommer : elle n’est pas comparée à la rubrique.`,
-  origin: (measure: PosteVerticalMeasure) => measure === "length"
-    ? "Longueur des lignes cochées de la rubrique « Liaisons verticales »."
-    : "Dalles traversées des lignes cochées de la rubrique « Liaisons verticales ».",
-  changed: "La rubrique a changé depuis l’ouverture : les lignes et le total ci-dessous sont relus. Vérifiez-les avant de retenir.",
-  unnamedWarning: "Trop de lignes pour les nommer dans la note : elle dira seulement leur nombre, et la saisie ne sera pas comparée à la rubrique ensuite.",
+    ? `${missing.length > 1 ? "Ces lignes ne sont" : "Cette ligne n’est"} plus dans la rubrique : ${missing.join(" ; ")}. La part n’est plus comparée ; modifiez-la pour reprendre les lignes.`
+    : "La rubrique ne donne plus de quantité pour ces lignes. La part n’est plus comparée.",
   noMatch: (words: string | null) => words
-    ? `Aucune ligne ne correspond au poste (${words}) : cochez celles à reprendre.`
-    : "Le poste ne précise ni matériau ni diamètre : cochez les lignes à reprendre.",
+    ? `Aucune ligne ne correspond au poste (${words}) : cochez celles à ajouter.`
+    : "Le poste ne précise ni matériau ni diamètre : cochez les lignes à ajouter.",
   matched: (words: string) => `Lignes cochées d’après le poste : ${words}.`,
-  fromEntry: "Lignes cochées d’après la saisie à remplacer : vérifiez-les, et les tronçons à compléter, avant de retenir.",
+  fromPart: "Lignes cochées d’après la part du poste : vérifiez-les, et les tronçons à compléter, avant de l’enregistrer.",
   leftOut: (count: number) => `${plural(count, "tronçon « à compléter » n’est", "tronçons « à compléter » ne sont")} pas compté${count > 1 ? "s" : ""} dans ce total.`,
-  rubricPage: "Les totaux de cette rubrique se reprennent dans un poste depuis son détail, par « Liaisons verticales » dans « Obtenir la quantité ».",
+  notAtDevis: "Pas encore au devis : l’envoi des liaisons verticales arrive dans une prochaine version.",
+  sum: (plans: string, part: string, total: string) => `Plans ${plans} + liaisons verticales ${part} = ${total}`,
+  alone: (part: string) => `Liaisons verticales ${part}, sans mesure de plan retenue`,
+  status: {
+    whole_entry: "Un total saisi pour toute l’affaire remplace cette part : elle n’est pas comptée dans le total du poste.",
+    set_aside: "Toutes les réponses du poste sont écartées : cette part n’est pas comptée non plus.",
+    unit_conflict: "Les plans et cette part ne sont pas dans la même unité : le poste n’a pas de total.",
+  },
+  unitChanged: (part: string, poste: string | null) => poste
+    ? `L’unité du poste est passée de ${part} à ${poste} : cette part n’est plus comptée. Modifiez-la pour la refaire en ${poste}, ou retirez-la.`
+    : `Le poste n’a plus d’unité : cette part en ${part} n’est plus comptée. Retirez-la, ou modifiez-la une fois l’unité du poste renseignée.`,
+  planScope: "La part des liaisons verticales n’appartient à aucun plan : elle compte dans le total de l’affaire, pas dans celui d’un plan.",
+  sendPreview: (figure: string) => `Liaisons verticales · ${figure} : cette part ne part avec aucun plan.`,
+  rubricPage: "Les totaux de cette rubrique s’ajoutent à un poste depuis son détail, par « Liaisons verticales ».",
+  refusals: {
+    stale: "La rubrique a changé : relisez le total.",
+    posteChanged: "Le poste a changé entre-temps : relisez-le avant de modifier ses liaisons verticales.",
+    wholeEntry: "Ce poste a un total saisi pour toute l’affaire : rattachez-le à un plan ou retirez-le avant d’ajouter les liaisons verticales.",
+    notFound: "Ce poste n’est plus dans la liste de l’affaire.",
+    forbidden: "Seuls les chiffreurs de l’affaire ajoutent des liaisons verticales à un poste.",
+    conflict: "Cette modification a déjà été envoyée avec un autre contenu : relisez le poste avant de recommencer.",
+    invalid: "Ces lignes ne peuvent pas être ajoutées au poste : vérifiez la sélection.",
+    unit: "L’unité du poste ne prend ni longueurs ni dalles traversées : les liaisons verticales ne s’y ajoutent pas.",
+  },
 } as const;

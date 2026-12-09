@@ -151,9 +151,9 @@ describe("registerQuantities", () => {
 
   it("gives one line per nature, material and diameter with its verticals, length and slabs, stating what each leaves out", () => {
     const totals = registerQuantities(register, levels);
-    const eu100 = { nature: "EU", material: "PVC", diameter: "100", verticals: 2, length_m: 5.95, slabs: 3, left_out_of_length: 1, left_out_of_slabs: 0 };
-    const eu125 = { nature: "EU", material: "PVC", diameter: "125", verticals: 1, length_m: 6.3, slabs: 2, left_out_of_length: 0, left_out_of_slabs: 0 };
-    const ep100 = { nature: "EP", material: "PVC", diameter: "100", verticals: 1, length_m: 0, slabs: 0, left_out_of_length: 1, left_out_of_slabs: 1 };
+    const eu100 = { key: '["EU","pvc","100"]', nature: "EU", material: "PVC", diameter: "100", verticals: 2, length_m: 5.95, slabs: 3, left_out_of_length: 1, left_out_of_slabs: 0 };
+    const eu125 = { key: '["EU","pvc","125"]', nature: "EU", material: "PVC", diameter: "125", verticals: 1, length_m: 6.3, slabs: 2, left_out_of_length: 0, left_out_of_slabs: 0 };
+    const ep100 = { key: '["EP","pvc","100"]', nature: "EP", material: "PVC", diameter: "100", verticals: 1, length_m: 0, slabs: 0, left_out_of_length: 1, left_out_of_slabs: 1 };
     expect(totals.lines).toEqual([eu100, eu125, ep100]);
     expect(totals.groups.map(({ shaft, lines }) => [shaft?.number ?? null, lines])).toEqual([[1, [eu100, eu125]], [null, [ep100]]]);
     expect([totals.left_out_of_lengths, totals.left_out_of_slabs]).toEqual([2, 1]);
@@ -190,6 +190,18 @@ describe("registerQuantities", () => {
     expect(spellingKey("PVC mm", "material")).not.toBe(spellingKey("PVC", "material"));
   });
 
+  // A line is keyed by its nature and spelling keys as a structured triple, never joined with « | »: a material holding the
+  // separator would otherwise merge two lines (lot 2c; the review of PR 1156).
+  it("keeps apart two lines a « | » join would merge", () => {
+    const piped = { shafts: [], verticals: [
+      { key: "a", id: null, nature: "EU", number: "1", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "a|b", diameter: "" })] },
+      { key: "b", id: null, nature: "EU", number: "2", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "a", diameter: "b|" })] },
+    ] };
+    const lines = registerQuantities(piped, levels).lines;
+    expect(lines.map((line) => [line.material, line.diameter, line.verticals])).toEqual([["a", "b|", 1], ["a|b", "non précisé", 1]]);
+    expect(new Set(lines.map((line) => line.key)).size).toBe(2);
+  });
+
   it("leaves a route the stack made invalid out of every total, even with a typed height", () => {
     expect(registerQuantities(register, levels).verticals.get("ep1")).toMatchObject({ route: "tronçon descendant" });
   });
@@ -197,7 +209,7 @@ describe("registerQuantities", () => {
   it("names a material or diameter not given « non précisé »", () => {
     const totals = registerQuantities({ shafts: [], verticals: [{ key: "cs", id: null, nature: "CS", number: "B1", shaft: null, note: "",
       runs: [run(end("RDC"), end("R+1"), { material: "", diameter: " " })] }] }, levels);
-    expect(totals.lines).toEqual([{ nature: "CS", material: "non précisé", diameter: "non précisé", verticals: 1, length_m: 3.15, slabs: 1,
+    expect(totals.lines).toEqual([{ key: '["CS","",""]', nature: "CS", material: "non précisé", diameter: "non précisé", verticals: 1, length_m: 3.15, slabs: 1,
       left_out_of_length: 0, left_out_of_slabs: 0 }]);
   });
 });

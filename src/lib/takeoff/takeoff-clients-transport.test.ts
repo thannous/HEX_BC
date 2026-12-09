@@ -56,21 +56,21 @@ const never = <T,>(value: unknown) => value as T;
 const cases: Case[] = [
   {
     name: "fetchItemTable", run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams("plan=P1&offset=50")), true),
-    path: `${ITEMS}?plan=P1&offset=50&detail=1&sectionFacet=1&listOrigin=1&gapUnit=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}?plan=P1&offset=50&detail=1&sectionFacet=1&listOrigin=1&gapUnit=1&verticalPart=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchItemTable with gap and sections",
     run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams("posteGap=review&posteSection=A&posteSection=B"), "poste")),
-    path: `${ITEMS}?section=A&section=B&gap=review&sectionFacet=1&listOrigin=1&gapUnit=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}?section=A&section=B&gap=review&sectionFacet=1&listOrigin=1&gapUnit=1&verticalPart=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchItemTable without parameters", run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams(""))),
-    path: `${ITEMS}?sectionFacet=1&listOrigin=1&gapUnit=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}?sectionFacet=1&listOrigin=1&gapUnit=1&verticalPart=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchItemTable with both section and DPGF reference metadata",
     run: () => fetchItemTable(PROJECT, readItemTableAddress(new URLSearchParams()), false, { includeDpgfReference: true }),
-    path: `${ITEMS}?sectionFacet=1&listOrigin=1&gapUnit=1&includeDpgfReference=1`, init: get({ cache: "no-store" }), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}?sectionFacet=1&listOrigin=1&gapUnit=1&verticalPart=1&includeDpgfReference=1`, init: get({ cache: "no-store" }), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchMeasureReview", run: () => fetchMeasureReview(PROJECT, "a/3"),
@@ -82,24 +82,24 @@ const cases: Case[] = [
   },
   {
     name: "fetchItemHistory", run: () => fetchItemHistory(PROJECT, ITEM, { offset: 20, limit: 10 }),
-    path: `${ITEMS}/i%202/history?offset=20&limit=10`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}/i%202/history?offset=20&limit=10&verticalPart=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchItemLine", run: () => fetchItemLine(PROJECT, ITEM, true),
-    path: `${ITEMS}/i%202?detail=1&listOrigin=1&gapUnit=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
+    path: `${ITEMS}/i%202?detail=1&listOrigin=1&gapUnit=1&verticalPart=1`, init: get(), timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchFrozenItemSelection by items",
     run: () => fetchFrozenItemSelection(PROJECT, { kind: "affaire" }, { kind: "items", itemIds: ["a", "b"] }, true),
     path: `${ITEMS}/selection`,
-    init: post({ command_version: 1, scope: { kind: "affaire" }, entry_plans: true, selection: { kind: "items", item_ids: ["a", "b"] } }),
+    init: post({ command_version: 1, scope: { kind: "affaire" }, entry_plans: true, vertical_part: true, selection: { kind: "items", item_ids: ["a", "b"] } }),
     timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {
     name: "fetchFrozenItemSelection by filter",
     run: () => fetchFrozenItemSelection(PROJECT, { kind: "affaire" }, { kind: "filter", filter: { sections: ["A"], gap: "review" } }),
     path: `${ITEMS}/selection`,
-    init: post({ command_version: 1, scope: { kind: "affaire" }, selection: { kind: "filter", filter: { sections: ["A"], gap: "review" } } }),
+    init: post({ command_version: 1, scope: { kind: "affaire" }, vertical_part: true, selection: { kind: "filter", filter: { sections: ["A"], gap: "review" } } }),
     timeoutMs: 10_000, failure: READ_ITEMS,
   },
   {

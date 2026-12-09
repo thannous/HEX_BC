@@ -39,11 +39,12 @@ export function fetchItemTable(projectId: string, address: ItemTableAddress, det
   options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; signal?: AbortSignal }) {
   const params = withItemTableParams("", itemTableAddressParams(address));
   if (detail) params.set("detail", "1");
-  // Asked for by name: a tab still running the client from before the section filter, the list's origin or the gap's unit
-  // refuses a property it does not know.
+  // Asked for by name: a tab still running the client from before the section filter, the list's origin, the gap's unit or
+  // the vertical part refuses a property it does not know.
   params.set("sectionFacet", "1");
   params.set("listOrigin", "1");
   params.set("gapUnit", "1");
+  params.set("verticalPart", "1");
   if (options?.includeDpgfReference) params.set("includeDpgfReference", "1");
   if (options?.includeProofPlanNames) params.set("proofPlanNames", "1");
   return call(`${base(projectId)}?${params.toString()}`, { method: "GET",
@@ -67,22 +68,22 @@ export function sendMeasureRetention(project: string, answer: string, command: z
 
 /** The review history of one item, newest first, by pages. */
 export function fetchItemHistory(projectId: string, itemId: string, page: { offset: number; limit: number }) {
-  return call(`${base(projectId)}/${encodeURIComponent(itemId)}/history?offset=${page.offset}&limit=${page.limit}`, { method: "GET" },
+  return call(`${base(projectId)}/${encodeURIComponent(itemId)}/history?offset=${page.offset}&limit=${page.limit}&verticalPart=1`, { method: "GET" },
     itemHistoryResponseSchema, READ_FAILURE, TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
 
 /** One item of the list outside any filter (a link of the radar, the detail of an item). */
 export function fetchItemLine(projectId: string, itemId: string, detail = false, options?: { signal?: AbortSignal }) {
-  // The list's origin and the gap's unit are asked for by name: a tab still running the client from before them refuses a
-  // property it does not know.
-  return call(`${base(projectId)}/${encodeURIComponent(itemId)}?${detail ? "detail=1&" : ""}listOrigin=1&gapUnit=1`, { method: "GET", signal: options?.signal }, itemTableLineResponseSchema, READ_FAILURE,
+  // The list's origin, the gap's unit and the vertical part are asked for by name: a tab still running the client from
+  // before them refuses a property it does not know.
+  return call(`${base(projectId)}/${encodeURIComponent(itemId)}?${detail ? "detail=1&" : ""}listOrigin=1&gapUnit=1&verticalPart=1`, { method: "GET", signal: options?.signal }, itemTableLineResponseSchema, READ_FAILURE,
     TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }
 
 export function fetchFrozenItemSelection(projectId: string, scope: ItemTableScope,
   selection: { kind: "filter"; filter: ItemTableFilter } | { kind: "items"; itemIds: string[] }, entryPlans = false) {
   return call(`${base(projectId)}/selection`, { method: "POST", body: JSON.stringify({
-    command_version: ITEM_REVIEW_COMMAND_VERSION, scope, ...(entryPlans && { entry_plans: true }),
+    command_version: ITEM_REVIEW_COMMAND_VERSION, scope, ...(entryPlans && { entry_plans: true }), vertical_part: true,
     selection: selection.kind === "filter" ? selection : { kind: "items", item_ids: selection.itemIds },
   }) }, itemSelectionResponseSchema, READ_FAILURE, TAKEOFF_READ_REQUEST_TIMEOUT_MS);
 }

@@ -11,6 +11,7 @@ import { requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilitie
 import { DEFAULT_MAX_SECTION_DEPTH } from "@/lib/estimates/hierarchy";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { readDpgfMappedFacts } from "@/lib/takeoff/dpgf-comparison-repository";
 import { readStoredDpgfComposition } from "@/lib/takeoff/dpgf-composition";
@@ -57,6 +58,7 @@ import { readTakeoffJobPlanLocations } from "@/lib/takeoff/plan-location-server"
 import { TakeoffSendContextSchema } from "@/lib/takeoff/rules/recompute-server";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { firstDraftSettings } from "@/lib/takeoff/send-server";
+import { formatRubricQuantity, RUBRIC_POSTE_SENTENCES } from "@/lib/takeoff/vertical-register-poste";
 import { resolveTakeoffSendDestinations, type TakeoffSendVersion } from "@/lib/takeoff/send-plan";
 import { parseWithSchema, TAKEOFF_TENANT_ADMIN_ROLE } from "@/lib/takeoff/server-helpers";
 
@@ -566,8 +568,30 @@ export async function computeItemSendState(ctx: Context, jobId: string, request:
   const response = respond(jobId, shown, computed, { destinations, destination: chosen, label, versionCreated: chosen?.kind === "first_draft" },
     assemblies, writePlan ? itemSendPlanDigest(writePlan) : null);
   if (writePlan?.measure_confirmations) response.measure_reviews = writePlan.measure_confirmations;
+  if (request.vertical_parts) response.vertical_parts = await verticalPartsStaying(ctx, job.project_id, scopeItems, jobId);
   return { response, writePlan, versionPayload: chosen?.kind === "first_draft" ? versionPayload : null,
     blocker: computed.blocker?.reason ?? null };
+}
+
+/**
+ * The postes of this plan whose vertical part is active, read with the member's session: the part belongs to no plan, so
+ * the preview says it stays (« Ce qui ne part pas »), and no figure disappears silently. Nothing of it enters the plan.
+ */
+async function verticalPartsStaying(ctx: Context, projectId: string, items: ReadonlyArray<{ id: string; label: string }>, jobId: string):
+  Promise<NonNullable<ItemSendPreviewResponse["vertical_parts"]>> {
+  if (!items.length) return [];
+  const { data, error } = await selectInChunks(items.map((item) => item.id), (ids) => ctx.supabase
+    .from("takeoff_item_vertical_parts").select("item_id, measure, quantity, unit")
+    .eq("tenant_id", ctx.tenantId).eq("project_id", projectId).eq("active", true).in("item_id", ids));
+  if (error) failed(error, "Impossible de lire les liaisons verticales des postes.", jobId);
+  const parts = new Map(data.map((row) => [row.item_id, row]));
+  return items.flatMap((item) => {
+    const part = parts.get(item.id);
+    if (!part) return [];
+    const measure = part.measure === "slabs" ? "slabs" as const : "length" as const;
+    return [{ item_id: item.id, label: item.label, quantity: part.quantity, unit: part.unit,
+      message: RUBRIC_POSTE_SENTENCES.sendPreview(formatRubricQuantity(part.quantity, measure, part.unit)) }];
+  });
 }
 
 /** Where a plan already sent by item landed: the first line its receipt wrote, in its version's editor; null without one. */

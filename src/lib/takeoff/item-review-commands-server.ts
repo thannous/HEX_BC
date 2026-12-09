@@ -21,7 +21,7 @@ import { resolveTakeoffPayment, sealTakeoffPayment } from "./payment-server";
 import type { Database } from "@/types/database";
 import { quantityEntryError } from "./quantity-entry";
 import { bimSurveyDocumentId } from "./bim-survey";
-import { ITEM_INELIGIBILITIES, planItemReviewCommand, type ItemIneligibility, type ItemTableScope } from "./item-table";
+import { ITEM_INELIGIBILITIES, planItemReviewCommand, staleVerticalTargets, type ItemIneligibility, type ItemTableScope } from "./item-table";
 import {
   ITEM_SET_ASIDE_NOTE,
   type ItemRemeasureCommand,
@@ -160,6 +160,19 @@ function lowerIdentifiers(command: ItemReviewCommand): ItemReviewCommand {
     : { ...command, targets };
 }
 
+/**
+ * Whether the member's own command under this intention is already recorded in this affaire. Its receipt is not a
+ * member's read (public.takeoff_item_review_commands has no member policy): the service role reads its id only, in the
+ * company and affaire the member was just authorised in, for this member's intention.
+ */
+async function reviewCommandRecorded(access: AffaireAccess, intentKey: string) {
+  const { data, error } = await (createServiceRoleClient() as unknown as Client).from("takeoff_item_review_commands").select("id")
+    .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).eq("intent_key", intentKey)
+    .eq("actor_id", access.context.userId).maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible d’enregistrer la décision sur les postes.");
+  return data !== null;
+}
+
 export async function runItemReviewCommand(projectId: string, received: ItemReviewCommand): Promise<ItemReviewResult> {
   assertCommandShape(received);
   const command = lowerIdentifiers(received);
@@ -169,6 +182,11 @@ export async function runItemReviewCommand(projectId: string, received: ItemRevi
   const labels = new Map(lines.map((line) => [line.itemId, line.label]));
   const survey = command.gesture === "enter_quantity" && command.scope.kind === "affaire"
     && Boolean(bimSurveyDocumentId(command.entry.note?.trim()));
+  // The vertical part's revision is the server's to compare (the database's predicate does not name it): a selection that
+  // did not see the part as it is goes nowhere, unless the same command was already recorded (an answer lost, the part
+  // changed since): its receipt is then the database's to answer, as below.
+  const verticalStale = staleVerticalTargets(lines, command.targets);
+  if (verticalStale.length && !await reviewCommandRecorded(access, command.intent_key)) staleRefusal(verticalStale);
   const plan = planItemReviewCommand(lines, command, survey);
   // A stale selection still goes to the database, the same command already recorded answering what it answered; it goes
   // with every item to apply, never with none, so that the database records no command that applied nothing on a stale

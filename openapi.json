@@ -7799,6 +7799,15 @@
             }
           },
           {
+            "name": "verticalPart",
+            "in": "query",
+            "description": "Joindre à chaque ligne de la portée de l’affaire la part verticale du poste (verticalPart) et sa révision dans ses cibles (targets.verticalRevision). Sans ce paramètre, le total compte la part sans la nommer.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemsVerticalPartParameter"
+            }
+          },
+          {
             "name": "location",
             "in": "query",
             "description": "Localisations de plans à garder (répétable).",
@@ -7979,6 +7988,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetAffaireTakeoffItemGapUnitParameter"
+            }
+          },
+          {
+            "name": "verticalPart",
+            "in": "query",
+            "description": "Joindre la part verticale du poste (verticalPart) et sa révision dans les cibles de la ligne (targets.verticalRevision).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemVerticalPartParameter"
             }
           }
         ],
@@ -8210,6 +8228,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetAffaireTakeoffItemHistoryLimitParameter"
+            }
+          },
+          {
+            "name": "verticalPart",
+            "in": "query",
+            "description": "Fusionner le journal de la part verticale du poste avant la pagination ; chaque événement nomme alors son journal (source).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetAffaireTakeoffItemHistoryVerticalPartParameter"
             }
           }
         ],
@@ -33968,7 +33995,7 @@
           "Takeoff"
         ],
         "summary": "Apercu de l'envoi par poste des reponses d'un plan",
-        "description": "Lecture seule (lot 4) : pour l'analyse d'un plan lue contre la liste des postes, ce que deviendrait le devis : premier brouillon a creer, sections (lot puis famille de la liste, compartiment du decoupage), lignes creees ou alimentees (ligne du DPGF a sa place, ligne d'un envoi anterieur du meme poste), quantites avant et apres, reference, saisie, mesure et quantite retenue, lignes non envoyees et leur motif, points a trancher et leurs choix, lectures non additionnees, apports de page et regles sans effet sur les prix. Le comptage vérifié porte la révision des repères. Un total vérifié précédent est montré avec la quantité qui le remplace ou le motif qui le protège. Avec review_measures, les rapprochements individuels à confirmer dans le devis apparaissent dans measure_reviews et entrent dans l’empreinte du plan. Moteur 3 seul. N'ecrit rien. Tant que les reponses par poste ne sont pas enregistrees, repond 409.",
+        "description": "Lecture seule (lot 4) : pour l'analyse d'un plan lue contre la liste des postes, ce que deviendrait le devis : premier brouillon a creer, sections (lot puis famille de la liste, compartiment du decoupage), lignes creees ou alimentees (ligne du DPGF a sa place, ligne d'un envoi anterieur du meme poste), quantites avant et apres, reference, saisie, mesure et quantite retenue, lignes non envoyees et leur motif, points a trancher et leurs choix, lectures non additionnees, apports de page et regles sans effet sur les prix. Le comptage vérifié porte la révision des repères. Un total vérifié précédent est montré avec la quantité qui le remplace ou le motif qui le protège. Avec review_measures, les rapprochements individuels à confirmer dans le devis apparaissent dans measure_reviews et entrent dans l’empreinte du plan. Avec vertical_parts, les parts verticales actives des postes du plan apparaissent dans vertical_parts : elles ne partent avec aucun plan et n’entrent ni dans le plan d’écriture ni dans son empreinte. Moteur 3 seul. N'ecrit rien. Tant que les reponses par poste ne sont pas enregistrees, repond 409.",
         "parameters": [
           {
             "name": "jobId",
@@ -57223,6 +57250,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemsVerticalPartParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "GetAffaireTakeoffItemsLocationParameter": {
         "type": "string",
         "maxLength": 200
@@ -57904,6 +57935,220 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "verticalPart": {
+                          "description": "Dans la portée de l’affaire, la part verticale du poste et ce que la ligne en fait. Présente seulement si la demande porte verticalPart=1.",
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "revision": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "active": {
+                              "type": "boolean"
+                            },
+                            "measure": {
+                              "type": "string",
+                              "enum": [
+                                "length",
+                                "slabs"
+                              ]
+                            },
+                            "quantity": {
+                              "type": "number",
+                              "exclusiveMinimum": 0
+                            },
+                            "unit": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 16
+                            },
+                            "scope": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "all"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "shaft"
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "number": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 999
+                                    },
+                                    "label": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "number",
+                                    "label"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "outside"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "lines": {
+                              "minItems": 1,
+                              "maxItems": 1200,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "nature": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 8
+                                  },
+                                  "materialKey": {
+                                    "type": "string",
+                                    "maxLength": 120
+                                  },
+                                  "diameterKey": {
+                                    "type": "string",
+                                    "maxLength": 40
+                                  },
+                                  "material": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 60
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "diameter": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 20
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "nature",
+                                  "materialKey",
+                                  "diameterKey",
+                                  "material",
+                                  "diameter"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "verticals": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "leftOut": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "registerRevision": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "stackRevision": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "listRevision": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "setBy": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "setAt": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "counted",
+                                "whole_entry",
+                                "set_aside",
+                                "unit_changed",
+                                "unit_conflict",
+                                "withdrawn"
+                              ],
+                              "description": "counted (ajoutée aux mesures des plans), whole_entry (un total saisi pour toute l’affaire la remplace), set_aside (toutes les réponses écartées), unit_changed (pas dans l’unité du poste : elle ne compte pas), unit_conflict (pas de total dans une seule unité), withdrawn (retirée)."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "revision",
+                            "active",
+                            "measure",
+                            "quantity",
+                            "unit",
+                            "scope",
+                            "lines",
+                            "verticals",
+                            "leftOut",
+                            "registerRevision",
+                            "stackRevision",
+                            "listRevision",
+                            "setBy",
+                            "setAt",
+                            "status"
+                          ],
+                          "additionalProperties": false
                         },
                         "entry": {
                           "anyOf": [
@@ -58896,6 +59141,12 @@
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "verticalRevision": {
+                              "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
                             }
                           },
                           "required": [
@@ -59296,6 +59547,10 @@
         "type": "string",
         "const": "1"
       },
+      "GetAffaireTakeoffItemVerticalPartParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "ApiTakeoffItemLineResponse": {
         "type": "object",
         "properties": {
@@ -59602,6 +59857,220 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "verticalPart": {
+                    "description": "Dans la portée de l’affaire, la part verticale du poste et ce que la ligne en fait. Présente seulement si la demande porte verticalPart=1.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "measure": {
+                        "type": "string",
+                        "enum": [
+                          "length",
+                          "slabs"
+                        ]
+                      },
+                      "quantity": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16
+                      },
+                      "scope": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "all"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "shaft"
+                              },
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "number": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 999
+                              },
+                              "label": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id",
+                              "number",
+                              "label"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "outside"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "lines": {
+                        "minItems": 1,
+                        "maxItems": 1200,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "nature": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 8
+                            },
+                            "materialKey": {
+                              "type": "string",
+                              "maxLength": 120
+                            },
+                            "diameterKey": {
+                              "type": "string",
+                              "maxLength": 40
+                            },
+                            "material": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 60
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "diameter": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 20
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "nature",
+                            "materialKey",
+                            "diameterKey",
+                            "material",
+                            "diameter"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "verticals": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "leftOut": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "registerRevision": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "stackRevision": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "listRevision": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "setBy": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "setAt": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "counted",
+                          "whole_entry",
+                          "set_aside",
+                          "unit_changed",
+                          "unit_conflict",
+                          "withdrawn"
+                        ],
+                        "description": "counted (ajoutée aux mesures des plans), whole_entry (un total saisi pour toute l’affaire la remplace), set_aside (toutes les réponses écartées), unit_changed (pas dans l’unité du poste : elle ne compte pas), unit_conflict (pas de total dans une seule unité), withdrawn (retirée)."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "revision",
+                      "active",
+                      "measure",
+                      "quantity",
+                      "unit",
+                      "scope",
+                      "lines",
+                      "verticals",
+                      "leftOut",
+                      "registerRevision",
+                      "stackRevision",
+                      "listRevision",
+                      "setBy",
+                      "setAt",
+                      "status"
+                    ],
+                    "additionalProperties": false
                   },
                   "entry": {
                     "anyOf": [
@@ -60594,6 +61063,12 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "verticalRevision": {
+                        "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
                       }
                     },
                     "required": [
@@ -61226,6 +61701,10 @@
         "minimum": 1,
         "maximum": 100
       },
+      "GetAffaireTakeoffItemHistoryVerticalPartParameter": {
+        "type": "string",
+        "const": "1"
+      },
       "ApiTakeoffItemHistoryResponse": {
         "type": "object",
         "properties": {
@@ -61256,6 +61735,14 @@
                       "minimum": 0,
                       "maximum": 9007199254740991
                     },
+                    "source": {
+                      "description": "Journal de l’événement : décisions de revue ou part verticale. Présent seulement si la demande porte verticalPart=1 ; l’identifiant n’est unique que dans son journal.",
+                      "type": "string",
+                      "enum": [
+                        "review",
+                        "vertical"
+                      ]
+                    },
                     "event": {
                       "type": "string",
                       "enum": [
@@ -61266,7 +61753,10 @@
                         "entry_included",
                         "row_verified",
                         "row_excluded",
-                        "row_restored"
+                        "row_restored",
+                        "vertical_set",
+                        "vertical_updated",
+                        "vertical_withdrawn"
                       ]
                     },
                     "planKey": {
@@ -63184,6 +63674,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "verticalRevision": {
+                      "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -63426,6 +63922,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "verticalRevision": {
+                      "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -64095,6 +64597,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "verticalRevision": {
+                      "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -64267,6 +64775,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "verticalRevision": {
+                      "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -64416,6 +64930,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "verticalRevision": {
+                      "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -64551,6 +65071,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "verticalRevision": {
+                      "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -64777,6 +65303,12 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "verticalRevision": {
+                      "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
                     }
                   },
                   "required": [
@@ -64914,6 +65446,11 @@
         "type": "object",
         "properties": {
           "entry_plans": {
+            "type": "boolean",
+            "const": true
+          },
+          "vertical_part": {
+            "description": "Joindre à chaque cible la révision de la part verticale du poste (verticalRevision).",
             "type": "boolean",
             "const": true
           },
@@ -65160,6 +65697,12 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "verticalRevision": {
+                          "description": "Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
                         }
                       },
                       "required": [
@@ -133764,6 +134307,10 @@
             "type": "boolean",
             "const": true
           },
+          "vertical_parts": {
+            "type": "boolean",
+            "const": true
+          },
           "destination": {
             "oneOf": [
               {
@@ -134085,6 +134632,10 @@
         "type": "object",
         "properties": {
           "review_measures": {
+            "type": "boolean",
+            "const": true
+          },
+          "vertical_parts": {
             "type": "boolean",
             "const": true
           },
@@ -135550,6 +136101,39 @@
                     "message",
                     "options",
                     "facts"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "vertical_parts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "number"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "label",
+                    "quantity",
+                    "unit",
+                    "message"
                   ],
                   "additionalProperties": false
                 }
@@ -137178,6 +137762,10 @@
                   "additions": {
                     "type": "object",
                     "properties": {
+                      "vertical_parts": {
+                        "type": "boolean",
+                        "const": true
+                      },
                       "breakdown": {
                         "type": "string",
                         "enum": [
@@ -137502,6 +138090,10 @@
                   "additions": {
                     "type": "object",
                     "properties": {
+                      "vertical_parts": {
+                        "type": "boolean",
+                        "const": true
+                      },
                       "breakdown": {
                         "type": "string",
                         "enum": [
@@ -139898,6 +140490,39 @@
                                 "message",
                                 "options",
                                 "facts"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "vertical_parts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "item_id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "quantity": {
+                                  "type": "number"
+                                },
+                                "unit": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "item_id",
+                                "label",
+                                "quantity",
+                                "unit",
+                                "message"
                               ],
                               "additionalProperties": false
                             }

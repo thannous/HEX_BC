@@ -3,10 +3,20 @@ import { describe, expect, it } from "vitest";
 import {
   editableRegister, registerQuantities, type StoredVertical, type StoredVerticalRegister, type StoredVerticalRun, type VerticalLevel,
 } from "@/lib/takeoff/vertical-register";
+import type { ItemVerticalPart } from "@/lib/takeoff/item-table";
 import {
-  checkRubricEntry, defaultRubricKeys, natureMatchesNetwork, posteVerticalMeasure, readRubricNote, rubricDefaults, rubricPrefill, rubricQuantity,
-  rubricSelection, rubricView, writeRubricNote, type RubricNote, type RubricScope,
+  checkVerticalPart, defaultRubricKeys, natureMatchesNetwork, posteVerticalMeasure, rubricDefaults, rubricQuantity, rubricSelection,
+  rubricView, verticalPartFacts, verticalPartKeys, verticalPartRubricScope, type RubricScope, type VerticalPartFacts,
 } from "@/lib/takeoff/vertical-register-poste";
+
+/** The comparison of a part on a poste still in the part's unit. */
+const checkInItsUnit = (stated: ItemVerticalPart, from: Parameters<typeof checkVerticalPart>[1]) => checkVerticalPart(stated, from, stated.unit);
+
+/** A part as stored from the facts a selection gives. */
+function part(facts: VerticalPartFacts, extra: Partial<ItemVerticalPart> = {}): ItemVerticalPart {
+  return { ...facts, id: "00000000-0000-4000-8000-000000000900", revision: 1, active: true, listRevision: 1,
+    setBy: "00000000-0000-4000-8000-000000000999", setAt: "2026-12-09T08:00:00Z", ...extra };
+}
 
 // Every value is invented: a fictional building of four levels, 3 m apart, then a roof 1,50 m higher.
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -97,12 +107,12 @@ describe("rubricView and rubricSelection", () => {
     expect(ef.map((line) => [line.material, line.length_m, line.verticalKeys.size])).toEqual([["non précisé", 3, 1], ["non précisé", 6, 1]]);
     expect(new Set(ef.map((line) => line.key)).size).toBe(2);
     expect(rubricSelection(view.lines!, [ef[0]!.key], "length")).toMatchObject({ total: 3, verticals: 1 });
-    const notes = ef.map((line) => rubricPrefill(view, rubricSelection(view.lines!, [line.key], "length"), "length", "ml")!);
-    expect(notes.map((entry) => entry.note)).toEqual([
-      "Liaisons verticales · Hors gaine · EF «non précisé» Ø20 · 1 verticale · rubrique 7, niveaux 3",
-      "Liaisons verticales · Hors gaine · EF — Ø20 · 1 verticale · rubrique 7, niveaux 3",
+    const parts = ef.map((line) => verticalPartFacts(view, rubricSelection(view.lines!, [line.key], "length"), "length", "ml")!);
+    expect(parts.map((facts) => facts.lines)).toEqual([
+      [{ nature: "EF", materialKey: "nonprécisé", diameterKey: "ø:20", material: "non précisé", diameter: "Ø20" }],
+      [{ nature: "EF", materialKey: "", diameterKey: "ø:20", material: null, diameter: "Ø20" }],
     ]);
-    expect(notes.map((entry) => checkRubricEntry({ quantity: entry.value, unit: "ml", note: entry.note }, literal)))
+    expect(parts.map((facts) => checkInItsUnit(part(facts), literal)))
       .toEqual([{ kind: "equal", leftOut: 0 }, { kind: "equal", leftOut: 0 }]);
   });
 
@@ -119,7 +129,7 @@ describe("rubricView and rubricSelection", () => {
   it("gives a gaine's subtotal, and no lines for a gaine that is gone", () => {
     const view = rubricView(register(), { kind: "shaft", number: 2 });
     expect(view.lines!.map((line) => [line.nature, line.length_m, line.verticalKeys.size])).toEqual([["EU", 9.5, 1]]);
-    expect(view.scope).toEqual({ kind: "shaft", number: 2, label: "noyau nord" });
+    expect(view.scope).toEqual({ kind: "shaft", number: 2, label: "noyau nord", id: GT2 });
     expect(rubricView(register(), { kind: "unshafted" }).lines!.map((line) => line.nature)).toEqual(["EUG"]);
     expect(rubricView(register(), { kind: "shaft", number: 9 }).lines).toBeNull();
   });
@@ -230,206 +240,154 @@ describe("defaultRubricKeys", () => {
   });
 });
 
-describe("the note", () => {
-  const note = (changes: Partial<RubricNote> = {}): RubricNote => ({ measure: "length", scope: { kind: "affaire" },
-    lines: [{ nature: "EU", material: "PVC", diameter: "Ø100" }, { nature: "EV", material: "PVC", diameter: "Ø100" }],
-    verticals: 26, revision: 7, stackRevision: 3, ...changes });
+describe("verticalPartFacts", () => {
+  const stored = register();
+  const factsFor = (natures: string[], measure: "length" | "slabs", unit: string, scope: RubricScope = { kind: "affaire" }) => {
+    const view = rubricView(stored, scope);
+    const keys = view.lines!.filter((line) => natures.includes(`${line.nature} ${line.diameter}`)).map((line) => line.key);
+    return verticalPartFacts(view, rubricSelection(view.lines!, keys, measure), measure, unit);
+  };
 
-  it("writes the lines, the verticals and both generations", () => {
-    expect(writeRubricNote(note())).toEqual({ named: true,
-      text: "Liaisons verticales · EU PVC Ø100 ; EV PVC Ø100 · 26 verticales · rubrique 7, niveaux 3" });
-    expect(writeRubricNote(note({ measure: "slabs", scope: { kind: "shaft", number: 2 }, verticals: 1,
-      lines: [{ nature: "EU", material: "", diameter: "Ø100" }] })).text)
-      .toBe("Liaisons verticales (dalles traversées) · GT 2 · EU — Ø100 · 1 verticale · rubrique 7, niveaux 3");
+  it("gives the part the selection's exact figure, its unit, its scope, its lines and the rubric's two generations", () => {
+    expect(factsFor(["EU Ø100", "EV Ø100"], "length", "ml")).toEqual({ measure: "length", quantity: 24.5, unit: "ml",
+      scope: { kind: "all" }, verticals: 3, leftOut: 0, registerRevision: 7, stackRevision: 3, lines: [
+        { nature: "EU", materialKey: "pvc", diameterKey: "ø:100", material: "PVC", diameter: "Ø100" },
+        { nature: "EV", materialKey: "pvc", diameterKey: "ø:100", material: "PVC", diameter: "Ø100" }] });
+    expect(factsFor(["EU Ø100"], "slabs", "u")).toMatchObject({ measure: "slabs", quantity: 6, unit: "u" });
+    expect(factsFor([], "length", "ml")).toBeNull();
+    // A unit that does not take the measure gives no part.
+    expect(factsFor(["EU Ø100"], "length", "u")).toBeNull();
   });
 
-  it("names a gaine by its number and its label, the label always between « »", () => {
-    expect(writeRubricNote(note({ scope: { kind: "shaft", number: 2, label: "noyau nord" } })).text)
-      .toBe("Liaisons verticales · GT 2 «noyau nord» · EU PVC Ø100 ; EV PVC Ø100 · 26 verticales · rubrique 7, niveaux 3");
-    // A line of a nature « GT » is never read as a gaine, labelled or not.
-    const gtLine = note({ lines: [{ nature: "GT", material: "2", diameter: "«noyau nord»" }] });
-    expect(readRubricNote(writeRubricNote(gtLine).text)).toEqual(gtLine);
+  it("names a gaine by its identifier, number and label as read, and « hors gaine » apart", () => {
+    expect(factsFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 })?.scope)
+      .toEqual({ kind: "shaft", id: GT2, number: 2, label: "noyau nord" });
+    expect(factsFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 1 })?.scope).toEqual({ kind: "shaft", id: GT1, number: 1, label: null });
+    expect(factsFor(["EUG Ø150"], "length", "ml", { kind: "unshafted" })?.scope).toEqual({ kind: "outside" });
   });
 
-  it("reads back what it wrote: natures outside the base list, materials with spaces, diameters written several ways", () => {
-    const cases: RubricNote[] = [
-      note(),
-      note({ measure: "slabs", scope: { kind: "unshafted" }, verticals: 1 }),
-      note({ scope: { kind: "shaft", number: 12 }, revision: 0, stackRevision: 0 }),
-      note({ scope: { kind: "shaft", number: 2, label: "noyau nord" } }),
-      note({ scope: { kind: "shaft", number: 3, label: "A · B ; C «D» — E" }, lines: [{ nature: "GT", material: "2", diameter: "«x»" }] }),
-      note({ scope: { kind: "shaft", number: 4, label: "—" }, measure: "slabs" }),
-      note({ scope: { kind: "shaft", number: 5, label: "»" }, lines: { count: 3 } }),
-      note({ lines: [
-        { nature: "EUG", material: "Fonte SMU", diameter: "DN 150" },
-        { nature: "GT", material: "1", diameter: "Ø100" },
-        { nature: "X9", material: "PVC « CR »", diameter: "diam. 100" },
-        { nature: "EP", material: "", diameter: "" },
-        { nature: "EV", material: "—", diameter: "Ø 125 ; 2" },
-        { nature: "EF", material: "—PE", diameter: "«16»" },
-        { nature: "CS", material: "Acier · galva", diameter: "»" },
-        { nature: "ECS", material: "Cu", diameter: "ø 22/1" },
-        { nature: "EU", material: "PVC", diameter: "DN 100" },
-        { nature: "EU", material: "PVC", diameter: "100" },
-        { nature: "EU", material: "PVC", diameter: "∅100 mm" },
-        { nature: "EU", material: "PVC", diameter: "diamètre 100" },
-      ] }),
-      note({ lines: { count: 40 } }),
-      note({ lines: { count: 1 }, verticals: 1 }),
-    ];
-    for (const entry of cases) {
-      const { text } = writeRubricNote(entry);
-      expect(readRubricNote(text)).toEqual(entry);
-    }
+  it("orders its lines by code points, as the database checks them, whatever the page's order", () => {
+    const view = rubricView(register([vertical("EU", "5", null, run("RDC", "R+1", "Éternit", "Ø100")),
+      vertical("EU", "6", null, run("RDC", "R+1", "zinc", "Ø100"))]));
+    const facts = verticalPartFacts(view, rubricSelection(view.lines!, view.lines!.map((line) => line.key), "length"), "length", "ml")!;
+    const triples = facts.lines.map((line) => [line.nature, line.materialKey, line.diameterKey]);
+    expect(triples.map((triple) => JSON.stringify(triple))).toEqual([...triples].map((triple) => JSON.stringify(triple)).sort());
+    expect(triples.slice(0, 5)).toEqual([["EU", "pvc", "ø:100"], ["EU", "zinc", "ø:100"], ["EU", "éternit", "ø:100"],
+      ["EUG", "fontesmu", "ø:150"], ["EV", "pvc", "ø:100"]]);
   });
 
-  it("never passes the entry's note limit: names give way to their count, never cut", () => {
-    const lines = Array.from({ length: 12 }, (_, index) => ({ nature: "EU", material: `Matériau à paroi composite ${index}`,
-      diameter: `DN ${100 + index}` }));
-    const written = writeRubricNote(note({ lines }));
-    expect(written).toEqual({ named: false, text: "Liaisons verticales · 12 lignes · 26 verticales · rubrique 7, niveaux 3" });
-    expect(readRubricNote(written.text)).toEqual(note({ lines: { count: 12 } }));
-    const longest = Array.from({ length: 400 }, (_, index) => ({ nature: "ABCDEFGH", material: "M".repeat(60), diameter: `${index}`.padEnd(20, "D") }));
-    expect([...writeRubricNote(note({ lines: longest, verticals: 400, revision: 2_147_483_647, stackRevision: 2_147_483_647,
-      scope: { kind: "shaft", number: 999 } })).text].length).toBeLessThanOrEqual(500);
-  });
-
-  it("reads nothing from a note the member rewrote", () => {
-    const { text } = writeRubricNote(note());
-    for (const rewritten of [`${text} · vérifié sur coupe`, text.replace("26", "vingt-six"), text.replace(" ; ", ";"), `Relevé · ${text}`,
-      "Liaisons verticales", "", null, "Liaisons verticales · EU PVC · 2 verticales · rubrique 1, niveaux 1",
-      "Liaisons verticales · EU «PVC Ø100 · 2 verticales · rubrique 1, niveaux 1", text.replace("26 verticales", "1 verticales")]) {
-      expect(readRubricNote(rewritten)).toBeNull();
-    }
+  it("comes back to the same lines and scope when the part is modified", () => {
+    const facts = factsFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 })!;
+    expect(verticalPartRubricScope(part(facts))).toEqual({ kind: "shaft", id: GT2, number: 2, label: "noyau nord" });
+    const view = rubricView(stored, verticalPartRubricScope(part(facts)));
+    expect(view.lines!.filter((line) => verticalPartKeys(part(facts)).includes(line.key)).map((line) => line.nature)).toEqual(["EU"]);
+    expect(verticalPartRubricScope(part({ ...facts, scope: { kind: "all" } }))).toEqual({ kind: "affaire" });
+    expect(verticalPartRubricScope(part({ ...facts, scope: { kind: "outside" } }))).toEqual({ kind: "unshafted" });
   });
 });
 
-describe("checkRubricEntry", () => {
+describe("checkVerticalPart", () => {
   const stored = register();
-  const prefillFor = (natures: string[], measure: "length" | "slabs", unit: string, scope: RubricScope = { kind: "affaire" }) => {
-    const view = rubricView(stored, scope);
+  const partFor = (natures: string[], measure: "length" | "slabs", unit: string, scope: RubricScope = { kind: "affaire" }, from = stored) => {
+    const view = rubricView(from, scope);
     const keys = view.lines!.filter((line) => natures.includes(`${line.nature} ${line.diameter}`)).map((line) => line.key);
-    return rubricPrefill(view, rubricSelection(view.lines!, keys, measure), measure, unit)!;
+    return part(verticalPartFacts(view, rubricSelection(view.lines!, keys, measure), measure, unit)!);
   };
 
-  it("prefills the selection's exact figure, the unit and the note", () => {
-    expect(prefillFor(["EU Ø100", "EV Ø100"], "length", "ml")).toEqual({ quantity: "24,50", value: 24.5, unit: "ml", named: true,
-      note: "Liaisons verticales · EU PVC Ø100 ; EV PVC Ø100 · 3 verticales · rubrique 7, niveaux 3" });
-    expect(prefillFor(["EU Ø100"], "slabs", "u").quantity).toBe("6");
-    expect(prefillFor([], "length", "ml")).toBeNull();
+  it("says equal while the rubric still gives the part, whatever its generation", () => {
+    const stated = partFor(["EU Ø100", "EV Ø100"], "length", "ml");
+    expect(checkInItsUnit(stated, stored)).toEqual({ kind: "equal", leftOut: 0 });
+    expect(checkInItsUnit(stated, { ...stored, revision: 9 })).toEqual({ kind: "equal", leftOut: 0 });
   });
 
-  it("says equal while the rubric still gives the quantity retained, whatever its generation", () => {
-    const { value, note } = prefillFor(["EU Ø100", "EV Ø100"], "length", "ml");
-    expect(checkRubricEntry({ quantity: value, unit: "ml", note }, stored)).toEqual({ kind: "equal", leftOut: 0 });
-    expect(checkRubricEntry({ quantity: value, unit: "ml", note }, { ...stored, revision: 9 })).toEqual({ kind: "equal", leftOut: 0 });
-  });
-
-  it("gives the new figure and the entry that replaces it once the rubric moved", () => {
-    const { value, note } = prefillFor(["EU Ø100", "EV Ø100"], "length", "ml");
+  it("gives the new figure and the part that would replace it once the rubric moved", () => {
+    const stated = partFor(["EU Ø100", "EV Ø100"], "length", "ml");
     // A level corrected (R+3 two metres higher) and a column added.
     const moved = register([vertical("EU", "3", null, run("RDC", "R+1", "PVC", "Ø100"))], { revision: 8, stack_revision: 4,
       levels: levels.map((entry) => (entry.level === "R+3" ? { ...entry, altitude_m: 21 } : entry)) });
-    const check = checkRubricEntry({ quantity: value, unit: "ml", note }, moved);
-    expect(check).toEqual({ kind: "different", now: "31,50 ml", retained: "24,50 ml", prefill: { quantity: "31,50", value: 31.5, unit: "ml",
-      named: true, note: "Liaisons verticales · EU PVC Ø100 ; EV PVC Ø100 · 4 verticales · rubrique 8, niveaux 4" }, leftOut: 0 });
-    // A quantity the member changed in the entry, the note kept: compared as retained.
-    expect(checkRubricEntry({ quantity: 20, unit: "ml", note }, stored)).toMatchObject({ kind: "different", retained: "20,00 ml" });
+    expect(checkInItsUnit(stated, moved)).toEqual({ kind: "different", now: "31,50 ml", retained: "24,50 ml", leftOut: 0,
+      facts: { measure: "length", quantity: 31.5, unit: "ml", scope: { kind: "all" }, lines: stated.lines, verticals: 4, leftOut: 0,
+        registerRevision: 8, stackRevision: 4 } });
+    // The poste spelt « ML » by a new list (same unit): the part to write is in the poste's spelling, the one the server compares.
+    expect(checkVerticalPart(stated, moved, " ML ")).toMatchObject({ kind: "different", facts: { quantity: 31.5, unit: "ML" } });
   });
 
   it("compares slabs as whole numbers and a gaine's subtotal in its gaine", () => {
-    const slabs = prefillFor(["EU Ø100"], "slabs", "u");
-    expect(checkRubricEntry({ quantity: 6, unit: "u", note: slabs.note }, stored)).toEqual({ kind: "equal", leftOut: 0 });
-    expect(checkRubricEntry({ quantity: 5, unit: "u", note: slabs.note }, stored)).toMatchObject({ kind: "different", now: "6 u", retained: "5 u" });
-    const gaine = prefillFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 });
-    // A gaine's lines show the rubric's first spelling, as its subtotals do.
-    expect(gaine.note).toBe("Liaisons verticales · GT 2 «noyau nord» · EU PVC Ø100 · 1 verticale · rubrique 7, niveaux 3");
-    expect(checkRubricEntry({ quantity: 9.5, unit: "ml", note: gaine.note }, stored)).toEqual({ kind: "equal", leftOut: 0 });
+    expect(checkInItsUnit(partFor(["EU Ø100"], "slabs", "u"), stored)).toEqual({ kind: "equal", leftOut: 0 });
+    expect(checkInItsUnit({ ...partFor(["EU Ø100"], "slabs", "u"), quantity: 5 }, stored))
+      .toMatchObject({ kind: "different", now: "6 u", retained: "5 u" });
+    expect(checkInItsUnit(partFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 }), stored)).toEqual({ kind: "equal", leftOut: 0 });
   });
 
   it("says plainly which lines or gaine are gone, with no figure", () => {
-    const { value, note } = prefillFor(["EU Ø100", "EUG Ø150"], "length", "ml");
+    const stated = partFor(["EU Ø100", "EUG Ø150"], "length", "ml");
     const without = { ...stored, verticals: stored.verticals.filter((entry) => entry.nature !== "EUG") };
-    expect(checkRubricEntry({ quantity: value, unit: "ml", note }, without)).toEqual({ kind: "gone", missing: ["EUG Fonte SMU Ø150"] });
-    const gaine = prefillFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 });
-    expect(checkRubricEntry({ quantity: 9.5, unit: "ml", note: gaine.note }, { ...stored, shafts: stored.shafts.filter((shaft) => shaft.number !== 2),
+    expect(checkInItsUnit(stated, without)).toEqual({ kind: "gone", missing: ["EUG Fonte SMU Ø150"], leftOut: 0 });
+    const gaine = partFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 });
+    expect(checkInItsUnit(gaine, { ...stored, shafts: stored.shafts.filter((shaft) => shaft.number !== 2),
       verticals: stored.verticals.filter((entry) => entry.shaft_id !== GT2) })).toEqual({ kind: "gaine", name: "GT 2 — noyau nord" });
   });
 
-  it("never compares a gaine's note with another gaine that took its number, nor with a gaine whose verticals changed", () => {
-    const gaine = prefillFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 });
+  it("finds a gaine by its identifier: another gaine that took its number is not it, the same one renamed or filled is", () => {
+    const gaine = partFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 });
     // GT 2 « noyau nord » removed; a new GT 2, unlabelled, holds another EU PVC Ø100 column.
     const GT2B = id(303);
     const renumbered = { ...stored, revision: 8, shafts: [{ id: GT1, number: 1, label: null }, { id: GT2B, number: 2, label: null }],
       verticals: [...stored.verticals.filter((entry) => entry.shaft_id !== GT2), vertical("EU", "7", GT2B, run("RDC", "R+1", "PVC", "Ø100"))] };
-    expect(checkRubricEntry({ quantity: 9.5, unit: "ml", note: gaine.note }, renumbered)).toEqual({ kind: "gaine", name: "GT 2 — noyau nord" });
-    // The same GT 2 « noyau nord », a column added on the line: not the selection the note counted.
+    expect(checkInItsUnit(gaine, renumbered)).toEqual({ kind: "gaine", name: "GT 2 — noyau nord" });
+    // The same gaine renamed and renumbered: still compared, and still equal.
+    const renamed = { ...stored, revision: 8, shafts: [{ id: GT1, number: 1, label: null }, { id: GT2, number: 5, label: "noyau est" }] };
+    expect(checkInItsUnit(gaine, renamed)).toEqual({ kind: "equal", leftOut: 0 });
+    // The same gaine, a column added on the line: a new figure to take.
     const added = register([vertical("EU", "8", GT2, run("RDC", "R+1", "PVC", "Ø100"))], { revision: 8 });
-    expect(checkRubricEntry({ quantity: 9.5, unit: "ml", note: gaine.note }, added)).toEqual({ kind: "gaine", name: "GT 2 — noyau nord" });
-    // The same gaine, its line moved by a level: compared as any note.
-    const moved = register([], { revision: 8, stack_revision: 4, levels: levels.map((entry) => (entry.level === "R+3" ? { ...entry, altitude_m: 21 } : entry)) });
-    expect(checkRubricEntry({ quantity: 9.5, unit: "ml", note: gaine.note }, moved)).toMatchObject({ kind: "different", now: "11,50 ml" });
+    expect(checkInItsUnit(gaine, added)).toMatchObject({ kind: "different", now: "12,50 ml",
+      facts: { scope: { kind: "shaft", id: GT2, number: 2, label: "noyau nord" }, verticals: 2 } });
+  });
+
+  it("compares nothing once the poste's unit is no longer the part's: it says the unit changed", () => {
+    const stated = partFor(["EU Ø100"], "length", "ml");
+    // The poste now in « m » (a new list): no figure, nothing to update, whatever the rubric.
+    expect(checkVerticalPart(stated, stored, "m")).toEqual({ kind: "unit", part: "ml", poste: "m" });
+    expect(checkVerticalPart(stated, { ...stored, revision: 9 }, " ML ")).toEqual({ kind: "equal", leftOut: 0 });
+    expect(checkVerticalPart(stated, stored, null)).toEqual({ kind: "unit", part: "ml", poste: null });
+    expect(checkVerticalPart(partFor(["EU Ø100"], "slabs", "u"), stored, "ml")).toEqual({ kind: "unit", part: "u", poste: "ml" });
   });
 
   it("carries the tronçons the lines now leave out, so the poste never takes a smaller figure unwarned", () => {
     const withThird = register([vertical("EU", "3", GT1, run("RDC", "R+1", "PVC", "Ø100"))]);
-    const view = rubricView(withThird);
-    const eu = view.lines!.filter((line) => line.nature === "EU").map((line) => line.key);
-    const retained = rubricPrefill(view, rubricSelection(view.lines!, eu, "length"), "length", "ml")!;
-    expect(retained.value).toBe(21.5);
+    const stated = partFor(["EU Ø100"], "length", "ml", { kind: "affaire" }, withThird);
+    expect(stated.quantity).toBe(21.5);
     // R+3's altitude removed: EU.1 and EU.2 become « à compléter »; the line now gives 3 m and leaves out two tronçons.
     const lost = { ...withThird, stack_revision: 4, levels: levels.map((entry) => (entry.level === "R+3"
       ? { ...entry, altitude_m: null, altitude_nature: "unknown" as const, altitude_datum: null } : entry)) };
-    expect(checkRubricEntry({ quantity: 21.5, unit: "ml", note: retained.note }, lost)).toMatchObject({ kind: "different", now: "3,00 ml", leftOut: 2 });
-    // Retained with a tronçon already left out: equal, and still said.
-    const ev125 = prefillFor(["EV Ø125"], "length", "ml");
-    expect(checkRubricEntry({ quantity: ev125.value, unit: "ml", note: ev125.note }, stored)).toEqual({ kind: "equal", leftOut: 1 });
+    expect(checkInItsUnit(stated, lost)).toMatchObject({ kind: "different", now: "3,00 ml", leftOut: 2 });
+    // Set with a tronçon already left out: equal, and still said.
+    expect(checkInItsUnit(partFor(["EV Ø125"], "length", "ml"), stored)).toEqual({ kind: "equal", leftOut: 1 });
   });
 
-  it("finds a line written back from the note in its own family, never in another", () => {
+  it("finds a line in its own diameter family, never in another", () => {
     const families = register([vertical("EU", "3", GT1, run("RDC", "R+1", "PVC", "DN 100")),
       vertical("EU", "4", GT1, run("RDC", "R+1", "PVC", "100"))]);
-    const prefill = (diameter: string) => {
-      const view = rubricView(families);
-      return rubricPrefill(view, rubricSelection(view.lines!, view.lines!.filter((line) => line.nature === "EU" && line.diameter === diameter)
-        .map((line) => line.key), "length"), "length", "ml")!;
-    };
-    const nominal = prefill("DN 100"), bare = prefill("100"), outside = prefill("Ø100");
-    expect([nominal.value, bare.value, outside.value]).toEqual([3, 3, 18.5]);
-    expect(nominal.note).toBe("Liaisons verticales · EU PVC «DN 100» · 1 verticale · rubrique 7, niveaux 3");
-    expect(bare.note).toBe("Liaisons verticales · EU PVC 100 · 1 verticale · rubrique 7, niveaux 3");
-    for (const entry of [nominal, bare, outside]) {
-      expect(checkRubricEntry({ quantity: entry.value, unit: "ml", note: entry.note }, families)).toEqual({ kind: "equal", leftOut: 0 });
-    }
-    // The nominal size gone: said gone, though an outside diameter and a bare number of the same figure remain.
+    const nominal = partFor(["EU DN 100"], "length", "ml", { kind: "affaire" }, families);
+    const bare = partFor(["EU 100"], "length", "ml", { kind: "affaire" }, families);
+    expect([nominal.quantity, bare.quantity]).toEqual([3, 3]);
     const withoutNominal = { ...families, verticals: families.verticals.filter((entry) => entry.runs[0]!.diameter !== "DN 100") };
-    expect(checkRubricEntry({ quantity: 3, unit: "ml", note: nominal.note }, withoutNominal)).toEqual({ kind: "gone", missing: ["EU PVC DN 100"] });
-    // A note naming the bare number never takes the outside diameter's length.
+    expect(checkInItsUnit(nominal, withoutNominal)).toEqual({ kind: "gone", missing: ["EU PVC DN 100"], leftOut: 0 });
     const withoutBare = { ...families, verticals: families.verticals.filter((entry) => entry.runs[0]!.diameter !== "100") };
-    expect(checkRubricEntry({ quantity: 3, unit: "ml", note: bare.note }, withoutBare)).toEqual({ kind: "gone", missing: ["EU PVC 100"] });
+    expect(checkInItsUnit(bare, withoutBare)).toEqual({ kind: "gone", missing: ["EU PVC 100"], leftOut: 0 });
   });
 
   it("takes the rubric's figures to the centimetre: each tronçon rounded once, half up, then summed", () => {
-    // R+1 at 13,005: each RDC → R+1 tronçon is 3,005 m, shown 3,01; two of them make 6,02 on the page, never 6,01.
     const rounded = register([vertical("EUG", "2", null, run("RDC", "R+1", "Fonte SMU", "Ø150"))],
       { levels: levels.map((entry) => (entry.level === "R+1" ? { ...entry, altitude_m: 13.005 } : entry)) });
-    const view = rubricView(rounded, { kind: "unshafted" });
-    expect(view.lines!.map((line) => [line.nature, line.length_m])).toEqual([["EUG", 6.02]]);
-    const selection = rubricSelection(view.lines!, view.lines!.map((line) => line.key), "length");
-    expect(selection.total).toBe(6.02);
-    const entry = rubricPrefill(view, selection, "length", "ml")!;
-    expect([entry.quantity, entry.value]).toEqual(["6,02", 6.02]);
-    expect(rubricPrefill(view, selection, "length", "cm")!.value).toBe(602);
-    expect(checkRubricEntry({ quantity: 6.02, unit: "ml", note: entry.note }, rounded)).toEqual({ kind: "equal", leftOut: 0 });
-    expect(checkRubricEntry({ quantity: 6.01, unit: "ml", note: entry.note }, rounded)).toMatchObject({ kind: "different", now: "6,02 ml" });
+    const stated = partFor(["EUG Ø150"], "length", "ml", { kind: "unshafted" }, rounded);
+    expect(stated.quantity).toBe(6.02);
+    expect(partFor(["EUG Ø150"], "length", "cm", { kind: "unshafted" }, rounded).quantity).toBe(602);
+    expect(checkInItsUnit(stated, rounded)).toEqual({ kind: "equal", leftOut: 0 });
+    expect(checkInItsUnit({ ...stated, quantity: 6.01 }, rounded)).toMatchObject({ kind: "different", now: "6,02 ml" });
   });
 
-  it("compares nothing for a rewritten note, a unit that no longer takes the measure, or lines only counted", () => {
-    const { value, note } = prefillFor(["EU Ø100"], "length", "ml");
-    expect(checkRubricEntry({ quantity: value, unit: "ml", note: `${note} (vérifié)` }, stored)).toBeNull();
-    expect(checkRubricEntry({ quantity: value, unit: "ml", note: null }, stored)).toBeNull();
-    expect(checkRubricEntry({ quantity: value, unit: "u", note }, stored)).toBeNull();
-    expect(checkRubricEntry({ quantity: 1, unit: "ml", note: "Liaisons verticales · 30 lignes · 90 verticales · rubrique 7, niveaux 3" }, stored))
-      .toEqual({ kind: "unnamed", lines: 30 });
+  it("compares nothing once the poste's unit no longer takes the part's measure", () => {
+    expect(checkInItsUnit({ ...partFor(["EU Ø100"], "length", "ml"), unit: "u" }, stored)).toBeNull();
   });
 });

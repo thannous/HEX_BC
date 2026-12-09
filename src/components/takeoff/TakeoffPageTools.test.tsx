@@ -198,6 +198,26 @@ describe("Outils WebMCP du métré", () => {
     expect(registerTool).toHaveBeenCalledTimes(ALL_TOOLS.length);
   });
 
+  it("dit la part des liaisons verticales comptée dans le retenu, et rien quand elle n’y est pas", async () => {
+    window.history.replaceState(null, "", `${base}?postePlan=plan-rdc`);
+    const { executeTool, rerender } = await mountTools();
+    // Invented: four units of slabs crossed, counted in the poste's total; then the same part withdrawn.
+    const part = { id: "77777777-7777-4777-8777-777777777777", revision: 1, active: true, measure: "slabs" as const, quantity: 4,
+      unit: "u", scope: { kind: "all" as const }, lines: [], verticals: 2, leftOut: 0, registerRevision: 1, stackRevision: 1, listRevision: 1,
+      setBy: FIXTURE_TENANT, setAt: "2026-12-09T08:00:00Z" };
+    for (const [status, extra] of [["counted", { dontLiaisonsVerticales: 4 }], ["withdrawn", {}]] as const) {
+      const line = { ...lavabo, verticalPart: { ...part, active: status === "counted", status } };
+      const result = vi.fn();
+      const call = executeTool(filterTool, {}).then(result);
+      await waitFor(() => expect(query()).toBe("posteGap=review"));
+      rerender(page(<Screen table={{ query: query(), page: { total: 1, lines: [{ line }] } }} />));
+      await call;
+      expect(result).toHaveBeenCalledWith({ section: null, total: 1, lignes: [{ ...expected, ...extra, plan: true }], autres: 0 });
+      rerender(page(<Screen />));
+      window.history.replaceState(null, "", `${base}?postePlan=plan-rdc`);
+    }
+  });
+
   it("renvoie les refus de section, d’absence de référence et de périmètre trop grand", async () => {
     const { executeTool, rerender } = await mountTools();
     await expect(executeTool(filterTool, { section: "Électricité" })).resolves.toEqual({

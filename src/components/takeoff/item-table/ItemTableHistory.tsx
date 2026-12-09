@@ -41,7 +41,26 @@ function itemHistoryLabel(event: ItemHistoryEvent): string {
     case "row_verified": return "Ligne de l’analyse vérifiée";
     case "row_excluded": return "Ligne de l’analyse exclue";
     case "row_restored": return "Ligne de l’analyse rétablie";
+    case "vertical_set":
+    case "vertical_updated":
+    case "vertical_withdrawn": return verticalPartLabel(event);
   }
+}
+
+/** An event of the vertical part's journal (lot 2c): the figure it added to the poste, or the one it stopped adding. */
+function verticalPartLabel(event: ItemHistoryEvent) {
+  const figure = (value: Record<string, unknown> | null) => {
+    const quantity = number(value?.quantity);
+    return quantity === null ? null : formatItemQuantity(quantity, text(value?.unit));
+  };
+  const [before, after] = [figure(event.before), figure(event.after)];
+  if (event.event === "vertical_withdrawn") {
+    return `Liaisons verticales retirées du poste${before ? ` (elles ajoutaient ${before})` : ""}`;
+  }
+  if (event.event === "vertical_updated") {
+    return `Liaisons verticales mises à jour${after ? ` : ${after}` : ""}${before && before !== after ? ` (avant : ${before})` : ""}`;
+  }
+  return `Liaisons verticales ajoutées au poste${after ? ` : ${after}` : ""}`;
 }
 
 /**
@@ -115,7 +134,7 @@ export function ItemTableHistory({ projectId, itemId, plans, version, onRefused,
       ) : (
         <ul className="space-y-1 text-sm">
           {events.map((event) => (
-            <li key={event.id}>
+            <li key={`${event.source ?? "review"}:${event.id}`}>
               {itemHistoryLabel(event)}
               {event.planKey && plans[event.planKey] ? ` · ${plans[event.planKey]}` : ""}
               {" · "}{names[event.actorId] ?? "un membre"}, le {dateFormat.format(new Date(event.at))}

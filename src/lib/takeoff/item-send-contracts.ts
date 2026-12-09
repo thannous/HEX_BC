@@ -44,6 +44,8 @@ export type DestinationMeasureReviews = z.infer<typeof destinationMeasureReviews
 
 export const itemSendPreviewRequestSchema = z.object({
   review_measures: z.literal(true).optional(),
+  /** Asks for the postes' vertical parts that stay (lot 2c): a tab from before them refuses the property it does not know. */
+  vertical_parts: z.literal(true).optional(),
   destination: itemSendDestinationSchema.optional(),
   breakdown: z.enum(ITEM_SEND_BREAKDOWNS).optional(),
   /** The member's explicit choices, each by the key of the point to resolve the preview gave. */
@@ -167,6 +169,12 @@ export const itemSendPreviewResponseSchema = z.object({
     facts: z.object({ reference: z.number().nullable(), entered: z.number().nullable(), measured: z.number(), retained: z.number() })
       .strict().nullable(),
   }).strict()),
+  /**
+   * The postes of this plan whose vertical part is active (lot 2c), when asked: the part belongs to no plan and leaves
+   * with none. Informative only: never in the write plan nor in its digest.
+   */
+  vertical_parts: z.array(z.object({ item_id: uuid, label: z.string(), quantity: z.number(), unit: z.string(), message: z.string() })
+    .strict()).optional(),
   /** Readings kept and never added: another reading of an object already counted, or an indication that is not a measure. */
   not_added: z.array(z.object({ item_id: uuid, role: z.enum(["alternative", "candidate"]), quantity: z.number().nullable(),
     unit: z.string().nullable(), page: z.number().int().positive().nullable() }).strict()),

@@ -37,9 +37,12 @@ import {
   type ItemTablePlan,
   type ItemTableRow,
   type ItemTableScope,
+  type ItemVerticalPart,
 } from "./item-table";
+import { ITEM_VERTICAL_PART_COLUMNS, parseItemVerticalPart } from "./item-vertical-part";
 import {
   ITEM_HISTORY_EVENTS,
+  type ItemHistoryEvent,
   type ItemHistoryResponse,
   type ItemSelectionResponse,
   type ItemTableLineResponse,
@@ -258,6 +261,21 @@ async function markedQuantities(access: AffaireAccess, revisions: ReadonlyMap<st
   return { marks, decisions, whole };
 }
 
+/**
+ * The vertical parts (lot 2c) of every poste of the set read, active or withdrawn, with the member's session: a poste no
+ * plan was asked for holds one as well as a measured one. Read in the affaire's scope only: a part belongs to no plan.
+ */
+async function verticalParts(access: AffaireAccess, itemIds: readonly string[]) {
+  const parts = new Map<string, ItemVerticalPart>();
+  if (!itemIds.length) return parts;
+  const { data, error } = await selectInChunks(itemIds, (ids) => (access.context.supabase as unknown as Client)
+    .from("takeoff_item_vertical_parts").select(ITEM_VERTICAL_PART_COLUMNS)
+    .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).in("item_id", ids));
+  if (error) readFailure(error);
+  for (const row of data) parts.set(row.item_id, parseItemVerticalPart(row));
+  return parts;
+}
+
 function rawReadings(row: TableRow) {
   return Array.isArray(row.readings) ? row.readings.map((entry) => asRecord(entry) ?? {}) : [];
 }
@@ -347,13 +365,14 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
     return attempt && (attempt.unit === "failed" || attempt.unit === "canceled") ? [attempt.jobId] : [];
   }));
   const uncertainPlanFiles = [...answers.values()].flatMap(({ outcome, plan }) => outcome === "uncertain" ? [plan.fileId] : []);
-  const [contributions, lowConfidenceThreshold, marksRevisions, attemptReasons, visible] = await Promise.all([
+  const [contributions, lowConfidenceThreshold, marksRevisions, attemptReasons, visible, parts] = await Promise.all([
     contributionIds.length ? contributionRows(client, access.context.tenantId, contributionIds) : new Map<string, ItemContributionRow>(),
     answers.size ? getTakeoffLowConfidenceThresholdForTenant(access.context.tenantId) : Promise.resolve(0),
     answers.size ? countMarksRevisions(client, [...answers.keys()]) : new Map<string, number>(),
     endedAttempts.length ? endedAttemptReasons(client, access.context.tenantId, [...new Set(endedAttempts)]) : new Map<string, string>(),
     readTakeoffVisibleSources({ supabase: access.context.supabase, tenantId: access.context.tenantId, projectId: access.project.id,
       ids: uncertainPlanFiles }),
+    scope.kind === "affaire" ? verticalParts(access, rows.map(({ item_id }) => item_id)) : new Map<string, ItemVerticalPart>(),
   ]);
   const sources = await markedQuantities(access, marksRevisions, answers, scope.kind === "plan" ? rows.map(row => row.item_id) : null);
   return rows.map((row): ItemTableRow & { wholeEntryFacts?: ItemEntryView } => {
@@ -400,6 +419,7 @@ async function tableRows(access: AffaireAccess, rows: readonly TableRow[], scope
       decision: row.decision,
       readings,
       entry: entryOf(row.entry),
+      ...(parts.has(row.item_id) && { verticalPart: parts.get(row.item_id) }),
       ...(total && { wholeEntryFacts: total, wholeEntry: { quantity: total.quantity, unit: total.unit, included: total.included } }),
     };
   });
@@ -628,7 +648,7 @@ export async function loadAnalysisReviewLines(access: AffaireAccess, planKey: st
 /** A page of the table for any reader of the affaire; the gestures it offers are for its takeoff operators. */
 export async function readAffaireItemTable(projectId: string, query: ItemTableQuery, detail = false,
   sectionFacet = false, options?: { includeDpgfReference?: boolean; includeProofPlanNames?: boolean; includeListOrigin?: boolean;
-    includeGapUnit?: boolean }):
+    includeGapUnit?: boolean; includeVerticalPart?: boolean }):
   Promise<ItemTableResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const [{ list, origin: listOrigin }, facets, canReview] = await Promise.all([latestListRow(access), readFacets(access, query.scope),
@@ -675,7 +695,7 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
     filter: query.filter,
     plans: detailPlans,
     facets: sectionFacet ? facets : knownFacets,
-    page: { lines: options?.includeGapUnit ? lines : lines.map(withoutGapUnit),
+    page: { lines: lines.map((line) => forClient(line, { gapUnit: options?.includeGapUnit, verticalPart: options?.includeVerticalPart })),
       total: byGap ? matching.length : rows[0]?.matching_items ?? 0, offset, limit: query.limit,
       focusFound: byGap ? focusIndex >= 0 : rows[0]?.focus_found ?? false },
     names,
@@ -692,6 +712,24 @@ function withoutGapUnit(line: ItemTableLine): ItemTableLine {
   return line.gap ? { ...line, gap: { quantity: line.gap.quantity, percent: line.gap.percent, requiresReview: line.gap.requiresReview } } : line;
 }
 
+/**
+ * A line in the shape a client from before the vertical part reads (lot 2c): its line and its targets are strict objects.
+ * Its total still counts the part; the part and its revision go only to a client that asks for them (`verticalPart=1`),
+ * and a selection such a client freezes without the revision is stale on a poste that holds one.
+ */
+function withoutVerticalPart(line: ItemTableLine): ItemTableLine {
+  if (!line.verticalPart && line.targets.verticalRevision === undefined) return line;
+  const rest = { ...line, targets: { ...line.targets } };
+  delete rest.verticalPart;
+  delete rest.targets.verticalRevision;
+  return rest;
+}
+
+function forClient(line: ItemTableLine, asked: { gapUnit?: boolean; verticalPart?: boolean }) {
+  const shaped = asked.gapUnit ? line : withoutGapUnit(line);
+  return asked.verticalPart ? shaped : withoutVerticalPart(shaped);
+}
+
 /** Whether the member may decide on the affaire's items (the table's `canReview`), asked by a reader of the affaire. */
 export async function readItemReviewRight(projectId: string) {
   return reviewerRight(await requireAffaireAccess(projectId, "read"));
@@ -699,7 +737,7 @@ export async function readItemReviewRight(projectId: string) {
 
 /** One item of the list on its own, outside any filter (a link of the radar, the detail of an item); null when absent. */
 export async function readAffaireItemLine(projectId: string, itemId: string, detail = false, includeListOrigin = false,
-  includeGapUnit = false):
+  includeGapUnit = false, includeVerticalPart = false):
   Promise<ItemTableLineResponse | null> {
   const access = await requireAffaireAccess(projectId, "read");
   const [{ lines, plans, list, listOrigin }, canReview] = await Promise.all([
@@ -709,7 +747,8 @@ export async function readAffaireItemLine(projectId: string, itemId: string, det
   const [line] = lines;
   if (!line) return null;
   const detailPlans = detail && canReview && list && line.coverage.answered === 0 ? await readFirstMeasurePlans(access.context, access.project.id) : plans;
-  return { projectId: access.project.id, canReview, line: includeGapUnit ? line : withoutGapUnit(line), plans: detailPlans,
+  return { projectId: access.project.id, canReview, line: forClient(line, { gapUnit: includeGapUnit, verticalPart: includeVerticalPart }),
+    plans: detailPlans,
     ...(detail && { listRevisionId: list?.revisionId ?? null }),
     // Asked for by name: a tab still running the client from before it refuses a property it does not know.
     ...(includeListOrigin && { listOrigin }),
@@ -722,6 +761,8 @@ export async function readAffaireItemLine(projectId: string, itemId: string, det
  */
 export async function freezeAffaireItemSelection(projectId: string, input: {
   entryPlans?: boolean;
+  /** The part's revision in each target (lot 2c), for a client that names it back. */
+  verticalPart?: boolean;
   scope: ItemTableScope;
   selection: { kind: "filter"; filter: ItemTableFilter } | { kind: "items"; itemIds: string[] };
 }): Promise<ItemSelectionResponse> {
@@ -742,7 +783,8 @@ export async function freezeAffaireItemSelection(projectId: string, input: {
   assertItemReadBound(rows, filter?.gap);
   try {
     const scopedRows = await tableRows(access, rows, input.scope);
-    const lines = buildFilteredLines(scopedRows, input.scope, [], filter);
+    const lines = buildFilteredLines(scopedRows, input.scope, [], filter)
+      .map((line) => input.verticalPart ? line : withoutVerticalPart(line));
     const frozen = freezeItemSelection(lines, input.selection.kind === "items" ? input.selection.itemIds : null);
     if (!input.entryPlans) return frozen;
     const totals = new Map(scopedRows.map(row => [row.item.id, input.scope.kind === "plan" ? row.wholeEntryFacts ?? null : row.entry]));
@@ -757,26 +799,79 @@ export async function freezeAffaireItemSelection(projectId: string, input: {
   }
 }
 
+/** An instant as the database writes it, to the microsecond: what orders two journals. */
+function instant(at: string) {
+  return { at: Date.parse(at), micro: Number((/\.(\d+)/u.exec(at)?.[1] ?? "").padEnd(6, "0").slice(0, 6)) };
+}
+
+const isReviewEvent = (value: string): value is (typeof ITEM_HISTORY_EVENTS)[number] =>
+  (ITEM_HISTORY_EVENTS as readonly string[]).includes(value);
+const VERTICAL_EVENTS = { set: "vertical_set", updated: "vertical_updated", withdrawn: "vertical_withdrawn" } as const;
+
+/** The newest rows of a poste's journal, by pages of the Data API: as many as a merged page needs. */
+async function newestEvents<Row>(read: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: { message?: string } | null }>,
+  needed: number) {
+  const rows: Row[] = [];
+  while (rows.length < needed) {
+    const size = Math.min(ROWS_PER_READ * 2, needed - rows.length);
+    const { data, error } = await read(rows.length, rows.length + size - 1);
+    if (error) readFailure(error);
+    rows.push(...data ?? []);
+    if ((data ?? []).length < size) break;
+  }
+  return rows;
+}
+
 /**
  * The review history of one item: the journal's events of the line (takeoff_item_review_events), newest first, by pages,
- * read with the member's session under the affaire's read rule (the journal's own policy), with the authors' names.
+ * read with the member's session under the affaire's read rule (the journal's own policy), with the authors' names. A
+ * client that asks for it (`verticalPart`) gets the vertical part's journal merged in before the page is cut, in one total
+ * order (time, journal, identifier), each event naming its journal; an earlier one, the review journal alone in its shape.
  */
-export async function readAffaireItemHistory(projectId: string, itemId: string, page: { offset: number; limit: number }):
-  Promise<ItemHistoryResponse> {
+export async function readAffaireItemHistory(projectId: string, itemId: string,
+  page: { offset: number; limit: number; verticalPart?: boolean }): Promise<ItemHistoryResponse> {
   const access = await requireAffaireAccess(projectId, "read");
   const client = access.context.supabase as unknown as Client;
-  const { data, error } = await client.from("takeoff_item_review_events")
-    .select("id, event, plan_logical_id, takeoff_item_id, before, after, actor_id, at")
-    .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).eq("item_id", itemId)
-    .order("id", { ascending: false }).range(page.offset, page.offset + page.limit);
-  if (error) readFailure(error);
-  const rows = data ?? [];
-  const isEvent = (value: string): value is (typeof ITEM_HISTORY_EVENTS)[number] =>
-    (ITEM_HISTORY_EVENTS as readonly string[]).includes(value);
-  const events = rows.slice(0, page.limit).flatMap((row) => isEvent(row.event) ? [{
-    id: Number(row.id), event: row.event, planKey: row.plan_logical_id, takeoffItemId: row.takeoff_item_id,
-    before: asRecord(row.before) ?? null, after: asRecord(row.after) ?? null, actorId: row.actor_id, at: row.at,
-  }] : []);
+  const scoped = <T extends { eq: (column: string, value: string) => T }>(query: T) =>
+    query.eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).eq("item_id", itemId);
+  const reviewColumns = "id, event, plan_logical_id, takeoff_item_id, before, after, actor_id, at";
+  let events: ItemHistoryEvent[];
+  let hasMore: boolean;
+  if (!page.verticalPart) {
+    const { data, error } = await scoped(client.from("takeoff_item_review_events").select(reviewColumns))
+      .order("id", { ascending: false }).range(page.offset, page.offset + page.limit);
+    if (error) readFailure(error);
+    const rows = data ?? [];
+    events = rows.slice(0, page.limit).flatMap((row) => isReviewEvent(row.event) ? [{
+      id: Number(row.id), event: row.event, planKey: row.plan_logical_id, takeoffItemId: row.takeoff_item_id,
+      before: asRecord(row.before) ?? null, after: asRecord(row.after) ?? null, actorId: row.actor_id, at: row.at,
+    }] : []);
+    hasMore = rows.length > page.limit;
+  } else {
+    // Any event of a merged page is among the newest offset + limit + 1 of its own journal.
+    const needed = page.offset + page.limit + 1;
+    const [review, vertical] = await Promise.all([
+      newestEvents((from, to) => scoped(client.from("takeoff_item_review_events").select(reviewColumns))
+        .order("at", { ascending: false }).order("id", { ascending: false }).range(from, to), needed),
+      newestEvents((from, to) => scoped(client.from("takeoff_item_vertical_part_events")
+        .select("id, action, before, after, actor_id, at")).order("at", { ascending: false }).order("id", { ascending: false })
+        .range(from, to), needed),
+    ]);
+    const merged: ItemHistoryEvent[] = [
+      ...review.flatMap((row) => isReviewEvent(row.event) ? [{ id: Number(row.id), source: "review" as const, event: row.event,
+        planKey: row.plan_logical_id, takeoffItemId: row.takeoff_item_id, before: asRecord(row.before) ?? null,
+        after: asRecord(row.after) ?? null, actorId: row.actor_id, at: row.at }] : []),
+      ...vertical.flatMap((row) => row.action in VERTICAL_EVENTS ? [{ id: Number(row.id), source: "vertical" as const,
+        event: VERTICAL_EVENTS[row.action as keyof typeof VERTICAL_EVENTS], planKey: null, takeoffItemId: null,
+        before: asRecord(row.before) ?? null, after: asRecord(row.after) ?? null, actorId: row.actor_id, at: row.at }] : []),
+    ];
+    merged.sort((left, right) => {
+      const [a, b] = [instant(left.at), instant(right.at)];
+      return b.at - a.at || b.micro - a.micro || (right.source ?? "").localeCompare(left.source ?? "") || right.id - left.id;
+    });
+    events = merged.slice(page.offset, page.offset + page.limit);
+    hasMore = merged.length > page.offset + page.limit;
+  }
   const people = [...new Set(events.map(({ actorId }) => actorId))];
   const names: Record<string, string> = {};
   if (people.length) {
@@ -784,8 +879,7 @@ export async function readAffaireItemHistory(projectId: string, itemId: string, 
     if (namesError) throw mapSupabaseError(namesError, "Impossible de lire les auteurs des décisions sur les postes.");
     for (const profile of profiles ?? []) if (profile.full_name?.trim()) names[profile.id] = profile.full_name.trim();
   }
-  return { projectId: access.project.id, itemId, events, offset: page.offset, limit: page.limit, hasMore: rows.length > page.limit,
-    names };
+  return { projectId: access.project.id, itemId, events, offset: page.offset, limit: page.limit, hasMore, names };
 }
 
 export { reviewerRight as itemReviewerRight };

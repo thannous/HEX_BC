@@ -2,7 +2,7 @@
 
 import type { AnalysisReviewEvidence } from "@/lib/takeoff/analysis-review";
 import { ItemQuantityChoiceButtons, type ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
-import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
+import { itemPlansRetained, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 import { forwardRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
@@ -102,10 +102,13 @@ type Props = {
    * yet and no hand tracés of its own here.
    */
   vectorLength?: ReactNode;
-  /** « Liaisons verticales » in « Obtenir la quantité », beside « Saisir » and on the same rule (PosteVerticalLinks). */
+  /** « Liaisons verticales » in « Obtenir la quantité », on the tool's own rule (PosteVerticalLinks). */
   verticalLinks?: (() => void) | null;
-  /** What the entry the rubric gave says now, beside the entry (PosteVerticalLinksCheck). */
-  verticalCheck?: ReactNode;
+  /**
+   * The poste's vertical part under its quantities (PosteVerticalPartSection), told whether « Obtenir la quantité »
+   * already offers the tool.
+   */
+  verticalPart?: ((obtainOffers: boolean) => ReactNode) | null;
   showPosteDecision: boolean;
   /** Accepting is the screen's next step (the ink button); a review has its own, the send. */
   primaryAccept: boolean;
@@ -295,7 +298,7 @@ function firstSentence(text: string | null | undefined) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, vectorLength = null, verticalLinks = null, verticalCheck = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, measure, vectorLength = null, verticalLinks = null, verticalPart = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -339,28 +342,34 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
     !reading?.sent && reading?.decision?.kind !== "set_aside" && (canEnter.offered || canEnter.reason !== "reader")) : null;
   const selectedObservation = choice.kind === "reading" ? choice.observationId : null;
 
-  // Nothing retained and nothing this plan measures: the window offers to get the quantity (measure, count or enter it),
-  // and once tracés of the poste lie here, their total is its figure and « Retenir » its next step.
+  // Nothing retained from the plans and nothing this plan measures: the window offers to get the quantity (measure, count
+  // or enter it), and once tracés of the poste lie here, their total is its figure and « Retenir » its next step. A
+  // vertical part counted in the total is no plan quantity: the tools stay beside it.
   const obtain = usePosteObtain(line.expectedUnit);
   const measuredHere = answer?.outcome === "measured" || Boolean(reading?.verifiedMarks?.verified);
-  const toObtain = !earlier && !line.retained && !measuredHere && !reading?.sent && reading?.decision?.kind !== "set_aside"
+  const toObtain = !earlier && !itemPlansRetained(line) && !measuredHere && !reading?.sent && reading?.decision?.kind !== "set_aside"
     && choice.kind !== "none" && choice.kind !== "mismatch";
   const enterHere = toObtain && canEnter.offered ? () => decide.onGesture("enter_quantity") : null;
-  const showTools = toObtain && Boolean(obtain.hand || obtain.marks || enterHere);
+  const showTools = toObtain && Boolean(obtain.hand || obtain.marks || enterHere || verticalLinks);
   const traced = toObtain ? obtain.traced : null;
   const retainHere = toObtain && posteRetains(obtain);
 
   // The figure being decided, its unit and in a word what it is: the quantity retained, else the one measured, else the
   // tracés' total, else a dash and why; an earlier reading shows its own.
   const retainedShown = !earlier && showPosteDecision && retainedScope !== "unconfirmed" ? line.retained : null;
-  const retainedLabel = retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained;
+  // The poste's vertical part counted in the retained total (the affaire's scope): the label says the total is not the
+  // plans' alone, and drops « au devis », the part not being sent yet (lot 2d); the plans are still counted as plans
+  // (itemTotalPlanCount), the part has its own block with the sum.
+  const partCounted = !earlier && line.verticalPart?.status === "counted";
+  const retainedLabel = retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : partCounted ? "Retenu" : COMPARED.retained;
+  const withPart = (label: string) => (partCounted ? `${label} + liaisons verticales` : label);
   const shown: { value: number | string | null; unit: string | null; state: string; label?: string; partial?: boolean } = earlier
     ? historical?.quantity ? { value: historical.quantity.value, unit: historical.quantity.unit,
       state: stateWord("mesuré", historical.quantity.unit, historical.quantity.value) }
       : { value: null, unit: line.expectedUnit, state: (historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure").toLocaleLowerCase("fr") }
     : retainedShown ? { value: retainedShown.quantity, unit: retainedShown.unit, partial: retainedShown.partial,
       state: `${stateWord("retenu", retainedShown.unit, retainedShown.quantity)}${retainedScope === "historical" ? " pour l’ancien périmètre" : ""}`,
-      label: retainedPlans > 1 ? overPlans(retainedLabel, retainedPlans) : undefined }
+      label: retainedPlans > 1 || partCounted ? withPart(retainedPlans > 1 ? overPlans(retainedLabel, retainedPlans) : retainedLabel) : undefined }
       : comparison.measured.kind === "value" ? { value: comparison.measured.quantity, unit: comparison.measured.unit, partial: comparison.measured.partial,
         state: stateWord("mesuré", comparison.measured.unit, comparison.measured.quantity), label: observedPlans > 1 ? overPlans(COMPARED.measured, observedPlans) : undefined }
         : traced ? { value: traced.value, unit: traced.unit, state: stateWord("tracé", traced.unit, Number(traced.value.replace(",", "."))) }
@@ -430,7 +439,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
             : referenceText ? [{ term: COMPARED.reference, value: referenceText, mono: true }] : []),
           ...(!earlier && comparison.reference.kind === "value"
             ? [{ term: COMPARED.gap, value: gapText, mono: true, tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
-          ...(!earlier && showPosteDecision ? [{ term: overPlans(retainedLabel, retainedPlans), value: retainedText, mono: true }] : []),
+          ...(!earlier && showPosteDecision ? [{ term: withPart(overPlans(retainedLabel, retainedPlans)), value: retainedText, mono: true }] : []),
           // The plan shown's own figure, when the totals above add up several plans.
           ...(severalPlans && (choice.kind === "reading" || choice.kind === "dossier")
             ? [{ term: uiText("Mesuré sur ce plan"), value: rawMeasuredText, mono: true }] : []),
@@ -452,15 +461,15 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       </div>
 
       {/* What was entered, and what the member may do with it or with the measure, stays in view. */}
-      {!earlier && (reading?.entry || line.entry || entryScopeActions || measureRetention || verticalCheck) ? (
+      {!earlier && (reading?.entry || line.entry || entryScopeActions || measureRetention) ? (
         <div className="space-y-2 text-sm">
           {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} projectId={projectId} /></p> : null}
           {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} projectId={projectId} /></p> : null}
-          {verticalCheck}
           {entryScopeActions}
           {measureRetention}
         </div>
       ) : null}
+      {!earlier && verticalPart ? verticalPart(showTools && Boolean(verticalLinks)) : null}
       {measure}
 
       <div className="flex flex-col">

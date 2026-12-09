@@ -5,28 +5,34 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 
 import { loadTakeoffVerticalRegisterAction } from "@/app/dashboard/affaires/_actions/takeoff-vertical-register";
-import { countTakeoffVerticalsAction, loadPosteVerticalRegisterAction } from "@/app/dashboard/affaires/_actions/takeoff-vertical-register-poste";
+import {
+  countTakeoffVerticalsAction, loadPosteVerticalRegisterAction, writePosteVerticalPartAction,
+} from "@/app/dashboard/affaires/_actions/takeoff-vertical-register-poste";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
-import type { ItemEntryView } from "@/lib/takeoff/item-table";
+import { fetchItemLine } from "@/lib/takeoff/item-table-client";
+import { itemPlansRetained, verticalPartInPosteUnit, type ItemLineVerticalPart, type ItemTableLine, type ItemVerticalPart } from "@/lib/takeoff/item-table";
 import type { StoredVerticalRegister } from "@/lib/takeoff/vertical-register";
 import {
-  checkRubricEntry, formatRubricQuantity, qualifiersSentence, readRubricNote, RUBRIC_POSTE_SENTENCES as SAY, rubricDefaults,
-  rubricNoteLineKey, rubricPrefill, rubricQuantity, rubricSelection, rubricView, type PosteVerticalMeasure, type PosteVerticalQualifiers,
-  type RubricNote, type RubricPrefill, type RubricScope,
+  checkVerticalPart, formatRubricQuantity, posteVerticalMeasure, qualifiersSentence, RUBRIC_POSTE_SENTENCES as SAY, rubricDefaults,
+  rubricQuantity, rubricSelection,
+  rubricView, verticalPartFacts, verticalPartKeys, verticalPartLineName, verticalPartRubricScope, verticalPartScopeLabel,
+  type PosteVerticalMeasure, type PosteVerticalQualifiers, type RubricScope, type VerticalPartFacts,
 } from "@/lib/takeoff/vertical-register-poste";
+import type { PosteVerticalPartCommand, PosteVerticalPartResult } from "@/lib/takeoff/vertical-register-poste-server";
 import { cn } from "@/lib/utils";
 
 /**
- * « Liaisons verticales » on a poste (lot 2b): the rubric's totals taken into the poste through its confirmed entry. The
- * tool sits in « Obtenir la quantité » beside « Saisir », offered where an entry is (the same rule), on a poste in a metric
- * length or counted in units, once the affaire's rubric holds a vertical. Its dialog lists the rubric's lines, those of the
- * poste's material, diameter and network ticked; « Retenir » reads the rubric again and opens the usual entry prefilled
- * (quantity, unit, « Calcul documenté », the note). Afterwards, the entry whose note the application wrote is compared
- * with the rubric as it is now. Nothing changes the address: the dialog opens over the poste's one screen.
+ * « Liaisons verticales » on a poste (lots 2b and 2c): the rubric's totals added to the poste as its vertical part, in one
+ * gesture. The dialog lists the rubric's lines, those of the poste's material, diameter and network ticked; « Ajouter … au
+ * poste » sends the selection and the figure shown, which the server computes again from the rubric before writing. The
+ * part belongs to no plan: in the affaire's scope it adds to the plans' measures, and the poste says so as a sum. The
+ * tool has its own rule (a takeoff operator, a poste in a metric length or counted in units, a rubric holding a
+ * vertical), whatever the poste's readings, decisions or sends. Nothing changes the address: the dialog opens over the
+ * poste's one screen.
  */
 
 /** The rubric's page, where its totals are declared and completed. */
@@ -46,56 +52,102 @@ export function useVerticalLinksOffered(projectId: string, enabled: boolean) {
 type Loaded = { register: StoredVerticalRegister; qualifiers: PosteVerticalQualifiers };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
+const failureOf = (error: unknown, fallback: string) => (error instanceof Error && error.message ? error.message : fallback);
+const READ_FAILED = "Impossible de lire les liaisons verticales de l’affaire.";
+
+/** The scope a command names: the affaire, a gaine by its identifier, or « hors gaine ». */
+const commandScope = (scope: RubricScope): Extract<PosteVerticalPartCommand, { gesture: "set" }>["scope"] | null =>
+  scope.kind === "shaft" ? scope.id ? { kind: "shaft", id: scope.id } : null : scope;
+
+/** The command that sets a part from what the dialog shows: the selection, the figure and the generations it was read at. */
+function setCommand(input: { projectId: string; itemId: string; expectedRevision: number; scope: RubricScope; keys: readonly string[];
+  facts: VerticalPartFacts }): Omit<Extract<PosteVerticalPartCommand, { gesture: "set" }>, "intentKey"> | null {
+  const scope = commandScope(input.scope);
+  return scope ? { gesture: "set", projectId: input.projectId, itemId: input.itemId, expectedRevision: input.expectedRevision, scope,
+    keys: [...input.keys], shown: { quantity: input.facts.quantity, unit: input.facts.unit, leftOut: input.facts.leftOut,
+      registerRevision: input.facts.registerRevision, stackRevision: input.facts.stackRevision } } : null;
+}
 
 /**
- * « Reprendre les liaisons verticales »: the lines of the scope chosen (the affaire, a gaine), each with its verticals, its
- * figure and the tronçons it leaves out; the poste's lines ticked on opening; the sum following the ticks. « Retenir »
- * reads the rubric again: unchanged, the entry opens prefilled (`onRetain`); changed, the dialog shows it read anew and
- * says so, nothing prefilled. Opened from an entry the rubric gave (`from`), it starts on that entry's scope and lines.
+ * One intention per content: the same command sent again (a lost answer) keeps its key and is answered by its receipt;
+ * another content takes a new one.
  */
-export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, unit, from = null, onClose, onRetain }: {
-  projectId: string; itemId: string; label: string; measure: PosteVerticalMeasure; unit: string; from?: RubricNote | null;
-  onClose: () => void; onRetain: (prefill: RubricPrefill) => void;
+function useIntent() {
+  const last = useRef<{ content: string; key: string } | null>(null);
+  return (command: object) => {
+    const content = JSON.stringify(command);
+    if (last.current?.content !== content) last.current = { content, key: crypto.randomUUID() };
+    return last.current.key;
+  };
+}
+
+async function writePart(command: PosteVerticalPartCommand): Promise<PosteVerticalPartResult> {
+  return unwrapTakeoffActionResult(await writePosteVerticalPartAction(command));
+}
+
+/**
+ * « Liaisons verticales du poste »: the lines of the scope chosen (the affaire, a gaine), each with its verticals, its
+ * figure and the tronçons it leaves out; the poste's lines ticked on opening, or the part's own when it is modified; the
+ * sum following the ticks. « Ajouter … au poste » writes the part; a rubric or a poste changed meanwhile (its part's
+ * revision, its list or its unit) is read again, both together, and shown with what changed, nothing written.
+ */
+export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, unit, onClose, onWritten }: {
+  projectId: string; itemId: string; label: string; measure: PosteVerticalMeasure; unit: string;
+  onClose: () => void; onWritten: (result: PosteVerticalPartResult) => void;
 }) {
   const titleId = useId();
   const scopeId = useId();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // The poste's part as read with the rubric, active or withdrawn: what the dialog shows and the revision the write expects.
+  const [stored, setStored] = useState<ItemVerticalPart | null>(null);
+  const part = stored?.active ? stored : null;
+  // The poste's measure and unit, as the screen gave them, then as the poste is read with the rubric.
+  const [poste, setPoste] = useState<{ measure: PosteVerticalMeasure | null; unit: string }>({ measure, unit });
   const [failure, setFailure] = useState<string | null>(null);
-  const [scope, setScope] = useState<RubricScope>(from?.scope ?? { kind: "affaire" });
+  const [problem, setProblem] = useState<string | null>(null);
+  const [scope, setScope] = useState<RubricScope>(part ? verticalPartRubricScope(part) : { kind: "affaire" });
   const [keys, setKeys] = useState<ReadonlySet<string>>(new Set());
-  const [changed, setChanged] = useState(false);
+  // What a refusal found changed, read again: the rubric, or the poste (its part, list or unit).
+  const [changed, setChanged] = useState<"rubric" | "poste" | null>(null);
   const [busy, setBusy] = useState(false);
+  const intent = useIntent();
   const live = useRef(true);
-  // Set on each mount: a development double mount (StrictMode) would otherwise leave it false and « Retenir » stuck.
+  // Set on each mount: a development double mount (StrictMode) would otherwise leave it false and the dialog stuck.
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   const read = async () => unwrapTakeoffActionResult(await loadPosteVerticalRegisterAction(projectId, itemId));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
-    void loadPosteVerticalRegisterAction(projectId, itemId).then(unwrapTakeoffActionResult).then((data) => {
+    // The rubric and the poste's part, read together: the part is the affaire's, whatever the scope the poste is shown in.
+    void Promise.all([read(), fetchItemLine(projectId, itemId)]).then(([data, { line }]) => {
       if (!current) return;
+      const part = line.verticalPart?.active ? line.verticalPart : null;
+      setStored(line.verticalPart ?? null);
+      setPoste(posteOf(line));
       setLoaded(data);
       setFailure(null);
-      // From an entry: its scope and the lines its note names that the rubric still has; else the poste's defaults.
-      const noteLines = from && Array.isArray(from.lines) ? from.lines : null;
-      const noted = from && noteLines ? rubricView(data.register, from.scope) : null;
-      if (noteLines && noted?.lines) {
-        const present = new Set(noted.lines.map((line) => line.key));
-        setScope(noted.scope);
-        setKeys(new Set(noteLines.map(rubricNoteLineKey).filter((key) => present.has(key))));
+      // A part modified: its scope and the lines it holds that the rubric still has; else the poste's defaults.
+      const own = part ? rubricView(data.register, verticalPartRubricScope(part)) : null;
+      if (part && own?.lines) {
+        const present = new Set(own.lines.map((line) => line.key));
+        setScope(own.scope);
+        setKeys(new Set(verticalPartKeys(part).filter((key) => present.has(key))));
       } else {
         setScope({ kind: "affaire" });
         setKeys(new Set(rubricDefaults(rubricView(data.register).lines ?? [], data.qualifiers, label).keys));
       }
-    }, (error: unknown) => { if (current) setFailure(error instanceof Error ? error.message : "Impossible de lire les liaisons verticales de l’affaire."); });
+    }, (error: unknown) => { if (current) setFailure(failureOf(error, READ_FAILED)); });
     return () => { current = false; };
-  }, [attempt, from, itemId, label, projectId]);
+    // Read once per opening (and per « Réessayer »): a label or a callback renewed by the screen does not reset the ticks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt, itemId, projectId]);
 
   const view = useMemo(() => (loaded ? rubricView(loaded.register, scope) : null), [loaded, scope]);
   const lines = view?.lines ?? [];
-  const selection = rubricSelection(lines, keys, measure);
-  const prefill = view ? rubricPrefill(view, selection, measure, unit) : null;
+  const shownMeasure = poste.measure ?? measure;
+  const selection = rubricSelection(lines, keys, shownMeasure);
+  const facts = view && poste.measure ? verticalPartFacts(view, selection, poste.measure, poste.unit) : null;
   const defaults = loaded ? rubricDefaults(lines, loaded.qualifiers, label) : null;
   const asked = loaded ? qualifiersSentence(loaded.qualifiers) : null;
 
@@ -110,35 +162,52 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
     return next;
   });
 
-  // The rubric read again before anything is prefilled: another generation is shown, never retained unseen.
-  const retain = async () => {
-    if (!prefill || !view || busy) return;
+  const confirm = async () => {
+    if (!facts || !view || busy) return;
+    const command = setCommand({ projectId, itemId, expectedRevision: stored?.revision ?? 0, scope: view.scope,
+      keys: selection.lines.map((line) => line.key), facts });
+    if (!command) return;
     setBusy(true);
+    setProblem(null);
     try {
-      const fresh = await read();
+      const result = await writePart({ ...command, intentKey: intent(command) });
+      if (live.current) onWritten(result);
+    } catch (error) {
       if (!live.current) return;
-      if (fresh.register.revision === view.revision && fresh.register.stack_revision === view.stackRevision) {
-        onRetain(prefill);
+      const message = failureOf(error, "Impossible d’enregistrer les liaisons verticales du poste.");
+      if (message !== SAY.refusals.stale && message !== SAY.refusals.posteChanged) {
+        setProblem(message);
         return;
       }
-      const freshView = rubricView(fresh.register, scope);
-      const present = new Set((freshView.lines ?? []).map((line) => line.key));
-      setLoaded(fresh);
-      if (freshView.lines === null) setScope({ kind: "affaire" });
-      setKeys(new Set([...keys].filter((key) => present.has(key))));
-      setChanged(true);
-    } catch (error) {
-      if (live.current) setFailure(error instanceof Error ? error.message : "Impossible de lire les liaisons verticales de l’affaire.");
+      // The rubric or the poste moved since they were shown: both read again (the part's revision, the poste's unit),
+      // shown, nothing written; the next « Ajouter » expects what is read now.
+      try {
+        const [fresh, { line: posteNow }] = await Promise.all([read(), fetchItemLine(projectId, itemId)]);
+        if (!live.current) return;
+        const freshView = rubricView(fresh.register, scope);
+        const present = new Set((freshView.lines ?? []).map((line) => line.key));
+        const now = posteOf(posteNow);
+        setLoaded(fresh);
+        setStored(posteNow.verticalPart ?? null);
+        setPoste(now);
+        if (freshView.lines === null) setScope({ kind: "affaire" });
+        setKeys(new Set([...keys].filter((key) => present.has(key))));
+        setChanged(message === SAY.refusals.posteChanged ? "poste" : "rubric");
+        if (!now.measure) setProblem(SAY.refusals.unit);
+      } catch (reread) {
+        if (live.current) setProblem(failureOf(reread, READ_FAILED));
+      }
     } finally {
       if (live.current) setBusy(false);
     }
   };
 
   const figure = (value: number) => {
-    const quantity = rubricQuantity(value, measure, unit);
-    return quantity === null ? "—" : formatRubricQuantity(quantity, measure, unit);
+    const quantity = rubricQuantity(value, shownMeasure, poste.unit);
+    return quantity === null ? "—" : formatRubricQuantity(quantity, shownMeasure, poste.unit);
   };
-  const measureWord = measure === "length" ? "longueur" : "dalles traversées";
+  const measureWord = shownMeasure === "length" ? "longueur" : "dalles traversées";
+  const shown = facts ? formatRubricQuantity(facts.quantity, facts.measure, facts.unit) : null;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
@@ -146,8 +215,8 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
         <DialogHeader>
           <DialogTitle id={titleId}>{SAY.title}</DialogTitle>
           <DialogDescription>
-            « {label} » : {measure === "length" ? "la longueur" : "les dalles traversées"} des lignes cochées, en {unit.trim()}. La quantité est
-            ensuite confirmée comme toute saisie.
+            « {label} » : {shownMeasure === "length" ? "la longueur" : "les dalles traversées"} des lignes cochées, en {poste.unit.trim()}.
+            {shownMeasure === "length" ? " Elle s’ajoute" : " Elles s’ajoutent"} aux mesures des plans dans le total du poste.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -156,28 +225,28 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
               <p className="text-danger">{failure}</p>
               <Button size="sm" variant="outline" onClick={() => { setFailure(null); setAttempt((value) => value + 1); }}>Réessayer</Button>
             </div>
-          ) : !view ? (
+          ) : !view || !loaded ? (
             <p role="status" className="flex items-center gap-2 text-foreground-secondary"><Spinner /> Lecture de la rubrique…</p>
           ) : (
             <>
-              {changed ? <p role="status" className="text-warning">{SAY.changed}</p> : null}
+              {changed ? <p role="status" className="text-warning">{changed === "poste" ? SAY.posteRead : SAY.changed}</p> : null}
               {view.scopes.length > 1 ? (
                 <div className="flex flex-col gap-1">
                   <label htmlFor={scopeId} className="typo-meta">Gaine</label>
                   <NativeSelect id={scopeId} className="sm:w-64" value={scopeValue(view.scope)} disabled={busy}
-                    onChange={(event) => chooseScope(scopeOf(event.target.value))}>
+                    onChange={(event) => chooseScope(scopeOf(event.target.value, view.scopes))}>
                     {view.scopes.map((entry) => <option key={scopeValue(entry.scope)} value={scopeValue(entry.scope)}>{entry.label}</option>)}
                   </NativeSelect>
                 </div>
               ) : null}
               <p className="text-xs text-foreground-secondary">
-                {from ? SAY.fromEntry : defaults?.matched ? SAY.matched(defaults.matched) : SAY.noMatch(asked)}
+                {part ? SAY.fromPart : defaults?.matched ? SAY.matched(defaults.matched) : SAY.noMatch(asked)}
               </p>
               <fieldset className="flex flex-col">
-                <legend className="sr-only">Lignes de la rubrique à reprendre</legend>
+                <legend className="sr-only">Lignes de la rubrique à ajouter</legend>
                 <ul className="flex flex-col divide-y divide-border-subtle border-y border-border-subtle">
                   {lines.map((line) => {
-                    const leftOut = measure === "length" ? line.left_out_of_length : line.left_out_of_slabs;
+                    const leftOut = shownMeasure === "length" ? line.left_out_of_length : line.left_out_of_slabs;
                     const name = `${line.nature} · ${line.material} · ${line.diameter}`;
                     return (
                       <li key={line.key}>
@@ -191,7 +260,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
                               {leftOut ? <span className="text-warning"> · {plural(leftOut, "tronçon à compléter", "tronçons à compléter")}</span> : null}
                             </span>
                           </span>
-                          <span className="typo-data shrink-0">{figure(measure === "length" ? line.length_m : line.slabs)}</span>
+                          <span className="typo-data shrink-0">{figure(shownMeasure === "length" ? line.length_m : line.slabs)}</span>
                         </label>
                       </li>
                     );
@@ -201,7 +270,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
               <p className="font-medium" aria-live="polite" data-testid="poste-liaisons-total">
                 {selection.lines.length
                   ? `Total : ${figure(selection.total)} · ${plural(selection.verticals, "verticale", "verticales")}`
-                  : `Aucune ligne cochée : rien à retenir en ${measureWord}.`}
+                  : `Aucune ligne cochée : rien à ajouter en ${measureWord}.`}
               </p>
               {selection.leftOut > 0 ? (
                 <p className="text-warning">
@@ -209,14 +278,14 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
                   <Link className="underline" href={verticalRegisterHref(projectId)}>Compléter la rubrique</Link>
                 </p>
               ) : null}
-              {prefill && !prefill.named ? <p className="text-xs text-warning">{SAY.unnamedWarning}</p> : null}
+              {problem ? <p role="alert" className="text-danger">{problem}</p> : null}
             </>
           )}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>Annuler</Button>
-          <Button disabled={!prefill || busy} onClick={() => void retain()}>
-            {busy ? <Spinner /> : null}{prefill ? `Retenir ${formatRubricQuantity(prefill.value, measure, unit)}` : "Retenir"}
+          <Button disabled={!facts || busy} onClick={() => void confirm()}>
+            {busy ? <Spinner /> : null}{shown ? part ? SAY.update(shown) : SAY.add(shown) : "Ajouter au poste"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -224,9 +293,13 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
   );
 }
 
-const scopeValue = (scope: RubricScope) => (scope.kind === "shaft" ? `gt:${scope.number}` : scope.kind);
-const scopeOf = (value: string): RubricScope => (value.startsWith("gt:") ? { kind: "shaft", number: Number(value.slice(3)) }
-  : value === "unshafted" ? { kind: "unshafted" } : { kind: "affaire" });
+/** The poste's measure and unit as its line now states them. */
+const posteOf = (line: Pick<ItemTableLine, "expectedUnit">) => ({ measure: posteVerticalMeasure(line.expectedUnit),
+  unit: (line.expectedUnit ?? "").trim() });
+
+const scopeValue = (scope: RubricScope) => (scope.kind === "shaft" ? `gt:${scope.id ?? scope.number}` : scope.kind);
+const scopeOf = (value: string, scopes: ReadonlyArray<{ scope: RubricScope }>): RubricScope =>
+  scopes.find((entry) => scopeValue(entry.scope) === value)?.scope ?? { kind: "affaire" };
 
 /** The affaire's rubric as 2a's reader gives it (its write right aside). */
 async function readRegister(projectId: string): Promise<StoredVerticalRegister> {
@@ -234,87 +307,166 @@ async function readRegister(projectId: string): Promise<StoredVerticalRegister> 
   return { revision, stack_revision, levels, shafts, verticals };
 }
 
-/**
- * The poste's entries a note of the rubric may tie to it, the plan shown first, then the poste's own, then its other plans':
- * the first one in « Calcul documenté », included, whose note the application wrote is the one compared. Another category
- * or a hypothesis not included is not the rubric's figure: it is never said to agree with it.
- */
-export function rubricEntryOf(entries: ReadonlyArray<ItemEntryView | null | undefined>): ItemEntryView | null {
-  return entries.find((entry): entry is ItemEntryView => Boolean(entry && entry.category === "documented_calculation" && entry.included
-    && readRubricNote(entry.note))) ?? null;
+const DAY = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
+/** A figure of the sum: lengths with two decimals at least (to the millimetre when it counts), counts whole. */
+const SUM = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3, useGrouping: false });
+const COUNT = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3, useGrouping: false });
+const sumFigure = (value: number, measure: PosteVerticalMeasure, unit: string) =>
+  `${(measure === "length" ? SUM : COUNT).format(value)} ${unit.trim()}`;
+
+/** « EU PVC Ø100 ; EV PVC Ø100, GT 3 — palier »: the part's lines (their count from four on) and its scope. */
+function partSelectionText(part: ItemVerticalPart) {
+  const lines = part.lines.length > 3 ? plural(part.lines.length, "ligne", "lignes") : part.lines.map(verticalPartLineName).join(" ; ");
+  return part.scope.kind === "all" ? lines : `${lines}, ${verticalPartScopeLabel(part)}`;
+}
+
+/** What the poste's total does with its part: a sum the estimator can check, or why the part is not in it. */
+function partTotal(part: ItemLineVerticalPart, line: Pick<ItemTableLine, "retained" | "verticalPart"> | null) {
+  // A part in another unit than the poste's says so in its own sentence.
+  if (part.status !== "counted") return part.status === "withdrawn" || part.status === "unit_changed" ? null : SAY.status[part.status];
+  if (!line?.retained) return null;
+  const partFigure = sumFigure(part.quantity, part.measure, part.unit);
+  const plans = itemPlansRetained(line);
+  if (!plans) return SAY.alone(partFigure);
+  return SAY.sum(sumFigure(plans.quantity, part.measure, part.unit), partFigure, sumFigure(line.retained.quantity, part.measure, part.unit));
 }
 
 /**
- * Afterwards: the entry the rubric gave, compared with the rubric now. Equal, said; different, the new figure and
- * « Remplacer la saisie par … » where an entry is offered, read again before the entry opens. When the lines now leave
- * tronçons out, said with the dialog's own sentence and link, and the replacement goes through the dialog (`onReview`),
- * where that is stated before retaining. A line or the gaine gone, said, no figure; a note that names no lines, said once.
- * A note the member rewrote shows nothing (no entry given here).
+ * The poste's vertical part, in its quantity area, whatever the scope the poste was opened in: what it adds (figure,
+ * verticals, lines, gaine, the day the rubric was read for it), the sum the total makes with the plans (in the affaire's scope; in a plan's,
+ * that it belongs to no plan), why it is not counted when it is not, and the comparison with the rubric as it is now.
+ * « Modifier » reopens the dialog on its selection, « Retirer » withdraws it, « Mettre à jour » takes the rubric's new
+ * figure in one click when no tronçon is left out. A part no longer in the poste's unit is said so, compared with nothing,
+ * to redo (« Modifier ») or withdraw. A refused gesture reads the poste and the rubric again. Where the poste has no part,
+ * the tool itself, unless « Obtenir la quantité » already offers it.
  */
-export function PosteVerticalLinksCheck({ projectId, entry, version, canReplace, onReplace, onReview = null }: {
-  projectId: string; entry: ItemEntryView; version: number; canReplace: boolean;
-  onReplace: (prefill: RubricPrefill, entry: ItemEntryView) => void;
-  /** Opens « Reprendre les liaisons verticales » on the entry's scope and lines; null where the tool is not offered. */
-  onReview?: (() => void) | null;
+export function PosteVerticalPartSection({ projectId, itemId, line, wholeAffaire, readAffaire, version, offered, canWithdraw, obtainOffers,
+  onOpen, onWritten, onStale }: {
+  projectId: string; itemId: string;
+  /** The line shown: in the affaire's scope it holds the part; in a plan's, the affaire's line is read for it. */
+  line: ItemTableLine;
+  wholeAffaire: boolean;
+  /** In a plan's scope, whether to read the affaire's line (the rubric holds a vertical). */
+  readAffaire: boolean;
+  version: number;
+  /** The tool's own rule (PosteVerticalLinks): its gestures are offered only then. */
+  offered: boolean;
+  /** A takeoff operator withdraws a part even where the tool is not offered (the poste's unit no longer takes one). */
+  canWithdraw: boolean;
+  /** « Obtenir la quantité » shows the tool already. */
+  obtainOffers: boolean;
+  onOpen: () => void;
+  onWritten: (result: PosteVerticalPartResult) => void;
+  /** A gesture refused: the screen reads the poste again. */
+  onStale: () => void;
 }) {
-  const register = useSWR(["poste-vertical-links-register", projectId, version], () => readRegister(projectId),
-    { shouldRetryOnError: false, keepPreviousData: true });
+  const [written, setWritten] = useState(0);
+  const affaire = useSWR(!wholeAffaire && readAffaire ? ["poste-vertical-part-line", projectId, itemId, version, written] : null,
+    () => fetchItemLine(projectId, itemId), { shouldRetryOnError: false, keepPreviousData: true });
+  const affaireLine = wholeAffaire ? line : affaire.data?.line ?? null;
+  const part = affaireLine?.verticalPart ?? null;
+  const active = part?.active ? part : null;
+  const posteUnit = affaireLine?.expectedUnit ?? line.expectedUnit;
+  // The poste no longer in the part's unit: nothing to compare, the part to redo or withdraw.
+  const unitChanged = active ? !verticalPartInPosteUnit(active.unit, posteUnit) : false;
+  const register = useSWR(active && !unitChanged ? ["poste-vertical-part-register", projectId, version, written] : null,
+    () => readRegister(projectId), { shouldRetryOnError: false, keepPreviousData: true });
+  const check = active && !unitChanged && register.data ? checkVerticalPart(active, register.data, posteUnit) : null;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const check = register.data ? checkRubricEntry(entry, register.data) : null;
-  if (!check) return null;
-  const leftOut = check.kind === "equal" || check.kind === "different" ? check.leftOut : check.kind === "gone" ? check.leftOut ?? 0 : 0;
-  const replace = async () => {
-    if (check.kind !== "different" || busy) return;
+  const intent = useIntent();
+  const done = (result: PosteVerticalPartResult) => {
+    setWritten((value) => value + 1);
+    onWritten(result);
+  };
+  // A refusal (the poste or the rubric changed meanwhile, or none could be read): both are read again, so that the next
+  // gesture expects what is shown then.
+  const refusedNow = (error: unknown, fallback: string) => {
+    setProblem(failureOf(error, fallback));
+    setWritten((value) => value + 1);
+    onStale();
+  };
+
+  const withdraw = async () => {
+    if (!active || busy) return;
     setBusy(true);
     setProblem(null);
     try {
-      // Read again: the figure offered is the rubric's at the moment of the entry, never one read before (nor the cache's
-      // when the read fails). What was read is shown.
-      const fresh = await readRegister(projectId);
-      void register.mutate(fresh, { revalidate: false });
-      const now = checkRubricEntry(entry, fresh);
-      if (now?.kind === "different" && now.leftOut === 0 && now.prefill.note === check.prefill.note && now.prefill.quantity === check.prefill.quantity) {
-        onReplace(now.prefill, entry);
-      } else {
-        setProblem(SAY.movedAgain);
-      }
-    } catch {
-      setProblem(SAY.rereadFailed);
+      const command = { gesture: "withdraw" as const, projectId, itemId, expectedRevision: active.revision };
+      done(await writePart({ ...command, intentKey: intent(command) }));
+    } catch (error) {
+      refusedNow(error, "Impossible de retirer les liaisons verticales du poste.");
     } finally {
       setBusy(false);
     }
   };
-  const review = canReplace && onReview && (check.kind === "different" || check.kind === "gone") && leftOut > 0 ? (
-    <Button size="sm" variant="outline" className={cn("w-full", "pointer-coarse:h-11")} onClick={onReview}>{SAY.title}</Button>
-  ) : null;
+  // « Mettre à jour »: the rubric read again first; the figure written is the server's, computed from the part's selection.
+  const update = async () => {
+    if (!active || busy || check?.kind !== "different") return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const fresh = await readRegister(projectId);
+      void register.mutate(fresh, { revalidate: false });
+      const now = checkVerticalPart(active, fresh, posteUnit);
+      if (now?.kind !== "different" || now.leftOut > 0 || now.now !== check.now) {
+        setProblem(SAY.movedAgain);
+        return;
+      }
+      const command = setCommand({ projectId, itemId, expectedRevision: active.revision, scope: verticalPartRubricScope(now.facts),
+        keys: verticalPartKeys(now.facts), facts: now.facts });
+      if (!command) return;
+      done(await writePart({ ...command, intentKey: intent(command) }));
+    } catch (error) {
+      refusedNow(error, SAY.rereadFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!active) {
+    return offered && !obtainOffers ? (
+      <div className="flex flex-col gap-1" data-testid="poste-liaisons-outil">
+        <Button size="sm" variant="outline" className={cn("w-full", "pointer-coarse:h-11")} onClick={onOpen}>Ajouter les liaisons verticales</Button>
+      </div>
+    ) : null;
+  }
+  const total = wholeAffaire ? partTotal(active, affaireLine) : SAY.planScope;
+  const leftOut = check && (check.kind === "equal" || check.kind === "different" || check.kind === "gone") ? check.leftOut : 0;
   return (
-    <div className="flex flex-col gap-1 text-xs" data-testid="poste-liaisons-suivi">
-      {check.kind === "equal" ? <p className="text-success">{SAY.equal}</p>
-        : check.kind === "different" ? (
-          <>
-            <p role="status" className="text-warning">{SAY.different(check.now, check.retained)}</p>
-            {canReplace && leftOut === 0 ? (
-              <Button size="sm" variant="outline" className={cn("w-full", "pointer-coarse:h-11")} disabled={busy} onClick={() => void replace()}>
-                {SAY.replace(check.now)}
-              </Button>
-            ) : null}
-          </>
-        ) : check.kind === "gone" ? <p role="status" className="text-warning">{SAY.gone(check.missing)}</p>
-          : check.kind === "gaine" ? <p role="status" className="text-warning">{SAY.gaine(check.name)}</p>
-            : <p className="text-foreground-secondary">{SAY.unnamed(check.lines)}</p>}
+    <section aria-label="Liaisons verticales du poste" className="flex flex-col gap-1 rounded-control border border-border-subtle p-2 text-xs"
+      data-testid="poste-liaisons-part">
+      <p className="text-sm">
+        <span className="font-medium">Liaisons verticales</span>
+        {" · "}<span className="typo-data">{formatRubricQuantity(active.quantity, active.measure, active.unit)}</span>
+        {" · "}{plural(active.verticals, "verticale", "verticales")} ({partSelectionText(active)})
+        {" · "}rubrique du {DAY.format(new Date(active.setAt))}
+      </p>
+      {total ? <p className={cn(active.status === "counted" ? "text-foreground-secondary" : "text-warning")} data-testid="poste-liaisons-somme">
+        {total}</p> : null}
+      {unitChanged ? <p role="status" className="text-warning">{SAY.unitChanged(active.unit.trim(), posteUnit?.trim() || null)}</p> : null}
+      {check?.kind === "equal" ? <p className="text-success">{SAY.equal}</p>
+        : check?.kind === "different" ? <p role="status" className="text-warning">{SAY.different(check.now, check.retained)}</p>
+          : check?.kind === "gone" ? <p role="status" className="text-warning">{SAY.gone(check.missing)}</p>
+            : check?.kind === "gaine" ? <p role="status" className="text-warning">{SAY.gaine(check.name)}</p> : null}
       {leftOut > 0 ? (
         <p className="text-warning">
           {SAY.leftOut(leftOut)}{" "}
           <Link className="underline" href={verticalRegisterHref(projectId)}>Compléter la rubrique</Link>
-          {check.kind === "different" && canReplace ? <> {SAY.throughDialog}</> : null}
+          {check?.kind === "different" && offered ? <> {SAY.throughDialog}</> : null}
         </p>
       ) : null}
-      {review}
+      <p className="text-foreground-secondary">{SAY.notAtDevis}</p>
+      {offered || canWithdraw ? (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {offered && check?.kind === "different" && leftOut === 0 ? (
+            <Button size="sm" variant="outline" className="pointer-coarse:h-11" disabled={busy} onClick={() => void update()}>{SAY.refresh}</Button>
+          ) : null}
+          {offered ? <Button size="sm" variant="outline" className="pointer-coarse:h-11" disabled={busy} onClick={onOpen}>{SAY.modify}</Button> : null}
+          <Button size="sm" variant="ghost" className="pointer-coarse:h-11" disabled={busy} onClick={() => void withdraw()}>{SAY.withdraw}</Button>
+        </div>
+      ) : null}
       {problem ? <p role="alert" className="text-danger">{problem}</p> : null}
-    </div>
+    </section>
   );
 }
-
-/** The scope an entry of the rubric was made in, for the entry that replaces it: its plan, or none (the entry chooses). */
-export const replacementPlanKey = (entry: ItemEntryView) => (entry.scope === "plan" ? entry.planKey ?? undefined : undefined);

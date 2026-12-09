@@ -3,13 +3,15 @@ import { createClient } from "@supabase/supabase-js";
 import { recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { readOwnedEntries } from "./item-table-support";
+import { readOwnedEntries, readOwnedVerticalParts } from "./item-table-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
 
-// The totals of the affaire's « Liaisons verticales » taken into a poste from its detail, on a fictional building: the
-// estimator opens the rubric in place, keeps the lines the poste's network, material and diameter tick, retains their
-// length through the existing entry, then finds it said on the poste when a level moves and replaces it from there.
+// The totals of the affaire's « Liaisons verticales » added to a poste as its vertical part, from its detail, on a
+// fictional building: the estimator opens the rubric in place, keeps the lines the poste's network, material and
+// diameter tick, adds their length in one gesture (no entry), sees it summed in the poste's total and in the table (not
+// yet at the estimate) while the plan's own tools stay offered, finds it said on the poste when a level moves and updates
+// it from there in one click; in a plan's scope the poste says the part belongs to no plan; « Retirer » withdraws it.
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "vertical-links"], timeout: 240_000 };
 const exact = { exact: true } as const;
@@ -21,8 +23,8 @@ const LABEL = "Chute EU PVC Ø100";
 
 type Level = { id: string; level: string; rank: number; altitude_m: number };
 
-describe("Liaisons verticales reprises dans un poste", () => {
-  test("MVL02 reprend la longueur des lignes du poste depuis la rubrique, puis la remplace quand un niveau bouge", options, async ({ ui }) => {
+describe("Liaisons verticales ajoutées à un poste", () => {
+  test("MVL02 ajoute la longueur des lignes du poste comme sa part verticale, puis la met à jour quand un niveau bouge", options, async ({ ui }) => {
     const { app, army, screen, browser } = ui;
     const password = `Army-MVL02-${army.runPrefix.slice(-12)}-fictif`;
     const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "MVL", password });
@@ -62,8 +64,8 @@ describe("Liaisons verticales reprises dans un poste", () => {
       ] });
     if (register.error) throw new Error(`Owned register save failed: ${register.error.code}`);
 
-    // The poste's detail on its plan's reading, as the table's link opens it.
-    const detailUrl = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${itemId}&plan=${plan.fileId}&lecture=${plan.jobId}`;
+    // The poste's detail on its plan's reading, in the affaire's scope, as the table's link opens it.
+    const detailUrl = `/dashboard/affaires/${seeded.projectId}/takeoff?poste=${itemId}&plan=${plan.fileId}&lecture=${plan.jobId}`;
     await app.open(detailUrl);
     await waitForHydration(browser);
     const detail = ui.locator('[data-testid="poste-detail"]');
@@ -72,7 +74,7 @@ describe("Liaisons verticales reprises dans un poste", () => {
 
     // « Liaisons verticales » in « Obtenir la quantité », its two words on one line, never cut; it opens in place: the
     // poste's EU PVC Ø100 ticked, EV, EP left out.
-    const tool = detail.getByTestId("poste-obtenir").getByRole("button", "Reprendre les liaisons verticales", exact);
+    const tool = detail.getByTestId("poste-obtenir").getByRole("button", "Ajouter les liaisons verticales", exact);
     await expect(tool).toBeVisible();
     expect(await browser.evaluate(() => {
       const word = [...document.querySelectorAll("[data-testid='poste-obtenir'] button span")]
@@ -84,7 +86,7 @@ describe("Liaisons verticales reprises dans un poste", () => {
     })).toBe(1);
     await tool.click();
     const dialog = screen.getByTestId("poste-liaisons-verticales");
-    await expect(dialog.getByRole("heading", "Reprendre les liaisons verticales", exact)).toBeVisible();
+    await expect(dialog.getByRole("heading", "Liaisons verticales du poste", exact)).toBeVisible();
     await expect(dialog.getByRole("checkbox", /^EU · PVC · Ø100/)).toBeChecked();
     await expect(dialog.getByRole("checkbox", /^EV · PVC · Ø100/)).not.toBeChecked();
     await expect(dialog.getByRole("checkbox", /^EP · PVC · Ø125/)).not.toBeChecked();
@@ -93,37 +95,64 @@ describe("Liaisons verticales reprises dans un poste", () => {
     expect(await address()).toBe(before);
     const opened = await app.screenshot("MVL02-rubric-in-poste");
 
-    // Retained through the existing entry, every value prefilled and confirmed by the member.
-    await dialog.getByRole("button", "Retenir 25,30 m", exact).click();
-    const entry = screen.getByRole("dialog");
-    await expect(entry.getByLabel("Quantité", exact)).toHaveValue("25,30");
-    await expect(entry.getByLabel("Unité", exact)).toHaveValue("m");
-    await entry.getByRole("button", "Continuer", exact).click();
-    await expect(entry.getByLabel("Source de la quantité")).toHaveValue("documented_calculation");
-    await expect(entry.getByLabel("Note (facultative)")).toHaveValue("Liaisons verticales · EU PVC Ø100 · 2 verticales · rubrique 1, niveaux 1");
-    await entry.getByRole("button", "Enregistrer", exact).click();
-    await expect(detail.getByTestId("poste-detail-decision")).toContainText("saisi");
-    await expect(detail.getByTestId("poste-liaisons-suivi")).toHaveText("La saisie correspond à la rubrique.");
+    // Added in one gesture: no entry dialog, the part written by the server from the rubric, said on the poste.
+    await dialog.getByRole("button", "Ajouter 25,30 m au poste", exact).click();
+    await expect(dialog).toBeHidden();
+    const part = detail.getByTestId("poste-liaisons-part");
+    await expect(part).toContainText("Liaisons verticales · 25,30 m · 2 verticales (EU PVC Ø100)");
+    await expect(part).toContainText("La part correspond à la rubrique.");
+    await expect(part).toContainText("Pas encore au devis : l’envoi des liaisons verticales arrive dans une prochaine version.");
     expect(await address()).toBe(before);
+    expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
+    expect(await readOwnedVerticalParts(seeded.projectId)).toEqual([{ item_id: itemId, active: true, revision: 1, measure: "length",
+      quantity: 25.3, unit: "m", register_revision: 1, stack_revision: 1 }]);
+    // The poste's sum in the affaire's scope: the part alone, the plan's uncertain reading retaining nothing yet; the plan's
+    // own tools stay offered beside the part.
+    await expect(part.getByTestId("poste-liaisons-somme")).toHaveText("Liaisons verticales 25,30 m, sans mesure de plan retenue");
+    await expect(detail.getByTestId("poste-obtenir").getByRole("button", "Saisir une quantité", exact)).toBeVisible();
+    await expect(detail.getByTestId("poste-obtenir").getByRole("button", "Ajouter les liaisons verticales", exact)).toHaveCount(0);
+    const added = await app.screenshot("MVL02-part-added");
 
-    // R+4 corrected by 1,00 m in the cadrage: the rubric now gives 27,30 m, said on the poste, replaced from there.
+    // The table's « Retenu au devis » holds the part, said not yet at the estimate, partial while the plan is undecided.
+    await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+    await waitForHydration(browser);
+    await expect(ui.locator('table[aria-label="Postes du métré"]')).toBeVisible();
+    const retainedCell = () => browser.evaluate((id) => {
+      const table = document.querySelector<HTMLTableElement>('table[aria-label="Postes du métré"]');
+      const row = document.querySelector<HTMLTableRowElement>(`[data-testid="poste-${id}"]`);
+      if (!table?.tHead || !row) return null;
+      const headers = Array.from(table.tHead.rows[0].cells).map((cell) => cell.textContent?.trim());
+      return row.cells[headers.indexOf("Retenu au devis")]?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+    }, itemId);
+    await expect.poll(retainedCell).toBe("25,3 m partiel dont liaisons verticales (pas encore au devis)");
+    const table = await app.screenshot("MVL02-table-retained");
+
+    // R+4 corrected by 1,00 m in the cadrage: the rubric now gives 27,30 m, said on the poste, updated there in one click.
     await saveStack(1, levels.map((level) => ({ ...level, altitude_m: level.level === "R+4" ? level.altitude_m + 1 : level.altitude_m })));
     await app.open(detailUrl);
     await waitForHydration(browser);
-    const follow = detail.getByTestId("poste-liaisons-suivi");
-    await expect(follow).toContainText("La rubrique donne maintenant 27,30 m (retenu : 25,30 m).");
+    await expect(part).toContainText("La rubrique donne maintenant 27,30 m (retenu : 25,30 m).");
     const changed = await app.screenshot("MVL02-rubric-changed");
-    await follow.getByRole("button", "Remplacer la saisie par 27,30 m", exact).click();
-    await expect(entry.getByLabel("Quantité", exact)).toHaveValue("27,30");
-    await entry.getByRole("button", "Continuer", exact).click();
-    await expect(entry.getByLabel("Note (facultative)")).toHaveValue("Liaisons verticales · EU PVC Ø100 · 2 verticales · rubrique 1, niveaux 2");
-    await entry.getByRole("button", "Remplacer la saisie", exact).click();
-    await expect(follow).toHaveText("La saisie correspond à la rubrique.");
+    await part.getByRole("button", "Mettre à jour", exact).click();
+    await expect(part).toContainText("Liaisons verticales · 27,30 m");
+    await expect(part).toContainText("La part correspond à la rubrique.");
+    expect(await readOwnedVerticalParts(seeded.projectId)).toEqual([expect.objectContaining({ active: true, revision: 2, quantity: 27.3,
+      stack_revision: 2 })]);
 
-    const entries = await readOwnedEntries(seeded.projectId);
-    expect(entries).toEqual([expect.objectContaining({ item_id: itemId, quantity: 27.3, unit: "m", category: "documented_calculation",
-      note: "Liaisons verticales · EU PVC Ø100 · 2 verticales · rubrique 1, niveaux 2" })]);
+    // In the plan's scope the part is not counted: the poste says it belongs to no plan.
+    await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${itemId}&plan=${plan.fileId}&lecture=${plan.jobId}`);
+    await waitForHydration(browser);
+    await expect(part.getByTestId("poste-liaisons-somme"))
+      .toHaveText("La part des liaisons verticales n’appartient à aucun plan : elle compte dans le total de l’affaire, pas dans celui d’un plan.");
+
+    // Withdrawn: the part leaves the total, its row stays as withdrawn, the tool is offered again.
+    await part.getByRole("button", "Retirer", exact).click();
+    await expect(part).toBeHidden();
+    await expect(detail.getByRole("button", "Ajouter les liaisons verticales", exact)).toBeVisible();
+    const parts = await readOwnedVerticalParts(seeded.projectId);
+    expect(parts).toEqual([expect.objectContaining({ item_id: itemId, active: false, revision: 3, quantity: 27.3 })]);
+    expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
     await member.auth.signOut();
-    await recordEvidence(army, "MVL02", { projectId: seeded.projectId, itemId, entries, screenshots: [opened, changed] });
+    await recordEvidence(army, "MVL02", { projectId: seeded.projectId, itemId, parts, screenshots: [opened, added, table, changed] });
   });
 });

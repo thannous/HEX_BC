@@ -12,6 +12,7 @@ import {
   type ItemTablePoste,
   type ItemTableRow,
   type ItemTableScope,
+  type ItemVerticalPart,
 } from "./item-table";
 import type { ItemListOrigin } from "./item-comparison";
 import type { ItemRemeasurePreview, ItemTableResponse } from "./item-table-contracts";
@@ -97,6 +98,8 @@ export function fixtureItemTable(input: {
   canReview?: boolean;
   listed?: boolean;
   listOrigin?: ItemListOrigin | null;
+  /** Postes' vertical parts by item id (read in the affaire's scope only, as the server does). */
+  verticalParts?: Readonly<Record<string, ItemVerticalPart>>;
 }): ItemTableResponse {
   const plans = input.plans ?? FIXTURE_PLANS;
   const scope = input.scope ?? { kind: "affaire" };
@@ -107,7 +110,9 @@ export function fixtureItemTable(input: {
     if (scope.kind === "plan" && !readings.length) return [];
     const entry = (input.entries ?? []).find((value) => value.itemId === item.id
       && (scope.kind === "affaire" ? value.scope === "affaire" : value.planKey === scope.planKey)) ?? null;
-    return [rowOf(item, readings, entry)];
+    const row = rowOf(item, readings, entry);
+    const verticalPart = scope.kind === "affaire" ? input.verticalParts?.[item.id] : undefined;
+    return [verticalPart ? { ...row, verticalPart } : row];
   });
   const facets: ItemTableFacets = {
     states: { to_measure: 0, reading: 0, incomplete: 0, failed: 0, measured: 0, uncertain: 0, not_found: 0 },

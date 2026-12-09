@@ -209,6 +209,8 @@ export type OwnedDecision = { item_id: string; kind: string; reason: string | nu
 export type OwnedEntry = { item_id: string; quantity: number; unit: string; category: string; note: string | null; included: boolean };
 export type OwnedRow = { id: string; is_verified: boolean; verified_by: string | null; is_excluded: boolean; exclusion_reason: string | null };
 export type OwnedAnswer = { item_id: string; outcome: string; quantity: number | null };
+export type OwnedVerticalPart = { item_id: string; active: boolean; revision: number; measure: string; quantity: number; unit: string;
+  register_revision: number; stack_revision: number };
 
 async function json<T>(sql: string): Promise<T> {
   return JSON.parse((await querySql(sql)).at(-1) || "[]") as T;
@@ -218,6 +220,9 @@ export const readOwnedDecisions = (projectId: string) => json<OwnedDecision[]>(`
   from (select item_id, kind, reason, note, revision, actor_id from public.takeoff_item_answer_decisions where project_id = '${projectId}') d;`);
 export const readOwnedEntries = (projectId: string) => json<OwnedEntry[]>(`select coalesce(jsonb_agg(to_jsonb(e) order by e.item_id), '[]')
   from (select item_id, quantity, unit, category, note, included from public.takeoff_item_entries where project_id = '${projectId}') e;`);
+export const readOwnedVerticalParts = (projectId: string) => json<OwnedVerticalPart[]>(`select coalesce(jsonb_agg(to_jsonb(p) order by p.item_id), '[]')
+  from (select item_id, active, revision, measure, quantity::float8 as quantity, unit, register_revision, stack_revision
+    from public.takeoff_item_vertical_parts where project_id = '${projectId}') p;`);
 export const readOwnedRows = (jobId: string) => json<OwnedRow[]>(`select coalesce(jsonb_agg(to_jsonb(r) order by r.id), '[]')
   from (select id, is_verified, verified_by, is_excluded, exclusion_reason from public.takeoff_items where job_id = '${jobId}') r;`);
 export const readOwnedAnswers = (projectId: string) => json<OwnedAnswer[]>(`select coalesce(jsonb_agg(to_jsonb(a) order by a.item_id), '[]')

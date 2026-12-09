@@ -13,6 +13,7 @@ import {
   ITEM_REVIEW_GESTURES,
   ITEM_REVIEW_LIMITS,
   ITEM_SET_ASIDE_REASONS,
+  ITEM_VERTICAL_PART_STATUSES,
   type ItemTableLine,
 } from "@/lib/takeoff/item-table";
 import { ITEM_LIST_ORIGINS } from "@/lib/takeoff/item-comparison";
@@ -140,6 +141,34 @@ export const itemReviewTargetSchema = z.object({
     entryRevision: count.describe("Révision de la saisie du plan qui tient lieu de cette réponse dans la portée de l’affaire (0 sans saisie ou dans la portée d’un plan)."),
     marksRevision: count.optional().describe("Révision des repères comptés de la réponse que la sélection a vue (0 sans repères ; absente, comptée 0) : une acceptance la compare.") })
     .strict()).max(ITEM_REVIEW_LIMITS.answers),
+  verticalRevision: count.optional().describe("Dans la portée de l’affaire, révision de la part verticale du poste que la sélection a vue (absente : jamais posée). Une sélection qui ne la porte pas est périmée sur un poste qui en a une. Présente seulement si la demande porte verticalPart=1."),
+}).strict();
+
+/** A poste's vertical part as a line gives it (lot 2c): asked for by name (`verticalPart=1`). */
+export const itemVerticalPartSchema = z.object({
+  id: uuid,
+  revision: count,
+  active: z.boolean(),
+  measure: z.enum(["length", "slabs"]),
+  quantity: positiveQuantity,
+  unit: entryUnit,
+  scope: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("all") }).strict(),
+    z.object({ kind: z.literal("shaft"), id: uuid, number: z.number().int().min(1).max(999), label: z.string().nullable() }).strict(),
+    z.object({ kind: z.literal("outside") }).strict(),
+  ]),
+  lines: z.array(z.object({ nature: z.string().min(1).max(8), materialKey: z.string().max(120), diameterKey: z.string().max(40),
+    material: z.string().max(60).nullable(), diameter: z.string().max(20).nullable() }).strict()).min(1).max(1200),
+  verticals: count,
+  leftOut: count,
+  registerRevision: count,
+  stackRevision: count,
+  listRevision: count,
+  setBy: uuid,
+  setAt: timestamp,
+  status: z.enum(ITEM_VERTICAL_PART_STATUSES).describe(
+    "counted (ajoutée aux mesures des plans), whole_entry (un total saisi pour toute l’affaire la remplace), set_aside (toutes les réponses écartées), "
+    + "unit_changed (pas dans l’unité du poste : elle ne compte pas), unit_conflict (pas de total dans une seule unité), withdrawn (retirée)."),
 }).strict();
 
 const lineSchema = z.object({
@@ -161,6 +190,7 @@ const lineSchema = z.object({
     alternativeQuantity: quantity.nullable(), alternativeUnit: unit, allowCount: z.boolean(), allowAlternative: z.boolean() }).strict().optional(),
   wholeEntry: z.object({ quantity, unit, included: z.boolean() }).strict().optional(),
   retained: z.object({ quantity, unit, source: z.enum(["measured", "entered", "verified_count", "mixed"]), partial: z.boolean() }).strict().nullable(),
+  verticalPart: itemVerticalPartSchema.optional().describe("Dans la portée de l’affaire, la part verticale du poste et ce que la ligne en fait. Présente seulement si la demande porte verticalPart=1."),
   entry: entrySchema.nullable(),
   gap: z.object({ quantity, unit: unit.nullable().optional()
     .describe("Unité de la quantité à retenir. Présente seulement si la demande porte gapUnit=1."),
@@ -234,11 +264,14 @@ export type ItemTableLineResponse = z.infer<typeof itemTableLineResponseSchema>;
 /** The journal's events of one item: what each review gesture did to it, and who, newest first, by pages. */
 export const ITEM_HISTORY_EVENTS = ["accepted", "set_aside", "reinstated", "entered", "entry_included", "row_verified",
   "row_excluded", "row_restored"] as const;
+/** The vertical part's journal (lot 2c), merged into a poste's history for a client that asks for it (`verticalPart=1`). */
+export const ITEM_VERTICAL_HISTORY_EVENTS = ["vertical_set", "vertical_updated", "vertical_withdrawn"] as const;
 export const ITEM_HISTORY_LIMIT = { default: 20, max: 100 } as const;
 
 export const itemHistoryQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(ITEM_HISTORY_LIMIT.max).default(ITEM_HISTORY_LIMIT.default),
+  verticalPart: z.literal("1").optional(),
 }).strict();
 
 export const itemHistoryResponseSchema = z.object({
@@ -246,7 +279,9 @@ export const itemHistoryResponseSchema = z.object({
   itemId: uuid,
   events: z.array(z.object({
     id: count,
-    event: z.enum(ITEM_HISTORY_EVENTS),
+    source: z.enum(["review", "vertical"]).optional()
+      .describe("Journal de l’événement : décisions de revue ou part verticale. Présent seulement si la demande porte verticalPart=1 ; l’identifiant n’est unique que dans son journal."),
+    event: z.enum([...ITEM_HISTORY_EVENTS, ...ITEM_VERTICAL_HISTORY_EVENTS]),
     planKey: planKey.nullable(),
     takeoffItemId: uuid.nullable(),
     before: z.record(z.string(), z.unknown()).nullable(),
@@ -266,6 +301,7 @@ export type ItemTableResponseLine = ItemTableResponse["page"]["lines"][number];
 
 export const itemSelectionRequestSchema = z.object({
   entry_plans: z.literal(true).optional(),
+  vertical_part: z.literal(true).optional().describe("Joindre à chaque cible la révision de la part verticale du poste (verticalRevision)."),
   command_version: z.literal(ITEM_REVIEW_COMMAND_VERSION),
   scope: itemTableScopeSchema,
   selection: z.discriminatedUnion("kind", [

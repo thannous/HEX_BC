@@ -3,12 +3,14 @@ import { StrictMode, type ReactNode } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// « Liaisons verticales » in the poste's « Obtenir la quantité » (lot 2b; PosteVerticalLinks.tsx, vertical-register-poste.ts),
-// through the screen's own entry, as the hand measures' « Retenir ». Ways it could mislead, written with the feature:
-// - a quantity retained without the member's confirmation, or a figure read before the rubric changed;
-// - the tool offered where no entry is (a reader, a poste in m²) or where the rubric holds nothing;
+// « Liaisons verticales » on a poste (lots 2b and 2c; PosteVerticalLinks.tsx, vertical-register-poste.ts): the rubric's
+// lines added to the poste as its vertical part, in one gesture. Ways it could mislead, written with the feature:
+// - a part written without the member's confirmation, or from a figure read before the rubric changed;
+// - a total that is not the sum the poste shows, or a part that disappears silently (a plan's scope, a withdrawal);
+// - the tool offered to a reader, on a poste in m² or a lump sum, or where the rubric holds nothing; or refused after a
+//   measure, a retained quantity or a send;
 // - a dialog that moves the poste's screen to another address;
-// - afterwards, a figure guessed for a line that is gone, or a warning on a note the member rewrote.
+// - afterwards, a figure guessed for a line that is gone, or an update taken without reading the rubric again.
 // The table's client and the rubric's server actions are replaced by fixtures; pdfjs by a document of nine pages.
 // Every value is invented.
 
@@ -36,9 +38,9 @@ const client = vi.hoisted(() => ({
 vi.mock("@/lib/takeoff/item-table-client", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/takeoff/item-table-client")>(), ...client,
 }));
-const rubric = vi.hoisted(() => ({ count: vi.fn(), load: vi.fn(), read: vi.fn() }));
+const rubric = vi.hoisted(() => ({ count: vi.fn(), load: vi.fn(), read: vi.fn(), write: vi.fn() }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-vertical-register-poste", () => ({
-  countTakeoffVerticalsAction: rubric.count, loadPosteVerticalRegisterAction: rubric.load }));
+  countTakeoffVerticalsAction: rubric.count, loadPosteVerticalRegisterAction: rubric.load, writePosteVerticalPartAction: rubric.write }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-vertical-register", () => ({
   loadTakeoffVerticalRegisterAction: rubric.read, saveTakeoffVerticalRegisterAction: vi.fn() }));
 vi.mock("@/lib/affaires/intake-upload-client", () => ({ addFileToDossier: vi.fn() }));
@@ -69,11 +71,13 @@ window.history.replaceState = (data: unknown, unused: string, url?: string | URL
 
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import { entryPlans } from "@/lib/takeoff/item-entry-choice";
-import type { ItemEntryView, ItemTablePoste } from "@/lib/takeoff/item-table";
+import type { ItemEntryView, ItemTablePoste, ItemVerticalPart } from "@/lib/takeoff/item-table";
 import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import type { StoredVertical, StoredVerticalRegister, StoredVerticalRun, VerticalLevel } from "@/lib/takeoff/vertical-register";
+import { rubricSelection, rubricView, verticalPartFacts, type PosteVerticalMeasure } from "@/lib/takeoff/vertical-register-poste";
+import type { PosteVerticalPartCommand } from "@/lib/takeoff/vertical-register-poste-server";
 import { DETAIL_ITEMS, DETAIL_PLANS, DETAIL_PROJECT, DETAIL_READINGS, ITEMS, JOB_RDC, PLAN_RDC, fixtureMeasureReview, planViews,
 } from "@/lib/takeoff/item-detail.test-fixtures";
 import { fixtureItemTable } from "@/lib/takeoff/item-table.test-fixtures";
@@ -104,29 +108,52 @@ const MOVED: StoredVerticalRegister = { ...BASE, revision: 8, stack_revision: 4,
 /** R+3 corrected again, one metre higher still: the EU line gives 24,50 ml. */
 const MOVED_AGAIN: StoredVerticalRegister = { ...BASE, revision: 9, stack_revision: 5,
   levels: LEVELS.map((level) => (level.level === "R+3" ? { ...level, altitude_m: 22 } : level)) };
-/** The EU and EV lines: the EV column's last tronçon is to complete, so the note's lines leave one out. */
-const NOTE = "Liaisons verticales · EU PVC Ø100 ; EV PVC Ø100 · 3 verticales · rubrique 7, niveaux 3";
-/** The EU line alone: nothing left out. */
-const NOTE_EU = "Liaisons verticales · EU PVC Ø100 · 2 verticales · rubrique 7, niveaux 3";
-const ORIGIN = "Longueur des lignes cochées de la rubrique « Liaisons verticales ».";
+
+/** The part the server would write for these natures of the rubric (the lib computes its facts, as the server does). */
+function partOf(natures: string[], options: { revision?: number; active?: boolean; register?: StoredVerticalRegister;
+  measure?: PosteVerticalMeasure; unit?: string } = {}): ItemVerticalPart {
+  const view = rubricView(options.register ?? BASE);
+  const measure = options.measure ?? "length";
+  const keys = view.lines!.filter((line) => natures.includes(line.nature)).map((line) => line.key);
+  const facts = verticalPartFacts(view, rubricSelection(view.lines!, keys, measure), measure, options.unit ?? "ml")!;
+  return { ...facts, id: uid(700), revision: options.revision ?? 1, active: options.active ?? true, listRevision: 3, setBy: uid(999),
+    setAt: "2026-12-09T09:30:00Z" };
+}
 
 type Scenario = { canReview: boolean; sent: boolean; unit: string; verticals: number; register: StoredVerticalRegister; entries: ItemEntryView[];
-  qualifiers: { network?: string | null; material?: string | null; diameter?: string | null } };
+  qualifiers: { network?: string | null; material?: string | null; diameter?: string | null }; part: ItemVerticalPart | null };
 let scenario: Scenario;
 const ok = <T,>(data: T) => ({ ok: true as const, data });
+const refusal = (message: string) => ({ ok: false as const, error: { status: 409, code: "CONFLICT", message, retryable: false } });
 const readings = () => DETAIL_READINGS.map((reading) => (reading.itemId === ITEMS.notFound && reading.planKey === PLAN_RDC
   ? { ...reading, sent: scenario.sent, entry: scenario.entries.find((entry) => entry.planKey === PLAN_RDC) ?? null } : reading));
 const items = (): ItemTablePoste[] => DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound
   ? { ...item, label: "Chute EU PVC Ø100", expectedUnit: scenario.unit } : item));
 const tableOf = (request: Partial<ItemTableAddress> = {}) => fixtureItemTable({ items: items(), readings: readings(), entries: scenario.entries,
   plans: DETAIL_PLANS, canReview: scenario.canReview, limit: 50, scope: request.scope, filter: request.filter, offset: request.offset,
-  focusItemId: request.focusItemId ?? null });
-const entry = (quantity: number, note: string | null, unit = "ml"): ItemEntryView => ({ itemId: ITEMS.notFound, scope: "plan", planKey: PLAN_RDC,
-  revision: 1, quantity, unit, category: "documented_calculation", note, included: true, actorId: JOB_RDC, at: "2026-12-09T09:00:00Z",
+  focusItemId: request.focusItemId ?? null, verticalParts: scenario.part ? { [ITEMS.notFound]: scenario.part } : {} });
+/** Six metres entered on the RDC plan: the plans' part of the total. */
+const entry = (quantity = 6, unit = "ml"): ItemEntryView => ({ itemId: ITEMS.notFound, scope: "plan", planKey: PLAN_RDC,
+  revision: 1, quantity, unit, category: "site_survey", note: null, included: true, actorId: JOB_RDC, at: "2026-12-09T09:00:00Z",
   previous: null });
+/** What the server answers a command with: the part it computed from the rubric, written. */
+function serverWrites(command: PosteVerticalPartCommand) {
+  const revision = (scenario.part?.revision ?? 0) + 1;
+  if (command.gesture === "withdraw") {
+    scenario.part = { ...scenario.part!, active: false, revision };
+    return ok({ part: scenario.part, action: "withdrawn" as const, replayed: false });
+  }
+  const view = rubricView(scenario.register, command.scope.kind === "affaire" ? { kind: "affaire" } : { kind: "unshafted" });
+  const natures = view.lines!.filter((line) => command.keys.includes(line.key)).map((line) => line.nature);
+  const action = scenario.part?.active ? "updated" as const : "set" as const;
+  scenario.part = { ...partOf(natures, { register: scenario.register, unit: scenario.unit,
+    measure: scenario.unit === "u" ? "slabs" : "length" }), revision };
+  return ok({ part: scenario.part, action, replayed: false });
+}
 
 beforeEach(() => {
-  scenario = { canReview: true, sent: false, unit: "ml", verticals: 4, register: BASE, entries: [], qualifiers: { material: "PVC", diameter: "Ø100" } };
+  scenario = { canReview: true, sent: false, unit: "ml", verticals: 4, register: BASE, entries: [], qualifiers: { material: "PVC", diameter: "Ø100" },
+    part: null };
   client.fetchItemTable.mockImplementation(async (_project: string, request: ItemTableAddress) => tableOf(request));
   client.fetchItemLine.mockImplementation(async (projectId: string, itemId: string) => {
     const read = tableOf();
@@ -142,6 +169,7 @@ beforeEach(() => {
   rubric.count.mockImplementation(async () => ok(scenario.verticals));
   rubric.load.mockImplementation(async () => ok({ register: scenario.register, qualifiers: scenario.qualifiers }));
   rubric.read.mockImplementation(async () => ok({ ...scenario.register, can_write: true }));
+  rubric.write.mockImplementation(async (command: PosteVerticalPartCommand) => serverWrites(command));
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://app.test");
     if (url.pathname.includes("/takeoff/plan-traces")) return Response.json({ ok: false, error: { code: "NOT_FOUND", message: "x" } }, { status: 404 });
@@ -150,7 +178,8 @@ beforeEach(() => {
     return view ? Response.json({ ok: true, data: view })
       : Response.json({ ok: false, error: { code: "TAKEOFF_ITEM_DETAIL_PLAN_NOT_FOUND", message: "x" } }, { status: 404 });
   }));
-  vi.stubGlobal("crypto", { ...globalThis.crypto, randomUUID: () => "91111111-1111-4111-8111-111111111111" });
+  let intents = 0;
+  vi.stubGlobal("crypto", { ...globalThis.crypto, randomUUID: () => `91111111-1111-4111-8111-${String(++intents).padStart(12, "0")}` });
 });
 
 afterEach(() => {
@@ -168,13 +197,14 @@ function StrictFreshCache({ children }: { children: ReactNode }) {
 }
 
 let member = 0;
-function open(wrapper = FreshCache) {
+/** The poste's one screen, from the affaire's table (its whole scope) or from the table filtered on the RDC plan. */
+function open(options: { planScope?: boolean; wrapper?: typeof FreshCache } = {}) {
   const href = takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC,
-    from: `postePlan=${PLAN_RDC}&tab=jobs` });
+    from: options.planScope ? `postePlan=${PLAN_RDC}&tab=jobs` : "tab=jobs" });
   const url = new URL(href, "https://app.test");
   window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   member += 1;
-  return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey={`tenant:member-${member}`} />, { wrapper });
+  return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey={`tenant:member-${member}`} />, { wrapper: options.wrapper ?? FreshCache });
 }
 
 async function settle() {
@@ -184,15 +214,21 @@ async function settle() {
 const here = () => `${window.location.pathname}${window.location.search}`;
 const evidence = () => within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }));
 const tools = () => within(evidence().getByRole("region", { name: "Obtenir la quantité" }));
-const rubricDialog = () => within(screen.getByRole("dialog", { name: "Reprendre les liaisons verticales" }));
-const entryDialog = () => within(screen.getByRole("dialog"));
+const TOOL = "Ajouter les liaisons verticales";
+const rubricDialog = () => within(screen.getByRole("dialog", { name: "Liaisons verticales du poste" }));
 const line = (name: string) => rubricDialog().getByRole("checkbox", { name: new RegExp(`^${name}`) });
+const part = () => within(evidence().getByRole("region", { name: "Liaisons verticales du poste" }));
+/** The part's heading line, whose figure, verticals and lines sit in several elements. */
+const heading = () => part().getByText((_, element) => element?.tagName === "P" && /^Liaisons verticales · /.test(element.textContent ?? ""));
+const written = () => rubric.write.mock.calls.map(([command]) => command as PosteVerticalPartCommand);
+const EU_KEY = rubricView(BASE).lines!.find((value) => value.nature === "EU")!.key;
+const EV_KEY = rubricView(BASE).lines!.find((value) => value.nature === "EV")!.key;
 
-describe("TakeoffItemDetailScreen, « Liaisons verticales »", () => {
-  it("opens over the poste's one address with its lines ticked, then the usual entry prefilled, nothing sent", async () => {
+describe("TakeoffItemDetailScreen, « Liaisons verticales » added to the poste", () => {
+  it("adds the poste's lines in one gesture, over the poste's one address, then shows the part in its total", async () => {
     open();
     await settle();
-    const tool = await tools().findByRole("button", { name: "Reprendre les liaisons verticales" });
+    const tool = await tools().findByRole("button", { name: TOOL });
     expect(tools().getByRole("button", { name: "Saisir une quantité" })).toBeVisible();
     const address = here();
     fireEvent.click(tool);
@@ -203,269 +239,391 @@ describe("TakeoffItemDetailScreen, « Liaisons verticales »", () => {
     expect(line("EV · PVC · Ø100")).not.toBeChecked();
     expect(line("EP · PVC · Ø125")).not.toBeChecked();
     expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 18,50 ml · 2 verticales");
-    expect(rubricDialog().queryByText(/pas compté dans ce total/)).not.toBeInTheDocument();
     fireEvent.click(line("EV · PVC · Ø100"));
     expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 24,50 ml · 3 verticales");
     expect(rubricDialog().getByText(/1 tronçon « à compléter » n’est pas compté dans ce total\./)).toBeVisible();
     expect(rubricDialog().getByRole("link", { name: "Compléter la rubrique" }))
       .toHaveAttribute("href", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff/liaisons-verticales`);
-    // Ticks change the sum, which the button retains.
-    fireEvent.click(line("EP · PVC · Ø125"));
-    expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 33,50 ml · 4 verticales");
-    fireEvent.click(line("EP · PVC · Ø125"));
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 24,50 ml" }));
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeInTheDocument());
-    expect(rubric.load).toHaveBeenCalledTimes(2);
-    expect(entryDialog().getByLabelText("Quantité")).toHaveValue("24,50");
-    expect(entryDialog().getByLabelText("Unité")).toHaveValue("ml");
-    expect(entryDialog().getByText(ORIGIN)).toBeInTheDocument();
-    fireEvent.click(entryDialog().getByRole("button", { name: "Continuer" }));
-    await waitFor(() => expect(entryDialog().getByLabelText("Source de la quantité")).toHaveValue("documented_calculation"));
-    expect(entryDialog().getByLabelText("Note (facultative)")).toHaveValue(NOTE);
-    // The scope is chosen as for any entry: here the plan the list is filtered on.
-    expect(entryDialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC);
+    fireEvent.click(line("EV · PVC · Ø100"));
+    expect(rubric.write).not.toHaveBeenCalled();
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Liaisons verticales du poste" })).not.toBeInTheDocument());
+    // What the server is asked: the selection and the figure shown, at the generations read; no entry is opened.
+    expect(written()).toEqual([{ gesture: "set", projectId: DETAIL_PROJECT, itemId: ITEMS.notFound, expectedRevision: 0,
+      scope: { kind: "affaire" }, keys: [EU_KEY], intentKey: expect.any(String),
+      shown: { quantity: 18.5, unit: "ml", leftOut: 0, registerRevision: 7, stackRevision: 3 } }]);
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    expect((await screen.findAllByText("Liaisons verticales ajoutées au poste : 18,50 ml."))[0]).toBeInTheDocument();
+    await waitFor(() => expect(heading()).toHaveTextContent(/18,50 ml · 2 verticales \(EU PVC Ø100\)/));
+    expect(part().getByTestId("poste-liaisons-somme")).toHaveTextContent("Liaisons verticales 18,50 ml, sans mesure de plan retenue");
+    expect(part().getByText("Pas encore au devis : l’envoi des liaisons verticales arrive dans une prochaine version.")).toBeVisible();
+    expect(await part().findByText("La part correspond à la rubrique.")).toBeVisible();
     expect(here()).toBe(address);
+    // The plan still has no quantity retained: its tools stay offered beside the part (review of lot 2c).
+    expect(tools().getByRole("button", { name: "Saisir une quantité" })).toBeVisible();
+    expect(tools().queryByRole("button", { name: TOOL })).not.toBeInTheDocument();
   });
 
-  it("takes the slabs crossed on a poste counted in units", async () => {
+  it("adds the slabs crossed on a poste counted in units", async () => {
     scenario.unit = "u";
     open();
     await settle();
-    fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
     await waitFor(() => expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 6 u · 2 verticales"));
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 6 u" }));
-    await waitFor(() => expect(entryDialog().getByLabelText("Quantité")).toHaveValue("6"));
+    expect(rubricDialog().getByText(/les dalles traversées des lignes cochées, en u\. Elles s’ajoutent aux mesures des plans/)).toBeVisible();
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 6 u au poste" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ shown: { quantity: 6, unit: "u" } }));
   });
 
-  it.each(["ens", "lot", "forfait"])("is not offered on a lump sum (« %s »): slabs are never a quantity of it", async (unit) => {
+  it("ticks nothing and says so when no line is the poste's, and adds nothing untouched", async () => {
+    scenario.qualifiers = { material: "Fonte", diameter: "Ø100" };
+    open();
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
+    await waitFor(() => expect(rubricDialog().getByText("Aucune ligne ne correspond au poste (Fonte, Ø100) : cochez celles à ajouter.")).toBeVisible());
+    expect(rubricDialog().getAllByRole("checkbox").filter((box) => (box as HTMLInputElement).checked)).toEqual([]);
+    expect(rubricDialog().getByRole("button", { name: "Ajouter au poste" })).toBeDisabled();
+  });
+
+  it("writes nothing when the rubric changed meanwhile: it reads it again and shows the new figure", async () => {
+    open();
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    scenario.register = MOVED;
+    rubric.write.mockResolvedValueOnce(refusal("La rubrique a changé : relisez le total."));
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    await waitFor(() => expect(rubricDialog().getByText(/La rubrique a changé : relisez le total\. Les lignes/)).toBeVisible());
+    expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 22,50 ml · 2 verticales");
+    expect(scenario.part).toBeNull();
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 22,50 ml au poste" }));
+    await waitFor(() => expect(written()[1]).toMatchObject({ shown: { quantity: 22.5, registerRevision: 8, stackRevision: 4 } }));
+    // Another content, another intention.
+    expect(written()[1]!.intentKey).not.toBe(written()[0]!.intentKey);
+  });
+
+  it("reads the poste again with the rubric when the poste changed meanwhile: its part's revision, then its unit", async () => {
+    open();
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    // Another tab added a part meanwhile.
+    scenario.part = partOf(["EU"], { revision: 1 });
+    rubric.write.mockResolvedValueOnce(refusal("Le poste a changé entre-temps : relisez-le avant de modifier ses liaisons verticales."));
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    await waitFor(() => expect(rubricDialog().getByText(/^Le poste a changé entre-temps/)).toBeVisible());
+    expect(rubricDialog().queryByText(/La rubrique a changé/)).not.toBeInTheDocument();
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Remplacer la part par 18,50 ml" }));
+    await waitFor(() => expect(written()[1]).toMatchObject({ gesture: "set", expectedRevision: 1 }));
+  });
+
+  it("takes the poste's new unit when it changed while the dialog was open", async () => {
+    open();
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    scenario.unit = "m";
+    rubric.write.mockResolvedValueOnce(refusal("Le poste a changé entre-temps : relisez-le avant de modifier ses liaisons verticales."));
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    fireEvent.click(await rubricDialog().findByRole("button", { name: "Ajouter 18,50 m au poste" }));
+    await waitFor(() => expect(written()[1]).toMatchObject({ expectedRevision: 0, shown: { quantity: 18.5, unit: "m" } }));
+  });
+
+  it("says a refusal in the dialog, writes nothing, and keeps the same intention for the same content", async () => {
+    open();
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    rubric.write.mockResolvedValueOnce({ ok: false, error: { status: 503, code: "UNAVAILABLE", message: "Service indisponible.", retryable: true } });
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    expect(await rubricDialog().findByRole("alert")).toHaveTextContent("Service indisponible.");
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    await waitFor(() => expect(written()).toHaveLength(2));
+    expect(written()[1]!.intentKey).toBe(written()[0]!.intentKey);
+  });
+
+  it("locks the ticks and the gaine while the part is written", async () => {
+    open();
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    let release: () => void = () => undefined;
+    rubric.write.mockImplementationOnce((command: PosteVerticalPartCommand) => new Promise((resolve) => {
+      release = () => resolve(serverWrites(command));
+    }));
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    await waitFor(() => expect(line("EV · PVC · Ø100")).toBeDisabled());
+    expect(rubricDialog().getByLabelText("Gaine")).toBeDisabled();
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Liaisons verticales du poste" })).not.toBeInTheDocument());
+  });
+
+  it("writes under a development double mount (StrictMode): the dialog closes, it is not left busy", async () => {
+    open({ wrapper: StrictFreshCache });
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Liaisons verticales du poste" })).not.toBeInTheDocument());
+    expect(rubric.write).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the gaine even when the rubric holds a single one", async () => {
+    scenario.register = { ...BASE, verticals: BASE.verticals.filter((vertical) => vertical.shaft_id === GT1) };
+    scenario.verticals = 2;
+    open();
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
+    const gaine = await rubricDialog().findByLabelText("Gaine");
+    expect(within(gaine).getAllByRole("option").map((option) => option.textContent)).toEqual(["Toute l’affaire", "GT 1"]);
+    fireEvent.change(gaine, { target: { value: `gt:${GT1}` } });
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ scope: { kind: "shaft", id: GT1 } }));
+  });
+
+  it.each([
+    ["a quantity entered on a plan", () => { scenario.entries = [entry()]; }],
+    ["a plan sent to the estimate", () => { scenario.sent = true; }],
+  ])("is offered after %s, with its own rule", async (_case, given) => {
+    given();
+    open();
+    await settle();
+    await waitFor(() => expect(evidence().getByRole("heading", { name: "Chute EU PVC Ø100" })).toBeVisible());
+    expect(await evidence().findByRole("button", { name: TOOL })).toBeVisible();
+  });
+
+  it.each([
+    ["on a poste in m²", "m2"], ["on a lump sum (ens)", "ens"], ["on a lump sum (forfait)", "forfait"],
+  ])("is not offered %s, and the rubric is not read", async (_case, unit) => {
     scenario.unit = unit;
     open();
     await settle();
     expect(await tools().findByRole("button", { name: "Saisir une quantité" })).toBeVisible();
     await settle();
-    expect(tools().queryByRole("button", { name: "Reprendre les liaisons verticales" })).not.toBeInTheDocument();
+    expect(evidence().queryByRole("button", { name: TOOL })).not.toBeInTheDocument();
     expect(rubric.count).not.toHaveBeenCalled();
   });
 
-  it("ticks nothing and says so when no line is the poste's, and retains nothing untouched", async () => {
-    scenario.qualifiers = { material: "Fonte", diameter: "Ø100" };
-    open();
-    await settle();
-    fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
-    await waitFor(() => expect(rubricDialog().getByText("Aucune ligne ne correspond au poste (Fonte, Ø100) : cochez celles à reprendre.")).toBeVisible());
-    expect(rubricDialog().getAllByRole("checkbox").filter((box) => (box as HTMLInputElement).checked)).toEqual([]);
-    expect(rubricDialog().getByRole("button", { name: "Retenir" })).toBeDisabled();
-  });
-
-  it("reads the rubric again before the entry: changed meanwhile, it shows the new figure and prefills nothing", async () => {
-    open();
-    await settle();
-    fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
-    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
-    scenario.register = MOVED;
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 18,50 ml" }));
-    await waitFor(() => expect(rubricDialog().getByText(/La rubrique a changé depuis l’ouverture/)).toBeVisible());
-    expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 22,50 ml · 2 verticales");
-    expect(screen.queryByRole("dialog", { name: "Saisir une quantité" })).not.toBeInTheDocument();
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 22,50 ml" }));
-    await waitFor(() => expect(entryDialog().getByLabelText("Quantité")).toHaveValue("22,50"));
-  });
-
-  it("locks the ticks and the gaine while « Retenir » reads the rubric again", async () => {
-    open();
-    await settle();
-    fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
-    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
-    let release: () => void = () => undefined;
-    rubric.load.mockImplementationOnce(() => new Promise((resolve) => {
-      release = () => resolve(ok({ register: scenario.register, qualifiers: scenario.qualifiers }));
-    }));
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 18,50 ml" }));
-    await waitFor(() => expect(line("EV · PVC · Ø100")).toBeDisabled());
-    expect(rubricDialog().getByLabelText("Gaine")).toBeDisabled();
-    await act(async () => { release(); });
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeInTheDocument());
-  });
-
-  it("retains under a development double mount (StrictMode): the entry opens, the dialog is not left busy", async () => {
-    open(StrictFreshCache);
-    await settle();
-    fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
-    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 18,50 ml" }));
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeInTheDocument());
-  });
-
-  it("offers the gaine even when the rubric holds a single one: its note then follows that gaine only", async () => {
-    scenario.register = { ...BASE, verticals: BASE.verticals.filter((vertical) => vertical.shaft_id === GT1) };
-    scenario.verticals = 2;
-    open();
-    await settle();
-    fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
-    const gaine = await rubricDialog().findByLabelText("Gaine");
-    expect(within(gaine).getAllByRole("option").map((option) => option.textContent)).toEqual(["Toute l’affaire", "GT 1"]);
-  });
-
-  it("is not offered on a poste in m², beside « Saisir », and the rubric is not read", async () => {
-    scenario.unit = "m2";
-    open();
-    await settle();
-    expect(await tools().findByRole("button", { name: "Saisir une quantité" })).toBeVisible();
-    await settle();
-    expect(tools().queryByRole("button", { name: "Reprendre les liaisons verticales" })).not.toBeInTheDocument();
-    expect(rubric.count).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["a member who may read but not review", () => { scenario.canReview = false; }, false],
-    ["a poste whose plan is sent to the estimate", () => { scenario.sent = true; }, true],
-  ])("is not offered, as « Saisir » is not, to %s", async (_case, given, counted) => {
-    given();
+  it("is not offered to a member who may read but not review, who never reads the rubric for it", async () => {
+    scenario.canReview = false;
     open();
     await settle();
     await waitFor(() => expect(evidence().getByRole("heading", { name: "Chute EU PVC Ø100" })).toBeVisible());
     await settle();
-    expect(evidence().queryByRole("button", { name: "Reprendre les liaisons verticales" })).not.toBeInTheDocument();
-    expect(evidence().queryByRole("button", { name: "Saisir une quantité" })).not.toBeInTheDocument();
-    // A member without the review right never reads the rubric for it.
-    if (!counted) expect(rubric.count).not.toHaveBeenCalled();
+    expect(evidence().queryByRole("button", { name: TOOL })).not.toBeInTheDocument();
+    expect(rubric.count).not.toHaveBeenCalled();
   });
 
-  it("is not offered while the affaire's rubric holds no vertical", async () => {
+  it("is not offered while the affaire's rubric holds no vertical, and appears when the window comes back", async () => {
     scenario.verticals = 0;
     open();
     await settle();
     expect(await tools().findByRole("button", { name: "Saisir une quantité" })).toBeVisible();
     await waitFor(() => expect(rubric.count).toHaveBeenCalled());
     await settle();
-    expect(tools().queryByRole("button", { name: "Reprendre les liaisons verticales" })).not.toBeInTheDocument();
-    // Filled in another tab: the window comes back, the tool appears without a reload.
+    expect(evidence().queryByRole("button", { name: TOOL })).not.toBeInTheDocument();
     scenario.verticals = 4;
     await act(async () => { window.dispatchEvent(new Event("focus")); });
-    expect(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" })).toBeVisible();
+    expect(await tools().findByRole("button", { name: TOOL })).toBeVisible();
   });
 });
 
-describe("TakeoffItemDetailScreen, the entry the rubric gave, afterwards", () => {
-  const followed = () => within(evidence().getByTestId("poste-liaisons-suivi"));
-
-  it("says the entry agrees with the rubric", async () => {
-    scenario.entries = [entry(18.5, NOTE_EU)];
+describe("TakeoffItemDetailScreen, the poste's vertical part afterwards", () => {
+  it("shows the sum the total makes with the plans, and agrees with the rubric", async () => {
+    scenario.entries = [entry()];
+    scenario.part = partOf(["EU"]);
     open();
     await settle();
-    expect(await evidence().findByText("La saisie correspond à la rubrique.")).toBeVisible();
-    expect(evidence().queryByRole("button", { name: /Remplacer la saisie/ })).not.toBeInTheDocument();
-    expect(followed().queryByText(/pas compté dans ce total/)).not.toBeInTheDocument();
+    expect(await part().findByTestId("poste-liaisons-somme")).toHaveTextContent("Plans 6,00 ml + liaisons verticales 18,50 ml = 24,50 ml");
+    // The retained figure says it is not the plans' alone.
+    expect(evidence().getAllByText(/^Retenu.* \+ liaisons verticales$/).length).toBeGreaterThan(0);
+    // Not « au devis »: the part is not sent yet.
+    expect(evidence().queryByText(/^Retenu au devis.*\+ liaisons verticales$/)).not.toBeInTheDocument();
+    expect(heading()).toHaveTextContent("Liaisons verticales · 18,50 ml · 2 verticales (EU PVC Ø100) · rubrique du 9 déc.");
+    expect(await part().findByText("La part correspond à la rubrique.")).toBeVisible();
+    expect(part().queryByRole("button", { name: "Mettre à jour" })).not.toBeInTheDocument();
+    expect(evidence().queryByRole("button", { name: TOOL })).not.toBeInTheDocument();
   });
 
-  it("says, beside agreeing, the tronçons the entry's lines leave out", async () => {
-    scenario.entries = [entry(24.5, NOTE)];
+  it("says, beside agreeing, the tronçons the part's lines leave out", async () => {
+    scenario.part = partOf(["EU", "EV"]);
     open();
     await settle();
-    expect(await evidence().findByText("La saisie correspond à la rubrique.")).toBeVisible();
-    expect(followed().getByText(/1 tronçon « à compléter » n’est pas compté dans ce total\./)).toBeVisible();
-    expect(followed().getByRole("link", { name: "Compléter la rubrique" }))
+    expect(await part().findByText("La part correspond à la rubrique.")).toBeVisible();
+    expect(part().getByText(/1 tronçon « à compléter » n’est pas compté dans ce total\./)).toBeVisible();
+    expect(part().getByRole("link", { name: "Compléter la rubrique" }))
       .toHaveAttribute("href", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff/liaisons-verticales`);
   });
 
-  it("gives the rubric's new figure and replaces the entry through the same prefilled entry, read again first", async () => {
-    scenario.entries = [entry(18.5, NOTE_EU)];
-    scenario.register = MOVED;
+  it("modifies the part from its own lines and replaces it, the revision it was read at expected", async () => {
+    scenario.part = partOf(["EU", "EV"], { revision: 3 });
     open();
     await settle();
-    expect(await evidence().findByText("La rubrique donne maintenant 22,50 ml (retenu : 18,50 ml).")).toBeVisible();
-    const address = here();
-    const reads = rubric.read.mock.calls.length;
-    fireEvent.click(followed().getByRole("button", { name: "Remplacer la saisie par 22,50 ml" }));
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeInTheDocument());
-    expect(rubric.read.mock.calls.length).toBeGreaterThan(reads);
-    expect(entryDialog().getByLabelText("Quantité")).toHaveValue("22,50");
-    fireEvent.click(entryDialog().getByRole("button", { name: "Continuer" }));
-    await waitFor(() => expect(entryDialog().getByLabelText("Note (facultative)"))
-      .toHaveValue("Liaisons verticales · EU PVC Ø100 · 2 verticales · rubrique 8, niveaux 4"));
-    expect(entryDialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC);
-    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
-    expect(here()).toBe(address);
-  });
-
-  it("offers no direct replacement when the lines leave tronçons out: the dialog states them before retaining", async () => {
-    scenario.entries = [entry(24.5, NOTE)];
-    scenario.register = MOVED;
-    open();
-    await settle();
-    expect(await evidence().findByText("La rubrique donne maintenant 28,50 ml (retenu : 24,50 ml).")).toBeVisible();
-    expect(followed().queryByRole("button", { name: /Remplacer la saisie/ })).not.toBeInTheDocument();
-    expect(followed().getByText(/1 tronçon « à compléter » n’est pas compté dans ce total\./)).toBeVisible();
-    expect(followed().getByRole("link", { name: "Compléter la rubrique" })).toBeVisible();
-    fireEvent.click(followed().getByRole("button", { name: "Reprendre les liaisons verticales" }));
+    fireEvent.click(await part().findByRole("button", { name: "Modifier" }));
     await waitFor(() => expect(line("EV · PVC · Ø100")).toBeChecked());
     expect(line("EU · PVC · Ø100")).toBeChecked();
-    expect(rubricDialog().getByText(/Lignes cochées d’après la saisie à remplacer/)).toBeVisible();
+    expect(rubricDialog().getByText(/Lignes cochées d’après la part du poste/)).toBeVisible();
+    fireEvent.click(line("EV · PVC · Ø100"));
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Remplacer la part par 18,50 ml" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ gesture: "set", expectedRevision: 3, keys: [EU_KEY] }));
+    expect((await screen.findAllByText("Part des liaisons verticales mise à jour : 18,50 ml."))[0]).toBeInTheDocument();
+  });
+
+  it("withdraws the part, says so, and offers the tool again on the withdrawn revision", async () => {
+    scenario.part = partOf(["EU"], { revision: 2 });
+    open();
+    await settle();
+    fireEvent.click(await part().findByRole("button", { name: "Retirer" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ gesture: "withdraw", expectedRevision: 2 }));
+    expect((await screen.findAllByText("Liaisons verticales retirées du poste."))[0]).toBeInTheDocument();
+    await waitFor(() => expect(evidence().queryByRole("region", { name: "Liaisons verticales du poste" })).not.toBeInTheDocument());
+    fireEvent.click(await tools().findByRole("button", { name: TOOL }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    await waitFor(() => expect(written()[1]).toMatchObject({ gesture: "set", expectedRevision: 3 }));
+  });
+
+  it("gives the rubric's new figure and takes it in one click, the rubric read again first", async () => {
+    scenario.part = partOf(["EU"]);
+    scenario.register = MOVED;
+    open();
+    await settle();
+    expect(await part().findByText("La rubrique donne maintenant 22,50 ml (retenu : 18,50 ml).")).toBeVisible();
+    const reads = rubric.read.mock.calls.length;
+    fireEvent.click(part().getByRole("button", { name: "Mettre à jour" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ gesture: "set", expectedRevision: 1, scope: { kind: "affaire" }, keys: [EU_KEY],
+      shown: { quantity: 22.5, unit: "ml", leftOut: 0, registerRevision: 8, stackRevision: 4 } }));
+    expect(rubric.read.mock.calls.length).toBeGreaterThan(reads);
+    expect((await screen.findAllByText("Part des liaisons verticales mise à jour : 22,50 ml."))[0]).toBeInTheDocument();
+  });
+
+  it("offers no one-click update when the lines leave tronçons out: « Modifier » states them before writing", async () => {
+    scenario.part = partOf(["EU", "EV"]);
+    scenario.register = MOVED;
+    open();
+    await settle();
+    expect(await part().findByText("La rubrique donne maintenant 28,50 ml (retenu : 24,50 ml).")).toBeVisible();
+    expect(part().queryByRole("button", { name: "Mettre à jour" })).not.toBeInTheDocument();
+    expect(part().getByText(/modifiez-la : les tronçons à compléter y sont signalés/)).toBeVisible();
+    fireEvent.click(part().getByRole("button", { name: "Modifier" }));
+    await waitFor(() => expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 28,50 ml · 3 verticales"));
     expect(rubricDialog().getByText(/1 tronçon « à compléter » n’est pas compté dans ce total\./)).toBeVisible();
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 28,50 ml" }));
-    await waitFor(() => expect(entryDialog().getByLabelText("Quantité")).toHaveValue("28,50"));
-    fireEvent.click(entryDialog().getByRole("button", { name: "Continuer" }));
-    await waitFor(() => expect(entryDialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
-    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Remplacer la part par 28,50 ml" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ keys: [EU_KEY, EV_KEY].sort(), shown: { leftOut: 1 } }));
   });
 
-  it("says so when the figure moved again at the moment of replacing, and opens nothing", async () => {
-    scenario.entries = [entry(18.5, NOTE_EU)];
+  it("says so when the figure moved again at the moment of updating, and writes nothing", async () => {
+    scenario.part = partOf(["EU"]);
     scenario.register = MOVED;
     open();
     await settle();
-    expect(await evidence().findByText("La rubrique donne maintenant 22,50 ml (retenu : 18,50 ml).")).toBeVisible();
+    expect(await part().findByText("La rubrique donne maintenant 22,50 ml (retenu : 18,50 ml).")).toBeVisible();
     scenario.register = MOVED_AGAIN;
-    fireEvent.click(followed().getByRole("button", { name: "Remplacer la saisie par 22,50 ml" }));
-    expect(await followed().findByRole("alert")).toHaveTextContent("La rubrique a encore changé : vérifiez le nouveau chiffre avant de remplacer la saisie.");
-    expect(followed().getByText("La rubrique donne maintenant 24,50 ml (retenu : 18,50 ml).")).toBeVisible();
-    expect(screen.queryByRole("dialog", { name: "Saisir une quantité" })).not.toBeInTheDocument();
+    fireEvent.click(part().getByRole("button", { name: "Mettre à jour" }));
+    expect(await part().findByRole("alert")).toHaveTextContent("La rubrique a encore changé : vérifiez le nouveau chiffre avant de mettre la part à jour.");
+    expect(part().getByText("La rubrique donne maintenant 24,50 ml (retenu : 18,50 ml).")).toBeVisible();
+    expect(rubric.write).not.toHaveBeenCalled();
   });
 
-  it("says so when the rubric cannot be read again, and opens nothing", async () => {
-    scenario.entries = [entry(18.5, NOTE_EU)];
+  it("says so when the rubric cannot be read again, and writes nothing", async () => {
+    scenario.part = partOf(["EU"]);
     scenario.register = MOVED;
     open();
     await settle();
-    expect(await evidence().findByText("La rubrique donne maintenant 22,50 ml (retenu : 18,50 ml).")).toBeVisible();
-    rubric.read.mockRejectedValueOnce(new Error("réseau coupé"));
-    fireEvent.click(followed().getByRole("button", { name: "Remplacer la saisie par 22,50 ml" }));
-    expect(await followed().findByRole("alert")).toHaveTextContent("La rubrique n’a pas pu être relue : la saisie n’est pas ouverte. Réessayez.");
-    expect(screen.queryByRole("dialog", { name: "Saisir une quantité" })).not.toBeInTheDocument();
+    expect(await part().findByText("La rubrique donne maintenant 22,50 ml (retenu : 18,50 ml).")).toBeVisible();
+    rubric.read.mockRejectedValueOnce(new Error(""));
+    fireEvent.click(part().getByRole("button", { name: "Mettre à jour" }));
+    expect(await part().findByRole("alert")).toHaveTextContent("La rubrique n’a pas pu être relue : la part n’est pas modifiée. Réessayez.");
+    expect(rubric.write).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["an hypothesis not included", { category: "hypothesis", included: false }],
-    ["another category", { category: "site_survey" }],
-  ] as const)("compares nothing for %s, even with the rubric's note", async (_case, changes) => {
-    scenario.entries = [{ ...entry(18.5, NOTE_EU), ...changes }];
-    open();
-    await settle();
-    await waitFor(() => expect(evidence().getByText(/Liaisons verticales · EU PVC Ø100/)).toBeVisible());
-    await settle();
-    expect(evidence().queryByTestId("poste-liaisons-suivi")).not.toBeInTheDocument();
-    expect(evidence().queryByText("La saisie correspond à la rubrique.")).not.toBeInTheDocument();
-  });
-
-  it("says plainly a line the note names is gone, with no figure and nothing to replace", async () => {
-    scenario.entries = [entry(24.5, NOTE)];
+  it("says plainly a line the part names is gone, with no figure and nothing to update", async () => {
+    scenario.part = partOf(["EU", "EV"]);
     scenario.register = { ...BASE, revision: 9, verticals: BASE.verticals.filter((vertical) => vertical.nature !== "EV") };
     open();
     await settle();
-    expect(await evidence().findByText(/Cette ligne n’est plus dans la rubrique : EV PVC Ø100\./)).toBeVisible();
-    expect(followed().queryByText(/ml/)).not.toBeInTheDocument();
-    expect(evidence().queryByRole("button", { name: /Remplacer la saisie/ })).not.toBeInTheDocument();
+    expect(await part().findByText(/Cette ligne n’est plus dans la rubrique : EV PVC Ø100\./)).toBeVisible();
+    expect(part().queryByRole("button", { name: "Mettre à jour" })).not.toBeInTheDocument();
   });
 
-  it("compares nothing for a note the member rewrote", async () => {
-    scenario.entries = [entry(24.5, `${NOTE} · vérifié sur coupe AA`)];
-    scenario.register = MOVED;
+  it("says why a whole-affaire entry leaves the part out of the total", async () => {
+    scenario.entries = [{ ...entry(30), scope: "affaire", planKey: null }];
+    scenario.part = partOf(["EU"]);
     open();
     await settle();
-    await waitFor(() => expect(evidence().getByText(/vérifié sur coupe AA/)).toBeVisible());
+    expect(await part().findByTestId("poste-liaisons-somme"))
+      .toHaveTextContent("Un total saisi pour toute l’affaire remplace cette part : elle n’est pas comptée dans le total du poste.");
+  });
+
+  it("in a plan's scope, reads the affaire's part and says it belongs to no plan", async () => {
+    scenario.part = partOf(["EU"]);
+    open({ planScope: true });
     await settle();
-    expect(evidence().queryByTestId("poste-liaisons-suivi")).not.toBeInTheDocument();
-    expect(rubric.read).not.toHaveBeenCalled();
+    expect(await part().findByTestId("poste-liaisons-somme"))
+      .toHaveTextContent("La part des liaisons verticales n’appartient à aucun plan : elle compte dans le total de l’affaire, pas dans celui d’un plan.");
+    expect(heading()).toHaveTextContent(/18,50 ml · 2 verticales/);
+    expect(evidence().queryByRole("button", { name: TOOL })).not.toBeInTheDocument();
+  });
+
+  it("in a plan's scope without a part, offers the tool and writes it for the affaire", async () => {
+    open({ planScope: true });
+    await settle();
+    fireEvent.click(await evidence().findByRole("button", { name: TOOL }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Ajouter 18,50 ml au poste" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ gesture: "set", expectedRevision: 0 }));
+    expect(await part().findByTestId("poste-liaisons-somme")).toHaveTextContent(/n’appartient à aucun plan/);
+  });
+
+  it("reads the poste again when a withdrawal finds it changed, and withdraws the revision read then", async () => {
+    scenario.part = partOf(["EU"], { revision: 2 });
+    open();
+    await settle();
+    await part().findByRole("button", { name: "Retirer" });
+    // Another tab updated the part meanwhile.
+    scenario.part = { ...scenario.part, revision: 3 };
+    rubric.write.mockResolvedValueOnce(refusal("Le poste a changé entre-temps : relisez-le avant de modifier ses liaisons verticales."));
+    fireEvent.click(part().getByRole("button", { name: "Retirer" }));
+    expect(await part().findByRole("alert")).toHaveTextContent("Le poste a changé entre-temps : relisez-le avant de modifier ses liaisons verticales.");
+    await settle();
+    fireEvent.click(part().getByRole("button", { name: "Retirer" }));
+    await waitFor(() => expect(written()[1]).toMatchObject({ gesture: "withdraw", expectedRevision: 3 }));
+  });
+
+  it("says the poste's unit changed since its part, counts nothing, and offers to redo or withdraw it, never to update it", async () => {
+    scenario.part = partOf(["EU"]);
+    scenario.register = MOVED;
+    scenario.unit = "m";
+    open();
+    await settle();
+    expect(await part().findByText("L’unité du poste est passée de ml à m : cette part n’est plus comptée. Modifiez-la pour la refaire en m, ou retirez-la."))
+      .toBeVisible();
+    expect(part().queryByTestId("poste-liaisons-somme")).not.toBeInTheDocument();
+    expect(part().queryByText(/La rubrique donne maintenant/)).not.toBeInTheDocument();
+    expect(part().queryByRole("button", { name: "Mettre à jour" })).not.toBeInTheDocument();
+    expect(evidence().queryByText(/\+ liaisons verticales$/)).not.toBeInTheDocument();
+    fireEvent.click(part().getByRole("button", { name: "Modifier" }));
+    fireEvent.click(await rubricDialog().findByRole("button", { name: "Remplacer la part par 22,50 m" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ gesture: "set", expectedRevision: 1, shown: { quantity: 22.5, unit: "m" } }));
+  });
+
+  it("still offers to withdraw a part whose poste is now in a unit that takes no vertical", async () => {
+    scenario.part = partOf(["EU"]);
+    scenario.unit = "m2";
+    open();
+    await settle();
+    expect(await part().findByText(/L’unité du poste est passée de ml à m2/)).toBeVisible();
+    expect(part().queryByRole("button", { name: "Modifier" })).not.toBeInTheDocument();
+    fireEvent.click(part().getByRole("button", { name: "Retirer" }));
+    await waitFor(() => expect(written()[0]).toMatchObject({ gesture: "withdraw", expectedRevision: 1 }));
+  });
+
+  it("shows the part to a reader without its gestures", async () => {
+    scenario.canReview = false;
+    scenario.part = partOf(["EU"]);
+    open();
+    await settle();
+    expect(await part().findByTestId("poste-liaisons-somme")).toHaveTextContent("Liaisons verticales 18,50 ml, sans mesure de plan retenue");
+    expect(part().queryByRole("button")).not.toBeInTheDocument();
   });
 });
