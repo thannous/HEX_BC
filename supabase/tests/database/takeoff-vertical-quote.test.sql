@@ -107,8 +107,14 @@ select is((select count(*) from public.estimate_items where version_id=pg_temp.f
 grant select on first_vertical to authenticated;
 select pg_temp.sign_in(3);
 set local role authenticated;
+select is((select public.read_takeoff_vertical_line_sources(pg_temp.f(10),pg_temp.f(20),pg_temp.f(900),array[line_id]) from first_vertical),
+  '{}'::jsonb,'a viewer outside this affaire cannot see its line proof');
+reset role;
+update public.tenant_memberships set role='viewer' where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
+select pg_temp.sign_in(1);
+set local role authenticated;
 select ok((select public.read_takeoff_vertical_line_sources(pg_temp.f(10),pg_temp.f(20),pg_temp.f(900),array[line_id]) ? line_id::text from first_vertical),
-  'a reader sees the sent proof without a job');
+  'the affaire owner with read-only rights sees the sent proof without a job');
 select is(public.read_takeoff_vertical_line_sources(pg_temp.f(11),pg_temp.f(21),pg_temp.f(900),array[pg_temp.f(914)]),'{}'::jsonb,'foreign line sources are invisible');
 reset role;
 
