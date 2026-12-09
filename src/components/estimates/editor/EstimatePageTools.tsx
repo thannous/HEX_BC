@@ -400,12 +400,13 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
       quoteLineDetail(item, read().meta, read().gridColumns.current, read().offerCache?.current[item.id])),
     lineTool("lire_source_quantite", "Lire la provenance documentée de la quantité sans changer l’écran.", true, item => {
       const proof = verticalLineProof(item.source_metadata);
-      if (proof) return { origine: proof.plans.length ? "plans et liaisons verticales" : "liaisons verticales",
-        ...describeVerticalProof(proof), dpgf: item.source_provider === "dpgf" };
-      const ids = estimateLineTakeoffItemIds(item.source_metadata, item.source_job_id);
       const origin = z.object({ mapped_row_id: z.uuid() }).safeParse(item.source_metadata);
-      return { origine: ids.length ? "métré" : item.source_provider?.slice(0, 50) ?? "inconnue", metre: item.source_job_id ?? null, import_dpgf: item.source_provider === "dpgf" ? { ligne: origin.success ? origin.data.mapped_row_id : null,
-          fichier: item.source_file_name?.slice(0, 80) ?? null, page: item.source_page } : null,
+      const dpgf = item.source_provider === "dpgf" ? { ligne: origin.success ? origin.data.mapped_row_id : null,
+        fichier: item.source_file_name?.slice(0, 80) ?? null, page: item.source_page } : null;
+      if (proof) return { origine: proof.plans.length ? "plans et liaisons verticales" : "liaisons verticales",
+        ...describeVerticalProof(proof), import_dpgf: dpgf };
+      const ids = estimateLineTakeoffItemIds(item.source_metadata, item.source_job_id);
+      return { origine: ids.length ? "métré" : item.source_provider?.slice(0, 50) ?? "inconnue", metre: item.source_job_id ?? null, import_dpgf: dpgf,
         plan: item.source_provider === "takeoff" ? { fichier: item.source_file_name?.slice(0, 80) ?? null, page: item.source_page } : null, ...list(ids.map(poste => ({ poste }))) };
     }),
     tool("comparer_devis_metre", "Comparer les quantités du devis aux quantités retenues du rapprochement DPGF du métré indiqué ou de l’unique métré de l’affaire.",

@@ -10,7 +10,8 @@ export function VerticalProofDetails({ proof }: { proof: VerticalLineSource }) {
     <p>{source.shaft_number ? `GT ${source.shaft_number} · ` : ""}{source.lines.map(line =>
       [line.nature,line.material,line.diameter].filter(Boolean).join(" ")).join(", ")}</p>
     {marks.length > 0 && <p>{marks.slice(0,8).map(mark=>mark.name).join(", ")} ({marks.length} repères)</p>}
-    {proof.plans.map((part,index) => <p key={index}>Apport de plan · {part.quantity.toLocaleString("fr-FR")} {part.unit}</p>)}
+    {proof.reference != null && <p>Référence DPGF · {proof.reference.toLocaleString("fr-FR")} {proof.unit}</p>}
+    {proof.plans.map((part,index) => <p key={index}>{part.kind === "historique" ? "Apport historique" : "Apport de plan"} · {part.quantity.toLocaleString("fr-FR")} {part.unit}</p>)}
     <p>Quantité au devis · {proof.quantity.toLocaleString("fr-FR")} {proof.unit}</p>
     <Link className="underline" href={links.poste}>Ouvrir le poste</Link>{" · "}
     <Link className="underline" href={links.rubrique}>Ouvrir la rubrique</Link>

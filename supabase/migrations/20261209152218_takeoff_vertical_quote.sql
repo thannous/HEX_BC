@@ -754,7 +754,8 @@ begin
   amounts:=jsonb_build_object('before',plan_->'ht_before','after',(select v.total_ht_cents from public.estimate_versions v where v.id=p_version),
     'lines',(select jsonb_object_agg(r->>'item_id',jsonb_build_array(r->'ht_before',r->'ht_after')) from jsonb_array_elements(lines_) r));
   if amounts is distinct from p_amounts then raise exception 'VERTICAL_SEND_AMOUNT_CHANGED' using errcode='40001'; end if;
-  result_:=jsonb_build_object('format_version',2,'version_id',p_version,'lines',lines_,'amounts',amounts);
+  result_:=jsonb_build_object('format_version',2,'version_id',p_version,'lines',lines_,'amounts',amounts,
+    'currency',(select v.currency from public.estimate_versions v where v.id=p_version));
   insert into public.takeoff_item_send_receipts(id,tenant_id,project_id,version_id,request_id,command_kind,format_version,actor_id,
     plan_sha256,version_created,write_plan,result) values(receipt_,p_tenant,p_project,p_version,p_request,'verticals',2,p_actor,
     p_digest,false,plan_,result_);
@@ -767,19 +768,30 @@ revoke all on function public.confirm_takeoff_vertical_send(uuid,uuid,uuid,uuid,
 grant execute on function public.confirm_takeoff_vertical_send(uuid,uuid,uuid,uuid,boolean,jsonb,uuid,text,jsonb) to service_role;
 
 -- Read only the journal for lines in this version. Aggregation happens before PostgREST pagination.
-create function public.read_takeoff_vertical_line_sources(p_tenant uuid,p_project uuid,p_version uuid,p_lines uuid[])
+create function public.read_takeoff_vertical_line_sources(p_tenant uuid,p_project uuid,p_version uuid,p_lines uuid[] default null)
 returns jsonb language sql stable security definer set search_path='' as $$
   select coalesce(jsonb_object_agg(t.estimate_item_id,jsonb_build_object(
     'project_id',t.project_id,'item_id',t.item_id,'version_id',t.version_id,'receipt_id',v.receipt_id,'vertical',v.selection,
-    'plans',coalesce((select jsonb_agg(jsonb_build_object('job_id',p.job_id,'kind',p.kind,'quantity',p.quantity,'unit',p.unit)
-      order by p.job_id,p.id) from public.takeoff_item_send_parts p where p.target_id=t.id and p.state='live'),'[]'),
+    'reference',case when i.source_provider='dpgf' then private.takeoff_item_send_dpgf_reference(p_tenant,i.source_metadata) end,
+    'plans',coalesce((select jsonb_agg(jsonb_build_object('job_id',q.job_id,'kind',q.kind,'quantity',q.quantity,'unit',q.unit)
+      order by q.job_id,q.kind,q.ordinal) from (
+        select p.job_id,p.kind,p.quantity,p.unit,p.id::text ordinal from public.takeoff_item_send_parts p where p.target_id=t.id and p.state='live'
+        union all
+        select private.takeoff_level_json_uuid(b->'job_id'),'historique',h.quantity,i.unit_code,n::text
+        from private.vertical_source_history(i.source_metadata,null,private.vertical_native_sources(t.id)) hist
+        cross join lateral jsonb_array_elements(case when hist.metadata#>'{takeoff_quantity_policy,version}'='2' then
+          hist.metadata#>'{takeoff_quantity_policy,contributions}' else jsonb_build_array(hist.metadata->'takeoff_quantity_policy') end)
+          with ordinality blocks(b,n)
+        cross join lateral private.takeoff_item_send_legacy_dpgf_parts(jsonb_build_object('takeoff_quantity_policy',
+          case when b ? 'measured_quantity' then b else jsonb_build_object('version',2,'contributions',jsonb_build_array(b)) end),null) h
+        where i.source_provider='dpgf') q),'[]'),
     'quantity',i.quantity,'unit',i.unit_code)),'{}')
   from public.takeoff_item_send_targets t join public.takeoff_item_vertical_send_parts v on v.target_id=t.id and v.state='live'
     join public.estimate_items i on i.id=t.estimate_item_id
   where auth.uid() is not null and public.current_tenant_id()=p_tenant
     and private.can_access_takeoff_scope(p_tenant,p_project,p_version,false)
     and (t.tenant_id,t.project_id,t.version_id)=(p_tenant,p_project,p_version)
-    and cardinality(p_lines)<=250 and t.estimate_item_id=any(p_lines)
+    and (p_lines is null or (cardinality(p_lines)<=250 and t.estimate_item_id=any(p_lines)))
 $$;
 revoke all on function public.read_takeoff_vertical_line_sources(uuid,uuid,uuid,uuid[]) from public,anon,service_role;
 grant execute on function public.read_takeoff_vertical_line_sources(uuid,uuid,uuid,uuid[]) to authenticated;

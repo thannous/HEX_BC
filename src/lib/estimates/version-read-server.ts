@@ -328,8 +328,7 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
       tenantId: input.tenantId,
       items: input.items,
     }),
-    readVerticalLineSources(input.supabase,input.tenantId,input.projectId,input.targetVersionId,
-      input.items.filter(item => item.item_type === "line" && isRecord(item.source_metadata) && item.source_metadata.takeoff_item_send).map(item => item.id)),
+    readVerticalLineSources(input.supabase, input.tenantId, input.projectId, input.targetVersionId),
   ]);
 
   const layers: ReadonlyArray<readonly EstimateItemWithProvenanceRow[]> = [
@@ -348,10 +347,16 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
       mergeEnrichedItemOverlay(baseItem, merged, candidate as Record<string, unknown>);
     }
     const finalItem = (merged ?? baseItem) as EstimateItemWithProvenanceRow;
+    // The authenticated journal decides which proof is present. Editor batches can carry an older enriched metadata object.
+    let metadata = finalItem.source_metadata;
+    const proof = verticals.get(baseItem.id);
+    if (proof || (isRecord(metadata) && "takeoff_vertical_proof" in metadata)) {
+      const cleaned = { ...(isRecord(metadata) ? metadata : {}) };
+      delete cleaned.takeoff_vertical_proof;
+      metadata = proof ? { ...cleaned, takeoff_vertical_proof:proof } : cleaned;
+    }
     return {
-      ...finalItem,
-      ...(verticals.has(baseItem.id) ? { source_metadata: { ...(isRecord(finalItem.source_metadata) ? finalItem.source_metadata : {}),
-        takeoff_vertical_proof: verticals.get(baseItem.id)! } } : {}),
+      ...finalItem, source_metadata:metadata,
       line_truth: resolveEstimateLineTruth(finalItem),
     };
   });

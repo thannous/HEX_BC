@@ -3,8 +3,8 @@ import { verticalSource } from "./vertical-send-contracts";
 
 export const verticalLineSource = z.object({
   project_id: z.uuid(), item_id: z.uuid(), version_id: z.uuid(), receipt_id: z.uuid(),
-  vertical: verticalSource, plans: z.array(z.object({
-    job_id: z.uuid(), kind: z.string(), quantity: z.number(), unit: z.string(),
+  reference: z.number().nullable().optional(), vertical: verticalSource, plans: z.array(z.object({
+    job_id: z.uuid().nullable(), kind: z.string(), quantity: z.number(), unit: z.string(),
   })), quantity: z.number(), unit: z.string(),
 });
 export type VerticalLineSource = z.infer<typeof verticalLineSource>;
@@ -21,9 +21,9 @@ export function verticalProofLinks(proof: VerticalLineSource) {
 
 export function describeVerticalProof(proof: VerticalLineSource) {
   const source = proof.vertical;
-  return { poste: proof.item_id, recu: proof.receipt_id, total_ligne: proof.quantity, unite: proof.unit,
+  return { poste: proof.item_id, reference_dpgf:proof.reference ?? null, recu: proof.receipt_id, total_ligne: proof.quantity, unite: proof.unit,
     verticale: { revision: source.revision, quantite: source.quantity, unite: source.unit, mesure: source.measure,
-      gaine: source.shaft_number, lignes: source.lines, reperes: source.marks ?? [], troncons_omis: source.left_out_count },
+      gaine: source.shaft_number, lignes: source.lines, reperes: source.marks?.slice(0,8) ?? [], nombre_reperes: source.marks?.length ?? null, troncons_omis: source.left_out_count },
     plans: proof.plans.map(p => ({ metre: p.job_id, nature: p.kind, quantite: p.quantity, unite: p.unit })),
     liens: verticalProofLinks(proof) };
 }

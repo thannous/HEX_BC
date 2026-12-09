@@ -84,6 +84,8 @@ values
   ('private.takeoff_apply_v3_lines', 'métré M2 v0.1 : refuse tout moteur autre que 3 et toute version autre que celle du contrat d''écrivain'),
   ('public.read_takeoff_contribution_revision', 'affiche le brouillon et ouvre la correction uniquement pour le moteur 3'),
   ('private.takeoff_revision_scope', 'la correction d’un apport exige un brouillon non scellé de moteur 3 qui détient la lecture du reçu'),
+  ('public.preview_takeoff_vertical_send', 'l’envoi vertical chiffre exclusivement un brouillon du moteur 3, avant tout changement'),
+  ('public.read_takeoff_vertical_statuses', 'la lecture réunit les brouillons éligibles du moteur 3 et leurs parts envoyées'),
   ('public.preview_takeoff_item_redistribution', 'la redistribution demande un brouillon du moteur 3 et vérifie la version avant toute confirmation'),
   ('private.apply_takeoff_item_send_plan', 'envoi par poste (lot 4, migration C) : n''écrit qu''un brouillon du moteur 3, existant ou créé sous la politique du tenant ; tout autre moteur est refusé (TAKEOFF_ITEM_SEND_ENGINE_NOT_V3)'),
   ('public.apply_estimate_structure_draft', 'structure IA (lot 3.2, entrée 2) : chemin historique conservé ; une v3 écrit ses sections sous contrat d''écrivain, montants par le pont d''entrée'),

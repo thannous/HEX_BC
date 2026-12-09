@@ -40,7 +40,7 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
   const key = `takeoff-vertical-confirmation:${projectId}`;
   const [receiptCurrency,setReceiptCurrency] = useState<string>();
   const [copyReceipt,setCopyReceipt] = useState<{id:string;copied_from_receipt_id:string} | null>(null);
-  const currency = receiptCurrency ?? preview?.versions.find(v => v.id === preview.version_id)?.currency ?? "EUR";
+  const currency = receiptCurrency ?? receipt?.currency ?? preview?.versions.find(v => v.id === preview.version_id)?.currency ?? "EUR";
 
   useEffect(() => {
     if (!open || readOnly || receipt || copyReceipt || pending) return;
@@ -140,11 +140,12 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
           <h3>Envoi confirmé</h3>
           <p>Reçu {receipt.receipt_id}</p>
           {receipt.lines.map(line => <p key={line.item_id}>
-            {number(line.quantity_before)} → {number(line.quantity_after)} · {amount(line.ht_after,currency)} HT
+            {number(line.quantity_before)} → {number(line.quantity_after)} · HT net {amount(line.ht_before,currency)} → {amount(line.ht_after,currency)}
             {line.estimate_item_id && line.action!=="delete" && <Link className="ml-2 underline" href={takeoffItemSendLandingHref(receipt.version_id,{
               lines_written:[line.estimate_item_id],sections_created:[],
             })}>Ouvrir la ligne du devis</Link>}
           </p>)}
+          <p>Total HT du brouillon {amount(receipt.amounts.before,currency)} → {amount(receipt.amounts.after,currency)}</p>
         </section> : !pending && preview ? <>
           {preview.versions.length ? <label>Brouillon du devis
             <NativeSelect className="ml-2" value={preview.version_id ?? ""} disabled={busy}

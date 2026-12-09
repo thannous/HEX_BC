@@ -34,6 +34,28 @@ create temp table race_vertical_confirm as
         from jsonb_array_elements(price->'lines') pl where pl->>'id'=l->>'estimate_item_id'))))) command from projected;
 select is(extensions.dblink_exec('race_b','begin'),'BEGIN','the vertical confirmation holds its transaction open');
 select is((select x.sent->>'replayed' from extensions.dblink('race_b',(select command from race_vertical_confirm)) x(sent jsonb)),'false','real vertical send reached its receipt under locks');
+-- The active target was created by a plan. Cascading deletion from that job must fail on the journal FK.
+select is(extensions.dblink_exec('race_b','set local role postgres'),'SET','check the actual cascade with table-owner privileges');
+select is(extensions.dblink_exec('race_b',$remote$
+  create function pg_temp.try_delete_vertical_job(version_ uuid) returns text language plpgsql as $probe$
+  declare source_job uuid; last_constraint text;
+  begin
+    select r.job_id into strict source_job from public.takeoff_item_vertical_send_parts v
+    join public.takeoff_item_send_targets t on t.id=v.target_id join public.takeoff_item_send_receipts r on r.id=t.created_by_receipt_id
+    where v.version_id=version_ and v.state='live';
+    begin
+      delete from public.takeoff_jobs where id=source_job;
+      set constraints public.takeoff_vertical_send_target_fkey immediate;
+      raise exception 'unexpected deletion' using errcode='P0002';
+    exception when foreign_key_violation then
+      get stacked diagnostics last_constraint=constraint_name;
+      return last_constraint;
+    when no_data_found then return 'no protected target';
+    end;
+  end;$probe$;$remote$),'CREATE FUNCTION','prepare the transactional delete probe');
+select is((select r.name from extensions.dblink('race_b',format('select pg_temp.try_delete_vertical_job(%L)',pg_temp.f(730))) r(name text)),
+  'takeoff_vertical_send_target_fkey','deleting the source job cannot cascade away a sent vertical');
+select is(extensions.dblink_exec('race_b','set local role service_role'),'SET','restore the vertical writer context');
 create function pg_temp.race_lock_timeout(s text,stmt text,holder text default 'race_b') returns text language plpgsql as $$
 declare error_text text; observed_wait boolean;
 begin

@@ -70749,6 +70749,9 @@
               "replayed": {
                 "type": "boolean"
               },
+              "currency": {
+                "type": "string"
+              },
               "amounts": {
                 "type": "object",
                 "properties": {

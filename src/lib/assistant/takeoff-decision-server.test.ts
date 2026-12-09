@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readVerticalLineSources } from "@/lib/takeoff/vertical-line-source-server";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { resolveItemDetailPlan } from "@/lib/takeoff/item-detail-plan-server";
@@ -10,6 +11,7 @@ import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
 import { AssistantDocumentLedger } from "./document-citations";
 import { readAssistantTakeoffDecision } from "./takeoff-decision-server";
 
+vi.mock("@/lib/takeoff/vertical-line-source-server", () => ({ readVerticalLineSources: vi.fn(async () => new Map()) }));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/estimates/read-all-items-server", () => ({ assertEstimateVersionUnchanged: vi.fn() }));
 vi.mock("@/lib/takeoff/feature-flags", () => ({ isTakeoffEnabled: vi.fn() }));
@@ -100,4 +102,15 @@ describe("source d’un report de métré après modification du devis", () => {
     const redistribution = requests.find(({ url }) => url.searchParams.get("command_kind") === "eq.redistribute");
     expect(redistribution?.url.searchParams.get("result")).toBe("cs." + JSON.stringify({ destinations: [{ target_id: target, line_id: line }] }));
   });
+});
+
+it("lit la part verticale et les plans depuis le journal même sans marqueur dans la ligne", async () => {
+  const api = fixture(send,[sent]);
+  vi.mocked(readVerticalLineSources).mockResolvedValueOnce(new Map([[line, {
+    project_id:project, item_id:item, version_id:version, receipt_id:send, quantity:38,unit:"m",
+    vertical:{id:revision, revision:1,active:true,quantity:25.3,unit:"m",measure:"length",scope_kind:"all",shaft_number:null,
+      shaft_label:null, verticals_count:1,left_out_count:0,lines:[]},
+    plans:[{job_id:job,kind:"measured",quantity:12.2,unit:"m"}],
+  }]]));
+  expect(await api.ask()).toMatchObject({report:{total_ligne:38,verticale:{quantite:25.3},plans:[{quantite:12.2}]}});
 });

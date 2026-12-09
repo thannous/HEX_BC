@@ -39,7 +39,7 @@ export const verticalPreviewResponse = z.object({
 });
 export type VerticalPreview = z.infer<typeof verticalPreviewResponse>;
 export const verticalReceipt = z.object({
-  receipt_id: z.uuid(), version_id: z.uuid(), replayed: z.boolean(), amounts: verticalAmounts,
+  receipt_id: z.uuid(), version_id: z.uuid(), replayed: z.boolean(), currency: z.string().optional(), amounts: verticalAmounts,
   lines: z.array(z.object({ item_id: z.uuid(), estimate_item_id: z.uuid().nullable(), action: verticalPreviewLine.shape.action,
     quantity_before: z.number().nullable(), quantity_after: z.number().nullable(), ht_before: z.int(), ht_after: z.int() })),
 });

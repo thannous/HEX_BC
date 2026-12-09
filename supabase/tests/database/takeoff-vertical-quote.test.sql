@@ -141,5 +141,7 @@ reset role;
 delete from public.estimate_versions where id=(select version_id from copy_twice);
 set constraints all immediate;
 select is((select count(*) from public.takeoff_item_vertical_send_parts where version_id=(select version_id from copy_twice)),0::bigint,'version removal cascades to its own vertical journal');
+select ok(not has_table_privilege('service_role','public.takeoff_item_vertical_send_parts','TRUNCATE')
+  and not has_table_privilege('authenticated','public.takeoff_item_vertical_send_parts','TRUNCATE'),'neither reader nor server role can truncate the vertical journal');
 select * from finish();
 rollback;

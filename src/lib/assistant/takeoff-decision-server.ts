@@ -1,7 +1,6 @@
 import "server-only";
 import { readVerticalLineSources } from "@/lib/takeoff/vertical-line-source-server";
 import { describeVerticalProof } from "@/lib/takeoff/vertical-line-source";
-import { isRecord } from "@/lib/value-guards";
 
 import { z } from "zod";
 
@@ -65,7 +64,7 @@ export async function readAssistantTakeoffDecision(
   if (!version.data) throw new AssistantToolError("Ce devis est introuvable dans cette affaire.");
 
   const [line, target] = await Promise.all([
-    supabase.from("estimate_items").select("quantity,unit_code,source_metadata")
+    supabase.from("estimate_items").select("quantity,unit_code")
       .eq("tenant_id", tenantId).eq("version_id", versionId).eq("item_type", "line").eq("id", lineId).maybeSingle(),
     supabase.from("takeoff_item_send_targets").select("id,item_id,unit_code")
       .match(scope).eq("version_id", versionId).eq("estimate_item_id", lineId).maybeSingle(),
@@ -75,13 +74,11 @@ export async function readAssistantTakeoffDecision(
   if (!line.data) throw new AssistantToolError("Cette ligne est introuvable dans ce devis.");
   if (!target.data) return NO_RECEIPT;
 
-  if (isRecord(line.data.source_metadata) && line.data.source_metadata.takeoff_item_send) {
-    const proofs = await readVerticalLineSources(supabase,tenantId,project.id,versionId,[lineId]);
-    const proof = proofs.get(lineId);
-    if (proof) {
-      await assertEstimateVersionUnchanged({ supabase, version: version.data });
-      return { report: describeVerticalProof(proof), devis: { quantite_actuelle: proof.quantity, unite: proof.unit } };
-    }
+  const proofs = await readVerticalLineSources(supabase, tenantId, project.id, versionId, lineId);
+  const vertical = proofs.get(lineId);
+  if (vertical) {
+    await assertEstimateVersionUnchanged({ supabase, version: version.data });
+    return { report: describeVerticalProof(vertical), devis: { quantite_actuelle: vertical.quantity, unite: vertical.unit } };
   }
 
   const { id: targetId, item_id: itemId, unit_code: targetUnit } = target.data;
