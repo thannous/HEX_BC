@@ -462,6 +462,8 @@ declare
   target public.takeoff_item_send_targets;
   line public.estimate_items;
   candidate_ids uuid[];
+  holds_import boolean;
+  holds_list_import boolean;
   line_id uuid;
   mode_ text;
   compartment text;
@@ -524,7 +526,21 @@ begin
       -- If every line disappeared, its live plan parts still establish the poste's breakdown.
       group by (t.estimate_item_id is not null) order by (t.estimate_item_id is not null) desc limit 1;
     if plan_count>1 then reason:='Plusieurs découpages alimentent ce poste.'; end if;
-    mode_:=coalesce(mode_,case when entry.origin_kind='dpgf' then 'dpgf' else 'together' end);
+    if mode_ is null and entry.origin_kind='dpgf' then
+      -- The plan send's address: a DPGF poste goes to its import's line while the draft holds one, to a new « Ensemble »
+      -- line when the draft holds only the list's other imports, and nowhere while the draft holds none of them.
+      select coalesce(bool_or(lower(i.source_metadata->>'import_id')=lower(entry.origin->>'importId')),false),
+        coalesce(bool_or(lower(i.source_metadata->>'import_id') in (select lower(e.origin->>'importId')
+          from public.takeoff_list_revision_entries e where e.revision_id=p_revision.id and e.origin_kind='dpgf')),false)
+        into holds_import,holds_list_import
+        from public.estimate_items i where i.version_id=p_version and i.tenant_id=p_tenant and i.item_type='line'
+          and i.source_provider='dpgf';
+      if holds_import then mode_:='dpgf';
+      elsif not holds_list_import then
+        reason:=coalesce(reason,'La liste des postes vient de la DPGF, mais ce brouillon n’en contient aucune ligne. Importez-la d’abord.');
+      end if;
+    end if;
+    mode_:=coalesce(mode_,'together');
     compartment:=case when mode_ in ('dpgf','together') then mode_ else 'unallocated' end;
     select * into target from public.takeoff_item_send_targets t where t.version_id=p_version and t.item_id=p_item
       and t.breakdown=mode_ and t.compartment_key=compartment and t.estimate_item_id is not null;

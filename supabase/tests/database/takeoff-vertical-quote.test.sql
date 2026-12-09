@@ -180,5 +180,44 @@ set constraints all immediate;
 select is((select count(*) from public.takeoff_item_vertical_send_parts where version_id=(select version_id from copy_twice)),0::bigint,'version removal cascades to its own vertical journal');
 select ok(not has_table_privilege('service_role','public.takeoff_item_vertical_send_parts','TRUNCATE')
   and not has_table_privilege('authenticated','public.takeoff_item_vertical_send_parts','TRUNCATE'),'neither reader nor server role can truncate the vertical journal');
+
+-- A DPGF poste takes the plan send's address: its import's line, else a new line beside the list's other imports, and
+-- nothing while the draft holds none of the list's DPGF (a later import would give the poste a second line).
+update public.tenant_memberships set role='engineer' where user_id=pg_temp.f(1) and tenant_id=pg_temp.f(10);
+set local session_replication_role = replica;
+update public.takeoff_list_revision_entries set origin=origin||jsonb_build_object('importId',pg_temp.f(961))
+  where revision_id=pg_temp.f(310) and item_id=pg_temp.f(303);
+set local session_replication_role = origin;
+-- The fixture writes the draft as the database owner, like the first one (no member session).
+select set_config('request.jwt.claim.sub','',true),set_config('request.jwt.claims','',true);
+insert into public.estimate_versions (id,tenant_id,project_id,version_number,calc_engine_version,max_section_depth,
+  currency,status,margin_mode,margin_multiplier,margin_bp,global_coefficient,discount_bp,discount_mode,tax_rate_bp,
+  rounding_mode,rounding_step_cents,sale_coefficient_fo,sale_coefficient_mo,gross_ht_cents,discount_applied_cents,
+  commercial_rounding_cents,total_ht_cents,total_tax_cents,total_ttc_cents)
+values(pg_temp.f(960),pg_temp.f(10),pg_temp.f(20),7,3,3,'EUR','draft','fixed',1,0,1,0,'simple',2000,'none',1,1.3,1.2,0,0,0,0,0,0);
+select pg_temp.write(1,pg_temp.cmd('set',964,303,0,pg_temp.part(10.4)));
+create function pg_temp.dpgf_poste_line() returns jsonb language sql as $$
+  select l from jsonb_array_elements(public.preview_takeoff_vertical_send(pg_temp.f(10),pg_temp.f(1),pg_temp.f(20),pg_temp.f(960),true,
+    jsonb_build_array(jsonb_build_object('item_id',pg_temp.f(303),'action','set')))#>'{plan,lines}') l
+  where l->>'item_id'=pg_temp.f(303)::text
+$$;
+select is(pg_temp.dpgf_poste_line()->>'reason',
+  'La liste des postes vient de la DPGF, mais ce brouillon n’en contient aucune ligne. Importez-la d’abord.',
+  'a DPGF poste waits for the import in a draft holding none of the list''s DPGF, instead of asking for a filiation');
+set local session_replication_role = replica;
+update public.takeoff_list_revision_entries set origin_kind='dpgf',origin=jsonb_build_object('kind','dpgf','reference','1.2','importId',pg_temp.f(962))
+  where revision_id=pg_temp.f(310) and item_id=pg_temp.f(301);
+set local session_replication_role = origin;
+select set_config('miaouffrage.estimate_v3_writer',pg_temp.f(960)::text,true);
+insert into public.estimate_items (id,tenant_id,version_id,parent_id,item_type,position,title)
+  values(pg_temp.f(965),pg_temp.f(10),pg_temp.f(960),null,'section',1,'Lot DPGF fictif');
+insert into public.estimate_items (id,tenant_id,version_id,parent_id,item_type,position,title,quantity,unit_code,source_provider,
+  source_metadata,unit_price_ht_cents,pu_ht_cents,tax_rate_bp,k_fo,h_mo,k_mo,line_total_ht_cents,line_tax_cents,line_total_ttc_cents)
+  values(pg_temp.f(966),pg_temp.f(10),pg_temp.f(960),pg_temp.f(965),'line',1,'Traversées fictives',4,'u','dpgf',
+    jsonb_build_object('import_id',pg_temp.f(962)),0,0,2000,1,0,1,0,0,0);
+select set_config('miaouffrage.estimate_v3_writer','',true);
+select is(pg_temp.dpgf_poste_line()->'reason','null'::jsonb,
+  'beside the list''s other import, a DPGF poste goes to a new line as its first plan would');
+select is(pg_temp.dpgf_poste_line()->'estimate_item_id','null'::jsonb,'that line is created by the send, not a line of the other import');
 select * from finish();
 rollback;
