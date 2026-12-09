@@ -2,9 +2,9 @@
 
 Le métré automatique peut laisser un poste sans quantité (« Incertain », « Non
 trouvé »). Le chiffreur mesure alors lui-même, sur la copie exacte du plan que la
-lecture a scellée, ce qui manque. Sans lecture du poste sur le plan (analyses en
-échec), il mesure sur la copie du dossier que la préparation confirmée du métré
-nomme, avec son empreinte. L'outil sert les postes dont l'unité attendue est une
+lecture a scellée, ce qui manque. Sans lecture (analyses en échec), il mesure
+sur la copie que la préparation confirmée nomme, avec son empreinte et les pages
+comptées à la confirmation. L'outil sert les postes dont l'unité attendue est une
 longueur métrique (m, ml, cm, mm ou km), mesurés en longueurs, et les postes en
 m², mesurés en surfaces (« Un poste en m² », plus bas). Un poste en « Ft » est un
 forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent déjà par les
