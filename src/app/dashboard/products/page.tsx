@@ -25,6 +25,7 @@ import type {
 import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu";
 import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
+import { ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
 import { ProductsTable } from "@/components/products/ProductsTable";
 import { ProductsTableDensityControl } from "@/components/products/ProductsTableDensityControl";
 import { useProductsTableDensity } from "@/components/products/products-table-density";
@@ -126,6 +127,8 @@ const EMPTY_COUNTERS: ProductCatalogueCounters = {
   covered: 0,
   withoutSupplierPrice: 0,
   stale: 0,
+  draft: 0,
+  archived: 0,
 };
 
 function toOptions(values: string[]) {
@@ -661,6 +664,12 @@ export default function ProductsPage() {
             />
           </div>
         </div>
+
+        <ProductsQuickFilters
+          counters={data?.counters}
+          filterValues={{ price_status: priceStatusFilters, catalogue_status: catalogueStatusFilters, status: statusFilters }}
+          onToggle={(filter, active) => updateUrl({ [filter.key]: active ? null : [filter.value] })}
+        />
 
         {selectedProducts.length > 0 ? (
           <div

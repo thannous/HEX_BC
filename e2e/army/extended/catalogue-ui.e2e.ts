@@ -43,7 +43,7 @@ async function catalogue(ui: ArmyUi, companyNaming?: typeof naming) {
           designation: index === 0 ? product.designation : `ARMY synthetic article ${index}`,
         })),
         pagination: { page: 1, size: 50, totalItems: 40, totalPages: 1 },
-        counters: { active: 40, covered: 40, withoutSupplierPrice: 0, stale: 0 },
+        counters: { active: 40, covered: 40, withoutSupplierPrice: 0, stale: 0, draft: 0, archived: 0 },
         facets: { materials: [], categories: [], units: ["m"] },
       });
     }

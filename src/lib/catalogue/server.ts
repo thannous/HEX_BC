@@ -904,6 +904,8 @@ export async function listCataloguePage(input: CataloguePageQueryInput) {
       covered: asSafeInteger(summary.covered_count),
       withoutSupplierPrice: asSafeInteger(summary.without_supplier_price_count),
       stale: asSafeInteger(summary.stale_count),
+      draft: asSafeInteger(summary.draft_count),
+      archived: asSafeInteger(summary.archived_count),
     },
     facets: {
       materials: Array.isArray(summary.materials) ? summary.materials : [],

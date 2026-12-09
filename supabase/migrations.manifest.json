@@ -492,6 +492,7 @@
     "20261209152303_takeoff_plan_trace_sealed_page_count.sql": "7e480e28acbc42b00653bfacc925da24a37e652cbef5648bf7ed13c1c74bc2e1",
     "20261209172605_takeoff_manual_poste_removal.sql": "f1f083c9055153e93bb1d14e29b991e87cfc79437b639ec60e22cd5abbdeb614",
     "20261209180855_takeoff_manual_poste_measured.sql": "3f750746bb835b9dbf98a3fc535ab4935be2fa1eefe86022f018231d5e331e7c",
-    "20261209202254_seed_supply_types_for_companies_without_any.sql": "b47e95c597fa37c28b71e50d04f8f4359344320f4b88b8ab86b669df8004701e"
+    "20261209202254_seed_supply_types_for_companies_without_any.sql": "b47e95c597fa37c28b71e50d04f8f4359344320f4b88b8ab86b669df8004701e",
+    "20261209203700_catalogue_summary_quick_filter_counts.sql": "387143e867cd86fe703ea92dd3b98931a53188a9b08d99c0a9c3edbbfd7851ff"
   }
 }

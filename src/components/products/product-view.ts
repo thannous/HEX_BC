@@ -27,4 +27,8 @@ export type ProductCatalogueCounters = {
   covered: number;
   withoutSupplierPrice: number;
   stale: number;
+  /** Drafts, archived or not: the list of the « Brouillons » validation filter. */
+  draft: number;
+  /** Archived articles: the list of the « Archivés » status filter. */
+  archived: number;
 };
