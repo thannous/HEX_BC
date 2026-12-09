@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { ChevronDownIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import { useToast } from "@/components/feedback/toast-provider";
 
 type BulkJsonPanelProps = {
   onCompleted: () => Promise<void> | void;
+  /** « Mode avancé » is opened from the page's « … » menu and closed here. */
+  onClose: () => void;
 };
 
 const DEFAULT_BULK_PAYLOAD = JSON.stringify(
@@ -31,9 +33,8 @@ const DEFAULT_BULK_PAYLOAD = JSON.stringify(
   2
 );
 
-export function BulkJsonPanel({ onCompleted }: Readonly<BulkJsonPanelProps>) {
+export function BulkJsonPanel({ onCompleted, onClose }: Readonly<BulkJsonPanelProps>) {
   const toast = useToast();
-  const [showBulkJson, setShowBulkJson] = useState(false);
   const [isBulkRunning, setIsBulkRunning] = useState(false);
   const [bulkPayload, setBulkPayload] = useState(DEFAULT_BULK_PAYLOAD);
 
@@ -78,48 +79,37 @@ export function BulkJsonPanel({ onCompleted }: Readonly<BulkJsonPanelProps>) {
       aria-labelledby="prices-bulk-json-title"
       data-slot="card" className="min-w-0 overflow-hidden rounded-card border border-border bg-surface shadow-card"
     >
-      <h2 id="prices-bulk-json-title" className="m-0">
-        <button
-          type="button"
-          className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-6"
-          aria-expanded={showBulkJson}
-          aria-controls="prices-bulk-json-panel"
-          onClick={() => setShowBulkJson((previous) => !previous)}
-        >
-          <span className="min-w-0">
-            <span className="block text-base font-semibold text-foreground">Mode avancé</span>
-            <span className="mt-1 block text-sm font-normal text-muted-foreground">
-              Collez un tableau JSON pour créer plusieurs prix en une seule fois.
-            </span>
-          </span>
-          <ChevronDownIcon
-            aria-hidden="true"
-            className={`size-5 shrink-0 text-subtle-foreground transition-transform motion-reduce:transition-none ${showBulkJson ? "rotate-180" : ""}`}
-          />
-        </button>
-      </h2>
-
-      {showBulkJson ? (
-        <div id="prices-bulk-json-panel" className="border-t border-border px-card py-section-y">
-          <div className="flex flex-col gap-2">
-            <FieldLabel htmlFor="prices-bulk-json">Prix au format JSON</FieldLabel>
-            <Textarea
-              id="prices-bulk-json"
-              className="font-mono text-xs"
-              value={bulkPayload}
-              onChange={(event) => setBulkPayload(event.target.value)}
-              spellCheck={false}
-              rows={12}
-            />
-          </div>
-
-          <div className="mt-4">
-            <Button variant="accent" size="lg" onClick={() => void onBulkCreate()} loading={isBulkRunning}>
-              Lancer la création en masse
-            </Button>
-          </div>
+      <div className="flex items-start justify-between gap-4 border-b border-border px-card py-section-y">
+        <div className="min-w-0">
+          <h2 id="prices-bulk-json-title" className="text-base font-semibold text-foreground">Mode avancé</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Collez un tableau JSON pour créer plusieurs prix en une seule fois.
+          </p>
         </div>
-      ) : null}
+        <Button variant="ghost" size="sm" leftIcon={<XIcon aria-hidden="true" />} onClick={onClose}>
+          Fermer
+        </Button>
+      </div>
+
+      <div className="px-card py-section-y">
+        <div className="flex flex-col gap-2">
+          <FieldLabel htmlFor="prices-bulk-json">Prix au format JSON</FieldLabel>
+          <Textarea
+            id="prices-bulk-json"
+            className="font-mono text-xs"
+            value={bulkPayload}
+            onChange={(event) => setBulkPayload(event.target.value)}
+            spellCheck={false}
+            rows={12}
+          />
+        </div>
+
+        <div className="mt-4">
+          <Button variant="accent" size="lg" onClick={() => void onBulkCreate()} loading={isBulkRunning}>
+            Lancer la création en masse
+          </Button>
+        </div>
+      </div>
     </section>
   );
 }

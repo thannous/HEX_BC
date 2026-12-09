@@ -108,9 +108,10 @@ armyTest("CAT03 repeated offer-to-product navigation releases scroll and inert s
   const observations: Array<{ overflow: string; inert: boolean; scrollY: number }> = [];
   for (let index = 0; index < 3; index++) {
     await ui.app.open(`/dashboard/prices?product_id=${productId}`);
-    await ui.screen.getByRole("button", "Voir / modifier l’offre", { exact: true }).click();
+    await ui.screen.getByRole("button", /^Actions pour le tarif /).click();
+    await ui.screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
     await ui.screen.getByRole("dialog", "Modifier l’offre fournisseur", { exact: true }).getByRole("button", "Annuler", { exact: true }).click();
-    await ui.screen.getByRole("link", "Retour à la fiche produit", { exact: true }).click();
+    await ui.screen.getByRole("link", "Ouvrir la fiche article", { exact: true }).click();
     const dialog = ui.screen.getByRole("dialog", "Modifier le produit", { exact: true });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", "Fermer le formulaire produit", { exact: true }).click();

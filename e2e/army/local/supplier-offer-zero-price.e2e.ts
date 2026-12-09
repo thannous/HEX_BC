@@ -248,9 +248,10 @@ armyTest("OZ02 an offer at 0 € marked Inclus from the offer form is usable and
 
     // Mark it from the catalogue offer form.
     await app.open(`/dashboard/prices?q=${encodeURIComponent(products.p3.designation)}`);
-    const offerList = screen.getByRole("list", "Offres fournisseurs", { exact: true });
+    const offerList = screen.getByRole("region", "Prix fournisseurs", { exact: true });
     await expect(offerList.getByText(products.p3.designation, { exact: true })).toBeVisible({ timeout: 30_000 });
-    await offerList.getByRole("button", "Voir / modifier l’offre", { exact: true }).first().tap();
+    await offerList.getByRole("button", /^Actions pour le tarif /).first().tap();
+    await screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
     await screen.getByLabel("Offre à 0 €", { exact: true }).selectOption({ value: "included" });
     await screen.getByRole("button", "Enregistrer l’offre", { exact: true }).tap();
     await expect(offerList.getByText("Inclus / ml", { exact: true }).first()).toBeVisible({ timeout: 30_000 });

@@ -850,9 +850,10 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
       const pricesListed = page.browser.waitForResponse(/\/api\/prices\?/, { timeout: 60_000 });
       await page.goto("/dashboard/prices");
       await expect(page.getByRole("heading", { name: "Prix fournisseurs", exact: true })).toBeVisible();
-      // The client reads this list after hydration: the panel toggle then responds.
+      // The client reads this list after hydration: the page menu then responds.
       expect((await pricesListed).status).toBe(200);
-      await page.getByRole("button", { name: /Importer un fichier de prix \(CSV\)/ }).click();
+      await page.getByRole("button", { name: "Ouvrir les actions des prix fournisseurs", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Importer un CSV de prix", exact: true }).click();
       await expect(page.getByText("Chargement des référentiels pour l’import…")).toBeVisible();
       await page.getByLabel("Fichier CSV", { exact: true }).setInputFiles(fixtureFile(page, "us41-lookups-hung.csv", Buffer.from(
         ["fournisseur;reference_produit;prix_unitaire;devise", `${knownSupplier.name};${page.army.runPrefix}-REF;21.00;EUR`].join("\n"),
