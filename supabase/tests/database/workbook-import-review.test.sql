@@ -1289,6 +1289,7 @@ select is(
    where con.contype = 'f' and con.confrelid = 'public.products'::regclass),
   array[
     'dpgf_catalogue_links.dpgf_catalogue_links_product_id_fkey',
+    'estimate_assembly_items.estimate_assembly_items_product_tenant_fkey',
     'estimate_items.estimate_items_product_id_fkey',
     'material_request_lines.material_request_lines_product_id_fkey',
     'product_aliases.product_aliases_product_id_fkey',
