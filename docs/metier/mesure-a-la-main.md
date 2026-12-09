@@ -59,6 +59,23 @@ Un tracé enregistré se choisit d'une tape sur le plan (outil éteint) : sa val
 et « Retirer » s'affichent à côté. Retirer un tracé demande confirmation ; le
 message qui suit offre « Rétablir ».
 
+## Postes compatibles
+
+En tête de la « Liste des postes », « Postes compatibles » range les postes
+chargés où va ce que le chiffreur pointe (trait de « Suivre un trait »,
+tracé en cours, libellé touché), d'après les libellés de tuyau voisins
+(« EU - PVC Ø100 ») et la désignation puis les sections du poste. Un poste est
+proposé si son réseau, son diamètre ou son matériau concorde et qu'aucun critère
+lu des deux côtés ne diffère : réseau (EU n'est pas EV), diamètre (DN et Ø du
+même tube), matériau, unité (un trait va à un poste en m), niveau et zone,
+chacun à part.
+
+Chaque poste dit pourquoi (« EU Ø100 · PVC · ml · R+1 »). Le premier,
+présélectionné, s'ouvre par son bouton ou O sur la même page avec le même trait
+(son bord s'il était choisi) ou le tracé en cours, sans rien prendre ; un chemin
+ou un style entier se resélectionne dans le poste. Le choix reste jusqu'à
+« Effacer » ; une page illisible le dit.
+
 ## Un poste en m²
 
 Mêmes règles, avec ces différences :
@@ -260,6 +277,9 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 
 ## Limites connues
 
+- « Postes compatibles » : postes chargés, poste en mètres ; ni libellé sur une
+  longue ligne de rappel, ni calque masqué, ni repère ; un seul trait reporté ;
+  rien sur une page à l'échelle à poser.
 - Sans lecture, une préparation modifiée non reconfirmée ou une nouvelle copie du
   plan suspend les nouveaux tracés ; ceux posés restent. L'échelle s'y pose à la
   main.

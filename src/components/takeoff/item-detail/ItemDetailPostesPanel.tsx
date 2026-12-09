@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
+import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -45,6 +45,8 @@ type Props = {
   onOpen: (itemId: string) => void;
   /** A note under the list's heading (« 2 postes retirés de la liste »). */
   note?: string | null;
+  /** « Postes compatibles » (PostePreselection): what the plan pointed may go to, at the head of the list. */
+  preselection?: ReactNode;
   /** « Postes non trouvés (n) »: the review's items its analysis did not find, folded at the end. */
   notFound?: {
     count: number; open: boolean; rows: readonly ItemDetailPosteRow[]; firstItemId: string | null | undefined;
@@ -64,7 +66,7 @@ type Props = {
  * Entrée to the evidence, Échap back to the table, V E I Q (or F2) to decide), the review's items not found folded at its end,
  * and at its foot the review's previous and next, or the keys of the list.
  */
-export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, notFound, steps,
+export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, preselection, notFound, steps,
   control, id }: Props) {
   const { text: uiText } = useUiLanguage();
   const selected = rows.some((row) => row.itemId === itemId);
@@ -86,6 +88,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
         </p>
       )}>
       {note ? <p className="border-b border-border-subtle px-4 py-2 text-xs text-muted-foreground">{note}</p> : null}
+      {preselection}
       {loading ? (
         <p className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des postes…</p>
       ) : null}

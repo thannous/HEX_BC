@@ -83,8 +83,9 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
     return visibleCountRegion({ frame: shown.frame, offset: shown.offset, scale: shown.scale, size: shown.size });
   }, [now]);
   useEffect(() => {
-    setFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, scale: scaleNow, centre, visible, drawnStrokes: frame.drawnStrokes });
-  }, [centre, frame.drawnStrokes, frame.geometry, frame.page, frame.size, scaleNow, setFrame, visible]);
+    setFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, scale: scaleNow, centre, visible, drawnStrokes: frame.drawnStrokes,
+      printedLabels: frame.printedLabels });
+  }, [centre, frame.drawnStrokes, frame.geometry, frame.page, frame.printedLabels, frame.size, scaleNow, setFrame, visible]);
   useEffect(() => () => setFrame?.(null), [setFrame]);
 
   const tool = hand?.tool ?? null;

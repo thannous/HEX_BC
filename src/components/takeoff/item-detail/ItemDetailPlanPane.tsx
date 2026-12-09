@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, Shapes } from "lucide-react";
 
 import { shownPageStrokesReader, type ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
+import { shownPageLabelsReader, type ReadShownPageLabels } from "@/components/plan-traces/readShownPageLabels";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
 import { captureOn, usePlanPan } from "@/components/takeoff/usePlanPan";
 import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP } from "@/lib/takeoff/plan-pointer-arbitration";
@@ -122,6 +123,8 @@ export type ItemDetailPageFrame = {
   drawing?: { answerId: string; canvas: RefObject<HTMLCanvasElement | null> };
   /** Reads the printed strokes of this page in the browser (the hand measures' snapping and runs), when pdf.js has it. */
   drawnStrokes?: ReadShownPageStrokes;
+  /** Reads the printed labels of this page in the browser (« Postes compatibles »), when pdf.js has it. */
+  printedLabels?: ReadShownPageLabels;
   /** Keeps the plan where it is now: a panel folding or a card appearing no longer re-fits it under the member's hand. */
   hold?: () => void;
   /** Whether two fingers were on the plan since this time (event timestamps): their lift is a pinch's end, not a tap. */
@@ -577,6 +580,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     : undefined, [attestedAnswerId, drawnCanvas]);
   const { pdfPage, optionalContent } = reader;
   const drawnStrokes = useMemo(() => pdfPage ? shownPageStrokesReader(pdfPage, optionalContent) : undefined, [pdfPage, optionalContent]);
+  const printedLabels = useMemo(() => pdfPage ? shownPageLabelsReader(pdfPage, optionalContent) : undefined, [pdfPage, optionalContent]);
   // Pins the fitted view (its basis) once, so that later changes of what the panels leave free do not move the plan.
   const latestChange = useRef(change);
   latestChange.current = change;
@@ -602,8 +606,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   }, [live]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
     ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser, drawnStrokes,
-      hold, pinchedSince, attested, bring, bringOn, free: freeArea, overlay: overlayElement, listenTaps, symbols, latest } : null),
-  [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, drawnStrokes, hold,
+      printedLabels, hold, pinchedSince, attested, bring, bringOn, free: freeArea, overlay: overlayElement, listenTaps, symbols, latest } : null),
+  [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, drawnStrokes, printedLabels, hold,
     pinchedSince, attested, bring, bringOn, freeArea, overlayElement, listenTaps, symbols, latest]);
   if (pageFrame) latestFrame.current = pageFrame;
   // A pen on the plan, and when it last lifted: a touch then is the palm resting beside it (the shared arbitration's rule).

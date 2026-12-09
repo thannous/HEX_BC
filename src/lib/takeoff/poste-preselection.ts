@@ -1,0 +1,264 @@
+import { readItemKey } from "@/lib/takeoff/bench/item-keys";
+import { normalizeTakeoffZone, takeoffLevelTokens } from "@/lib/takeoff/page-triage";
+import { findNetworkDiameterEntries } from "@/lib/takeoff/rules/network-diameters";
+import { MATERIALS, NETWORKS, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { toUnitToken } from "@/lib/takeoff/units";
+import { parsePipeLabel, printedSize } from "@/lib/takeoff/vectors/vocabulary";
+
+/**
+ * « Postes compatibles » (TI-807): when the member points at something on the plan (a printed run selected with « Suivre
+ * un trait », the stroke being traced, a printed label tapped), the postes of the list that it may belong to, ranked, each
+ * with why in a few words (« EU Ø100 · PVC · ml »). A ranking and a suggestion only: nothing here assigns a quantity, and
+ * a clue with nothing readable ranks nothing (the list stays as it is).
+ *
+ * What is compared, each read with the takeoff's own readers, never a new vocabulary:
+ * - the network, the size (DN or Ø) and the material of the clue, read in the printed label next to what was pointed
+ *   (vectors/vocabulary.ts parsePipeLabel), and of each poste, read in its designation then its sections
+ *   (bench/item-keys.ts readItemKey); two sizes are the same tube when the diameter table gives them an outer diameter
+ *   in common (rules/network-diameters.ts), else when they print the same number;
+ * - the measure: a length goes to a poste in metres, a mark to a poste counted in units; a lump sum (Ft, ens) takes none;
+ * - the levels and zones of the sheet (its plan's name, else the one level its page prints) against those the poste
+ *   names (page-triage.ts takeoffLevelTokens), when it names one.
+ * An attribute both sides read and that differs rules the poste out; one side without it neither helps nor rules out.
+ * A poste is proposed only when its network, its size or its material agrees: a unit alone proposes nothing.
+ */
+
+export type PreselectionMeasure = "length" | "surface" | "count";
+
+/** What was pointed, as the plan says it. */
+export type PlanClue = {
+  network: NetworkCode | null;
+  material: MaterialCode | null;
+  /** The material as the label prints it (« PVC », « Fonte SMU »), for the reasons. */
+  materialLabel: string | null;
+  /** The size as the label prints it, « DN 100 » or « Ø 110 ». */
+  size: string | null;
+  /** What the gesture measures: a run or a stroke is a length (a surface in m²), a mark a count; null for a label alone. */
+  measure: PreselectionMeasure | null;
+  /** The sheet's levels and zones (« R+1 », « Z2 »). */
+  places: readonly string[];
+  /** The printed text read, as printed: the clue's source. */
+  printed: string | null;
+};
+
+/** A poste of the list as the ranking reads it. */
+export type PreselectionPoste = { itemId: string; label: string; sectionPath: readonly string[]; expectedUnit: string | null };
+
+export type PosteMatch = {
+  itemId: string;
+  score: number;
+  /** What agrees, in a few words, in the order network and size, material, unit, place: « EU Ø100 · PVC · ml ». */
+  reasons: string;
+};
+
+type PosteKey = {
+  networks: readonly NetworkCode[];
+  material: MaterialCode | null;
+  size: { printed: string; outer: readonly number[] } | null;
+  measure: PreselectionMeasure | null;
+  places: readonly string[];
+};
+
+const LENGTH = new Set(["m", "ml", "mm", "cm", "km", "mlin", "metre", "metres", "metrelineaire", "metreslineaires"]);
+const SURFACE = new Set(["m2", "mm2", "cm2"]);
+const COUNT = new Set(["u", "un", "unite", "unites", "unit", "units", "pce", "piece", "pieces", "pcs", "pc", "nb"]);
+
+/** What a poste's unit measures; null for a lump sum (Ft, ens, lot) or a unit the plan does not measure (kg). */
+export function preselectionMeasureOf(unit: string | null | undefined): PreselectionMeasure | null {
+  if (!unit) return null;
+  const token = toUnitToken(unit);
+  return LENGTH.has(token) ? "length" : SURFACE.has(token) ? "surface" : COUNT.has(token) ? "count" : null;
+}
+
+const MEASURE_WORDS: Record<PreselectionMeasure, string> = { length: "ml", surface: "m²", count: "u" };
+
+/** The levels (RDC, R+n, R-n, SSn) and the zone (Zn) a text names, in text order, each once. */
+export function placesOf(texts: readonly string[]): string[] {
+  const found = texts.flatMap((text) => [...takeoffLevelTokens(text), ...[normalizeTakeoffZone(text)].filter((zone): zone is string => zone !== null)]);
+  return [...new Set(found)];
+}
+
+/**
+ * The sheet's places: those its plan's name gives; else the one level and the one zone its page prints (a page printing
+ * two levels, a note « vers R+2 » beside its title block, proves neither).
+ */
+export function sheetPlaces(planName: string | null, pageTexts: readonly string[]): string[] {
+  const named = placesOf(planName ? [planName] : []);
+  if (named.length) return named;
+  const printed = placesOf(pageTexts);
+  const levels = printed.filter((place) => !place.startsWith("Z"));
+  const zones = printed.filter((place) => place.startsWith("Z"));
+  return [...(levels.length === 1 ? levels : []), ...(zones.length === 1 ? zones : [])];
+}
+
+function outerDiameters(size: string, network: NetworkCode | null, material: MaterialCode | null) {
+  return [...new Set(findNetworkDiameterEntries(size, network, material).map((entry) => entry.od_mm))];
+}
+
+/** Each poste read once (the list keeps its objects while it is not read again): a new clue ranks without reading it again. */
+const posteKeys = new WeakMap<PreselectionPoste, PosteKey>();
+
+/** The network, material and size a poste names, read in its designation then in its sections (the nearest first). */
+export function readPosteKey(poste: PreselectionPoste): PosteKey {
+  const known = posteKeys.get(poste);
+  if (known) return known;
+  const key = readKey(poste);
+  posteKeys.set(poste, key);
+  return key;
+}
+
+function readKey(poste: PreselectionPoste): PosteKey {
+  // Read as a length whatever its unit: a fitting counted in units names its network and size the same way. The
+  // designation first, then each section on its own, the nearest first: an attribute the designation leaves out is the
+  // nearest section's that names it, never a further one's (« EU » under « EU/EV » is EU alone). A section naming two
+  // networks gives them as an ambiguity, and none further up is read for the network.
+  const read = (category: string | null) => {
+    const reading = readItemKey({ designation: poste.label, category, unit: "ml" }, { rooms: [] });
+    const key = reading.status === "out_of_score" ? null : reading.key;
+    const networks = key?.network ? [key.network]
+      : reading.status === "unreadable" && reading.reason === "network_ambiguous" ? reading.among as NetworkCode[] : [];
+    return { networks, material: key?.material ?? null, dn: key?.dn ?? null };
+  };
+  let { networks, material, dn } = read(null);
+  for (const section of [...poste.sectionPath].reverse()) {
+    if (networks.length && material && dn) break;
+    const found = read(section);
+    if (!networks.length) networks = found.networks;
+    material ??= found.material;
+    dn ??= found.dn;
+  }
+  // The size read in the series of the poste's network and material, as the label's is (sizeFacet): the generic reader
+  // leaves out some series (stainless drainage), which would make an identical label and poste disagree.
+  const series = dn && networks.length === 1 ? outerDiameters(dn.printed, networks[0]!, material) : [];
+  const size = dn ? { printed: dn.printed, outer: series.length ? series : [...new Set(dn.entries.map((entry) => entry.od_mm))] } : null;
+  return { networks, material, size, measure: preselectionMeasureOf(poste.expectedUnit), places: placesOf([poste.label, ...poste.sectionPath]) };
+}
+
+/**
+ * A network and the confounded one that holds it: EU or EV and EU/EV printed together, a supply or a return and its
+ * network both ways (CHW-S and CHW). EU and EV, or a supply and its return, are two networks.
+ */
+function holds(confounded: NetworkCode, network: NetworkCode) {
+  return confounded === "EUV" ? network === "EU" || network === "EV" : network.replace(/-[SR]$/, "") === confounded && network !== confounded;
+}
+const related = (left: NetworkCode, right: NetworkCode) => holds(left, right) || holds(right, left);
+
+const MATERIAL_FAMILY: Partial<Record<MaterialCode, string>> = {
+  "inox-304l": "inox", "inox-316l": "inox", "acier-noir": "acier", "acier-galvanise": "acier", "pvc-pression": "pvc",
+};
+const materialFamily = (material: MaterialCode) => MATERIAL_FAMILY[material] ?? material;
+
+const number = (size: string) => /\d+(?:[.,]\d+)?/.exec(size)?.[0].replace(",", ".") ?? null;
+/** « Ø 100 » as the reasons print it: « Ø100 », « DN100 ». */
+const compact = (size: string) => size.replace(/\s+/g, "");
+
+function capitalised(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+type Facet = { score: number; words: string | null } | "conflict" | null;
+
+function networkFacet(clue: PlanClue, poste: PosteKey): Facet {
+  if (!clue.network || !poste.networks.length) return null;
+  // As a plan prints it: « EU/EV », not its code.
+  const words = NETWORKS[clue.network].aliases[0] ?? clue.network;
+  if (poste.networks.includes(clue.network)) return { score: 4, words };
+  return poste.networks.some((network) => related(network, clue.network!)) ? { score: 3, words } : "conflict";
+}
+
+function sizeFacet(clue: PlanClue, poste: PosteKey): Facet {
+  if (!clue.size || !poste.size) return null;
+  const words = compact(clue.size);
+  const network = clue.network ?? poste.networks[0] ?? null;
+  const outer = outerDiameters(clue.size, network, clue.material ?? poste.material);
+  if (outer.length && poste.size.outer.length) return outer.some((value) => poste.size!.outer.includes(value)) ? { score: 4, words } : "conflict";
+  return number(clue.size) === number(poste.size.printed) ? { score: 3, words } : "conflict";
+}
+
+function materialFacet(clue: PlanClue, poste: PosteKey): Facet {
+  if (!clue.material || !poste.material) return null;
+  const words = clue.materialLabel ? capitalised(clue.materialLabel) : capitalised(MATERIALS[clue.material].aliases[0] ?? clue.material);
+  if (clue.material === poste.material) return { score: 2, words };
+  return materialFamily(clue.material) === materialFamily(poste.material) ? { score: 1, words } : "conflict";
+}
+
+function measureFacet(clue: PlanClue, poste: PosteKey): Facet {
+  if (!clue.measure) return null;
+  return poste.measure === clue.measure ? { score: 1, words: MEASURE_WORDS[clue.measure] } : "conflict";
+}
+
+/**
+ * Levels and zones compared each on its own: one both sides name and that differs is a conflict, even when the other
+ * agrees (a sheet « R+1 zone 2 » and a poste under « R+2 zone 2 »).
+ */
+function placeFacet(clue: PlanClue, poste: PosteKey): Facet {
+  const shared: string[] = [];
+  for (const zone of [false, true]) {
+    const ours = clue.places.filter((place) => place.startsWith("Z") === zone);
+    const theirs = poste.places.filter((place) => place.startsWith("Z") === zone);
+    if (!ours.length || !theirs.length) continue;
+    const common = theirs.filter((place) => ours.includes(place));
+    if (!common.length) return "conflict";
+    shared.push(...common);
+  }
+  return shared.length ? { score: 2, words: shared.join(" ") } : null;
+}
+
+/** Whether a clue has anything to compare: a network, a size or a material (a unit alone ranks nothing). */
+export function clueIsReadable(clue: PlanClue | null): clue is PlanClue {
+  return Boolean(clue && (clue.network || clue.size || clue.material));
+}
+
+/**
+ * The postes a clue may go to, best first: every attribute read on both sides agrees, and the network, the size or the
+ * material is one of them. Equal scores keep the list's order. A clue with nothing readable ranks nothing.
+ */
+export function rankPostesForClue(clue: PlanClue | null, postes: readonly PreselectionPoste[]): PosteMatch[] {
+  if (!clueIsReadable(clue)) return [];
+  const ranked: Array<PosteMatch & { order: number }> = [];
+  postes.forEach((poste, order) => {
+    const key = readPosteKey(poste);
+    const facets = [networkFacet(clue, key), sizeFacet(clue, key), materialFacet(clue, key), measureFacet(clue, key), placeFacet(clue, key)];
+    if (facets.includes("conflict")) return;
+    const [network, size, material, measure, place] = facets as Array<Exclude<Facet, "conflict">>;
+    if (!network && !size && !material) return;
+    const head = [network?.words, size?.words].filter(Boolean).join(" ");
+    const reasons = [head || null, material?.words, measure?.words, place?.words].filter(Boolean).join(" · ");
+    const score = facets.reduce((sum, facet) => sum + (facet && facet !== "conflict" ? facet.score : 0), 0);
+    ranked.push({ itemId: poste.itemId, score, reasons, order });
+  });
+  return ranked.sort((left, right) => right.score - left.score || left.order - right.order)
+    .map(({ itemId, score, reasons }) => ({ itemId, score, reasons }));
+}
+
+/**
+ * The clue a printed label gives (« EU - PVC Ø 100 »), read as the vector reading reads a pipe label (its network in its
+ * head, the size with its notation), completed by the reader of designations for what that leaves out (a network after
+ * the size, « Ø100 PVC EU »; « Cuivre » capitalised; an ID/OD pair, « 20/22 »).
+ */
+export function clueFromLabel(text: string, context: { measure: PreselectionMeasure | null; places: readonly string[] }): PlanClue {
+  const label = parsePipeLabel(text);
+  const loose = readItemKey({ designation: text, unit: "ml" }, { rooms: [] });
+  const key = loose.status === "out_of_score" ? null : loose.key;
+  const material = label.material ?? key?.material ?? null;
+  return {
+    network: label.network ?? key?.network ?? null, material,
+    materialLabel: label.material ? label.materialLabel : material ? MATERIALS[material].aliases[0] ?? null : null,
+    size: label.dn !== null ? printedSize(label.dn, label.notation) : key?.dn?.printed ?? null,
+    measure: context.measure, places: context.places, printed: text.replace(/\s+/g, " ").trim(),
+  };
+}
+
+/**
+ * The clue of several labels read along what was pointed (a long run passes several): what they all agree on, the rest
+ * left unread. Labels that disagree on everything give no clue.
+ */
+export function agreedClue(clues: readonly PlanClue[]): PlanClue | null {
+  const [first, ...others] = clues;
+  if (!first) return null;
+  const same = <K extends "network" | "material" | "size">(key: K) => (others.every((clue) => clue[key] === first[key]) ? first[key] : null);
+  const material = same("material");
+  const agreed: PlanClue = { ...first, network: same("network"), material, materialLabel: material ? first.materialLabel : null, size: same("size"),
+    printed: [...new Set(clues.map((clue) => clue.printed).filter(Boolean))].join(" / ") || null };
+  return clueIsReadable(agreed) ? agreed : null;
+}
