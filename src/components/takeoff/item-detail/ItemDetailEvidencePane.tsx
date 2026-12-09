@@ -101,6 +101,10 @@ type Props = {
    * yet and no hand tracés of its own here.
    */
   vectorLength?: ReactNode;
+  /** « Liaisons verticales » in « Obtenir la quantité », beside « Saisir » and on the same rule (PosteVerticalLinks). */
+  verticalLinks?: (() => void) | null;
+  /** What the entry the rubric gave says now, beside the entry (PosteVerticalLinksCheck). */
+  verticalCheck?: ReactNode;
   showPosteDecision: boolean;
   /** Accepting is the screen's next step (the ink button); a review has its own, the send. */
   primaryAccept: boolean;
@@ -290,7 +294,7 @@ function firstSentence(text: string | null | undefined) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, vectorLength = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, measure, vectorLength = null, verticalLinks = null, verticalCheck = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -413,7 +417,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           Comptage à la main du {formatItemDetailDate(answer.replacesManualAt)} remplacé par la lecture du {formatItemDetailDate(answer.readAt)}.
         </p>
       ) : null}
-      {showTools ? <PosteObtainTools obtain={obtain} onEnter={enterHere} /> : null}
+      {showTools ? <PosteObtainTools obtain={obtain} onEnter={enterHere} onVerticalLinks={verticalLinks} /> : null}
       {traced ? <PosteTraces obtain={obtain} /> : null}
 
       <div className="space-y-2">
@@ -447,10 +451,11 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       </div>
 
       {/* What was entered, and what the member may do with it or with the measure, stays in view. */}
-      {!earlier && (reading?.entry || line.entry || entryScopeActions || measureRetention) ? (
+      {!earlier && (reading?.entry || line.entry || entryScopeActions || measureRetention || verticalCheck) ? (
         <div className="space-y-2 text-sm">
           {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} projectId={projectId} /></p> : null}
           {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} projectId={projectId} /></p> : null}
+          {verticalCheck}
           {entryScopeActions}
           {measureRetention}
         </div>
