@@ -491,6 +491,6 @@
     "20261209150506_takeoff_plan_trace_surface_overlap.sql": "f0600c931bec970174179149eabcf1f2bc475ff9cb32f696e76166ed8357c443",
     "20261209152303_takeoff_plan_trace_sealed_page_count.sql": "7e480e28acbc42b00653bfacc925da24a37e652cbef5648bf7ed13c1c74bc2e1",
     "20261209172605_takeoff_manual_poste_removal.sql": "f1f083c9055153e93bb1d14e29b991e87cfc79437b639ec60e22cd5abbdeb614",
-    "20261209180855_takeoff_manual_poste_measured.sql": "2a6ff6d9ea7b8e9469272808aaff6b01376a92140ade662675afa1257c0a9951"
+    "20261209180855_takeoff_manual_poste_measured.sql": "3f750746bb835b9dbf98a3fc535ab4935be2fa1eefe86022f018231d5e331e7c"
   }
 }

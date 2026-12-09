@@ -30,11 +30,13 @@
 -- first, under the affaire's row held for no key update, which every writer of tracés waits for (it holds that row for
 -- share): a page moved, added or gone, or a page's readings other (a reading published, its analysis no longer finished,
 -- a calibration check added), and the entry is refused with TAKEOFF_ITEM_REVIEW_TRACES_CHANGED, nothing written. The
--- readings are those the member reads (the rules of the vector pages and of the analyses). The server, which derived the
+-- readings are those the member reads (the vector pages' read rule, can_access_takeoff_child: any analysis of the
+-- affaire, with or without an estimate version, or one sent to the member). The server, which derived the
 -- net of each poste again (its tracés valued under the scales it reads now, less the shared bands' zones the entry names,
 -- which live in the member's browser only), says `changed` when it differs from the net announced: refused the same. The
--- receipt of the same command already recorded is answered first, as before; the precondition is not part of the
--- command's digest. A command without it is unchanged (the lock is taken only with it).
+-- receipt of the same command already recorded is answered first, as before. The answers the entry goes to must be of
+-- the copy the tracés were read on, or it is refused with TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY, nothing written. The
+-- precondition is not part of the command's digest. A command without it is unchanged (the lock is taken only with it).
 --
 -- What the previous application version sees: it never sends `traces_seen`, and nothing it sends changes meaning.
 --
@@ -260,11 +262,26 @@ begin
         from public.takeoff_vector_pages v join public.takeoff_jobs j on j.id = v.job_id
         where v.tenant_id = p_tenant_id and v.plan_file_id = c.plan_file_id and v.source_page = c.page
           and (j.tenant_id, j.project_id) = (p_tenant_id, p_project_id) and j.status in ('completed', 'applied')
-          and private.can_access_takeoff_scope(j.tenant_id, j.project_id, j.estimate_version_id, false) is true
-          and public.can_access_takeoff_estimate_version(j.estimate_version_id, j.tenant_id) is true) r
+          -- The vector pages' read rule (20261120204437, can_access_takeoff_child), which implies the analysis' own
+          -- (scope or sent, 20261121050138): an analysis of the affaire with or without an estimate version.
+          and private.can_access_takeoff_child(v.tenant_id, v.job_id, v.result_id, false) is true) r
     ) is distinct from p.value ->> 'readings_sha256'
   ) then
     raise exception 'TAKEOFF_ITEM_REVIEW_TRACES_CHANGED' using errcode = '40001';
+  end if;
+  -- The answers the entry goes to are of the copy the tracés were read on: a total read on one copy is never written on
+  -- the answer of another (a newer copy's answer published while the total was offered).
+  if exists (
+    select 1 from pg_catalog.jsonb_array_elements(case when pg_catalog.jsonb_typeof(p_command -> 'targets') = 'array'
+        then p_command -> 'targets' else '[]'::jsonb end) t(value)
+    cross join lateral pg_catalog.jsonb_array_elements(case when pg_catalog.jsonb_typeof(t.value -> 'answers') = 'array'
+        then t.value -> 'answers' else '[]'::jsonb end) a(value)
+    join public.takeoff_item_answers x on x.id = case when private.takeoff_item_answer_is_uuid(a.value -> 'answer_id')
+        then (a.value ->> 'answer_id')::uuid end
+    where (x.tenant_id, x.project_id) = (p_tenant_id, p_project_id)
+      and x.plan_content_sha256 is distinct from seen ->> 'plan_content_sha256'
+  ) then
+    raise exception 'TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY' using errcode = '40001';
   end if;
 end;
 $$;

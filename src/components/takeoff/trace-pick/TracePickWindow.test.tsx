@@ -11,8 +11,9 @@ import { HAND_MEASURE_SENTENCES } from "@/lib/takeoff/plan-traces/hand-measures"
 
 import { TracePickWindow, type TracePickDone } from "./TracePickWindow";
 
-type Facts = { refusal: string | null; entry: { quantity: number; unit: string } | null; revision: number };
-type Outcome = { kind: "applied" } | { kind: "entryChanged"; facts: Facts } | { kind: "tracesChanged" } | { kind: "refused"; message: string };
+type Facts = { refusal: string | null; entry: { quantity: number; unit: string } | null; revision: number; answerId?: string | null };
+type Outcome = { kind: "applied" } | { kind: "entryChanged"; facts: Facts } | { kind: "answerChanged"; facts: Facts } | { kind: "tracesChanged" }
+  | { kind: "refused"; message: string };
 const entry = vi.hoisted(() => ({
   read: vi.fn<(...args: unknown[]) => Promise<Facts>>(async () => ({ refusal: null, entry: null, revision: 0 })),
   retain: vi.fn<(...args: unknown[]) => Promise<Outcome>>(async () => ({ kind: "applied" })),
@@ -120,6 +121,43 @@ describe("« Tracer puis choisir »", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Ajouter" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ itemId: NOT_FOUND_ITEM })));
     expect(state.commands[0]!.gestures[0]).toMatchObject({ item_id: NOT_FOUND_ITEM });
+  });
+
+  it("« Réessayer de retenir » reads the tracés as saved again: a read that failed after the tracé was laid is not the total", async () => {
+    const { client, onDone, dialog } = await traceAndFinish();
+    // The tracé is laid, the read that follows fails, then the first retry's read fails too; the second one reads it.
+    vi.mocked(client.read).mockRejectedValueOnce(new Error("Réseau fictif indisponible"))
+      .mockRejectedValueOnce(new Error("Réseau fictif indisponible"));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Ajouter et retenir" }));
+    expect(await within(dialog).findByTestId("tracer-choisir-partiel")).toHaveTextContent("Tracé ajouté à « Réseau EF fictif », mais rien n’est retenu");
+    expect(entry.retain).not.toHaveBeenCalled();
+    const reads = vi.mocked(client.read).mock.calls.length;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Réessayer de retenir" }));
+    await waitFor(() => expect(vi.mocked(client.read).mock.calls.length).toBe(reads + 1));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Réessayer de retenir" })).toBeEnabled());
+    expect(entry.retain).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Réessayer de retenir" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith({ itemId: ITEM, label: "Réseau EF fictif", created: false, retained: "3,53 m" }));
+    expect(entry.retain).toHaveBeenCalledTimes(1);
+    expect(entry.retain).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ quantity: 3.53, seenRevision: 0 }));
+  });
+
+  it("writes nothing on another answer than the one shown when the total was offered, names it, and asks the gesture again", async () => {
+    const SHOWN = "a0000000-0000-4000-8000-000000000001";
+    const NEWER = "a0000000-0000-4000-8000-000000000002";
+    entry.read.mockResolvedValue({ refusal: null, entry: null, revision: 0, answerId: SHOWN });
+    entry.retain.mockResolvedValueOnce({ kind: "answerChanged", facts: { refusal: null, entry: null, revision: 0, answerId: NEWER } });
+    const { onDone, dialog } = await traceAndFinish();
+    await waitFor(() => expect(within(dialog).getByTestId("tracer-choisir-retenir")).toHaveTextContent("Retenir 3,53 m"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ajouter et retenir" }));
+    expect(await within(dialog).findByTestId("tracer-choisir-partiel")).toHaveTextContent(
+      "Tracé ajouté à « Réseau EF fictif ». Une nouvelle réponse de l’analyse vise ce poste sur ce plan depuis l’annonce");
+    expect(entry.retain).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ seenAnswerId: SHOWN }));
+    expect(onDone).not.toHaveBeenCalled();
+    // The member's new gesture goes to the answer now shown (the database still refuses one of another copy).
+    fireEvent.click(within(dialog).getByRole("button", { name: "Retenir 3,53 m" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ retained: "3,53 m" })));
+    expect(entry.retain).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ seenAnswerId: NEWER }));
   });
 
   it("never replaces unseen an entry saved meanwhile: it asks to replace it, then writes under the revision now shown", async () => {

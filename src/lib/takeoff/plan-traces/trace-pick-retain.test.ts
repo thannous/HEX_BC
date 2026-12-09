@@ -39,8 +39,23 @@ describe("retainTracePick", () => {
   it("writes nothing over an entry saved since it was shown: it gives that entry back to be offered", async () => {
     table.select.mockResolvedValue(selection({ quantity: 18, revision: 4 }));
     expect(await retainTracePick(PROJECT, input)).toEqual({ kind: "entryChanged",
-      facts: { refusal: null, entry: { quantity: 18, unit: "m" }, revision: 4 } });
+      facts: { refusal: null, entry: { quantity: 18, unit: "m" }, revision: 4, answerId: ANSWER } });
     expect(table.send).not.toHaveBeenCalled();
+  });
+
+  it("writes nothing on an answer other than the one shown when the total was offered: it gives that answer back", async () => {
+    // A newer copy of the plan read meanwhile: the poste's answer on « plan-rdc » is another, its entry still none (0).
+    const NEWER = "a0000000-0000-4000-8000-000000000002";
+    const now = selection(null);
+    now.items[0]!.target.answers[0]!.answerId = NEWER;
+    now.items[0]!.entryPlans[0]!.answerId = NEWER;
+    table.select.mockResolvedValue(now);
+    expect(await retainTracePick(PROJECT, { ...input, seenAnswerId: ANSWER })).toEqual({ kind: "answerChanged",
+      facts: { refusal: null, entry: null, revision: 0, answerId: NEWER } });
+    expect(table.send).not.toHaveBeenCalled();
+    // The same answer, in another case: written.
+    table.select.mockResolvedValue(selection(null));
+    expect(await retainTracePick(PROJECT, { ...input, seenAnswerId: ANSWER.toUpperCase() })).toEqual({ kind: "applied" });
   });
 
   it("reads the entry again when the database finds it changed between the read and the write", async () => {

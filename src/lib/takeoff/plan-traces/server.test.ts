@@ -180,6 +180,10 @@ describe("the tracés of a copy of a plan", () => {
     expect(EMPTY_SCALE_READINGS_SHA256).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
     expect(scaleReadingsSha256([{ id: "D5F00000-0000-4000-8000-000000000830", head: "c".repeat(64) }]))
       .toBe("ba68180ae4668db7262efe7affc0428d84f5c603dbf718d56b28676e68e816e4");
+    // A reading of an analysis of the affaire without an estimate version, no calibration check: the vector pages' read rule
+    // admits it, the database counts it (section 8).
+    expect(scaleReadingsSha256([{ id: "d5f00000-0000-4000-8000-000000000832", head: null }]))
+      .toBe("90de90a13f0d58cf56a537e1c6863294d7e825c44c7e4e082b098e8c753031a3");
     const two = [{ id: "f1000000-0000-4000-8000-000000000002", head: null }, { id: "f1000000-0000-4000-8000-000000000001", head: "e".repeat(64) }];
     expect(scaleReadingsSha256(two)).toBe(scaleReadingsSha256([...two].reverse()));
     // 60 readings of the page: the view stays valid, one fingerprint of 64 characters; one more reading changes it.

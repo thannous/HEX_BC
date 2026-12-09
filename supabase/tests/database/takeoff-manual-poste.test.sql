@@ -20,7 +20,9 @@
 --    (TAKEOFF_ITEM_REVIEW_TRACES_CHANGED), as `changed` does, nothing written; the tracés as they are write it; the same
 --    command again answers its receipt whatever the tracés became; a precondition off its shape is invalid. A page's
 --    vector readings (those the member reads, with their calibration heads) are compared too, by their fingerprint: the
---    server's (scaleReadingsSha256, the same literals in plan-traces/server.test.ts), whatever their number (56 here).
+--    server's (scaleReadingsSha256, the same literals in plan-traces/server.test.ts), whatever their number (57 here),
+--    under the vector pages' read rule: an analysis of the affaire without an estimate version counts. An entry whose
+--    answer is of another copy than the tracés' is refused (TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY).
 -- 9. With the removal of a poste added by hand (20261209172605): a poste created for a tracé, removed, takes its tracés
 --    with it, and a tracé laid on it late is refused (TAKEOFF_TRACES_ITEM_REMOVED).
 -- Isolation justified: rights and refusals of a command and its single transaction are not observable from a journey.
@@ -570,9 +572,14 @@ select throws_ok($$select pg_temp.enter(pg_temp.entry(823, jsonb_build_object('p
   'pages', '[{"page": 0, "revision": 1}]'::jsonb)))$$, '22023', 'TAKEOFF_ITEM_REVIEW_INVALID', 'a page out of range is invalid');
 select throws_ok($$select pg_temp.enter(pg_temp.entry(824, pg_temp.seen() || '{"extra": 1}'))$$, '22023',
   'TAKEOFF_ITEM_REVIEW_INVALID', 'so is a key it does not know');
--- The readings page 2's scale is chosen among, by their fingerprint: plan-a's analysis publishes a vector reading of the
--- page after the entry saw none, then a calibration check is added to it, then 55 more readings. Same pages, same
--- revisions, the same gross length: refused each time the readings differ from those seen.
+-- Tracés of another copy of plan-a (one with no tracé, its pages none), the entry on the answer of this copy: a total read
+-- on one copy is never written on the answer of another.
+select throws_ok($$select pg_temp.enter(pg_temp.entry(837, jsonb_build_object('plan_content_sha256', repeat('e', 64),
+  'pages', '[]'::jsonb)))$$, '40001', 'TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY',
+  'an entry computed from the tracés of another copy than its answer''s is refused');
+-- The readings page 2's scale is chosen among, by their fingerprint: a reading of the page by an analysis without an
+-- estimate version, then a second analysis' reading once it finishes, a calibration check added to it, then 55 more
+-- readings. Same pages, same revisions, the same gross length: refused each time the readings differ from those seen.
 create function pg_temp.read_as(fingerprint text) returns jsonb language sql stable as $$
   select jsonb_set(pg_temp.seen(), '{pages}', (select jsonb_agg(case when p.value ->> 'page' = '2'
     then p.value || jsonb_build_object('readings_sha256', fingerprint) else p.value end order by (p.value ->> 'page')::integer)
@@ -586,8 +593,11 @@ $$;
 select is(pg_temp.prints('{}'), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', 'no reading: the SHA-256 of the empty string, the server''s');
 select is(pg_temp.prints(array[pg_temp.f(830) || ':' || repeat('c', 64)]),
   'ba68180ae4668db7262efe7affc0428d84f5c603dbf718d56b28676e68e816e4', 'one reading: the server''s literal');
--- A reading the member reads: an analysis of plan-a tied to an estimate version of the affaire (the vector pages' rule),
--- finished; plan-a's own analysis (1001, no version) also read the page, a reading the member does not read: none.
+-- The readings the member reads are those of the vector pages' read rule (can_access_takeoff_child): plan-a's analysis
+-- (1001), of the affaire without an estimate version, and a second one (1004) tied to an estimate version, still
+-- processing (no candidate until it finishes). Each vector page belongs to a result of its analysis, as the rule asks.
+select is((select status in ('completed', 'applied') and estimate_version_id is null from public.takeoff_jobs
+  where id = pg_temp.f(1001)), true, 'plan-a''s analysis is finished and has no estimate version');
 set local session_replication_role = replica;
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, status, calc_engine_version, title,
   sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents)
@@ -596,45 +606,58 @@ insert into public.takeoff_launch_requests select (jsonb_populate_record(r, json
   'intent_key', pg_temp.f(513)))).* from public.takeoff_launch_requests r where r.id = (select launch_request_id
     from public.takeoff_jobs where id = pg_temp.f(1001));
 insert into public.takeoff_jobs select (jsonb_populate_record(j, jsonb_build_object('id', pg_temp.f(1004),
-  'launch_request_id', pg_temp.f(512), 'estimate_version_id', pg_temp.f(840), 'status', 'completed'))).*
+  'launch_request_id', pg_temp.f(512), 'estimate_version_id', pg_temp.f(840), 'status', 'processing',
+  'analysis_outcome', null, 'analysis_finished_at', null, 'analysis_completion_event_id', null))).*
 from public.takeoff_jobs j where j.id = pg_temp.f(1001);
+insert into public.takeoff_results (id, tenant_id, job_id)
+values (pg_temp.f(833), pg_temp.f(10), pg_temp.f(1001)), (pg_temp.f(831), pg_temp.f(10), pg_temp.f(1004));
 insert into public.takeoff_vector_pages (id, tenant_id, job_id, result_id, plan_file_id, source_page, reading, schema_version)
-values (pg_temp.f(832), pg_temp.f(10), pg_temp.f(1001), pg_temp.f(833), pg_temp.f(100), 2, '{"scale": null}', 1);
+values (pg_temp.f(832), pg_temp.f(10), pg_temp.f(1001), pg_temp.f(833), pg_temp.f(100), 2, '{"scale": null}', 1),
+  (pg_temp.f(830), pg_temp.f(10), pg_temp.f(1004), pg_temp.f(831), pg_temp.f(100), 2, '{"scale": null}', 1);
 set local session_replication_role = origin;
+select is(pg_temp.prints(array[pg_temp.f(832) || ':']), '90de90a13f0d58cf56a537e1c6863294d7e825c44c7e4e082b098e8c753031a3',
+  'the versionless analysis'' reading: the server''s literal (plan-traces/server.test.ts)');
 -- Past the comparison, the command is decided as any other: one read on another entry revision is stale, nothing written.
-select is(pg_temp.enter(jsonb_set(pg_temp.entry(829, pg_temp.read_as('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')), '{targets,0,entry_revision}', '5')) ->> 'outcome',
-  'stale', 'a reading the member does not read is no candidate: an entry that saw none passes the comparison');
+select is(pg_temp.enter(jsonb_set(pg_temp.entry(829, pg_temp.read_as('90de90a13f0d58cf56a537e1c6863294d7e825c44c7e4e082b098e8c753031a3')),
+  '{targets,0,entry_revision}', '5')) ->> 'outcome', 'stale',
+  'the reading of an analysis without an estimate version is a candidate, as the server reads it: the comparison passes');
+select throws_ok($$select pg_temp.enter(pg_temp.entry(836, pg_temp.read_as('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')))$$, '40001',
+  'TAKEOFF_ITEM_REVIEW_TRACES_CHANGED', 'an entry that saw no reading of page 2 is refused: that reading counts');
 set local session_replication_role = replica;
-insert into public.takeoff_vector_pages (id, tenant_id, job_id, result_id, plan_file_id, source_page, reading, schema_version)
-values (pg_temp.f(830), pg_temp.f(10), pg_temp.f(1004), pg_temp.f(831), pg_temp.f(100), 2, '{"scale": null}', 1);
+update public.takeoff_jobs set status = 'completed' where id = pg_temp.f(1004);
 set local session_replication_role = origin;
-select throws_ok($$select pg_temp.enter(pg_temp.entry(826, pg_temp.read_as('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')))$$, '40001',
-  'TAKEOFF_ITEM_REVIEW_TRACES_CHANGED', 'an entry that saw no reading of page 2 is refused once one is published');
+select throws_ok($$select pg_temp.enter(pg_temp.entry(826, pg_temp.read_as('90de90a13f0d58cf56a537e1c6863294d7e825c44c7e4e082b098e8c753031a3')))$$, '40001',
+  'TAKEOFF_ITEM_REVIEW_TRACES_CHANGED', 'once the second analysis finishes, its reading is one more: refused');
 set local session_replication_role = replica;
 update public.takeoff_vector_pages set calibration_check_head = repeat('c', 64) where id = pg_temp.f(830);
 set local session_replication_role = origin;
-select throws_ok($$select pg_temp.enter(pg_temp.entry(827, pg_temp.read_as(pg_temp.prints(array[pg_temp.f(830) || ':']))))$$,
-  '40001', 'TAKEOFF_ITEM_REVIEW_TRACES_CHANGED', 'one that saw it before its calibration check is refused too');
+select throws_ok($$select pg_temp.enter(pg_temp.entry(827, pg_temp.read_as(pg_temp.prints(array[pg_temp.f(832) || ':',
+  pg_temp.f(830) || ':']))))$$, '40001', 'TAKEOFF_ITEM_REVIEW_TRACES_CHANGED',
+  'one that saw it before its calibration check is refused too');
 select throws_ok($$select pg_temp.enter(pg_temp.entry(828, pg_temp.read_as('tête')))$$, '22023', 'TAKEOFF_ITEM_REVIEW_INVALID',
   'a fingerprint is a digest');
-select is(pg_temp.enter(jsonb_set(pg_temp.entry(834, pg_temp.read_as('ba68180ae4668db7262efe7affc0428d84f5c603dbf718d56b28676e68e816e4')), '{targets,0,entry_revision}', '5'))
-  ->> 'outcome', 'stale', 'the server''s fingerprint of the reading as it is passes the comparison');
--- 55 more readings of page 2 by the same analysis: 56, more than any list an entry could carry, the same fingerprint size.
+select is(pg_temp.enter(jsonb_set(pg_temp.entry(834, pg_temp.read_as(pg_temp.prints(array[pg_temp.f(832) || ':',
+  pg_temp.f(830) || ':' || repeat('c', 64)]))), '{targets,0,entry_revision}', '5')) ->> 'outcome', 'stale',
+  'the fingerprint of the two readings as they are passes the comparison');
+-- 55 more readings of page 2 by the second analysis, each of its own result: 57, the same fingerprint size.
 set local session_replication_role = replica;
+insert into public.takeoff_results (id, tenant_id, job_id)
+select pg_temp.f(3000 + i), pg_temp.f(10), pg_temp.f(1004) from generate_series(1, 55) i;
 insert into public.takeoff_vector_pages (id, tenant_id, job_id, result_id, plan_file_id, source_page, reading, schema_version,
   calibration_check_head)
 select pg_temp.f(2000 + i), pg_temp.f(10), pg_temp.f(1004), pg_temp.f(3000 + i), pg_temp.f(100), 2, '{"scale": null}', 1,
   case when i % 2 = 0 then repeat(to_hex(i % 16), 64) end
 from generate_series(1, 55) i;
 set local session_replication_role = origin;
-create function pg_temp.fifty_six(last integer) returns text language sql stable as $$
-  select pg_temp.prints(array[pg_temp.f(830) || ':' || repeat('c', 64)] || array(select pg_temp.f(2000 + i) || ':'
-    || coalesce(case when i % 2 = 0 then repeat(to_hex(i % 16), 64) end, '') from generate_series(1, last) i))
+create function pg_temp.readings_of_page_2(last integer) returns text language sql stable as $$
+  select pg_temp.prints(array[pg_temp.f(832) || ':', pg_temp.f(830) || ':' || repeat('c', 64)]
+    || array(select pg_temp.f(2000 + i) || ':' || coalesce(case when i % 2 = 0 then repeat(to_hex(i % 16), 64) end, '')
+      from generate_series(1, last) i))
 $$;
-select throws_ok($$select pg_temp.enter(pg_temp.entry(835, pg_temp.read_as(pg_temp.fifty_six(54))))$$, '40001',
-  'TAKEOFF_ITEM_REVIEW_TRACES_CHANGED', 'an entry that saw 55 of the 56 readings is refused: one more was published');
+select throws_ok($$select pg_temp.enter(pg_temp.entry(835, pg_temp.read_as(pg_temp.readings_of_page_2(54))))$$, '40001',
+  'TAKEOFF_ITEM_REVIEW_TRACES_CHANGED', 'an entry that saw 56 of the 57 readings is refused: one more was published');
 select is(pg_temp.entered(), 0, 'nothing is written');
-create temp table written as select pg_temp.enter(pg_temp.entry(825, pg_temp.read_as(pg_temp.fifty_six(55)))) as answer;
+create temp table written as select pg_temp.enter(pg_temp.entry(825, pg_temp.read_as(pg_temp.readings_of_page_2(55)))) as answer;
 select is((select answer ->> 'outcome' from written), 'applied', 'the entry computed from the tracés as they are is written');
 select results_eq($$select quantity, unit, category from public.takeoff_item_entries where item_id = pg_temp.f(410)$$,
   $$values (12::numeric, 'ml'::text, 'documented_calculation'::text)$$, 'its quantity and unit, « Calcul documenté »');
@@ -650,6 +673,8 @@ from unnest(array['authenticated', 'service_role', 'anon']) as role_name;
 set local session_replication_role = replica;
 delete from public.takeoff_vector_pages where id in (pg_temp.f(830), pg_temp.f(832))
   or id in (select pg_temp.f(2000 + i) from generate_series(1, 55) i);
+delete from public.takeoff_results where id in (pg_temp.f(831), pg_temp.f(833))
+  or id in (select pg_temp.f(3000 + i) from generate_series(1, 55) i);
 delete from public.takeoff_jobs where id = pg_temp.f(1004);
 delete from public.takeoff_launch_requests where id = pg_temp.f(512);
 delete from public.estimate_versions where id = pg_temp.f(840);

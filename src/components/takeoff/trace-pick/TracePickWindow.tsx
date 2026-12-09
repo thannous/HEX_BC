@@ -221,13 +221,21 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
     }
     const traces = tracePickTracesSeen(written, target.itemId, target.measure, zones);
     const outcome = traces ? await retainTracePick(projectId, { itemId: target.itemId, planKey: planKey!, quantity: now.quantity,
-      unit: target.unit, note: now.note, seenRevision: target.facts.revision, traces }) : { kind: "tracesChanged" as const };
+      unit: target.unit, note: now.note, seenRevision: target.facts.revision, seenAnswerId: target.facts.answerId ?? null, traces })
+      : { kind: "tracesChanged" as const };
     await refresh();
     if (outcome.kind === "applied") {
       finish({ itemId: target.itemId, label: target.label, created: target.created, retained: target.announced.shown });
       return;
     }
     if (outcome.kind === "refused") return stop({ ...target, message: `${laid}, mais rien n’est retenu : ${outcome.message}`, action: "retry" });
+    // Another answer than the one shown when the total was offered: nothing written, the gesture asked again on it.
+    if (outcome.kind === "answerChanged") {
+      const offer = totalOn(target, written, outcome.facts, zones);
+      if (offer.kind !== "offer") return stop({ ...target, facts: outcome.facts, message: `${laid}, mais rien n’est retenu : ${offer.reason}`, action: "retry" });
+      return stop({ ...target, facts: outcome.facts, announced: offer, action: "confirm",
+        message: `${laid}. ${TRACE_PICK_SENTENCES.answerChanged}` });
+    }
     if (outcome.kind === "entryChanged") {
       const offer = totalOn(target, written, outcome.facts, zones);
       if (offer.kind !== "offer") return stop({ ...target, facts: outcome.facts, message: `${laid}, mais rien n’est retenu : ${offer.reason}`, action: "retry" });
@@ -347,7 +355,8 @@ export function TracePickWindow({ projectId, planName, planKey, canReview, creat
               <Button type="button" variant="outline" disabled={pending} onClick={close}>Fermer</Button>
               <Button type="button" disabled={pending} onClick={() => {
                 setPending(true);
-                void retainNow(after, scope.view);
+                // The tracés as saved now, read again: the view held may predate the tracé laid (its read failed then).
+                void scope.pick.reread().then((fresh) => retainNow(after, fresh));
               }}>{after.action === "retry" ? "Réessayer de retenir" : after.announced.replaces ? "Remplacer la saisie"
                 : `Retenir ${after.announced.shown}`}</Button>
             </DialogFooter>

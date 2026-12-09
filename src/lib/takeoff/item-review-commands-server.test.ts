@@ -302,6 +302,11 @@ describe("runItemReviewCommand", () => {
     traced([page(1, 3, 8, none), page(2, 2, 12, reading)]);
     expect(await refusal(runItemReviewCommand(PROJECT, entry()))).toMatchObject({ status: 409, code: "TAKEOFF_ITEM_REVIEW_TRACES_CHANGED",
       message: expect.stringContaining("rien n’est retenu") });
+    // The answer the entry goes to is of another copy than the tracés': refused by the database, said so.
+    review.mockResolvedValueOnce({ data: null, error: { message: "TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY" } });
+    traced([page(1, 3, 10, none), page(2, 2, 10, reading)]);
+    expect(await refusal(runItemReviewCommand(PROJECT, entry()))).toMatchObject({ status: 409,
+      code: "TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY", message: expect.stringContaining("autre copie du plan") });
     // Only on a plan, for the postes of the entry.
     expect(await refusal(runItemReviewCommand(PROJECT, entry({ scope: { kind: "affaire" } })))).toMatchObject({ status: 422 });
     expect(await refusal(runItemReviewCommand(PROJECT, entry({ traces_seen: { ...seen,

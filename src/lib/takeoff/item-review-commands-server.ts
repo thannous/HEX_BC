@@ -66,6 +66,10 @@ type Client = SupabaseClient<Database>;
 
 export const ITEM_REVIEW_STALE = "TAKEOFF_ITEM_REVIEW_STALE";
 export const ITEM_REVIEW_TRACES_CHANGED = "TAKEOFF_ITEM_REVIEW_TRACES_CHANGED";
+/** An entry naming the tracés of one copy of the plan whose answer is of another (private.takeoff_item_review_traces_seen). */
+export const ITEM_REVIEW_TRACES_OTHER_COPY = "TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY";
+const TRACES_OTHER_COPY = "La réponse visée porte sur une autre copie du plan que les tracés du calcul : rien n’est retenu. "
+  + "Relisez le poste sur la copie de cette réponse.";
 /** An entry naming the tracés it was computed from whose value is not their net (readTracesSeen). */
 export const ITEM_REVIEW_TRACES_QUANTITY = "TAKEOFF_ITEM_REVIEW_TRACES_QUANTITY";
 const TRACES_CHANGED = "Les tracés de ce plan ont changé depuis le calcul : rien n’est retenu. Relisez le total avant de recommencer.";
@@ -261,6 +265,9 @@ export async function runItemReviewCommand(projectId: string, received: ItemRevi
       { stale: itemIds.map((itemId) => ({ itemId, label: labels.get(itemId) ?? null })) }, "TAKEOFF_DPGF_REFERENCE_CHANGED");
   }
   if (error?.message?.trim() === ITEM_REVIEW_TRACES_CHANGED) throw conflict(TRACES_CHANGED, undefined, ITEM_REVIEW_TRACES_CHANGED);
+  if (error?.message?.trim() === ITEM_REVIEW_TRACES_OTHER_COPY) {
+    throw conflict(TRACES_OTHER_COPY, undefined, ITEM_REVIEW_TRACES_OTHER_COPY);
+  }
   if (error) reviewFailure(error);
   const answer = asRecord(data) ?? {};
   if (answer.outcome === "stale") {

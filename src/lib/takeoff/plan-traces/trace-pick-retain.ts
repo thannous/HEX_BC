@@ -14,9 +14,12 @@ import { handRetainRefusal } from "@/lib/takeoff/plan-traces/hand-measures";
 
 /**
  * The poste's entry on this plan as the selection reads it now: why it may not receive one, the one it has, and its
- * revision (0: none), which the entry written later must still find: what the member saw is what is replaced.
+ * revision (0: none), which the entry written later must still find: what the member saw is what is replaced. `answerId`:
+ * the analysis' answer the entry goes to (null: none read), which must still be the one when it is written: a newer
+ * answer, of another copy of the plan perhaps, is never given a total read on this one unseen.
  */
-export type TracePickEntryFacts = { refusal: string | null; entry: { quantity: number; unit: string } | null; revision: number };
+export type TracePickEntryFacts = { refusal: string | null; entry: { quantity: number; unit: string } | null; revision: number;
+  answerId?: string | null };
 
 const READ_FAILED = "La saisie de ce poste sur ce plan n’a pas pu être lue : « Ajouter » reste possible.";
 const NOT_WRITTEN = "La saisie n’a pas été enregistrée.";
@@ -30,7 +33,8 @@ async function readEntryChoice(projectId: string, itemId: string) {
 function factsOf(item: NonNullable<Awaited<ReturnType<typeof readEntryChoice>>>, planKey: string): TracePickEntryFacts {
   const plan = item.entryPlans!.find((entry) => entry.key === planKey) ?? null;
   return { refusal: handRetainRefusal(plan, { canReview: true, offered: true }),
-    entry: plan?.entry ? { quantity: plan.entry.quantity, unit: plan.entry.unit } : null, revision: plan?.entry?.revision ?? 0 };
+    entry: plan?.entry ? { quantity: plan.entry.quantity, unit: plan.entry.unit } : null, revision: plan?.entry?.revision ?? 0,
+    answerId: plan?.answerId?.toLowerCase() ?? null };
 }
 
 /** Whether the poste may receive an entry on this plan, the one it already has there and its revision; a failed read says it. */
@@ -47,22 +51,25 @@ export async function readTracePickEntry(projectId: string, itemId: string, plan
 
 /**
  * What a write of the entry came to: written; another entry found than the one the member saw (`entryChanged`: its
- * facts, to be offered again as a replacement, never written over unseen); the tracés changed since the total was read
- * (`tracesChanged`: the server's check, nothing written); or refused, with why.
+ * facts, to be offered again as a replacement, never written over unseen); another answer of the analysis than the one
+ * shown when the total was offered (`answerChanged`: its facts, nothing written); the tracés changed since the total was
+ * read (`tracesChanged`: the server's check, nothing written); or refused, with why.
  */
 export type TracePickRetainOutcome =
   | { kind: "applied" }
   | { kind: "entryChanged"; facts: TracePickEntryFacts }
+  | { kind: "answerChanged"; facts: TracePickEntryFacts }
   | { kind: "tracesChanged" }
   | { kind: "refused"; message: string };
 
 /**
  * Writes the poste's entry on the plan: the quantity in its unit, « Calcul documenté » with the note, under the entry's
- * revision the member saw (`seenRevision`, 0: none) and the tracés the total was computed from (`traces`), which the
- * server and the database compare again in the entry's transaction.
+ * revision the member saw (`seenRevision`, 0: none), on the answer shown when the total was offered (`seenAnswerId`, when
+ * one was read) and the tracés the total was computed from (`traces`), which the server and the database compare again in
+ * the entry's transaction (the database also refuses an answer of another copy than the tracés').
  */
 export async function retainTracePick(projectId: string, input: { itemId: string; planKey: string; quantity: number; unit: string;
-  note: string; seenRevision: number; traces: ItemTracesSeen }): Promise<TracePickRetainOutcome> {
+  note: string; seenRevision: number; seenAnswerId?: string | null; traces: ItemTracesSeen }): Promise<TracePickRetainOutcome> {
   const refused = (message: string): TracePickRetainOutcome => ({ kind: "refused", message });
   try {
     const item = await readEntryChoice(projectId, input.itemId);
@@ -71,6 +78,8 @@ export async function retainTracePick(projectId: string, input: { itemId: string
     const destination = entryDestination({ target: item.target, plans: item.entryPlans!, wholeEligible: false, wholeEntry: null },
       input.planKey);
     if (!destination) return refused(facts.refusal ?? "La saisie de ce poste a changé : rien n’est retenu.");
+    const answerNow = destination.target.answers[0]?.answerId.toLowerCase() ?? null;
+    if (input.seenAnswerId && answerNow !== input.seenAnswerId.toLowerCase()) return { kind: "answerChanged", facts };
     if (destination.target.entryRevision !== input.seenRevision) return { kind: "entryChanged", facts };
     const [command] = groupEntryCommands([{ destination, quantity: input.quantity, unit: input.unit }],
       { category: "documented_calculation", note: input.note });

@@ -60,6 +60,8 @@ export const TRACE_PICK_SENTENCES = {
   tracesChanged: "Les tracés de ce plan ont changé pendant l’enregistrement : rien n’est encore retenu.",
   /** The entry changed since it was shown, and is now gone. */
   entryGone: "La saisie de ce poste sur ce plan a été retirée entre-temps : rien n’est encore retenu.",
+  answerChanged: "Une nouvelle réponse de l’analyse vise ce poste sur ce plan depuis l’annonce, peut-être sur une autre copie du plan : "
+    + "rien n’est encore retenu.",
 } as const;
 
 /** Another entry found than the one shown: what it is now, and what the member is asked to replace it with. */
