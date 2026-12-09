@@ -13,6 +13,7 @@ import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
 import { extractVectorPage, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, type VectorPageExtraction } from "./vectors/extraction";
+import { isRasterExtraction } from "./vectors/pipeline";
 
 type Frame = Awaited<ReturnType<typeof countMarkPageFrames>>[number];
 /** A machine generation of marks as the publication takes it (public.publish_takeoff_count_marks). */
@@ -73,9 +74,15 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   if (!pages.length) return { generation: null, located, unread: [] as number[], ocrIncomplete };
   const frames = await countMarkPageFrames(input.bytes, pages, { omitUnreadable: true }).catch(() => [] as Frame[]);
   const unread = pages.filter((page) => !frames.some((frame) => frame.page === page));
-  const marksOf = (read: PageRead, lines: readonly LabelLine[]) => input.answers.map((answer) => ({ answer,
-    marks: labelPageMarks({ extraction: read.extraction, frame: read.frame.geometry, page: read.frame.page, itemId: answer.itemId,
-      label: answer.label, observations: answer.observations, quantity: answer.quantity, keep: read.keep, lines }).marks }));
+  // The places an answer's fallback terms may still add, across its pages (labelPageMarks): its counted quantity at first.
+  const allowances = () => new Map(input.answers.map((answer) => [answer.itemId, answer.quantity]));
+  const marksOf = (read: PageRead, lines: readonly LabelLine[], left: Map<string, number | null>) => input.answers.map((answer) => {
+    const page = labelPageMarks({ extraction: read.extraction, frame: read.frame.geometry, page: read.frame.page, itemId: answer.itemId,
+      label: answer.label, observations: answer.observations, fallbackAllowance: left.get(answer.itemId) ?? null, keep: read.keep, lines });
+    const allowance = left.get(answer.itemId);
+    if (allowance !== null && allowance !== undefined) left.set(answer.itemId, allowance - page.fallbackAdded);
+    return { answer, marks: page.marks };
+  });
   // 1. The text layer of every page.
   type PageRead = { frame: Frame; extraction: VectorPageExtraction; keep: ReturnType<typeof labelKeep>; lines: LabelLine[] };
   const reads: PageRead[] = [];
@@ -96,8 +103,10 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   // 2. The images of the pages whose text misses a cited term, with the time left.
   let digest: string | null = null;
   for (const read of reads) {
+    // A page covered by images is read by its text only: its pictures are the scan under the drawing, or its tiles.
+    if (isRasterExtraction(read.extraction)) continue;
     if (!labelPageMissesTerms({ lines: read.lines, keep: read.keep, page: read.frame.page, answers: input.answers })) continue;
-    const byText = marksOf(read, read.lines).some(({ marks }) => marks.length);
+    const byText = marksOf(read, read.lines, allowances()).some(({ marks }) => marks.length);
     const left = input.deadline - clock();
     if (left < LABEL_PAGE_MINIMUM_MS) {
       if (!byText) unread.push(read.frame.page);
@@ -119,9 +128,10 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   }
   // 3. The proposals of every page read.
   const generation = { pages: [] as Frame[], marks: [] as LabelMark[] };
+  const left = allowances();
   for (const read of reads) {
     let onPage = 0;
-    for (const { answer, marks } of marksOf(read, read.lines)) {
+    for (const { answer, marks } of marksOf(read, read.lines, left)) {
       const kept = marks.slice(0, Math.max(0, Math.min(GENERATION_LIMITS.pageMarks - onPage, GENERATION_LIMITS.marks - generation.marks.length)));
       if (!kept.length) continue;
       onPage += kept.length;

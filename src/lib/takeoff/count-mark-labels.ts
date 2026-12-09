@@ -6,6 +6,7 @@ import { readLegend } from "./vectors/legend";
 import { mergeTextLineRuns, stackedLineGroups, type MergedTextRun } from "./vectors/labels";
 import { buildPageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
+import { isNetworkToken } from "./vectors/vocabulary";
 
 /**
  * Where a counted reading found what it counted (owner decision of 2026-12-08): the model of a poste reading says, in an
@@ -70,8 +71,11 @@ const QUOTED = /«\s*([^«»]{1,80}?)\s*»|“([^“”]{1,80})”|"([^"]{1,80})
 /**
  * The most tokens a quote may have to be searched: a label of three lines (« Tampon de visite » / « ht 1.1 m R99 », a
  * height being two tokens) quoted whole. A longer quote is a sentence, and the evidence's other terms are read instead.
+ * A quote of more than QUOTE_SHORT_TOKENS that the page does not hold counts as not quoted (citedTerms): before labels of
+ * several lines were read, such a quote was never searched, and the evidence's capital words stood in for it.
  */
 const QUOTE_MAX_TOKENS = 12;
+const QUOTE_SHORT_TOKENS = 6;
 
 /** The terms an evidence quotes, as written, each once (folded), with a letter, at most QUOTE_MAX_TOKENS tokens, not only function words. */
 export function quotedTerms(evidence: string): string[] {
@@ -133,8 +137,9 @@ export function capitalTerms(evidence: string): string[] {
 }
 
 /** The terms an observation cites, and whether they are its poste's fallback terms (it cites none of its own). */
-export function citedTerms(evidence: string, label: string): { terms: string[]; fallback: boolean } {
-  const quoted = quotedTerms(evidence);
+export function citedTerms(evidence: string, label: string, onPage?: (term: string) => boolean): { terms: string[]; fallback: boolean } {
+  // With the page known (`onPage`: whether it holds a term), a long quote it does not hold is no quote (QUOTE_SHORT_TOKENS).
+  const quoted = quotedTerms(evidence).filter((term) => !onPage || labelTokens(term).length <= QUOTE_SHORT_TOKENS || onPage(term));
   if (quoted.length) return { terms: quoted, fallback: false };
   const capitals = capitalTerms(evidence);
   return capitals.length ? { terms: capitals, fallback: false } : { terms: fallbackTerms(label), fallback: true };
@@ -255,14 +260,17 @@ function overlapping(left: Box, right: Box) {
   return common > 0 && common >= 0.5 * Math.min(area(left), area(right));
 }
 
-// A token joined to the next by a hyphen or a slash, without a space (« EU-EV », « EU/EV »): one compound word of the plan.
+// A network code joined by a hyphen or a slash, without a space, to a word (« EU-EV », « EU/EV ») names another network:
+// the compound is one code. Another word keeps matching inside a compound (« WC » in « WC/LAVABO » or « WC-PMR »), and
+// so does a code followed by a number (« EU-1 »).
 const JOINER = /^[-‐‑/]$/u;
-const tokenCharacter = (character: string | undefined) => character !== undefined && /^[a-z0-9]+$/.test(fold(character));
-const joins = (value: string, at: number) => JOINER.test(value[at] ?? "") && tokenCharacter(value[at - 1]) && tokenCharacter(value[at + 1]);
+const letter = (character: string | undefined) => character !== undefined && /^[a-z]$/.test(fold(character));
+const networkCompound = (value: string, token: string, joiner: number, beyond: number) =>
+  JOINER.test(value[joiner] ?? "") && letter(value[beyond]) && isNetworkToken(token);
 
 /**
  * The occurrences of the terms on merged text lines, whole tokens only, outside the excluded places, each place once. A
- * term matches whole compounds only: « EU » is not the first half of « EU-EV », whose own term is « EU-EV ».
+ * network code matches whole compounds only: « EU » is not the first half of « EU-EV », whose own term is « EU-EV ».
  */
 export function findLabelHits(lines: readonly LabelLine[], terms: readonly string[], keep: (point: Point) => boolean): LabelHit[] {
   const hits: LabelHit[] = [];
@@ -274,7 +282,8 @@ export function findLabelHits(lines: readonly LabelLine[], terms: readonly strin
       for (let first = 0; first + term.length <= tokens.length; first += 1) {
         if (!term.every((word, offset) => sameToken(tokens[first + offset].text, word))) continue;
         const start = tokens[first].start, end = tokens[first + term.length - 1].end;
-        if (joins(line.str, start - 1) || joins(line.str, end)) continue;
+        if (networkCompound(line.str, tokens[first].text, start - 1, start - 2)
+          || networkCompound(line.str, tokens[first + term.length - 1].text, end, end + 1)) continue;
         const box = lineSpanBox(entry, start, end);
         if (!box) continue;
         const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
@@ -302,16 +311,36 @@ export function labelKeep(extraction: VectorPageExtraction) {
 }
 
 /**
- * Whether the text of an extraction can be located on the frame's page: its own page (the same visible size), with a
- * text layer, and without a hidden layer. A page covered by an image is a scan only when it holds no text: a plan drawn
- * over a full-page background picture keeps its labels in its text layer. pdf.js gives a page's text whatever the
- * optional content that holds it (getTextContent names no layer), so a page that hides a layer could propose a text
- * nobody sees: it locates nothing.
+ * The text runs that make a page covered by images a drawing rather than a scan: at least this many in the middle of the
+ * sheet (15 to 85 % of its width and height), in at least three of that middle's quarters with DRAWING_TEXT_PER_QUARTER
+ * each. A scan's own text (its title block, a notes column, a stamp, a page number) sits on the sheet's edges or in one
+ * place; a drawing's labels spread over its middle. A real plan drawn over a full-page picture held 543 runs there, in its
+ * four quarters (104 to 180 each); the vector plans of the same affaire held 113 to 406, in three or four quarters.
+ */
+export const DRAWING_TEXT_MIN_RUNS = 40;
+const DRAWING_TEXT_PER_QUARTER = 5;
+
+/** Whether the text layer of a page covered by images is a drawing's (DRAWING_TEXT_MIN_RUNS). */
+export function drawingTextOverImages(extraction: Pick<VectorPageExtraction, "texts" | "width" | "height">) {
+  const { width, height } = extraction;
+  const middle = extraction.texts.filter((text) => text.str.trim() && text.x > 0.15 * width && text.x < 0.85 * width
+    && text.y > 0.15 * height && text.y < 0.85 * height);
+  const quarters = [0, 0, 0, 0];
+  for (const text of middle) quarters[(text.x < width / 2 ? 0 : 1) + (text.y < height / 2 ? 0 : 2)] += 1;
+  return middle.length >= DRAWING_TEXT_MIN_RUNS && quarters.filter((count) => count >= DRAWING_TEXT_PER_QUARTER).length >= 3;
+}
+
+/**
+ * Whether the text of an extraction can be located on the frame's page: its own page (the same visible size), drawn,
+ * and without a hidden layer. A page covered by images is a scan unless its text layer is a drawing's
+ * (drawingTextOverImages): a plan drawn over a full-page background picture keeps its labels there. pdf.js gives a page's
+ * text whatever the optional content that holds it (getTextContent names no layer), so a page that hides a layer could
+ * propose a text nobody sees: it locates nothing.
  */
 export function labelPageReadable(extraction: VectorPageExtraction, frame: { width: number; height: number }) {
   return Math.abs(extraction.width - frame.width) <= 1e-6 * frame.width
     && Math.abs(extraction.height - frame.height) <= 1e-6 * frame.height
-    && (!isRasterExtraction(extraction) || extraction.texts.some((text) => text.str.trim()))
+    && (!isRasterExtraction(extraction) || drawingTextOverImages(extraction))
     && !extraction.layers.some((layer) => !layer.visible);
 }
 
@@ -333,28 +362,35 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
  * observation's and the word's.
  *
  * An observation that cites no term of its own (its poste's fallback terms: owner decision of 2026-12-09) comes after the
- * others, and proposes only when the places it would add are no more than the answer's counted `quantity`: a place
- * another observation already proposes, or a line of a label of several lines already marked, adds none and is joined.
- * Otherwise it proposes nothing (the poste stays to locate by hand); so does it when the quantity is unknown.
+ * others, and proposes only when the places it would add fit in `fallbackAllowance`: what is left of the answer's counted
+ * quantity once its fallback observations of other pages took theirs (locateLabelGeneration). A place another
+ * observation already proposes, or a line of a label of several lines already marked, adds none and is joined. Otherwise
+ * it proposes nothing (the poste stays to locate by hand); so does it without an allowance. `fallbackAdded`: the places
+ * the fallback added.
  */
 export function labelPageMarks(input: { extraction: VectorPageExtraction; frame: { width: number; height: number }; page: number;
-  itemId: string; label: string; observations: readonly LabelObservation[]; quantity?: number | null; keep?: (point: Point) => boolean;
-  lines?: readonly LabelLine[] }) {
+  itemId: string; label: string; observations: readonly LabelObservation[]; fallbackAllowance?: number | null;
+  keep?: (point: Point) => boolean; lines?: readonly LabelLine[] }) {
   const { extraction, frame, page } = input;
   const lines = input.lines ?? labelLines(extraction.texts);
-  if (!labelPageReadable(extraction, frame) || !lines.length) return { marks: [] as LabelMark[], located: new Set<number>() };
+  if (!labelPageReadable(extraction, frame) || !lines.length) return { marks: [] as LabelMark[], located: new Set<number>(), fallbackAdded: 0 };
   const keep = input.keep ?? labelKeep(extraction);
   const marks: Array<LabelMark & { raw: Box; stacks: Set<object> }> = [];
   const located = new Set<number>();
+  let allowance = input.fallbackAllowance ?? null;
+  let fallbackAdded = 0;
+  const onPage = (term: string) => findLabelHits(lines, [term], keep).length > 0;
   const cited = input.observations.filter((observation) => observation.page === page)
-    .map((observation) => ({ observation, ...citedTerms(observation.evidence, input.label) }));
+    .map((observation) => ({ observation, ...citedTerms(observation.evidence, input.label, onPage) }));
   for (const { observation, terms, fallback } of [...cited.filter((entry) => !entry.fallback), ...cited.filter((entry) => entry.fallback)]) {
     const hits = findLabelHits(lines, terms, keep);
     const markedBy = (hit: LabelHit) => marks.find((mark) => overlapping(mark.raw, hit.box)
       || (fallback && hit.stack !== undefined && mark.stacks.has(hit.stack)));
     if (fallback) {
       const added = hits.filter((hit) => !markedBy(hit)).length;
-      if (input.quantity === null || input.quantity === undefined || !(added <= input.quantity)) continue;
+      if (allowance === null || !(added <= allowance)) continue;
+      allowance -= added;
+      fallbackAdded += added;
     }
     hits.forEach((hit, index) => {
       if (marks.length >= COUNT_MARK_LABEL_PAGE_LIMIT) return;
@@ -388,5 +424,5 @@ export function labelPageMarks(input: { extraction: VectorPageExtraction; frame:
     });
   }
   return { marks: marks.map((mark): LabelMark => ({ page: mark.page, x: mark.x, y: mark.y, ...(mark.box && { box: mark.box }),
-    proposals: mark.proposals })), located };
+    proposals: mark.proposals })), located, fallbackAdded };
 }

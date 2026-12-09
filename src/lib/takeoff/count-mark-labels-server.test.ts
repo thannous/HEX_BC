@@ -114,6 +114,41 @@ describe("what a reading's job locates", () => {
     expect(asked).toHaveLength(2);
   });
 
+  // Fictional pages of 600 × 400 points, each with its text runs and the share of it images cover.
+  const pdfOf = async (pages: number) => {
+    const document = await PDFDocument.create();
+    for (let index = 0; index < pages; index += 1) document.addPage([600, 400]);
+    return document.save();
+  };
+  const pageWith = (texts: VectorPageExtraction["texts"], imageCoverage = 0) => async (_bytes: Uint8Array, page: number):
+    Promise<VectorPageExtraction> => ({ page, pages: 2, width: 600, height: 400, userUnit: 1, rotate: 0, layers: [], groups: [], paths: [],
+    points: new Float32Array(), texts,
+    counts: { operators: 0, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: imageCoverage ? 1 : 0, imageCoverage },
+    timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 } });
+  const run = (str: string, x: number, y: number) => ({ str, x, y, width: 6 * str.length, height: 8, angle: 0 });
+
+  it("reads the images of no page covered by images, its drawing's text read alone", async () => {
+    const drawing = Array.from({ length: 60 }, (_, index) => run(`P${index}`, 110 + (index % 12) * 32, 80 + Math.floor(index / 12) * 55));
+    const readImages = vi.fn(async () => ({ texts: [], complete: true, failure: null }));
+    const result = await locateLabelGeneration({ bytes: await pdfOf(1), deadline: 60_000, clock: () => 0, readImages,
+      extract: pageWith([...drawing, run("WC", 200, 120)], 1),
+      answers: [{ itemId: "a", label: "WC (fictif)", quantity: 2, observations: [{ ordinal: 1, page: 1, evidence: "« WC » et « LM »", confidence: 0.9 }] }] });
+    expect(readImages).not.toHaveBeenCalled();
+    expect(result.generation?.marks).toHaveLength(1);
+  });
+
+  it("lets the fallback terms of an answer add no more places over all its pages than its counted quantity", async () => {
+    // Two plain « WC » on each page, an observation quoting nothing on each: a quantity of 3 takes page 1's two, and page 2's
+    // two would pass it.
+    const answers = [{ itemId: "a", label: "WC suspendu (fictif)", quantity: 3, observations: [
+      { ordinal: 1, page: 1, evidence: "Deux appareils fictifs", confidence: 0.9 },
+      { ordinal: 2, page: 2, evidence: "Deux autres appareils fictifs", confidence: 0.9 }] }];
+    const result = await locateLabelGeneration({ bytes: await pdfOf(2), answers, deadline: 60_000, clock: () => 0,
+      extract: pageWith([run("WC", 100, 100), run("WC", 400, 300)]), readImages: async () => ({ texts: [], complete: true, failure: null }) });
+    expect(result.generation?.marks.map((mark) => mark.page)).toEqual([1, 1]);
+    expect(result.located.get("a")).toEqual(new Set([1]));
+  });
+
   it("traces an answer not located and a locate that failed, with counts only", () => {
     const answers = [{ itemId: "a", label: "WC (fictif)", quantity: 1, observations: [{ ordinal: 1, page: 1, evidence: "« WC »", confidence: 0.9 }] },
       { itemId: "b", label: "Lavabo (fictif)", quantity: 2, observations: [{ ordinal: 1, page: 1, evidence: "« LAVABO »", confidence: 0.9 },

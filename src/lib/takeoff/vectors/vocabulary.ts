@@ -46,6 +46,11 @@ export function normalizeToken(segment: string) {
   return segment.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 }
 
+/** Whether a token (any case, accents ignored) is a network code of the vocabulary (« eu », « EUG », « ECS »). */
+export function isNetworkToken(token: string) {
+  return Object.hasOwn(NETWORK_TOKENS, normalizeToken(token));
+}
+
 /** Segments of a layer name (TI-662: « _ », spaces, « - », « / »). */
 export function layerSegments(name: string) {
   // A level (R+1, R-1, RDC, SS2) is no segment: its « R » would read as a return.
