@@ -22,7 +22,7 @@ export type SymbolCopy = { x: number; y: number; scale: number; angle: number; m
 /** A copy set aside, its lettering differing from the model's: the key of its subpaths, and its centre. */
 export type SetAsideCopy = { key: string; x: number; y: number };
 type Shape = { closed: boolean; paint: string; negative: boolean; n: number; cx: number; cy: number; xy: number[];
-  color: string; filled: boolean };
+  color: string; filled: boolean; fillColor: string | null };
 
 function mapX(t: Pose, x: number, y: number) {
   return t.x + t.a * x - t.parity * t.b * y;
@@ -48,6 +48,8 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   const centers = new Float64Array(paths.length * 2);
   const vertices = new Uint32Array(paths.length);
   const filledOutline = new Uint8Array(paths.length);
+  /** The group of the fill an outline stands for (-1: none): its colour is compared as the outline's is. */
+  const outlineFill = new Int32Array(paths.length).fill(-1);
   const buckets = new Map<string, number[]>();
   const cells = new Map<string, number[]>();
   const holesByFill = new Map<number, number[]>();
@@ -133,14 +135,18 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       && paint[paths[other].group] === "stroke" && paths[other].closed && sameBounds(id, other) && sameContour(id, other));
     if (outline === undefined) return;
     filledOutline[outline] = 1;
+    outlineFill[outline] = p.group;
     vertices[id] = 0;
   });
   const filled = (id: number) => fill[paths[id].group] || filledOutline[id] === 1;
+  /** The colour a subpath is filled with: its own fill, or the fill its outline stands for; null when hollow. */
+  const fillColorOf = (id: number) => fill[paths[id].group] ? page.groups[paths[id].group].color
+    : outlineFill[id] >= 0 ? page.groups[outlineFill[id]].color : null;
   const span = (i: number) => Math.hypot(bounds[4 * i + 2] - bounds[4 * i], bounds[4 * i + 3] - bounds[4 * i + 1]);
 
   // The page's texts by the cell of their centre.
   const texts = page.texts.flatMap((text) => text.str.trim() ? [{ str: text.str, height: text.height, width: text.width,
-    ...textCentre(text) }] : []);
+    angle: text.angle, ...textCentre(text) }] : []);
   const textCells = new Map<string, number[]>();
   texts.forEach((text, id) => push(textCells, Math.floor(text.x / CELL) + "/" + Math.floor(text.y / CELL), id));
   function inCells(map: Map<string, number[]>, box: Box) {
@@ -240,6 +246,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       ),
       color: page.groups[paths[id].group].color,
       filled: filled(id),
+      fillColor: fillColorOf(id),
     });
     const shapes = [anchor, ...seed.filter((i) => i !== anchor)].map(shapeOf);
     const first = shapes[0];
@@ -274,7 +281,13 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     const found = [...new Set(inCells(textCells, box))].flatMap((id) => {
       const text = texts[id];
       const at = unmap(t, text.x, text.y);
-      return text.height / scale <= p.regionSize.height && text.width / scale <= 1.2 * p.regionSize.width
+      // Its size is measured along its own baseline and across it: the region's extent in those two directions, in the
+      // model's frame, is what it must fit (lettering written upright in a tall outline fits its height).
+      const n = t.a * t.a + t.b * t.b, dx = Math.cos(text.angle), dy = Math.sin(text.angle);
+      const rel = Math.atan2(t.parity * (t.a * dy - t.b * dx) / n, (t.a * dx + t.b * dy) / n);
+      const c = Math.abs(Math.cos(rel)), sn = Math.abs(Math.sin(rel)), { width, height } = p.regionSize;
+      const along = width * c + height * sn, across = width * sn + height * c;
+      return text.height / scale <= across && text.width / scale <= 1.2 * along
         && pointInRing(at, p.region, 0, p.region.length / 2) ? [{ ...at, h: text.height / scale, str: text.str }] : [];
     });
     found.sort((a, b) => Math.abs(a.y - b.y) > 0.5 * Math.min(a.h, b.h) ? a.y - b.y : a.x - b.x);
@@ -320,6 +333,9 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     for (const [id, k] of assigned) {
       const s = p.shapes[k];
       if (penDifference(s.color, page.groups[paths[id].group].color) > PEN_DIFFERENCE) doubts.add("pen");
+      // A fill under its outline is a paint of its own: a blue square outlined in black is not a red one outlined in black.
+      const fillColor = fillColorOf(id);
+      if (s.fillColor && fillColor && penDifference(s.fillColor, fillColor) > PEN_DIFFERENCE) doubts.add("pen");
       if (s.closed && !s.negative && s.filled !== filled(id)) doubts.add("fill");
     }
     let setAside = false;

@@ -96,6 +96,33 @@ it("takes a fill drawn under its own outline for that outline, filled, and asks 
   expect(pins.map(({ x, doubts }) => [x, doubts])).toEqual([[5, []], [45, []], [85, ["fill"]]]);
 });
 
+it("keeps the colour of a fill under its outline: a red square outlined in black is asked of a blue one", () => {
+  const black = { layer: null, color: "#000000" }, blue = { layer: null, color: "#1f4fd1", fill: true },
+    red = { layer: null, color: "#d11f1f", fill: true };
+  const page = drawnPage([
+    { xy: square(0, 0), closed: true, group: 1 }, { xy: square(0, 0), closed: true },
+    { xy: square(40, 0), closed: true, group: 2 }, { xy: square(40, 0), closed: true },
+    { xy: square(80, 0), closed: true, group: 1 }, { xy: square(80, 0), closed: true },
+  ], [black, blue, red]);
+  const index = indexSymbolPage(page);
+  const pins = index.match(index.inside({ x0: -1, y0: -1, x1: 11, y1: 11 }), { onePerPathSet: true });
+  expect(pins.map(({ x, doubts }) => [x, doubts])).toEqual([[5, []], [45, ["pen"]], [85, []]]);
+});
+
+it("reads lettering written upright in a tall outline, and sets aside a copy lettered otherwise", () => {
+  const black = { layer: null, color: "#000000" };
+  const rectangle = (x: number) => [x, 0, x + 10, 0, x + 10, 40, x, 40];
+  // Read upwards (−90°): 20 points along its baseline, 6 across, inside a 10 × 40 outline.
+  const upright = (str: string, x: number) => ({ str, x: x + 7, y: 30, width: 20, height: 6, angle: -Math.PI / 2 });
+  const page = { ...drawnPage([{ xy: rectangle(0), closed: true }, { xy: rectangle(40), closed: true },
+    { xy: rectangle(80), closed: true }], [black]),
+  texts: [upright("ABC", 0), upright("XYZ", 40), upright("ABC", 80)] } as unknown as VectorPageExtraction;
+  const index = indexSymbolPage(page);
+  const found = index.matchPattern(index.pattern([0]), { onePerPathSet: true });
+  expect(found.pins.map(({ x, doubts }) => [x, doubts])).toEqual([[5, []], [85, []]]);
+  expect(found.setAside.map(({ x }) => x)).toEqual([45]);
+});
+
 it("asks of a copy drawn at another size than the model and the copies sharing its size", () => {
   const page = drawnPage([0, 30, 60, 100].map((x, k) => ({ xy: square(x, 0, k === 3 ? 20 : 10).flatMap((v, i) =>
     i % 2 ? v : v) })).map((path, k) => k < 3 ? { ...path, xy: [...path.xy.slice(0, 6), path.xy[6] + 2, path.xy[7]] } : {
