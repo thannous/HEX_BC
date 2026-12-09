@@ -2834,7 +2834,7 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     open(address({ itemId: ITEMS.notFound }), { items, readings: [], canReview: true });
     await settle();
     const unreadPlan = await waitFor(() => rail("Outils du plan").getByRole("button", {
-      name: /^Tracer une longueur · Ce poste n’a pas encore été lu sur ce plan : le tracé à la main se fait sur le plan d’une lecture du métré\./,
+      name: /^Tracer une longueur · Ce poste n’a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus\./,
     }));
     expect(unreadPlan).toHaveAttribute("aria-disabled", "true");
     expect(traceReads).toEqual([]);
