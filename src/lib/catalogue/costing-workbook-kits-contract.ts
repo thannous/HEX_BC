@@ -91,9 +91,18 @@ export const costingWorkbookKitsReportSchema = z.object({
     kit_code: z.string(), row: z.number().int().positive(), title: z.string(),
     quantity: z.number(), hours_per_unit: z.number(), h_mo: z.number(),
   })),
-  /** Lines whose supply cost was finer than a cent, rounded; lines without a supply cost. */
+  /** Lines whose supply cost was finer than a cent, rounded; free lines (no article) without a supply cost. */
   rounded_prices: z.number().int().nonnegative(),
   lines_without_price: z.number().int().nonnegative(),
+  /** Lines linked to their article: priced at its current reference price, which they follow in the library. */
+  linked_lines: z.number().int().nonnegative(),
+  /** Linked lines whose workbook PR FO differs from their article's reference price (kept in source_metadata). */
+  linked_price_differs: z.number().int().nonnegative(),
+  /** Linked articles without reference price, and their lines: priced 0 until a reference price is validated. */
+  linked_without_reference_price: z.object({
+    articles: z.number().int().nonnegative(),
+    lines: z.number().int().nonnegative(),
+  }),
 });
 
 export type CostingWorkbookKitsReport = z.infer<typeof costingWorkbookKitsReportSchema>;

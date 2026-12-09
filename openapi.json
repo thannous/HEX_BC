@@ -12970,7 +12970,7 @@
           "Catalogue"
         ],
         "summary": "Importer les kits d’un classeur de chiffrage comme ouvrages",
-        "description": "Lit les onglets « Kits » et « Kits_Lignes » du classeur de chiffrage, tels que SheetJS les lit (cellules brutes), et propose un ouvrage par kit dans la bibliothèque de l’entreprise active. Un kit dont un ouvrage de l’entreprise porte déjà le code (reference_code) est laissé tel quel (already_in_library) ; un nom déjà pris reçoit le code du kit en suffixe (renamed). Chaque ligne garde la désignation, la quantité, le prix fournisseur (arrondi au centime, demi vers le haut), K FO, K MO et les heures du kit pour sa quantité (h MO du classeur par unité × quantité) ; la ligne nomme dans source_metadata l’article actif de l’entreprise dont le code du classeur est la référence ou le code d’import (product_id), et un composant que le catalogue n’a pas est gardé sans article et listé (unresolved_components). Le type de main-d’œuvre est rattaché au rôle de l’utilisateur qui porte son nom ou son abréviation, ou au rôle choisi (labor_roles) ; la famille (Type FO) au type d’approvisionnement de même code. Les lignes dont les heures pour la quantité ne tiennent pas en trois décimales sont listées (hours_inexact). confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et crée les ouvrages un par un (replace_estimate_assembly_contents pour les lignes) ; un ouvrage dont les lignes sont refusées est retiré et listé. Réservé aux administrateurs et aux chiffreurs.",
+        "description": "Lit les onglets « Kits » et « Kits_Lignes » du classeur de chiffrage, tels que SheetJS les lit (cellules brutes), et propose un ouvrage par kit dans la bibliothèque de l’entreprise active. Un kit dont un ouvrage de l’entreprise porte déjà le code (reference_code) est laissé tel quel (already_in_library) ; un nom déjà pris reçoit le code du kit en suffixe (renamed). Chaque ligne garde la désignation, la quantité, K FO, K MO et les heures du kit pour sa quantité (h MO du classeur par unité × quantité). Une ligne dont le code du classeur désigne un seul article actif de l’entreprise (référence ou code d’import) est liée à cet article (product_id) : elle est chiffrée à son prix de référence courant, qu’elle suit dans la bibliothèque ; le PR FO du classeur (arrondi au centime, demi vers le haut) reste dans source_metadata (workbook_unit_cost_cents), et l’aperçu compte les lignes où il diffère du prix de référence (linked_price_differs) et les articles sans prix de référence (linked_without_reference_price). Un composant que le catalogue n’a pas est gardé sans article, au PR FO du classeur, et listé (unresolved_components). Le type de main-d’œuvre est rattaché au rôle de l’utilisateur qui porte son nom ou son abréviation, ou au rôle choisi (labor_roles) ; la famille (Type FO) au type d’approvisionnement de même code. Les lignes dont les heures pour la quantité ne tiennent pas en trois décimales sont listées (hours_inexact). confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et crée les ouvrages un par un (replace_estimate_assembly_contents pour les lignes) ; un ouvrage dont les lignes sont refusées est retiré et listé. Réservé aux administrateurs et aux chiffreurs.",
         "requestBody": {
           "description": "Lignes des onglets « Kits » et « Kits_Lignes », rôles choisis par type de main-d’œuvre, et empreinte de l’aperçu à la confirmation.",
           "required": true,
@@ -77317,6 +77317,36 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "linked_lines": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "linked_price_differs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "linked_without_reference_price": {
+                "type": "object",
+                "properties": {
+                  "articles": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "lines": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "articles",
+                  "lines"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -77335,7 +77365,10 @@
               "supply_types_unmatched",
               "hours_inexact",
               "rounded_prices",
-              "lines_without_price"
+              "lines_without_price",
+              "linked_lines",
+              "linked_price_differs",
+              "linked_without_reference_price"
             ],
             "additionalProperties": false
           }

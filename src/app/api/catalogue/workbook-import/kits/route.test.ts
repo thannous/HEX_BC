@@ -20,6 +20,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  *  4. The preview writes, or the confirmation writes without the preview's token.
  *  5. An ouvrage whose lines are refused stays half written.
  *  6. A viewer creates ouvrages.
+ *  7. A resolved line keeps the workbook's price instead of following its article's reference price, or the preview
+ *     hides the lines whose workbook price differs from it and the articles without one.
  */
 
 const TENANT = "10000000-0000-4000-8000-000000000001";
@@ -27,6 +29,7 @@ const OTHER_TENANT = "10000000-0000-4000-8000-000000000002";
 const ADMIN = "20000000-0000-4000-8000-000000000001";
 const VIEWER = "20000000-0000-4000-8000-000000000002";
 const TUBE = "90000000-0000-4000-8000-000000000001";
+const COLLIER = "90000000-0000-4000-8000-000000000002";
 const MONTEUR = "70000000-0000-4000-8000-000000000001";
 const SOUDEUR = "70000000-0000-4000-8000-000000000002";
 const FOREIGN_MONTEUR = "70000000-0000-4000-8000-000000000009";
@@ -48,25 +51,31 @@ const LINES = [
 const replaceContents: FakeRpcHandler = (args) => ({ data: (args.p_items as unknown[]).length });
 
 function product(id: string, reference: string, extra: FakeRow = {}): FakeRow {
-  return { id, tenant_id: TENANT, reference, workbook_source_reference: null, designation: `Fiche ${reference}`, unit: "ml", is_active: true, ...extra };
+  // By default the article's reference price is the workbook's PR FO of the tube (4,31 €).
+  return {
+    id, tenant_id: TENANT, reference, workbook_source_reference: null, designation: `Fiche ${reference}`, unit: "ml", is_active: true,
+    unit_price_cents: 431, reference_price_validation_id: null, ...extra,
+  };
 }
 function role(id: string, name: string, extra: FakeRow = {}): FakeRow {
   return { id, tenant_id: TENANT, user_id: ADMIN, name, hourly_rate_cents: 5000, position: 1, is_active: true, ...extra };
 }
 
-function seed(options: { userId?: string; rpc?: Record<string, unknown> } = {}) {
+const PRODUCTS = [
+  product(TUBE, "TUB.F.20"),
+  // The valve exists only in another company (1).
+  product("90000000-0000-4000-8000-000000000008", "VAN.F.15", { tenant_id: OTHER_TENANT }),
+  // Another company's homonym of the tube must not make it ambiguous (1).
+  product("90000000-0000-4000-8000-000000000007", "TUB.F.20", { tenant_id: OTHER_TENANT }),
+];
+
+function seed(options: { userId?: string; rpc?: Record<string, unknown>; products?: FakeRow[] } = {}) {
   const fake = createFakeSupabase({
     userId: options.userId ?? ADMIN,
     rpc: options.rpc ?? { replace_estimate_assembly_contents: replaceContents },
     tables: {
       tenant_memberships: [fakeMembership(ADMIN, TENANT, "admin"), fakeMembership(VIEWER, TENANT, "viewer")],
-      products: [
-        product(TUBE, "TUB.F.20"),
-        // The valve exists only in another company (1).
-        product("90000000-0000-4000-8000-000000000008", "VAN.F.15", { tenant_id: OTHER_TENANT }),
-        // Another company's homonym of the tube must not make it ambiguous (1).
-        product("90000000-0000-4000-8000-000000000007", "TUB.F.20", { tenant_id: OTHER_TENANT }),
-      ],
+      products: options.products ?? PRODUCTS,
       supply_types: [
         { id: "80000000-0000-4000-8000-000000000001", tenant_id: TENANT, code: "I4L", name: "Inox fictif" },
       ],
@@ -129,7 +138,7 @@ describe("POST /api/catalogue/workbook-import/kits", () => {
     expect(preview.data?.supply_types_unmatched).toEqual([{ code: "ZZZ", lines: 1 }]);
   });
 
-  it("creates the previewed ouvrages in the active company, lines linked to their article in their metadata (1, 3, 4)", async () => {
+  it("creates the previewed ouvrages in the active company, lines linked to their article (1, 3, 4, 7)", async () => {
     const fake = seed();
     const choice = { labor_roles: [{ labor_type: "SOU", labor_role_id: null }] };
     const preview = await send({ kits: KITS, kit_lines: LINES, confirm: false, source_name: "bible-fictive.xlsm", ...choice });
@@ -150,13 +159,49 @@ describe("POST /api/catalogue/workbook-import/kits", () => {
     expect(tubeItems).toEqual([
       expect.objectContaining({
         tenant_id: TENANT, title: "Tube - Inox fictif DN20", default_quantity: 1, unit_cost_ht_cents: 431, h_mo: 0.25,
-        labor_role_id: MONTEUR, supply_type_id: "80000000-0000-4000-8000-000000000001",
-        source_metadata: expect.objectContaining({ product_id: TUBE, product_reference: "TUB.F.20", component_code: "TUB.F.20" }),
+        labor_role_id: MONTEUR, supply_type_id: "80000000-0000-4000-8000-000000000001", product_id: TUBE,
+        source_metadata: expect.objectContaining({
+          product_id: TUBE, product_reference: "TUB.F.20", component_code: "TUB.F.20", workbook_unit_cost_cents: 431,
+        }),
       }),
       expect.objectContaining({
         title: "Collier fictif DN20", default_quantity: 2, h_mo: 0.1, labor_role_id: null, supply_type_id: null,
-        source_metadata: expect.objectContaining({ product_id: null, component_code: "COL.F.20" }),
+        product_id: null, unit_cost_ht_cents: 50,
+        source_metadata: expect.objectContaining({ product_id: null, component_code: "COL.F.20", workbook_unit_cost_cents: 50 }),
       }),
+    ]);
+  });
+
+  it("prices linked lines at their article's reference price and reports where it differs from the workbook (7)", async () => {
+    const fake = seed({
+      products: [
+        // The validated reference price (4,50 €) is not the workbook's PR FO (4,31 €).
+        product(TUBE, "TUB.F.20", { unit_price_cents: 450, reference_price_validation_id: "60000000-0000-4000-8000-000000000001" }),
+        // The collar has no reference price: its lines are priced 0 until one is validated.
+        product(COLLIER, "COL.F.20", { unit: "U", unit_price_cents: 0 }),
+      ],
+    });
+    const lines = [...LINES, ["K_VAN_15", "COL.F.20", "Collier fictif", "DN15", 1, "U", 0.4, null, 1, 0, null, 1]];
+
+    const preview = await send({ kits: KITS, kit_lines: lines, confirm: false });
+
+    expect(preview.data).toMatchObject({
+      linked_lines: 3,
+      linked_price_differs: 1,
+      linked_without_reference_price: { articles: 1, lines: 2 },
+    });
+    expect(preview.data?.unresolved_components).toEqual([{ code: "VAN.F.15", lines: 1, ambiguous: false }]);
+
+    await send({ kits: KITS, kit_lines: lines, confirm: true, preview_token: preview.data?.preview_token });
+    const created = fake.tables.estimate_assemblies.filter((row) => row.source_metadata);
+    // 450 + 2 × 0 supply; 0.25 h × 50 € for the fitter, 0.1 h × 50 € for the welder.
+    expect(created.find((row) => row.reference_code === "K_TUB_20")?.ds_cents).toBe(450 + 0 + 1250 + 500);
+    const tubeItems = fake.rpcArgs.find(({ args }) => args.p_assembly_id === created[0].id)?.args.p_items as Array<Record<string, unknown>>;
+    expect(tubeItems.map(({ product_id, unit_cost_ht_cents, source_metadata }) => ({
+      product_id, unit_cost_ht_cents, workbook: (source_metadata as Record<string, unknown>).workbook_unit_cost_cents,
+    }))).toEqual([
+      { product_id: TUBE, unit_cost_ht_cents: 450, workbook: 431 },
+      { product_id: COLLIER, unit_cost_ht_cents: 0, workbook: 50 },
     ]);
   });
 

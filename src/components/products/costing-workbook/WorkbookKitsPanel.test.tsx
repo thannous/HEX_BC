@@ -17,7 +17,9 @@ import { WorkbookKitsPanel } from "./WorkbookKitsPanel";
  *  1. a workbook without « Kits » and « Kits_Lignes » shows nothing more;
  *  2. the comparison writes nothing, lists the components the catalogue lacks and the hours it rounds;
  *  3. a labour type is paid at the role chosen here, and the comparison runs again with that choice;
- *  4. the creation sends the comparison's token, the same choices and the file's name, and says what was created.
+ *  4. the creation sends the comparison's token, the same choices and the file's name, and says what was created;
+ *  5. the comparison says how many lines follow their article's reference price, where the workbook's price differs
+ *     and which articles have none.
  */
 
 const KITS = [["ID_kit", "Désignation"], ["K_TUB_20", "Tuyauterie fictive DN20"]];
@@ -36,6 +38,9 @@ const REPORT: CostingWorkbookKitsReport = {
   hours_inexact: [{ kit_code: "K_TUB_20", row: 4, title: "Coude fictif", quantity: 1.1, hours_per_unit: 0.495, h_mo: 0.545 }],
   rounded_prices: 0,
   lines_without_price: 0,
+  linked_lines: 1,
+  linked_price_differs: 1,
+  linked_without_reference_price: { articles: 1, lines: 1 },
 };
 
 const file = new File(["fictif"], "bible-fictive.xlsm");
@@ -65,7 +70,7 @@ describe("WorkbookKitsPanel", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("compares, takes a chosen labour role, then creates the ouvrages the comparison proposed (2, 3, 4)", async () => {
+  it("compares, takes a chosen labour role, then creates the ouvrages the comparison proposed (2, 3, 4, 5)", async () => {
     vi.mocked(readWorkbookCompanionSheets).mockResolvedValue({ sheets: new Map([["Kits", KITS], ["Kits_Lignes", LINES]]), date1904: false });
     const user = userEvent.setup({ delay: null });
     render(<WorkbookKitsPanel file={file} fileName="bible-fictive.xlsm" />);
@@ -78,6 +83,9 @@ describe("WorkbookKitsPanel", () => {
     expect(screen.getByText(/1 composant absent du catalogue/)).toBeInTheDocument();
     expect(screen.getByText(/1 ligne dont les heures sont arrondies/)).toBeInTheDocument();
     expect(screen.getByText("Kit sans ligne · 1")).toBeInTheDocument();
+    expect(screen.getByText("1 ligne liée à son article : chiffrée au prix de référence de l’article, qu’elle suit")).toBeInTheDocument();
+    expect(screen.getByText("1 ligne dont le PR FO du classeur diffère du prix de référence (gardé pour mémoire)")).toBeInTheDocument();
+    expect(screen.getByText("1 article sans prix de référence : 1 ligne à 0 € jusqu’à sa validation")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Rôle de main-d’œuvre pour MON" })).toHaveValue(MONTEUR);
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Rôle de main-d’œuvre pour MON" }), SOUDEUR);

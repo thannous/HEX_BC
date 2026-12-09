@@ -8,6 +8,7 @@ import { matchWorkbookLaborRole, readWorkbookKits, type WorkbookKit, type Workbo
 import type { CostingWorkbookKitsInput, CostingWorkbookKitsReport } from "@/lib/catalogue/costing-workbook-kits-contract";
 import { WORKBOOK_NAMED_PRODUCTS, workbookCodesOfProduct } from "@/lib/catalogue/costing-workbook-server";
 import { computeAssemblyMetrics } from "@/lib/estimates/assemblies-server";
+import { hasArticleReferencePrice } from "@/lib/estimates/assembly-article-link";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { conflict, mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -19,9 +20,12 @@ import type { Json } from "@/types/database";
  * as the ouvrage editor writes them. Every read and write is scoped to the active company; the labour roles are the
  * user's own, as in the ouvrage editor.
  *
- * An ouvrage line has no column for an article: the line names its article in source_metadata (product_id, its
- * reference, the workbook code), its title and supply cost are the workbook's. A component the catalogue does not hold
- * is kept as a line without article, and listed. A kit whose code an ouvrage already bears is never changed.
+ * A line whose component is exactly one active article of the company is linked to it (product_id): the database
+ * prices it at the article's current reference price, which it follows, and the preview counts the lines whose
+ * workbook PR FO differs from it and the articles without one. The workbook's PR FO stays in source_metadata
+ * (workbook_unit_cost_cents) with the article's reference and the workbook code. A component the catalogue does not
+ * hold is kept as a free line at the workbook's PR FO, and listed. A kit whose code an ouvrage already bears is never
+ * changed.
  *
  * The ouvrages are created one by one, without an overall transaction: an ouvrage whose lines are refused is removed,
  * listed, and the others stay; running the same workbook again creates the rest.
@@ -32,7 +36,13 @@ const CATALOGUE_CHANGED = "La bibliothèque d’ouvrages ou le catalogue a chang
 const CONCURRENCY = 4;
 
 type Report = CostingWorkbookKitsReport;
-type Product = { id: string; reference: string | null; designation: string };
+type Product = {
+  id: string;
+  reference: string | null;
+  designation: string;
+  unit_price_cents: number;
+  reference_price_validation_id: string | null;
+};
 type Plan = Awaited<ReturnType<typeof planKits>>;
 
 const nameWithCode = (name: string, code: string) => `${name.slice(0, Math.max(160 - code.length - 3, 1)).trimEnd()} · ${code}`.slice(0, 160);
@@ -41,7 +51,8 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
   const { supabase, tenantId, userId } = context;
   const [assemblies, products, supplyTypes, laborRoles] = await Promise.all([
     readAllRows(() => supabase.from("estimate_assemblies").select("id, name, reference_code", { count: "exact" }).eq("tenant_id", tenantId)),
-    readAllRows(() => supabase.from("products").select("id, reference, workbook_source_reference, designation, is_active", { count: "exact" })
+    readAllRows(() => supabase.from("products")
+      .select("id, reference, workbook_source_reference, designation, is_active, unit_price_cents, reference_price_validation_id", { count: "exact" })
       .eq("tenant_id", tenantId).or(WORKBOOK_NAMED_PRODUCTS), { concurrency: 4 }),
     readAllRows(() => supabase.from("supply_types").select("id, code, name", { count: "exact" }).eq("tenant_id", tenantId)),
     readAllRows(() => supabase.from("labor_roles").select("id, name, hourly_rate_cents, position", { count: "exact" })
@@ -98,6 +109,10 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
   const hoursInexact: Report["hours_inexact"] = [];
   let roundedPrices = 0;
   let withoutPrice = 0;
+  let linkedLines = 0;
+  let linkedPriceDiffers = 0;
+  let linkedWithoutReferencePriceLines = 0;
+  const linkedWithoutReferencePrice = new Set<string>();
   const planned = toCreate.map(({ kit, name, renamed }) => {
     let unresolvedLines = 0;
     const items = kit.lines.map((line, index) => {
@@ -135,7 +150,17 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
         hoursInexact.push({ kit_code: kit.code, row: line.row, title: line.title, quantity: line.quantity, hours_per_unit: line.hours_per_unit, h_mo: line.h_mo });
       }
       if (line.rounded_from !== null) roundedPrices += 1;
-      if (line.unit_cost_cents === 0) withoutPrice += 1;
+      if (product) {
+        linkedLines += 1;
+        if (!hasArticleReferencePrice(product)) {
+          linkedWithoutReferencePriceLines += 1;
+          linkedWithoutReferencePrice.add(product.id);
+        } else if (product.unit_price_cents !== line.unit_cost_cents) {
+          linkedPriceDiffers += 1;
+        }
+      } else if (line.unit_cost_cents === 0) {
+        withoutPrice += 1;
+      }
       return {
         title: line.title,
         unit: line.unit,
@@ -147,7 +172,10 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
         h_mo: line.h_mo,
         position: index + 1,
         cost_type: "material" as const,
-        unit_cost_ht_cents: line.unit_cost_cents,
+        // What the database stores for a linked line (its article's reference price): the preview's ds_cents and
+        // its token match the ouvrage the confirmation writes.
+        unit_cost_ht_cents: product ? product.unit_price_cents : line.unit_cost_cents,
+        product_id: product?.id ?? null,
         loss_coeff_bp: 0,
         yield_value: null,
         yield_unit: null,
@@ -160,6 +188,7 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
           supply_type_code: line.supply_type_code,
           labor_type: line.labor_type,
           hours_per_unit: line.hours_per_unit,
+          workbook_unit_cost_cents: line.unit_cost_cents,
           ...(line.rounded_from !== null ? { workbook_unit_cost: line.rounded_from } : {}),
           ...(line.comment ? { comment: line.comment } : {}),
         },
@@ -190,6 +219,8 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
   notImported.sort((left, right) => (left.sheet === "Kits" ? 0 : 1) - (right.sheet === "Kits" ? 0 : 1) || left.row - right.row);
   return {
     planned, notImported, alreadyInLibrary, hoursInexact, roundedPrices, withoutPrice,
+    linkedLines, linkedPriceDiffers,
+    linkedWithoutReferencePrice: { articles: linkedWithoutReferencePrice.size, lines: linkedWithoutReferencePriceLines },
     unresolved: [...unresolved.values()].sort((left, right) => right.lines - left.lines),
     laborTypes: [...laborTypes.values()].sort((left, right) => right.lines - left.lines),
     supplyUnmatched: [...unmatchedSupply].map(([code, lines]) => ({ code, lines })).sort((left, right) => right.lines - left.lines),
@@ -269,5 +300,8 @@ export async function importCostingWorkbookKits(input: CostingWorkbookKitsInput)
     hours_inexact: plan.hoursInexact,
     rounded_prices: plan.roundedPrices,
     lines_without_price: plan.withoutPrice,
+    linked_lines: plan.linkedLines,
+    linked_price_differs: plan.linkedPriceDiffers,
+    linked_without_reference_price: plan.linkedWithoutReferencePrice,
   };
 }
