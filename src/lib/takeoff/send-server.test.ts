@@ -310,6 +310,11 @@ describe("previewTakeoffSend — a destination that cannot receive the send", ()
     const preview = await previewTakeoffSend(JOB, { destination: { kind: "existing_draft", version_id: DPGF_DRAFT } });
 
     expect(preview.blocked?.reason).toBe("dpgf_reconciliation_required");
+    // Says what this draft refuses and where the takeoff can go, with no promise of a route the member may not have.
+    expect(preview.blocked?.message).toBe("Ce devis contient des lignes DPGF, qu’une lecture libre ne remplit pas : ce métré "
+      + "s’envoie dans un brouillon sans ligne DPGF. Rien n’est écrit.");
+    expect(preview.lines).toEqual([]);
+    expect(preview.engine).toBeNull();
     expect(preview.destination).toEqual({ kind: "existing_draft", version_id: DPGF_DRAFT });
     expect(preview.estimate_lines).toBeNull();
     expect(buildTakeoffPageReplacementProposal).not.toHaveBeenCalled();

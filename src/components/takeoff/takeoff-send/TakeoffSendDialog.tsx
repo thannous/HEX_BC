@@ -220,12 +220,16 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   const sentCount = data?.impact.sent_count ?? 0;
   const lines = plural(sentCount, "ligne", "lignes");
   const version = sendVersionOf(data?.destination_label);
-  const headline = !data?.destination ? null
+  // A send the server refuses with its reason only (a draft that holds DPGF lines, a takeoff already sent, not finished
+  // or read-only) has read no line: « 0 ligne » would read as a takeoff with nothing retained. A refusal that comes
+  // with its lines (a destination to choose, a locked draft) keeps its counts.
+  const uncounted = !!data?.blocked && data.engine === null && data.lines.length === 0 && data.blocked.reason !== "no_line";
+  const headline = !data?.destination || uncounted ? null
     : data.destination.kind === "first_draft" ? `Créer un brouillon et y envoyer ${lines}`
     : data.destination.kind === "version_copy" ? `Copier la version émise et y envoyer ${lines}`
     : `Envoyer ${lines} dans ${data.destination_label ?? "le brouillon"}`;
   // What and where, short: the outcome block says the rest.
-  const confirmLabel = submitting ? "Envoi…" : !data?.destination ? "Envoyer au devis"
+  const confirmLabel = submitting ? "Envoi…" : !data?.destination || uncounted ? "Envoyer au devis"
     : data.destination.kind === "first_draft" ? `Créer le devis et y envoyer ${lines}`
       : data.destination.kind === "version_copy" ? `Créer la copie et y envoyer ${lines}`
         : `Envoyer ${lines} dans ${version?.short ?? "le brouillon"}`;
@@ -251,7 +255,8 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
   return (
     <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!submitting}>
       <TaskDialogContent showCloseButton={!submitting} title="Envoyer au devis" name={TAKEOFF_SEND_NAME}
-        meta={shownPlan ? <OneLine>{shownPlan}</OneLine> : data ? `Métré de l’affaire · ${plural(data.lines.length, "mesure retenue", "mesures retenues")}` : null}
+        meta={shownPlan ? <OneLine>{shownPlan}</OneLine> : !data ? null : uncounted ? "Métré de l’affaire"
+          : `Métré de l’affaire · ${plural(data.lines.length, "mesure retenue", "mesures retenues")}`}
         bodyLabel="Contenu de l’envoi" footerNote={note} footerNoteId={noteId}
         // A lost answer may have written: its own message says so, and the reassurance gives way to it.
         footerReassurance="Rien n’est écrit dans un devis avant votre confirmation : ni version, ni section, ni quantité."
@@ -273,7 +278,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
             </div>
           </Alert>
         ) : null}
-        {data ? <SendOutcome data={data} headline={headline} disabled={submitting}
+        {data ? <SendOutcome data={data} headline={headline} uncounted={uncounted} disabled={submitting}
           onDestinationChange={(destination) => { setForcedDrafts({}); setPageChoices(NO_CONFIRMATION_CHOICES); readAgain({ destination }); }}
           onSectionChange={(section) => { readAgain({ destination: data.destination ?? undefined, section }); }} /> : null}
         {/* The decisions come before the tables: the confirmation waits for them. */}
@@ -336,9 +341,11 @@ function crossTakeoffSummary(data: TakeoffSendPreviewResponse) {
  * What the send leads to, read first: the lines of the takeoff that leave against those left out, and where they go (the
  * estimate, its status, the section), with the choices that change it under.
  */
-function SendOutcome({ data, headline, disabled, onDestinationChange, onSectionChange }: {
+function SendOutcome({ data, headline, uncounted, disabled, onDestinationChange, onSectionChange }: {
   data: TakeoffSendPreviewResponse;
   headline: string | null;
+  /** The send is refused before its lines are read: none is counted. */
+  uncounted: boolean;
   disabled: boolean;
   onDestinationChange: (destination: TakeoffSendDestination) => void;
   onSectionChange: (section: TakeoffSendSectionChoice) => void;
@@ -350,11 +357,14 @@ function SendOutcome({ data, headline, disabled, onDestinationChange, onSectionC
   const accumulated = data.impact.accumulated_count;
   return (
     <TaskOutcome label="Résultat de l’envoi"
-      figure={{ label: "Lignes du métré", value: String(sent), unit: sent > 1 ? "lignes partent" : "ligne part",
+      figure={uncounted ? { label: "Lignes du métré", value: "—",
+        note: data.destination ? "Lignes non comptées : ce devis ne peut pas recevoir ce métré."
+          : "Lignes non comptées." }
+      : { label: "Lignes du métré", value: String(sent), unit: sent > 1 ? "lignes partent" : "ligne part",
         note: [leftOut > 0 ? plural(leftOut, "ligne écartée", "lignes écartées") : null,
           accumulated > 0 ? `${plural(accumulated, "s’ajoute", "s’ajoutent")} à une ligne existante` : null]
           .filter(Boolean).join(" · ") || undefined }}
-      segments={[{ value: sent, tone: "ink", label: "Partent" }, { value: leftOut, tone: "soft", label: "Écartées" }]}
+      segments={uncounted ? undefined : [{ value: sent, tone: "ink", label: "Partent" }, { value: leftOut, tone: "soft", label: "Écartées" }]}
       barLabel="Lignes du métré"
       details={[
         { term: "Devis", mono: false, value: kind === null ? "À choisir" : kind === "first_draft" ? "Nouveau devis"
@@ -375,7 +385,10 @@ function SendOutcome({ data, headline, disabled, onDestinationChange, onSectionC
               }}>
               <option value="" disabled>Choisir la destination</option>
               {data.destinations.map((option) => (
-                <option key={destinationKey(option.destination)} value={destinationKey(option.destination)}>{option.label}</option>
+                // Said before the choice: a draft made from the DPGF refuses a whole takeoff.
+                <option key={destinationKey(option.destination)} value={destinationKey(option.destination)}>
+                  {option.label}{option.blocked === "dpgf_reconciliation_required" ? " (lignes DPGF : envoi impossible)" : ""}
+                </option>
               ))}
             </NativeSelect>
           </div>
@@ -399,7 +412,8 @@ function SendOutcome({ data, headline, disabled, onDestinationChange, onSectionC
             {data.section.kind === "new" ? `Section proposée : « ${data.section.title} », créée à la confirmation.` : `Section : ${data.section.title}`}
           </p>
         ) : null}
-        <p className="m-0 text-xs text-muted-foreground">{crossTakeoffSummary(data)}</p>
+        {/* Nothing is compared for a draft the server refuses before reading it. */}
+        {uncounted && data.destination ? null : <p className="m-0 text-xs text-muted-foreground">{crossTakeoffSummary(data)}</p>}
     </TaskOutcome>
   );
 }
