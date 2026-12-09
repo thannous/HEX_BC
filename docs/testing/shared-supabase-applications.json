@@ -1877,6 +1877,21 @@
         "Les conseillers Supabase ont retourné les mêmes 191 avis de sécurité et 732 avis de performance, comparés par catégorie, détail et objet.",
         "Écart d’historique constaté. Les versions 20261012030743 et 20261014114943 sont absentes de supabase_migrations.schema_migrations. Le catalogue confirme les fonctions et droits du lot atomique, la table privée de reçus et ses déclencheurs, les deux colonnes de remise fixe, leurs contraintes validées et la clé parent composite différée des gabarits. Les fonctions de remise et de gabarit encore attendues sont présentes. La fonction de gel v2 a été supprimée par 20261201121435. Le registre historique a été laissé en l’état."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · tracé sur un plan confirmé sans lecture",
+      "migrations": [
+        "20261209055226_takeoff_plan_trace_confirmed_copy"
+      ],
+      "checks": [
+        "La PR #1168 a été fusionnée au commit d347dd906. https://github.com/thannous/HEX_BC/pull/1168",
+        "Le précontrôle a confirmé que la migration cible et la nouvelle fonction privée étaient absentes, que le corps du RPC existant correspondait à la migration 20261208032108 et qu’aucun verrou en attente ni autre client actif ou inactif en transaction n’était visible.",
+        "Écart d’historique constaté. Le propriétaire a explicitement autorisé cette application sur la base partagée et l’exclusion de 20261201083015 du précontrôle, conformément à son statut abandoned dans sharedMigrationDecisions. Les deux écarts d’octobre déjà consignés pour #1159 ont été tolérés. Aucun rattrapage de l’historique n’a été effectué.",
+        "Supabase a enregistré la version 20261209131252 le 9 décembre 2026 à 13 h 12 min 52 s UTC. L’unique bloc SQL est identique au fichier de main, avec le SHA-256 9741920a36fbb0cc7d4b499048be2c84bb9dfba8bcd2ecc00ec079e7091bf942.",
+        "Les corps des deux fonctions installées correspondent exactement au SQL fusionné. Les deux fonctions sont SECURITY DEFINER avec search_path vide et appartiennent à postgres. EXECUTE est réservé à postgres pour private.takeoff_plan_trace_confirmed_copy et accordé aussi à authenticated pour public.edit_takeoff_plan_traces, comme avant pour ce RPC.",
+        "Les mêmes 191 avis de sécurité et 732 avis de performance ont été relevés avant et après application."
+      ]
     }
   ]
 }
