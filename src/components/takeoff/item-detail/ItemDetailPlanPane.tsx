@@ -148,6 +148,21 @@ export type ItemDetailPageFrame = {
   latest?: () => ItemDetailPageFrame;
 };
 
+/** A place given in fractions of the page's sides, when it is on the page. */
+export const onPlanPage = (point: PdfPoint): PdfPoint | null =>
+  (point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 ? point : null);
+
+/**
+ * The point of the page at a position on a layer that covers its sheet, in CSS pixels of the screen from the layer's
+ * corner (what the shared arbitration of pointers gives it); null off the page. The sheet is measured where the screen
+ * lays it when the pointer acts, as its corner was: a zoom under way shows it at another scale than the one drawn
+ * (usePlanLiveView), and a tap then is on the plan the member sees, not on the one drawn before the zoom.
+ */
+export function planSheetPoint(layer: Element | null, at: PdfPoint): PdfPoint | null {
+  const box = layer?.getBoundingClientRect();
+  return box && box.width > 0 && box.height > 0 ? onPlanPage({ x: at.x / box.width, y: at.y / box.height }) : null;
+}
+
 /**
  * Between « Symboles identiques » (a layer of the frame) and the plan's toolbar: the layer says whether it can run here
  * and whether it is engaged (armed, searching or showing), the toolbar's button (or its key) asks it to engage or leave
