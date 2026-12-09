@@ -634,5 +634,17 @@ describe("where the detail of a poste offers the hand measures", () => {
       "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).");
     expect(handMeasuresUnavailableReason({ ...offered, unit: null })).toBe(
       "Le tracé s’applique aux postes mesurés en longueur (m, cm, mm) ou en surface (m²).");
+    // A poste no reading covered has no sealed copy: the reason names the reading it lacks, never the plan.
+    const unsealed = { ...offered, contentSha256: null, planFileId: null };
+    expect(handMeasuresUnavailableReason({ ...unsealed, unread: "any" })).toBe(
+      "Ce poste n’a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d’une lecture du métré.");
+    expect(handMeasuresUnavailableReason({ ...unsealed, unread: "plan" })).toBe(
+      "Ce poste n’a pas encore été lu sur ce plan : le tracé à la main se fait sur le plan d’une lecture du métré.");
+    // A reading would not bring the tracé to a counted poste: its unit stays the reason.
+    expect(handMeasuresUnavailableReason({ ...unsealed, unread: "any", unit: "u" })).toBe(
+      "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).");
+    // What stops the tracé on any poste still comes first.
+    expect(handMeasuresUnavailableReason({ ...unsealed, unread: "plan", hidden: true })).toBe(
+      "Ce poste est masqué : affichez-le pour tracer sur le plan.");
   });
 });
