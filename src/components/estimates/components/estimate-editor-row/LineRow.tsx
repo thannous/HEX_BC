@@ -25,6 +25,8 @@ import {
 
 import { EditableCell } from "@/components/estimates/EditableCell";
 import { computeEstimateLineMargin, formatMarkupRatio } from "@/lib/estimates/line-margin";
+import { verticalLineProof, verticalProofLinks } from "@/lib/takeoff/vertical-line-source";
+import Link from "next/link";
 import { hasTakeoffSourceBadge } from "@/lib/takeoff/source-badge";
 import { Popover } from "@/components/ui-legacy/Popover";
 import { EstimateLineTruthBadges } from "@/components/estimates/components/estimate-editor-row/EstimateLineTruthBadges";
@@ -599,7 +601,9 @@ export function LineRow({
 
   // Contenus longs ou rares : ils vivent dans le menu « … » de la ligne au lieu
   // d'ajouter un rang de badges et de messages sous le titre.
+  const vertical = verticalLineProof(sourceMetadata);
   const hasLineDetails =
+    vertical !== null ||
     siteCostLabel !== null ||
     hasTakeoffSourceBadge(item.source_provider) ||
     hasSupplierComparisonMismatch ||
@@ -714,6 +718,7 @@ export function LineRow({
                     : undefined
                 }
               />
+              {vertical && <Link href={verticalProofLinks(vertical).rubrique} className="text-xs underline">Liaisons verticales</Link>}
               {isV3 ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
               {item.selected_supplier_price_id && !isSupplierColumnVisible ? supplierOfferContent : null}
               {showCatalogueSuggestions && catalogueSuggestionsAnchor ? (

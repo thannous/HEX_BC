@@ -3,7 +3,7 @@ import {
   composeDpgfTarget,
   type DpgfContribution,
 } from "@/lib/takeoff/dpgf-composition";
-import { afterGeometryDeductions, storedParts } from "./item-send-contributions";
+import { afterGeometryDeductions, designateHistoricalParts } from "./item-send-contributions";
 import { round4 } from "@/lib/takeoff/dpgf-quantity-policy";
 import { itemSendDiameter, itemSendFolded } from "@/lib/takeoff/item-send-fold";
 import type {
@@ -141,16 +141,16 @@ type SectionStep = { key: string; title: string };
 /** What a line already holds of an item: the parts kept (other plans'), all of them, and those this plan replaces. */
 type Earlier = { kept: DpgfContribution[]; all: DpgfContribution[]; replaces: ItemSendTarget["replaces"] };
 
-function sectionPath(item: ItemSendListItem, compartment: ItemSendCompartment, withDpgf: boolean): SectionStep[] {
+export function itemSendSectionPath(sections: readonly { id: string; title: string }[], compartment: Pick<ItemSendCompartment,"key" | "label">, withDpgf: boolean): SectionStep[] {
   let path: SectionStep[];
   if (withDpgf) {
-    const family = item.sections.at(-1);
+    const family = sections.at(-1);
     path = [{ key: "complement", title: ITEM_SEND_COMPLEMENT_SECTION_TITLE },
       ...(family ? [{ key: `complement/${family.id}`, title: family.title }] : [])];
-  } else if (item.sections.length === 0) {
+  } else if (sections.length === 0) {
     path = [{ key: "list:", title: ITEM_SEND_DEFAULT_SECTION_TITLE }];
   } else {
-    path = item.sections.map((section, index) => ({ key: `list:${item.sections.slice(0, index + 1).map(({ id }) => id).join("/")}`,
+    path = sections.map((section, index) => ({ key: `list:${sections.slice(0, index + 1).map(({ id }) => id).join("/")}`,
       title: section.title }));
   }
   if (compartment.key === "together" || compartment.key === "dpgf") return path;
@@ -301,7 +301,10 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
       && line.dpgf.rawRowId === origin.rawRowId && free(line.id, item.id));
   };
   /** An item of a DPGF import goes to a line of that import while the draft holds one (never to a new line then). */
-  const dpgfBound = (item: ItemSendListItem) => item.origin.kind === "dpgf" && linesOfImport(item.origin.importId).length > 0;
+  const sentVertical = new Map(input.earlier.sentVerticals?.map(vertical => [vertical.item_id, vertical]));
+  const dpgfBound = (item: ItemSendListItem) => !input.earlier.targets.some(target =>
+    target.breakdown === "together" && target.itemId === item.id && target.estimateItemId === sentVertical.get(item.id)?.estimate_item_id)
+    && item.origin.kind === "dpgf" && linesOfImport(item.origin.importId).length > 0;
   // An item that holds a live DPGF target in the draft reserves that line (claimed above) and no other: a line of its raw
   // row come back stays free for another item.
   const holdsDpgfTarget = (item: ItemSendListItem) => input.earlier.targets.some((target) => lower(target.itemId) === lower(item.id)
@@ -436,6 +439,17 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
       ...(part.kind === "verified_count" && proof ? { marksRevision: proof.marksRevision } : {}) }));
     const leaveOut = () => notSent(item, "left_out", sendable);
     const position = positions.get(item.id)!;
+    if (input.earlier.retainedVerticalItems?.includes(item.id)) {
+      notSent(item,"vertical_reattach",sendable); continue;
+    }
+    const vertical = sentVertical.get(item.id);
+    if (vertical && (!vertical.estimate_item_id || vertical.unit_code !== unit
+      || (["basis", "network", "material", "diameter"] as const).some(field =>
+        vertical[field] != null && identity[field] != null && vertical[field] !== identity[field])
+      || input.earlier.targets.some(target => target.itemId === item.id && target.breakdown === "dpgf"
+        && target.estimateItemId !== vertical.estimate_item_id && target.parts.length))) {
+      notSent(item, "vertical_target_unavailable", sendable); continue;
+    }
     const dpgfItem = dpgfBound(item);
     // What this confirmation covers on its plan (the writer's rule): the pages its answer searched (an entry: every page
     // of the plan's unit), less those it holds or leaves out, plus the pages a « Remplacer » decision carries. An earlier
@@ -498,8 +512,9 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
       earlier: Earlier, reference: number | null) => {
       if (unitCode(line.unitCode) !== unit) { identityConflict(); return; }
       const factor = lengthFactor({ unit_code: line.unitCode, description: null });
-      const composed = (all: DpgfContribution[]) => composeDpgfTarget(reference, all);
-      const expectedBefore = earlier.all.length > 0
+      const verticalQuantity = vertical?.estimate_item_id === line.id ? vertical.quantity : 0;
+      const composed = (all: DpgfContribution[]) => composeDpgfTarget(reference, all, verticalQuantity);
+      const expectedBefore = earlier.all.length > 0 || verticalQuantity > 0
         ? afterGeometryDeductions(line, roundedMeasure(composed(earlier.all).priced, factor), earlier.all) : reference;
       const typed = expectedBefore === null ? line.quantity !== 0 : !same(line.quantity, expectedBefore);
       const next = [...earlier.kept, ...sendable.map(part => ({ job_id: input.job.id, item_ids: part.observationIds,
@@ -536,6 +551,7 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
       result.targets.push({ ...base, resolution: choice, replaces: earlier.replaces,
         line: { kind, estimateItemId: line.id, title: line.title, expectedUpdatedAt: line.updatedAt, expectedQuantity: line.quantity },
         quantity: { before: line.quantity, reference, entered: typed ? line.quantity : null,
+          ...(verticalQuantity ? { verticalSent: verticalQuantity } : {}),
           earlier: round4(earlier.kept.reduce((sum, part) => sum + part.quantity, 0)),
           replaced: round4(earlier.replaces.reduce((sum, part) => sum + part.quantity, 0)), added, measured: total.measured, retained, after,
           roundedFrom: rounded !== retainedRaw ? retainedRaw : null, gap: gapOf(reference, total), keptEntry } });
@@ -546,7 +562,7 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
      * whose line the editor deleted, the parts still live on it leave with this recreation (`displaced`).
      */
     const createLine = (resolution: ItemSendChoice["kind"] | null, displaced: ItemSendTarget["replaces"] = []) => {
-      const path = sectionPath(item, compartment, withDpgf);
+      const path = itemSendSectionPath(item.sections, compartment, withDpgf);
       if (path.length > destination.maxSectionDepth) {
         const key = `depth:${targetKey}`;
         if (offered(key, [{ kind: "leave_out" }])) { leaveOut(); return; }
@@ -663,8 +679,9 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
       }
       const targetLine = line;
       // Only this item's earlier parts accumulate (the claims already keep a line of another item out of reach).
-      const own = earlierOf(input.earlier.targets.filter((target) => target.estimateItemId === targetLine.id && target.itemId === item.id),
-        storedParts(targetLine.dpgf!.composition, input.job.id));
+      const history = designateHistoricalParts(targetLine.dpgf!.composition,input.job.id,vertical?.native_sources ?? []);
+      if (history.ambiguous) { notSent(item,"vertical_history_ambiguous",sendable); continue; }
+      const own = earlierOf(input.earlier.targets.filter((target) => target.estimateItemId === targetLine.id && target.itemId === item.id), history.parts);
       // The DPGF line an earlier send fed for this item was deleted (its raw row now on this line): the parts left live on
       // that target leave with this send, as the writer retires them, never live beside the new ones.
       const displacedDpgf = (input.earlier.displaced ?? []).filter((target) => lower(target.itemId) === lower(item.id)
@@ -795,11 +812,13 @@ function writePlanOf(input: ItemSendInput, plan: ItemSendPlan, destination: Excl
   resolved: ReadonlySet<string>): ItemSendWritePlan {
   const orderInSection = new Map<string, number>();
   const lines = destination.kind === "existing_draft" ? destination.lines : [];
+  const verticalContract = Boolean(input.earlier.sentVerticals?.length || input.earlier.retainedVerticalItems?.some(id => input.scope.includes(id)));
   const usedLines = new Set([...plan.targets.flatMap((target) => (target.line.kind === "new_line" ? [] : [target.line.estimateItemId])),
     ...input.earlier.targets.map((target) => target.estimateItemId), ...input.pagesInEstimate.flatMap((page) => page.estimateItemIds)]);
   return {
     format: ITEM_SEND_PLAN_FORMAT,
-    version: ITEM_SEND_PLAN_VERSION,
+    version: verticalContract ? 2 : ITEM_SEND_PLAN_VERSION,
+    ...(verticalContract ? { sent_verticals: input.earlier.sentVerticals ?? [] } : {}),
     job_id: input.job.id,
     plan_key: input.plan.key,
     list: { revision_id: input.list.revisionId, revision: input.list.revision },

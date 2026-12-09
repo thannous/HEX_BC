@@ -113,6 +113,18 @@ const lavabo = templateItem(1, "Lavabo", "u");
 const wc = templateItem(2, "WC suspendu", "u");
 
 describe("planTakeoffItemSend — the unit of a send is the retained lines of this plan", () => {
+  it("omits an incoming plan whose known material or measurement basis conflicts with the sent vertical", () => {
+    const pipe = templateItem(6, "Tube", "m", [], { measurementBasis: "axe intérieur", qualifiers: { material: "acier" } });
+    const existing = line(14, { unitCode: "m", quantity: 26 });
+    const witness = { id: itemId(87), item_id: pipe.id, estimate_item_id: existing.id, quantity: 25.3, unit_code: "ml",
+      basis: "axe exterieur", material: "pvc", network: null, diameter: null, native_sources: [] };
+    const plan = planTakeoffItemSend(input({items:[pipe], answers:[measured(pipe,[{quantity:12.2,page:1,basis:"axe intérieur"}])],
+      destination:draft([existing]), earlier:{targets:[{itemId:pipe.id,breakdown:"together",compartmentKey:"together",
+        estimateItemId:existing.id,parts:[]}],sections:[],sentVerticals:[witness]}}));
+    expect(plan.targets).toHaveLength(0);
+    expect(plan.notSent).toMatchObject([{itemId:pipe.id,reason:"vertical_target_unavailable"}]);
+  });
+
   it("lists every line it does not send with its reason, and never adds a hypothesis not retained", () => {
     const douche = templateItem(3, "Receveur de douche", "u");
     const baignoire = templateItem(4, "Baignoire", "u");

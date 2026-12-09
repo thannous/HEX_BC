@@ -128,7 +128,7 @@ export type ItemSendInput = {
   /** Quantities entered for an item on the whole affaire: never added to one plan's measure. */
   affaireEntries: ReadonlyArray<{ itemId: string; revision: number }>;
   destination: ItemSendDestinationState;
-  earlier: { targets: readonly ItemSendEarlierTarget[]; sections: readonly ItemSendEarlierSection[];
+  earlier: { retainedVerticalItems?: readonly string[]; sentVerticals?: readonly ItemSendVerticalWitness[]; targets: readonly ItemSendEarlierTarget[]; sections: readonly ItemSendEarlierSection[];
     displaced?: readonly ItemSendDisplacedTarget[] };
   pagesInEstimate: readonly ItemSendPageInEstimate[];
   rules: ReadonlyMap<string, ItemSendRuleEffect>;
@@ -180,6 +180,7 @@ export type ItemSendQuantity = {
   entered: number | null;
   /** What the line already holds of other analyses, and what this plan brings (raw, in the line's unit). */
   earlier: number;
+  verticalSent?: number;
   added: number;
   measured: number;
   /** The quantity the policy retains: the protective maximum with the DPGF reference, a length rounded once. */
@@ -212,7 +213,7 @@ export type ItemSendTarget = {
   replaces: Array<{ correctedProof?: CorrectedCountProof; jobId: string; answerId: string | null; observationIds: string[]; quantity: number }>;
 };
 
-export type ItemSendNotSentReason = "set_aside" | "not_accepted" | "not_found" | "uncertain" | "empty" | "unit_incompatible"
+export type ItemSendNotSentReason = "set_aside" | "not_accepted" | "not_found" | "uncertain" | "empty" | "vertical_reattach" | "vertical_history_ambiguous" | "vertical_target_unavailable" | "unit_incompatible"
   | "hypothesis_not_included" | "rule_skip" | "affaire_entry" | "no_answer" | "left_out" | "entry_suspended" | "superseded";
 export type ItemSendNotSent = { itemId: string; label: string; reason: ItemSendNotSentReason; ruleName: string | null };
 
@@ -289,10 +290,16 @@ export type ItemSendRuleReport = { itemId: string; label: string; ruleId: string
 export type SnakeIdentity = { unit: string; basis: string | null; network: string | null; material: string | null; diameter: string | null };
 
 /** The plan the writer of migration C stores and executes, versioned; built only when nothing is left to resolve. */
+export type ItemSendVerticalWitness = {
+  id: string; item_id: string; estimate_item_id: string | null; quantity: number; unit_code: string;
+  basis: string | null; network: string | null; material: string | null; diameter: string | null;
+  native_sources: Array<{job_id:string;ids:string[]}>;
+};
 export type ItemSendWritePlan = {
+  sent_verticals?: readonly ItemSendVerticalWitness[];
   measure_confirmations?: import("./item-send-contracts").DestinationMeasureReviews;
   format: typeof ITEM_SEND_PLAN_FORMAT;
-  version: typeof ITEM_SEND_PLAN_VERSION;
+  version: typeof ITEM_SEND_PLAN_VERSION | 2;
   job_id: string;
   plan_key: string;
   list: { revision_id: string; revision: number };

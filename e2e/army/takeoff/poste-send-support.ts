@@ -498,7 +498,7 @@ export async function seedRetainDestination(project: string, item: string, tenan
 
 /**
  * The value the detail's « Poste sélectionné » panel gives one of its figures (« Mesuré sur plan », « Prévu à la DPGF », « Écart »,
- * « Retenu au devis »): the panel lists them as terms and values, in view under the quantity being decided.
+ * « Quantité retenue »): the panel lists them as terms and values, in view under the quantity being decided.
  */
 export function posteFigure(browser: Browser, term: string) {
   return browser.locator(`[aria-label="Preuve et décisions du poste"] dl[data-slot="definition-list"] > dt:text-is("${term}") + dd`);

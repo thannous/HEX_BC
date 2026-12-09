@@ -160,6 +160,7 @@ export function ItemSendSectionsCreated({ sections }: { sections: Preview["secti
 function LineQuantity({ line }: { line: Preview["lines"][number] }) {
   const unit = line.unit;
   const parts = [
+    line.vertical_sent ? `liaisons verticales déjà au devis ${formatItemSendQuantity(line.vertical_sent, unit)}` : null,
     line.earlier ? `déjà au devis ${formatItemSendQuantity(line.earlier, unit)}` : null,
     line.replaced_verified_total ? null : line.replaced ? `remplacé ${formatItemSendQuantity(line.replaced, unit)}` : null,
     `apport ${formatItemSendQuantity(line.added, unit)}`,
@@ -240,6 +241,7 @@ export function ItemSendLines({ lines }: { lines: Preview["lines"] }) {
 
 const NOT_SENT_SIGNS: Record<Preview["not_sent"][number]["reason"], StateSignKind> = {
   set_aside: "manual", not_accepted: "proposed", not_found: "manual", uncertain: "proposed", empty: "manual",
+  vertical_history_ambiguous: "blocking", vertical_reattach: "blocking", vertical_target_unavailable: "blocking",
   unit_incompatible: "blocking", hypothesis_not_included: "proposed", rule_skip: "manual", affaire_entry: "proposed",
   no_answer: "manual", left_out: "manual", entry_suspended: "blocking", superseded: "blocking",
 };

@@ -1,4 +1,5 @@
 import "server-only";
+import { readVerticalLineSources } from "@/lib/takeoff/vertical-line-source-server";
 import { parseEstimateEditorResponse } from "@/lib/estimates/editor-read-contracts";
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
@@ -302,10 +303,11 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
   tenantId: string;
   targetVersionId: string;
   items: EstimateItemRow[];
+  projectId: string;
   versionApplications?: VersionApplicationReads;
 }): Promise<EstimateItemWithTruthRow[]> {
   if (input.items.length === 0) return [];
-  const [withTakeoff, withAiStructure, withGeneratedOuvrage, withVersionZero] = await Promise.all([
+  const [withTakeoff, withAiStructure, withGeneratedOuvrage, withVersionZero, verticals] = await Promise.all([
     enrichEstimateItemsWithTakeoffProvenance(input),
     enrichEstimateItemsWithAiStructureProvenance({
       supabase: input.supabase,
@@ -326,6 +328,7 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
       tenantId: input.tenantId,
       items: input.items,
     }),
+    readVerticalLineSources(input.supabase, input.tenantId, input.projectId, input.targetVersionId),
   ]);
 
   const layers: ReadonlyArray<readonly EstimateItemWithProvenanceRow[]> = [
@@ -344,8 +347,16 @@ async function enrichEstimateItemsWithSourceMetadata(input: {
       mergeEnrichedItemOverlay(baseItem, merged, candidate as Record<string, unknown>);
     }
     const finalItem = (merged ?? baseItem) as EstimateItemWithProvenanceRow;
+    // The authenticated journal decides which proof is present. Editor batches can carry an older enriched metadata object.
+    let metadata = finalItem.source_metadata;
+    const proof = verticals.get(baseItem.id);
+    if (proof || (isRecord(metadata) && "takeoff_vertical_proof" in metadata)) {
+      const cleaned = { ...(isRecord(metadata) ? metadata : {}) };
+      delete cleaned.takeoff_vertical_proof;
+      metadata = proof ? { ...cleaned, takeoff_vertical_proof:proof } : cleaned;
+    }
     return {
-      ...finalItem,
+      ...finalItem, source_metadata:metadata,
       line_truth: resolveEstimateLineTruth(finalItem),
     };
   });
@@ -503,7 +514,7 @@ export async function getEstimateVersionDetails(
         enrichEstimateItemsWithSourceMetadata({
           supabase,
           tenantId,
-          targetVersionId: versionId,
+          projectId: version.project_id, targetVersionId: versionId,
           items: rawItems,
           versionApplications,
         }),
@@ -582,7 +593,7 @@ export async function listEstimateItems(versionId: string) {
   const items = await enrichEstimateItemsWithSourceMetadata({
     supabase,
     tenantId,
-    targetVersionId: versionId,
+    projectId: version.project_id, targetVersionId: versionId,
     items: rawItems,
     versionApplications,
   });

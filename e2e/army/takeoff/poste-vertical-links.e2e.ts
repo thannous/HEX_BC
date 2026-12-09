@@ -1,11 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 
-import { recordEvidence } from "../critical/fixtures";
+import { apiRequest, readEstimate, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readOwnedEntries, readOwnedVerticalParts } from "./item-table-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
-import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
+import { NEUTRAL_V3_VERSION } from "../local/engine-v3-emission-support";
+import { acceptOnPlan, fictionalSendPlanPdf, readOwnedVersions, seedItemSendAffaire } from "./poste-send-support";
 
 // The totals of the affaire's « Liaisons verticales » added to a poste as its vertical part, from its detail, on a
 // fictional building: the estimator opens the rubric in place, keeps the lines the poste's network, material and
@@ -13,7 +14,7 @@ import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support"
 // yet at the estimate) while the plan's own tools stay offered, finds it said on the poste when a level moves and updates
 // it from there in one click; in a plan's scope the poste says the part belongs to no plan; « Retirer » withdraws it.
 
-const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "vertical-links"], timeout: 240_000 };
+const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "vertical-links"], timeout: 360_000 };
 const exact = { exact: true } as const;
 
 /** A fictional building of five levels, 3,10 m apart in NGF (finished floors). */
@@ -31,7 +32,8 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-MVL02`, labels: [LABEL], unit: "m",
       qualifiers: { [LABEL]: { network: "EU", material: "PVC", diameter: "Ø100" } },
       plans: [{ name: "plan-chutes-fictif.pdf", pdf: await fictionalSendPlanPdf("Chutes fictives"),
-        measures: { [LABEL]: { quantity: null, page: null, outcome: "uncertain" } } }] });
+        measures: { [LABEL]: { quantity: null, page: null, outcome: "uncertain" } } },
+        { name: "reseau-fictif.pdf", measures: { [LABEL]: { quantity:12.2, page:2 } } }] });
     const plan = seeded.plans[0];
     const itemId = seeded.items[LABEL];
 
@@ -101,7 +103,7 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     const part = detail.getByTestId("poste-liaisons-part");
     await expect(part).toContainText("Liaisons verticales · 25,30 m · 2 verticales (EU PVC Ø100)");
     await expect(part).toContainText("La part correspond à la rubrique.");
-    await expect(part).toContainText("Pas encore au devis : l’envoi des liaisons verticales arrive dans une prochaine version.");
+    await expect(part).toContainText("Pas encore au devis");
     expect(await address()).toBe(before);
     expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
     expect(await readOwnedVerticalParts(seeded.projectId)).toEqual([{ item_id: itemId, active: true, revision: 1, measure: "length",
@@ -113,7 +115,7 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     await expect(detail.getByTestId("poste-obtenir").getByRole("button", "Ajouter les liaisons verticales", exact)).toHaveCount(0);
     const added = await app.screenshot("MVL02-part-added");
 
-    // The table's « Retenu au devis » holds the part, said not yet at the estimate, partial while the plan is undecided.
+    // The table's « Quantité retenue » holds the part, said not yet at the estimate, partial while the plan is undecided.
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
     await waitForHydration(browser);
     await expect(ui.locator('table[aria-label="Postes du métré"]')).toBeVisible();
@@ -122,22 +124,107 @@ describe("Liaisons verticales ajoutées à un poste", () => {
       const row = document.querySelector<HTMLTableRowElement>(`[data-testid="poste-${id}"]`);
       if (!table?.tHead || !row) return null;
       const headers = Array.from(table.tHead.rows[0].cells).map((cell) => cell.textContent?.trim());
-      return row.cells[headers.indexOf("Retenu au devis")]?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+      return row.cells[headers.indexOf("Quantité retenue")]?.textContent?.replace(/\s+/g, " ").trim() ?? null;
     }, itemId);
-    await expect.poll(retainedCell).toBe("25,3 m partiel dont liaisons verticales (pas encore au devis)");
+    await expect.poll(retainedCell).toBe("Pas encore au devis25,3 m partiel dont liaisons verticales");
     const table = await app.screenshot("MVL02-table-retained");
+
+    const draft = await apiRequest(browser,"POST","/api/estimates",{project_id:seeded.projectId,
+      version:{...NEUTRAL_V3_VERSION,title:"Chutes fictives",expected_calc_engine_version:3}});
+    expect(draft.status,JSON.stringify(draft.body)).toBe(201);
+    const [version] = await readOwnedVersions(seeded.projectId);
+    const rubrique = `/dashboard/affaires/${seeded.projectId}/takeoff/liaisons-verticales`;
+    const openSend = async () => {
+      await app.open(rubrique);
+      await waitForHydration(browser);
+      await screen.getByRole("button","Envoyer les liaisons verticales au devis",exact).click();
+      return screen.getByRole("dialog","Envoyer les liaisons verticales au devis",exact);
+    };
+    const snapshot = async () => {
+      const rows = await member.from("estimate_items").select("id,quantity,line_total_ht_cents")
+        .eq("version_id",version.id).eq("item_type","line");
+      if (rows.error) throw new Error(rows.error.code);
+      return rows.data;
+    };
+    const first = await openSend();
+    await first.getByRole("checkbox","Envoyer la part de ce poste",exact).check();
+    await expect(first).toContainText("Quantité de ligne — → 26");
+    await first.getByRole("button","Confirmer la sélection",exact).click();
+    await expect(first).toContainText("Envoi confirmé");
+    const [quoteLine] = await snapshot();
+    expect(await snapshot()).toEqual([{id:quoteLine.id,quantity:26,line_total_ht_cents:0}]);
+    const embedded = await member.from("takeoff_item_vertical_send_parts")
+      .select("item_id,takeoff_item_send_targets(estimate_item_id),takeoff_item_send_receipts(command_kind)")
+      .eq("version_id",version.id).eq("state","live").single();
+    expect(embedded.error).toBeNull();
+    expect(embedded.data).toEqual({item_id:itemId,takeoff_item_send_targets:{estimate_item_id:quoteLine.id},
+      takeoff_item_send_receipts:{command_kind:"verticals"}});
+    const priceLock = `/api/estimates/${version.id}/lock`;
+    const lock = await apiRequest(browser,"POST",priceLock);
+    expect([200,201]).toContain(lock.status);
+    const beforePrice = await readEstimate(browser,version.id);
+    const saved = await apiRequest(browser,"POST",`/api/estimates/${version.id}/batch`,{operation_key:crypto.randomUUID(),
+      operations:[{op:"update",id:quoteLine.id,data:{imposed_pu_ht_cents:123,unit_code:'u'}}]},{"if-match":beforePrice.version.updated_at});
+    expect(saved.status,JSON.stringify(saved.body)).toBe(200);
+    expect((await apiRequest(browser,"DELETE",priceLock)).status).toBe(200);
+    await app.open(detailUrl);
+    await waitForHydration(browser);
+    await expect(screen.getByText(/part au devis 25,3 m/)).toBeVisible();
+    await expect(screen.getByRole("link","ligne chiffrée à 26 u",exact)).toBeVisible();
+    const restoreLock = await apiRequest(browser,"POST",priceLock);
+    expect([200,201]).toContain(restoreLock.status);
+    const changedUnit = await readEstimate(browser,version.id);
+    const restore = await apiRequest(browser,"POST",`/api/estimates/${version.id}/batch`,{operation_key:crypto.randomUUID(),
+      operations:[{op:"update",id:quoteLine.id,data:{unit_code:"ml"}}]},{"if-match":changedUnit.version.updated_at});
+    expect(restore.status,JSON.stringify(restore.body)).toBe(200);
+    expect((await apiRequest(browser,"DELETE",priceLock)).status).toBe(200);
+    expect(await snapshot()).toEqual([{id:quoteLine.id,quantity:26,line_total_ht_cents:3198}]);
+
+    // The other plan has been measured but never accepted. Its real send adds 12.2 m to the same unrounded vertical part.
+    const incoming = seeded.plans.find(p=>p.name==="reseau-fictif.pdf")!;
+    await acceptOnPlan(owner,seeded.projectId,incoming,[itemId]);
+    await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+    await waitForHydration(browser);
+    await screen.getByRole("button",`Envoyer ce plan au devis : « ${incoming.name} »`,exact).click();
+    const planSend = screen.getByRole("dialog");
+    await expect(planSend).toContainText("liaisons verticales déjà au devis");
+    await planSend.getByRole("button",/^Envoyer 1 poste dans V1$/).click();
+    await expect(browser).toHaveURL(new RegExp(`focusItemId=${quoteLine.id}`));
+    expect(await snapshot()).toEqual([{id:quoteLine.id,quantity:38,line_total_ht_cents:4674}]);
 
     // R+4 corrected by 1,00 m in the cadrage: the rubric now gives 27,30 m, said on the poste, updated there in one click.
     await saveStack(1, levels.map((level) => ({ ...level, altitude_m: level.level === "R+4" ? level.altitude_m + 1 : level.altitude_m })));
     await app.open(detailUrl);
     await waitForHydration(browser);
     await expect(part).toContainText("La rubrique donne maintenant 27,30 m (retenu : 25,30 m).");
+    expect(await snapshot()).toEqual([{id:quoteLine.id,quantity:38,line_total_ht_cents:4674}]);
     const changed = await app.screenshot("MVL02-rubric-changed");
     await part.getByRole("button", "Mettre à jour", exact).click();
     await expect(part).toContainText("Liaisons verticales · 27,30 m");
     await expect(part).toContainText("La part correspond à la rubrique.");
     expect(await readOwnedVerticalParts(seeded.projectId)).toEqual([expect.objectContaining({ active: true, revision: 2, quantity: 27.3,
       stack_revision: 2 })]);
+
+    const refresh = await openSend();
+    await refresh.getByRole("checkbox","Envoyer la part de ce poste",exact).check();
+    await expect(refresh).toContainText("Quantité de ligne 38 → 40");
+    await expect(refresh).toContainText(/46,74.*49,20/);
+    const confirmPath = `**/api/affaires/${seeded.projectId}/takeoff/verticals/confirm`;
+    const requests:string[]=[];
+    await browser.route(confirmPath,async route=>{
+      const data = JSON.parse(route.request.postData ?? "{}") as {request_id:string};
+      requests.push(data.request_id);
+      if (requests.length!==1) { await route.fallback(); return; }
+      expect((await route.fetch()).status).toBe(200);
+      await route.abort();
+    });
+    await refresh.getByRole("button","Confirmer la sélection",exact).click();
+    await refresh.getByRole("button","Retrouver le reçu",exact).click();
+    await expect(refresh).toContainText("Envoi confirmé");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toBe(requests[1]);
+    await browser.unroute(confirmPath);
+    expect(await snapshot()).toEqual([{id:quoteLine.id,quantity:40,line_total_ht_cents:4920}]);
 
     // In the plan's scope the part is not counted: the poste says it belongs to no plan.
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${itemId}&plan=${plan.fileId}&lecture=${plan.jobId}`);
@@ -152,6 +239,16 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     const parts = await readOwnedVerticalParts(seeded.projectId);
     expect(parts).toEqual([expect.objectContaining({ item_id: itemId, active: false, revision: 3, quantity: 27.3 })]);
     expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
+    const withdraw = await openSend();
+    await withdraw.getByRole("checkbox","Retirer la part du devis",exact).check();
+    await expect(withdraw).toContainText("Quantité de ligne 40 → 13");
+    await expect(withdraw).toContainText(/49,20.*15,99/);
+    await withdraw.getByRole("button","Confirmer la sélection",exact).click();
+    await expect(withdraw).toContainText("Envoi confirmé");
+    expect(await snapshot()).toEqual([{id:quoteLine.id,quantity:13,line_total_ht_cents:1599}]);
+    const afterWithdrawal = await openSend();
+    await expect(afterWithdrawal).toContainText("Retirée du devis");
+    await expect(afterWithdrawal.getByRole("button","Confirmer la sélection",exact)).toBeDisabled();
     await member.auth.signOut();
     await recordEvidence(army, "MVL02", { projectId: seeded.projectId, itemId, parts, screenshots: [opened, added, table, changed] });
   });

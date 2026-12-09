@@ -40,6 +40,7 @@ vi.mock("@/lib/takeoff/item-table-client", async (importOriginal) => ({
 }));
 const rubric = vi.hoisted(() => ({ count: vi.fn(), load: vi.fn(), read: vi.fn(), write: vi.fn() }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-vertical-register-poste", () => ({
+  readVerticalStatusesAction: async () => ({ ok: true, data: [] }),
   countTakeoffVerticalsAction: rubric.count, loadPosteVerticalRegisterAction: rubric.load, writePosteVerticalPartAction: rubric.write }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-vertical-register", () => ({
   loadTakeoffVerticalRegisterAction: rubric.read, saveTakeoffVerticalRegisterAction: vi.fn() }));
@@ -256,7 +257,7 @@ describe("TakeoffItemDetailScreen, « Liaisons verticales » added to the poste"
     expect((await screen.findAllByText("Liaisons verticales ajoutées au poste : 18,50 ml."))[0]).toBeInTheDocument();
     await waitFor(() => expect(heading()).toHaveTextContent(/18,50 ml · 2 verticales \(EU PVC Ø100\)/));
     expect(part().getByTestId("poste-liaisons-somme")).toHaveTextContent("Liaisons verticales 18,50 ml, sans mesure de plan retenue");
-    expect(part().getByText("Pas encore au devis : l’envoi des liaisons verticales arrive dans une prochaine version.")).toBeVisible();
+    expect(await screen.findByText("Pas encore au devis")).toBeVisible();
     expect(await part().findByText("La part correspond à la rubrique.")).toBeVisible();
     expect(here()).toBe(address);
     // The plan still has no quantity retained: its tools stay offered beside the part (review of lot 2c).
@@ -438,7 +439,7 @@ describe("TakeoffItemDetailScreen, the poste's vertical part afterwards", () => 
     // The retained figure says it is not the plans' alone.
     expect(evidence().getAllByText(/^Retenu.* \+ liaisons verticales$/).length).toBeGreaterThan(0);
     // Not « au devis »: the part is not sent yet.
-    expect(evidence().queryByText(/^Retenu au devis.*\+ liaisons verticales$/)).not.toBeInTheDocument();
+    expect(evidence().queryByText(/^Quantité retenue.*\+ liaisons verticales$/)).not.toBeInTheDocument();
     expect(heading()).toHaveTextContent("Liaisons verticales · 18,50 ml · 2 verticales (EU PVC Ø100) · rubrique du 9 déc.");
     expect(await part().findByText("La part correspond à la rubrique.")).toBeVisible();
     expect(part().queryByRole("button", { name: "Mettre à jour" })).not.toBeInTheDocument();

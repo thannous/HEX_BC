@@ -11,7 +11,7 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff-vertical-register", () => ({
   loadTakeoffVerticalRegisterAction: actions.load,
   saveTakeoffVerticalRegisterAction: actions.save,
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard/affaires/x/takeoff/liaisons-verticales" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => "/dashboard/affaires/x/takeoff/liaisons-verticales" }));
 
 afterEach(cleanup);
 beforeEach(() => {

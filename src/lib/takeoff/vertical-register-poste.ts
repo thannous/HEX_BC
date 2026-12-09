@@ -332,7 +332,7 @@ export type VerticalPartCheck =
  * The comparison of a part with the rubric as read now, for the poste in its unit now; null once the part's unit no
  * longer takes its measure.
  */
-export function checkVerticalPart(part: Pick<ItemVerticalPart, "measure" | "quantity" | "unit" | "scope" | "lines">,
+export function checkVerticalPart(part: Pick<ItemVerticalPart, "measure" | "quantity" | "unit" | "scope" | "lines"> & Partial<Pick<ItemVerticalPart,"verticals" | "leftOut">>,
   stored: StoredVerticalRegister, posteUnit: string | null): VerticalPartCheck | null {
   if (!verticalPartInPosteUnit(part.unit, posteUnit)) return { kind: "unit", part: part.unit, poste: posteUnit?.trim() || null };
   if (posteVerticalMeasure(part.unit) !== part.measure) return null;
@@ -346,7 +346,8 @@ export function checkVerticalPart(part: Pick<ItemVerticalPart, "measure" | "quan
   const now = rubricQuantity(selection.total, part.measure, part.unit);
   if (now === null) return null;
   const same = part.measure === "length" ? Math.abs(now - part.quantity) < 0.005 : now === part.quantity;
-  if (same) return { kind: "equal", leftOut: selection.leftOut };
+  if (same && (part.verticals === undefined || part.verticals === selection.verticals)
+    && (part.leftOut === undefined || part.leftOut === selection.leftOut)) return { kind: "equal", leftOut: selection.leftOut };
   // Written in the poste's spelling of the unit (the same unit, another case or space): the one the server compares.
   const facts = verticalPartFacts(view, selection, part.measure, posteUnit?.trim() || part.unit);
   if (!facts) return { kind: "gone", missing: [], leftOut: selection.leftOut };
@@ -383,7 +384,6 @@ export const RUBRIC_POSTE_SENTENCES = {
   matched: (words: string) => `Lignes cochées d’après le poste : ${words}.`,
   fromPart: "Lignes cochées d’après la part du poste : vérifiez-les, et les tronçons à compléter, avant de l’enregistrer.",
   leftOut: (count: number) => `${plural(count, "tronçon « à compléter » n’est", "tronçons « à compléter » ne sont")} pas compté${count > 1 ? "s" : ""} dans ce total.`,
-  notAtDevis: "Pas encore au devis : l’envoi des liaisons verticales arrive dans une prochaine version.",
   sum: (plans: string, part: string, total: string) => `Plans ${plans} + liaisons verticales ${part} = ${total}`,
   alone: (part: string) => `Liaisons verticales ${part}, sans mesure de plan retenue`,
   status: {
@@ -395,7 +395,7 @@ export const RUBRIC_POSTE_SENTENCES = {
     ? `L’unité du poste est passée de ${part} à ${poste} : cette part n’est plus comptée. Modifiez-la pour la refaire en ${poste}, ou retirez-la.`
     : `Le poste n’a plus d’unité : cette part en ${part} n’est plus comptée. Retirez-la, ou modifiez-la une fois l’unité du poste renseignée.`,
   planScope: "La part des liaisons verticales n’appartient à aucun plan : elle compte dans le total de l’affaire, pas dans celui d’un plan.",
-  sendPreview: (figure: string) => `Liaisons verticales · ${figure} : cette part ne part avec aucun plan.`,
+  sendPreview: (figure: string) => `Liaisons verticales · ${figure} · envoi séparé depuis la rubrique.`,
   rubricPage: "Les totaux de cette rubrique s’ajoutent à un poste depuis son détail, par « Liaisons verticales ».",
   refusals: {
     stale: "La rubrique a changé : relisez le total.",

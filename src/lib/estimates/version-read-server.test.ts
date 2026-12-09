@@ -45,7 +45,7 @@ const TODAY_MARGIN_TIER = { id: "a1000000-0000-4000-8000-000000000007", tenant_i
   updated_at: SENT_ENGINE_1_VERSION.updated_at };
 
 // The database as the tenant has it today: the role costs more than when the estimate was sent.
-function createSupabase(version: object, status: string) {
+function createSupabase(version: object, status: string, proofs: object = {}) {
   const tables: Record<string, unknown[]> = {
     estimate_versions: [{ ...version, status, estimate_projects: SENT_ESTIMATE_PROJECT }],
     estimate_categories: [],
@@ -58,6 +58,10 @@ function createSupabase(version: object, status: string) {
   const read: string[] = [];
   const filters: [table: string, column: string, value: unknown][] = [];
   const supabase = {
+    rpc(name: string) {
+      if (name !== "read_takeoff_vertical_line_sources") throw new Error("Unexpected RPC: "+name);
+      return Promise.resolve({data:proofs,error:null});
+    },
     from(table: string) {
       if (!(table in tables)) throw new Error(`Unexpected table: ${table}`);
       read.push(table);
@@ -84,9 +88,9 @@ describe("getEstimateVersionDetails export calculation context", () => {
     vi.mocked(isFeatureEnabled).mockResolvedValue(true);
   });
 
-  const readDetails = async (version: object, line: object, status: string) => {
-    const { supabase, read } = createSupabase(version, status);
-    vi.mocked(readAllEstimateItems).mockResolvedValue([line] as never);
+  const readDetails = async (version: object, line: object, status: string, proofs:object = {}) => {
+    const { supabase, read } = createSupabase(version, status, proofs);
+    vi.mocked(readAllEstimateItems).mockResolvedValue((Array.isArray(line) ? line : [line]) as never);
     vi.mocked(getAuthenticatedContext).mockResolvedValue({
       supabase: supabase as never,
       userId: SENT_ESTIMATE_IDS.user,
@@ -96,6 +100,25 @@ describe("getEstimateVersionDetails export calculation context", () => {
     const details = await getEstimateVersionDetails(SENT_ESTIMATE_IDS.version, { includeExportCalculationContext: true });
     return { details, read };
   };
+
+  it("uses this version’s journal for lines without a job and drops a persisted proof after withdrawal",async () => {
+    const item = {...SENT_ENGINE_1_LINE,source_job_id:null,source_metadata:{takeoff_vertical_proof:{revision:0},reference:"A"}};
+    const id = "aa111111-1111-4111-8111-111111111111";
+    const proof = {project_id:id,item_id:id,version_id:id,receipt_id:id,quantity:26,unit:"m",plans:[],vertical:{
+      id,revision:1,active:true,quantity:25.3,unit:"m",scope_kind:"all",shaft_number:null,shaft_label:null,measure:"length",
+      lines:[],verticals_count:1,left_out_count:0}};
+    const journal = await readDetails(SENT_ENGINE_1_VERSION,{...item,id},"draft",{[id]:proof});
+    expect(journal.details.items[0].source_metadata).toMatchObject({reference:"A",takeoff_vertical_proof:proof});
+    const ordinary = { ...SENT_ENGINE_1_LINE, id: "aa222222-2222-4222-8222-222222222222" };
+    const horsLot = { ...item, id, source_provider: "dpgf", pricing_status: "out_of_scope", unit_code: null };
+    const plans = [{ job_id: id, kind: "historique", quantity: 5, unit: null }];
+    const loaded = await readDetails({ ...SENT_ENGINE_1_VERSION, calc_engine_version: 3 }, [horsLot, ordinary], "draft",
+      { [id]: { ...proof, quantity: 31, unit: null, plans } });
+    expect(loaded.details.items.map(row => row.id)).toEqual([id, ordinary.id]);
+    expect(loaded.details.items[0].source_metadata).toMatchObject({ takeoff_vertical_proof: { quantity: 31, unit: null, plans, vertical: { unit: "m" } } });
+    const withdrawn = await readDetails(SENT_ENGINE_1_VERSION,{...item,id},"draft");
+    expect(withdrawn.details.items[0].source_metadata).toEqual({reference:"A"});
+  });
 
   it("gives a draft engine-1 version today's rates, tiers and labour flag to calculate with", async () => {
     const { details } = await readDetails(SENT_ENGINE_1_VERSION, SENT_ENGINE_1_LINE, "draft");

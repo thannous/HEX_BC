@@ -1,5 +1,7 @@
 "use client";
 
+import { VerticalPosteStatus } from "../VerticalPosteStatus";
+import type { VerticalStatus } from "@/lib/takeoff/vertical-status";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { ChevronDown, CircleHelp } from "lucide-react";
@@ -153,9 +155,11 @@ type Revisions = ReturnType<typeof useContributionRevisions>;
  * cut in the line's detail. An opened disclosure, the quantities already sent per version and, once « Motifs » has
  * folded, the blocking reason said under the label add height.
  */
-export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listOrigin, canReview, showDpgf, selected, focused,
+export function ItemTableRow({ line, verticalStatuses, verticalStatusError, projectId, viewerKey, query, planKey, listOrigin, canReview, showDpgf, selected, focused,
   open, draft, revisions, sourceFind, onSelect, onToggle, onDraft, onMeasureFind }: {
   line: ItemTableResponseLine;
+  verticalStatuses?: VerticalStatus[];
+  verticalStatusError?: boolean;
   projectId: string;
   viewerKey: string;
   query: URLSearchParams;
@@ -313,13 +317,11 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
         </>
       ) : null}
       <td data-figure>
+        {line.verticalPart && <VerticalPosteStatus projectId={projectId} rows={verticalStatuses} active={line.verticalPart.active} error={verticalStatusError} />}
         {line.retained ? (
           <>{formatItemQuantity(line.retained.quantity, line.retained.unit)}
             {line.retained.source !== "measured" || line.retained.partial || line.verticalPart?.status === "counted" ? (
               <span className="text-muted-foreground">
-                {/* The poste's vertical part counted in the total (affaire's scope only): the sum is said, not its sources, and
-                    the part is said not yet at the estimate (its send comes with lot 2d) though the column says « au devis ». */}
-                {/* On its own line, free to wrap like the sent quantities below: the suffix is longer than the column. */}
                 {line.verticalPart?.status === "counted" ? <>{line.retained.partial ? " partiel" : ""}
                     <span className="block whitespace-normal font-sans">{` ${ITEM_VERTICAL_PART_SUFFIX}`}</span></>
                   : <>{line.retained.source === "entered" ? " saisi" : line.retained.source === "verified_count" ? " comptage vérifié" : line.retained.source === "mixed"

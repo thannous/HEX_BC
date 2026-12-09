@@ -1,3 +1,4 @@
+import { verticalPreviewRequest, verticalConfirmRequest, verticalPreviewResponse, verticalReceipt } from "@/lib/takeoff/vertical-send-contracts";
 import { takeoffAnalysisSettingsSchema } from "@/lib/takeoff/analysis-settings-contract";
 import { entryScopeCommandSchema, entryScopeResultSchema } from "@/lib/takeoff/entry-scope-contracts";
 import { measureReviewSchema, retainedMeasureSchema, retainCommandSchema } from "@/lib/takeoff/measure-review-contracts";
@@ -1209,6 +1210,22 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "409", description: "Sélection périmée : les postes qui ont changé sont nommés, rien n’est appliqué." },
       { status: "503", description: "Les décisions de revue ne peuvent pas encore être enregistrées : rien n’est écrit." },
     ],
+  },
+  {
+    id: "preview-affaire-takeoff-verticals", method: "post", path: "/api/affaires/{projectId}/takeoff/verticals/preview",
+    summary: "Préparer l’envoi des liaisons verticales", description: "Sélection de postes dans un brouillon du moteur 3, avec quantités et HT nets en centimes.",
+    tags: ["Takeoff"], pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire." }],
+    body: { schema: verticalPreviewRequest, description: "Brouillon cible et décisions du chiffreur." },
+    success: [{ status: "200", description: "Préparer l’envoi des liaisons verticales.", schema: { schemaName: "ApiVerticalSendPreview",
+      schema: z.object({ ok: z.literal(true), data: verticalPreviewResponse }), io: "output" } }],
+  },
+  {
+    id: "confirm-affaire-takeoff-verticals", method: "post", path: "/api/affaires/{projectId}/takeoff/verticals/confirm",
+    summary: "Envoyer les liaisons verticales au devis", description: "Sélection de postes dans un brouillon du moteur 3, avec quantités et HT nets en centimes.",
+    tags: ["Takeoff"], pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire." }],
+    body: { schema: verticalConfirmRequest, description: "Brouillon cible et décisions du chiffreur." },
+    success: [{ status: "200", description: "Envoyer les liaisons verticales au devis.", schema: { schemaName: "ApiVerticalSendConfirm",
+      schema: z.object({ ok: z.literal(true), data: verticalReceipt }), io: "output" } }],
   },
   {
     id: "preview-affaire-takeoff-item-remeasure",

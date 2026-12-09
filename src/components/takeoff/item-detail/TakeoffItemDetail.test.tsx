@@ -194,7 +194,7 @@ afterEach(async () => {
 function stateQuantities() {
   const terms = evidence().getAllByRole("term");
   return terms.map((term) => `${term.textContent?.trim()} : ${term.nextElementSibling?.textContent?.trim()}`)
-    .filter((value) => /^(Mesuré sur plan|Prévu à la DPGF|Écart|Retenu au devis) :/.test(value));
+    .filter((value) => /^(Mesuré sur plan|Prévu à la DPGF|Écart|Quantité retenue) :/.test(value));
 }
 
 /** The item's plans, as the workspace's tabs. */
@@ -203,11 +203,11 @@ const planTabs = () => within(screen.getByRole("tablist", { name: "Plans du post
 describe("TakeoffItemDetail, the states of an item", () => {
   it.each([
     { referenceQuantity: 1, dpgfReference: "3.1.2", expected: ["Mesuré sur plan : 3 u", "Prévu à la DPGF : 1 u (réf. 3.1.2)",
-      "Écart : 2 u de plus (+200 %)", "Retenu au devis : À décider"] },
+      "Écart : 2 u de plus (+200 %)", "Quantité retenue : À décider"] },
     { referenceQuantity: 3.01, dpgfReference: null, expected: ["Mesuré sur plan : 3 u", "Prévu à la DPGF : 3,01 u",
-      "Écart : 0,01 u de moins (-0,33 %)", "Retenu au devis : À décider"] },
+      "Écart : 0,01 u de moins (-0,33 %)", "Quantité retenue : À décider"] },
     { referenceQuantity: null, dpgfReference: null, expected: ["Mesuré sur plan : 3 u", "Prévu à la DPGF : Quantité DPGF non renseignée",
-      "Retenu au devis : À décider"] },
+      "Quantité retenue : À décider"] },
   ])("shows the state quantities in order with reference $referenceQuantity", async ({ referenceQuantity, dpgfReference, expected }) => {
     const item = { ...DETAIL_ITEMS[0], referenceQuantity, dpgfReference, origin: "dpgf" as const };
     const reading = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0,
@@ -337,7 +337,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     const figure = () => screen.getByRole("complementary", { name: "Preuve et décisions du poste" }).querySelector<HTMLElement>("[data-slot=key-figure]")!;
     expect(terms()).toContain("Mesuré sur 2 plans : 5 u");
     // Only the ground floor is accepted: what is retained adds up that one plan, and says no count.
-    expect(terms()).toContain("Retenu au devis : 3 u (partiel)");
+    expect(terms()).toContain("Quantité retenue : 3 u (partiel)");
     expect(terms().slice(-3)).toEqual(["Mesuré sur ce plan : 3 u", expect.stringMatching(/^Plan : Plan RDC/), expect.stringMatching(/^Lecture : /)]);
     expect(figure().textContent).not.toMatch(/plans/);
 
@@ -354,8 +354,8 @@ describe("TakeoffItemDetail, the states of an item", () => {
         ({ ...observation, row: observation.row && { ...observation.row, isVerified: true } })) } } : reading);
     open(address({}), { readings: bothAccepted });
     await settle();
-    expect(terms()).toContain("Retenu au devis · 2 plans : 5 u");
-    expect(figure().textContent).toMatch(/^Retenu au devis · 2 plans/);
+    expect(terms()).toContain("Quantité retenue · 2 plans : 5 u");
+    expect(figure().textContent).toMatch(/^Quantité retenue · 2 plans/);
     expect(terms()).toContain("Mesuré sur ce plan : 3 u");
 
     // One of its plans still to verify: the total says no count, the plan shown still says its own figure.

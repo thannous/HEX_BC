@@ -1,4 +1,5 @@
 "use client";
+import { useVerticalStatuses } from "../VerticalPosteStatus";
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -348,6 +349,9 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   const scrolledFocus = useRef<string | null>(null);
   const focusId = address.focusItemId;
   const lines = data?.page.lines;
+  const verticalRows = lines?.filter(line => line.verticalPart) ?? [];
+  const verticalStatuses = useVerticalStatuses(projectId,verticalRows.map(line=>line.itemId),
+    verticalRows.map(line=>line.verticalPart?.revision).join(","));
   const revisions = useContributionRevisions(viewerKey,projectId,(lines??[]).flatMap(line=>line.readings.flatMap(
     r=>r.sent && r.answer ? [{jobId:r.answer.jobId,itemId:line.itemId}]:[])));
   useEffect(() => {
@@ -680,7 +684,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                       const open = expanded[line.itemId] === true;
                       return (
                         <Fragment key={line.itemId}>
-                          <ItemTableRow line={line} projectId={projectId} viewerKey={viewerKey} query={searchParams}
+                          <ItemTableRow line={line} projectId={projectId} verticalStatuses={verticalStatuses.data?.filter(row=>row.item_id===line.itemId)} verticalStatusError={Boolean(verticalStatuses.error)} viewerKey={viewerKey} query={searchParams}
                             planKey={planScope?.planKey ?? null} listOrigin={data.listOrigin} canReview={canReview} showDpgf={showDpgf}
                             selected={line.itemId in selection.items} focused={line.itemId === focusId} open={open} draft={draft}
                             revisions={revisions} sourceFind={sourceByItem.get(line.itemId)}
