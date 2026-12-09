@@ -70,6 +70,8 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
   const [run, setRun] = useState({ building: "", from: "", to: "", standsFor: "" });
 
   const readOnly = disabled || !loaded?.canWrite;
+  // While loading, reading or saving, nothing changes on screen: what the answer brings back would replace it.
+  const locked = readOnly || busy !== null;
   const payloadOf = (next: EditableLevel[]) => JSON.stringify(toLevelStackPayload(next));
   const dirty = loaded !== null && payloadOf(levels) !== loaded.saved;
 
@@ -159,6 +161,16 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
     setLevels((current) => current.map((level) => level.key === key ? change(level) : level));
   }
 
+  /** The altitude is now the level's own, not the text the member typed. */
+  function forgetText(key: string) {
+    setTexts((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
   function typeAltitude(level: EditableLevel, text: string) {
     setTexts((current) => ({ ...current, [level.key]: text }));
     if (!text.trim() || parseLevelAltitude(text) !== null) update(level.key, (current) => correctLevelAltitude(current, text));
@@ -204,12 +216,13 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
           <p>{notice.text}</p>
           {notice.reload && <>
             <p>Vos modifications restent affichées tant que vous ne rechargez pas : recharger la pile enregistrée les abandonne.</p>
-            <Button size="sm" variant="outline" onClick={() => void load()}>Abandonner mes modifications et recharger</Button>
+            <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void load()}>Abandonner mes modifications et recharger</Button>
           </>}
           {notice.expired && <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void read()}>Relire les plans du dossier</Button>
             <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => {
               setLevels(keepReadingsAsValues(levels, loaded.stored));
+              setTexts({});
               setReading(null);
               setNotice({ tone: "status", text: "Les altitudes lues sont gardées comme valeurs saisies ; les plans que la pile enregistrée ne liait pas sont retirés. Enregistrez les niveaux." });
             }}>Garder ces altitudes comme valeurs saisies</Button>
@@ -227,7 +240,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
         </div>}
         {!levels.length && busy === null && <p>Aucun niveau enregistré. {readOnly ? "" : "Lisez les niveaux du dossier, ou ajoutez-les ci-dessous."}</p>}
         {!readOnly && <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
-          <input type="checkbox" className="size-4" checked={manyBuildings} disabled={manyBuildings && new Set(levels.map((level) => level.building)).size > 1}
+          <input type="checkbox" className="size-4" checked={manyBuildings} disabled={locked || manyBuildings && new Set(levels.map((level) => level.building)).size > 1}
             onChange={(event) => {
               setManyBuildings(event.target.checked);
               if (!event.target.checked) setLevels((current) => current.map((level) => setLevelBuilding(level, "")));
@@ -257,50 +270,51 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
                 const invalid = Boolean(text.trim()) && parseLevelAltitude(text) === null;
                 return <Fragment key={level.key}>
                   <tr>
-                    {manyBuildings && <td><CellInput aria-label={`Bâtiment du niveau ${name}`} value={level.building} disabled={readOnly} maxLength={40}
+                    {manyBuildings && <td><CellInput aria-label={`Bâtiment du niveau ${name}`} value={level.building} disabled={locked} maxLength={40}
                       onChange={(event) => { const value = event.target.value; update(level.key, (current) => setLevelBuilding(current, value)); }} /></td>}
                     <th scope="row" className="font-medium">
-                      <CellInput aria-label={`Nom du niveau ${name}`} value={level.level} disabled={readOnly} maxLength={40}
+                      <CellInput aria-label={`Nom du niveau ${name}`} value={level.level} disabled={locked} maxLength={40}
                         onChange={(event) => { const value = event.target.value; update(level.key, (current) => renameLevel(current, value)); }} />
                     </th>
                     <td>
-                      <CellInput aria-label={`Altitude du niveau ${name}`} aria-invalid={invalid || undefined} inputMode="decimal" value={text} disabled={readOnly}
+                      <CellInput aria-label={`Altitude du niveau ${name}`} aria-invalid={invalid || undefined} inputMode="decimal" value={text} disabled={locked}
                         placeholder="À saisir" onChange={(event) => typeAltitude(level, event.target.value)} />
                     </td>
                     <td>
-                      <NativeSelect size="sm" aria-label={`Nature de l’altitude du niveau ${name}`} value={level.altitude_nature} disabled={readOnly}
+                      <NativeSelect size="sm" aria-label={`Nature de l’altitude du niveau ${name}`} value={level.altitude_nature} disabled={locked}
                         onChange={(event) => update(level.key, (current) => changeLevelAltitudeMeta(current, { nature: event.target.value as LevelAltitudeNature }))}>
                         {NATURES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                       </NativeSelect>
                     </td>
                     <td>
-                      <CellInput aria-label={`Référentiel de l’altitude du niveau ${name}`} value={level.altitude_datum ?? ""} disabled={readOnly} maxLength={20}
+                      <CellInput aria-label={`Référentiel de l’altitude du niveau ${name}`} value={level.altitude_datum ?? ""} disabled={locked} maxLength={20}
                         placeholder="—" onChange={(event) => update(level.key, (current) => changeLevelAltitudeMeta(current, { datum: event.target.value }))} />
                     </td>
                     <td className="whitespace-normal">
-                      <Origin level={level} name={name} readOnly={readOnly} sheets={[...knownSheets.values()]}
-                        onChange={(change) => update(level.key, change)} />
+                      <Origin level={level} name={name} readOnly={readOnly} locked={locked} sheets={[...knownSheets.values()]}
+                        onChange={(change) => update(level.key, change)}
+                        onChoose={(index) => { update(level.key, (current) => chooseLevelVariant(current, index)); forgetText(level.key); }} />
                     </td>
                     <td className="whitespace-normal">
                       {level.plans.length ? <ul className="space-y-1">
                         {level.plans.map((plan) => <li key={levelPageKey(plan)} className="flex items-center gap-1">
                           <span>{plan.basis === "stands_for" ? "Vaut pour : " : ""}{sheetLabel(plan)}{plan.zone ? ` · ${plan.zone}` : ""}</span>
-                          {!readOnly && <IconButton size="icon-xs" label={`Retirer ${sheetLabel(plan)} des plans du niveau ${name}`} icon={<X aria-hidden="true" />}
+                          {!readOnly && <IconButton size="icon-xs" label={`Retirer ${sheetLabel(plan)} des plans du niveau ${name}`} icon={<X aria-hidden="true" />} disabled={locked}
                             onClick={() => update(level.key, (current) => ({ ...current, plans: current.plans.filter((other) => levelPageKey(other) !== levelPageKey(plan)) }))} />}
                         </li>)}
                       </ul> : <span className="text-muted-foreground">Aucun plan</span>}
                     </td>
                     <td>
                       {!readOnly && <div className="flex items-center gap-1">
-                        <IconButton label={`Monter le niveau ${name}`} icon={<ArrowUp aria-hidden="true" />} disabled={index === 0 || levels[index - 1].building !== level.building}
+                        <IconButton label={`Monter le niveau ${name}`} icon={<ArrowUp aria-hidden="true" />} disabled={locked || index === 0 || levels[index - 1].building !== level.building}
                           onClick={() => setLevels((current) => moveLevel(current, level.key, "up"))} />
-                        <IconButton label={`Descendre le niveau ${name}`} icon={<ArrowDown aria-hidden="true" />} disabled={!lower || lower.building !== level.building}
+                        <IconButton label={`Descendre le niveau ${name}`} icon={<ArrowDown aria-hidden="true" />} disabled={locked || !lower || lower.building !== level.building}
                           onClick={() => setLevels((current) => moveLevel(current, level.key, "down"))} />
-                        {level.plans.some((plan) => plan.basis === "printed") && <Button size="sm" variant="ghost"
+                        {level.plans.some((plan) => plan.basis === "printed") && <Button size="sm" variant="ghost" disabled={locked}
                           aria-label={`Étage courant… depuis la feuille du niveau ${name}`} onClick={() => { setRun({ building: level.building, from: "", to: "", standsFor: level.key }); document.getElementById(`${id}-run-from`)?.focus(); }}>
                           Étage courant…
                         </Button>}
-                        <IconButton label={`Supprimer le niveau ${name}`} icon={<Trash2 aria-hidden="true" />}
+                        <IconButton label={`Supprimer le niveau ${name}`} icon={<Trash2 aria-hidden="true" />} disabled={locked}
                           onClick={() => setLevels((current) => current.filter((other) => other.key !== level.key))} />
                       </div>}
                     </td>
@@ -320,10 +334,10 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
             <legend className="font-medium">Ajouter un niveau</legend>
             <div className="flex flex-wrap items-end gap-2">
               {manyBuildings && <label className="space-y-1"><span className="block">Bâtiment</span>
-                <Input size="sm" className="w-28" value={newLevel.building} maxLength={40} onChange={(event) => setNewLevel({ ...newLevel, building: event.target.value })} /></label>}
+                <Input size="sm" className="w-28" disabled={locked} value={newLevel.building} maxLength={40} onChange={(event) => setNewLevel({ ...newLevel, building: event.target.value })} /></label>}
               <label className="space-y-1"><span className="block">Niveau</span>
-                <Input size="sm" className="w-32" value={newLevel.label} maxLength={40} placeholder="Ex. R+3" onChange={(event) => setNewLevel({ ...newLevel, label: event.target.value })} /></label>
-              <Button size="sm" variant="outline" disabled={!newLevel.label.trim()} onClick={() => attempt(() => {
+                <Input size="sm" className="w-32" disabled={locked} value={newLevel.label} maxLength={40} placeholder="Ex. R+3" onChange={(event) => setNewLevel({ ...newLevel, label: event.target.value })} /></label>
+              <Button size="sm" variant="outline" disabled={locked || !newLevel.label.trim()} onClick={() => attempt(() => {
                 setLevels(addLevel(levels, manyBuildings ? newLevel.building.trim() : "", newLevel.label));
                 setNewLevel({ ...newLevel, label: "" });
               })}>Ajouter le niveau</Button>
@@ -334,18 +348,18 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
             <p className="takeoff-prep-note">Les niveaux sans feuille de plan, de R+2 à R+6 par exemple. Leur altitude reste à saisir : la feuille qui vaut pour eux ne la leur donne pas.</p>
             <div className="flex flex-wrap items-end gap-2">
               <label className="space-y-1"><span className="block">De</span>
-                <Input id={`${id}-run-from`} size="sm" className="w-20" value={run.from} placeholder="R+2" onChange={(event) => setRun({ ...run, from: event.target.value })} /></label>
+                <Input id={`${id}-run-from`} size="sm" className="w-20" disabled={locked} value={run.from} placeholder="R+2" onChange={(event) => setRun({ ...run, from: event.target.value })} /></label>
               <label className="space-y-1"><span className="block">À</span>
-                <Input size="sm" className="w-20" value={run.to} placeholder="R+6" onChange={(event) => setRun({ ...run, to: event.target.value })} /></label>
+                <Input size="sm" className="w-20" disabled={locked} value={run.to} placeholder="R+6" onChange={(event) => setRun({ ...run, to: event.target.value })} /></label>
               <label className="space-y-1"><span className="block">Plan qui vaut pour eux</span>
-                <NativeSelect size="sm" wrapperClassName="w-44" value={run.standsFor} onChange={(event) => {
+                <NativeSelect size="sm" wrapperClassName="w-44" disabled={locked} value={run.standsFor} onChange={(event) => {
                   const level = levels.find((other) => other.key === event.target.value);
                   setRun({ ...run, standsFor: event.target.value, building: level?.building ?? run.building });
                 }}>
                   <option value="">Aucun</option>
                   {standing.map((level) => <option key={level.key} value={level.key}>Feuille du niveau {levelName(level)}</option>)}
                 </NativeSelect></label>
-              <Button size="sm" variant="outline" disabled={!run.from.trim() || !run.to.trim()} onClick={() => attempt(() => {
+              <Button size="sm" variant="outline" disabled={locked || !run.from.trim() || !run.to.trim()} onClick={() => attempt(() => {
                 setLevels(addLevelRun(levels, { building: manyBuildings ? run.building : "", from: run.from, to: run.to, standsFor: run.standsFor || undefined }));
                 setRun({ building: run.building, from: "", to: "", standsFor: "" });
               })}>Ajouter les niveaux</Button>
@@ -360,8 +374,9 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
 }
 
 /** Where the altitude comes from: the line read, the drawing a typed value was taken from, or the readings to choose. */
-function Origin({ level, name, readOnly, sheets, onChange }: Readonly<{
-  level: EditableLevel; name: string; readOnly: boolean; sheets: LevelSheet[]; onChange: (change: (level: EditableLevel) => EditableLevel) => void;
+function Origin({ level, name, readOnly, locked, sheets, onChange, onChoose }: Readonly<{
+  level: EditableLevel; name: string; readOnly: boolean; locked: boolean; sheets: LevelSheet[];
+  onChange: (change: (level: EditableLevel) => EditableLevel) => void; onChoose: (variant: number) => void;
 }>) {
   const referenceKey = level.reference?.source_kind ? `${level.reference.source_kind}|${level.reference.source_id}|${level.reference.page ?? ""}` : level.reference ? "other" : "";
   const choices = level.variants.length > 1 || level.conflict;
@@ -371,8 +386,8 @@ function Origin({ level, name, readOnly, sheets, onChange }: Readonly<{
     {level.conflict && <p className="text-warning">Altitudes différentes lues : choisissez.</p>}
     {choices && <ul className="space-y-1">
       {level.variants.map((variant, index) => <li key={index}>
-        <Button size="sm" variant="ghost" disabled={readOnly} aria-pressed={retained(level, variant)}
-          onClick={() => onChange((current) => chooseLevelVariant(current, index))}>
+        <Button size="sm" variant="ghost" disabled={locked} aria-pressed={retained(level, variant)}
+          onClick={() => onChoose(index)}>
           Retenir {metres(variant.altitude_m)} m · {variant.altitude_nature}{variant.altitude_datum ? ` · ${variant.altitude_datum}` : ""} ({variant.proofs.length} {variant.proofs.length > 1 ? "feuilles" : "feuille"}){" "}
           <span className="sr-only">pour le niveau {name}</span>
         </Button>
@@ -380,7 +395,7 @@ function Origin({ level, name, readOnly, sheets, onChange }: Readonly<{
     </ul>}
     {level.altitude_source === "value" && <>
       <p>Valeur saisie</p>
-      {!readOnly ? <NativeSelect size="sm" aria-label={`Plan d’où vient l’altitude du niveau ${name}`} value={referenceKey} onChange={(event) => {
+      {!readOnly ? <NativeSelect size="sm" aria-label={`Plan d’où vient l’altitude du niveau ${name}`} value={referenceKey} disabled={locked} onChange={(event) => {
         const value = event.target.value;
         const sheet = sheets.find((entry) => `${entry.source_kind}|${entry.source_id}|${entry.page}` === value);
         onChange((current) => ({ ...current, reference: sheet
@@ -393,7 +408,7 @@ function Origin({ level, name, readOnly, sheets, onChange }: Readonly<{
           && <option value={referenceKey}>{level.reference.document_name}{level.reference.page ? ` · p. ${level.reference.page}` : ""}</option>}
         <option value="other">Autre document…</option>
       </NativeSelect> : level.reference ? <p className="text-xs text-muted-foreground">Pris sur {level.reference.document_name}</p> : null}
-      {!readOnly && referenceKey === "other" && <CellInput aria-label={`Document d’où vient l’altitude du niveau ${name}`} maxLength={500}
+      {!readOnly && referenceKey === "other" && <CellInput aria-label={`Document d’où vient l’altitude du niveau ${name}`} maxLength={500} disabled={locked}
         value={level.reference?.document_name ?? ""} placeholder="Ex. Coupe AA"
         onChange={(event) => { const value = event.target.value; onChange((current) => ({ ...current, reference: { document_name: value.trim() ? value : "Autre document" } })); }} />}
     </>}

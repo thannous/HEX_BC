@@ -166,11 +166,17 @@ export function groupTextItemsIntoLines(items: readonly LevelTextItem[]): string
     row.push(entry);
   }
   flush();
-  const rotated = items.filter((entry) => !entry.leftToRight && entry.str.trim());
-  rotated.forEach((entry, index) => {
+  // A rotated item is a line of its own; it continues into the next rotated item only when that item follows it in the
+  // page's order (blank items aside) and starts close to it: never across another text, nor to a number far away.
+  items.forEach((entry, index) => {
+    if (entry.leftToRight || !entry.str.trim()) return;
     lines.push(entry.str);
-    const next = rotated[index + 1];
-    if (next && !entry.eol) lines.push(`${entry.str} ${next.str}`);
+    if (entry.eol) return;
+    let after = index + 1;
+    while (after < items.length && !items[after].str.trim() && !items[after].eol) after += 1;
+    const next = items[after];
+    if (!next || next.leftToRight || !next.str.trim()) return;
+    if (Math.hypot(next.x - entry.x, next.y - entry.y) <= Math.max(30, 12 * entry.str.length)) lines.push(`${entry.str} ${next.str}`);
   });
   return lines.map(collapse).filter(Boolean);
 }

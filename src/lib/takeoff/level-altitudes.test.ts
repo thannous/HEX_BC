@@ -148,6 +148,20 @@ describe("groupTextItemsIntoLines", () => {
     const lines = groupTextItemsIntoLines([item("Niveau fini NGF R+7 :", 20, 300, rotated), item("52.95", 20, 200, rotated)]);
     expect(lines).toContain("Niveau fini NGF R+7 : 52.95");
   });
+
+  it("does not join a rotated label to a rotated number printed far from it", () => {
+    const rotated = { width: 0, height: 0, leftToRight: false } as const;
+    const items = [item("Niveau fini R+1 :", 30, 100, rotated), item("12.50", 750, 500, rotated)];
+    expect(groupTextItemsIntoLines(items)).not.toContain("Niveau fini R+1 : 12.50");
+    expect(readLevelAltitudes(items)).toEqual([]);
+  });
+
+  it("does not join two rotated items across another item printed between them", () => {
+    const rotated = { width: 0, height: 0, leftToRight: false } as const;
+    const items = [item("Niveau fini NGF R+2 :", 20, 300, rotated), item("Cartouche", 400, 600), item("37.50", 20, 200, rotated)];
+    expect(groupTextItemsIntoLines(items)).not.toContain("Niveau fini NGF R+2 : 37.50");
+    expect(readLevelAltitudes(items)).toEqual([]);
+  });
 });
 
 describe("readLevelAltitudes", () => {

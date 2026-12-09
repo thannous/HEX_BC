@@ -143,6 +143,8 @@ export async function readTakeoffLevelProposal(input: { projectId: string }): Pr
         sheet: { ...sheet, plan_file_id: row.id, zone: triageToken(triage.get(page.page)?.zone), sheet_level: triageToken(triage.get(page.page)?.level) },
         candidates: readLevelAltitudes(page.textItems.items),
       });
+      // A page too dense for its text bound is read as far as the bound: its other lines may print an altitude.
+      if (page.textItems.truncated) unread.push({ document_name: sheetName, page: page.page, reason: "page lue en partie : texte trop dense" });
     }
     for (const page of pages) if (!seen.has(page) && !rendered.missingPages.includes(page)) {
       unread.push({ document_name: sheetName, page, reason: rendered.timedOut ? "durée maximale de lecture atteinte" : "page illisible" });
@@ -173,21 +175,36 @@ export async function readTakeoffLevelProposal(input: { projectId: string }): Pr
 
 const sheetColumns = "source_kind,source_id,content_hash,page,document_name,plan_revision,zone,basis";
 
-/** The stored stack of the affaire (generation 0 and no level before its first save), and whether the member may save it. */
+/** Reads of the stack before a load gives up while other saves keep landing between them. */
+const LEVEL_STACK_LOAD_ATTEMPTS = 3;
+
+/**
+ * The stored stack of the affaire (generation 0 and no level before its first save), and whether the member may save it.
+ * The revision is read before and after the levels: a save landing in between changes it, and the stack is read again,
+ * so the levels returned are never older than the revision the next save will expect.
+ */
 export async function loadTakeoffLevelStack(input: { projectId: string }): Promise<StoredLevelStack & { can_write: boolean }> {
   const projectId = projectIdSchema.parse(input.projectId);
   const context = await getAuthenticatedContext();
   await assertPreparationProjectAccess(context, projectId);
-  const [stack, levels] = await Promise.all([
-    context.supabase.from("takeoff_level_stacks").select("revision").eq("tenant_id", context.tenantId).eq("project_id", projectId).maybeSingle(),
-    context.supabase.from("takeoff_building_levels")
+  const revision = async () => {
+    const { data, error } = await context.supabase.from("takeoff_level_stacks").select("revision")
+      .eq("tenant_id", context.tenantId).eq("project_id", projectId).maybeSingle();
+    if (error) throw mapSupabaseError(error, "Impossible de charger les niveaux du bâtiment.");
+    return (data as { revision: number } | null)?.revision ?? 0;
+  };
+  for (let attempt = 0; attempt < LEVEL_STACK_LOAD_ATTEMPTS; attempt += 1) {
+    const before = await revision();
+    const levels = await context.supabase.from("takeoff_building_levels")
       .select(`id,building,level,rank,altitude_m,altitude_nature,altitude_datum,altitude_source,proof_source_kind,proof_source_id,proof_content_hash,proof_page,proof_text,proof_document_name,plans:takeoff_level_plans(${sheetColumns})`)
-      .eq("tenant_id", context.tenantId).eq("project_id", projectId).order("building").order("rank"),
-  ]);
-  if (stack.error) throw mapSupabaseError(stack.error, "Impossible de charger les niveaux du bâtiment.");
-  if (levels.error) throw mapSupabaseError(levels.error, "Impossible de charger les niveaux du bâtiment.");
-  const canWrite = await assertPreparationProjectAccess(context, projectId, true).then(() => true, () => false);
-  return { revision: stack.data?.revision ?? 0, levels: (levels.data ?? []) as unknown as StoredLevelStack["levels"], can_write: canWrite };
+      .eq("tenant_id", context.tenantId).eq("project_id", projectId).order("building").order("rank");
+    if (levels.error) throw mapSupabaseError(levels.error, "Impossible de charger les niveaux du bâtiment.");
+    if (await revision() !== before) continue;
+    const canWrite = await assertPreparationProjectAccess(context, projectId, true).then(() => true, () => false);
+    return { revision: before, levels: (levels.data ?? []) as unknown as StoredLevelStack["levels"], can_write: canWrite };
+  }
+  throw new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, retryable: true,
+    message: "La pile des niveaux est en cours de modification par un autre membre : rechargez-la dans un instant." });
 }
 
 const pageSchema = z.strictObject({

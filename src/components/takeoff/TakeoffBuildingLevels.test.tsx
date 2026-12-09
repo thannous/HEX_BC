@@ -146,6 +146,42 @@ describe("Niveaux du bâtiment", () => {
     expect((screen.getByRole("textbox", { name: "Altitude du niveau R+1" }) as HTMLInputElement).value).toBe("34,40");
   });
 
+  it("shows the altitude of the variant chosen after a typed one", async () => {
+    const user = userEvent.setup();
+    actions.load.mockResolvedValue(empty);
+    actions.read.mockResolvedValue({ ok: true, data: { ...outcome(), levels: proposeLevelStack([
+      { sheet: sheet(3, "R+1", "Z1"), candidates: [line("R+1", 34.35)] }, { sheet: sheet(4, "R+1", "Z2"), candidates: [line("R+1", 34.40)] },
+    ]) } });
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
+    await screen.findByText("Altitudes différentes lues : choisissez.");
+    const altitude = screen.getByRole("textbox", { name: "Altitude du niveau R+1" });
+    await user.type(altitude, "34,50");
+    await user.click(screen.getByRole("button", { name: /^Retenir 34,40 m/ }));
+    expect((screen.getByRole("textbox", { name: "Altitude du niveau R+1" }) as HTMLInputElement).value).toBe("34,40");
+  });
+
+  it("locks the levels while they are being saved", async () => {
+    const user = userEvent.setup();
+    actions.load.mockResolvedValue(empty);
+    actions.read.mockResolvedValue({ ok: true, data: outcome() });
+    let finish: (value: unknown) => void = () => undefined;
+    actions.save.mockReturnValue(new Promise((done) => { finish = done; }));
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Lire les niveaux du dossier" }));
+    await screen.findByText(/5 feuille\(s\) lue\(s\)/);
+    await user.click(screen.getByRole("button", { name: "Enregistrer les niveaux" }));
+    await screen.findByText("Enregistrement des niveaux…");
+    for (const control of [screen.getByRole("textbox", { name: "Altitude du niveau RDC" }), screen.getByRole("textbox", { name: "Nom du niveau RDC" }),
+      screen.getByRole("combobox", { name: "Nature de l’altitude du niveau RDC" }), screen.getByRole("button", { name: "Supprimer le niveau RDC" }),
+      screen.getByRole("button", { name: "Monter le niveau RDC" }), screen.getByRole("button", { name: "Étage courant… depuis la feuille du niveau RDC" }),
+      screen.getByRole("button", { name: "Ajouter le niveau" }), screen.getByRole("checkbox", { name: "Plusieurs bâtiments" })]) {
+      expect(control).toHaveProperty("disabled", true);
+    }
+    finish({ ok: true, data: { revision: 1, levels: [] } });
+    await screen.findByText("Niveaux enregistrés.");
+  });
+
   it("lists the sheets that could not be read", async () => {
     const user = userEvent.setup();
     actions.load.mockResolvedValue(empty);
