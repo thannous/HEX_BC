@@ -91,7 +91,8 @@ export type TakeoffItemAnswer = {
   candidate: { value: number; unit: string } | null;
   searchedPages: number[];
   unreadablePages: number[];
-  reasons: Array<{ code: string; by: "model" | "worker"; text: string | null; chunkId: string | null }>;
+  /** A reason of a manual answer (« Nouveau poste » on the plan) is the member's. */
+  reasons: Array<{ code: string; by: "model" | "worker" | "member"; text: string | null; chunkId: string | null }>;
   /** The primary reason (the first one). */
   reasonCode: string | null;
   reasonText: string | null;
@@ -102,6 +103,9 @@ export type TakeoffItemAnswer = {
   replacesAnswerId: string | null;
   publishedAt: string;
   observations: TakeoffItemAnswerObservation[];
+  /** « manual »: the member added the poste on this plan, without a reading; its quantity is its count marks'. Absent
+   *  for a reading. */
+  origin?: "manual";
 };
 
 /** One plan's reading of one item: the latest job asked about it there, its unit's state, and the current answer. */
@@ -167,7 +171,7 @@ export function parseTakeoffItemAnswer(document: unknown): TakeoffItemAnswer {
   const row = asRecord(document) ?? invalid("réponse");
   const reasons = Array.isArray(row.reasons) ? row.reasons.map((entry) => {
     const reason = asRecord(entry) ?? invalid("motif");
-    return { code: text(reason.code, "code de motif"), by: oneOf(["model", "worker"] as const, reason.by, "auteur de motif"),
+    return { code: text(reason.code, "code de motif"), by: oneOf(["model", "worker", "member"] as const, reason.by, "auteur de motif"),
       text: optionalText(reason.text), chunkId: optionalText(reason.chunk_id) };
   }) : invalid("motifs");
   return {
@@ -190,6 +194,7 @@ export function parseTakeoffItemAnswer(document: unknown): TakeoffItemAnswer {
     replacesAnswerId: optionalId(row.replaces_answer_id, "réponse remplacée"),
     publishedAt: text(row.published_at, "date de publication"),
     observations: Array.isArray(row.observations) ? row.observations.map(observation) : invalid("observations"),
+    ...(row.origin === "manual" ? { origin: "manual" as const } : {}),
   };
 }
 

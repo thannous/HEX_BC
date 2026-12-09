@@ -109,7 +109,7 @@ export type ItemAnswerView = {
   uncertainty?: {
     partial: boolean;
     planUnavailable?: true;
-    reasons: Array<{ code: string; by: "model" | "worker"; text: string | null; page: number | null }>;
+    reasons: Array<{ code: string; by: "model" | "worker" | "member"; text: string | null; page: number | null }>;
   };
   anomalies: ItemAnswerAnomaly[];
   readAt: string;

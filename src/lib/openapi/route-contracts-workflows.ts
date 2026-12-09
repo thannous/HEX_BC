@@ -43,6 +43,7 @@ import {
 } from "@/lib/takeoff/count-marks-contracts";
 import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { countMarksLocateRequestSchema, countMarksLocateResultSchema } from "@/lib/takeoff/count-mark-locate-contracts";
+import { manualPosteRequestSchema, manualPosteResultSchema } from "@/lib/takeoff/manual-poste-contracts";
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
@@ -697,6 +698,24 @@ const takeoffOperationsContracts: RouteContract[] = [
     extraErrors: [
       { status: "409", description: "Révision dépassée, mot « même objet » ou « objet distinct » manquant, repère retenu pour un autre poste, lecture remplacée, page qui n’est plus celle du plan, plan déjà envoyé ou clé d’intention déjà employée pour un autre contenu : rien n’est écrit." },
       { status: "422", description: "Gestes illisibles ou hors des bornes de la commande." },
+    ],
+  },
+  {
+    id: "create-affaire-takeoff-manual-poste",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/manual-postes",
+    summary: "Ajouter un poste depuis le plan d’une analyse",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient). En une commande : le poste ajouté à la liste de l’affaire (désignation, unité comptée à la pièce, section facultative ; ni quantité ni prix) et sa réponse manuelle dans l’analyse nommée, sur son plan, sur les pages que l’analyse a lues. Sa quantité est celle de ses repères retenus une fois ses pages vérifiées ; rien n’est envoyé au devis sans la décision du membre dans la revue. Aucun appel d’IA, rien n’est facturé. Refusé tant que l’analyse n’a pas publié ses postes, et sur un plan déjà envoyé au devis. La même clé d’intention rend le même poste, même si la liste a changé depuis ; une autre demande sous la même clé est refusée (409).",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: manualPosteRequestSchema, description: "Clé d’intention, analyse, désignation, unité et section facultative." },
+    success: [{ status: "200", description: "Le poste, sa réponse manuelle, la révision de la liste et si la demande est rejouée.", schema: {
+      schemaName: "ApiTakeoffManualPosteResponse", schema: z.object({ ok: z.literal(true), data: manualPosteResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "404", description: "Analyse introuvable dans l’affaire." },
+      { status: "409", description: "Analyse pas encore publiée, plan déjà envoyé, liste modifiée entre-temps, section disparue ou clé d’intention déjà employée pour un autre contenu : rien n’est écrit." },
+      { status: "422", description: "Désignation vide ou trop longue, unité non comptée à la pièce." },
     ],
   },
   {

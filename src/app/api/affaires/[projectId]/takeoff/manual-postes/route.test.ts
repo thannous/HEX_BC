@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/takeoff/manual-poste-server", () => ({ createManualPosteOnPlan: vi.fn() }));
+
+import { POST } from "@/app/api/affaires/[projectId]/takeoff/manual-postes/route";
+import { conflict } from "@/lib/http/api-error";
+import { createManualPosteOnPlan } from "@/lib/takeoff/manual-poste-server";
+
+// « Nouveau poste » from the plan: the route reads its body against the contract, hands it to the server and answers its
+// receipt or its refusal in French. Fictional identifiers.
+
+const PROJECT = "11111111-1111-4111-8111-111111111111";
+const body = { intent_key: "e0000000-0000-4000-8000-000000000001", job_id: "f0000000-0000-4000-8000-000000000001",
+  label: "Siphon de sol", unit: "u" };
+const call = (payload: unknown, project = PROJECT) => POST(new Request("http://localhost/api", { method: "POST",
+  headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }), { params: Promise.resolve({ projectId: project }) });
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("POST /api/affaires/{projectId}/takeoff/manual-postes", () => {
+  it("creates the poste and answers its receipt", async () => {
+    const receipt = { item_id: "a0000000-0000-4000-8000-000000000001", answer_id: "c0000000-0000-4000-8000-000000000001",
+      list_revision: 5, replayed: false };
+    vi.mocked(createManualPosteOnPlan).mockResolvedValue(receipt);
+    const response = await call({ ...body, section_of_item_id: null });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, data: receipt });
+    expect(createManualPosteOnPlan).toHaveBeenCalledWith(PROJECT, { ...body, section_of_item_id: null });
+  });
+
+  it("refuses an empty designation or a unit not counted, in French, before the server", async () => {
+    const empty = await call({ ...body, label: "  " });
+    expect(empty.status).toBe(422);
+    expect((await empty.json()).error.message).toBe("Désignation obligatoire.");
+    const length = await call({ ...body, unit: "ml" });
+    expect(length.status).toBe(422);
+    expect((await length.json()).error.message).toBe("Choisissez une unité comptée à la pièce.");
+    expect(createManualPosteOnPlan).not.toHaveBeenCalled();
+  });
+
+  it("refuses a field the contract does not know: the client never names the member or the tenant", async () => {
+    const response = await call({ ...body, actor: "22222222-2222-4222-8222-222222222222" });
+    expect(response.status).toBe(422);
+    expect(createManualPosteOnPlan).not.toHaveBeenCalled();
+  });
+
+  it("answers the server's refusal as it said it", async () => {
+    vi.mocked(createManualPosteOnPlan).mockRejectedValue(conflict("Ce plan est déjà envoyé au devis : un nouveau poste ne s’y ajoute plus.",
+      undefined, "TAKEOFF_MANUAL_POSTE_PLAN_SENT"));
+    const response = await call(body);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatchObject({ code: "TAKEOFF_MANUAL_POSTE_PLAN_SENT",
+      message: "Ce plan est déjà envoyé au devis : un nouveau poste ne s’y ajoute plus." });
+  });
+
+  it("answers 404 for an affaire identifier that is not one", async () => {
+    expect((await call(body, "pas-un-identifiant")).status).toBe(404);
+  });
+});

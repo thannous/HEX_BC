@@ -1,5 +1,6 @@
 import type { ItemAnswerView } from "@/lib/takeoff/item-table";
 import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { MANUAL_POSTE_REASON } from "@/lib/takeoff/manual-poste-contracts";
 import { describeStoredPosteReason } from "@/lib/takeoff/poste-aggregation";
 import { MEASUREMENT_UNITS, normalizeMeasurementUnit } from "@/lib/units/normalize";
 
@@ -27,7 +28,7 @@ export function describeItemUncertainty(answer: ItemAnswerView, expectedUnit: st
     : primary?.code === "PAGES_UNREADABLE" && answer.unreadablePages.length === 1 ? answer.unreadablePages[0] : null;
   const { unitCode } = normalizeMeasurementUnit(answer.candidate?.unit ?? expectedUnit);
   const count = MEASUREMENT_UNITS.some((unit) => unit.code === unitCode && unit.dimension === "count")
-    && (answer.observations.some(({ method }) => method === "symbol_count") || has("NON_INTEGER_COUNT"));
+    && (answer.observations.some(({ method }) => method === "symbol_count") || has("NON_INTEGER_COUNT") || has(MANUAL_POSTE_REASON));
   const action = canReview && has("NOT_OBSERVABLE") && !scale ? "enter"
     : canReview && !qualifier && !scale && count && answer.unreadablePages.length === 0 ? "count" : "check";
   const pageLabel = page === null ? "" : ` · page ${page}`;

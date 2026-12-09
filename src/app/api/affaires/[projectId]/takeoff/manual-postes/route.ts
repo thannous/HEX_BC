@@ -1,0 +1,21 @@
+import { badRequest, ok, toErrorResponse, unprocessableEntity } from "@/lib/http/api-response";
+import { parseJsonBody, uuidRouteParamsOr404 } from "@/lib/http/request";
+import { manualPosteRequestSchema } from "@/lib/takeoff/manual-poste-contracts";
+import { createManualPosteOnPlan } from "@/lib/takeoff/manual-poste-server";
+
+/**
+ * « Nouveau poste » from the plan: the poste added to the affaire's list and its manual answer in the analysis named, on
+ * its plan, in one command. The member is the session's; the same intention key replays the same poste.
+ */
+export async function POST(request: Request, { params }: { params: Promise<{ projectId: string }> }) {
+  try {
+    const { projectId } = await uuidRouteParamsOr404(params, "Affaire introuvable.", "projectId");
+    const body = manualPosteRequestSchema.safeParse(await parseJsonBody(request, badRequest));
+    if (!body.success) {
+      throw unprocessableEntity(body.error.issues[0]?.message ?? "Poste invalide.", undefined, "VALIDATION_ERROR");
+    }
+    return ok(await createManualPosteOnPlan(projectId, body.data));
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
