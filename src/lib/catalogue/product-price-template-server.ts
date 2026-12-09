@@ -405,27 +405,28 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
     ambiguousFamilies.size > 0 ||
     unknownFamilies.size > 0
   ) {
+    // Every name is listed: the preview shows this message, and a truncated list sends the user back and forth.
     throw new CatalogueApiError({
       status: 400,
       code: "TEMPLATE_REFERENCES_UNRESOLVED",
       message: [
         unknownProducts.size > 0
-          ? `Produits inconnus: ${Array.from(unknownProducts).slice(0, 5).join(", ")}`
+          ? `Produits inconnus: ${Array.from(unknownProducts).join(", ")}`
           : null,
         ambiguousProducts.size > 0
-          ? `Produits ambigus: ${Array.from(ambiguousProducts).slice(0, 5).join(", ")}`
+          ? `Produits ambigus: ${Array.from(ambiguousProducts).join(", ")}`
           : null,
         unknownSuppliers.size > 0
-          ? `Fournisseurs inconnus: ${Array.from(unknownSuppliers).slice(0, 5).join(", ")}`
+          ? `Fournisseurs inconnus: ${Array.from(unknownSuppliers).join(", ")}`
           : null,
         ambiguousSuppliers.size > 0
-          ? `Fournisseurs ambigus: ${Array.from(ambiguousSuppliers).slice(0, 5).join(", ")}`
+          ? `Fournisseurs ambigus: ${Array.from(ambiguousSuppliers).join(", ")}`
           : null,
         unknownFamilies.size > 0
-          ? `Familles inconnues du catalogue: ${Array.from(unknownFamilies).slice(0, 5).join(", ")}`
+          ? `Familles inconnues du catalogue: ${Array.from(unknownFamilies).join(", ")}`
           : null,
         ambiguousFamilies.size > 0
-          ? `Familles ambiguës: ${Array.from(ambiguousFamilies).slice(0, 5).join(", ")}`
+          ? `Familles ambiguës: ${Array.from(ambiguousFamilies).join(", ")}`
           : null,
       ]
         .filter(Boolean)

@@ -282,6 +282,20 @@ describe("product price template", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("names every unresolved reference, not only the first five", async () => {
+    const { rpc } = catalogue([], [storedSupplier]);
+    const references = ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"];
+
+    await expect(importProductPriceTemplate({
+      products: [],
+      prices: references.map((reference) => ({ ...price, product_reference: reference })),
+    })).rejects.toMatchObject({
+      code: "TEMPLATE_REFERENCES_UNRESOLVED",
+      message: "Produits inconnus: A-1, A-2, A-3, A-4, A-5, A-6, A-7",
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it("rejects conflicting references even without supplier prices", async () => {
     const { rpc } = catalogue();
 
