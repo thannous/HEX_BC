@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ProductsTable } from "@/components/products/ProductsTable";
+import type { ProductColumnId } from "@/components/products/product-columns";
 import type { ProductView } from "@/components/products/product-view";
 
 /**
@@ -162,5 +163,116 @@ describe("ProductsTable, drafts", () => {
     expect(rowOf(fromRequest).getByText("Nouveau")).toBeInTheDocument();
     expect(rowOf(DRAFT).queryByText("Nouveau")).not.toBeInTheDocument();
     expect(rowOf(validatedFromRequest).queryByText("Nouveau")).not.toBeInTheDocument();
+  });
+});
+
+describe("ProductsTable, optional columns", () => {
+  afterEach(cleanup);
+
+  const PRICED = buildProduct({
+    id: "12121212-1212-4212-8212-121212121212",
+    designation: "Coude 90° inox 304L DN50",
+    reference: "COU-90-DN50",
+    product_type: "Coude 90°",
+    material: "Inox",
+    grade: "304L",
+    dimensions: "DN50",
+    standard: "EN 10253-4",
+    unit: "u",
+    unit_price_cents: 1890,
+    updated_at: "2026-12-01T23:30:00.000Z",
+    supply_type_id: "22222222-2222-4222-8222-222222222222",
+    _supplyTypeName: "Tuyauterie inox",
+    _supplierPriceCount: 3,
+    _bestSupplierPriceCents: 1720,
+    _bestSupplierName: "Fournisseur Alpha",
+    _bestSupplierPriceUpdatedAt: "2026-11-30T23:30:00.000Z",
+  });
+  const ARCHIVED_DRAFT = buildProduct({
+    id: "34343434-3434-4434-8434-343434343434",
+    designation: "Bride plate DN80",
+    reference: "BRI-DN80",
+    product_type: null,
+    material: null,
+    unit: null,
+    is_active: false,
+    _status: "archived",
+    catalogue_status: "draft",
+    updated_at: null,
+  });
+
+  function renderWith(visible: ReadonlySet<ProductColumnId>) {
+    render(
+      <ProductsTable
+        products={[PRICED, ARCHIVED_DRAFT]}
+        isInitialLoading={false}
+        isCatalogueEmpty={false}
+        totalItems={2}
+        updatingStatusId={null}
+        onCreate={vi.fn()}
+        onTemplateImport={vi.fn()}
+        onEdit={vi.fn()}
+        onReviewPrice={vi.fn()}
+        onToggleArchive={vi.fn()}
+        onValidate={vi.fn()}
+        visibleColumns={visible}
+      />,
+    );
+  }
+
+  function cellOf(product: ProductView, header: string) {
+    const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+    const index = headers.indexOf(header);
+    if (index < 0) throw new Error(`No column ${header}`);
+    const row = screen.getByText(product.designation).closest("tr")!;
+    return within(row.querySelectorAll("td")[index] as HTMLElement);
+  }
+
+  it("keeps today's columns when no choice is given", () => {
+    renderTable();
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Référence", "Désignation", "Caractéristiques", "Prix", "État", "Actions",
+    ]);
+  });
+
+  it("shows each characteristic, the price alone, the supplier prices, validation, status and last update", () => {
+    renderWith(new Set<ProductColumnId>([
+      "family", "type", "material", "grade", "dimensions", "standard", "unit", "referencePrice",
+      "supplierPrices", "validation", "status", "updatedAt",
+    ]));
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Référence", "Désignation", "Famille", "Type", "Matière", "Nuance", "Dimensions", "Norme", "Unité",
+      "Prix de référence", "Tarifs fournisseurs", "Validation", "Statut", "Dernière mise à jour", "Actions",
+    ]);
+
+    expect(cellOf(PRICED, "Référence").getByText("COU-90-DN50")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Famille").getByText("Tuyauterie inox")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Type").getByText("Coude 90°")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Matière").getByText("Inox")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Nuance").getByText("304L")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Dimensions").getByText("DN50")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Norme").getByText("EN 10253-4")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Unité").getByText("u")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Prix de référence").getByText(/^18,90\s€$/)).toBeInTheDocument();
+    // The best supplier price, its supplier and its day in Paris (23:30 UTC is already the next day there).
+    expect(cellOf(PRICED, "Tarifs fournisseurs").getByText(/^17,20\s€$/)).toBeInTheDocument();
+    expect(cellOf(PRICED, "Tarifs fournisseurs").getByText("Fournisseur Alpha · 01/12/2026")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Tarifs fournisseurs").getByText("3 tarifs")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Validation").getByText("Validé")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Statut").getByText("Actif")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Dernière mise à jour").getByText("02/12/2026")).toBeInTheDocument();
+
+    expect(cellOf(ARCHIVED_DRAFT, "Matière").getByText("Non renseigné")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Prix de référence").getByText("Prix manquant")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Tarifs fournisseurs").getByText("Aucun tarif")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Validation").getByText("Brouillon")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Statut").getByText("Archivé")).toBeInTheDocument();
+  });
+
+  it("lets the table scroll sideways inside its own region", () => {
+    renderWith(new Set<ProductColumnId>(["material", "grade", "dimensions", "supplierPrices", "updatedAt"]));
+    const region = screen.getByRole("region", { name: "Produits" });
+    expect(region).toHaveClass("overflow-x-auto");
+    expect(region).toHaveAttribute("tabindex", "0");
   });
 });
