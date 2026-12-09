@@ -304,6 +304,34 @@ describe("ProductsTable, optional columns", () => {
     expect(screen.queryByText(/À jour|À surveiller|À revalider/)).not.toBeInTheDocument();
   });
 
+  it("counts the suppliers of each article in the optional Fournisseurs column, linked to its tariffs", () => {
+    render(
+      <ProductsTable
+        products={[{ ...PRICED, _supplierCount: 3 }, { ...ARCHIVED_DRAFT, _supplierCount: 0 }]}
+        isInitialLoading={false}
+        isCatalogueEmpty={false}
+        totalItems={2}
+        updatingStatusId={null}
+        onCreate={vi.fn()}
+        onTemplateImport={vi.fn()}
+        onEdit={vi.fn()}
+        onReviewPrice={vi.fn()}
+        onToggleArchive={vi.fn()}
+        onValidate={vi.fn()}
+        visibleColumns={new Set<ProductColumnId>(["suppliers"])}
+      />,
+    );
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Référence", "Désignation", "Fournisseurs", "Actions",
+    ]);
+    const link = cellOf(PRICED, "Fournisseurs").getByRole("link", { name: `3 fournisseurs pour ${PRICED.designation}` });
+    expect(link).toHaveTextContent(/^3$/);
+    expect(link).toHaveAttribute("href", `/dashboard/prices?product_id=${PRICED.id}`);
+    expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").queryByRole("link")).not.toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").getByText("—")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").getByText("Aucun fournisseur")).toBeInTheDocument();
+  });
+
   it("lets the table scroll sideways inside its own region", () => {
     renderWith(new Set<ProductColumnId>(["material", "grade", "dimensions", "supplierPrices", "updatedAt"]));
     const region = screen.getByRole("region", { name: "Produits" });

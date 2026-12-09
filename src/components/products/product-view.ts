@@ -13,6 +13,11 @@ export type ProductView = ProductRecord & {
   _status: "active" | "archived";
   _priceStatus: "none" | PriceFreshnessLevel;
   _supplierPriceCount: number;
+  /**
+   * Suppliers the article is linked to: its active supplier references (supplier_catalog_items), the « Fournisseurs »
+   * of its form, under which its tariffs hang. Optional for rows built before it was read.
+   */
+  _supplierCount?: number;
   _bestSupplierPriceCents: number | null;
   _bestSupplierName: string | null;
   _bestSupplierPriceUpdatedAt: string | null;

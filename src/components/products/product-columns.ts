@@ -18,6 +18,7 @@ export type ProductColumnId =
   | "price"
   | "supplierPrices"
   | "freshness"
+  | "suppliers"
   | "validation"
   | "status"
   | "updatedAt";
@@ -49,6 +50,7 @@ export const PRODUCT_COLUMNS: readonly ProductColumn[] = [
   { id: "price", label: "Prix de référence", sortKey: "unit_price_cents" },
   { id: "supplierPrices", label: "Tarifs fournisseurs" },
   { id: "freshness", label: "État du prix" },
+  { id: "suppliers", label: "Fournisseurs" },
   { id: "validation", label: "Validation" },
   { id: "status", label: "Statut" },
   { id: "updatedAt", label: "Dernière mise à jour", sortKey: "updated_at" },

@@ -29,7 +29,7 @@ function installClient() {
       rpcBodies.push({ name, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
       return Response.json(name === "catalogue_products_summary"
         ? [{ active_count: 2484, draft_count: 0, archived_count: 0, with_reference_price_count: 408, without_reference_price_count: 2076 }]
-        : []);
+        : [{ id: "a0000000-0000-4000-8000-000000000001", designation: "Flexible inox", unit_price_cents: 544, supplier_count: 3, total_count: 1 }]);
     }
     return Response.json([]);
   });
@@ -70,6 +70,15 @@ describe("GET /api/catalogue?view=page&import_batch=…", () => {
       p_reference_price_states: ["missing"],
     });
     expect(body.data.counters).toMatchObject({ withReferencePrice: 408, withoutReferencePrice: 2076 });
+  });
+
+  it("gives each article the number of suppliers it is linked to, read with the page", async () => {
+    installClient();
+
+    const response = await GET(new Request(`${BASE}/api/catalogue?view=page`));
+    const body = await response.json() as { data: { items: Array<Record<string, unknown>> } };
+
+    expect(body.data.items[0]).toMatchObject({ designation: "Flexible inox", _supplierCount: 3 });
   });
 
   it("refuses a reference price state it does not know before reading anything", async () => {

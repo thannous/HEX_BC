@@ -57,7 +57,7 @@ const COMPACT_HEADER_CLASS: Partial<Record<ProductColumnId, string>> = {
 };
 
 /** Columns read as amounts, aligned on the right. */
-const RIGHT_ALIGNED = new Set<ProductColumnId>(["price", "supplierPrices"]);
+const RIGHT_ALIGNED = new Set<ProductColumnId>(["price", "supplierPrices", "suppliers"]);
 
 /** A day in Paris from a timestamp; null when there is none or it cannot be read. */
 function formatParisDay(value: string | null | undefined) {
@@ -446,6 +446,28 @@ export function ProductsTable({
                             </Badge>
                           </td>
                         );
+                      case "suppliers": {
+                        // The suppliers the article is linked to, defined on the tarifs page, which the count opens.
+                        const count = product._supplierCount ?? 0;
+                        return (
+                          <td key={column.id} className="whitespace-nowrap text-right font-mono tabular-nums">
+                            {count > 0 ? (
+                              <Link
+                                className="text-primary underline-offset-4 hover:underline"
+                                href={`/dashboard/prices?product_id=${encodeURIComponent(product.id)}`}
+                                aria-label={`${count.toLocaleString("fr-FR")} ${count === 1 ? "fournisseur" : "fournisseurs"} pour ${product.designation}`}
+                              >
+                                {count.toLocaleString("fr-FR")}
+                              </Link>
+                            ) : (
+                              <>
+                                <span aria-hidden="true" className="text-muted-foreground">—</span>
+                                <span className="sr-only">Aucun fournisseur</span>
+                              </>
+                            )}
+                          </td>
+                        );
+                      }
                       case "validation":
                         return (
                           <td key={column.id} className="whitespace-nowrap">

@@ -860,6 +860,8 @@ export async function listCataloguePage(input: CataloguePageQueryInput) {
       _priceStatus:
         typeof row.price_status === "string" ? row.price_status : "none",
       _supplierPriceCount: asSafeInteger(row.supplier_price_count),
+      // Suppliers the article is linked to (active supplier references), counted by the page function.
+      _supplierCount: asSafeInteger(row.supplier_count),
       _bestSupplierPriceCents:
         typeof row.best_supplier_price_cents === "number"
           ? row.best_supplier_price_cents

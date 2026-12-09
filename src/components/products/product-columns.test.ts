@@ -33,7 +33,7 @@ describe("product columns", () => {
   it("offers every requested column, Référence and Désignation fixed (3)", () => {
     expect(PRODUCT_COLUMNS.map((column) => column.label)).toEqual([
       "Référence", "Désignation", "Caractéristiques", "Famille", "Type", "Matière", "Nuance", "Dimensions", "Norme",
-      "Unité", "Prix de référence", "Tarifs fournisseurs", "État du prix", "Validation", "Statut",
+      "Unité", "Prix de référence", "Tarifs fournisseurs", "État du prix", "Fournisseurs", "Validation", "Statut",
       "Dernière mise à jour",
     ]);
     expect(PRODUCT_COLUMNS.filter((column) => column.fixed).map((column) => column.id)).toEqual(["reference", "designation"]);
