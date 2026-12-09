@@ -92,18 +92,18 @@ describe("catalogue page, quick filters", () => {
     expect(params.get("q")).toBe("tube");
   });
 
-  it("shows the base's numbers on each counter (1)", async () => {
+  it("shows the base's numbers on each counter, no supplier tariff among them (1)", async () => {
     renderPage();
-    const sansTarif = await screen.findByRole("button", { name: /Sans tarif fournisseur/ });
-    expect(sansTarif).toHaveAccessibleName(/2\s150/);
-    expect(quickFilters().getByRole("button", { name: /Tarif à revalider/ })).toHaveAccessibleName(/12/);
+    await screen.findByRole("button", { name: /Sans prix de référence/ });
+    expect(quickFilters().getAllByRole("button").map((button) => button.textContent?.replace(/[\s\d]+$/u, "")))
+      .toEqual(["Sans prix de référence", "Brouillons", "Archivés"]);
     expect(quickFilters().getByRole("button", { name: /Brouillons/ })).toHaveAccessibleName(/1\s980/);
     expect(quickFilters().getByRole("button", { name: /Archivés/ })).toHaveAccessibleName(/40/);
     for (const button of quickFilters().getAllByRole("button")) expect(button).toHaveAttribute("aria-pressed", "false");
   });
 
   it("applies the filter in the URL and keeps the others (2, 4)", async () => {
-    navigation.search = "q=tube&price_status=fresh&price_status=aging";
+    navigation.search = "q=tube&reference_price=set";
     window.history.replaceState(null, "", `/dashboard/products?${navigation.search}`);
     const user = userEvent.setup({ delay: null });
     renderPage();
@@ -112,12 +112,12 @@ describe("catalogue page, quick filters", () => {
     let params = new URLSearchParams(window.location.search);
     expect(params.getAll("catalogue_status")).toEqual(["draft"]);
     expect(params.get("q")).toBe("tube");
-    expect(params.getAll("price_status")).toEqual(["fresh", "aging"]);
+    expect(params.getAll("reference_price")).toEqual(["set"]);
 
-    // Same filter as the « État des prix » choices: the counter replaces them with its own value.
-    await user.click(quickFilters().getByRole("button", { name: /Sans tarif fournisseur/ }));
+    // Same filter as the « État du prix » choices: the counter replaces them with its own value.
+    await user.click(quickFilters().getByRole("button", { name: /Sans prix de référence/ }));
     params = new URLSearchParams(window.location.search);
-    expect(params.getAll("price_status")).toEqual(["none"]);
+    expect(params.getAll("reference_price")).toEqual(["missing"]);
   });
 
   it("marks the active counter and clears its filter on a second click (3)", async () => {

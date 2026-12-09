@@ -72,18 +72,14 @@ export function ProductCatalogueMenu({
               <dd className="font-mono font-semibold text-foreground">{formatCount(stats.active)}</dd>
             </div>
             <div>
-              <dt>Couverts</dt>
-              <dd className="font-mono font-semibold text-success">{formatCount(stats.covered)}</dd>
+              <dt>Avec prix</dt>
+              <dd className="font-mono font-semibold text-success">{formatCount(stats.withReferencePrice)}</dd>
             </div>
             <div>
-              <dt>Sans tarif</dt>
+              <dt>Sans prix</dt>
               <dd className="font-mono font-semibold text-warning">
-                {formatCount(stats.withoutSupplierPrice)}
+                {formatCount(stats.withoutReferencePrice)}
               </dd>
-            </div>
-            <div>
-              <dt>À revalider</dt>
-              <dd className="font-mono font-semibold text-danger">{formatCount(stats.stale)}</dd>
             </div>
           </dl>
         </DropdownMenuGroup>

@@ -23,7 +23,7 @@ import ProductsPage from "@/app/dashboard/products/page";
 const PAGE_PAYLOAD = {
   items: [],
   pagination: { page: 1, size: 25, totalItems: 0, totalPages: 0 },
-  counters: { active: 3, covered: 1, withoutSupplierPrice: 2, stale: 0, draft: 0, archived: 0 },
+  counters: { active: 3, covered: 1, withoutSupplierPrice: 2, stale: 0, draft: 0, archived: 0, withReferencePrice: 1, withoutReferencePrice: 2 },
   facets: { materials: [], categories: [], units: [] },
   supplyTypes: [],
 };

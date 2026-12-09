@@ -237,14 +237,14 @@ describe("ProductsTable, optional columns", () => {
     ]);
   });
 
-  it("shows each characteristic, the reference price, the supplier prices, validation, status and last update", () => {
+  it("shows each characteristic, the reference price, validation, status and last update", () => {
     renderWith(new Set<ProductColumnId>([
       "family", "type", "material", "grade", "dimensions", "standard", "unit", "price",
-      "supplierPrices", "validation", "status", "updatedAt",
+      "validation", "status", "updatedAt",
     ]));
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       "Référence", "Désignation", "Famille", "Type", "Matière", "Nuance", "Dimensions", "Norme", "Unité",
-      "Prix de référence", "Tarifs fournisseurs", "Validation", "Statut", "Dernière mise à jour", "Actions",
+      "Prix de référence", "Validation", "Statut", "Dernière mise à jour", "Actions",
     ]);
 
     expect(cellOf(PRICED, "Référence").getByText("COU-90-DN50")).toBeInTheDocument();
@@ -258,17 +258,16 @@ describe("ProductsTable, optional columns", () => {
     expect(cellOf(PRICED, "Prix de référence").getByText(/^18,90\s€/)).toBeInTheDocument();
     expect(cellOf(PRICED, "Prix de référence").getByRole("button", { name: `Examiner le prix de ${PRICED.designation}` }))
       .toBeInTheDocument();
-    // The best supplier price, its supplier and its day in Paris (23:30 UTC is already the next day there).
-    expect(cellOf(PRICED, "Tarifs fournisseurs").getByText(/^17,20\s€$/)).toBeInTheDocument();
-    expect(cellOf(PRICED, "Tarifs fournisseurs").getByText("Fournisseur Alpha · 01/12/2026")).toBeInTheDocument();
-    expect(cellOf(PRICED, "Tarifs fournisseurs").getByText("3 tarifs")).toBeInTheDocument();
+    // No supplier tariff on this page: they live on the tarifs page.
+    expect(screen.queryByText(/17,20\s€/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Fournisseur Alpha/)).not.toBeInTheDocument();
     expect(cellOf(PRICED, "Validation").getByText("Validé")).toBeInTheDocument();
     expect(cellOf(PRICED, "Statut").getByText("Actif")).toBeInTheDocument();
     expect(cellOf(PRICED, "Dernière mise à jour").getByText("02/12/2026")).toBeInTheDocument();
 
     expect(cellOf(ARCHIVED_DRAFT, "Matière").getByText("Non renseigné")).toBeInTheDocument();
     expect(cellOf(ARCHIVED_DRAFT, "Prix de référence").getByText("Prix manquant")).toBeInTheDocument();
-    expect(cellOf(ARCHIVED_DRAFT, "Tarifs fournisseurs").getByText("Aucun tarif")).toBeInTheDocument();
+    expect(screen.queryByText("Aucun tarif")).not.toBeInTheDocument();
     expect(cellOf(ARCHIVED_DRAFT, "Validation").getByText("Brouillon")).toBeInTheDocument();
     expect(cellOf(ARCHIVED_DRAFT, "Statut").getByText("Archivé")).toBeInTheDocument();
   });
@@ -333,7 +332,7 @@ describe("ProductsTable, optional columns", () => {
   });
 
   it("lets the table scroll sideways inside its own region", () => {
-    renderWith(new Set<ProductColumnId>(["material", "grade", "dimensions", "supplierPrices", "updatedAt"]));
+    renderWith(new Set<ProductColumnId>(["material", "grade", "dimensions", "unit", "updatedAt"]));
     const region = screen.getByRole("region", { name: "Produits" });
     expect(region).toHaveClass("overflow-x-auto");
     expect(region).toHaveAttribute("tabindex", "0");

@@ -28,7 +28,7 @@ const BATCH = "b0000000-0000-4000-8000-000000000009";
 const PAGE_PAYLOAD = {
   items: [],
   pagination: { page: 1, size: 25, totalItems: 0, totalPages: 0 },
-  counters: { active: 0, covered: 0, withoutSupplierPrice: 0, stale: 0 },
+  counters: { active: 0, covered: 0, withoutSupplierPrice: 0, stale: 0, withReferencePrice: 0, withoutReferencePrice: 0 },
   facets: { materials: [], categories: [], units: [] },
   supplyTypes: [],
 };

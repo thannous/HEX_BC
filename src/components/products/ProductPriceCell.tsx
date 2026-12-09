@@ -39,20 +39,16 @@ type ProductPriceCellProps = {
 };
 
 /**
- * The « Prix de référence » cell: the article's reference price (or « Prix manquant »), its source and « Examiner »,
- * and its supplier tariff. Comfortable: the price, its source, the review link and the tariff each on a line.
- * Compact: on one line the price and, when there is one, its source (« 5,44 € · Saisie interne »), a short tariff hint
- * and « Examiner »; the source and the supplier name are also the description of the review button.
+ * The « Prix de référence » cell: the article's reference price (or « Prix manquant »), its source and « Examiner ».
+ * Comfortable: the price, its source and the review link each on a line. Compact: on one line the price and, when
+ * there is one, its source (« 5,44 € · Saisie interne »), then « Examiner »; the source is also the description of
+ * the review button. Supplier tariffs are on the tarifs page.
  */
 export function ProductPriceCell({ product, density, onReviewPrice, sourceClassName }: ProductPriceCellProps) {
   const hasReferencePrice = product.unit_price_cents !== 0 || Boolean(product.reference_price_validation_id);
   const source = referencePriceSourceLabel(product);
 
   if (density === "compact") {
-    const supplier =
-      product._bestSupplierPriceCents !== null
-        ? `Meilleur tarif fournisseur : ${formatEUR(product._bestSupplierPriceCents)} · ${product._bestSupplierName || "Non renseigné"}`
-        : "Aucun tarif fournisseur";
     return (
       <div className="flex items-baseline justify-end gap-2 whitespace-nowrap">
         <span className="font-mono text-xs font-semibold text-foreground sm:text-sm">
@@ -66,13 +62,6 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
             {source}
           </span>
         ) : null}
-        {product._bestSupplierPriceCents !== null ? (
-          <span className="hidden text-xs text-success md:inline">
-            Fournisseur {formatEUR(product._bestSupplierPriceCents)}
-          </span>
-        ) : (
-          <span className="hidden text-xs text-muted-foreground md:inline">Aucun tarif</span>
-        )}
         <Tooltip type="description">
           <TooltipTrigger
             render={
@@ -88,7 +77,7 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
             Examiner
           </TooltipTrigger>
           <TooltipContent side="left">
-            {`${source}. ${supplier}.`}
+            {`${source}.`}
           </TooltipContent>
         </Tooltip>
       </div>
@@ -117,16 +106,6 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
       >
         Examiner le prix
       </Button>
-      {product._bestSupplierPriceCents !== null ? (
-        <div className="mt-1 text-micro text-success sm:text-xs">
-          Fournisseur {formatEUR(product._bestSupplierPriceCents)}
-          <span className="hidden lg:inline">
-            {` · ${product._bestSupplierName || "Non renseigné"}`}
-          </span>
-        </div>
-      ) : (
-        <div className="mt-1 text-micro text-muted-foreground sm:text-xs">Aucun tarif</div>
-      )}
     </>
   );
 }

@@ -9,10 +9,12 @@ import type { ProductView } from "@/components/products/product-view";
 
 /**
  * Failure modes guarded here (products table density):
- *  1. the compact rows drop what the comfortable ones say: the price source, the review of the price or the
- *     supplier tariff can no longer be reached by keyboard or screen reader;
+ *  1. the compact rows drop what the comfortable ones say: the price source or the review of the price can no longer
+ *     be reached by keyboard or screen reader;
  *  2. a compact price cell stacks its facts again, so a row is several lines tall;
- *  3. the comfortable rows differ from the stacked cells they replaced.
+ *  3. the comfortable rows differ from the stacked cells they replaced;
+ *  4. the price cell still reasons in supplier tariffs (« Aucun tarif », « Fournisseur 11,00 € »), which belong to
+ *     the tarifs page.
  */
 
 function buildProduct(overrides: Partial<ProductView>): ProductView {
@@ -103,7 +105,7 @@ describe("ProductsTable, compact rows", () => {
     expect(screen.getByRole("table")).toHaveAttribute("data-density", "compact");
   });
 
-  it("puts the missing price and the tariff hint on one line, the details behind the review button (1, 2)", async () => {
+  it("puts the missing price and its review on one line, the source behind the review button (1, 2, 4)", async () => {
     const user = userEvent.setup({ delay: null });
     const { onReviewPrice } = renderTable("compact");
     const cell = priceCellOf(UNPRICED);
@@ -113,7 +115,7 @@ describe("ProductsTable, compact rows", () => {
     expect(within(cell).getByText("Prix manquant", { exact: true })).toBeInTheDocument();
     // No source beside a missing price: « Prix manquant · Examiner ».
     expect(within(cell).queryByText("À définir à partir des offres", { exact: true })).not.toBeInTheDocument();
-    expect(within(cell).getByText("Aucun tarif", { exact: true })).toBeInTheDocument();
+    expect(within(cell).queryByText("Aucun tarif", { exact: true })).not.toBeInTheDocument();
 
     const review = within(cell).getByRole("button", { name: `Examiner le prix de ${UNPRICED.designation}` });
     expect(review).toHaveAccessibleDescription(/À définir à partir des offres/);
@@ -121,17 +123,17 @@ describe("ProductsTable, compact rows", () => {
     expect(onReviewPrice).toHaveBeenCalledWith(UNPRICED);
   });
 
-  it("shows the price, its unit, its source and the best supplier tariff on the same line", () => {
+  it("shows the price, its unit and its source on the same line, no supplier tariff (2, 4)", () => {
     renderTable("compact");
     const cell = priceCellOf(PRICED);
 
     expect(cell.children).toHaveLength(1);
     expect(cell).toHaveTextContent(/12,50\s*€\s*\/m/);
     expect(within(cell).getByText("Saisie interne", { exact: true })).toBeInTheDocument();
-    expect(within(cell).getByText(/Fournisseur 11,00\s*€/)).toBeInTheDocument();
+    expect(within(cell).queryByText(/Fournisseur 11,00\s*€/)).not.toBeInTheDocument();
     const review = within(cell).getByRole("button", { name: `Examiner le prix de ${PRICED.designation}` });
     expect(review).toHaveAccessibleDescription(/Saisie interne/);
-    expect(review).toHaveAccessibleDescription(/Négoce fictif/);
+    expect(review).not.toHaveAccessibleDescription(/Négoce fictif|tarif/);
   });
 
   it("keeps the draft mark beside the designation", () => {
@@ -144,7 +146,7 @@ describe("ProductsTable, compact rows", () => {
 describe("ProductsTable, compact rows with chosen columns", () => {
   afterEach(cleanup);
 
-  const CHOSEN = new Set<ProductColumnId>(["family", "price", "supplierPrices", "updatedAt"]);
+  const CHOSEN = new Set<ProductColumnId>(["family", "price", "updatedAt"]);
 
   function cellOf(product: ProductView, header: string) {
     const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
@@ -160,27 +162,12 @@ describe("ProductsTable, compact rows with chosen columns", () => {
     expect(cellOf(PRICED, "Prix de référence")).toHaveTextContent(/^12,50\s*€/);
     expect(cellOf(UNPRICED, "Prix de référence")).toHaveTextContent(/^Prix manquant/);
   });
-
-  it("puts the best supplier tariff and its count on one line, who in its title (2)", () => {
-    renderTable("compact", CHOSEN);
-    const cell = cellOf(PRICED, "Tarifs fournisseurs");
-    expect(cell.children).toHaveLength(1);
-    expect(cell).toHaveTextContent(/11,00\s*€\s*2 tarifs/);
-    expect(cell.firstElementChild).toHaveAttribute("title", expect.stringContaining("Négoce fictif"));
-  });
-
-  it("stacks the supplier tariff details in comfortable rows (3)", () => {
-    renderTable("comfortable", CHOSEN);
-    const cell = cellOf(PRICED, "Tarifs fournisseurs");
-    expect(within(cell).getByText(/Négoce fictif/)).toBeInTheDocument();
-    expect(cell.children.length).toBeGreaterThan(1);
-  });
 });
 
 describe("ProductsTable, comfortable rows", () => {
   afterEach(cleanup);
 
-  it("stacks the price source, the review link and the tariff as before (3)", () => {
+  it("stacks the price source and the review link, no tariff line (3, 4)", () => {
     renderTable("comfortable");
     expect(screen.getByRole("table")).toHaveAttribute("data-density", "comfortable");
     const cell = priceCellOf(UNPRICED);
@@ -189,7 +176,7 @@ describe("ProductsTable, comfortable rows", () => {
     expect(within(cell).getByRole("button", { name: `Examiner le prix de ${UNPRICED.designation}` })).toHaveTextContent(
       "Examiner le prix",
     );
-    expect(within(cell).getByText("Aucun tarif", { exact: true })).toBeInTheDocument();
+    expect(within(cell).queryByText("Aucun tarif", { exact: true })).not.toBeInTheDocument();
     expect(cell.children.length).toBeGreaterThan(1);
   });
 });

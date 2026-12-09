@@ -100,7 +100,6 @@ const PRODUCT_SORT_OPTIONS: SortOption[] = [
   { key: "supply_type_name", label: "Famille", defaultDirection: "asc" },
   { key: "material", label: "Matière", defaultDirection: "asc" },
   { key: "unit_price_cents", label: "Prix de référence" },
-  { key: "best_supplier_price_cents", label: "Meilleur prix fournisseur" },
   {
     key: "updated_at",
     label: "Dernière modification",
@@ -110,11 +109,10 @@ const PRODUCT_SORT_OPTIONS: SortOption[] = [
   { key: "reliability_score", label: "Fiabilité", defaultDirection: "desc" },
 ];
 
-const PRICE_STATUS_OPTIONS = [
-  { value: "fresh", label: "Prix à jour (< 30 j)" },
-  { value: "aging", label: "Prix vieillissant (30–90 j)" },
-  { value: "stale", label: "Prix ancien (> 90 j)" },
-  { value: "none", label: "Sans prix fournisseur" },
+/** The article's reference price, as the « État du prix » column shows it. Supplier tariffs: the tarifs page. */
+const REFERENCE_PRICE_OPTIONS = [
+  { value: "set", label: "Prix retenu" },
+  { value: "missing", label: "Sans prix" },
 ];
 
 const STATUS_OPTIONS = [
@@ -204,8 +202,7 @@ export default function ProductsPage() {
   const materialFilters = searchParams.getAll("material");
   const supplyTypeFilters = searchParams.getAll("supply_type");
   const unitFilters = searchParams.getAll("unit");
-  const priceStatusFilters = searchParams.getAll("price_status");
-  /** The article's reference price: « Sans prix de référence » (missing). */
+  /** The article's reference price: « Prix retenu » (set) or « Sans prix » (missing). */
   const referencePriceFilters = searchParams.getAll("reference_price");
   const statusFilters = searchParams.getAll("status");
   const catalogueStatusFilters = searchParams.getAll("catalogue_status");
@@ -284,7 +281,6 @@ export default function ProductsPage() {
     materialFilters.forEach((value) => query.append("material", value));
     supplyTypeFilters.forEach((value) => query.append("supply_type", value));
     unitFilters.forEach((value) => query.append("unit", value));
-    priceStatusFilters.forEach((value) => query.append("price_status", value));
     referencePriceFilters.forEach((value) => query.append("reference_price", value));
     statusFilters.forEach((value) => query.append("status", value));
     catalogueStatusFilters.forEach((value) => query.append("catalogue_status", value));
@@ -298,7 +294,6 @@ export default function ProductsPage() {
     materialFilters,
     page,
     pageSize,
-    priceStatusFilters,
     querySearch,
     referencePriceFilters,
     sort,
@@ -364,7 +359,7 @@ export default function ProductsPage() {
   const totalItems = data?.pagination.totalItems ?? 0;
   const totalPages = Math.max(data?.pagination.totalPages ?? 0, 1);
   const globalTotal =
-    (data?.counters.covered ?? 0) + (data?.counters.withoutSupplierPrice ?? 0);
+    (data?.counters.withReferencePrice ?? 0) + (data?.counters.withoutReferencePrice ?? 0);
 
   const productFilters = useMemo<FilterConfig[]>(
     () => [
@@ -391,10 +386,10 @@ export default function ProductsPage() {
       },
       {
         type: "multi-select",
-        key: "price_status",
-        label: "État des prix",
+        key: "reference_price",
+        label: "État du prix",
         placeholder: "Tous les prix",
-        options: PRICE_STATUS_OPTIONS,
+        options: REFERENCE_PRICE_OPTIONS,
       },
       {
         type: "multi-select",
@@ -421,7 +416,7 @@ export default function ProductsPage() {
     supply_type: supplyTypeFilters,
     material: materialFilters,
     unit: unitFilters,
-    price_status: priceStatusFilters,
+    reference_price: referencePriceFilters,
     status: statusFilters,
     catalogue_status: catalogueStatusFilters,
   };
@@ -672,7 +667,6 @@ export default function ProductsPage() {
             supply_type: null,
             material: null,
             unit: null,
-            price_status: null,
             reference_price: null,
             status: null,
             catalogue_status: null,
@@ -693,7 +687,7 @@ export default function ProductsPage() {
           <p className="min-w-0 text-xs text-muted-foreground">
             {totalItems > 0
               ? `${pageStart}–${pageEnd} sur ${totalItems.toLocaleString("fr-FR")} produits`
-              : "Identité, caractéristiques et prix fournisseur."}
+              : "Identité, caractéristiques et prix de référence."}
           </p>
           <div className="flex shrink-0 items-center gap-1">
             <ProductsTableDensityControl value={density} onChange={setDensity} />
@@ -729,7 +723,6 @@ export default function ProductsPage() {
           counters={data?.counters}
           filterValues={{
             reference_price: referencePriceFilters,
-            price_status: priceStatusFilters,
             catalogue_status: catalogueStatusFilters,
             status: statusFilters,
           }}

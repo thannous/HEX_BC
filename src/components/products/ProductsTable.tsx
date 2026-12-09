@@ -39,7 +39,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TEMPLATE_FILE_URL } from "@/lib/catalogue/product-price-template-client";
 import { PARIS_DAY_FORMAT } from "@/lib/format/fr";
-import { formatEUR } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_COLUMNS: ReadonlySet<ProductColumnId> = defaultProductColumns();
@@ -57,7 +56,7 @@ const COMPACT_HEADER_CLASS: Partial<Record<ProductColumnId, string>> = {
 };
 
 /** Columns read as amounts, aligned on the right. */
-const RIGHT_ALIGNED = new Set<ProductColumnId>(["price", "supplierPrices", "suppliers"]);
+const RIGHT_ALIGNED = new Set<ProductColumnId>(["price", "suppliers"]);
 
 /** A day in Paris from a timestamp; null when there is none or it cannot be read. */
 function formatParisDay(value: string | null | undefined) {
@@ -77,10 +76,6 @@ function NotFilled() {
 
 function TextValue({ value }: { value: string | null | undefined }) {
   return value ? <span className="text-foreground">{value}</span> : <NotFilled />;
-}
-
-function supplierPriceCountLabel(count: number) {
-  return `${count.toLocaleString("fr-FR")} ${count === 1 ? "tarif" : "tarifs"}`;
 }
 
 function characteristicsMain(product: ProductView) {
@@ -397,41 +392,6 @@ export function ProductsTable({
                             />
                           </td>
                         );
-                      case "supplierPrices": {
-                        const bestDay = formatParisDay(product._bestSupplierPriceUpdatedAt);
-                        const bestSource = [product._bestSupplierName || "Fournisseur non renseigné", bestDay].filter(Boolean).join(" · ");
-                        return (
-                          <td key={column.id} className="whitespace-nowrap text-right">
-                            {product._bestSupplierPriceCents !== null && dense ? (
-                              // One line: the best tariff and how many there are; who and when in its title.
-                              <div className="flex items-baseline justify-end gap-2" title={bestSource}>
-                                <span className="font-mono text-sm font-semibold text-foreground">
-                                  {formatEUR(product._bestSupplierPriceCents)}
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                  {supplierPriceCountLabel(product._supplierPriceCount)}
-                                </span>
-                              </div>
-                            ) : product._bestSupplierPriceCents !== null ? (
-                              <>
-                                <div className="font-mono text-sm font-semibold text-foreground">
-                                  {formatEUR(product._bestSupplierPriceCents)}
-                                </div>
-                                <div className="mt-1 text-xs text-muted-foreground">{bestSource}</div>
-                                <div className="mt-1 text-xs text-muted-foreground">
-                                  {supplierPriceCountLabel(product._supplierPriceCount)}
-                                </div>
-                              </>
-                            ) : (
-                              <div className="text-xs text-muted-foreground">
-                                {product._supplierPriceCount > 0
-                                  ? `${supplierPriceCountLabel(product._supplierPriceCount)}, aucun retenu`
-                                  : "Aucun tarif"}
-                              </div>
-                            )}
-                          </td>
-                        );
-                      }
                       case "freshness":
                         return (
                           <td key={column.id}>

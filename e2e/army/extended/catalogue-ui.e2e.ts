@@ -163,7 +163,7 @@ armyTest("CAT05 the products table shows the columns a person chooses, keeps the
   await expect(table.getByRole("columnheader", "Désignation", { exact: true })).toBeVisible();
   await expect(table.getByRole("columnheader", "Matière", { exact: true })).toHaveCount(0);
 
-  const chosen = ["Matière", "Nuance", "Dimensions", "Unité", "Tarifs fournisseurs", "Dernière mise à jour"];
+  const chosen = ["Famille", "Matière", "Nuance", "Dimensions", "Unité", "Dernière mise à jour"];
   await ui.screen.getByRole("button", "Colonnes", { exact: true }).click();
   for (const name of chosen) await ui.screen.getByRole("menuitemcheckbox", name, { exact: true }).click();
   await expect(ui.screen.getByRole("menuitemcheckbox", "Référence", { exact: true })).toHaveAttribute("aria-disabled", "true");
