@@ -45,6 +45,20 @@ describe("readHeadedRows", () => {
     expect(cells(complete, line(["Chaudière", 40], ["u", 301], ["125 000,00", 378]))?.[1]).toEqual(["", "Chaudière", "u", "", "125 000,00", ""]);
   });
 
+  it("gives up on a number printed in groups when one group lies outside its column, beside an empty amount column", () => {
+    // « 3 » under « Qté » (340-356) and « 125,00 » one space further read as the quantity « 3 125,00 ».
+    expect(cells(line(["Lavabo", 40], ["u", 301], ["3 125,00", 348]))).toBeNull();
+    expect(cells(line(["Lavabo", 40], ["u", 301], ["3", 348]), line(["Évier", 40], ["u", 301], ["3 125,00", 348]))).toBeNull();
+    // The same number where the complete lines print their quantities, or beside a price of its own, is a quantity.
+    const complete = full(["1 250", 347], ["11,15", 415], ["133,80", 500]);
+    expect(cells(line(["Tube", 40], ["ml", 298], ["3 125", 347]))).toBeNull();
+    expect(cells(complete, line(["Tube", 40], ["ml", 298], ["3 125", 347]))?.[1]).toEqual(["", "Tube", "ml", "3 125", "", ""]);
+    expect(cells(line(["Tube", 40], ["ml", 298], ["3 125,00", 348], ["2,00", 402]))).toEqual([["", "Tube", "ml", "3 125,00", "2,00", ""]]);
+    // A total wider than its heading is one amount.
+    expect(cells(line(["Lavabo", 40], ["u", 301], ["3", 348]), line(["Total HT", 40], ["1 234 567,00", 456]))?.[1])
+      .toEqual(["", "Total HT", "", "", "", "1 234 567,00"]);
+  });
+
   it("never reads under the next heading a quantity printed against it", () => {
     // « Qté » is centred (330-345), « PU HT » starts at 362, the quantities are right-aligned and end at 360.
     const tight: CellBounds[] = [[20, 30], [40, 100], [300, 306], [330, 345], [362, 424], [480, 516]];
@@ -108,6 +122,12 @@ describe("readHeadedRows", () => {
     });
     // An item that starts with the same word is an item.
     expect(cells(item, line(["Récapitulatif des essais à fournir", 40], ["u", 301], ["1", 348]))).toHaveLength(2);
+    // Alone on its line, it may be the first line of a designation: an item number, a unit or a quantity under it
+    // are no summary, and dropping them would drop an item.
+    const title = line(["Récapitulatif des essais à fournir", 40]);
+    expect(read(item, null, title, line(["par l'entreprise", 40], ["ens", 298], ["1", 348]))).toBeNull();
+    expect(read(item, null, title, null, line(["2", 22], ["Évier", 40], ["u", 301], ["1", 348]))).toBeNull();
+    expect(read(item, null, title, line(["08", 20], ["Plomberie", 40], ["33,45", 488]))).toBeNull();
   });
 
   it("leaves out a page footer: short lines without a number, printed far below the table and nothing else that far", () => {
@@ -196,6 +216,14 @@ describe("readHeadedRows", () => {
       ["", "Bouche", "u", "4", "", ""],
       ["", "Sous-total", "", "", "", "50,00"],
     ]);
+  });
+
+  it("gives up when an item number is printed at mid-height under values that have none", () => {
+    // Values on the first line, the number on the second: the number of this item as easily as the next one's.
+    expect(cells(
+      line(["Lavabo", 40], ["u", 301], ["3", 348]), line(["1", 22], ["sur colonne", 40]), line(["avec fixations", 40]), null,
+      line(["Évier", 40], ["u", 301], ["1", 348]), line(["2", 22], ["à poser", 40]), line(["sur meuble", 40]),
+    )).toBeNull();
   });
 
   it("keeps every printed line a row when the page does not show clearly where the values are printed", () => {

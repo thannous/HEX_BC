@@ -19,6 +19,7 @@ const SUMMARY_TITLE = /^recapitulatif(?:[^a-z]|$)/;
 /** A line of totals: it closes what is above it and is never the designation of an item. */
 const TOTAL_LINE = /^(?:sous[- ]?totaux|sous[- ]?total|total|totaux|montant|report|t\.?v\.?a)(?:[^a-z]|$)/;
 /** Share of the narrower of two spans that must overlap for a cell to be printed in a column. */
+const GROUPED = /\d\s+\d/u;
 const SAME_COLUMN_OVERLAP = 0.5;
 const GROWTH_PASSES = 3;
 const WIDE_GAP = 3;
@@ -87,9 +88,17 @@ export function readHeadedRows(headers: string[], header: CellBounds[], lines: H
   const fullLine = (line: HeadedLine) =>
     (line && line.bounds.length === line.cells.length ? readFullLine(roles, header, line.cells, line.bounds) : null);
 
-  // A summary printed under the table repeats its amounts: it is not read with it.
+  // A summary printed under the table repeats its amounts: it is not read with it. It names lots and amounts; a
+  // cell printed after its title where the table prints item numbers, units or quantities makes that title the
+  // first line of a designation as easily, and nothing is read.
   const summary = lines.findIndex((line) => line?.cells.length === 1 && SUMMARY_TITLE.test(fold(line.cells[0])));
-  if (summary >= 0) lines = lines.slice(0, summary);
+  if (summary >= 0) {
+    const under = (left: number, right: number) =>
+      header.findIndex((_, column) => column === header.length - 1 || left + right < header[column][1] + header[column + 1][0]);
+    const ofAnItem = (column: number) => column < description || roles[column] === "unit" || roles[column] === "quantity";
+    if (lines.slice(summary + 1).some((line) => line?.bounds.some(([left, right]) => ofAnItem(under(left, right))))) return null;
+    lines = lines.slice(0, summary);
+  }
   // Up to three lines printed far below the table (three blank lines or more), when nothing else on the page is
   // printed that far apart: a page footer when they hold nothing that may be an amount and no more than two cells
   // each, and it is left out; items when every one reads in full. Anything else there may be either, and nothing
@@ -151,6 +160,8 @@ export function readHeadedRows(headers: string[], header: CellBounds[], lines: H
   for (let pass = 0, grew = true; grew && pass < GROWTH_PASSES; pass += 1) {
     grew = false;
     cells.forEach((cell, index) => {
+      // A number printed in groups may be two numbers: it shows where no column prints.
+      if (GROUPED.test(cell.text)) return;
       for (const column of candidates[index]) {
         if (column === description || !printedIn(cell, column)) continue;
         const core = cores[column];
@@ -202,6 +213,23 @@ export function readHeadedRows(headers: string[], header: CellBounds[], lines: H
       if (roles[column] === "unit" && NUMBER.test(text)) return "uncertain";
       texts.push(text);
     }
+    // A number printed in groups, « 3 125,00 », may be two numbers read as one cell, a quantity and its price: when
+    // one of its groups lies wholly outside what the column prints elsewhere, on the side of an amount column the
+    // line leaves empty. The groups are spread evenly over the cell. A line of totals prints one amount, and no
+    // number starts with « 000 ».
+    const mayBeTwoNumbers = (cell: Cell) => {
+      const column = cell.column!;
+      if (!GROUPED.test(cell.text) || !isFigure(roles[column]) || isTotalLine(texts[description])) return false;
+      const free = (other: number) => other !== description && isFigure(roles[other]) && !kept.some((placed) => placed.column === other);
+      const width = (cell.right - cell.left) / cell.text.length;
+      return Array.from(cell.text.matchAll(/\s+/gu)).some((space) => {
+        const second = cell.text.slice(space.index + space[0].length);
+        if (!NUMBER.test(cell.text.slice(0, space.index)) || !NUMBER.test(second) || /^0\d/u.test(second)) return false;
+        return (free(column + 1) && cell.left + (space.index + space[0].length) * width >= cores[column][1]) ||
+          (free(column - 1) && cell.left + space.index * width <= cores[column][0]);
+      });
+    };
+    if (kept.some(mayBeTwoNumbers)) return "uncertain";
     // A dash alone followed by a number in another column may be the sign of that number.
     if (kept.some((cell, at) => DASH.test(cell.text) && kept[at + 1] && kept[at + 1].column !== cell.column &&
         NUMBER.test(kept[at + 1].text))) return "uncertain";
@@ -294,11 +322,14 @@ function joinDesignations(lines: (string[] | null)[], roles: DpgfColumnRole[], d
   let pending: string[][] | null = null;
   let pendingValued = false;
   let pendingText = false;
+  let pendingNumbered = false;
+  const numbered = (cells: string[]) => cells.slice(0, description).some(Boolean);
   const flush = () => {
     if (pending) rows.push({ row_index: rows.length, cells: pending.map((texts) => texts.join(" ")) });
     pending = null;
     pendingValued = false;
     pendingText = false;
+    pendingNumbered = false;
   };
   const add = (cells: string[]) => {
     // Two lines that both print a number in the same column are two rows.
@@ -307,8 +338,9 @@ function joinDesignations(lines: (string[] | null)[], roles: DpgfColumnRole[], d
     cells.forEach((cell, column) => cell && pending![column].push(cell));
     pendingValued ||= valued(cells);
     pendingText ||= Boolean(cells[description]);
+    pendingNumbered ||= numbered(cells);
   };
-  for (const line of printed) {
+  for (const [index, line] of printed.entries()) {
     if (!line) {
       flush();
       continue;
@@ -326,7 +358,11 @@ function joinDesignations(lines: (string[] | null)[], roles: DpgfColumnRole[], d
       if (pendingValued) flush();
       add(line);
     } else {
-      // A value or a number opens a row; the lines of text under it continue its designation.
+      // A value or a number opens a row; the lines of text under it continue its designation. A number printed
+      // under values that have none, with text under it, may be theirs, printed at mid-height, as well as the
+      // number of a title.
+      const next = printed[index + 1];
+      if (numbered(line) && !valued(line) && pendingValued && !pendingNumbered && next && !valued(next) && !numbered(next)) return null;
       if (line.some((cell, column) => column !== description && cell)) flush();
       add(line);
     }
