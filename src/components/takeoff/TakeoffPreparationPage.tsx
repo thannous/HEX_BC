@@ -27,6 +27,7 @@ import { Steps, type Step } from "@/components/ui/steps";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import { checkBriefTakeoffScale, type BriefTakeoffCalibration } from "@/lib/takeoff/brief-takeoff-framing";
 import { BatchSheetScales } from "./BatchSheetScales";
+import { TakeoffBuildingLevels } from "./TakeoffBuildingLevels";
 import { getDeclaredPlanReference } from "@/lib/takeoff/plan-revision-identity";
 import {
   changeTakeoffObjective, getTakeoffObjectives, TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS,
@@ -537,6 +538,8 @@ export function TakeoffPreparationPage({
           <ScopeFilterFields scope={scope} onChange={changeScope} />
         </fieldset>
       </details>
+      {/* Saved on its own, outside the preparation: it never changes what the launch needs. */}
+      <TakeoffBuildingLevels projectId={projectId} disabled={locked} />
       </>)}
       {foot("quantities")}
       {advanced("quantities", <>
