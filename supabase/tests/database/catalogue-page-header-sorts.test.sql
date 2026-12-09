@@ -104,12 +104,12 @@ select results_eq(
 
 reset role;
 select ok(
-  not has_function_privilege('anon', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[])', 'execute'),
+  not has_function_privilege('anon', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[], uuid)', 'execute'),
   'S5 the page stays closed to anonymous callers'
 );
 select ok(
-  has_function_privilege('authenticated', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[])', 'execute'),
-  'S5 signed-in members still read the page, same signature'
+  has_function_privilege('authenticated', 'public.catalogue_products_page(text, text[], text[], text[], text[], text[], text, text, integer, integer, text[], uuid[], uuid)', 'execute'),
+  'S5 signed-in members still read the page (signature with p_import_batch_id)'
 );
 
 select * from finish();

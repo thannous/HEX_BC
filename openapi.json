@@ -10875,6 +10875,15 @@
             }
           },
           {
+            "name": "import_batch",
+            "in": "query",
+            "description": "Vue paginee : les articles qu'un import de l'entreprise active a crees (classeur de chiffrage) ou crees et mis a jour (modele produits et tarifs).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ListCatalogueImportBatchParameter"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "Colonne de tri.",
@@ -11090,8 +11099,8 @@
         "tags": [
           "Catalogue"
         ],
-        "summary": "Lister les imports du classeur de chiffrage",
-        "description": "Jusqu’à dix imports de l’entreprise active, par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée.",
+        "summary": "Lister les imports du catalogue",
+        "description": "Jusqu’à dix imports de l’entreprise active (classeur de chiffrage et modèle produits et tarifs), par date de création décroissante puis par identifiant décroissant. Un import d’articles vide reste visible si son annulation a commencé ou est terminée. Un import du modèle porte ses comptes dans template.",
         "parameters": [
           {
             "name": "cursor",
@@ -11182,8 +11191,8 @@
         "tags": [
           "Catalogue"
         ],
-        "summary": "Annuler un import du classeur de chiffrage",
-        "description": "Supprime ce que l’import a créé et que personne n’a touché depuis : brouillons non validés et non utilisés, références encore à vérifier. Le reste est conservé et compté. Réservé à un administrateur ou à l’auteur de l’import.",
+        "summary": "Annuler un import du catalogue",
+        "description": "Classeur de chiffrage : supprime ce que l’import a créé et que personne n’a touché depuis (brouillons non validés et non utilisés, références encore à vérifier) ; le reste est conservé et compté. Modèle produits et tarifs : annule tout l’import ou rien ; supprime les articles, références fournisseur et tarifs créés et rend aux articles mis à jour leurs valeurs précédentes (restored). Si un article a été modifié ou utilisé depuis, rien n’est modifié (409, TEMPLATE_IMPORT_UNDO_BLOCKED, details.blockers nomme les articles et les raisons). Réservé à un administrateur ou à l’auteur de l’import.",
         "parameters": [
           {
             "name": "batchId",
@@ -11202,6 +11211,87 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiGenericSuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogue/import-batches/latest-template": {
+      "get": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Lire le dernier import du modèle produits et tarifs",
+        "description": "Le dernier import du modèle produits et tarifs de l’appelant dans l’entreprise active, s’il n’a pas été annulé : ses comptes, ses articles importés (créés ou mis à jour) et, parmi eux, ceux sans prix fournisseur. item vaut null sinon.",
+        "responses": {
+          "200": {
+            "description": "Dernier import, ou null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiLatestTemplateImport"
                 }
               }
             }
@@ -12575,7 +12665,7 @@
           "Catalogue"
         ],
         "summary": "Importer un template produits et prix",
-        "description": "Applique ensemble les produits et les tarifs fournisseurs. Un échec annule toutes les écritures.",
+        "description": "Applique ensemble les produits et les tarifs fournisseurs et enregistre l’import dans l’historique des imports du catalogue (batch_id), d’où il peut être annulé. Un échec annule toutes les écritures.",
         "requestBody": {
           "description": "Lignes produits et tarifs fournisseurs.",
           "required": true,
@@ -72160,6 +72250,11 @@
           ]
         }
       },
+      "ListCatalogueImportBatchParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
       "ListCatalogueSortParameter": {
         "type": "string",
         "enum": [
@@ -72437,7 +72532,8 @@
                       "type": "string",
                       "enum": [
                         "workbook_articles",
-                        "workbook_supplier_references"
+                        "workbook_supplier_references",
+                        "product_price_template"
                       ]
                     },
                     "source_name": {
@@ -72490,6 +72586,46 @@
                     "can_undo": {
                       "type": "boolean",
                       "description": "L’appelant peut annuler l’import."
+                    },
+                    "template": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "created_products": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "updated_products": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "created_prices": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "skipped_prices": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "created_products",
+                            "updated_products",
+                            "created_prices",
+                            "skipped_prices"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Import du modèle produits et tarifs : ce qu’il a créé et mis à jour."
                     }
                   },
                   "required": [
@@ -72501,7 +72637,8 @@
                     "undone_at",
                     "total",
                     "open",
-                    "can_undo"
+                    "can_undo",
+                    "template"
                   ],
                   "additionalProperties": false
                 }
@@ -72536,6 +72673,114 @@
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApiLatestTemplateImport": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "source_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                      },
+                      "imported": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "Articles que l’import a créés ou mis à jour."
+                      },
+                      "without_price": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "Parmi eux, ceux sans prix fournisseur."
+                      },
+                      "can_undo": {
+                        "type": "boolean"
+                      },
+                      "template": {
+                        "type": "object",
+                        "properties": {
+                          "created_products": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "updated_products": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "created_prices": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "skipped_prices": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "created_products",
+                          "updated_products",
+                          "created_prices",
+                          "skipped_prices"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "source_name",
+                      "created_at",
+                      "imported",
+                      "without_price",
+                      "can_undo",
+                      "template"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "item"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
       },
       "ReferencePriceProductId": {
         "type": "string",
@@ -75767,6 +76012,12 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "batch_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "description": "Import enregistré dans l’historique : il peut être annulé et sert de filtre à la liste des produits."
               }
             },
             "required": [
@@ -75775,7 +76026,8 @@
               "created_prices",
               "skipped_prices",
               "excluded_products",
-              "excluded_prices"
+              "excluded_prices",
+              "batch_id"
             ],
             "additionalProperties": false
           }

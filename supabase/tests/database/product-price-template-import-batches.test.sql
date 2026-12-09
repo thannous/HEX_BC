@@ -1,12 +1,14 @@
 -- History and undo of the « modèle produits et tarifs » (v3) import.
 --
--- Covers 20261209210000_product_price_template_import_batches.sql. Failure modes:
+-- Covers 20261209210000_product_price_template_import_batches.sql and, in section P,
+-- 20261209210100_catalogue_products_page_import_batch.sql. Failure modes:
 --   I  an import is not recorded, records the wrong counts, loses an overwritten value, or is recorded for a member
 --      who may not import;
 --   F  a record is written outside the transaction that started it, or a batch never finished becomes visible or
 --      undoable;
 --   A  an undo is run by a viewer, an engineer who did not import, or a member of another company;
 --   B  an undo destroys later work: an article used or modified since, or a tariff modified since;
+--   P  the catalogue page filtered on an import lists another article, or another company's;
 --   U  a clean undo leaves an article, a tariff or a supplier reference the import created, or does not restore
 --      the article it updated; a second undo changes something; the workbook undo marks a template batch undone.
 -- The whole file is one transaction, where now() never moves: fixtures that must look older than the import, and
@@ -229,6 +231,32 @@ select is(pg_temp.pt_json('viewer', format(
 select is(pg_temp.pt_json('admin_b', format(
     'select to_jsonb(count(*)) from public.catalogue_import_batches where id = %L', pg_temp.pt_batch())),
   '0'::jsonb, 'I: a member of another company does not');
+
+-- ---------------------------------------------------------------------------
+-- P. The catalogue page filters on an import (20261209210100_catalogue_products_page_import_batch.sql): the articles
+--    it created or updated, of the active company only; with « sans prix », those that still have no supplier price.
+-- ---------------------------------------------------------------------------
+create function pg_temp.pt_page_sql(p_batch uuid, p_price_statuses text[] default '{}')
+returns text
+language sql
+immutable
+as $$
+  select format(
+    'select coalesce(jsonb_agg(page.reference order by page.reference), ''[]'') from public.catalogue_products_page('
+      'p_sort => ''designation'', p_page => 1, p_size => 100, p_price_statuses => %L, p_import_batch_id => %L) page',
+    p_price_statuses, p_batch)
+$$;
+
+select is(pg_temp.pt_json('viewer', pg_temp.pt_page_sql(pg_temp.pt_batch())),
+  '["MOD-EXISTANT", "MOD-NEW-201", "MOD-NEW-2011"]'::jsonb,
+  'P: the page lists the articles the import created and updated, to any member');
+select is(pg_temp.pt_json('viewer', pg_temp.pt_page_sql(pg_temp.pt_batch(), '{none}')),
+  '["MOD-NEW-2011"]'::jsonb,
+  'P: with « sans prix », only the imported articles without a supplier price');
+select ok(pg_temp.pt_json('viewer', pg_temp.pt_page_sql(null)) @> '["MOD-EXISTANT", "MOD-NEW-201", "MOD-NEW-2011"]'::jsonb,
+  'P: without an import, the page lists the company''s articles as before');
+select is(pg_temp.pt_json('admin_b', pg_temp.pt_page_sql(pg_temp.pt_batch())),
+  '[]'::jsonb, 'P: another company''s import filters nothing in');
 
 -- ---------------------------------------------------------------------------
 -- F. The record cannot be forged.

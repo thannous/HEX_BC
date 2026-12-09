@@ -167,5 +167,19 @@ export type UndoImportResult = {
   deleted_prices?: number;
 };
 
+/** GET /api/catalogue/import-batches/latest-template: the banner of the products page after an import. */
+export const latestTemplateImportSchema = z.object({
+  item: z.object({
+    id,
+    source_name: z.string().nullable(),
+    created_at: importBatchTimestamp,
+    imported: z.number().int().nonnegative().describe("Articles que l’import a créés ou mis à jour."),
+    without_price: z.number().int().nonnegative().describe("Parmi eux, ceux sans prix fournisseur."),
+    can_undo: z.boolean(),
+    template: templateImportCountsSchema,
+  }).nullable(),
+});
+export type LatestTemplateImport = z.infer<typeof latestTemplateImportSchema>;
+
 /** A template import is undone as a whole or not at all: the articles changed since, with the reasons. */
 export const TEMPLATE_IMPORT_UNDO_BLOCKED = "TEMPLATE_IMPORT_UNDO_BLOCKED";

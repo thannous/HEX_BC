@@ -119,6 +119,8 @@ export const cataloguePageQuerySchema = z.object({
   price_status: z.array(z.enum(["fresh", "aging", "stale", "none"])).max(4).default([]),
   status: z.array(z.enum(["active", "archived"])).max(2).default([]),
   catalogue_status: z.array(z.enum(PRODUCT_CATALOGUE_STATUSES)).max(2).default([]),
+  /** One import of the company: the articles it created, or created and updated (products and prices template). */
+  import_batch: z.string().uuid(UUID_ERROR_MESSAGE).optional(),
   sort: z
     .enum([
       "designation",

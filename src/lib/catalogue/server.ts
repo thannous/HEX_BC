@@ -788,6 +788,8 @@ export async function listCataloguePage(input: CataloguePageQueryInput) {
     p_size: input.size,
     p_catalogue_statuses: input.catalogue_status,
     p_supply_type_ids: input.supply_type,
+    // Absent: the whole catalogue (the function's default).
+    p_import_batch_id: input.import_batch,
   };
 
   const [pageResult, summaryResult, supplyTypesResult] = await Promise.all([

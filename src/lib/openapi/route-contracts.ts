@@ -808,6 +808,7 @@ const administrationContracts: RouteContract[] = [
       { name: "price_status", schema: z.array(z.enum(["fresh", "aging", "stale", "none"])), description: "Filtres fraicheur du prix." },
       { name: "status", schema: z.array(z.enum(["active", "archived"])), description: "Filtres statut." },
       { name: "catalogue_status", schema: z.array(z.enum(["draft", "validated"])), description: "Filtres etat de validation (brouillon, valide)." },
+      { name: "import_batch", schema: z.string().uuid(), description: "Vue paginee : les articles qu'un import de l'entreprise active a crees (classeur de chiffrage) ou crees et mis a jour (modele produits et tarifs)." },
       { name: "sort", schema: z.enum(["designation", "material", "unit_price_cents", "best_supplier_price_cents", "updated_at", "reliability_score"]), description: "Colonne de tri." },
       { name: "dir", schema: z.enum(["asc", "desc"]), description: "Direction du tri." },
       { name: "page", schema: z.number().int().positive(), description: "Page demandee." },

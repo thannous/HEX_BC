@@ -13,6 +13,7 @@ import {
   listCatalogueImportBatches,
   listPendingSupplierReferences,
   reviewSupplierReferences,
+  latestTemplateImport,
   undoCatalogueImportBatch,
 } from "@/lib/catalogue/import-review-server";
 import { PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
@@ -468,6 +469,37 @@ describe("undoCatalogueImportBatch", () => {
       id: BATCH, kind: "product_price_template", total: 2500, open: 0, can_undo: true,
       template: { created_products: 2400, updated_products: 100, created_prices: 1800, skipped_prices: 3 },
     })]);
+  });
+
+  it("names the member's latest template import still in place, with its articles left without a price", async () => {
+    const fake = seed("admin", { rpc: { catalogue_products_page: () => ({ data: [{ id: uuid("9", 1), total_count: 37 }] }) } });
+    fake.tables.catalogue_import_batches = [
+      templateBatch({ id: OTHER_BATCH, created_at: "2026-12-09T09:00:00.000Z" }),
+      templateBatch(),
+      // Later ones the banner does not name: another member's, another company's, an undone one, a workbook import.
+      templateBatch({ id: uuid("b", 3), created_at: "2026-12-09T11:00:00.000Z", created_by: VIEWER }),
+      templateBatch({ id: uuid("b", 4), created_at: "2026-12-09T11:00:00.000Z", tenant_id: OTHER_TENANT }),
+      templateBatch({ id: uuid("b", 5), created_at: "2026-12-09T11:00:00.000Z", undone_at: "2026-12-09T11:30:00.000Z" }),
+      templateBatch({ id: uuid("b", 6), created_at: "2026-12-09T11:00:00.000Z", kind: "workbook_articles", template_counts: null }),
+    ];
+
+    expect(await latestTemplateImport()).toEqual({
+      item: {
+        id: BATCH, source_name: "bible-chiffrage.xlsx", created_at: "2026-12-09T10:00:00.000Z", imported: 2500,
+        without_price: 37, can_undo: true,
+        template: { created_products: 2400, updated_products: 100, created_prices: 1800, skipped_prices: 3 },
+      },
+    });
+    expect(fake.rpcArgs).toEqual([{ name: "catalogue_products_page", args: expect.objectContaining({
+      p_import_batch_id: BATCH, p_price_statuses: ["none"], p_page: 1, p_size: 1,
+    }) }]);
+  });
+
+  it("names no import when the member has none in place", async () => {
+    const fake = seed("admin");
+    fake.tables.catalogue_import_batches = [templateBatch({ undone_at: "2026-12-09T11:30:00.000Z" })];
+    expect(await latestTemplateImport()).toEqual({ item: null });
+    expect(fake.rpcCalls).toEqual([]);
   });
 
   it("lists a started undo as resumable until the batch is marked undone", async () => {

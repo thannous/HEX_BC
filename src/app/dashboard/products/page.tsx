@@ -29,6 +29,7 @@ import { ProductsQuickFilters } from "@/components/products/ProductsQuickFilters
 import { ProductsTable } from "@/components/products/ProductsTable";
 import { ProductsTableDensityControl } from "@/components/products/ProductsTableDensityControl";
 import { useProductsTableDensity } from "@/components/products/products-table-density";
+import { TemplateImportBanner } from "@/components/products/TemplateImportBanner";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
 import { useProductColumns } from "@/components/products/useProductColumns";
 import { Alert } from "@/components/ui/alert";
@@ -42,6 +43,7 @@ import { canAddToCatalogue } from "@/lib/catalogue/access";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { assignProductsSupplyType, validateDraftProducts } from "@/lib/catalogue/import-review-client";
+import type { LatestTemplateImport } from "@/lib/catalogue/import-review-contract";
 import { PRODUCT_VALIDATION_INCOMPLETE } from "@/lib/catalogue/product-validation";
 import { cn } from "@/lib/utils";
 
@@ -203,6 +205,8 @@ export default function ProductsPage() {
   const priceStatusFilters = searchParams.getAll("price_status");
   const statusFilters = searchParams.getAll("status");
   const catalogueStatusFilters = searchParams.getAll("catalogue_status");
+  /** One import of the company: « voir ces articles » of the banner, or of the history. */
+  const importBatchFilter = searchParams.get("import_batch");
 
   const updateUrl = useCallback(
     (
@@ -279,9 +283,11 @@ export default function ProductsPage() {
     priceStatusFilters.forEach((value) => query.append("price_status", value));
     statusFilters.forEach((value) => query.append("status", value));
     catalogueStatusFilters.forEach((value) => query.append("catalogue_status", value));
+    if (importBatchFilter) query.set("import_batch", importBatchFilter);
     return `/api/catalogue?${query.toString()}`;
   }, [
     catalogueStatusFilters,
+    importBatchFilter,
     supplyTypeFilters,
     direction,
     materialFilters,
@@ -305,6 +311,12 @@ export default function ProductsPage() {
     revalidateOnReconnect: true,
     keepPreviousData: true,
   });
+
+  // The member's latest template import, for the banner and the name of the import filter.
+  const { data: latestImport, mutate: mutateLatestImport } = useSWR<LatestTemplateImport>(
+    "/api/catalogue/import-batches/latest-template", fetchApi, { revalidateOnFocus: false },
+  );
+  const latestTemplateImport = latestImport?.item ?? null;
 
   const products = data?.items ?? [];
   // A selection names the rows on screen: another page or another filter starts an empty one.
@@ -594,9 +606,41 @@ export default function ProductsPage() {
         {isOpeningProduct ? (
           <LoadingState label="Ouverture de la fiche produit…" className="justify-start py-0" />
         ) : null}
+        {latestTemplateImport ? (
+          <TemplateImportBanner
+            latest={latestTemplateImport}
+            onUndone={async (summary) => {
+              setFormError(null);
+              setSuccessMessage(summary);
+              if (importBatchFilter === latestTemplateImport.id) updateUrl({ import_batch: null });
+              await Promise.all([mutate(), mutateLatestImport()]);
+            }}
+            onUndoFailed={(message) => {
+              setSuccessMessage(null);
+              setFormError(message);
+            }}
+          />
+        ) : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
         {!isFormOpen && formError ? <Alert variant="danger">{formError}</Alert> : null}
       </div>
+
+      {importBatchFilter ? (
+        <div
+          role="status"
+          aria-label="Filtre d’import"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm"
+        >
+          <span className="min-w-0 wrap-anywhere">
+            {latestTemplateImport?.id === importBatchFilter && latestTemplateImport.source_name
+              ? `Articles de l’import « ${latestTemplateImport.source_name} »`
+              : "Articles d’un import"}
+          </span>
+          <Button variant="ghost" size="sm" onClick={() => updateUrl({ import_batch: null })}>
+            Retirer ce filtre
+          </Button>
+        </div>
+      ) : null}
 
       <ServerTableFilterBar
         compact
@@ -625,6 +669,7 @@ export default function ProductsPage() {
             price_status: null,
             status: null,
             catalogue_status: null,
+            import_batch: null,
           });
         }}
       />
@@ -827,7 +872,8 @@ export default function ProductsPage() {
           open={isImportHistoryOpen}
           onOpenChange={setIsImportHistoryOpen}
           onChanged={async () => {
-            await mutate();
+            // An undo from the history also ends the banner of that import.
+            await Promise.all([mutate(), mutateLatestImport()]);
           }}
         />
       ) : null}
@@ -839,8 +885,9 @@ export default function ProductsPage() {
           open={isTemplateImportOpen}
           onClose={() => setIsTemplateImportOpen(false)}
           onImported={async () => {
-            await mutate();
-            setSuccessMessage("Produits et tarifs importés, puis actualisés.");
+            // The banner says what the import brought, and leads to its articles.
+            setSuccessMessage(null);
+            await Promise.all([mutate(), mutateLatestImport()]);
           }}
         />
       ) : null}

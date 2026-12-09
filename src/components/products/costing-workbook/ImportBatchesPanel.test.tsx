@@ -130,7 +130,7 @@ describe("ImportBatchesPanel", () => {
     await waitFor(() => expect(sent.filter((call) => call.url === "/api/catalogue/import-batches")).toHaveLength(2));
   });
 
-  // 8. A template import (« modèle produits et tarifs ») is listed with what it did, and is undone
+  // 8. A template import (« modèle produits et tarifs ») is listed with what it did, leads to its articles, and is undone
   //    as a whole once confirmed; once undone it offers nothing.
   it("lists a template import with its counts and an undo of the whole import (8)", async () => {
     const user = userEvent.setup();
@@ -141,6 +141,8 @@ describe("ImportBatchesPanel", () => {
 
     expect(template).toHaveTextContent("Produits et tarifs");
     expect(template).toHaveTextContent("bible-v3.xlsx · 2 400 articles créés, 100 mis à jour · 1 800 tarifs ajoutés");
+    expect(within(template).getByRole("link", { name: "Voir ces articles" }))
+      .toHaveAttribute("href", `/dashboard/products?import_batch=${TEMPLATE}`);
     expect(within(template).queryByRole("button", { name: "Valider les brouillons complets" })).not.toBeInTheDocument();
     expect(within(undone).queryByRole("button")).not.toBeInTheDocument();
     expect(within(undone).queryByRole("link")).not.toBeInTheDocument();

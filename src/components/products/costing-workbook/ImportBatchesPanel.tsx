@@ -13,6 +13,7 @@ import { fetchCatalogueImportBatches, undoCatalogueImport, validateDraftProducts
 import type { CatalogueImportBatch, CatalogueImportBatchPage, UndoImportResult } from "@/lib/catalogue/import-review-contract";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
+import { importedArticlesHref } from "@/lib/catalogue/imported-articles";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 
 import { formatCount, plural } from "./shared";
@@ -201,6 +202,9 @@ function TemplateBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueIm
       </div>
       {batch.undone_at ? null : (
         <div className="flex flex-wrap items-center gap-2">
+          {batch.total > 0 ? (
+            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={importedArticlesHref(batch.id)}>Voir ces articles</Link>
+          ) : null}
           {batch.can_undo ? (
             <Button variant="danger" size="sm" disabled={busy} onClick={onUndo}>Annuler cet import</Button>
           ) : null}

@@ -17,6 +17,7 @@ import {
   type CatalogueImportBatchPage,
   type CatalogueImportBatchPosition,
   type CreateSupplierAliasInput,
+  type LatestTemplateImport,
   type PendingReferencesQuery,
   type PendingSupplierReferencePage,
   type ReviewReferencesInput,
@@ -356,6 +357,36 @@ export async function listCatalogueImportBatches(position?: CatalogueImportBatch
   }));
   const last = items.at(-1);
   return { items, next_cursor: last && rows.length > CATALOGUE_IMPORT_BATCH_PAGE_SIZE ? `${last.created_at},${last.id}` : null };
+}
+
+/**
+ * The member's latest import of the products and prices template, in the active company, that is still in place:
+ * what the products page's banner names, with the articles of that import still without a supplier price.
+ */
+export async function latestTemplateImport(): Promise<LatestTemplateImport> {
+  const { supabase, tenantId, tenantRole, userId } = await getAuthenticatedTenantContext();
+  const latest = await supabase.from("catalogue_import_batches")
+    .select("id, source_name, created_at, template_counts")
+    .eq("tenant_id", tenantId).eq("kind", "product_price_template").eq("created_by", userId)
+    .is("undone_at", null).not("template_counts", "is", null)
+    .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle();
+  if (latest.error) throw mapSupabaseError(latest.error, "Impossible de lire le dernier import.");
+  if (!latest.data) return { item: null };
+  const template = templateImportCountsSchema.parse(latest.data.template_counts);
+  const page = await supabase.rpc("catalogue_products_page", {
+    p_import_batch_id: latest.data.id, p_price_statuses: ["none"], p_page: 1, p_size: 1,
+  });
+  if (page.error) throw mapSupabaseError(page.error, "Impossible de compter les articles sans prix de cet import.");
+  const [first] = (page.data ?? []) as Array<{ total_count?: number | string | null }>;
+  return {
+    item: {
+      id: latest.data.id, source_name: latest.data.source_name, created_at: latest.data.created_at,
+      imported: template.created_products + template.updated_products,
+      without_price: Number(first?.total_count ?? 0),
+      can_undo: canAddToCatalogue(tenantRole),
+      template,
+    },
+  };
 }
 
 const undoAnswerSchema = z.object({

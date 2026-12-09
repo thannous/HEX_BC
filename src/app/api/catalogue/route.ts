@@ -39,6 +39,7 @@ export async function GET(request: Request) {
         price_status: searchParams.getAll("price_status"),
         status: searchParams.getAll("status"),
         catalogue_status: searchParams.getAll("catalogue_status"),
+        import_batch: searchParams.get("import_batch") ?? undefined,
         sort: searchParams.get("sort") ?? "designation",
         dir: searchParams.get("dir") ?? "asc",
         page: parsePositiveIntParam(searchParams.get("page"), badRequest) ?? 1,
