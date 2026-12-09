@@ -108,6 +108,14 @@ describe("two runs", () => {
 });
 
 describe("two surfaces", () => {
+  it("counts exactly ten percent even when the normalised shoelace area rounds upward", () => {
+    const square = (x: number) => [{ x, y: 0 }, { x: x + 0.1, y: 0 }, { x: x + 0.1, y: 0.1 }, { x, y: 0.1 }];
+    const earlier = kept(1, square(0), { itemId: POSTE, kind: "surface" });
+    const compare = (x: number) => checkTraceOverlaps([adding(square(x), { kind: "surface" })], [earlier], { width: 1000, height: 1000 });
+    expect(compare(0.09)[0]?.refused).toBe(true);
+    expect(compare(0.09001)).toEqual([]);
+  });
+
   const theirs = kept(10, room(100, 100, 300, 300), { kind: "surface" });
 
   it("overlap by D88's rule, with what they share", () => {

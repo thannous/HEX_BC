@@ -311,8 +311,14 @@ const ringArea = (ring: Ring) => Math.abs(ring.reduce((sum, [x, y], index) => {
   const [nx, ny] = ring[(index + 1) % ring.length]!;
   return sum + x * ny - nx * y;
 }, 0)) / 2;
+// The same relative tolerance as the SQL writer for strict and inclusive thresholds on floating-point areas.
+const SURFACE_RELATIVE_EPSILON = 1e-12;
+const exceeds = (value: number, threshold: number) => value > threshold * (1 + SURFACE_RELATIVE_EPSILON);
+const enoughShare = (shared: number, area: number) =>
+  area > 0 && shared >= area * HAND_FILL_OVERLAP_MIN_SHARE * (1 - SURFACE_RELATIVE_EPSILON);
+
 /** A piece of a surface too thin to count: a band no thicker than HAND_FILL_OVERLAP_MIN_THICKNESS_PT. */
-const band = (area: number, perimeter: number) => 2 * area <= HAND_FILL_OVERLAP_MIN_THICKNESS_PT * perimeter;
+const band = (area: number, perimeter: number) => !exceeds(2 * area, HAND_FILL_OVERLAP_MIN_THICKNESS_PT * perimeter);
 
 /**
  * What a zone shares with each surface whose box meets its own, the D88 way: the pieces that count (thicker than a
@@ -330,7 +336,7 @@ export function surfaceShares(zone: readonly PlanTracePoint[], surfaces: Readonl
     const area = areaInSquarePoints(surface.points, size);
     try {
       const pieces = roomOutlineIntersectionPieces(ring, outline).filter((piece) => piece.area > 0
-        && (!band(piece.area, piece.perimeter) || 2 * piece.area > area || 2 * piece.area > zoneArea));
+        && (!band(piece.area, piece.perimeter) || exceeds(2 * piece.area, Math.min(area, zoneArea))));
       return { shared: pieces.reduce((sum, piece) => sum + piece.area, 0), area, rings: pieces.map((piece) => piece.outline) };
     } catch {
       return { shared: 0, area, rings: [] as Ring[] };
@@ -347,10 +353,10 @@ export function overlappedSurfaces(shares: ReturnType<typeof surfaceShares>) {
   const { zoneArea, shares: list } = shares;
   const alone = list.flatMap((share, index) => {
     const smaller = Math.min(zoneArea, share.area);
-    return smaller > 0 && share.shared >= HAND_FILL_OVERLAP_MIN_SHARE * smaller ? [index] : [];
+    return enoughShare(share.shared, smaller) ? [index] : [];
   });
   const covered = list.reduce((sum, share) => sum + share.shared, 0);
-  if (zoneArea > 0 && covered >= HAND_FILL_OVERLAP_MIN_SHARE * zoneArea) return list.flatMap((share, index) => (share.shared > 0 ? [index] : []));
+  if (enoughShare(covered, zoneArea)) return list.flatMap((share, index) => (share.shared > 0 ? [index] : []));
   return alone;
 }
 

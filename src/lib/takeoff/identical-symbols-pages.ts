@@ -70,6 +70,7 @@ type Raster = Extract<Awaited<ReturnType<typeof rasterPageRead>>, { raster: unkn
 type Part = "frame" | "vector" | "raster";
 /** The attested bytes as one requester reads them, with its own reading and rights. */
 export type Load = () => Promise<Uint8Array | null>;
+type RasterWaiter = { signal: AbortSignal; deadline: number };
 type CachedPage = {
   key: string;
   bytes?: Promise<Uint8Array | null>;
@@ -79,6 +80,7 @@ type CachedPage = {
   failedUntil?: number;
   /** Requests using the page now: it is never dropped meanwhile. */
   pins: number;
+  rasterWaiters: Set<RasterWaiter>;
   weight: number;
 };
 
@@ -121,7 +123,7 @@ export function identicalSymbolPages() {
       entry = undefined;
     }
     if (entry) pages.delete(key);
-    const kept = entry ?? { key, pins: 0, weight: 0 };
+    const kept = entry ?? { key, pins: 0, weight: 0, rasterWaiters: new Set<RasterWaiter>() };
     // Most recently used last: the first entry is the one to drop.
     pages.set(key, kept);
     kept.pins++;
@@ -164,13 +166,13 @@ export function identicalSymbolPages() {
     const isAborted = () => aborted.aborted;
     // A shared part, awaited with this request's abort; a transient failure is read again while time is left.
     // `from` is the shared read the value came from.
-    async function sharedPart<T extends object>(name: Part, read: () => Promise<T>) {
+    async function sharedPart<T extends object>(name: Part, read: () => Promise<T>, waitDeadline = deadline) {
       let value: T | "aborted" = transient as T;
       let from: Promise<T> | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
         from = shared(entry, name, read);
         value = await until(from, aborted);
-        if (value === "aborted" || !("failed" in value) || value.failed !== "transient" || performance.now() >= deadline - 1_000) break;
+        if (value === "aborted" || !("failed" in value) || value.failed !== "transient" || performance.now() >= waitDeadline - 1_000) break;
       }
       return { value, from };
     }
@@ -199,16 +201,23 @@ export function identicalSymbolPages() {
     // tuning (count-marks-symbol-raster.ts). The page keeps one picture: one of another size is read again in its place.
     const drawn = drawing !== null || ("failed" in vector && vector.drawn === true);
     const edge = drawn ? drawnRenderEdge(box, frame.geometry) : undefined;
-    const kept = await sharedPart("raster", () => readRaster(entry, load, frame, edge));
-    let raster = kept.value;
-    if (raster !== "aborted" && !("failed" in raster) && edge !== undefined && raster.asked !== edge && raster.edge !== edge) {
-      // Only while the page still keeps that picture, checked at once: another request may have replaced it already, and
-      // its new picture is shared rather than read again.
-      if (entry.raster === kept.from) {
-        entry.weight -= raster.raster.ink.byteLength;
-        entry.raster = undefined;
+    const waiter = { signal: aborted, deadline: Math.min(deadline, performance.now() + READ_PAGE_MS) };
+    let raster: Raster | "aborted";
+    entry.rasterWaiters.add(waiter);
+    try {
+      const kept = await sharedPart("raster", () => readRaster(entry, load, frame, edge), waiter.deadline);
+      raster = kept.value;
+      if (raster !== "aborted" && !("failed" in raster) && edge !== undefined && raster.asked !== edge && raster.edge !== edge) {
+        // Only while the page still keeps that picture, checked at once: another request may have replaced it already, and
+        // its new picture is shared rather than read again.
+        if (entry.raster === kept.from) {
+          entry.weight -= raster.raster.ink.byteLength;
+          entry.raster = undefined;
+        }
+        raster = (await sharedPart("raster", () => readRaster(entry, load, frame, edge), waiter.deadline)).value;
       }
-      raster = await part("raster", () => readRaster(entry, load, frame, edge));
+    } finally {
+      entry.rasterWaiters.delete(waiter);
     }
     if (raster === "aborted") return empty("limited");
     if ("failed" in raster) return empty(raster.failed === "failed" ? "unreadable" : raster.failed === "busy" ? "busy" : "limited");
@@ -285,11 +294,23 @@ export function identicalSymbolPages() {
     return oneAtATime(entry, async (): Promise<Raster> => {
       const bytes = await bytesOf(entry, load);
       if (!bytes) return transient;
-      const render = (size: number | undefined) => rasterPageRead({ ...frame, bytes }, performance.now() + READ_PAGE_MS, { edge: size })
-        .catch((): Failure => transient);
+      const pageDeadline = performance.now() + READ_PAGE_MS;
+      // A tap can leave while another is still waiting for the same pixels. Only live
+      // raster waiters can start a render, within their deadline and their original raster budget.
+      const render = (size?: number) => {
+        let deadline = 0;
+        for (const waiter of entry.rasterWaiters) {
+          if (!waiter.signal.aborted) deadline = Math.max(deadline, waiter.deadline);
+        }
+        deadline = Math.min(deadline, pageDeadline);
+        if (deadline - performance.now() < 1) return transient;
+        return rasterPageRead({ ...frame, bytes }, deadline, { edge: size }).catch((): Failure => transient);
+      };
       let read = await render(edge);
-      if (!("raster" in read) && read.failed === "failed" && edge !== undefined && edge > RENDER_EDGE) read = await render(undefined);
-      if (!("raster" in read)) return read;
+      if ("failed" in read && (read.failed === "failed" || read.failed === "timeout") && edge !== undefined && edge > RENDER_EDGE) {
+        read = await render();
+      }
+      if ("failed" in read) return read.failed === "timeout" ? transient : { failed: read.failed };
       entry.weight += read.raster.ink.byteLength;
       trim();
       return { ...read, asked: edge };

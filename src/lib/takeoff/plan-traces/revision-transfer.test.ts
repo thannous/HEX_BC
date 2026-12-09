@@ -315,6 +315,19 @@ describe("projectHandTracesForRevision", () => {
     expect(handTraceToTransferRow(results[0]).review).toBeNull();
   });
 
+  it("keeps transferable traces when another surface of the batch overlaps its poste on the target", () => {
+    const shifted = roomTrace().points.map(({ x, y }) => ({ x: x + 0.1, y }));
+    const traces = [roomTrace(), pipeTrace(), roomTrace({ id: "other", points: shifted })];
+    const project = (existingTargetTraces: HandTraceTransferSource[]) => projectHandTracesForRevision({
+      traces, existingTargetTraces, source: CANVAS, target: CANVAS, raster: makeRaster(), registration: IDENTITY,
+      siteTarget: SITE_50, targetPageSize: PAGE_PT, enforceTargetTraceScale: true,
+      targetHandScale: { from: { x: 0.1, y: 0.1 }, to: { x: 0.3, y: 0.1 }, length: pointsToMetres(200, 50), unit: "m" },
+    }).map(({ status }) => status);
+    expect(project([])).toEqual(["transferable", "transferable", "review"]);
+    expect(project([roomTrace({ id: "kept", points: shifted })])).toEqual(["review", "transferable", "already_present"]);
+    expect(project([roomTrace({ id: "kept", points: shifted, itemId: ITEM_PIPE })])).toEqual(["transferable", "transferable", "review"]);
+  });
+
   it("distinguishes nested surfaces from identical outlines in samePlanSurface", () => {
     const outer = [
       { x: 0.1, y: 0.1 },

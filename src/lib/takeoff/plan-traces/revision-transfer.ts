@@ -19,9 +19,11 @@ import {
 } from "@/lib/takeoff/plan-traces/geometry";
 import {
   HAND_COORDINATE_DECIMALS,
+  HAND_MEASURE_SENTENCES,
   SAME_PATH_TOLERANCE_PT,
   samePlanPath,
 } from "@/lib/takeoff/plan-traces/hand-measures";
+import { overlappedSurfaces, surfaceShares } from "@/lib/takeoff/plan-traces/trace-overlap";
 import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
 import { planTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { distanceToSegment, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
@@ -240,6 +242,7 @@ export function projectHandTracesForRevision(params: ProjectHandTracesParams): P
 
   const intersects = params.changed ?? changedRegion(params.raster);
   const existing = params.existingTargetTraces ?? [];
+  const surfaces = existing.filter((trace) => trace.kind === "surface");
   const sentSet = new Set((params.sentItemIds ?? []).map((id) => id.toLowerCase()));
 
   return params.traces.map((trace) => {
@@ -380,6 +383,15 @@ export function projectHandTracesForRevision(params: ProjectHandTracesParams): P
       };
     }
 
+    if (params.enforceTargetTraceScale && trace.kind === "surface" && validProjectedPoints) {
+      // The confirmed batch writes in preview order. A blocked surface must not prevent the other traces from transferring.
+      const own = surfaces.filter((other) => other.itemId.toLowerCase() === trace.itemId.toLowerCase());
+      if (own.length && overlappedSurfaces(surfaceShares(validProjectedPoints, own, comparisonSize)).length) {
+        return { source: trace, status: "review", statusReason: HAND_MEASURE_SENTENCES.fillOverlap,
+          review: HAND_MEASURE_SENTENCES.fillOverlap, projectedPoints: validProjectedPoints, projectedShape };
+      }
+      surfaces.push({ id: trace.id, itemId: trace.itemId, kind: trace.kind, points: validProjectedPoints });
+    }
     return {
       source: trace,
       status: "transferable",

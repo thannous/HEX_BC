@@ -26,6 +26,7 @@ import { fictionalSheets } from "@/lib/takeoff/bench/count-pins/fiction";
 import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
 import { denseFictionalSheet } from "@/lib/takeoff/identical-symbols-dense.test-utils";
 import { IDENTICAL_SYMBOLS_LIMITS, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
+import { identicalSymbolPages } from "@/lib/takeoff/identical-symbols-pages";
 import { forgetIdenticalSymbolPages } from "@/lib/takeoff/identical-symbols-server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { checkAttestedTakeoffPlan, readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
@@ -340,12 +341,47 @@ describe("POST identical-symbols", () => {
   const failedPicture = { status: "complete", timedOut: false, pageCount: 1,
     pages: [{ page: 1, text: "", textTruncated: false, image: null, imageIssue: "too_large", droppedImages: 0, renderMs: 1, failed: false }] };
 
-  it("renders a drawn page at its usual size when the finer picture cannot be made, and keeps it for the next tap", async () => {
-    vi.mocked(renderPdfPages).mockImplementationOnce(async () => failedPicture as never);
+  it.each([false, true])("keeps the usual picture after a failed fine render (timeout: %s)", async (timedOut) => {
+    vi.mocked(renderPdfPages).mockImplementationOnce(async () => ({ ...failedPicture, timedOut }) as never);
     expect((await answerOf(await post(PROJECT, blankCorner(0.005)))).status).toBe("no_symbol");
     expect(pictureEdges()).toEqual([4800, 1600]);
     expect((await answerOf(await post(PROJECT, blankCorner(0.005)))).status).toBe("no_symbol");
     expect(pictureEdges()).toHaveLength(2);
+  }, 30_000);
+
+  it("spends one page budget when both raster sizes time out", async () => {
+    let now = performance.now();
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const expireRender: typeof renderPdfPages = async (_bytes, options) => {
+      now += options.limits!.timeoutMs!;
+      return { status: "partial", timedOut: true, pageCount: 1, pages: [], missingPages: [1], canvasAvailable: true, durationMs: 0 };
+    };
+    try {
+      vi.mocked(renderPdfPages).mockImplementationOnce(expireRender).mockImplementationOnce(expireRender);
+      const result = await identicalSymbolPages().find("deadline", blankCorner(0.005), 1, now + 15_000,
+        new AbortController().signal, async () => sheets[0].bytes);
+      expect(result.status).toBe("limited");
+      expect(pictureEdges()).toEqual([4800, 1600]);
+    } finally {
+      clock.mockRestore();
+    }
+  }, 30_000);
+
+  it("skips the usual render after the last raster waiter cancels", async () => {
+    const drawing = hold(), pending = hold();
+    const controller = new AbortController();
+    vi.mocked(renderPdfPages).mockImplementationOnce(async () => {
+      drawing.release();
+      await pending.held;
+      return { ...failedPicture, timedOut: true } as never;
+    });
+    const tap = post(PROJECT, blankCorner(0.005), controller.signal);
+    await drawing.held;
+    controller.abort();
+    expect((await answerOf(await tap)).status).toBe("limited");
+    pending.release();
+    await turns();
+    expect(pictureEdges()).toEqual([4800]);
   }, 30_000);
 
   it("reads a finer picture once for two taps that find the page's picture of another size", async () => {

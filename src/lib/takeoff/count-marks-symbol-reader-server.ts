@@ -64,6 +64,11 @@ function deadlineIn(deadline: number, max: number) {
   return Math.max(1, Math.min(max, Math.floor(deadline - performance.now())));
 }
 
+/** Keep up to one second for the usual picture, or half the remaining time on a short deadline. */
+function renderDeadline(edge: number, deadline: number) {
+  return edge !== RENDER_EDGE ? deadline - Math.min(1_000, Math.max(0, deadline - performance.now()) / 2) : deadline;
+}
+
 /** What the search across sheets reads of one page: it reads up to twelve of them in one request. */
 export const SYMBOL_PAGE_LIMITS = { paths: MAX_VECTOR_PATHS, points: MAX_VECTOR_POINTS, timeoutMs: PAGE_TIMEOUT_MS } as const;
 export type SymbolPageLimits = { paths: number; points: number; timeoutMs: number };
@@ -94,14 +99,13 @@ export async function vectorPageRead(source: Source, deadline: number, limits: S
   }
 }
 
-/** The page drawn as ink pixels (at most RENDER_EDGE on its longer side), or null when it cannot be drawn in time. */
 /**
  * A page's pixels for the raster matcher, or why not: `failed` when the picture cannot be made of this page (an image
- * left out as too large, a render that fails), `transient` when it may pass another time (out of time, no canvas).
+ * left out as too large, a render that fails), `timeout` when the renderer ran out of time, and `transient` otherwise.
  */
 export async function rasterPageRead(source: Source, deadline: number, options: { edge?: number; signal?: AbortSignal } = {})
-  : Promise<{ raster: ReturnType<typeof symbolBitmap>; edge: number } | { failed: "failed" | "transient" }> {
-  if (performance.now() >= deadline || options.signal?.aborted) return { failed: "transient" };
+  : Promise<{ raster: ReturnType<typeof symbolBitmap>; edge: number } | { failed: "failed" | "transient" | "timeout" }> {
+  if (deadline - performance.now() < 1 || options.signal?.aborted) return { failed: "transient" };
   const { width, height } = source.geometry;
   const edge = options.edge ?? RENDER_EDGE;
   const rendered = await renderPdfPages(source.bytes, {
@@ -109,11 +113,12 @@ export async function rasterPageRead(source: Source, deadline: number, options: 
     image: { mode: "each", crop: { x0: 0, y0: 0, x1: width, y1: height }, maxScale: 2,
       maxEdgePx: edge, jpegQualities: [92, 82], maxBytes: edge > RENDER_EDGE ? 6_000_000 : 1_500_000 },
     limits: { maxPages: 1, maxEmbeddedImagePixels: MAX_EMBEDDED_IMAGE_PIXELS, maxHeapMb: 384,
-      timeoutMs: deadlineIn(deadline, PAGE_TIMEOUT_MS) },
+      timeoutMs: deadlineIn(renderDeadline(edge, deadline), PAGE_TIMEOUT_MS) },
     signal: options.signal,
   });
   const result = rendered.pages[0];
-  if (rendered.timedOut || !result) return { failed: "transient" };
+  if (rendered.timedOut) return { failed: "timeout" };
+  if (!result || options.signal?.aborted || performance.now() >= deadline) return { failed: "transient" };
   if (result.failed || result.droppedImages || result.imageIssue === "too_large" || result.imageIssue === "render_failed") {
     return { failed: "failed" };
   }
@@ -123,6 +128,7 @@ export async function rasterPageRead(source: Source, deadline: number, options: 
     const fromProject = process.getBuiltinModule("node:module").createRequire(join(process.cwd(), "package.json"));
     const canvas = fromProject("@napi-rs/canvas") as typeof import("@napi-rs/canvas");
     const image = await canvas.loadImage(Buffer.from(result.image.data, "base64"));
+    if (options.signal?.aborted || performance.now() >= deadline) return { failed: "transient" };
     const surface = canvas.createCanvas(image.width, image.height);
     const context = surface.getContext("2d", { alpha: false });
     context.drawImage(image, 0, 0);
@@ -153,17 +159,18 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
    * The example's picture at the size asked, and that size; a finer one that cannot be made (too large to render, out of
    * time) falls back to the usual size, and so does the sheet searched with it.
    */
-  async function rasterSample(edge: number, signal?: AbortSignal): Promise<{ edge: number; sample: ReturnType<typeof cropRasterSymbol> }> {
+  async function rasterSample(edge: number, pageDeadline: number, signal?: AbortSignal): Promise<{ edge: number; sample: ReturnType<typeof cropRasterSymbol> }> {
+    if (signal?.aborted || performance.now() >= pageDeadline) return { edge, sample: null };
     if (!samples.has(edge)) {
-      const rendered = await rasterPage(source, Math.min(deadline, performance.now() + PAGE_TIMEOUT_MS), { edge, signal });
+      const rendered = await rasterPage(source, pageDeadline, { edge, signal });
       // A reading stopped by its request's abort is not the example's picture: nothing is kept of it.
-      if (signal?.aborted) return { edge, sample: null };
+      if (signal?.aborted || performance.now() >= pageDeadline) return { edge, sample: null };
       samples.set(edge, rendered ? cropRasterSymbol(rendered, example) : null);
     }
     const sample = samples.get(edge) ?? null;
-    return !sample && edge !== RENDER_EDGE && !signal?.aborted ? rasterSample(RENDER_EDGE, signal) : { edge, sample };
+    return !sample && edge !== RENDER_EDGE && !signal?.aborted ? rasterSample(RENDER_EDGE, pageDeadline, signal) : { edge, sample };
   }
-  if (!pattern && !(await rasterSample(sourceDrawn ? drawnEdge : RENDER_EDGE, stop?.signal)).sample) return null;
+  if (!pattern && !(await rasterSample(sourceDrawn ? drawnEdge : RENDER_EDGE, sourceDeadline, stop?.signal)).sample) return null;
 
   return async function search(target: Source & { answerId: string; itemId: string; fileId: string; revision: string },
     exclusions: readonly Box[], pageStop?: SymbolReadStop): Promise<SearchPageResult> {
@@ -194,26 +201,26 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
     }
 
     const bothDrawn = drawn && sourceDrawn;
-    let { edge: sampled, sample: template } = await rasterSample(bothDrawn ? drawnEdge : RENDER_EDGE, pageStop?.signal);
-    const rasterDeadline = Math.min(deadline, performance.now() + PAGE_TIMEOUT_MS);
+    const { edge: sampled, sample } = await rasterSample(bothDrawn ? drawnEdge : RENDER_EDGE, pageDeadline, pageStop?.signal);
     // Both drawn: the sheet is rendered at the example's own pixels per point, whatever its paper size, so the pattern
     // keeps its size (within the matcher's) instead of following the sheet's (an A0's example on an A3 sheet). An example
     // at the usual size (its finer picture could not be made) has the sheet at the usual size too.
-    const edgeFor = (sample: typeof template, at: number) => bothDrawn && sample && at !== RENDER_EDGE
+    const edgeFor = (sample: ReturnType<typeof cropRasterSymbol>, at: number) => bothDrawn && sample && at !== RENDER_EDGE
       ? Math.min(DRAWN_RENDER_EDGE, Math.max(1, Math.round(sample.pageWidth / source.geometry.width * Math.max(width, height))))
       : RENDER_EDGE;
+    let template = sample;
     let edge = edgeFor(template, sampled);
-    let raster = template && await rasterPage(target, rasterDeadline, { edge, signal: pageStop?.signal });
+    let raster = template && await rasterPage(target, pageDeadline, { edge, signal: pageStop?.signal });
     // The sheet searched cannot be made finer: both at the usual size.
-    if (template && !raster && edge !== RENDER_EDGE && !pageStop?.aborted()) {
-      ({ edge: sampled, sample: template } = await rasterSample(RENDER_EDGE, pageStop?.signal));
+    if (template && !raster && edge !== RENDER_EDGE && !pageStop?.aborted() && !pageStop?.signal.aborted && performance.now() < pageDeadline) {
+      template = (await rasterSample(RENDER_EDGE, pageDeadline, pageStop?.signal)).sample;
       edge = RENDER_EDGE;
-      raster = template && await rasterPage(target, rasterDeadline, { edge, signal: pageStop?.signal });
+      raster = template && await rasterPage(target, pageDeadline, { edge, signal: pageStop?.signal });
     }
-    if (!template || !raster) return { status: performance.now() >= deadline ? "limit" : "unreadable", marks: [] };
+    if (!template || !raster) return { status: pageStop?.signal.aborted || performance.now() >= pageDeadline ? "limit" : "unreadable", marks: [] };
     const relativeScale = (raster.width / width) / (template.pageWidth / source.geometry.width);
     // The stricter tuning needs both pictures drawn: a scanned example's noise would fail it on a drawn page.
-    const result = matchRasterSymbol(raster, template, { scale: relativeScale, deadline: rasterDeadline, drawing: bothDrawn,
+    const result = matchRasterSymbol(raster, template, { scale: relativeScale, deadline: pageDeadline, drawing: bothDrawn,
       aborted: pageStop?.aborted,
       maxHits: SYMBOL_SEARCH_LIMITS.pageHits, eligible: (centre) => eligible(centre) && onInstallation({ x: centre.x * width, y: centre.y * height }) });
     if (!result.searched) return { status: result.limited ? "limit" : "unreadable", marks: [] };
