@@ -1,5 +1,9 @@
 import { readImportRowStructure } from "./payload";
+import type { EstimateV3PricingStatus } from "@/lib/estimates/engine-v3";
+import { IMPOSED_PU_MAPPING_TARGET } from "@/lib/mappings/target-fields";
+import { parseAmountCents } from "@/lib/numeric-input/parsers";
 import { stripAccents } from "@/lib/text/fold";
+import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -43,7 +47,10 @@ export type ImportStructurePreview = {
     candidate_rows: number;
     high_confidence_candidates: number;
     medium_confidence_candidates: number;
+    // Ordinary rows created at 0 €: no positive PU or total, and no « PU de vente imposé HT » column.
     zero_price_rows: number;
+    // Ordinary rows created « Non chiffrée »: the « PU de vente imposé HT » column is mapped and gives them no PU.
+    not_priced_rows: number;
     ignored_footer_rows: number;
     footer_start_row_index: number | null;
   };
@@ -110,6 +117,64 @@ function hasUsablePrice(mappedRow: JsonRecord) {
   const unitPrice = parseNumericValue(mappedRow.unit_price_ht);
   const total = parseNumericValue(mappedRow.total_ht);
   return (unitPrice !== null && unitPrice > 0) || (total !== null && total > 0);
+}
+
+export type ImposedPuField =
+  | { status: "missing" }
+  | { status: "zero" }
+  | { status: "reserve"; text: string }
+  | { status: "mention"; pricingStatus: EstimateV3PricingStatus }
+  | { status: "invalid" }
+  | { status: "value"; cents: number };
+
+// The whole word « réserve » or « sous réserve », then the end, a blank or a punctuation mark: never « Réservoir ».
+export const RESERVE_MENTION = /^(?:sous\s+)?r[ée]serve(?=$|[\s\p{P}])/iu;
+// The imposed PU column (integer cents of the estimate_items_imposed_pu_check, an int4).
+const IMPOSED_PU_MAX_CENTS = 2_147_483_647;
+
+function isMissingCell(value: unknown) {
+  if (value === null || value === undefined) return true;
+  if (typeof value !== "string") return false;
+  return EMPTY_CELL_SENTINELS.has(value.trim().toLowerCase());
+}
+
+/**
+ * « PU de vente imposé HT », one cell: an amount in euros (two decimals at most in text, a spreadsheet number read to
+ * the cent, D11), « Réserve », a status mention of the unit referential (Inclus, PM, HL, SO, NC), or empty. A PU at 0
+ * is read as empty: never a line priced at 0 €.
+ */
+export function readImposedPuField(value: unknown): ImposedPuField {
+  // Mentions first: « PM » in a price column is « Pour mémoire » here, not the empty cell of the numeric columns.
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (RESERVE_MENTION.test(text)) return { status: "reserve", text };
+    const mention = normalizeMeasurementUnit(text);
+    if (mention.pricingStatus && mention.unitCode === null) {
+      return { status: "mention", pricingStatus: mention.pricingStatus };
+    }
+  }
+  if (isMissingCell(value)) return { status: "missing" };
+  const cents = parseAmountCents(value);
+  if (cents === null || cents < 0 || cents > IMPOSED_PU_MAX_CENTS) return { status: "invalid" };
+  return cents === 0 ? { status: "zero" } : { status: "value", cents };
+}
+
+/**
+ * What an ordinary row's price makes of its line, as the import's normalisation for engine 3 decides it. With « PU de
+ * vente imposé HT » mapped, its PU prices the line, a status (of the unit or the cell) stays that status, an unreadable
+ * PU is refused by name in the detailed preview, and without a PU (empty, 0 or « Réserve ») the line is « Non chiffrée »,
+ * never at 0 €. Without that column, a row with no positive PU or total is at 0 €. The column is mapped when one row
+ * carries it (a row whose cell the file lacks does not).
+ */
+function linePriceOf(mappedRow: JsonRecord, imposedPuColumn: boolean): "priced" | "zero" | "not_priced" | "other" {
+  if (!imposedPuColumn) return hasUsablePrice(mappedRow) ? "priced" : "zero";
+  const imposed = readImposedPuField(mappedRow[IMPOSED_PU_MAPPING_TARGET]);
+  if (imposed.status === "reserve") return "not_priced";
+  const unit = asText(mappedRow.unit);
+  if (unit && normalizeMeasurementUnit(unit).pricingStatus) return "other";
+  if (imposed.status === "value") return "priced";
+  if (imposed.status === "mention" || imposed.status === "invalid") return "other";
+  return "not_priced";
 }
 
 const SUBTOTAL_TITLE_PATTERN = /^sous[- ]?total\b/i;
@@ -186,6 +251,8 @@ export function analyzeImportStructure(rows: ImportStructureRow[]): ImportStruct
   let footerStarted = false;
   let footerStartRowIndex: number | null = null;
   let zeroPriceRows = 0;
+  let notPricedRows = 0;
+  const imposedPuColumn = rows.some((row) => Object.hasOwn(row.mappedRow, IMPOSED_PU_MAPPING_TARGET));
   // Lot 2, sous-lot 2.8: an OPTIMA lot carries a « Sous-total » after each sub-lot (sometimes followed by
   // the lot's own « Sous-total »), then the heading of the next one. Such a « Sous-total » (next titled row:
   // a heading without quantity, or another such « Sous-total »; a line with a quantity further on) is ignored
@@ -223,8 +290,10 @@ export function analyzeImportStructure(rows: ImportStructureRow[]): ImportStruct
     if (candidate) candidates.push(candidate);
 
     const defaultsToSection = candidate?.suggested_kind === "section";
-    if (title && !defaultsToSection && !hasUsablePrice(row.mappedRow)) {
-      zeroPriceRows += 1;
+    if (title && !defaultsToSection) {
+      const price = linePriceOf(row.mappedRow, imposedPuColumn);
+      if (price === "zero") zeroPriceRows += 1;
+      else if (price === "not_priced") notPricedRows += 1;
     }
   }
 
@@ -241,6 +310,7 @@ export function analyzeImportStructure(rows: ImportStructureRow[]): ImportStruct
         (candidate) => candidate.confidence === "medium"
       ).length,
       zero_price_rows: zeroPriceRows,
+      not_priced_rows: notPricedRows,
       ignored_footer_rows: footerRowIndexes.length,
       footer_start_row_index: footerStartRowIndex,
     },

@@ -7,6 +7,7 @@ import {
 } from "@/lib/affaires/import-flow";
 import { toRpcImportItems } from "@/lib/affaires/import-flow-server";
 import { readImportedReserveMark } from "@/lib/estimates/offer-choice";
+import { analyzeImportStructure } from "@/lib/imports/structure";
 import { guessTargetFieldFromColumn } from "@/lib/mappings/server";
 
 // « PU de vente imposé HT » : les PU de vente établis hors de l'outil entrent comme PU imposés du moteur 3.
@@ -118,6 +119,25 @@ describe("PU de vente imposé HT à l'import (moteur 3)", () => {
       .toBe(EXPECTED_IMPOSED_TOTAL_CENTS + 10_000);
     const payload = toRpcImportItems(result.validItems);
     expect(payload.filter((item) => item.item_type === "line" && "imposed_pu_ht_cents" in item)).toHaveLength(5);
+  });
+
+  // Recette : la structure et la confirmation annonçaient toutes les lignes « à 0 € » quand l'aperçu détaillé comptait
+  // des PU imposés et des lignes sans PU. Le résumé de structure classe chaque ligne comme la création.
+  it("annonce dans la structure les lignes « Non chiffrée » de la création, et aucune ligne à 0 €", () => {
+    const rows = [...IMPOSED_ROWS, ...OTHER_ROWS];
+    const created = normalizeMappedRowsForEstimateCreation(rows, V3_PREVIEW);
+    const structure = (mapped: (row: (typeof rows)[number]) => Record<string, unknown>) => analyzeImportStructure(
+      rows.map((source) => ({ id: source.id, rowIndex: source.payload.row_index, rawRow: {}, mappedRow: mapped(source) })));
+
+    const imposed = structure((source) => source.payload.mapped_row).summary;
+    expect(imposed).toMatchObject({ zero_price_rows: 0, not_priced_rows: 6 });
+    expect(imposed.not_priced_rows).toBe((created.imposedPu?.withoutPuLines ?? 0) + (created.imposedPu?.reserveLines ?? 0));
+    expect(created.zeroPriceRows).toBe(0);
+
+    // Sans la colonne, une ligne sans prix reste annoncée à 0 €, comme avant.
+    const withoutColumn = structure((source) => Object.fromEntries(
+      Object.entries(source.payload.mapped_row).filter(([key]) => key !== "imposed_pu_ht"))).summary;
+    expect(withoutColumn).toMatchObject({ zero_price_rows: rows.length, not_priced_rows: 0 });
   });
 
   it("garde la réserve du fichier identifiable sur la ligne créée", () => {

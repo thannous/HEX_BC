@@ -29,6 +29,8 @@ import {
 } from "@/lib/imports/payload";
 import {
   EMPTY_CELL_SENTINELS,
+  readImposedPuField,
+  RESERVE_MENTION,
   resolveImportRowTitle,
   resolveImportStructure,
   type ImportStructureDecision,
@@ -323,40 +325,6 @@ function readControlCentsForV3(value: unknown): number | null {
   if (isMissingNumericValue(value)) return null;
   const euros = typeof value === "number" ? value : parseDecimalInput(value, { currency: "EUR" });
   return euros === null || !Number.isFinite(euros) || euros < 0 ? null : controlCents(euros);
-}
-
-type ImposedPuField =
-  | { status: "missing" }
-  | { status: "zero" }
-  | { status: "reserve"; text: string }
-  | { status: "mention"; pricingStatus: EstimateV3PricingStatus }
-  | { status: "invalid" }
-  | { status: "value"; cents: number };
-
-// The whole word « réserve » or « sous réserve », then the end, a blank or a punctuation mark: never « Réservoir ».
-const RESERVE_MENTION = /^(?:sous\s+)?r[ée]serve(?=$|[\s\p{P}])/iu;
-// The imposed PU column (integer cents of the estimate_items_imposed_pu_check, an int4).
-const IMPOSED_PU_MAX_CENTS = 2_147_483_647;
-
-/**
- * « PU de vente imposé HT », one cell: an amount in euros (two decimals at most in text, a spreadsheet number read to
- * the cent, D11), « Réserve », a status mention of the unit referential (Inclus, PM, HL, SO, NC), or empty. A PU at 0
- * is read as empty: never a line priced at 0 €.
- */
-function readImposedPuField(value: unknown): ImposedPuField {
-  // Mentions first: « PM » in a price column is « Pour mémoire » here, not the empty cell of the numeric columns.
-  if (typeof value === "string") {
-    const text = value.trim();
-    if (RESERVE_MENTION.test(text)) return { status: "reserve", text };
-    const mention = normalizeMeasurementUnit(text);
-    if (mention.pricingStatus && mention.unitCode === null) {
-      return { status: "mention", pricingStatus: mention.pricingStatus };
-    }
-  }
-  if (isMissingNumericValue(value)) return { status: "missing" };
-  const cents = parseAmountCents(value);
-  if (cents === null || cents < 0 || cents > IMPOSED_PU_MAX_CENTS) return { status: "invalid" };
-  return cents === 0 ? { status: "zero" } : { status: "value", cents };
 }
 
 const IMPORT_V3_LINE_ID = "00000000-0000-4000-8000-000000000000";
