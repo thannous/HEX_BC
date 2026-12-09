@@ -132,6 +132,16 @@ La présence d’un diamètre et d’un matériau lus a déjà laissé passer de
 
 Le recadrage entoure les tronçons pour rendre les libellés lisibles. Un total trop étalé ferait revoir presque toute la feuille et risquerait de faire réécrire tous ses tronçons à partir d’une seule réponse. Une correction par le modèle reste incertaine.
 
+## Liaisons verticales
+
+La rubrique « Liaisons verticales » des métrés de l’affaire déclare à la main les chutes, colonnes montantes et colonnes sèches (`EU.1`, `CS.B1`), rangées par gaine (« GT n ») ou hors gaine. Une liaison se découpe en tronçons entre deux niveaux du bâtiment validés au cadrage.
+
+- Hauteur : la différence des deux altitudes, dans le même bâtiment et le même référentiel ; sinon « à compléter », ou la hauteur saisie. Des natures différentes (fini, brut) sont signalées.
+- Longueur : hauteur plus complément. Dalles traversées : écart des rangs, une de moins quand le tronçon s’arrête sous la dalle haute.
+- Un niveau retiré de la pile garde son nom sur le tronçon, qui sort des totaux. Un tracé que la pile rend descendant ou chevauchant sort ses tronçons des totaux.
+- Totaux par nature, matériau et diamètre, pour l’affaire et sous chaque gaine. La casse, les espaces et « Ø », « DN » ou « diam. » ne séparent pas une ligne. Chaque ligne dit ses tronçons à compléter.
+- Rien ne passe dans un poste ou un devis ; l’enregistrement vérifie la révision de la rubrique et celle de la pile.
+
 ## Règles à couvrir par des tests
 
 - La confirmation de structure atteste le même ensemble ordonné de lignes pendant une réécriture, y compris pour un import historique.
