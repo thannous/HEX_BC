@@ -41,13 +41,13 @@ export async function postItemListCommand(url: string, body: unknown, unanswered
   return { kind: "refused", status: response.status, message: payload?.error?.message ?? "La liste des postes n’a pas pu être enregistrée." };
 }
 
-/** A new list revision updates both the open item table and the server-rendered list panel. */
+/** A new list revision updates the open item table, the preparation’s « Postes à mesurer » and the server-rendered list panel. */
 export function useRefreshItemList(projectId: string) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
   return async () => {
     await mutate(key => Array.isArray(key) && key[2] === projectId
-      && (key[0] === "item-table" || key[0] === "unlisted-finds"));
+      && (key[0] === "item-table" || key[0] === "unlisted-finds" || key[0] === "preparation-item-list"));
     router.refresh();
   };
 }

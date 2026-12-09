@@ -15,7 +15,7 @@ import {
   createEstimateViaWizard, recordEvidence,
 } from "../critical/fixtures";
 import { hydratedUi } from "../critical/hydration-support";
-import { openPreparationStep, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
+import { openPreparationStep, openStepContent, takeoffPreparationPage, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { readPlanSets } from "../critical/plans-support";
 import {
   chatGptLocalServer, liveProbePath, writeDecisionsControl, writePlanFixture, type ChatGptLocalServer,
@@ -449,42 +449,53 @@ if (!existsSync(liveProbePath)) test("TI734 waits for approval of plan-derived p
     // The brief reviewed above stays the one launched: its review is not lost on the way.
     expect((await readOwnedBrief(projectId))?.updated_at).toBe(reviewedBrief);
     await expect(preparation.getByText("Le brief sera confirmé au lancement.", { exact: true })).toBeVisible();
+
+    // With the measuring order active, the launch reads a list of items: without one retained, « Lancer le métré » waits
+    // and names the step that sets it. The list is proposed from the plans and validated there, before any launch.
     await openPreparationStep(preparation, "Vérifier et lancer");
     await validateTakeoffPreparation(preparation);
-    await preparation.getByRole("button", "Lancer le métré", { exact: true }).click();
-
-    await expect.poll(async () => (await readOwnedLaunchRequests(projectId)).map(({ state, reason_code }) => [state, reason_code]),
-      DEV_SERVER_WORK).toEqual([["blocked", "ITEM_LIST_TO_PREPARE"]]);
+    const launch = preparation.getByRole("button", "Lancer le métré", { exact: true });
+    await expect(preparation.getByRole("button", "Choisissez les postes à mesurer.", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(launch).toBeDisabled();
     const revisions = () => owner.client.from("takeoff_list_revisions").select("id, revision, item_count, sources").eq("project_id", projectId);
     expect((await revisions()).data).toEqual([]);
-    expect(await readOwnedAffaireJobs(projectId)).toEqual([]);
+    expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
 
-    const listUrl = "/dashboard/affaires/" + projectId + "/takeoff?postes=liste";
-    await ui.app.open(listUrl);
-    const generate = screen.getByRole("button", "Proposer les postes depuis les plans", { exact: true });
-    await expect(generate).toBeVisible(DEV_SERVER_WORK);
-    await generate.click();
-    await expect(screen.getByRole("heading", "Proposition de métré · 5 postes", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(screen.getByRole("group", "Distribution verticale et gaines techniques", { exact: true })).toContainText("Colonne de ventilation");
-    await expect(screen.getByText(name + " · page 1 · CTA-01 dans le local technique", { exact: true })).toBeVisible();
+    await openPreparationStep(preparation, "Postes à mesurer");
+    const postes = openStepContent(preparation, "Postes à mesurer");
+    await postes.getByRole("button", "Proposer depuis les plans", { exact: true }).click();
+    await postes.getByRole("button", "Proposer les postes depuis les plans", { exact: true }).click();
+    await expect(postes.getByRole("heading", "Proposition de métré · 5 postes", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect(postes.getByRole("group", "Distribution verticale et gaines techniques", { exact: true })).toContainText("Colonne de ventilation");
+    await expect(postes.getByText(name + " · page 1 · CTA-01 dans le local technique", { exact: true })).toBeVisible();
     expect((await revisions()).data).toEqual([]);
-    expect(await readOwnedAffaireJobs(projectId)).toEqual([]);
+    expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
 
-    await screen.getByRole("checkbox", /Panoplie de comptage thermique/).uncheck();
-    await screen.getByRole("button", "Valider les postes retenus", { exact: true }).click();
+    await postes.getByRole("checkbox", /Panoplie de comptage thermique/).uncheck();
+    await postes.getByRole("button", "Valider les postes retenus", { exact: true }).click();
     await expect.poll(async () => (await revisions()).data?.map(({ revision, item_count }) => [revision, item_count]), DEV_SERVER_WORK)
       .toEqual([[1, 4]]);
     const [recorded] = (await revisions()).data!;
     expect(recorded.sources).toMatchObject({ kind: "dossier", cctp: [], plans: [{ name, pages: [1] }] });
-    // The consumer checks a blocked list again after two minutes, on its next polling pass.
+    expect(await readOwnedAffaireJobs(projectId)).toEqual([]);
+
+    // The list validated for the plans the launch reads lets it go: the recap names it, and the detailed measurement
+    // reads only the posts retained.
+    await openPreparationStep(preparation, "Vérifier et lancer");
+    await expect(preparation.getByRole("region", "Ce que vous lancez", { exact: true }))
+      .toContainText("Proposée depuis les plans · 4 postes", DEV_SERVER_WORK);
+    await validateTakeoffPreparation(preparation);
+    await expect(launch).toBeEnabled(DEV_SERVER_WORK);
+    await launch.click();
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId)).map(({ state, outcome }) => [state, outcome]),
       { timeout: 220_000 }).toEqual([["closed", "success"]]);
+    expect((await readOwnedLaunchRequests(projectId)).map(({ reason_code }) => reason_code)).not.toContain("ITEM_LIST_TO_PREPARE");
     const [job] = await readOwnedAffaireJobs(projectId);
     const measurement = await owner.client.from("takeoff_items").select("designation, quantity").eq("job_id", job.id);
     expect(measurement.data?.find(({ designation }) => designation === "Cassette intérieure quatre voies")?.quantity).toBe(1);
     expect(measurement.data?.some(({ designation }) => designation === "Panoplie de comptage thermique")).toBe(false);
 
-    await ui.app.open(listUrl);
+    await ui.app.open("/dashboard/affaires/" + projectId + "/takeoff?postes=liste");
     await browser.reload();
     await expect(screen.getByRole("table", "Postes à mesurer")).toContainText("Cassette intérieure quatre voies", DEV_SERVER_WORK);
     await expect(screen.getByRole("table", "Postes à mesurer")).not.toContainText("Panoplie de comptage thermique");

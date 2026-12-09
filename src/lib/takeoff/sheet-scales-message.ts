@@ -1,7 +1,7 @@
 import { plural } from "@/lib/text/plural";
 
 /**
- * What « Retenir les échelles renseignées » of the preparation (BatchSheetScales) did: how many sheets were retained
+ * What « Retenir les échelles » of the preparation (BatchSheetScales) did: how many sheets were retained
  * with their ratio, how many stay without one (left blank, or carrying several local scales) and in review. None
  * retained changes nothing and is said as such, never as a success.
  */

@@ -20,7 +20,7 @@ import {
   type ItemListViewPoste as Poste,
 } from "@/lib/takeoff/item-list-server";
 import { itemListChangedFacts, itemListTemplateReferenceChange } from "@/lib/takeoff/item-list-change-facts";
-import type { ItemListPrepareReason } from "@/lib/takeoff/item-list-sources-server";
+import { ITEM_LIST_PREPARE_LABELS } from "@/lib/takeoff/item-list-prepare-labels";
 import { formatItemCount } from "@/lib/takeoff/item-table-labels";
 import { workbookRowLabel } from "@/lib/imports/row-location";
 import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
@@ -46,16 +46,7 @@ const ISSUE_LABELS = {
 };
 /** The first changes shown at once; the others open below them, before the gesture. */
 const CHANGES_SHOWN = 20;
-const PREPARE_LABELS: Record<ItemListPrepareReason, string> = {
-  document_without_import: "DPGF à préparer : la pièce du dossier n’est pas encore importée.",
-  import_in_progress: "DPGF à préparer : l’import est en cours.",
-  import_failed: "DPGF à préparer : l’import a échoué, importez de nouveau la DPGF.",
-  mapping_missing: "DPGF à préparer : choisissez les colonnes de l’import.",
-  mapping_draft: "DPGF à préparer : la correspondance des colonnes n’est pas validée.",
-  rows_incomplete: "DPGF à préparer : les lignes de l’import sont incomplètes.",
-  rows_unattested: "DPGF à préparer : des lignes de l’import n’ont pas de correspondance.",
-  document_mismatch: "DPGF à préparer : l’import ne correspond plus à la pièce du dossier.",
-};
+const PREPARE_LABELS = ITEM_LIST_PREPARE_LABELS;
 const CAUSE_LABELS = { initial: "Première liste", proposal: "Révision acceptée", item_added: "Poste ajouté" };
 const referenceFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 type Query = Record<string, string | string[] | undefined>;

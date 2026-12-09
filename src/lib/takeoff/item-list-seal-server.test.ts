@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 
 import { createSupabaseFake, servedRows, type FakeQuery } from "@/lib/takeoff/metre-m3.test-utils";
 import { sealedMeasuringOrder } from "./item-list-seal-server";
+import { isItemListSealable } from "./item-list-server";
 
 const input = { tenantId: "tenant", projectId: "project", payerId: "payer", perPlan: true, plans: [] };
 const none = () => ({ data: [], error: null, count: 0 });
@@ -76,6 +77,80 @@ describe("the measuring order a launch request seals", () => {
     });
     await expect(selectable([2, 4])).resolves.toMatchObject({ approvedPlanIds: ["plan"] });
     await expect(selectable([1, 2, 4])).resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+  });
+
+  // The preparation's « Postes à mesurer » asks the seal's own rule, read only: the same plans, the same answer.
+  it("tells the preparation whether its plans would find the list, by the seal's rule", async () => {
+    const revision = { id: "revision-1", revision: 1, cause: "initial",
+      sources: { kind: "dossier", planSetId: "set", plans: [{ id: "plan", sha256: "version-a", pages: [2], allPages: false }] },
+      item_count: 1, content_sha256: "a".repeat(64), created_by: "payer", created_at: "2026-11-21T00:00:00Z",
+      intent_key: "k", tenant_id: "tenant", project_id: "project" };
+    const entry = { item_id: "poste", revision_id: revision.id, source_key: '["dossier","cta"]', label: "Centrale de traitement d’air",
+      qualifiers: {}, sections: [], origin: { kind: "dossier", key: "cta", evidence: [{ name: "CVC.pdf", documentId: "plan", page: 2, indication: "CTA-01" }] },
+      reference_quantity: null };
+    const fake = createSupabaseFake({ tables: {
+      takeoff_list_revisions: (query: FakeQuery) => servedRows([revision], query),
+      takeoff_list_revision_entries: (query: FakeQuery) => servedRows([entry], query),
+      takeoff_list_item_sources: none,
+    } });
+    const plan = { kind: "plan", active: true, plan_set_id: "set", document_id: "plan", content_hash: "version-a", pages: [2] };
+    const ready = (changes: object) => isItemListSealable(fake.client as never, { ...input, plans: [{ ...plan, ...changes }] as never });
+    await expect(ready({})).resolves.toBe(true);
+    await expect(ready({ content_hash: "version-b" })).resolves.toBe(false);
+    await expect(ready({ pages: [1, 2] })).resolves.toBe(false);
+
+    const toPrepare = createSupabaseFake({ tables: { takeoff_list_revisions: none, dpgf_imports: none,
+      affaire_intake_documents: () => ({ data: [{ id: "doc" }], error: null }) } });
+    await expect(isItemListSealable(toPrepare.client as never, input)).resolves.toBe(false);
+  });
+
+  // A preparation not launched yet holds no hash of its plans: the readiness compares the hashes its launch would seal,
+  // and the launch, sealing them, finds the same list.
+  it("answers for a preparation not hashed yet as its launch's seal answers, reading hashes only for a list from the plans", async () => {
+    const revision = { id: "revision-1", revision: 1, cause: "initial",
+      sources: { kind: "dossier", planSetId: "set", plans: [{ id: "plan", sha256: "version-a", pages: [2], allPages: false }] },
+      item_count: 1, content_sha256: "a".repeat(64), created_by: "payer", created_at: "2026-11-21T00:00:00Z",
+      intent_key: "k", tenant_id: "tenant", project_id: "project" };
+    const entry = { item_id: "poste", revision_id: revision.id, source_key: '["dossier","cta"]', label: "Centrale de traitement d’air",
+      qualifiers: {}, sections: [], origin: { kind: "dossier", key: "cta", evidence: [{ name: "CVC.pdf", documentId: "plan", page: 2, indication: "CTA-01" }] },
+      reference_quantity: null };
+    const fake = createSupabaseFake({
+      rpc: { takeoff_item_list_order_is_active: () => ({ data: true, error: null }) },
+      tables: {
+        takeoff_list_revisions: (query: FakeQuery) => servedRows([revision], query),
+        takeoff_list_revision_entries: (query: FakeQuery) => servedRows([entry], query),
+        takeoff_list_item_sources: none,
+      },
+    });
+    const unhashed = { kind: "plan", active: true, plan_set_id: "set", document_id: "plan", content_hash: null, pages: [2] };
+    const sealedBytes = (hash: string) => vi.fn(async (plans: readonly object[]) => plans.map((plan) => ({ ...plan, content_hash: hash })));
+    const readyFor = (hashPlans?: ReturnType<typeof sealedBytes>) => isItemListSealable(fake.client as never,
+      { ...input, plans: [unhashed] as never, ...(hashPlans && { hashPlans: hashPlans as never }) });
+
+    const sameBytes = sealedBytes("version-a");
+    await expect(readyFor(sameBytes)).resolves.toBe(true);
+    expect(sameBytes).toHaveBeenCalledOnce();
+    // The launch seals the same plans with the hashes of their bytes: the same list.
+    await expect(sealedMeasuringOrder(fake.client as never, { ...input, plans: [{ ...unhashed, content_hash: "version-a" }] as never }))
+      .resolves.toMatchObject({ order: { kind: "item_list", list: { revision_id: "revision-1" } } });
+    // Other bytes than the list was proposed from: no list, here as at the launch.
+    await expect(readyFor(sealedBytes("version-b"))).resolves.toBe(false);
+    await expect(sealedMeasuringOrder(fake.client as never, { ...input, plans: [{ ...unhashed, content_hash: "version-b" }] as never }))
+      .resolves.toEqual({ blocked: "ITEM_LIST_TO_PREPARE" });
+    // Left without the hashes its launch would seal, the plan matches no list: hence the readiness reads them.
+    await expect(readyFor()).resolves.toBe(false);
+
+    // A plan that holds its hash is not read again, nor any plan of a list that does not come from the plans.
+    const hashedRead = sealedBytes("version-a");
+    await expect(isItemListSealable(fake.client as never, { ...input, plans: [{ ...unhashed, content_hash: "version-a" }] as never,
+      hashPlans: hashedRead as never })).resolves.toBe(true);
+    expect(hashedRead).not.toHaveBeenCalled();
+    const toPrepare = createSupabaseFake({ tables: { takeoff_list_revisions: none, dpgf_imports: none,
+      affaire_intake_documents: () => ({ data: [{ id: "doc" }], error: null }) } });
+    const dpgfRead = sealedBytes("version-a");
+    await expect(isItemListSealable(toPrepare.client as never, { ...input, plans: [unhashed] as never, hashPlans: dpgfRead as never }))
+      .resolves.toBe(false);
+    expect(dpgfRead).not.toHaveBeenCalled();
   });
 
   // Fix round, point 9: a revision with no item (a DPGF of structural rows only) asks nothing: the free extraction.

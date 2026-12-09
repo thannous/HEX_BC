@@ -19,9 +19,12 @@ export const LAUNCH_TAKEOFF = /^(?:Confirmer et lancer|Lancer) le métré$/;
 
 type Container = Awaited<ReturnType<typeof openTakeoffOptions>>;
 
-export type PreparationStep = "Mes documents" | "Ce que je veux mesurer" | "Points à préciser" | "Vérifier et lancer";
+export type PreparationStep = "Mes documents" | "Ce que je veux mesurer" | "Postes à mesurer" | "Points à préciser" | "Vérifier et lancer";
 
-/** The page shows one of its four steps at a time: opens `title` unless it is already the current one. */
+/**
+ * The page shows one of its steps at a time (« Postes à mesurer » only where a launch reads a list of items): opens
+ * `title` unless it is already the current one.
+ */
 export async function openPreparationStep(page: Container, title: PreparationStep) {
   const step = page.getByRole("navigation", "Étapes de préparation du métré", { exact: true }).getByRole("button", new RegExp(`${title}$`));
   if ((await step.getAttribute("aria-current")) !== "step") await step.click();
@@ -36,16 +39,34 @@ export function openStepContent(page: Container, title: PreparationStep) {
   return page.getByRole("region", new RegExp(`${title}$`));
 }
 
-const CONFIRMATIONS: Record<PreparationStep, readonly RegExp[]> = {
+/** The page's one confirmation, under « Ce que vous lancez » in its last step: it gives every confirmation at once. */
+export const RECAP_CONFIRMATION = "Je confirme ce récapitulatif";
+
+/** The dialog's own confirmations, step by step (TakeoffPreparationFields). */
+const DIALOG_CONFIRMATIONS: Partial<Record<PreparationStep, readonly RegExp[]>> = {
   "Mes documents": [/^Je confirme les documents et les pages à analyser$/],
   "Ce que je veux mesurer": [/^Je confirme (cet objectif|ces objectifs)$/, /^Je confirme ce périmètre$/],
-  "Points à préciser": [/^Je confirme les conventions de mesure$/],
-  "Vérifier et lancer": [/^Je confirme la destination et la revue des résultats$/],
+  "Points à préciser": [/^Je confirme l’unité, la base de mesure et les réponses ci-dessus$/],
+  "Vérifier et lancer": [/^Je confirme : résultats /],
 };
 
+/** The page asks one confirmation, on its last step; the dialog one or two per step. */
+async function isPreparationPage(page: Container) {
+  return await page.getByLabel(RECAP_CONFIRMATION, { exact: true }).count() > 0;
+}
+
+/**
+ * Confirms what `title` holds. On the page every confirmation is the recap's, on « Vérifier et lancer »: confirming an
+ * earlier step there confirms the whole recap, as the member would once back on the last step.
+ */
 export async function confirmPreparationStep(page: Container, title: PreparationStep) {
+  if (await isPreparationPage(page)) {
+    await openPreparationStep(page, "Vérifier et lancer");
+    await page.getByLabel(RECAP_CONFIRMATION, { exact: true }).check();
+    return;
+  }
   await openPreparationStep(page, title);
-  for (const label of CONFIRMATIONS[title]) {
+  for (const label of DIALOG_CONFIRMATIONS[title] ?? []) {
     await page.getByLabel(label).check();
   }
 }
@@ -55,6 +76,7 @@ export async function validateTakeoffPreparation(page: Container) {
   const options = page.getByRole("button", "Options du métré", { exact: true });
   await expect.poll(async () => await navigation.isVisible() || await options.isVisible(), { timeout: 30_000 }).toBe(true);
   if (!(await navigation.isVisible())) await options.click();
+  if (await isPreparationPage(page)) return confirmPreparationStep(page, "Vérifier et lancer");
   for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"] as const) {
     await confirmPreparationStep(page, title);
   }
@@ -207,10 +229,10 @@ async function fillLegacyTakeoffPreparation(dialog: Container, input: Preparatio
   const unit = dialog.getByLabel("Unité de restitution", { exact: true });
   if (await unit.isVisible()) await unit.fill(input.unit ?? "u");
   await dialog.getByLabel("Base de mesure", { exact: true }).selectOption({ value: "documented" });
-  if (input.confirm !== false) await dialog.getByLabel("Je confirme les conventions de mesure", { exact: true }).check();
+  if (input.confirm !== false) await dialog.getByLabel("Je confirme l’unité, la base de mesure et les réponses ci-dessus", { exact: true }).check();
   await dialog.getByRole("button", /Vérifier et lancer$/).click();
   await dialog.getByLabel("Responsable de la revue", { exact: true }).fill("Réviseur ARMY");
-  if (input.confirm !== false) await dialog.getByLabel("Je confirme la destination et la revue des résultats", { exact: true }).check();
+  if (input.confirm !== false) await dialog.getByLabel(/^Je confirme : résultats /).check();
   return dialog;
 }
 

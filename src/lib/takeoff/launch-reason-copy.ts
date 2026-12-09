@@ -49,6 +49,8 @@ export const TAKEOFF_REASON_COPY = {
   itemListToPrepare: {
     label: "Validez la liste des postes depuis les plans, choisissez le gabarit de repli ou préparez le DPGF dans les détails du métré.",
   },
+  // The same reason on a reading launched but not started, beside what its preparation says.
+  startsOnceItemsChosen: { label: "Démarre dès que les postes sont choisis." },
   evaluationFailed: { label: "La vérification du dossier a échoué plusieurs fois. Reprenez la demande pour réessayer." },
   superseded: {
     label: "Métré automatique remplacé par une relance de l’analyse : une nouvelle analyse se lance depuis les options du métré.",

@@ -125,8 +125,8 @@ async function validateDialog(user: ReturnType<typeof userEvent.setup>) {
   const steps = [
     [/Mes documents/, /^Je confirme les documents/],
     [/Ce que je veux mesurer/, /^Je confirme (cet objectif|ces objectifs)$/, /^Je confirme ce périmètre$/],
-    [/Points à préciser/, /^Je confirme les conventions/],
-    [/Vérifier et lancer/, /^Je confirme la destination/],
+    [/Points à préciser/, /^Je confirme l’unité, la base de mesure/],
+    [/Vérifier et lancer/, /^Je confirme : résultats/],
   ];
   for (const [title, ...labels] of steps) {
     await user.click(screen.getByRole("button", { name: title }));
@@ -748,7 +748,7 @@ await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectCon
     view.rerender(<TakeoffPreparationPanel {...props} estimateVersionId={chosenVersionId} onLaunch={vi.fn()} />);
     await openOptions();
     await user.click(screen.getByRole("button", { name: "Utiliser la version cible sélectionnée" }));
-    expect(await screen.findByLabelText("Je confirme la destination et la revue des résultats")).not.toBeChecked();
+    expect(await screen.findByLabelText(/^Je confirme : résultats/)).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Enregistrer maintenant" }));
     await waitFor(() => expect(actions.save).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: 5, draft: expect.objectContaining({ destination: expect.objectContaining({ estimate_version_id: chosenVersionId, confirmed: false }) }) })));
     expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeDisabled();

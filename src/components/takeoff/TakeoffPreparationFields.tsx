@@ -6,10 +6,8 @@ import Link from "next/link";
 import { TakeoffCalibrationReferencePicker } from "@/components/takeoff/TakeoffCalibrationReferencePicker";
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NumberedItems } from "@/components/ui/numbered-items";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { reconcileTakeoffPageTriageStatuses } from "@/lib/takeoff/page-triage";
@@ -35,7 +33,7 @@ export function sourceRole(kind: TakeoffPreparation["sources"][number]["kind"]) 
 }
 
 /** Under a reservation the reader of plans is not told (`planReadingReservationReach`), why. */
-const RESERVATION_NOT_TOLD: Record<Exclude<PlanReadingReservationReach, "told">, string> = {
+export const RESERVATION_NOT_TOLD: Record<Exclude<PlanReadingReservationReach, "told">, string> = {
   piece_not_read: "Non transmise au lecteur de plans, réponse comprise : elle est rattachée à une pièce qu’aucune lecture ne reçoit (DPGF ou annexe), réservée à la comparaison ou au membre.",
   piece_missing: "Non transmise au lecteur de plans, réponse comprise : la pièce à laquelle elle est rattachée n’est plus dans la préparation.",
   content_withheld: "Non transmise au lecteur de plans, réponse comprise : elle est rattachée au CCTP, et sa question ou sa réponse porte une quantité, un prix ou un nombre que le lecteur ne reçoit pas.",
@@ -261,54 +259,6 @@ export function PreparationUnknownFields({ draft, onChange, projectId, available
   </fieldset>)}</>;
 }
 
-const UNKNOWN_TAGS: Record<TakeoffPreparation["unknowns"][number]["status"], { label: string; variant: "warning" | "success" | "neutral" }> = {
-  open: { label: "À trancher", variant: "warning" },
-  answered: { label: "Répondu", variant: "success" },
-  accepted: { label: "Réserve acceptée", variant: "neutral" },
-  excluded: { label: "Exclu", variant: "neutral" },
-};
-
-/**
- * The points to clarify of the page, as numbered items: the question on one line with its state in words, why it
- * matters in one sentence, then its answer, owner and decision. Same fields and names as `PreparationUnknownFields`.
- */
-export function PreparationUnknownItems({ draft, onChange, projectId, availableSources, orderedQuestionIds, effectiveSources = draft.sources }: {
-  draft: TakeoffPreparation; onChange: (draft: TakeoffPreparation) => void; projectId: string;
-  availableSources: PreparationSourceOption[]; orderedQuestionIds: string[];
-  effectiveSources?: TakeoffPreparation["sources"];
-}) {
-  const update = (id: string, patch: Partial<TakeoffPreparation["unknowns"][number]>) =>
-    onChange({ ...draft, unknowns: draft.unknowns.map((item) => item.id === id ? { ...item, ...patch } : item) });
-  return <NumberedItems label="Points à préciser" items={orderTakeoffPreparationQuestions(draft.unknowns, orderedQuestionIds).map((unknown) => {
-    const tag = UNKNOWN_TAGS[unknown.status];
-    const sourceName = unknown.source_document_id
-      ? draft.sources.find((source) => source.document_id === unknown.source_document_id)?.document_name ?? unknown.source_document_id : null;
-    const reach = planReadingReservationReach(effectiveSources, unknown);
-    return {
-      id: unknown.id,
-      title: unknown.question,
-      tag: <Badge variant={tag.variant}>{tag.label}</Badge>,
-      sentence: <>{unknown.impact === "blocking" ? "Réponse requise pour l'objectif choisi." : "Une réserve motivée et attribuée peut être conservée."}
-        {sourceName ? ` Source : ${sourceName}${unknown.page ? `, page ${unknown.page}` : ""}.` : ""}
-        {reach === "told" ? null : <span className="mt-1 block text-warning">{RESERVATION_NOT_TOLD[reach]}</span>}</>,
-      action: <div className="mt-2 grid w-full gap-2 sm:grid-cols-2">
-        <label className="block space-y-1 text-sm sm:col-span-2"><span className="sr-only">Réponse à {unknown.question}</span>
-          <Textarea className="min-h-16" placeholder="Réponse" value={unknown.answer ?? ""} onChange={(event) => update(unknown.id, { answer: event.target.value || null, status: "open" })} /></label>
-        <label className="block space-y-1 text-sm"><span className="sr-only">Responsable de {unknown.question}</span>
-          <Input placeholder="Responsable" value={unknown.responsible ?? ""} onChange={(event) => update(unknown.id, { responsible: event.target.value || null, status: "open" })} /></label>
-        <label className="block space-y-1 text-sm"><span className="sr-only">Décision pour {unknown.question}</span>
-          <NativeSelect value={unknown.status} onChange={(event) => update(unknown.id, { status: event.target.value as typeof unknown.status })}>
-            <option value="open">À préciser</option><option value="answered">Réponse confirmée</option>
-            {unknown.impact === "reservation" && <option value="accepted">Réserve acceptée</option>}
-            <option value="excluded">Exclu explicitement du périmètre</option>
-          </NativeSelect></label>
-        {unknown.source_document_id && availableSources.some((source) => source.document_id === unknown.source_document_id)
-          && <div className="sm:col-span-2"><TakeoffPreparationSourcePreview projectId={projectId} documentId={unknown.source_document_id} name={sourceName ?? "la pièce concernée"} page={unknown.page} /></div>}
-      </div>,
-    };
-  })} />;
-}
-
 /** The four steps of the preparation dialog (the affaire's page lays the preparation out in TakeoffPreparationPage). */
 export function TakeoffPreparationFields({ draft, onChange, step, projectId, availableSources, effectiveSources = draft.sources, orderedQuestionIds = [], showOptions = true, estimateVersionId = null, analysisOnly = false }: Props) {
   const id = useId();
@@ -457,7 +407,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
     {objectives.includes("prepare_purchase") && <PurchaseConventionsFields draft={draft} onChange={onChange} />}
     <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
     <PreparationUnknownFields draft={draft} onChange={onChange} projectId={projectId} availableSources={availableSources} orderedQuestionIds={orderedQuestionIds} effectiveSources={effectiveSources} />
-    <PreparationConfirmation label="Je confirme les conventions de mesure" checked={draft.conventions.confirmed} onChange={(checked) => onChange({ ...draft, conventions: { ...draft.conventions, confirmed: checked } })} />
+    <PreparationConfirmation label="Je confirme l’unité, la base de mesure et les réponses ci-dessus" checked={draft.conventions.confirmed} onChange={(checked) => onChange({ ...draft, conventions: { ...draft.conventions, confirmed: checked } })} />
   </div>;
 
   const summarizedObjectives = measureAll ? TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES : objectives;
@@ -496,7 +446,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
       {draft.profile && <div><dt className="text-muted-foreground">Profil</dt><dd className="mt-1">{draft.profile.name} · version {draft.profile.version}</dd></div>}
     </dl>
     {showOptions && <><ReviewerField draft={draft} onChange={onChange} />
-    <PreparationConfirmation label="Je confirme la destination et la revue des résultats" checked={draft.destination.confirmed} onChange={(checked) => onChange({ ...draft, destination: { ...draft.destination, confirmed: checked } })} /></>}
+    <PreparationConfirmation label={draft.destination.kind === "estimate_review" ? "Je confirme : résultats proposés au devis après ma revue" : "Je confirme : résultats en analyse, relus avant tout envoi au devis"} checked={draft.destination.confirmed} onChange={(checked) => onChange({ ...draft, destination: { ...draft.destination, confirmed: checked } })} /></>}
     <p className="text-sm text-muted-foreground">Le lancement transmet ce cadrage à l&apos;analyse. Les quantités produites restent à vérifier avant toute application au devis. Une estimation reste une hypothèse même après confirmation.</p>
   </div>;
 }
