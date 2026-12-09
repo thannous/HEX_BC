@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
-import { PaintBucket, PenLine, Ruler, Spline } from "lucide-react";
+import { PaintBucket, PenLine, Ruler, Spline, SquarePen } from "lucide-react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
@@ -11,10 +11,11 @@ import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
 import { HAND_FILL_TAKEN_SENTENCES, HAND_MEASURE_GESTURES, HAND_MEASURE_MIN_POINTS, HAND_MEASURE_SENTENCES as SAY, HAND_MEASURE_WORDS,
   type HandGesture, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
+import { TRACE_PICK_MEASURE_WORDS, TRACE_PICK_SENTENCES } from "@/lib/takeoff/plan-traces/trace-pick";
 import { formatPlanTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
 
-import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue } from "./handMeasuresContext";
+import { HAND_MEASURES_PANEL_ID, useHandMeasures, useHandMeasuresScope, type HandMeasuresContextValue } from "./handMeasuresContext";
 import { useCaughtWords } from "./HandMeasuresLayer";
 import { HandOverlapChoice } from "./HandMeasuresOverlap";
 import { cardOffersScale, HandScaleChoice, HandScaleLengthForm, scaleEntryAsked } from "./HandScaleParts";
@@ -45,6 +46,11 @@ export type HandMeasuresUnavailable = {
   measure: HandMeasure | null;
   /** Short French sentence explaining why tracing cannot currently be used. */
   reason: string;
+  /**
+   * Why « Tracer puis choisir » cannot be used: the reason without the poste's unit, which only the poste's own tools
+   * depend on (tracePickUnavailableReason). Absent: the same as `reason`.
+   */
+  pick?: string;
 };
 
 /**
@@ -90,32 +96,35 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
   unavailable?: HandMeasuresUnavailable | null;
   onDisabledPress?: (reason: string) => void;
 } = {}) {
+  // The scope whatever the poste's unit (« Tracer puis choisir »); `hand`, the poste's own measures where its unit is served.
+  const scope = useHandMeasuresScope();
   const hand = useHandMeasures();
   // Names and words of the tools are props of the kit's parts: translated here, where the catalogue reads them.
   const { text: uiText } = useUiLanguage();
   const anchor = useRef<HTMLSpanElement>(null);
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!hand || hand.status !== "ready" || event.repeat) return;
+    if (!scope || scope.status !== "ready" || event.repeat) return;
     const root = anchor.current?.closest("[data-workspace]") ?? null;
     // The last point laid, by the undo every application has: never from a field, nor from outside the screen.
     if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z") {
-      if (!hand.tool || !hand.laid || event.defaultPrevented || isItemDetailFieldTarget(event.target)
+      if (!scope.tool || !scope.laid || event.defaultPrevented || isItemDetailFieldTarget(event.target)
         || !(root && (event.target === document.body || root.contains(event.target as Node)))) return;
       event.preventDefault();
-      hand.undoVertex();
+      scope.undoVertex();
       return;
     }
     if (event.shiftKey || !bareKeyMayDecide(event, root)) return;
     const key = event.key.toLowerCase();
     // A gesture the poste's measure does not have has no key either: the letter stays free.
-    const tool = hand.gestures.find((gesture) => HAND_MEASURES_KEYS[gesture] === key);
-    if (tool) {
+    const tool = hand?.gestures.find((gesture) => HAND_MEASURES_KEYS[gesture] === key);
+    if (hand && tool) {
       if (!hand.canEdit) return;
       event.preventDefault();
       hand.setTool(hand.tool === tool || hand.scaleFirst === tool ? null : tool);
-    } else if (event.key === "Escape" && hand.tool) {
+    } else if (event.key === "Escape" && scope.tool && !scope.pick.picked) {
+      // The window of a stroke finished takes its own Escape (« Effacer »).
       event.preventDefault();
-      hand.escape();
+      scope.escape();
     }
   });
   useLayoutEffect(() => {
@@ -123,8 +132,17 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
     document.addEventListener("keydown", listener);
     return () => document.removeEventListener("keydown", listener);
   }, []);
+  // « Tracer puis choisir », offered whatever the poste's unit: dimmed with its own reason, which never is the unit.
+  const pickReason = scope ? scope.pick.unavailable : unavailable ? unavailable.pick ?? unavailable.reason : null;
+  const pickOn = Boolean(scope && !pickReason && (scope.tool === "pick" || scope.scaleFirst === "pick"));
+  const pickTool = scope || unavailable ? (
+    <WorkspaceToolButton key="pick" label={pickReason ? `${uiText(TRACE_PICK_SENTENCES.tool)} · ${uiText(pickReason)}` : uiText(TRACE_PICK_SENTENCES.tool)}
+      text={rail ? undefined : uiText("Tracer puis choisir")} disabled={Boolean(pickReason)} pressed={pickOn}
+      onDisabledPress={pickReason ? () => (onDisabledPress ? onDisabledPress(uiText(pickReason)) : scope?.inform(pickReason)) : undefined}
+      icon={<SquarePen aria-hidden="true" />} onClick={pickReason || !scope ? () => {} : () => scope.setTool(pickOn ? null : "pick")} />
+  ) : null;
   if (!hand) {
-    if (!unavailable) return <span ref={anchor} hidden />;
+    if (!unavailable) return <><span ref={anchor} hidden />{pickTool}</>;
     const reason = uiText(unavailable.reason);
     const notify = () => onDisabledPress?.(reason);
     const measure = unavailable.measure;
@@ -138,13 +156,14 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
         text={rail ? undefined : uiText("Tracer")} disabled onDisabledPress={notify}
         icon={<PenLine aria-hidden="true" />} onClick={() => {}} />
     );
-    if (rail) return <><span ref={anchor} hidden />{fallbackTools}</>;
+    if (rail) return <><span ref={anchor} hidden />{fallbackTools}{pickTool}</>;
     return (
       <>
         <span ref={anchor} hidden />
         <WorkspaceToolbarSeparator />
         <WorkspaceToolSet label={uiText("Mesure à la main")}>
           {fallbackTools}
+          {pickTool}
         </WorkspaceToolSet>
       </>
     );
@@ -163,13 +182,14 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
       shortcut={reason ? undefined : HAND_MEASURES_KEYS[gesture]} icon={icon} pressed={on}
       onClick={reason ? () => {} : () => hand.setTool(on ? null : gesture)} />;
   });
-  if (rail) return <><span ref={anchor} hidden />{tools}</>;
+  if (rail) return <><span ref={anchor} hidden />{tools}{pickTool}</>;
   return (
     <>
       <span ref={anchor} hidden />
       <WorkspaceToolbarSeparator />
       <WorkspaceToolSet label={uiText("Mesure à la main")}>
         {tools}
+        {pickTool}
         {hand.status !== "refused" ? (
           <WorkspaceToolButton label={uiText("Mesures à la main")} text={uiText("Mesures")} icon={<Ruler />} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
             onClick={() => hand.panel.set(!hand.panel.open)} />
@@ -221,6 +241,12 @@ function instruction(hand: HandMeasuresContextValue, uiText: Translate, caughtWo
     return facts(uiText(SAY.fillFound), valueWords(hand.fill.value, uiText) ?? uiText(SAY.fillValueLater),
       hand.fill.taken && uiText(HAND_FILL_TAKEN_SENTENCES[hand.fill.taken]));
   }
+  if (tool === "pick") {
+    if (hand.pick.picked) return uiText("Tracé terminé : choisissez quoi en faire.");
+    const caught = hand.caught ? caughtWords(hand.caught.kind) : null;
+    return laid ? facts(uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid }), valueWords(hand.draftValue, uiText),
+      caught) : facts(uiText(TRACE_PICK_SENTENCES.help), caught);
+  }
   if (tool === "trace") {
     const caught = hand.caught ? caughtWords(hand.caught.kind) : null;
     const reading = hand.snap && (strokes.status === "reading" ? uiText(SAY.readingStrokes)
@@ -243,14 +269,14 @@ const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
  * page's scale beside it), or the outline traced by hand offered where a zone is not found.
  */
 export function HandMeasuresStrokeCard({ className }: { className?: string }) {
-  const hand = useHandMeasures();
+  const hand = useHandMeasuresScope();
   const { text: uiText } = useUiLanguage();
   const caughtWords = useCaughtWords();
   // The real length of a dimension pointed is typed here, where the member works, rather than in the panel.
   const hostScaleEntry = hand?.hostScaleEntry;
   useEffect(() => hostScaleEntry?.(), [hostScaleEntry]);
   const entry = Boolean(hand && scaleEntryAsked(hand));
-  if (!hand || hand.status !== "ready" || (!hand.tool && !hand.notice && !entry && !hand.overlap)) return null;
+  if (!hand || hand.status !== "ready" || (!hand.tool && !hand.notice && !entry && !hand.overlap && !hand.pick.erased)) return null;
   const { tool, notice, laid, busy, follow } = hand;
   const says = instruction(hand, uiText, caughtWords);
   const shown = tool === "follow" ? follow.shown : null;
@@ -269,14 +295,15 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       {tool === "scale" && hand.scaleFirst ? (
         <>
           <HandScaleChoice hand={hand} point={false} size="sm" />
-          <Button size="sm" variant="outline" className={touch} onClick={hand.declineScale}>
+          {/* « Tracer puis choisir » never traces without a scale: its tracé is retained by what it measures. */}
+          {hand.scaleFirst !== "pick" ? <Button size="sm" variant="outline" className={touch} onClick={hand.declineScale}>
             {hand.scaleFirst === "trace" ? "Tracer sans échelle" : hand.scaleFirst === "fill" ? "Remplir sans échelle" : "Suivre sans échelle"}
-          </Button>
+          </Button> : null}
         </>
       ) : null}
       {entry ? <HandScaleLengthForm hand={hand} className="basis-full px-1" /> : null}
       {/* A zone shown keeps it: on a page without tracé its surface is read only once saved, or once the scale is posed. */}
-      {(tool === "trace" || tool === "follow" || tool === "fill") && hand.scaleOffer?.kind === "unknown" && !laid && !shown ? (
+      {(tool === "trace" || tool === "pick" || tool === "follow" || tool === "fill") && hand.scaleOffer?.kind === "unknown" && !laid && !shown ? (
         <Button size="sm" variant="outline" className={touch} onClick={() => hand.setTool("scale")}>Poser l’échelle d’abord</Button>
       ) : null}
       {tool === "trace" ? (
@@ -287,6 +314,31 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
           </Button>
           <Button size="sm" variant="ghost" className={touch} disabled={busy || !laid} onClick={hand.cancelStroke}>Annuler le tracé</Button>
         </>
+      ) : null}
+      {/* The stroke to choose for: its measure before the first point, then the gestures of « Tracer »; once finished,
+          the window decides (TracePickWindow) and the card only says so. */}
+      {tool === "pick" && !hand.pick.picked ? (
+        <>
+          <div role="group" aria-label={uiText("Mesure tracée")} className="flex items-center gap-1">
+            {(["length", "surface"] as const).map((measure) => (
+              <Button key={measure} size="sm" variant={hand.pick.measure === measure ? "secondary" : "ghost"} className={touch}
+                aria-pressed={hand.pick.measure === measure} disabled={busy || Boolean(laid)} onClick={() => hand.pick.setMeasure(measure)}>
+                {uiText(TRACE_PICK_MEASURE_WORDS[measure].name)}
+              </Button>
+            ))}
+          </div>
+          <Button size="sm" className={touch} disabled={busy || laid < HAND_MEASURE_MIN_POINTS[hand.pick.measure]} onClick={hand.finish}>Terminer</Button>
+          <Button size="sm" variant="outline" className={touch} disabled={busy || !laid} onClick={hand.undoVertex}>
+            Annuler le dernier point
+          </Button>
+          <Button size="sm" variant="ghost" className={touch} disabled={busy || !laid} onClick={hand.cancelStroke}>Annuler le tracé</Button>
+        </>
+      ) : null}
+      {hand.pick.erased ? (
+        <p role="status" className="flex flex-wrap items-center gap-2 px-1 text-xs text-foreground" data-testid="tracer-choisir-efface">
+          <span>{uiText(TRACE_PICK_SENTENCES.erased)}</span>
+          <Button size="sm" variant="outline" className={touch} onClick={hand.pick.restore}>Rétablir</Button>
+        </p>
       ) : null}
       {shown && !shown.reading && follow.room && (shown.polylines.length > follow.room.traces
         || shown.polylines.reduce((sum, points) => sum + points.length, 0) > follow.room.points) ? (
@@ -335,7 +387,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       ) : null}
       {/* As Escape does: a stroke, a selection or a zone in progress is cancelled first (its own control), then the tool is
           left (here, or by its pressed tool in the toolbar). The card keeps one row the while. */}
-      {tool && !laid && !shown && !zone && !(tool === "scale" && hand.scaleDraft.from) ? (
+      {tool && !laid && !shown && !zone && !(tool === "scale" && hand.scaleDraft.from) && !(tool === "pick" && hand.pick.picked) ? (
         <Button size="sm" variant="ghost" className={touch} onClick={() => hand.setTool(null)}>Quitter l’outil</Button>
       ) : null}
       {notice ? (

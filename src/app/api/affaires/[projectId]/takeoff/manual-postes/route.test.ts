@@ -29,13 +29,13 @@ describe("POST /api/affaires/{projectId}/takeoff/manual-postes", () => {
       qualifiers: {} });
   });
 
-  it("refuses an empty designation or a unit not counted, in French, before the server", async () => {
+  it("refuses an empty designation or a unit neither counted nor measured, in French, before the server", async () => {
     const empty = await call({ ...body, label: "  " });
     expect(empty.status).toBe(422);
     expect((await empty.json()).error.message).toBe("Désignation obligatoire.");
-    const length = await call({ ...body, unit: "ml" });
-    expect(length.status).toBe(422);
-    expect((await length.json()).error.message).toBe("Choisissez une unité comptée à la pièce.");
+    const lump = await call({ ...body, unit: "Ft" });
+    expect(lump.status).toBe(422);
+    expect((await lump.json()).error.message).toBe("Choisissez une unité comptée à la pièce, ou mesurée en mètres ou en m².");
     expect(createManualPosteOnPlan).not.toHaveBeenCalled();
   });
 

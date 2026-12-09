@@ -1,0 +1,151 @@
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+
+import { recordEvidence } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
+import { querySql } from "../local/calculation-gate-support";
+import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { readOwnedEntries } from "./item-table-support";
+import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
+import { seedItemSendAffaire } from "./poste-send-support";
+
+// « Tracer puis choisir » (#1198) on a fictional sheet of no trade, read by an analysis: from the detail of one poste in
+// metres, the estimator traces a run and adds it to another poste of the list; traces a line, erases it, brings it back
+// and erases it again with Escape, nothing written; then traces the line once more and creates a poste for it, named
+// after the label printed beside it, and retains its total on this plan in the same gesture.
+
+const SHEET = { width: 595, height: 842 } as const;
+/** 1 m of the building at 1/50 is 20 mm of paper. */
+const POINTS_PER_METRE_AT_50 = 20 / (25.4 / 72);
+/** A printed dimension of 5 m, a run of 7 m, a line of 6 m with its label (of no trade). */
+const DIMENSION = { y: 250, from: 100, to: 100 + 5 * POINTS_PER_METRE_AT_50 } as const;
+const RUN = { y: 150, from: 100, to: 100 + 7 * POINTS_PER_METRE_AT_50 } as const;
+const LINE = { y: 620, from: 100, to: 100 + 6 * POINTS_PER_METRE_AT_50 } as const;
+const LINE_LABEL = "Ligne L1 Ø100";
+
+/** Nine fictional pages, each with the same sheet: the dimension, the run, and the line under its printed label. */
+async function tracePickPlanPdf() {
+  const document = await PDFDocument.create();
+  const font = await document.embedFont(StandardFonts.Helvetica);
+  for (let page = 1; page <= 9; page += 1) {
+    const sheet = document.addPage([SHEET.width, SHEET.height]);
+    sheet.drawText(`Plan fictif - page ${page}`, { x: 60, y: 790, size: 14, font });
+    const line = (x0: number, y0: number, x1: number, y1: number, thickness = 0.7) =>
+      sheet.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness, color: rgb(0, 0, 0) });
+    line(DIMENSION.from, DIMENSION.y, DIMENSION.to, DIMENSION.y, 0.3);
+    line(DIMENSION.from, DIMENSION.y - 6, DIMENSION.from, DIMENSION.y + 6, 0.3);
+    line(DIMENSION.to, DIMENSION.y - 6, DIMENSION.to, DIMENSION.y + 6, 0.3);
+    sheet.drawText("5,00", { x: (DIMENSION.from + DIMENSION.to) / 2 - 10, y: DIMENSION.y + 6, size: 9, font });
+    line(RUN.from, RUN.y, RUN.to, RUN.y, 1.2);
+    line(LINE.from, LINE.y, LINE.to, LINE.y, 1.2);
+    sheet.drawText(LINE_LABEL, { x: (LINE.from + LINE.to) / 2 - 30, y: LINE.y + 5, size: 8, font });
+  }
+  return Buffer.from(await document.save());
+}
+
+/** A tap of the mouse on a point of the sheet, given in PDF points (y up); taps centimetres apart, never a double tap. */
+async function tapSheet(ui: NativeUi, x: number, y: number) {
+  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
+  if (!box) throw new Error("Le plan n’est pas affiché.");
+  const at = { x: box.x + (x / SHEET.width) * box.width, y: box.y + (1 - y / SHEET.height) * box.height };
+  await ui.mouse.move(at.x, at.y);
+  await ui.mouse.down();
+  await ui.mouse.up();
+}
+
+const exact = { exact: true } as const;
+const traces = (projectId: string) => querySql(`select item_id::text from public.takeoff_plan_traces
+  where project_id = '${projectId}' and removed_at is null order by created_at;`);
+
+describe("Tracer puis choisir", () => {
+  test("TPC01 trace puis ajoute à un autre poste, efface puis rétablit, crée un poste depuis le tracé et retient son total",
+    { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
+      const { app, army, screen } = ui;
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "TPC" });
+      const shown = "Ouvrage linéaire A fictif";
+      const other = "Ouvrage linéaire B fictif";
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-TPC`, labels: [shown, other], unit: "m",
+        plans: [{ name: "plan-niveau.pdf", pdf: await tracePickPlanPdf(),
+          measures: { [shown]: { quantity: null, page: null, outcome: "uncertain" }, [other]: { quantity: null, page: null, outcome: "uncertain" } } }] });
+      // The seed lists its postes without the sources the list keeps for them (a later revision carries an item by its
+      // source): recorded here, a poste created from the tracé can join the list.
+      await querySql(`insert into public.takeoff_list_item_sources (tenant_id, project_id, source_key, item_id, kind, accepted_in_revision, accepted_by)
+        select tenant_id, project_id, source_key, item_id, 'origin', 1, '${owner.userId}' from public.takeoff_list_revision_entries
+        where project_id = '${seeded.projectId}' on conflict do nothing;`);
+      const plan = seeded.plans[0];
+      const detailUrl = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[shown]}`
+        + `&plan=${plan.fileId}&lecture=${plan.jobId}`;
+      await app.open(detailUrl);
+      await waitForHydration(ui.browser);
+      const detail = ui.locator('[data-testid="poste-detail"]');
+      const tools = detail.getByRole("toolbar", "Outils du plan", exact);
+      await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
+
+      // The page's scale posed by hand on the printed dimension, as for any tracé.
+      const windows = detail.getByRole("toolbar", "Fenêtres", exact);
+      await windows.getByRole("button", "Mesures à la main", exact).click();
+      const panel = detail.getByTestId("mesures-main-panneau");
+      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      await tapSheet(ui, DIMENSION.from, DIMENSION.y);
+      await tapSheet(ui, DIMENSION.to, DIMENSION.y);
+      const card = detail.getByTestId("mesures-main-trait");
+      await card.getByLabel("Longueur réelle de la cote").fill("5");
+      await card.getByRole("button", "Poser l’échelle", exact).click();
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
+      await windows.getByRole("button", "Mesures à la main", exact).click();
+
+      // 1. The run traced for no poste, then added to the other poste of the list: nothing written before the choice.
+      await tools.getByRole("button", "Tracer puis choisir", exact).click();
+      await expect(card).toContainText("Tracez sans choisir de poste");
+      await tapSheet(ui, RUN.from, RUN.y);
+      await tapSheet(ui, RUN.to, RUN.y);
+      await card.getByRole("button", "Terminer", exact).click();
+      const window = screen.getByRole("dialog", /^Longueur tracée : [67],\d\d m$/);
+      await expect(window).toContainText("Rien n’est enregistré avant votre choix.");
+      expect(await traces(seeded.projectId)).toEqual([]);
+      await expect(window.getByRole("radio", new RegExp(`^${shown}`))).toBeChecked();
+      const chosen = await app.screenshot("tracer-choisir-fenetre");
+      await window.getByRole("radio", new RegExp(`^${other}`)).check();
+      await window.getByRole("button", "Ajouter", exact).click();
+      await expect(detail.getByTestId("poste-detail-notice")).toHaveText(`Tracé ajouté à « ${other} ».`);
+      expect(await traces(seeded.projectId)).toEqual([seeded.items[other]]);
+
+      // 2. The line traced, erased, brought back, then erased by Escape: nothing written.
+      await tapSheet(ui, LINE.from, LINE.y);
+      await tapSheet(ui, LINE.to, LINE.y);
+      await card.getByRole("button", "Terminer", exact).click();
+      await screen.getByRole("dialog", /^Longueur tracée/).getByRole("button", "Effacer", exact).click();
+      await expect(detail.getByTestId("tracer-choisir-efface")).toContainText("Tracé effacé.");
+      await detail.getByTestId("tracer-choisir-efface").getByRole("button", "Rétablir", exact).click();
+      await expect(screen.getByRole("dialog", /^Longueur tracée : [56],\d\d m$/)).toBeVisible();
+      await ui.keyboard.press("Escape");
+      await expect(screen.getByRole("dialog", /^Longueur tracée/)).toHaveCount(0);
+      expect(await traces(seeded.projectId)).toEqual([seeded.items[other]]);
+
+      // 3. The line traced once more, a poste created for it, named after its label, and its total retained here.
+      await tapSheet(ui, LINE.from, LINE.y);
+      await tapSheet(ui, LINE.to, LINE.y);
+      await card.getByRole("button", "Terminer", exact).click();
+      const creating = screen.getByRole("dialog", /^Longueur tracée/);
+      await creating.getByRole("button", "Créer un poste…", exact).click();
+      const name = creating.getByLabel("Désignation du poste", exact);
+      await expect(name).toHaveValue(LINE_LABEL);
+      await name.fill("Ouvrage créé fictif");
+      await expect(creating.getByRole("radio", "m", exact)).toBeChecked();
+      await expect(creating.getByTestId("tracer-choisir-retenir")).toHaveText(/^Retenir [56],\d\d m \(1 tracé sur ce plan\)$/);
+      const announced = /Retenir (\d+,\d\d) m/.exec(await creating.getByTestId("tracer-choisir-retenir").textContent() ?? "")![1];
+      const created = await app.screenshot("tracer-choisir-creer");
+      await creating.getByRole("button", "Créer et retenir", exact).click();
+      await expect(detail.getByTestId("poste-detail-notice"))
+        .toHaveText(`Poste « Ouvrage créé fictif » créé avec ce tracé : ${announced} m retenus sur ce plan.`);
+      // The only entry of the affaire is the new poste's, on this plan; its tracé is the second one laid.
+      const entries = await readOwnedEntries(seeded.projectId);
+      expect(entries).toEqual([expect.objectContaining({ quantity: Number(announced.replace(",", ".")), unit: "m",
+        category: "documented_calculation" })]);
+      const newId = entries[0].item_id;
+      expect(Object.values(seeded.items)).not.toContain(newId);
+      expect(await traces(seeded.projectId)).toEqual([seeded.items[other], newId]);
+      expect(entries[0].note).toMatch(/^Mesuré à la main sur le plan : 1 tracé/);
+      await recordEvidence(army, "TPC01", { projectId: seeded.projectId, plan: plan.fileId, created: newId, announced, entries,
+        screenshots: [chosen, created] });
+    });
+});

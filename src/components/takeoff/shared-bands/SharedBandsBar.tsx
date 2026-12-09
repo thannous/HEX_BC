@@ -3,7 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/countMarksContext";
-import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -36,8 +36,9 @@ export function SharedBandsBar({ vectorSentence = null }: {
 
 function Idle({ bands, vectorSentence }: { bands: SharedBandsContextValue; vectorSentence: string | null }) {
   const marks = useCountMarks();
-  const hand = useHandMeasures();
-  // One tool on the plan at a time: drawing a band turns the hand measures' tool off first.
+  // One tool on the plan at a time: drawing a band turns the hand measures' tool off first, « Tracer puis choisir » included
+  // (the scope's, whatever the poste's unit).
+  const hand = useHandMeasuresScope();
   const start = (placing: string | null) => {
     hand?.setTool(null);
     bands.start("rectangle", placing);

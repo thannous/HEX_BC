@@ -12,6 +12,8 @@ vi.mock("./item-remeasure-server", () => ({ planTakeoffItemRemeasure: vi.fn(), l
   replayTakeoffItemRemeasure: vi.fn() }));
 vi.mock("./item-table-server", () => ({ loadItemLines: vi.fn(), itemReviewerRight: vi.fn() }));
 vi.mock("@/lib/takeoff/rules/recompute-server", () => ({ recomputeTakeoffRulesQuietly: vi.fn(async () => ({ lines: 1, skipped: 0 })) }));
+vi.mock("./plan-traces/server", () => ({ readPlanTraces: vi.fn(),
+  EMPTY_SCALE_READINGS_SHA256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }));
 
 import { resolveTakeoffPayment, sealTakeoffPayment } from "./payment-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -30,6 +32,7 @@ import {
   type TakeoffItemRemeasurePlan,
 } from "./item-remeasure-server";
 import { readAffaireTakeoffLaunchState } from "./launch-request-server";
+import { readPlanTraces } from "./plan-traces/server";
 import { previewItemRemeasure, runItemRemeasure, runItemReviewCommand } from "./item-review-commands-server";
 
 const PROJECT = "11111111-1111-4111-8111-111111111111";
@@ -251,6 +254,108 @@ describe("runItemReviewCommand", () => {
       entry: { category: "site_survey" } });
     await runItemReviewCommand(PROJECT, command("set_aside", targetsOf([2]), { reason: "other", note: " Prévu au lot chauffage " }));
     expect(review.mock.calls[1][1].p_command).toMatchObject({ reason: "other", note: "Prévu au lot chauffage" });
+  });
+
+  it("sends the tracés an entry was computed from, and says when the server found them changed, the database deciding after its receipt", async () => {
+    const sha = "c".repeat(64);
+    // Each page's fingerprint of the vector readings its scale is chosen among (scaleReadingsSha256): none on page 1.
+    const none = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    const reading = "a".repeat(64);
+    // Two pages of a copy, a 10 m tracé of the poste on each: the one of page 1 inside a band counted on another sheet.
+    const band = { page: 1, zones: [{ outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], countedOn: "Z2" }] };
+    const seen = { plan_content_sha256: sha, pages: [{ page: 1, revision: 3, readings_sha256: none }, { page: 2, revision: 2, readings_sha256: reading }],
+      bands: [band], totals: [{ item_id: fixtureItemId(1), measure: "length" as const, total: 10 }] };
+    const scale = { usable: true as const, denominator: 50, provenance: { kind: "page" as const, status: "verified" as const } };
+    const page = (number: number, revision: number, metres: number, readingsSha256: string) => ({ page: number, revision, readingsSha256,
+      size: { width: 1190, height: 842 }, traces: [{ id: `99999999-9999-4999-8999-00000000000${number}`, itemId: fixtureItemId(1),
+        kind: "length", origin: "hand", points: [{ x: 0.2, y: 0.5 }, { x: 0.6, y: 0.5 }], value: { measure: "length", metres, scale } }] });
+    const traced = (pages: unknown[]) => vi.mocked(readPlanTraces).mockResolvedValueOnce({ planContentSha256: sha, pages } as never);
+    const entry = (extra: Record<string, unknown> = {}) => command("enter_quantity", targetsOf([1]), { scope: { kind: "plan", planKey: "plan-rdc" },
+      values: [{ item_id: fixtureItemId(1), quantity: 10, unit: "m" }], entry: { category: "documented_calculation", note: "Calcul fictif." },
+      traces_seen: seen, ...extra });
+    const sent = { plan_content_sha256: sha, pages: [{ page: 1, revision: 3, readings_sha256: none }, { page: 2, revision: 2, readings_sha256: reading }] };
+    traced([page(1, 3, 10, none), page(2, 2, 10, reading)]);
+    await runItemReviewCommand(PROJECT, entry());
+    expect(readPlanTraces).toHaveBeenCalledWith(PROJECT, { planLogicalId: "plan-rdc", planContentSha256: sha });
+    // The pages and the fingerprints the server read go to the database, which compares them under the affaire's lock.
+    expect(review.mock.calls[0][1].p_command.traces_seen).toEqual(sent);
+    // A vector reading applied since: 8 m and 12 m, the same 20 m gross, the same revisions; the net is 12 m, not 10 m.
+    traced([page(1, 3, 8, none), page(2, 2, 12, reading)]);
+    await runItemReviewCommand(PROJECT, entry());
+    expect(review.mock.calls[1][1].p_command.traces_seen).toEqual({ ...sent, changed: true });
+    // The same values, a page's readings other than seen (a reading published, a calibration check added): changed.
+    const checked = "d".repeat(64);
+    traced([page(1, 3, 10, none), page(2, 2, 10, checked)]);
+    await runItemReviewCommand(PROJECT, entry());
+    expect(review.mock.calls[2][1].p_command.traces_seen).toEqual({ plan_content_sha256: sha,
+      pages: [{ page: 1, revision: 3, readings_sha256: none }, { page: 2, revision: 2, readings_sha256: checked }], changed: true });
+    // Without the band named, the same tracés make 20 m: what the entry announced (10 m) is not that.
+    traced([page(1, 3, 10, none), page(2, 2, 10, reading)]);
+    await runItemReviewCommand(PROJECT, entry({ traces_seen: { ...seen, bands: undefined } }));
+    expect(review.mock.calls[3][1].p_command.traces_seen).toMatchObject({ changed: true });
+    // A tracé added since: the pages moved.
+    traced([page(1, 4, 10, none), page(2, 2, 10, reading)]);
+    await runItemReviewCommand(PROJECT, entry());
+    expect(review.mock.calls[4][1].p_command.traces_seen).toMatchObject({ changed: true });
+    // Told so, the database refuses, nothing written.
+    review.mockResolvedValueOnce({ data: null, error: { message: "TAKEOFF_ITEM_REVIEW_TRACES_CHANGED" } });
+    traced([page(1, 3, 8, none), page(2, 2, 12, reading)]);
+    expect(await refusal(runItemReviewCommand(PROJECT, entry()))).toMatchObject({ status: 409, code: "TAKEOFF_ITEM_REVIEW_TRACES_CHANGED",
+      message: expect.stringContaining("rien n’est retenu") });
+    // The answer the entry goes to is of another copy than the tracés': refused by the database, said so.
+    review.mockResolvedValueOnce({ data: null, error: { message: "TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY" } });
+    traced([page(1, 3, 10, none), page(2, 2, 10, reading)]);
+    expect(await refusal(runItemReviewCommand(PROJECT, entry()))).toMatchObject({ status: 409,
+      code: "TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY", message: expect.stringContaining("autre copie du plan") });
+    // Only on a plan, for the postes of the entry.
+    expect(await refusal(runItemReviewCommand(PROJECT, entry({ scope: { kind: "affaire" } })))).toMatchObject({ status: 422 });
+    expect(await refusal(runItemReviewCommand(PROJECT, entry({ traces_seen: { ...seen,
+      totals: [{ item_id: fixtureItemId(2), measure: "length", total: 1 }] } })))).toMatchObject({ status: 422 });
+  });
+
+  it("refuses an entry whose value is not the net of the tracés it names, in the poste's unit, before anything is written", async () => {
+    const sha = "c".repeat(64);
+    const none = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    const band = { page: 1, zones: [{ outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], countedOn: "Z2" }] };
+    const scale = { usable: true as const, denominator: 50, provenance: { kind: "page" as const, status: "verified" as const } };
+    const page = (number: number, metres: number) => ({ page: number, revision: 1, readingsSha256: none,
+      size: { width: 1190, height: 842 }, traces: [{ id: `99999999-9999-4999-8999-00000000000${number}`, itemId: fixtureItemId(1),
+        kind: "length", origin: "hand", points: [{ x: 0.2, y: 0.5 }, { x: 0.6, y: 0.5 }], value: { measure: "length", metres, scale } }] });
+    // The server's net is page 2's length (page 1 inside the band), the one announced: the value must say it, in the poste's
+    // unit, rounded as the window rounds it (quantityInUnit).
+    const entry = (value: { quantity: number; unit: string }, total: number) => {
+      vi.mocked(readPlanTraces).mockResolvedValueOnce({ planContentSha256: sha, pages: [page(1, 10), page(2, total)] } as never);
+      return runItemReviewCommand(PROJECT, command("enter_quantity", targetsOf([1]), { scope: { kind: "plan", planKey: "plan-rdc" },
+        values: [{ item_id: fixtureItemId(1), ...value }], entry: { category: "documented_calculation", note: "Calcul fictif." },
+        traces_seen: { plan_content_sha256: sha, pages: [{ page: 1, revision: 1, readings_sha256: none },
+          { page: 2, revision: 1, readings_sha256: none }], bands: [band],
+          totals: [{ item_id: fixtureItemId(1), measure: "length", total }] } }));
+    };
+    // A net of 12 m announced and checked, 10 m written; 12,01 m for 12,004 m; a length written in m².
+    for (const [value, total] of [[{ quantity: 10, unit: "m" }, 12], [{ quantity: 12.01, unit: "m" }, 12.004],
+      [{ quantity: 12, unit: "m²" }, 12]] as const) {
+      expect(await refusal(entry(value, total))).toMatchObject({ status: 422, code: "TAKEOFF_ITEM_REVIEW_TRACES_QUANTITY",
+        message: expect.stringContaining("rien n’a été écrit") });
+    }
+    expect(review).not.toHaveBeenCalled();
+    // Two postes, one net: the other's value would be written compared with none. Invalid, the tracés not even read.
+    vi.mocked(readPlanTraces).mockClear();
+    const two = (totals: string[]) => command("enter_quantity", targetsOf([1, 2]), { scope: { kind: "plan", planKey: "plan-rdc" },
+      values: [{ item_id: fixtureItemId(1), quantity: 12, unit: "m" }, { item_id: fixtureItemId(2), quantity: 30, unit: "m" }],
+      entry: { category: "documented_calculation", note: "Calcul fictif." },
+      traces_seen: { plan_content_sha256: sha, pages: [{ page: 1, revision: 1, readings_sha256: none }],
+        totals: totals.map((item_id) => ({ item_id, measure: "length", total: 12 })) } });
+    expect(await refusal(runItemReviewCommand(PROJECT, two([fixtureItemId(1)])))).toMatchObject({ status: 422,
+      code: "VALIDATION_ERROR", message: expect.stringContaining("net de chacun de ses postes") });
+    // The same net twice for the same poste is no net of the other.
+    expect(await refusal(runItemReviewCommand(PROJECT, two([fixtureItemId(1), fixtureItemId(1).toUpperCase()]))))
+      .toMatchObject({ status: 422, code: "VALIDATION_ERROR" });
+    expect(readPlanTraces).not.toHaveBeenCalled();
+    expect(review).not.toHaveBeenCalled();
+    // The net rounded to the centimetre, in the poste's unit: written.
+    await entry({ quantity: 12, unit: "m" }, 12.004);
+    expect(review).toHaveBeenCalledTimes(1);
+    expect(review.mock.calls[0][1].p_command.traces_seen).not.toHaveProperty("changed");
   });
 
   it("computes again the rules of the jobs the database names, on a replay too, as a member's save of a row does", async () => {

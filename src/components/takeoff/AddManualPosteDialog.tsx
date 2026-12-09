@@ -28,11 +28,12 @@ const QUICK_UNITS = ["m", "m²", "u", "ml", "Ft"] as const;
 
 type ItemListSection = { itemId: string; label: string };
 
-type ItemListSnapshotItem = {
+export type ItemListSnapshotItem = {
   id: string;
   label: string;
   sections?: Array<{ id: string; title: string }>;
   origin?: { kind?: string; intentId?: string | null };
+  expectedUnit?: string | null;
 };
 
 type ItemListSnapshot = {
@@ -83,7 +84,7 @@ function sectionOptionsOf(items: readonly ItemListSnapshotItem[]): ItemListSecti
   return sections;
 }
 
-async function fetchItemListSnapshot(projectId: string, signal?: AbortSignal): Promise<ItemListSnapshot> {
+export async function fetchItemListSnapshot(projectId: string, signal?: AbortSignal): Promise<ItemListSnapshot> {
   const response = await fetch(`/api/affaires/${projectId}/takeoff/item-list`, {
     cache: "no-store",
     signal,

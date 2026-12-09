@@ -39,14 +39,15 @@ const OTHER_PLAN = { ...PLAN, contentSha256: "d".repeat(64) };
 setUpHandMeasuresTests();
 afterEach(() => window.localStorage.clear());
 
-function mount(client: PlanTracesClient, options: { plan?: typeof PLAN; retain?: HandMeasuresRetain | null; marks?: CountMarksContextValue } = {}) {
+function mount(client: PlanTracesClient, options: { plan?: typeof PLAN; retain?: HandMeasuresRetain | null; marks?: CountMarksContextValue;
+  unit?: string } = {}) {
   const plan = options.plan ?? PLAN;
   const pageFrame = frame();
   const content = (
     <div data-workspace="">
       <SharedBandsScope projectId={PROJECT} sheet={{ planContentSha256: plan.contentSha256, page: 1 }}
         suggestedName={plan === PLAN ? "Plan PLB niveau 1 zone 2" : "Plan PLB niveau 1 zone 1"} canEdit>
-        <HandMeasuresScope projectId={PROJECT} target={{ ...target, plan }} page={1} client={client} retain={options.retain ?? null}
+        <HandMeasuresScope projectId={PROJECT} target={{ ...target, plan, unit: options.unit ?? target.unit }} page={1} client={client} retain={options.retain ?? null}
           showPage={() => undefined}>
           <WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /></WorkspaceToolbar>
           <HandMeasuresLayer frame={pageFrame} />
@@ -76,6 +77,24 @@ async function declareBand(other: string, countedOn: "other" | "here") {
   fireEvent.change(within(form).getByLabelText("La bande est comptée sur"), { target: { value: countedOn } });
   fireEvent.click(within(form).getByRole("button", { name: "Enregistrer la bande" }));
 }
+
+describe("one tool on the plan at a time, on a poste counted in units", () => {
+  it("turns « Tracer puis choisir » off when a band is drawn, and the band off when « Tracer puis choisir » is armed", async () => {
+    const { client } = double({ pages: [page({ traces: [] })] });
+    mount(client, { unit: "u" });
+    const pick = await screen.findByRole("button", { name: "Tracer puis choisir" });
+    fireEvent.click(pick);
+    await waitFor(() => expect(pick).toHaveAttribute("aria-pressed", "true"));
+    // A band started: the tracé tool is turned off, the band's surface alone takes the taps.
+    fireEvent.click(await screen.findByRole("button", { name: "Déclarer une bande commune" }));
+    expect(await screen.findByTestId("bande-commune-surface")).toBeInTheDocument();
+    await waitFor(() => expect(pick).toHaveAttribute("aria-pressed", "false"));
+    // « Tracer puis choisir » armed again: the band being drawn ends.
+    fireEvent.click(pick);
+    await waitFor(() => expect(pick).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(screen.queryByTestId("bande-commune-surface")).not.toBeInTheDocument());
+  });
+});
 
 describe("a shared band on the sheet that does not count it", () => {
   it("leaves out of the poste's total the part of its run inside the band, says it, and writes it in the note of « Retenir »", async () => {

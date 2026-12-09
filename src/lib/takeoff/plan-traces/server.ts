@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -84,8 +86,8 @@ type StoredPage = z.infer<typeof storedPageSchema>;
 /** Two sizes of one page, to a thousandth (the counted marks' rule, count-marks-view.ts sameCountPage). */
 const close = (a: number, b: number) => Math.abs(a - b) <= 0.001 * Math.max(a, b);
 
-type VectorPageRow = { id: string; job_id: string; plan_file_id: string | null; source_page: number; rotate: unknown; size: unknown;
-  scale: unknown };
+type VectorPageRow = { id: string; job_id: string; plan_file_id: string | null; source_page: number;
+  calibration_check_head: string | null; rotate: unknown; size: unknown; scale: unknown };
 type JobRow = { id: string; plan_set_id: string | null; status: string; created_at: string; sources: unknown };
 /** A source of a takeoff's confirmed preparation, the fields that tell which bytes it sealed (preparation.ts). */
 const sealedSourceSchema = z.object({ document_id: z.string(), kind: z.string(), active: z.boolean(), confirmed: z.boolean(),
@@ -108,20 +110,23 @@ function sealedPlans(job: JobRow) {
  * session (the vector pages' and the takeoffs' own rules): a reading they may not see gives no scale. No proof, no scale:
  * the hand scale is what remains.
  */
-export async function readPageScales(access: AffaireAccess, digest: string, pages: readonly StoredPage[]): Promise<Map<number, PageScale>> {
+export async function readPageScales(access: AffaireAccess, digest: string, pages: readonly StoredPage[]): Promise<PageScales> {
   const scales = new Map<number, PageScale>();
+  const readings = new Map<number, ScaleReading[]>();
+  const fingerprints = (): PageScales => ({ scales,
+    readings: new Map([...readings].map(([pageNumber, list]) => [pageNumber, scaleReadingsSha256(list)])) });
   const files = [...new Set(pages.map((entry) => entry.plan_file_id.toLowerCase()))];
-  if (!files.length) return scales;
+  if (!files.length) return fingerprints();
   const client = clientOf(access);
   const { context, project } = access;
   const rows = await readAllRowsInChunks(files, (ids) => client.from("takeoff_vector_pages" as never)
-    .select("id, job_id, plan_file_id, source_page, rotate:reading->rotate, size:reading->size_pt, scale:reading->scale" as never,
+    .select("id, job_id, plan_file_id, source_page, calibration_check_head, rotate:reading->rotate, size:reading->size_pt, scale:reading->scale" as never,
       { count: "exact" })
     .eq("tenant_id" as never, context.tenantId as never).in("plan_file_id" as never, ids as never)
     .in("source_page" as never, pages.map((entry) => entry.page) as never));
   if (rows.error) throw mapSupabaseError(rows.error as never, READ_FAILURE);
   const vectorPages = (rows.data ?? []) as unknown as VectorPageRow[];
-  if (!vectorPages.length) return scales;
+  if (!vectorPages.length) return fingerprints();
   const jobs = await readAllRowsInChunks([...new Set(vectorPages.map((row) => row.job_id))], (ids) => client.from("takeoff_jobs")
     // Only the sources of the confirmed preparation: the snapshot's other parts are not read.
     .select("id, plan_set_id, status, created_at, sources:preparation_snapshot->preparation->sources", { count: "exact" })
@@ -134,7 +139,11 @@ export async function readPageScales(access: AffaireAccess, digest: string, page
     const entry = pages.find((candidate) => candidate.page === row.source_page
       && candidate.plan_file_id.toLowerCase() === row.plan_file_id?.toLowerCase());
     const job = sealing.get(row.job_id.toLowerCase());
-    if (!entry || !job?.plan_set_id) continue;
+    if (!entry || !job) continue;
+    // Every reading of the page's copy by a finished analysis of the affaire is a candidate, kept or not below: the set
+    // the database compares again under the affaire's lock (private.takeoff_item_review_traces_seen).
+    readings.set(entry.page, [...(readings.get(entry.page) ?? []), { id: row.id.toLowerCase(), head: row.calibration_check_head ?? null }]);
+    if (!job.plan_set_id) continue;
     const sameBytes = sealedPlans(job).some((source) => source.document_id.toLowerCase() === entry.plan_file_id.toLowerCase()
       && source.content_hash?.toLowerCase() === digest);
     const size = z.tuple([number, number]).safeParse(row.size);
@@ -148,8 +157,27 @@ export async function readPageScales(access: AffaireAccess, digest: string, page
     }
   }
   for (const [pageNumber, { scale }] of latest) scales.set(pageNumber, scale);
-  return scales;
+  return fingerprints();
 }
+
+/** Each page's own scale, and the fingerprint of the readings it was chosen among (scaleReadingsSha256). */
+export type PageScales = { scales: Map<number, PageScale>; readings: Map<number, string> };
+
+/** A vector reading that may give a page its scale: its vector page and the head of its calibration checks. */
+export type ScaleReading = { id: string; head: string | null };
+
+/**
+ * The fingerprint of a page's candidate readings, whatever their number: SHA-256 (hex) of the « id:head » pairs, ids in
+ * lower case and an absent head empty, sorted by code point and joined by commas. No reading: the SHA-256 of the empty
+ * string. private.takeoff_item_review_traces_seen computes the same under the affaire's lock.
+ */
+export function scaleReadingsSha256(readings: readonly ScaleReading[]) {
+  const keys = readings.map(({ id, head }) => `${id.toLowerCase()}:${head ?? ""}`).sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+  return createHash("sha256").update(keys.join(","), "utf8").digest("hex");
+}
+
+/** A page no finished analysis of the affaire has read: the fingerprint of no reading. */
+export const EMPTY_SCALE_READINGS_SHA256 = scaleReadingsSha256([]);
 
 /**
  * The designation of postes in the affaire's current list (its latest revision), read with the member's session: the
@@ -188,7 +216,7 @@ async function memberNames(access: AffaireAccess, people: Iterable<string>) {
 }
 
 /** A page's view: its tracés each with its value, derived here from the registered size and the scale the page allows. */
-export function pageView(stored: StoredPage, scale: PageScale | null): PlanTracesPageView {
+export function pageView(stored: StoredPage, scale: PageScale | null, readingsSha256?: string): PlanTracesPageView {
   const size = { width: stored.geometry.width, height: stored.geometry.height };
   const hand = stored.hand_scale ? planTraceHandScaleSchema.parse({ from: stored.hand_scale.from, to: stored.hand_scale.to,
     length: stored.hand_scale.length, unit: stored.hand_scale.unit }) : null;
@@ -201,6 +229,7 @@ export function pageView(stored: StoredPage, scale: PageScale | null): PlanTrace
     size,
     scale,
     handScale: hand && stored.hand_scale ? { ...hand, setBy: stored.hand_scale.set_by, setAt: stored.hand_scale.set_at } : null,
+    ...(readingsSha256 ? { readingsSha256 } : {}),
     traces: stored.traces.map((trace) => ({
       id: trace.id,
       itemId: trace.item_id,
@@ -237,7 +266,7 @@ export function postTotals(pages: readonly PlanTracesPageView[]): PlanTracesView
  * not found.
  */
 export async function readPlanTraces(projectId: string, query: { planLogicalId: string; planContentSha256: string;
-  itemId?: string | null }): Promise<PlanTracesView> {
+  itemId?: string | null; probe?: { page: number; planFileId: string; geometry: StoredPage["geometry"] } | null }): Promise<PlanTracesView> {
   await getAuthenticatedTakeoffContext();
   const access = await requireAffaireAccess(projectId, "read");
   const planLogicalId = query.planLogicalId.toLowerCase();
@@ -252,8 +281,16 @@ export async function readPlanTraces(projectId: string, query: { planLogicalId: 
   const parsed = storedSchema.safeParse(data);
   if (!parsed.success) throw new Error("Tracés du plan illisibles en base.");
   const stored = parsed.data;
-  const scales = await readPageScales(access, digest, stored.pages);
-  const pages = stored.pages.map((entry) => pageView(entry, scales.get(entry.page) ?? null));
+  const { scales, readings } = await readPageScales(access, digest, stored.pages);
+  const pages = stored.pages.map((entry) => pageView(entry, scales.get(entry.page) ?? null,
+    readings.get(entry.page) ?? EMPTY_SCALE_READINGS_SHA256));
+  // A page with no tracé yet, asked as the screen registers it: its own scale read the same way, nothing written. Its
+  // first command registers that geometry, or is refused if the screen's differs.
+  const asked = query.probe && !stored.pages.some((entry) => entry.page === query.probe!.page) ? query.probe : null;
+  const probeScales = asked ? await readPageScales(access, digest, [{ page: asked.page, revision: 1, geometry: asked.geometry,
+    plan_file_id: asked.planFileId.toLowerCase(), plan_generation: null, hand_scale: null, traces: [] }]) : null;
+  const probe = asked ? { page: asked.page, size: { width: asked.geometry.width, height: asked.geometry.height },
+    scale: probeScales?.scales.get(asked.page) ?? null } : null;
   const sentItemIds = stored.sent_item_ids.map((id) => id.toLowerCase());
   const reason = readOnlyReason(access) ?? (itemId && sentItemIds.includes(itemId) ? "sent" : null);
   const [names, postes] = await Promise.all([
@@ -273,6 +310,7 @@ export async function readPlanTraces(projectId: string, query: { planLogicalId: 
     viewerId: access.context.userId,
     names,
     postes,
+    ...(query.probe ? { probe } : {}),
   };
 }
 

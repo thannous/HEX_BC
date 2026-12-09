@@ -18,7 +18,7 @@ import { planTraceChipScaleNote } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
 
-import { useHandMeasures } from "./handMeasuresContext";
+import { useHandMeasuresScope } from "./handMeasuresContext";
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 
 /**
@@ -57,7 +57,8 @@ const polylineOf = (points: readonly PlanTracePoint[], width: number, height: nu
   points.map((point) => `${point.x * width},${point.y * height}`).join(" ");
 
 export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
-  const hand = useHandMeasures();
+  // Whatever the poste's unit: « Tracer puis choisir » draws here too (its tracés are empty where the unit is not served).
+  const hand = useHandMeasuresScope();
   const { text: uiText } = useUiLanguage();
   const origins = useTraceOrigins();
   const helpId = useId();
@@ -199,7 +200,9 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         handled();
         // A key held repeats: once is what was asked (a zone found by a first Enter is never saved by its repeat).
         if (event.repeat) return;
-        if (hand.tool === "trace") hand.finish();
+        if (hand.tool === "trace" || hand.tool === "pick") {
+          if (!hand.pick.picked) hand.finish();
+        }
         else if (hand.tool === "follow" && hand.follow.shown) hand.follow.take();
         // Enter saves the zone shown, and only it: Space finds one, so a zone is seen before it is saved.
         else if (hand.tool === "fill") {
@@ -230,10 +233,12 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const { scaleDraft, follow } = hand;
   const dimension = scaleDraft.from ? [scaleDraft.from, ...(scaleDraft.to ? [scaleDraft.to] : [])] : [];
   const words = HAND_MEASURE_WORDS[hand.measure];
+  const drawn = tool === "pick" ? hand.pick.measure : hand.measure;
   const draft: PlanTraceDraft | null = tool === "fill" ? null : tool === "follow" ? (hand.preview ? { kind: "length", ...hand.preview } : null)
     : dimension.length ? { kind: "length", points: dimension, value: null }
-      : hand.draft.length ? { kind: hand.measure, points: hand.draft, value: hand.draftValue } : null;
-  const label = uiFill(tool === "trace" ? uiText(hand.laid > 1 ? words.tracing.many : words.tracing.one)
+      : hand.draft.length ? { kind: drawn, points: hand.draft, value: hand.draftValue } : null;
+  const label = uiFill(tool === "pick" ? uiText("Tracer puis choisir, page {page}")
+    : tool === "trace" ? uiText(hand.laid > 1 ? words.tracing.many : words.tracing.one)
     : tool === "follow" ? uiText("Suivre un trait du plan, page {page}") : tool === "fill" ? uiText("Remplir une zone, page {page}")
       : uiText("Pose de l’échelle, page {page}"), { page: frame.page, count: hand.laid });
   const zone = tool === "fill" ? hand.fill.shown : null;

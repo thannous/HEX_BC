@@ -19,6 +19,7 @@ import type { HandOverlapShown } from "./useHandOverlap";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import type { SharedBandExclusion } from "@/lib/takeoff/shared-bands/bands";
 import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
+import type { TracePicked } from "@/lib/takeoff/plan-traces/trace-pick";
 
 /**
  * What the hand measures' scope (HandMeasuresScope) shares with its layer on the plan, its tools and its panel.
@@ -27,7 +28,10 @@ import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
 /** The poste shown and the exact copy of its plan: only a copy a reading sealed carries tracés. */
 export type HandMeasuresTarget = {
   itemId: string;
-  /** The poste's expected unit: a metric length or the square metre (its measure is read from it, handMeasureOf). */
+  /**
+   * The poste's expected unit: a metric length or the square metre (its measure is read from it, handMeasureOf). Any
+   * other unit mounts the scope for « Tracer puis choisir » alone (`pickOnly`): the poste's own tools are not offered.
+   */
   unit: string;
   plan: { logicalId: string; planFileId: string; generation: string | null; contentSha256: string };
 };
@@ -57,10 +61,36 @@ export type HandMeasuresRetain = {
 /**
  * « trace »: lay the points of a length or of a surface's outline; « follow »: take a printed run (lengths only);
  * « fill »: take the zone the drawing closes round a tap (surfaces only); « scale »: point the two ends of a printed
- * dimension. The first three measure (HandGesture): which of them a poste has comes from its measure
+ * dimension; « pick » (« Tracer puis choisir »): lay a length or an outline for no poste yet, chosen once finished. The
+ * first three measure the poste shown (HandGesture): which of them a poste has comes from its measure
  * (HAND_MEASURE_GESTURES).
  */
-export type HandTool = HandGesture | "scale";
+export type HandTool = HandGesture | "scale" | "pick";
+
+/** What attaching the stroke picked to a poste did: written (the tracés read again), or why not, the stroke kept. */
+export type TracePickAttach = { ok: true; view: PlanTracesView | null } | { ok: false; message: string };
+
+/**
+ * « Tracer puis choisir »: the stroke laid with the tools of « Tracer » for no poste, finished into `picked` for the
+ * member to choose; nothing is written before `attach`.
+ */
+export type HandPick = {
+  /** Why the tool may not be used on the plan shown (the plan sent, a role that reads, a page not drawn); null when it may. */
+  unavailable: string | null;
+  /** What the stroke measures: the member's choice, else the poste's measure, else a length. */
+  measure: HandMeasure;
+  setMeasure: (measure: HandMeasure) => void;
+  /** The stroke finished, waiting for the choice; null while drawing or without a stroke. */
+  picked: TracePicked | null;
+  /** Lays the stroke picked as a tracé of the poste named (any poste of the list), then reads the tracés again. */
+  attach: (itemId: string) => Promise<TracePickAttach>;
+  /** Let go of the stroke picked without writing anything; « Rétablir » brings it back for a few seconds. */
+  erase: () => void;
+  erased: boolean;
+  restore: () => void;
+  /** The copy's tracés read again (an entry refused because they changed): the view read, or null when it failed. */
+  reread: () => Promise<PlanTracesView | null>;
+};
 
 /**
  * The page the plan shows, as the layer reports it: only what a pan or a zoom leaves as it is; the functions read the view
@@ -116,6 +146,9 @@ export type HandTraceShown = PlanTraceShown & { origin: "hand" | "drawing"; coun
 
 export type HandMeasuresContextValue = {
   status: HandMeasuresStatus;
+  /** The poste shown is in a unit the hand measures do not serve: only « Tracer puis choisir » is offered. */
+  pickOnly: boolean;
+  pick: HandPick;
   itemId: string;
   unit: string;
   /** What the poste's tracés measure, read once from its unit: lengths or surfaces. */
@@ -260,6 +293,15 @@ export const HandMeasuresContext = createContext<HandMeasuresContextValue | null
 
 /** The hand measures of the poste shown, or null where the screen offers none (a unit they do not serve, no sealed copy…). */
 export function useHandMeasures() {
+  const hand = useContext(HandMeasuresContext);
+  return hand?.pickOnly ? null : hand;
+}
+
+/**
+ * The scope whatever the poste's unit: what the layer, the toolbar, the stroke card and the window of « Tracer puis
+ * choisir » read. A poste in a unit not served gives `pickOnly`, its own measures empty.
+ */
+export function useHandMeasuresScope() {
   return useContext(HandMeasuresContext);
 }
 
