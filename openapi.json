@@ -69353,6 +69353,9 @@
                           },
                           "missingAnchors": {
                             "type": "boolean"
+                          },
+                          "scan": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -69364,7 +69367,8 @@
                           "jobId",
                           "answerId",
                           "retained",
-                          "missingAnchors"
+                          "missingAnchors",
+                          "scan"
                         ],
                         "additionalProperties": false
                       }
@@ -69417,6 +69421,9 @@
                               },
                               "missingAnchors": {
                                 "type": "boolean"
+                              },
+                              "scan": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -69428,7 +69435,8 @@
                               "jobId",
                               "answerId",
                               "retained",
-                              "missingAnchors"
+                              "missingAnchors",
+                              "scan"
                             ],
                             "additionalProperties": false
                           },
@@ -69475,6 +69483,9 @@
                               },
                               "missingAnchors": {
                                 "type": "boolean"
+                              },
+                              "scan": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -69486,7 +69497,8 @@
                               "jobId",
                               "answerId",
                               "retained",
-                              "missingAnchors"
+                              "missingAnchors",
+                              "scan"
                             ],
                             "additionalProperties": false
                           },
@@ -69996,6 +70008,25 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "skipped": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [

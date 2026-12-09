@@ -212,19 +212,40 @@ describe("decideSheetBand", () => {
       p_other_mark_id: MARK.z2Wc, p_distinct: true } }]);
   });
 
-  it("recomputes the anchors a sheet lacks from its attested PDF, and leaves a scan without", async () => {
-    seed({ anchors: { z1: null, z2: secondSheet(ROOMS) } });
+  const text = { texts: [{ str: "Bureau 12", x: 10, y: 10 }], paths: [], points: [], groups: [], layers: [] };
+  const scan = { texts: [], paths: [], points: [], groups: [], layers: [] };
+  const writes = () => calls.filter((entry) => entry.name === "write_takeoff_sheet_band_anchors");
+  function serviceWrites() {
     const service = client();
     vi.mocked(createServiceRoleClient).mockReturnValue(service as never);
-    vi.mocked(extractVectorPage).mockResolvedValueOnce({ texts: [], paths: [], points: [], groups: [], layers: [] } as never);
-    await expect(decideSheetBand(PROJECT, { kind: "anchors", itemId: ITEM, jobId: JOB.z2 }))
-      .resolves.toEqual({ done: true, computed: 0, unreadable: 1 });
-    vi.mocked(extractVectorPage).mockResolvedValueOnce({ texts: [{ str: "Bureau 12", x: 10, y: 10 }], paths: [], points: [], groups: [],
-      layers: [] } as never);
-    await expect(decideSheetBand(PROJECT, { kind: "anchors", itemId: ITEM, jobId: JOB.z2 }))
-      .resolves.toEqual({ done: true, computed: 1, unreadable: 0 });
-    expect(calls.filter((entry) => entry.name === "write_takeoff_sheet_band_anchors")).toEqual([{ name: "write_takeoff_sheet_band_anchors",
-      args: expect.objectContaining({ p_tenant_id: TENANT, p_vector_page_id: "vp-z1", p_actor_id: MEMBER }) }]);
+  }
+
+  it("recomputes the anchors the sheets lack, each PDF read within its time, a failing sheet skipped and said", async () => {
+    seed({ anchors: { z1: null, z2: null } });
+    serviceWrites();
+    vi.mocked(extractVectorPage).mockReset().mockRejectedValueOnce(new Error("délai dépassé")).mockResolvedValueOnce(text as never);
+    await expect(decideSheetBand(PROJECT, { kind: "anchors", itemId: ITEM, jobId: JOB.z2 })).resolves.toEqual({ done: true,
+      computed: 1, unreadable: 0, skipped: [{ sheet: "R+1 Z1", reason: "la page n’a pas pu être lue à temps" }] });
+    expect(vi.mocked(extractVectorPage).mock.calls.map(([, page, options]) => [page, options])).toEqual([[1, { timeoutMs: 8000 }],
+      [1, { timeoutMs: 8000 }]]);
+    expect(writes()).toEqual([{ name: "write_takeoff_sheet_band_anchors",
+      args: expect.objectContaining({ p_tenant_id: TENANT, p_vector_page_id: "vp-z2", p_actor_id: MEMBER }) }]);
+  });
+
+  it("records a scan so that the next tap skips it and reads only the others", async () => {
+    seed({ anchors: { z1: null, z2: secondSheet(ROOMS) } });
+    serviceWrites();
+    vi.mocked(extractVectorPage).mockReset().mockResolvedValueOnce(scan as never);
+    await expect(decideSheetBand(PROJECT, { kind: "anchors", itemId: ITEM, jobId: JOB.z2 })).resolves.toEqual({ done: true,
+      computed: 0, unreadable: 1, skipped: [{ sheet: "R+1 Z1", reason: "plan numérisé, sans texte à recaler" }] });
+    const [recorded] = writes();
+    expect(recorded.args.p_anchors).toMatchObject({ scan: true, texts: [], lines: [] });
+    tables.takeoff_sheet_band_anchors = [{ vector_page_id: "vp-z1", anchors: recorded.args.p_anchors, tenant_id: TENANT }];
+    const [level] = (await read()).levels;
+    expect(level.sheets.find((sheet) => sheet.zone === "Z1")).toMatchObject({ scan: true, missingAnchors: false });
+    await expect(decideSheetBand(PROJECT, { kind: "anchors", itemId: ITEM, jobId: JOB.z2 })).resolves.toEqual({ done: true,
+      computed: 0, unreadable: 0, skipped: [] });
+    expect(extractVectorPage).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a member who may only read, and words the database's refusals", async () => {

@@ -29,6 +29,8 @@ export const sheetBandSheetSchema = z.object({
   retained: count,
   /** No registration anchors are stored for this sheet: its bands cannot be found until they are recomputed. */
   missingAnchors: z.boolean(),
+  /** A recompute found no text on this sheet (a scan): it has no band, and is not read again. */
+  scan: z.boolean(),
 }).strict();
 
 const markAt = z.object({ markId: uuid, x: share, y: share }).strict();
@@ -107,6 +109,8 @@ export const sheetBandCommandResultSchema = z.object({
   /** For « anchors »: sheets given anchors, and sheets whose PDF has no text to register (a scan). */
   computed: count.optional(),
   unreadable: count.optional(),
+  /** For « anchors »: the sheets left without anchors by this tap, and why (in French). */
+  skipped: z.array(z.object({ sheet: z.string(), reason: z.string() }).strict()).optional(),
 }).strict();
 
 export const SHEET_BAND_REFUSALS = {

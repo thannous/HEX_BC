@@ -188,9 +188,17 @@ async function analysisSheets(client: Client, tenantId: string, project: string,
   return groups;
 }
 
-/** Each sheet's anchors: its rule_anchors, else those only the band reads. */
+/**
+ * A sheet whose recompute found no text to register (a scan): stored as empty anchors with this mark, so that a later tap
+ * skips it instead of reading its PDF again.
+ */
+const SCAN_MARK = { version: 1, texts: [], lines: [], scan: true } as const;
+
+/** Each sheet's anchors: its rule_anchors, else those only the band reads; `scans`: sheets recorded as scans. */
 async function readAnchors(client: Client, tenantId: string, sheets: readonly Sheet[]) {
-  const anchors = new Map<string, PageAnchors>();
+  const anchors = new Map<string, PageAnchors>() as Map<string, PageAnchors> & { scans?: Set<string> };
+  const scans = new Set<string>();
+  anchors.scans = scans;
   const ruled = sheets.filter((sheet) => sheet.ruleAnchors).map((sheet) => sheet.vectorPageId);
   for (const row of ruled.length ? await selectIn(client, "takeoff_vector_pages", "id, rule_anchors", "id", ruled, { tenant_id: tenantId }) : []) {
     const value = PageAnchorsSchema.safeParse((row as { rule_anchors?: unknown }).rule_anchors);
@@ -199,8 +207,14 @@ async function readAnchors(client: Client, tenantId: string, sheets: readonly Sh
   const others = sheets.filter((sheet) => !anchors.has(sheet.vectorPageId)).map((sheet) => sheet.vectorPageId);
   for (const row of others.length ? await selectIn(client, "takeoff_sheet_band_anchors", "vector_page_id, anchors", "vector_page_id", others,
     { tenant_id: tenantId }) : []) {
-    const value = PageAnchorsSchema.safeParse((row as { anchors?: unknown }).anchors);
-    if (value.success) anchors.set((row as { vector_page_id: string }).vector_page_id, value.data);
+    const stored = (row as { anchors?: unknown }).anchors;
+    const id = (row as { vector_page_id: string }).vector_page_id;
+    if ((stored as { scan?: unknown } | null)?.scan === true) {
+      scans.add(id);
+      continue;
+    }
+    const value = PageAnchorsSchema.safeParse(stored);
+    if (value.success) anchors.set(id, value.data);
   }
   return anchors;
 }
@@ -288,12 +302,14 @@ async function readRetainedMarks(client: Client, tenantId: string, project: stri
   return marks;
 }
 
-function levelBands(list: readonly Sheet[], anchors: ReadonlyMap<string, PageAnchors>,
+function levelBands(list: readonly Sheet[], anchors: ReadonlyMap<string, PageAnchors> & { scans?: ReadonlySet<string> },
   decisionOf: (first: Sheet, second: Sheet) => BandDecision | null, marks: ReadonlyMap<string, BandMark[]>,
   distinct: ReadonlySet<string>): SheetBandLevel {
+  const scans = anchors.scans ?? new Set<string>();
   const sheetOf = (sheet: Sheet) => ({ planLogicalId: sheet.planLogicalId, planContentSha256: sheet.planContentSha256,
     page: sheet.page, name: sheet.name, zone: sheet.zone, jobId: sheet.jobId, answerId: sheet.answerId,
-    retained: marks.get(sheet.key)?.length ?? 0, missingAnchors: !anchors.has(sheet.vectorPageId) });
+    retained: marks.get(sheet.key)?.length ?? 0, missingAnchors: !anchors.has(sheet.vectorPageId) && !scans.has(sheet.vectorPageId),
+    scan: scans.has(sheet.vectorPageId) });
   const at = (sheet: Sheet, id: string) => {
     const mark = (marks.get(sheet.key) ?? []).find((entry) => entry.id === id) as BandMark;
     return { markId: mark.id, x: mark.x, y: mark.y };
@@ -362,34 +378,76 @@ export async function decideSheetBand(projectId: string, input: unknown): Promis
   return { done: true };
 }
 
-/** The sheets of the reading's level that have no anchors: their PDF read on the server (pdf.js, no billed call). */
+/** A page read by the recompute: past this, the sheet is skipped (identical-symbols-server.ts reads a page as long). */
+const READ_PAGE_MS = 8_000;
+
+type Skipped = { sheet: string; reason: string };
+
+/**
+ * The sheets of the reading's level that have no anchors, read on the server (pdf.js, no billed call): each PDF downloaded
+ * once, each page read within READ_PAGE_MS. A sheet that fails is skipped and said, never blocking the others; what was
+ * computed is written. A page without any text (a scan) is recorded as such, so the next tap skips it.
+ */
 async function recomputeAnchors(access: AffaireAccess, input: { itemId: string; jobId: string }) {
   const client = clientOf(access);
   const { tenantId, userId } = access.context;
   const groups = await analysisSheets(client, tenantId, access.project.id, input);
   const group = [...groups.values()].find((list) => list.some((sheet) => sheet.jobId === input.jobId)) ?? [];
   const anchors = await readAnchors(client, tenantId, group);
-  const missing = group.filter((sheet) => !anchors.has(sheet.vectorPageId)).slice(0, RECOMPUTE_AT_MOST);
+  const scans = anchors.scans ?? new Set<string>();
+  const missing = group.filter((sheet) => !anchors.has(sheet.vectorPageId) && !scans.has(sheet.vectorPageId)).slice(0, RECOMPUTE_AT_MOST);
   const rows: Array<{ vectorPageId: string; anchors: PageAnchors }> = [];
+  const skipped: Skipped[] = [];
   let unreadable = 0;
+  const downloads = new Map<string, Promise<Uint8Array>>();
+  const download = (sheet: Sheet) => {
+    const key = `${sheet.jobId}|${sheet.planFileId}`;
+    let bytes = downloads.get(key);
+    if (!bytes) {
+      bytes = readAttestedTakeoffPlan(sheet.jobId, sheet.planFileId).then((buffer) => new Uint8Array(buffer));
+      downloads.set(key, bytes);
+    }
+    return bytes;
+  };
   for (const sheet of missing) {
-    const bytes = new Uint8Array(await readAttestedTakeoffPlan(sheet.jobId, sheet.planFileId));
-    const extraction = await extractVectorPage(bytes, sheet.page);
-    const reading = readVectorPage(extraction, { calibration: { page: sheet.page, denominator: sheet.frame.denominator,
-      source: "Échelle de la lecture" } });
-    if (!anchorsReadable(reading.mode, extraction)) {
-      unreadable += 1;
+    let bytes: Uint8Array;
+    try {
+      bytes = await download(sheet);
+    } catch {
+      skipped.push({ sheet: sheet.name, reason: "le PDF attesté n’a pas pu être lu" });
       continue;
     }
-    rows.push({ vectorPageId: sheet.vectorPageId, anchors: pageAnchors(extraction, sheet.frame.denominator,
-      new Map(reading.groups.map((group) => [group.id, isClassified(group) ? group.class : null]))) });
+    try {
+      // A copy of the bytes per page: pdf.js may take the buffer it is given.
+      const extraction = await extractVectorPage(bytes.slice(), sheet.page, { timeoutMs: READ_PAGE_MS });
+      const reading = readVectorPage(extraction, { calibration: { page: sheet.page, denominator: sheet.frame.denominator,
+        source: "Échelle de la lecture" } });
+      if (!anchorsReadable(reading.mode, extraction)) {
+        unreadable += 1;
+        skipped.push({ sheet: sheet.name, reason: "plan numérisé, sans texte à recaler" });
+        rows.push({ vectorPageId: sheet.vectorPageId, anchors: SCAN_MARK as unknown as PageAnchors });
+        continue;
+      }
+      rows.push({ vectorPageId: sheet.vectorPageId, anchors: pageAnchors(extraction, sheet.frame.denominator,
+        new Map(reading.groups.map((entry) => [entry.id, isClassified(entry) ? entry.class : null]))) });
+    } catch {
+      skipped.push({ sheet: sheet.name, reason: "la page n’a pas pu être lue à temps" });
+    }
   }
-  try {
-    await writeSheetBandAnchors(createServiceRoleClient() as never, tenantId, rows, userId);
-  } catch (error) {
-    throw refusal(error instanceof Error ? error.message : "") ?? new Error(WRITE_FAILURE);
+  const service = createServiceRoleClient() as never;
+  let computed = 0;
+  for (const row of rows) {
+    try {
+      await writeSheetBandAnchors(service, tenantId, [row], userId);
+      if ((row.anchors as { scan?: unknown }).scan !== true) computed += 1;
+    } catch (error) {
+      const refused = refusal(error instanceof Error ? error.message : "");
+      if (refused && refused.status === 403) throw refused;
+      skipped.push({ sheet: group.find((sheet) => sheet.vectorPageId === row.vectorPageId)?.name ?? "Plan",
+        reason: "le recalage n’a pas pu être enregistré" });
+    }
   }
-  return { done: true as const, computed: rows.length, unreadable };
+  return { done: true as const, computed, unreadable, skipped };
 }
 
 function call(client: Client, project: string, command: Exclude<SheetBandCommand, { kind: "anchors" }>) {

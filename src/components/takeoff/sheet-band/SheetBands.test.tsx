@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // - a sheet without registration left without a way to recompute it.
 
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { SheetBandLayer, SheetBandNote, shownBand, useSheetBands, type SheetBandShown } from "@/components/takeoff/sheet-band/SheetBands";
+import { recomputeNotice, SheetBandLayer, SheetBandNote, shownBand, useSheetBands, type SheetBandShown } from "@/components/takeoff/sheet-band/SheetBands";
 import type { SheetBandCommand, SheetBandEntry, SheetBandLevel, SheetBandsView } from "@/lib/takeoff/sheet-band-contracts";
 import type { SheetBandsClient } from "@/lib/takeoff/sheet-band-client";
 
@@ -21,7 +21,7 @@ const WC = { z1: "90000000-0000-4000-8000-000000000001", z2: "90000000-0000-4000
 const sheet = (zone: "Z1" | "Z2", answerId: string, missingAnchors = false) => ({ planLogicalId: zone === "Z1"
   ? "a0000000-0000-4000-8000-000000000001" : "a0000000-0000-4000-8000-000000000002", planContentSha256: (zone === "Z1" ? "a" : "b").repeat(64),
 page: 1, name: `R+1 ${zone}`, zone, jobId: zone === "Z1" ? "f0000000-0000-4000-8000-000000000001" : "f0000000-0000-4000-8000-000000000002",
-answerId, retained: zone === "Z1" ? 2 : 1, missingAnchors });
+answerId, retained: zone === "Z1" ? 2 : 1, missingAnchors, scan: false });
 
 function band(values: Partial<SheetBandEntry> = {}): SheetBandEntry {
   return {
@@ -105,6 +105,23 @@ describe("SheetBandNote", () => {
     fireEvent.click(screen.getByRole("button", { name: "Recalculer le recalage" }));
     expect(decide).toHaveBeenCalledWith({ kind: "anchors", itemId: ITEM, jobId: sheet("Z1", Z1).jobId });
     expect(screen.getByText("Recalage recalculé pour 1 feuille.")).toBeTruthy();
+  });
+});
+
+describe("recomputeNotice", () => {
+  it("says which sheets a recompute skipped, and why", () => {
+    expect(recomputeNotice({ computed: 1, skipped: [{ sheet: "RDC Z1", reason: "plan numérisé, sans texte à recaler" }] }))
+      .toBe("Recalage recalculé pour 1 feuille. RDC Z1 : plan numérisé, sans texte à recaler.");
+    expect(recomputeNotice({ computed: 0, skipped: [] })).toBe("Aucun recalage recalculé.");
+  });
+
+  it("tells a sheet recorded as a scan, with no recompute offered for it", () => {
+    const entry = band({ first: { ...sheet("Z1", Z1), scan: true }, status: "unregistered", reason: "no_anchor", state: "none",
+      translation: null, band: null, width_m: null, shown: null, pairs: [] });
+    render(<SheetBandNote shown={{ level: level(entry), band: null, side: "first" }} itemId={ITEM} canEdit pending={false} failed={false}
+      onDecide={vi.fn()} />);
+    expect(screen.getByText(/Z1 : plan numérisé, sans texte à recaler/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Recalculer le recalage" })).toBeNull();
   });
 });
 

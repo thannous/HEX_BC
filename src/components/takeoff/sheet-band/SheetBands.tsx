@@ -32,7 +32,7 @@ export function shownBand(view: SheetBandsView | null, sheet: ShownSheet | null)
     if (!level.sheets.some((entry) => isSheet(entry, sheet))) continue;
     const band = level.bands.find((entry) => (entry.status === "registered" || entry.status === "proposed")
       && (isSheet(entry.first, sheet) || isSheet(entry.second, sheet))) ?? null;
-    const missing = level.sheets.some((entry) => entry.missingAnchors);
+    const missing = level.sheets.some((entry) => entry.missingAnchors || entry.scan);
     if (!band && !missing) continue;
     return { level, band, side: band && isSheet(band.second, sheet) ? "second" : "first" };
   }
@@ -60,9 +60,7 @@ export function useSheetBands({ projectId, itemId, jobId, refresh, client: given
     setState((value) => ({ ...value, pending: true, notice: null }));
     try {
       const result = await client.decide(command);
-      const notice = command.kind !== "anchors" ? null : result.computed
-        ? `Recalage recalculé pour ${result.computed} feuille${result.computed > 1 ? "s" : ""}.`
-        : result.unreadable ? "Ces feuilles n’ont pas de texte à recaler (plans numérisés)." : "Aucune feuille à recalculer.";
+      const notice = command.kind !== "anchors" ? null : recomputeNotice(result);
       setState((value) => ({ ...value, notice }));
       setReads((value) => value + 1);
       return true;
@@ -72,6 +70,14 @@ export function useSheetBands({ projectId, itemId, jobId, refresh, client: given
     }
   }, [client]);
   return { view: jobId ? state.view : null, failed: state.failed, pending: state.pending, notice: state.notice, decide };
+}
+
+/** What a recompute did: the sheets given a registration, then each one skipped and why. */
+export function recomputeNotice(result: { computed?: number; skipped?: ReadonlyArray<{ sheet: string; reason: string }> }) {
+  const computed = result.computed ?? 0;
+  const done = computed ? `Recalage recalculé pour ${computed} feuille${computed > 1 ? "s" : ""}.` : "Aucun recalage recalculé.";
+  const skipped = (result.skipped ?? []).map(({ sheet, reason }) => `${sheet} : ${reason}.`);
+  return [done, ...skipped].join(" ");
 }
 
 const metres = (value: number) => `${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} m`;
@@ -140,6 +146,9 @@ export function SheetBandNote({ shown, itemId, canEdit, pending, failed, notice,
             ) : null}
           </div>
         ) : null}
+        {level.sheets.filter((sheet) => sheet.scan).map((sheet) => (
+          <p key={`${sheet.answerId}:scan`}>{sheetName(sheet)} : plan numérisé, sans texte à recaler ; pas de bande avec cette feuille.</p>
+        ))}
         {total ? <p data-testid="bande-commune-total">{total}.</p> : null}
         {pairs.length ? (
           <div className="flex flex-col gap-1">
