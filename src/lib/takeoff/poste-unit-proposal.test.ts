@@ -46,6 +46,12 @@ describe("proposeManualPosteUnit", () => {
     ["Alimentation EF", "ml"],
     ["Évacuation EU", "ml"],
     ["Réseau EC", "ml"],
+    // A unit the name states at its end wins over its words.
+    ["Coffrage béton (m²)", "m²"],
+    ["Peinture des portes / u", "u"],
+    ["Calorifuge laine de roche, le ml", "ml"],
+    // A flow or a size at the end is no unit: the words decide.
+    ["Tube cuivre 14/16", "ml"],
   ])("proposes for « %s » the unit %s", (name, unit) => {
     expect(proposeManualPosteUnit(name)).toBe(unit);
   });

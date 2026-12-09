@@ -1,4 +1,5 @@
 import { MEASUREMENT_UNITS, type MeasurementUnitDimension } from "@/lib/units/normalize";
+import { unitFromDesignationEnd } from "@/lib/units/stated-unit";
 
 /**
  * The unit a manual poste's name says it is measured in: « Lavabo » is counted, « Plinthe » measured in length,
@@ -72,8 +73,14 @@ function wordsOfName(name: string): string[] {
   return words;
 }
 
-/** The unit symbol a poste's name proposes (« u », « ml », « m² », « m³ »), or null when it says none or several. */
+/**
+ * The unit symbol a poste's name proposes (« u », « ml », « m² », « m³ »), or null when it says none or several. A unit
+ * the name states at its end (« Coffrage béton (m²) », « Plinthe / ml », unitFromDesignationEnd) wins over the words.
+ */
 export function proposeManualPosteUnit(name: string): string | null {
+  const stated = unitFromDesignationEnd(name);
+  const statedUnit = stated ? MEASUREMENT_UNITS.find((candidate) => candidate.code === stated && candidate.active) : undefined;
+  if (statedUnit) return statedUnit.symbol;
   const words = wordsOfName(name);
   if (words.length === 0) return null;
   const families = new Set(PHRASES.filter((phrase) => says(words, phrase.words)).map((phrase) => phrase.family));
