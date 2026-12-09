@@ -21,8 +21,9 @@ import { cn } from "@/lib/utils";
  * How the « Poste » window gets a quantity for a poste its plan gives none of (layout A of the window, 2026-12-08): the
  * tools that measure or count it on the plan, with the entry, in one row of equal buttons; once tracés of the poste lie
  * on this plan, their total for the figure, their list, and « Retenir » for the window's foot (the measures' panel's own
- * rule, handRetainState). Each tool shows only where this member may use it here (its scope says so); the plan's toolbar
- * and the keys only go faster.
+ * rule, handRetainState). Once a quantity is retained, the list alone stays, with whether the entry still says what the
+ * tracés total. Each tool shows only where this member may use it here (its scope says so); the plan's toolbar and the
+ * keys only go faster.
  */
 
 const touch = "pointer-coarse:h-11";
@@ -142,8 +143,11 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
   );
 }
 
-/** The poste's tracés on this plan, like the board's runs: number, page and length; a touch shows it on the plan. */
-export function PosteTraces({ obtain }: { obtain: PosteObtain }) {
+/**
+ * The poste's tracés on this plan, like the board's runs: number, page and length; a touch shows it on the plan.
+ * `children`: what follows the list in its section (PosteEntryCheck once the quantity is retained).
+ */
+export function PosteTraces({ obtain, children = null }: { obtain: PosteObtain; children?: ReactNode }) {
   const hand = useHandMeasures();
   const headingId = useId();
   if (!hand || !obtain.traces.length) return null;
@@ -164,8 +168,22 @@ export function PosteTraces({ obtain }: { obtain: PosteObtain }) {
           </li>
         ))}
       </ul>
+      {children}
     </section>
   );
+}
+
+/**
+ * Under the tracés of a poste whose quantity is retained, for the estimator who comes back to it: whether its entry on
+ * this plan still says what they total, quietly when it does; when they changed since, the measures' panel's sentence and
+ * « Remplacer la saisie par … » (PosteRetainAction, the same rule). Without an entry here (a quantity retained otherwise)
+ * or with nothing to retain (a plan sent), nothing: the window does not offer a second quantity.
+ */
+export function PosteEntryCheck({ obtain }: { obtain: PosteObtain }) {
+  const state = obtain.retain;
+  if (state.kind !== "offer" || !state.entry) return null;
+  if (state.agrees) return <p className="text-xs text-success" data-testid="poste-retenir">{SAY.entryMatches}</p>;
+  return <PosteRetainAction obtain={obtain} primary={false} />;
 }
 
 /**

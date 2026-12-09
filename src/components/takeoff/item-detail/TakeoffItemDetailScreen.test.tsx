@@ -1929,6 +1929,47 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
+  // Once retained, an estimator who comes back still sees where the quantity comes from, and a gap when the tracés changed.
+  const planEntry = (quantity: number): ItemEntryView => ({ itemId: ITEMS.notFound, scope: "plan", planKey: PLAN_RDC, quantity, unit: "ml",
+    category: "documented_calculation", actorId: JOB_RDC, revision: 1, at: "2026-12-08T10:00:00Z", previous: null, note: null, included: true });
+
+  it("keeps the tracés listed under the retained figure, without the tools, and says the entry still matches them", async () => {
+    scenario.entries = [planEntry(3.53)];
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    expect(await evidence().findByText("ml retenus")).toBeVisible();
+    const list = within(await evidence().findByRole("region", { name: "Tracés · 1" }));
+    expect(list.getByRole("button", { name: "Tracé 1, page 1 : 3,53 m" })).toBeVisible();
+    expect(list.getByText("La saisie correspond aux tracés.")).toBeVisible();
+    expect(list.queryByRole("button", { name: /Retenir|Remplacer/ })).toBeNull();
+    expect(evidence().queryByRole("region", { name: "Obtenir la quantité" })).toBeNull();
+  });
+
+  it("says when the tracés no longer match the retained entry, and replaces it by their total, opened prefilled", async () => {
+    scenario.entries = [planEntry(4)];
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    // The figure stays the quantity retained.
+    expect(await evidence().findByText("ml retenus")).toBeVisible();
+    const list = within(await evidence().findByRole("region", { name: "Tracés · 1" }));
+    expect(list.getByRole("status")).toHaveTextContent("La saisie (4,00 ml) ne correspond plus aux tracés (3,53 ml).");
+    expect(evidence().queryByRole("region", { name: "Obtenir la quantité" })).toBeNull();
+    fireEvent.click(list.getByRole("button", { name: "Remplacer la saisie par 3,53 ml" }));
+    expect(dialog().getByLabelText("Quantité")).toHaveValue("3,53");
+    expect(dialog().getByText("Total des tracés à la main de ce poste sur ce plan.")).toBeInTheDocument();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  it("does not list them on a plan sent to the estimate", async () => {
+    scenario.entries = [planEntry(4)];
+    scenario.readings = detailReadings().map((reading) => (reading.itemId === ITEMS.notFound ? { ...reading, sent: true } : reading));
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    expect(evidence().getByTestId("poste-detail-sent")).toBeVisible();
+    expect(evidence().queryByRole("region", { name: /^Tracés/ })).toBeNull();
+    expect(evidence().queryByRole("button", { name: /Remplacer la saisie/ })).toBeNull();
+  });
+
     it("opens the entry as on main when no measure starts it", async () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
     await settle();

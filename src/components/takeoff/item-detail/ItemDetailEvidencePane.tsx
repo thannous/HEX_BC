@@ -10,7 +10,7 @@ import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import type { ItemDetailDocumentState } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { BimSurveyEvidenceLink } from "@/components/takeoff/item-table/BimSurveyEvidenceLink";
 import { ItemDetailLocateMarks } from "@/components/takeoff/item-detail/ItemDetailLocateMarks";
-import { PosteObtainTools, PosteRetainAction, PosteTraces, posteRetains, usePosteObtain } from "@/components/takeoff/item-detail/ItemDetailObtainQuantity";
+import { PosteEntryCheck, PosteObtainTools, PosteRetainAction, PosteTraces, posteRetains, usePosteObtain } from "@/components/takeoff/item-detail/ItemDetailObtainQuantity";
 import { ItemTableHistory } from "@/components/takeoff/item-table/ItemTableHistory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -71,7 +71,8 @@ import { cn } from "@/lib/utils";
  * The « Poste sélectionné » panel of the detail of an item, as the validated workshop board lays it (layout A,
  * 2026-12-08): the poste's meta line and name, its key figure with what it is (« 48,60 ml mesurés », « 12,40 ml
  * tracés », « — m · rien de mesuré sur ce plan »); while nothing is retained nor measured here, how to obtain it (trace,
- * follow a stroke, count, enter) and the tracés already laid; the terms between hairlines (measured, planned in the
+ * follow a stroke, count, enter) and the tracés already laid, and once retained those tracés still, without the tools,
+ * with whether the entry still says what they total; the terms between hairlines (measured, planned in the
  * DPGF, the gap, retained, the plan and its page, what the reading found); then folds closed at first: the proof (or why
  * the reading found nothing), the state, the source and the journal. The gestures that decide it stay pinned at the
  * panel's foot, the next one first.
@@ -372,6 +373,11 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const showTools = toObtain && Boolean(obtain.hand || obtain.marks || enterHere || verticalLinks);
   const traced = toObtain ? obtain.traced : null;
   const retainHere = toObtain && posteRetains(obtain);
+  // Once retained (or measured here), the poste's tracés of this plan stay listed, read-only, under the retained figure:
+  // the estimator who comes back sees where the quantity comes from, and a gap when they changed since. Not on a plan
+  // sent or set aside, nor on an earlier reading: their tracés are no longer this decision's.
+  const tracesKept = !toObtain && !earlier && !reading?.sent && reading?.decision?.kind !== "set_aside"
+    && choice.kind !== "none" && choice.kind !== "mismatch" && Boolean(obtain.traced);
 
   // The figure being decided, its unit and in a word what it is: the quantity retained, else the one measured, else the
   // tracés' total, else a dash and why; an earlier reading shows its own.
@@ -447,7 +453,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         </p>
       ) : null}
       {showTools ? <PosteObtainTools obtain={obtain} onEnter={enterHere} onVerticalLinks={verticalLinks} /> : null}
-      {traced ? <PosteTraces obtain={obtain} /> : null}
+      {traced ? <PosteTraces obtain={obtain} />
+        : tracesKept ? <PosteTraces obtain={obtain}><PosteEntryCheck obtain={obtain} /></PosteTraces> : null}
       {toObtain && !obtain.traces.length ? colorNetwork : null}
 
       <div className="space-y-2">
