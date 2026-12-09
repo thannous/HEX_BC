@@ -155,6 +155,7 @@ import {
   costingWorkbookSupplierReferenceReportSchema,
   type CostingWorkbookImportReport,
 } from "@/lib/catalogue/costing-workbook-contract";
+import { costingWorkbookPurchasesReportSchema, costingWorkbookPurchasesSchema } from "@/lib/catalogue/costing-workbook-purchases-contract";
 import { estimateEmailIdempotencyKeyHeaderParameter, estimateStatusSchema } from "@/lib/openapi/estimate-email-contract";
 import { estimateExportFormatQueryParameter, estimateExportModeQueryParameter } from "@/lib/openapi/estimate-export-contract";
 import { estimateItemV3ResponseFields } from "@/lib/openapi/estimate-v3-contract";
@@ -3172,6 +3173,22 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       "409": jsonResponse("Aperçu périmé. Actualisez-le avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "422": jsonResponse(`Onglet d’une autre forme que celle du classeur de chiffrage, ou annoncé de cette forme (layout=costing) sans « Type_ligne » (${COSTING_WORKBOOK_FORMAT}).`, openApiSharedSchemaDefinitions.apiFailureResponse),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/catalogue/workbook-import/supplier-prices",
+    summary: "Importer les prix fournisseur datés d’un classeur de chiffrage",
+    description: "Lit les onglets « Achats » (prix actuel et deux anciens prix, chacun avec sa date et son document) et « Fournisseurs » (prix relevé et prix précédent, datés) du classeur de chiffrage, tels que SheetJS les lit (cellules brutes : une date est son numéro de série Excel, lu en jours sans fuseau horaire ; date1904 pour un classeur qui compte depuis 1904). Un prix est rattaché à l’article actif de l’entreprise active dont le code du classeur (« ID (nous) ») est la référence ou le code d’import, ou, sans ID, à l’unique article dont le catalogue connaît déjà la référence chez ce fournisseur. Le fournisseur est trouvé par son nom ou par un nom associé (supplier_aliases) ; un libellé qui ne désigne pas de fournisseur (numéro, estimation interne, devis nommé) est listé à part. Un prix plus fin que le centime est arrondi au centime le plus proche (demi vers le haut) et le rapport le dit (rounded_from). Un prix déjà présent pour la même date, le même fournisseur et la quantité 1 est conservé (already_registered) ; un prix en double dans le classeur garde le premier. Chaque prix non importé est listé avec son motif. confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et écrit dans une transaction (apply_product_price_template) la référence fournisseur de l’article et un tarif par date (valid_from = date du classeur), avec en note le classeur, l’onglet, la ligne et le document. Réservé à qui ajoute des articles (administrateurs, ingénieurs).",
+    tags: ["Catalogue"],
+    requestBody: jsonBody({ name: "CostingWorkbookPurchases", description: "Lignes des onglets « Achats » et « Fournisseurs », et empreinte de l’aperçu à la confirmation.", schema: costingWorkbookPurchasesSchema }),
+    responses: {
+      "200": jsonResponse("Rapport de l’aperçu ou de l’import des prix.", successResponseSchemaDefinition("ApiCostingWorkbookPurchasesReport", costingWorkbookPurchasesReportSchema)),
+      "400": jsonResponse("Corps invalide, onglets absents ou empreinte manquante.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "403": jsonResponse("Administrateur ou ingénieur requis.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "409": jsonResponse("Aperçu périmé, catalogue modifié depuis, ou autre import de tarifs en cours. Actualisez l’aperçu avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {

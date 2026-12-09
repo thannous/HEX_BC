@@ -79,6 +79,7 @@ import { SkippedCorrections, type SkippedCorrection } from "./costing-workbook/S
 import { formatCount, plural, usePreviewWait, WorkbookEditorProvider, type WorkbookReview } from "./costing-workbook/shared";
 import { SupplierReferenceReview, type SupplierReviewSummary } from "./costing-workbook/SupplierReferenceReview";
 import { useWorkbookColumnPreferences, WorkbookPreviewColumnDialog } from "./costing-workbook/WorkbookPreviewColumns";
+import { WorkbookPurchasesPanel } from "./costing-workbook/WorkbookPurchasesPanel";
 
 /**
  * Imports a workbook of articles into the catalogue (TI-690, TI-711): the office's costing workbook (« bible de
@@ -187,6 +188,8 @@ export function CostingWorkbookImport({
   const [fileName, setFileName] = useState<string | null>(null);
   /** The file on screen, kept to read another of its sheets: set only when a file replaces it, never on a cancel. */
   const fileRef = useRef<File | null>(null);
+  /** The same file, for the other sheets the import reads beside the articles (dated prices, kits). */
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [recognised, setRecognised] = useState<RecognisedColumn[]>([]);
   /** Columns left to the office at load because several headers of the file could be them. */
   const [undecided, setUndecided] = useState<CostingWorkbookCompetingHeaders[]>([]);
@@ -690,7 +693,10 @@ export function CostingWorkbookImport({
     setFileGeneration((current) => current + 1);
     assistant.loadProviders();
     fileNameRef.current = next.name;
-    if (next.file) fileRef.current = next.file;
+    if (next.file) {
+      fileRef.current = next.file;
+      setSourceFile(next.file);
+    }
     sheetNameRef.current = workbookFileSheet(next.rows)?.name ?? COSTING_WORKBOOK_SHEET;
     costingShapeRef.current = workbookFileCostingShape(next.rows);
     setCostingShape(costingShapeRef.current);
@@ -1191,6 +1197,9 @@ export function CostingWorkbookImport({
       ) : (
         <Alert variant="warning">Seuls les administrateurs et les ingénieurs peuvent importer un classeur d’articles.</Alert>
       )}
+      {canImport && baseRows && sourceFile && fileName ? (
+        <WorkbookPurchasesPanel file={sourceFile} fileName={fileName} disabled={phase === "importing"} />
+      ) : null}
       {canImport && rows && originalRows && inspection ? (
         <RowExclusions key={fileGeneration} rows={rows} originalRows={originalRows} inspection={inspection} visible={visible} disabled={isBusy || editorDirty}
           waiting={previewQueue.pending} onApply={excludeRows} />

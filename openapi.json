@@ -13046,6 +13046,108 @@
         }
       }
     },
+    "/api/catalogue/workbook-import/supplier-prices": {
+      "post": {
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Importer les prix fournisseur datés d’un classeur de chiffrage",
+        "description": "Lit les onglets « Achats » (prix actuel et deux anciens prix, chacun avec sa date et son document) et « Fournisseurs » (prix relevé et prix précédent, datés) du classeur de chiffrage, tels que SheetJS les lit (cellules brutes : une date est son numéro de série Excel, lu en jours sans fuseau horaire ; date1904 pour un classeur qui compte depuis 1904). Un prix est rattaché à l’article actif de l’entreprise active dont le code du classeur (« ID (nous) ») est la référence ou le code d’import, ou, sans ID, à l’unique article dont le catalogue connaît déjà la référence chez ce fournisseur. Le fournisseur est trouvé par son nom ou par un nom associé (supplier_aliases) ; un libellé qui ne désigne pas de fournisseur (numéro, estimation interne, devis nommé) est listé à part. Un prix plus fin que le centime est arrondi au centime le plus proche (demi vers le haut) et le rapport le dit (rounded_from). Un prix déjà présent pour la même date, le même fournisseur et la quantité 1 est conservé (already_registered) ; un prix en double dans le classeur garde le premier. Chaque prix non importé est listé avec son motif. confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et écrit dans une transaction (apply_product_price_template) la référence fournisseur de l’article et un tarif par date (valid_from = date du classeur), avec en note le classeur, l’onglet, la ligne et le document. Réservé à qui ajoute des articles (administrateurs, ingénieurs).",
+        "requestBody": {
+          "description": "Lignes des onglets « Achats » et « Fournisseurs », et empreinte de l’aperçu à la confirmation.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostingWorkbookPurchases"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rapport de l’aperçu ou de l’import des prix.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiCostingWorkbookPurchasesReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corps invalide, onglets absents ou empreinte manquante.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrateur ou ingénieur requis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Aperçu périmé, catalogue modifié depuis, ou autre import de tarifs en cours. Actualisez l’aperçu avant de confirmer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Corps de plus de 4 Mio.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/catalogue/workbook-import/supplier-references": {
       "post": {
         "tags": [
@@ -77903,6 +78005,430 @@
                 "additionalProperties": false
               }
             ]
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "CostingWorkbookPurchases": {
+        "type": "object",
+        "properties": {
+          "purchases": {
+            "description": "Lignes de l’onglet « Achats », depuis A1.",
+            "maxItems": 6000,
+            "type": "array",
+            "items": {
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "supplier_prices": {
+            "description": "Lignes de l’onglet « Fournisseurs », depuis A1.",
+            "maxItems": 6000,
+            "type": "array",
+            "items": {
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "date1904": {
+            "type": "boolean"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "preview_token": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "source_name": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "additionalProperties": false
+      },
+      "ApiCostingWorkbookPurchasesReport": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "confirmed": {
+                "type": "boolean"
+              },
+              "preview_token": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to_import": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "imported": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "already_registered": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "duplicates": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "missing_headers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "string",
+                      "enum": [
+                        "Achats",
+                        "Fournisseurs"
+                      ]
+                    },
+                    "headers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "headers"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "proposed": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "string",
+                      "enum": [
+                        "Achats",
+                        "Fournisseurs"
+                      ]
+                    },
+                    "row": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "slot": {
+                      "type": "string",
+                      "enum": [
+                        "current",
+                        "former_1",
+                        "former_2",
+                        "recorded",
+                        "previous"
+                      ]
+                    },
+                    "product_id": {
+                      "type": "string"
+                    },
+                    "article_reference": {
+                      "type": "string"
+                    },
+                    "designation": {
+                      "type": "string"
+                    },
+                    "matched_by": {
+                      "type": "string",
+                      "enum": [
+                        "workbook_code",
+                        "supplier_reference"
+                      ]
+                    },
+                    "supplier_id": {
+                      "type": "string"
+                    },
+                    "supplier_name": {
+                      "type": "string"
+                    },
+                    "supplier_sku": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unit_price_cents": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "rounded_from": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "article_unit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "valid_from": {
+                      "type": "string"
+                    },
+                    "document": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "row",
+                    "slot",
+                    "product_id",
+                    "article_reference",
+                    "designation",
+                    "matched_by",
+                    "supplier_id",
+                    "supplier_name",
+                    "supplier_sku",
+                    "unit_price_cents",
+                    "rounded_from",
+                    "unit",
+                    "article_unit",
+                    "valid_from",
+                    "document"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "not_imported": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "type": "string",
+                      "enum": [
+                        "Achats",
+                        "Fournisseurs"
+                      ]
+                    },
+                    "row": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "slot": {
+                      "type": "string",
+                      "enum": [
+                        "current",
+                        "former_1",
+                        "former_2",
+                        "recorded",
+                        "previous"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "price_unreadable",
+                        "price_zero",
+                        "price_below_cent",
+                        "date_missing",
+                        "date_unreadable",
+                        "currency_not_euro",
+                        "not_retained_by_workbook",
+                        "not_a_supplier",
+                        "supplier_not_found",
+                        "ambiguous_supplier",
+                        "article_not_found",
+                        "ambiguous_article",
+                        "supplier_reference_unknown",
+                        "supplier_reference_ambiguous",
+                        "article_unidentified",
+                        "reference_pending_review",
+                        "withdrawn_reference"
+                      ]
+                    },
+                    "article_reference": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "supplier_label": {
+                      "type": "string"
+                    },
+                    "supplier_sku": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "row",
+                    "slot",
+                    "reason",
+                    "article_reference",
+                    "supplier_label",
+                    "supplier_sku",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "suppliers_to_resolve": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "prices": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "supplier_not_found",
+                        "ambiguous_supplier"
+                      ]
+                    },
+                    "candidates": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "label"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "prices",
+                    "reason",
+                    "candidates"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "not_suppliers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "prices": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "prices"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "confirmed",
+              "preview_token",
+              "to_import",
+              "imported",
+              "already_registered",
+              "duplicates",
+              "missing_headers",
+              "proposed",
+              "not_imported",
+              "suppliers_to_resolve",
+              "not_suppliers"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
