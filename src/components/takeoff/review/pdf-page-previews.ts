@@ -16,7 +16,7 @@ export const pdfPreviewLimits = (): PdfPreviewLimits => (isTouchDevice() ? TOUCH
 /** The screen scale a page is shown at when turned to: one for every page, or one for a page of each size. */
 export type PdfPreviewScale = number | ((size: PdfPageSize) => number);
 
-type Preview = { canvas: HTMLCanvasElement; scale: number; size: PdfPageSize };
+type Preview = { canvas: HTMLCanvasElement; size: PdfPageSize };
 type Job = { task?: RenderTask; reserved: number; cancelled: boolean };
 type Request = { page: number; scaleFor: (size: PdfPageSize) => number; visibleBytes: number };
 
@@ -24,7 +24,20 @@ function release(canvas: HTMLCanvasElement) {
   canvas.width = canvas.height = 0;
 }
 
-const sameScale = (left: number, right: number) => Math.abs(left - right) <= 1e-9 * Math.max(left, right);
+/**
+ * A page's preview for a turn that shows it at `shownScale`: never sharper than the page shown at one pixel per CSS pixel,
+ * nor larger than PREVIEW_PIXELS. Two scales past that ceiling give the same pixels.
+ */
+function previewOf(size: PdfPageSize, shownScale: number) {
+  const scale = Math.min(pdfCanvasScale(size, shownScale, 1), Math.sqrt(PREVIEW_PIXELS / (size.width * size.height)));
+  return scale > 0 ? { scale, pixels: pdfCanvasPixels(size.width * scale, size.height * scale) } : null;
+}
+
+/** Whether a preview drawn is the one a turn shown at `shownScale` would draw: the same pixels. */
+function fits({ canvas, size }: Preview, shownScale: number) {
+  const wanted = previewOf(size, shownScale);
+  return wanted !== null && wanted.pixels.width === canvas.width && wanted.pixels.height === canvas.height;
+}
 
 /**
  * The pages around the one shown, drawn ahead so that a page turned shows at once. One visible render has priority. Only
@@ -78,7 +91,7 @@ export class PdfPagePreviews {
 
   take(page: number, scale: number): HTMLCanvasElement | null {
     const preview = this.cache.get(page);
-    if (!preview || !sameScale(preview.scale, scale)) return null;
+    if (!preview || !fits(preview, scale)) return null;
     this.cache.delete(page);
     return preview.canvas;
   }
@@ -118,9 +131,9 @@ export class PdfPagePreviews {
     const generation = this.generation;
     const neighbours = this.limits.neighbours.map(offset => request.page + offset)
       .filter(page => page >= 1 && page <= this.pdf.numPages);
-    // A preview stays while its page is a neighbour and a turn would still show it at the scale it was drawn at.
+    // A preview stays while its page is a neighbour and a turn would still draw it with the same pixels.
     for (const [page, preview] of this.cache) {
-      if (!neighbours.includes(page) || !sameScale(preview.scale, request.scaleFor(preview.size))) {
+      if (!neighbours.includes(page) || !fits(preview, request.scaleFor(preview.size))) {
         release(preview.canvas);
         this.cache.delete(page);
       }
@@ -197,22 +210,20 @@ export class PdfPagePreviews {
       if (generation !== this.generation || job.cancelled) return 0;
       const unit = page.getViewport({ scale: 1 });
       const size = { width: unit.width, height: unit.height };
-      const shownScale = request.scaleFor(size);
-      const scale = Math.min(pdfCanvasScale(size, shownScale, 1), Math.sqrt(PREVIEW_PIXELS / (size.width * size.height)));
-      if (!(scale > 0)) return 0;
-      const wanted = page.getViewport({ scale });
-      const pixels = pdfCanvasPixels(wanted.width, wanted.height);
+      const planned = previewOf(size, request.scaleFor(size));
+      if (!planned) return 0;
+      const { scale, pixels } = planned;
       const bytes = 4 * pixels.width * pixels.height;
       if (this.bytesUsed(request.visibleBytes) + 2 * bytes > this.limits.budget) return 0;
       job.reserved = bytes * 2;
       canvas = document.createElement("canvas");
       canvas.width = pixels.width;
       canvas.height = pixels.height;
-      const viewport = pixels.ratio < 1 ? page.getViewport({ scale: scale * pixels.ratio }) : wanted;
+      const viewport = page.getViewport({ scale: pixels.ratio < 1 ? scale * pixels.ratio : scale });
       job.task = page.render({ canvas, viewport });
       await job.task.promise;
       if (generation !== this.generation || job.cancelled) return 0;
-      this.cache.set(number, { canvas, scale: shownScale, size });
+      this.cache.set(number, { canvas, size });
       canvas = undefined;
       return pixels.width * pixels.height;
     } catch {

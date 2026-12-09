@@ -16,7 +16,9 @@ const { getDocument, documents } = vi.hoisted(() => ({
   getDocument: vi.fn(),
   documents: new Map<string, { pages: number; rotated?: Set<number>; held?: boolean; size?: { width: number; height: number };
     /** The document is read once this settles (a large plan still downloading). */
-    opened?: Promise<void> }>(),
+    opened?: Promise<void>;
+    /** pdf.js cannot read the bytes: the loading task's promise rejects. */
+    broken?: boolean }>(),
 }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
@@ -37,7 +39,9 @@ function stubPdfjs() {
   getDocument.mockImplementation(({ url }: { url: string }) => {
     const document = documents.get(url)!;
     return {
-      promise: (document.opened ?? Promise.resolve()).then(() => ({
+      promise: (document.opened ?? Promise.resolve()).then(() => {
+        if (document.broken) throw new Error("Invalid PDF structure.");
+      }).then(() => ({
         numPages: document.pages,
         getPage: (number: number) => (number > document.pages ? Promise.reject(new Error("Invalid page request."))
           : Promise.resolve(proxyOf(url, number, () => ({
@@ -499,6 +503,43 @@ describe("usePdfPage", () => {
     expect(tileRenders()).toHaveLength(1);
     expect(tileRenders()[0]!.params.canvas).toBe(byId("tile"));
     expect(byId("tile").hidden).toBe(false);
+  });
+
+  it("draws the page on its canvas when the canvas is mounted after the page is read", async () => {
+    documents.set("later.pdf", { pages: 1 });
+    stubPdfjs();
+    const source = sourceOf("later.pdf");
+    const { rerender } = render(<Sheet source={source} page={1} scale={1} mounted={false} />);
+    await settle();
+    expect(state).toMatchObject({ size: A3, painted: false });
+    rerender(<Sheet source={source} page={1} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    expect(byId("page").width).toBeGreaterThan(0);
+    expect(renders).toHaveLength(1);
+  });
+
+  // Re-check of the plan viewer's branch (2026-12-09): a load that failed was let go by nothing once settled.
+  it("lets a load that failed go at once, and once, even when another key had stopped it", async () => {
+    documents.set("broken.pdf", { pages: 1, broken: true });
+    stubPdfjs();
+    const { unmount } = render(<Sheet source={sourceOf("broken.pdf")} page={1} scale={1} />);
+    await waitFor(() => expect(state?.failure).toBe("load_failed"));
+    expect(destroyed).toEqual(["broken.pdf"]);
+    unmount();
+    await left();
+    expect(destroyed).toEqual(["broken.pdf"]);
+
+    const gate = Promise.withResolvers<void>();
+    documents.set("slow-broken.pdf", { pages: 1, broken: true, opened: gate.promise });
+    documents.set("next.pdf", { pages: 1 });
+    stubPdfjs();
+    const { rerender } = render(<Sheet source={sourceOf("slow-broken.pdf")} page={1} scale={1} />);
+    await settle();
+    rerender(<Sheet source={sourceOf("next.pdf")} page={1} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    await act(async () => gate.resolve());
+    await settle();
+    expect(destroyed.filter((url) => url === "slow-broken.pdf")).toHaveLength(1);
   });
 
   // Review of the plan viewer's branch (2026-12-09): pdf.js keeps the bounds a page recorded on its proxy, which the

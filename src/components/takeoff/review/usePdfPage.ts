@@ -99,9 +99,16 @@ function release({ task, loaded }: KeptDocument) {
   void task.destroy().catch(() => undefined);
 }
 
+/** Lets the loading task of `opening` go, once: its worker and what it read are freed. */
+function stopTask(opening: Opening) {
+  const task = opening.task;
+  opening.task = null;
+  void task?.destroy().catch(() => undefined);
+}
+
 function abandon(opening: Opening) {
   opening.abandoned = true;
-  void opening.task?.destroy().catch(() => undefined);
+  stopTask(opening);
 }
 
 /** The page's geometry when pdf.js gives one that is whole (four finite numbers of a view box, a positive UserUnit). */
@@ -183,6 +190,10 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
   const drawn = useRef<HTMLCanvasElement | null>(null);
   /** The page painted last, whose operator lists are released once another page of its document is painted. */
   const paintedLast = useRef<LoadedPage | null>(null);
+  // The canvases the page was last drawn for, and a count of those mounted since: a screen may mount the canvas after the
+  // page is known (a message first), and the page is drawn on it then.
+  const surfaces = useRef<{ canvas: HTMLCanvasElement | null; spare: HTMLCanvasElement | null }>({ canvas: null, spare: null });
+  const [surfacesBound, setSurfacesBound] = useState(0);
   useLayoutEffect(() => {
     const element = canvas.current;
     const spare = spareCanvas?.current ?? null;
@@ -200,7 +211,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       clear(element);
       clear(spare);
     };
-  }, [canvas, spareCanvas, key, page]);
+  }, [canvas, spareCanvas, key, page, surfacesBound]);
 
   // The document loaded last, kept while no source is given (a screen between two of its requests, as the detail of a
   // poste while the next poste's plan resolves), and the one still loading: the same key given again draws from it,
@@ -276,7 +287,14 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
           return null;
         }
         started.task = task;
-        const document = await task.promise;
+        let document: PDFDocumentProxy;
+        try {
+          document = await task.promise;
+        } catch (error) {
+          // A load that failed is let go here: nothing else holds its task once the load is settled.
+          stopTask(started);
+          throw error;
+        }
         if (started.abandoned) return null;
         const previews = new PdfPagePreviews(document);
         previews.hold(held.current);
@@ -334,6 +352,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
 
   useLayoutEffect(() => {
     const element = canvas.current;
+    surfaces.current = { canvas: element, spare: spareCanvas?.current ?? null };
     if (!shown || !loaded || shown.key !== key || loaded.key !== key || shown.number !== page || !element) return;
     const dpr = Math.min(window.devicePixelRatio || 1, PDF_MAX_DEVICE_PIXEL_RATIO);
     const backing = pdfCanvasScale(shown.size, scale, dpr, maxPixels);
@@ -483,7 +502,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       // The spare canvas goes back empty before the next view may draw on it.
       if (drawingOnBack) clear(back);
     };
-  }, [shown, loaded, key, page, scale, canvas, spareCanvas, maxPixels, setPageFailure, setRendering, whenFree]);
+  }, [shown, loaded, key, page, scale, canvas, spareCanvas, maxPixels, setPageFailure, setRendering, whenFree, surfacesBound]);
 
   // The frame's size as laid out last: a tile is placed from it, never from a measure forced right after a style write.
   const [frameSize, setFrameSize] = useState<{ width: number; height: number } | null>(null);
@@ -502,6 +521,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     const was = bound.current;
     const now: Bound = { frame: frame?.current ?? null, observer: was.observer, tile: detailCanvas?.current ?? null,
       spareTile: spareDetailCanvas?.current ?? null, canvas: canvas.current, spare: spareCanvas?.current ?? null };
+    if (now.canvas !== surfaces.current.canvas || now.spare !== surfaces.current.spare) setSurfacesBound((count) => count + 1);
     if (now.tile !== was.tile || now.spareTile !== was.spareTile) {
       tileJob.current?.cancel();
       tileJob.current = null;

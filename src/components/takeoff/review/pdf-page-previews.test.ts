@@ -179,6 +179,28 @@ describe("neighbouring PDF previews", () => {
     expect(renders.at(-1)!.page).toBe(7);
   });
 
+  // Re-check of the plan viewer's branch (2026-12-09): one more zoom of the toolbar drew a neighbour again, at the same
+  // pixels, when a turn's scale already gave more than the preview's ceiling.
+  it("keeps a neighbour, and hands it to a turn, while another scale still gives it the same pixels", async () => {
+    const { renders } = fixture();
+    let turnScale = 2;
+    const turn = () => turnScale;
+    reader.resume(6, turn, 0);
+    await until(() => renders.length === 1);
+    await drain(renders);
+    const drawn = renders.length;
+    // A page of 1024 points at 2 or 3 pixels per point: both past the preview's 2 MP, drawn at 1448 pixels a side.
+    expect([renders[0]!.canvas.width, renders[0]!.canvas.height]).toEqual([1448, 1448]);
+    turnScale = 3;
+    reader.resume(6, turn, 0);
+    await frame(400);
+    await drain(renders);
+    expect(renders).toHaveLength(drawn);
+    expect(reader.take(7, 3)).toBe(renders[0]!.canvas);
+    // Under the ceiling, another scale gives other pixels: the preview drawn does not stand for it.
+    expect(reader.take(5, 1)).toBeNull();
+  });
+
   it("draws nothing while the member moves the plan, and goes on when they let go", async () => {
     const { renders } = fixture();
     reader.resume(6, 1, 0);
