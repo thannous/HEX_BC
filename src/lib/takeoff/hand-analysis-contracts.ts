@@ -76,7 +76,7 @@ export const HAND_ANALYSIS_REFUSALS = {
   TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED: "Ce plan n’est pas confirmé tel quel dans « Paramètres du métré » : confirmez-le pour le mesurer à la main.",
   TAKEOFF_HAND_ANALYSIS_NO_LIST: "L’affaire n’a pas encore de liste de postes : enregistrez-la avant de mesurer un plan à la main.",
   TAKEOFF_HAND_ANALYSIS_READING_RUNNING: "Une lecture automatique est en cours sur cette affaire : attendez sa fin pour ouvrir un plan à la mesure à la main.",
-  TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED: "Le fichier de ce plan a changé pendant l’ouverture : rechargez la page puis recommencez.",
+  TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED: "Le fichier de ce plan ou sa préparation a changé pendant l’ouverture : rechargez la page puis recommencez.",
   TAKEOFF_HAND_ANALYSIS_LIST_CHANGED: "La liste des postes a changé pendant l’ouverture : recommencez.",
   TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED: "Les pages retenues pour ce plan ont changé : rechargez la page, vérifiez-les puis recommencez.",
   TAKEOFF_HAND_ANALYSIS_UNREADABLE: "Le fichier de ce plan ne s’ouvre pas (PDF illisible, protégé ou absent du stockage) : il ne peut pas être mesuré à la main.",
