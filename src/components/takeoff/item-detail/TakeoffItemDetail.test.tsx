@@ -177,8 +177,9 @@ beforeEach(() => {
   }));
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await new Promise((resolve) => setTimeout(resolve, 0)); // The plan's reader lets its document go once React is done.
   rendered.length = 0;
   loads.length = 0;
   destroyed.length = 0;
@@ -851,7 +852,9 @@ describe("TakeoffItemDetail, navigation", () => {
     expect(rendered.at(-1)?.page).toBe(1);
   });
 
-  it("opens the PDF of a plan once: a page turned renders, it does not load", async () => {
+  // Measured on a fictional A0 of 8.6 MB (2026-12-09): each poste resolves its plan again, and the plan's source went
+  // empty meanwhile; the same copy was downloaded and parsed again for every poste.
+  it("opens the PDF of a plan once: a page turned, or the next poste read on it, renders, it does not load", async () => {
     const { calls } = open(address({}));
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Page suivante" }));
@@ -859,23 +862,12 @@ describe("TakeoffItemDetail, navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Page suivante" }));
     await settle();
     expect(rendered.map(({ page }) => page)).toEqual([2, 3, 4]);
-    expect(loads).toEqual([attested(JOB_RDC, COPY_RDC)]);
-    expect(destroyed).toEqual([]);
     expect(calls.plans).toHaveLength(1);
-  });
-
-  // Measured on a fictional A0 of 8.6 MB (2026-12-09): each poste resolves its plan again, and the plan's source went
-  // empty meanwhile; the same copy was downloaded and parsed again for every poste.
-  it("opens the PDF of a plan once across postes read on it: the next poste draws from the document kept", async () => {
-    open(address({}));
-    await settle();
-    const drawn = rendered.length;
-    expect(drawn).toBeGreaterThan(0);
     list().focus();
     fireEvent.keyDown(list(), { key: "ArrowDown" });
     await settle();
     expect(selected()).toContain("Siphon de sol");
-    expect(rendered.length).toBeGreaterThan(drawn);
+    expect(rendered.length).toBeGreaterThan(3);
     expect(rendered.at(-1)?.url).toBe(attested(JOB_RDC, COPY_RDC));
     expect(loads).toEqual([attested(JOB_RDC, COPY_RDC)]);
     expect(destroyed).toEqual([]);

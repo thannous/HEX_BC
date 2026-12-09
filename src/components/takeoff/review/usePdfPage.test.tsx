@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { useCallback, useEffect, useRef } from "react";
+import { StrictMode, useCallback, useEffect, useRef } from "react";
 import type { RenderParameters } from "pdfjs-dist/types/src/display/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -14,10 +14,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { getDocument, documents } = vi.hoisted(() => ({
   getDocument: vi.fn(),
-  documents: new Map<string, { pages: number; rotated?: Set<number>; held?: boolean; size?: { width: number; height: number } }>(),
+  documents: new Map<string, { pages: number; rotated?: Set<number>; held?: boolean; size?: { width: number; height: number };
+    /** The document is read once this settles (a large plan still downloading). */
+    opened?: Promise<void> }>(),
 }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
+import { PdfPagePreviews } from "@/components/takeoff/review/pdf-page-previews";
 import { usePdfPage, type PdfPageSource, type PdfPageState } from "@/components/takeoff/review/usePdfPage";
 import { PDF_MAX_CANVAS_PIXELS, PDF_TOUCH_MAX_CANVAS_PIXELS } from "@/lib/takeoff/pdf-page-geometry";
 
@@ -34,7 +37,7 @@ function stubPdfjs() {
   getDocument.mockImplementation(({ url }: { url: string }) => {
     const document = documents.get(url)!;
     return {
-      promise: Promise.resolve({
+      promise: (document.opened ?? Promise.resolve()).then(() => ({
         numPages: document.pages,
         getPage: (number: number) => (number > document.pages ? Promise.reject(new Error("Invalid page request."))
           : Promise.resolve(proxyOf(url, number, () => ({
@@ -67,7 +70,7 @@ function stubPdfjs() {
               } };
             },
           })))),
-      }),
+      })),
       destroy: () => {
         destroyed.push(url);
         return Promise.resolve();
@@ -101,8 +104,12 @@ async function settle() {
 
 const canvas = () => screen.getByTestId("page") as HTMLCanvasElement;
 
-afterEach(() => {
+/** A reader that leaves lets its document go once React is done with it (StrictMode mounts it again at once). */
+const left = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+afterEach(async () => {
   cleanup();
+  await left();
   getDocument.mockReset();
   documents.clear();
   renders.length = 0;
@@ -116,8 +123,10 @@ afterEach(() => {
  * The plan's sheet as the detail of a poste lays it: a frame of 800 × 600, the page's canvas and its spare, the tile's
  * canvas and its spare.
  */
-function Sheet({ source, page, scale, offset }: { source: PdfPageSource | null; page: number | null; scale: number;
-  offset?: { x: number; y: number } }) {
+function Sheet({ source, page, scale, offset, mounted = true }: { source: PdfPageSource | null; page: number | null; scale: number;
+  offset?: { x: number; y: number };
+  /** false: a message stands where the plan will be (the vector viewer, until its reading is read). */
+  mounted?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const spareCanvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
@@ -129,6 +138,7 @@ function Sheet({ source, page, scale, offset }: { source: PdfPageSource | null; 
   }, []);
   const value = usePdfPage({ source, page, scale, offset, canvas, spareCanvas, detailCanvas, spareDetailCanvas, frame });
   useEffect(() => record(value));
+  if (!mounted) return <p>Chargement du plan…</p>;
   return (
     <div ref={attachFrame}>
       <canvas ref={canvas} data-testid="page" />
@@ -351,6 +361,7 @@ describe("usePdfPage", () => {
     expect(state).toMatchObject({ pageCount: 1, painted: true });
 
     unmount();
+    await left();
     expect(destroyed).toEqual(["https://files.test/a.pdf", "https://files.test/b.pdf"]);
   });
 
@@ -465,6 +476,127 @@ describe("usePdfPage", () => {
     await act(async () => tileRenders()[1]!.release());
     expect([tile.hidden, spareTile.hidden]).toEqual([true, false]);
     expect([tile.width, tile.height]).toEqual([0, 0]);
+  });
+
+  // Review of the plan viewer's branch (2026-12-09): the vector viewer shows a message first and mounts its canvases with
+  // the page; tiles bound once, on the first render, never drew at 8×.
+  it("draws the tile of canvases mounted after the reader", async () => {
+    documents.set("late.pdf", { pages: 1 });
+    stubPdfjs();
+    const source = sourceOf("late.pdf");
+    const { rerender } = render(<Sheet source={source} page={null} scale={8} offset={{ x: -2000, y: -1500 }} mounted={false} />);
+    await settle();
+    rerender(<Sheet source={source} page={1} scale={8} offset={{ x: -2000, y: -1500 }} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    await wait(150);
+    expect(tileRenders()).toHaveLength(1);
+    expect(tileRenders()[0]!.params.canvas).toBe(byId("tile"));
+    expect(byId("tile").hidden).toBe(false);
+  });
+
+  // Review of the plan viewer's branch (2026-12-09): pdf.js keeps the bounds a page recorded on its proxy, which the
+  // document keeps, after cleanup(): 2.4 MiB for a page of 634,000 operations, for each page visited.
+  it("forgets the bounds a page recorded once another page is painted", async () => {
+    documents.set("pages.pdf", { pages: 2 });
+    stubPdfjs();
+    const source = sourceOf("pages.pdf");
+    const { rerender } = render(<Sheet source={source} page={1} scale={8} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    expect(proxies.get("pages.pdf#1")!.recordedBBoxes).toMatchObject({ partial: false });
+    rerender(<Sheet source={source} page={2} scale={8} />);
+    await waitFor(() => expect(renders).toHaveLength(2));
+    await waitFor(() => expect(state?.painted).toBe(true));
+    expect(proxies.get("pages.pdf#1")!.recordedBBoxes).toBeNull();
+    expect(proxies.get("pages.pdf#2")!.recordedBBoxes).toMatchObject({ partial: false });
+  });
+
+  // Review of the plan viewer's branch (2026-12-09): a document still downloading was destroyed when its source went null
+  // between two postes, and downloaded again for the same key; StrictMode did the same on mount.
+  it("keeps a document still loading while no source is given, and lets another key stop it", async () => {
+    let open = () => undefined as void;
+    documents.set("slow.pdf", { pages: 1, opened: new Promise<void>((resolve) => { open = resolve; }) });
+    documents.set("other.pdf", { pages: 1 });
+    stubPdfjs();
+    const { rerender } = render(<Reader source={sourceOf("slow.pdf")} page={1} scale={1} />);
+    await settle();
+    expect(getDocument).toHaveBeenCalledOnce();
+    rerender(<Reader source={null} page={1} scale={1} />);
+    await settle();
+    rerender(<Reader source={sourceOf("slow.pdf")} page={1} scale={1} />);
+    await settle();
+    expect(state).toMatchObject({ loading: true, painted: false });
+    expect(getDocument).toHaveBeenCalledOnce();
+    expect(destroyed).toEqual([]);
+    await act(async () => open());
+    await settle();
+    expect(state).toMatchObject({ loading: false, painted: true });
+    expect(renders).toHaveLength(1);
+
+    let openAgain = () => undefined as void;
+    documents.set("slow.pdf", { pages: 1, opened: new Promise<void>((resolve) => { openAgain = resolve; }) });
+    rerender(<Reader source={sourceOf("other.pdf")} page={1} scale={1} />);
+    await settle();
+    rerender(<Reader source={sourceOf("slow.pdf")} page={1} scale={1} />);
+    await settle();
+    rerender(<Reader source={null} page={1} scale={1} />);
+    await settle();
+    rerender(<Reader source={sourceOf("other.pdf")} page={1} scale={1} />);
+    await settle();
+    // The load of « slow » no longer asked is stopped; the one of « other » shown.
+    expect(destroyed).toEqual(["slow.pdf", "other.pdf", "slow.pdf"]);
+    expect(state).toMatchObject({ painted: true, pageCount: 1 });
+    openAgain();
+  });
+
+  it("loads a document once under StrictMode, and lets it go when the reader leaves", async () => {
+    let open = () => undefined as void;
+    documents.set("strict.pdf", { pages: 1, opened: new Promise<void>((resolve) => { open = resolve; }) });
+    stubPdfjs();
+    const { unmount } = render(<StrictMode><Reader source={sourceOf("strict.pdf")} page={1} scale={1} /></StrictMode>);
+    await settle();
+    expect(getDocument).toHaveBeenCalledOnce();
+    expect(destroyed).toEqual([]);
+    await act(async () => open());
+    await settle();
+    expect(state).toMatchObject({ painted: true });
+    unmount();
+    await left();
+    expect(destroyed).toEqual(["strict.pdf"]);
+  });
+
+  // Review of the plan viewer's branch (2026-12-09): at 4×, 8× and 16× the page past its ceiling keeps its pixels, yet each
+  // zoom reserved two of its bitmaps and dropped the page drawn ahead, drawn again three times.
+  it("reserves nothing for a zoom that keeps the pixels of the page past its ceiling", async () => {
+    documents.set("capped.pdf", { pages: 2 });
+    stubPdfjs();
+    const pause = vi.spyOn(PdfPagePreviews.prototype, "pause");
+    const source = sourceOf("capped.pdf");
+    const { rerender } = render(<Sheet source={source} page={1} scale={8} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    const base = byId("page").width * byId("page").height * 4;
+    const baseRenders = renders.filter(({ params }) => params.transform === undefined).length;
+    pause.mockClear();
+    rerender(<Sheet source={source} page={1} scale={16} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    expect(renders.filter(({ params }) => params.transform === undefined)).toHaveLength(baseRenders);
+    expect(pause.mock.calls.filter(([bytes]) => bytes !== undefined && bytes >= 2 * base)).toEqual([]);
+  });
+
+  it("draws the sharper page and the tile once the member's gesture ends", async () => {
+    documents.set("held.pdf", { pages: 1 });
+    stubPdfjs();
+    const source = sourceOf("held.pdf");
+    const { rerender } = render(<Sheet source={source} page={1} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    act(() => state!.holdBackground(true));
+    rerender(<Sheet source={source} page={1} scale={8} offset={{ x: -2000, y: -1500 }} />);
+    await wait(300);
+    expect(renders).toHaveLength(1);
+    act(() => state!.holdBackground(false));
+    await waitFor(() => expect(renders).toHaveLength(2));
+    await waitFor(() => expect(state?.painted).toBe(true));
+    await wait(150);
+    expect(tileRenders()).toHaveLength(1);
   });
 
   it("keeps the base canvas under the touch device's ceiling", async () => {
