@@ -75,8 +75,10 @@ const BLOCKER_MESSAGES: Record<TakeoffSendBlocker, string> = {
   not_completed: "Le métré doit être terminé pour être envoyé au tableau de chiffrage.",
   already_sent: "Ce métré a déjà été envoyé au tableau de chiffrage.",
   no_line: "Aucune ligne retenue à envoyer : réintégrez au moins une ligne dans la revue.",
-  dpgf_reconciliation_required: "Ce devis contient des lignes DPGF : l’envoi passe par le rapprochement DPGF, qui n’est pas encore "
-    + "possible pour un métré d’affaire. Choisissez un autre brouillon ; rien n’est écrit.",
+  // Only a free reading reaches this refusal. The send item by item (item-send-plan.ts) is the one that writes into DPGF
+  // lines, for a reading against the list of items; its order is the server's, not a gesture this message can promise.
+  dpgf_reconciliation_required: "Ce devis contient des lignes DPGF, qu’une lecture libre ne remplit pas : ce métré s’envoie dans "
+    + "un brouillon sans ligne DPGF. Rien n’est écrit.",
   copy_pages_already_in_estimate: "La version à copier porte déjà des pages de ce métré : la copie ne peut pas les remplacer "
     + "dans le même envoi. Créez d’abord la copie depuis le devis, puis envoyez-y le métré.",
   preparation_already_sent: "Un autre métré de la même préparation est déjà dans ce devis : relancez la préparation ou "

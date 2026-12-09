@@ -321,6 +321,13 @@ describe("the panel", () => {
     expect(await screen.findByTestId("mesures-main-lecture-seule")).toHaveTextContent(
       "Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan.");
     expect(screen.queryByRole("button", { name: "Tracer une longueur" })).not.toBeInTheDocument();
+    const dimmedTrace = screen.getByRole("button", {
+      name: /^Tracer une longueur · Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan\./,
+    });
+    expect(dimmedTrace).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(dimmedTrace);
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+    expect(announced()).toHaveTextContent("Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan.");
     await openPanel();
     expect(screen.queryByRole("button", { name: "Retirer le tracé 1" })).not.toBeInTheDocument();
     expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1);
@@ -336,6 +343,10 @@ describe("the panel", () => {
     await openPanel();
     expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Suivre un trait du plan" })).not.toBeInTheDocument();
+    const dimmedFollow = screen.getByRole("button", {
+      name: /^Suivre un trait du plan · Ce métré a été envoyé en devis : les tracés sur le plan sont verrouillés\./,
+    });
+    expect(dimmedFollow).toHaveAttribute("aria-disabled", "true");
   });
 
   it("opens the entry prefilled with the total, the poste's unit and the tool's note, and sends nothing", async () => {

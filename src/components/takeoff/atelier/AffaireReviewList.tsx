@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode, RefObject } from "react";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
+import { AddManualPosteButton } from "@/components/takeoff/AddManualPosteDialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
@@ -45,7 +46,21 @@ function ReviewDecision({ row }: { row: ItemTableResponseLine }) {
  * « Revue de l’affaire »: the affaire's posts by lot, a page of the synthèse register beside the Métrés page. Each row
  * reads its designation first, its quantities in mono, its decision signed, and ends with the ways onto the plan.
  */
-export function AffaireReviewList({ projectId, name, acceptedAmount, data, error, address, navigation, opener, sheetName, pilot }: {
+export function AffaireReviewList({
+  projectId,
+  name,
+  acceptedAmount,
+  data,
+  error,
+  address,
+  navigation,
+  opener,
+  sheetName,
+  pilot,
+  canAddPoste = false,
+  onPosteAdded,
+  onOpenPoste,
+}: {
   projectId: string;
   name: string;
   acceptedAmount: string | null;
@@ -57,6 +72,9 @@ export function AffaireReviewList({ projectId, name, acceptedAmount, data, error
   opener: { itemId: string | null; ref: RefObject<HTMLButtonElement | null> };
   sheetName: (answerId: string, page: number, index: number) => string;
   pilot: ReactNode;
+  canAddPoste?: boolean;
+  onPosteAdded?: () => void;
+  onOpenPoste?: (itemId: string) => void;
 }) {
   const metres = `/dashboard/affaires/${projectId}/takeoff`;
   const rows = data?.page.lines ?? [];
@@ -72,6 +90,9 @@ export function AffaireReviewList({ projectId, name, acceptedAmount, data, error
       title="Revue de l’affaire" stage="Étude"
       context={acceptedAmount !== null ? <>Montant validé <span className="typo-data">{acceptedAmount} HT</span></> : undefined}
       actions={<>
+        {canAddPoste ? (
+          <AddManualPosteButton projectId={projectId} size="sm" onAdded={() => onPosteAdded?.()} onOpenPoste={onOpenPoste} />
+        ) : null}
         <Link href={metres} className={buttonVariants({ variant: "ghost", size: "sm" })}>Retour aux métrés</Link>
         {next && rows[nextIndex] ? <Button size="sm" disabled={!navigation}
           onClick={() => next.plan ? open(next.plan, false) : next.count && open(next.count, true)}>

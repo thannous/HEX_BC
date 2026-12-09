@@ -107,7 +107,9 @@ export function WorkspaceTool({ value, label, icon, shortcut, disabled }: Readon
 /** A one-off action of the toolbar: fit to view, undo… With `pressed`, a toggle the screen keeps (the assistant
  *  shown or hidden): announced as pressed and drawn in ink while it is on. With `expanded`, the tool opens a panel
  *  (`controls` names it): announced as a disclosure, expanded or not, never as pressed, and drawn in ink while open. */
-export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, text, onClick }: Readonly<
+const recentDisabledKeyActivation = new WeakMap<EventTarget, { key: "enter" | "space"; at: number }>();
+
+export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, text, onClick, onDisabledPress }: Readonly<
   ToolContentProps & {
     pressed?: boolean;
     expanded?: boolean;
@@ -117,15 +119,46 @@ export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, 
      *  which stays the tool's name. Under 40rem the icon alone shows, as for any tool. */
     text?: string;
     onClick: () => void;
+    /** Called when the user clicks, taps, or activates a disabled tool with Enter/Space. */
+    onDisabledPress?: () => void;
   }>) {
   const disclosure = expanded !== undefined;
   return (
     <ToolTooltip
       label={label}
-      shortcut={shortcut}
+      shortcut={disabled ? undefined : shortcut}
       icon={icon}
       text={text}
-      trigger={<ToolbarButton disabled={disabled} onClick={onClick} aria-pressed={disclosure ? undefined : pressed}
+      trigger={<ToolbarButton disabled={disabled} onClick={onClick}
+        onPointerDownCapture={disabled && onDisabledPress ? (event) => {
+          recentDisabledKeyActivation.delete(event.currentTarget);
+        } : undefined}
+        onBlurCapture={disabled && onDisabledPress ? (event) => {
+          recentDisabledKeyActivation.delete(event.currentTarget);
+        } : undefined}
+        onKeyDownCapture={disabled && onDisabledPress ? (event) => {
+          if ((event.key === "Enter" || event.key === " ") && !event.repeat) {
+            const target = event.currentTarget;
+            recentDisabledKeyActivation.set(target, { key: event.key === " " ? "space" : "enter", at: performance.now() });
+            onDisabledPress();
+          }
+        } : undefined}
+        onKeyUpCapture={disabled && onDisabledPress ? (event) => {
+          if (event.key === " ") {
+            const target = event.currentTarget;
+            queueMicrotask(() => recentDisabledKeyActivation.delete(target));
+          }
+        } : undefined}
+        onClickCapture={disabled && onDisabledPress ? (event) => {
+          const target = event.currentTarget;
+          const entry = recentDisabledKeyActivation.get(target);
+          recentDisabledKeyActivation.delete(target);
+          if (event.detail === 0 && entry && performance.now() - entry.at < 250) {
+            return;
+          }
+          onDisabledPress();
+        } : undefined}
+        aria-pressed={disclosure ? undefined : pressed}
         aria-label={text ? label : undefined} aria-expanded={expanded} aria-controls={disclosure ? controls : undefined}
         className={styles.tool} data-worded={text ? "" : undefined} />}
     />

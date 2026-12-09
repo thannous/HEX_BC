@@ -1022,9 +1022,13 @@ describe("the counted marks of the item", () => {
     expect(within(screen.getByTestId("reperes-liste")).getAllByTestId("repere-ligne")).toHaveLength(1);
     // The layer over its copy (jsdom gives the frame no size: nothing of the page is visible to draw).
     expect(screen.getByTestId("reperes-calque")).toBeInTheDocument();
-    // Read only: no gesture, the reason said; the way to the current reading.
+    // Read only: no active gesture, reason visible on the dimmed tool; the way to the current reading.
     expect(screen.getByTestId("reperes-lecture-seule")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Ajouter/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ajouter un repère" })).toBeNull();
+    const dimmedAdd = rail("Outils du plan").getByRole("button", {
+      name: /^Ajouter un repère · Une lecture plus récente de ce poste sur ce plan a remplacé celle-ci/,
+    });
+    expect(dimmedAdd).toHaveAttribute("aria-disabled", "true");
     fireEvent.keyDown(screen.getByTestId("reperes-liste"), { key: "n" });
     expect(screen.queryByTestId("reperes-reticule")).toBeNull();
     expect(screen.getByTestId("reperes-lecture-ancienne")).toHaveTextContent("lecture plus ancienne");
@@ -2636,14 +2640,14 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     pages: [{ ...page, traces: laid ? [{ id: "e0000000-0000-4000-8000-000000000001", itemId: ITEMS.notFound, kind: "length", origin: "hand",
       points, createdBy: MEMBER, createdAt: "2026-12-08T09:00:00Z", value }] : [] }, { ...page, page: 2 }],
     totals: laid ? [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }] : [],
-    sentItemIds: [], edit: allowed ? { allowed: true, reason: null } : { allowed: false, reason: "reader" }, viewerId: MEMBER, names: {},
+    sentItemIds: [], edit: allowed ? { allowed: true, reason: null } : { allowed: false, reason: "forbidden" }, viewerId: MEMBER, names: {},
   });
   // Length postes (« ml »): one the analysis of the ground floor did not find, one it measured (not decided yet).
   const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound || item.id === ITEMS.basin ? { ...item, expectedUnit: "ml" } : item));
   const readings = DETAIL_READINGS.map((reading) => (reading.itemId === ITEMS.basin && reading.planKey === PLAN_RDC
     ? { ...reading, decision: null, decisionRevision: 0 } : reading));
-  async function review(itemId = ITEMS.notFound, read = readings) {
-    const page = await fixtureItemDetailReader({ items, readings: read }).reader.readQueue({ kind: "focus", itemId });
+  async function review(itemId = ITEMS.notFound, read = readings, canReview = true) {
+    const page = await fixtureItemDetailReader({ items, readings: read, canReview }).reader.readQueue({ kind: "focus", itemId });
     return { jobId: JOB_RDC, planKey: PLAN_RDC, planName: "Plan RDC", at: "2026-11-21T09:00:00.000Z", listSource: null,
       listRevision: null, method: null, versionId: null,
       initial: { ...page, evidence: {}, withdrawnCount: 0, notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: ITEMS.basin } } satisfies AnalysisReview;
@@ -2731,6 +2735,12 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     await waitFor(() => expect(screen.getByRole("region", { name: /Plan du poste/ })).toBeInTheDocument());
     await settle();
     expect(screen.queryByRole("button", { name: "Tracer une longueur" })).toBeNull();
+    const dimmedOlder = rail("Outils du plan").getByRole("button", {
+      name: /^Tracer une longueur · Une lecture plus récente remplace celle-ci/,
+    });
+    expect(dimmedOlder).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(dimmedOlder);
+    expect(screen.getByTestId("poste-detail-notice")).toHaveTextContent("Une lecture plus récente remplace celle-ci");
     expect(traceReads).toEqual([]);
   });
 
@@ -2741,9 +2751,27 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     await settle();
     await waitFor(() => expect(traceReads.length).toBeGreaterThan(0));
     await settle();
+    const dimmedReadOnly = rail("Outils du plan").getByRole("button", {
+      name: /^Tracer une longueur · Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan\./,
+    });
+    expect(dimmedReadOnly).toHaveAttribute("aria-disabled", "true");
     const way = within(poste().getByRole("region", { name: "Obtenir la quantité" }));
     expect(way.queryByRole("button", { name: "Tracer une longueur" })).toBeNull();
     expect(way.getByRole("button", { name: "Saisir une quantité" })).toBeVisible();
+  });
+
+  it("exposes manual poste creation in ItemDetailStrip only when canReview is true", async () => {
+    serve(false);
+    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
+      { analysis: await review() });
+    await settle();
+    expect(screen.getByRole("button", { name: "Nouveau poste : ajouter un poste manuel" })).toBeVisible();
+    cleanup();
+    serve(false, false);
+    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings, canReview: false }, undefined, null,
+      { analysis: await review(ITEMS.notFound, readings, false) });
+    await settle();
+    expect(screen.queryByRole("button", { name: /Nouveau poste/i })).toBeNull();
   });
 });
 
