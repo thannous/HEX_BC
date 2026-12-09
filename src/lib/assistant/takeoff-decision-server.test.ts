@@ -104,13 +104,14 @@ describe("source d’un report de métré après modification du devis", () => {
   });
 });
 
-it("lit la part verticale et les plans depuis le journal même sans marqueur dans la ligne", async () => {
+it.each(["m",null])("lit la verticale envoyée en mètres avec l’unité actuelle %s", async unit => {
   const api = fixture(send,[sent]);
   vi.mocked(readVerticalLineSources).mockResolvedValueOnce(new Map([[line, {
-    project_id:project, item_id:item, version_id:version, receipt_id:send, quantity:38,unit:"m",
+    project_id:project, item_id:item, version_id:version, receipt_id:send, quantity:38,unit,
     vertical:{id:revision, revision:1,active:true,quantity:25.3,unit:"m",measure:"length",scope_kind:"all",shaft_number:null,
       shaft_label:null, verticals_count:1,left_out_count:0,lines:[]},
     plans:[{job_id:job,kind:"measured",quantity:12.2,unit:"m"}],
   }]]));
-  expect(await api.ask()).toMatchObject({report:{total_ligne:38,verticale:{quantite:25.3},plans:[{quantite:12.2}]}});
+  expect(await api.ask()).toMatchObject({report:{total_ligne:38,unite:unit,verticale:{quantite:25.3,unite:"m"},plans:[{quantite:12.2}]},
+    devis:{quantite_actuelle:38,unite:unit}});
 });

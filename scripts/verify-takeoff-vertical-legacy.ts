@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import path from "node:path";
@@ -27,6 +28,8 @@ async function main() {
   assert.equal(git("merge-base", "507d3afd6", expected), git("rev-parse","507d3afd6^{commit}"));
   assert.equal(git("merge-base", "origin/main", expected), expected);
   assert.equal(git("status","--porcelain","--untracked-files=normal"),"");
+  const previousContracts = createRequire(path.join(legacy,"package.json"))("./src/lib/takeoff/item-send-contracts.ts") as
+    Pick<typeof import("../src/lib/takeoff/item-send-contracts"), "itemSendPreviewResponseSchema">;
   const processEnvironment = createLocalCiEnvironment(process.env);
   await runLocalSupabaseCi({
     delegatedDatabaseChecks:"the separate complete pgTAP and RLS campaign",
@@ -52,7 +55,7 @@ async function main() {
         assert(!tenant.error);
         const tenantId:string = tenant.data.tenant_id;
         const owner = {userId,tenantId,email,uiMode:"simplified" as const};
-        const labels = ["Poste A", "Colonne EU", "Poste B"];
+        const labels = ["Poste A", "Colonne EU", "Poste B", "Poste C"];
         step = "publish fictional readings";
         const seed = await seedItemSendAffaire(owner,{name:"Compatibilité des envois fictifs",labels,unit:"m",pages:[1],
           qualifiers:{"Colonne EU":{network:"EU",material:"PVC",diameter:"Ø100"}},plans:labels.map((label,index)=>({
@@ -118,6 +121,7 @@ async function main() {
               if (choices.resolutions.length) preview = await post(base+"preview", choices);
             }
             assert.equal(preview.status,200,preview.code);
+            previousContracts.itemSendPreviewResponseSchema.parse(preview.data);
             assert.equal(preview.data.contract_version,undefined);
             assert.equal(preview.data.confirmable,true,JSON.stringify(preview.data.blocked));
             const sent=await post(base+"confirm",{...choices,request_id:randomUUID(),plan_digest:preview.data.plan_digest});
@@ -155,6 +159,23 @@ async function main() {
           const journal=await service.from("takeoff_item_vertical_send_parts").select("quantity,takeoff_item_send_targets(estimate_items(quantity))")
             .match({version_id:version.id,state:"live"}).single();
           assert.deepEqual(journal.data,{quantity:25.3,takeoff_item_send_targets:{estimate_items:{quantity:26}}});
+          step = "preserve the sent quantity as a manual entry";
+          const address=await service.from("takeoff_item_send_targets").select("estimate_item_id").match({version_id:version.id,item_id:item}).single();
+          assert.ok(address.data?.estimate_item_id);
+          const lineId=address.data.estimate_item_id;
+          await querySql(`begin; select set_config('miaouffrage.estimate_v3_writer','${version.id}',true);
+            update public.estimate_items set unit_code='u' where id='${lineId}' and version_id='${version.id}'; commit;`);
+          const withdrawal={...args,p_choices:[{item_id:item,action:"withdraw",keep:true}]};
+          const kept=await service.rpc("preview_takeoff_vertical_send",withdrawal);
+          assert.equal(kept.error?.code,undefined);
+          const receipt=await service.rpc("confirm_takeoff_vertical_send",{...withdrawal,p_digest:kept.data.digest,p_request:randomUUID(),
+            p_amounts:{before:0,after:0,lines:{[item]:[0,0]}}});
+          assert.equal(receipt.error?.code,undefined);
+          assert.equal(receipt.data.lines[0].action,"keep");
+          await oldSend(1,true);
+          await oldSend(3);
+          const manual=await service.from("estimate_items").select("quantity,unit_code").eq("id",lineId).single();
+          assert.deepEqual(manual.data,{quantity:26,unit_code:"u"});
         } finally {
           child.kill("SIGTERM");
           await closed;

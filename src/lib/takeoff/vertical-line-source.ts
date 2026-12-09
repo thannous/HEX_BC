@@ -5,7 +5,7 @@ export const verticalLineSource = z.object({
   project_id: z.uuid(), item_id: z.uuid(), version_id: z.uuid(), receipt_id: z.uuid(),
   reference: z.number().nullable().optional(), vertical: verticalSource, plans: z.array(z.object({
     job_id: z.uuid().nullable(), kind: z.string(), quantity: z.number(), unit: z.string(),
-  })), quantity: z.number(), unit: z.string(),
+  })), quantity: z.number(), unit: z.string().nullable(),
 });
 export type VerticalLineSource = z.infer<typeof verticalLineSource>;
 

@@ -444,6 +444,8 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
     }
     const vertical = sentVertical.get(item.id);
     if (vertical && (!vertical.estimate_item_id || vertical.unit_code !== unit
+      || (["basis", "network", "material", "diameter"] as const).some(field =>
+        vertical[field] != null && identity[field] != null && vertical[field] !== identity[field])
       || input.earlier.targets.some(target => target.itemId === item.id && target.breakdown === "dpgf"
         && target.estimateItemId !== vertical.estimate_item_id && target.parts.length))) {
       notSent(item, "vertical_target_unavailable", sendable); continue;
@@ -810,12 +812,13 @@ function writePlanOf(input: ItemSendInput, plan: ItemSendPlan, destination: Excl
   resolved: ReadonlySet<string>): ItemSendWritePlan {
   const orderInSection = new Map<string, number>();
   const lines = destination.kind === "existing_draft" ? destination.lines : [];
+  const verticalContract = Boolean(input.earlier.sentVerticals?.length || input.earlier.retainedVerticalItems?.some(id => input.scope.includes(id)));
   const usedLines = new Set([...plan.targets.flatMap((target) => (target.line.kind === "new_line" ? [] : [target.line.estimateItemId])),
     ...input.earlier.targets.map((target) => target.estimateItemId), ...input.pagesInEstimate.flatMap((page) => page.estimateItemIds)]);
   return {
     format: ITEM_SEND_PLAN_FORMAT,
-    version: input.earlier.sentVerticals?.length ? 2 : ITEM_SEND_PLAN_VERSION,
-    ...(input.earlier.sentVerticals?.length ? { sent_verticals: input.earlier.sentVerticals } : {}),
+    version: verticalContract ? 2 : ITEM_SEND_PLAN_VERSION,
+    ...(verticalContract ? { sent_verticals: input.earlier.sentVerticals ?? [] } : {}),
     job_id: input.job.id,
     plan_key: input.plan.key,
     list: { revision_id: input.list.revisionId, revision: input.list.revision },

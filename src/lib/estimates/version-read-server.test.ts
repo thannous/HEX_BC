@@ -90,7 +90,7 @@ describe("getEstimateVersionDetails export calculation context", () => {
 
   const readDetails = async (version: object, line: object, status: string, proofs:object = {}) => {
     const { supabase, read } = createSupabase(version, status, proofs);
-    vi.mocked(readAllEstimateItems).mockResolvedValue([line] as never);
+    vi.mocked(readAllEstimateItems).mockResolvedValue((Array.isArray(line) ? line : [line]) as never);
     vi.mocked(getAuthenticatedContext).mockResolvedValue({
       supabase: supabase as never,
       userId: SENT_ESTIMATE_IDS.user,
@@ -109,6 +109,12 @@ describe("getEstimateVersionDetails export calculation context", () => {
       lines:[],verticals_count:1,left_out_count:0}};
     const journal = await readDetails(SENT_ENGINE_1_VERSION,{...item,id},"draft",{[id]:proof});
     expect(journal.details.items[0].source_metadata).toMatchObject({reference:"A",takeoff_vertical_proof:proof});
+    const ordinary = { ...SENT_ENGINE_1_LINE, id: "aa222222-2222-4222-8222-222222222222" };
+    const horsLot = { ...item, id, pricing_status: "out_of_scope", unit_code: null };
+    const loaded = await readDetails({ ...SENT_ENGINE_1_VERSION, calc_engine_version: 3 }, [horsLot, ordinary], "draft",
+      { [id]: { ...proof, unit: null } });
+    expect(loaded.details.items.map(row => row.id)).toEqual([id, ordinary.id]);
+    expect(loaded.details.items[0].source_metadata).toMatchObject({ takeoff_vertical_proof: { unit: null, vertical: { unit: "m" } } });
     const withdrawn = await readDetails(SENT_ENGINE_1_VERSION,{...item,id},"draft");
     expect(withdrawn.details.items[0].source_metadata).toEqual({reference:"A"});
   });

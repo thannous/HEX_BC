@@ -96,6 +96,7 @@ const breakdownSchema = z.enum(["together", "by_level", "by_building", "dpgf"]);
 const draftSchema = z.object({
   retained_vertical_items: z.array(uuid).default([]),
   sent_verticals: z.array(z.object({ id: uuid, item_id: uuid, estimate_item_id: uuid.nullable(), quantity: z.number().positive(), unit_code: z.string(),
+    basis: z.string().nullable(), network: z.string().nullable(), material: z.string().nullable(), diameter: z.string().nullable(),
     native_sources: z.array(z.object({job_id:uuid,ids:z.array(uuid)})) })).default([]),
   earlier_targets: z.array(z.object({ estimate_item_id: uuid, item_id: uuid, compartment_key: z.string(), breakdown: breakdownSchema,
     parts: z.array(partSchema) })),

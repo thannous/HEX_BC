@@ -531,10 +531,11 @@ export async function computeItemSendState(ctx: Context, jobId: string, request:
       // guard reads them (today's provenance and the parts of earlier sends by item).
       const state = await readItemSendEarlierState(ctx, { projectId: job.project_id, versionId: version.id, jobId,
         incomingCountItems: base.answers.filter((answer) => answer.quantitySource === "verified_count").map((answer) => answer.itemId) });
-      if (state.sentVerticals?.length && request.contract_version !== 2) {
+      const retainedVerticalItems = state.retainedVerticalItems?.filter(id => scopeItems.some(item => item.id === id)) ?? [];
+      if ((state.sentVerticals?.length || retainedVerticalItems.length) && request.contract_version !== 2) {
         throw conflict(jobId, "vertical_contract_required", "Rouvrez l’envoi pour tenir compte des liaisons verticales déjà au devis.");
       }
-      earlier = { retainedVerticalItems: state.retainedVerticalItems, sentVerticals: state.sentVerticals, targets: state.targets, sections: state.sections, displaced: state.displaced };
+      earlier = { retainedVerticalItems, sentVerticals: state.sentVerticals, targets: state.targets, sections: state.sections, displaced: state.displaced };
       pagesInEstimate = state.pagesInEstimate;
     }
   }
@@ -573,7 +574,7 @@ export async function computeItemSendState(ctx: Context, jobId: string, request:
   }
   const response = respond(jobId, shown, computed, { destinations, destination: chosen, label, versionCreated: chosen?.kind === "first_draft" },
     assemblies, writePlan ? itemSendPlanDigest(writePlan) : null);
-  if (earlier.sentVerticals?.length) response.contract_version = 2;
+  if (earlier.sentVerticals?.length || earlier.retainedVerticalItems?.length) response.contract_version = 2;
   if (writePlan?.measure_confirmations) response.measure_reviews = writePlan.measure_confirmations;
   if (request.vertical_parts) response.vertical_parts = await verticalPartsStaying(ctx, job.project_id, scopeItems, jobId);
   return { response, writePlan, versionPayload: chosen?.kind === "first_draft" ? versionPayload : null,

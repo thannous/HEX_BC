@@ -292,6 +292,7 @@ export type SnakeIdentity = { unit: string; basis: string | null; network: strin
 /** The plan the writer of migration C stores and executes, versioned; built only when nothing is left to resolve. */
 export type ItemSendVerticalWitness = {
   id: string; item_id: string; estimate_item_id: string | null; quantity: number; unit_code: string;
+  basis: string | null; network: string | null; material: string | null; diameter: string | null;
   native_sources: Array<{job_id:string;ids:string[]}>;
 };
 export type ItemSendWritePlan = {

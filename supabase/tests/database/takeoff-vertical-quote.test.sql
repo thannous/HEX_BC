@@ -33,6 +33,7 @@ select is(pg_temp.confirm_quote()->>'replayed','false','first confirmation commi
 set constraints all immediate;
 set constraints all deferred;
 select is((select quantity from public.estimate_items where version_id=pg_temp.f(900) and item_type='line'),26::numeric,'canonical writer persisted 26 m');
+\ir ../fixtures/vertical-quote-line-regressions.sql
 delete from public.draft_locks where version_id=pg_temp.f(900);
 select is(pg_temp.confirm_quote()->>'replayed','true','a lost response is returned after releasing the lease');
 -- A known request is only a lookup after current rights have been re-established. It never extends the old actor's access.
@@ -131,6 +132,12 @@ select is((select count(*) from public.estimate_items where version_id=pg_temp.f
 savepoint incompatible_unit;
 select set_config('miaouffrage.estimate_v3_writer',pg_temp.f(900)::text,true);
 update public.estimate_items set unit_code='u' where id=(select line_id from first_vertical);
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is((select jsonb_build_array(s->'sent_quantity',s->'sent_unit',s->'quantity',s->'line_unit')
+  from jsonb_array_elements(public.read_takeoff_vertical_statuses(pg_temp.f(10),pg_temp.f(20),array[pg_temp.f(302)])) s
+  where s->>'version_id'=pg_temp.f(900)::text),'[27.3,"ml",28,"u"]'::jsonb,'status exposes each quantity with its own unit');
+reset role;
 select is(pg_temp.quote_op(pg_temp.f(900),'set')#>>'{plan,lines,0,reason}','L’unité de la ligne a changé.',
   'a changed line unit blocks a new send');
 select is((select jsonb_build_array(l->'action',l->'usage',l->'line_unit') from

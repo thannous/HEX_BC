@@ -164,8 +164,19 @@ describe("Liaisons verticales ajoutées à un poste", () => {
     expect([200,201]).toContain(lock.status);
     const beforePrice = await readEstimate(browser,version.id);
     const saved = await apiRequest(browser,"POST",`/api/estimates/${version.id}/batch`,{operation_key:crypto.randomUUID(),
-      operations:[{op:"update",id:quoteLine.id,data:{imposed_pu_ht_cents:123}}]},{"if-match":beforePrice.version.updated_at});
+      operations:[{op:"update",id:quoteLine.id,data:{imposed_pu_ht_cents:123,unit_code:'u'}}]},{"if-match":beforePrice.version.updated_at});
     expect(saved.status,JSON.stringify(saved.body)).toBe(200);
+    expect((await apiRequest(browser,"DELETE",priceLock)).status).toBe(200);
+    await app.open(detailUrl);
+    await waitForHydration(browser);
+    await expect(screen.getByText(/part au devis 25,3 m/)).toBeVisible();
+    await expect(screen.getByRole("link","ligne chiffrée à 26 u",exact)).toBeVisible();
+    const restoreLock = await apiRequest(browser,"POST",priceLock);
+    expect([200,201]).toContain(restoreLock.status);
+    const changedUnit = await readEstimate(browser,version.id);
+    const restore = await apiRequest(browser,"POST",`/api/estimates/${version.id}/batch`,{operation_key:crypto.randomUUID(),
+      operations:[{op:"update",id:quoteLine.id,data:{unit_code:"ml"}}]},{"if-match":changedUnit.version.updated_at});
+    expect(restore.status,JSON.stringify(restore.body)).toBe(200);
     expect((await apiRequest(browser,"DELETE",priceLock)).status).toBe(200);
     expect(await snapshot()).toEqual([{id:quoteLine.id,quantity:26,line_total_ht_cents:3198}]);
 

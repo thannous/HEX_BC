@@ -490,7 +490,7 @@
     "20261209095903_takeoff_item_vertical_parts.sql": "c2ee2ab2fd491d612b864de3ee9b50d6cba6e1b39201b640a3f28f7702aec96b",
     "20261209150506_takeoff_plan_trace_surface_overlap.sql": "f0600c931bec970174179149eabcf1f2bc475ff9cb32f696e76166ed8357c443",
     "20261209152303_takeoff_plan_trace_sealed_page_count.sql": "7e480e28acbc42b00653bfacc925da24a37e652cbef5648bf7ed13c1c74bc2e1",
-    "20261209172554_takeoff_vertical_quote.sql": "ae0fee93251dbaf989dc599bde18c4637c3c9868e73506c34344180b16c0ade9",
-    "20261209172605_takeoff_manual_poste_removal.sql": "f1f083c9055153e93bb1d14e29b991e87cfc79437b639ec60e22cd5abbdeb614"
+    "20261209172605_takeoff_manual_poste_removal.sql": "f1f083c9055153e93bb1d14e29b991e87cfc79437b639ec60e22cd5abbdeb614",
+    "20261209183045_takeoff_vertical_quote.sql": "d22d078e535c9da6ee3181c88590b5ab80caecbfdcab0b2466efee6a7504facc"
   }
 }
