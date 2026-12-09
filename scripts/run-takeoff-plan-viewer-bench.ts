@@ -12,7 +12,8 @@ import { HEAVY_PLANS, heavyPlanPdf, type HeavyPlanName } from "../src/lib/takeof
 
 // `npm run takeoff:plan-viewer-bench -- [--plans a,b,c] [--reps 3] [--out <file.json>]`: draws the heavy fictional plans
 // (src/lib/takeoff/bench/heavy-plans/plan.ts, generated in memory, never written to the repository) in headless Chromium
-// as the detail of a poste does, the viewer's former way and its own (scripts/takeoff-plan-viewer-bench/page.ts), and
+// as the detail of a poste does, the viewer's former way, its own, and its own with the bounds of the page's operations
+// recorded on the fitted page (scripts/takeoff-plan-viewer-bench/page.ts), and
 // prints the medians: time, worst gap between two frames, longest task, and on macOS the memory of the page's processes.
 // A last pass answers whether pdf.js's `canvasMaxAreaInBytes` would spare memory on a scanned plan without visible loss.
 // See docs/testing/takeoff-plan-viewer-bench.md.
@@ -146,19 +147,39 @@ async function main() {
           const preview = await call<Row>("planViewerBench.preview(1)");
           return { firstPaint, zoom4, tile4, pan4, tile16, preview, footprintMiB: await footprint(browser) };
         });
-        (results[name] ??= []).push({ before, after });
+        // Its own way, the bounds recorded on the fitted page: the tile at 4 × is drawn before the sharp page, which then
+        // records nothing.
+        const afterFit = await session(server.origin, async (page, browser) => {
+          const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
+          await call(`planViewerBench.open("${name}.pdf")`);
+          const firstPaint = await call<Row>(`planViewerBench.firstPaint("recorded")`);
+          const tile4 = await call<Row>(`planViewerBench.tile("now", { x: 0, y: 0 }, 4)`);
+          const zoom4 = await call<Row>(`planViewerBench.zoom(4, "swap")`);
+          const pan4 = await call<Row>(`planViewerBench.tile("now", { x: -40, y: 0 })`);
+          await call(`planViewerBench.zoom(16, "swap")`);
+          const tile16 = await call<Row>(`planViewerBench.tile("now")`);
+          const preview = await call<Row>("planViewerBench.preview(1)");
+          return { firstPaint, zoom4, tile4, pan4, tile16, preview, footprintMiB: await footprint(browser) };
+        });
+        (results[name] ??= []).push({ before, after, afterFit });
         console.error(`Plan ${name}, passe ${rep + 1}/${reps} faite.`);
       }
       // Apart from the timed passes, whose memory it would swell: the filtered tile against every operation run.
       results[`${name}-pixels`] = [await session(server.origin, async (page) => {
         const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
         await call(`planViewerBench.open("${name}.pdf")`);
-        await call(`planViewerBench.firstPaint("now")`);
-        await call(`planViewerBench.zoom(4, "swap")`);
-        await call(`planViewerBench.tile("now")`);
-        const filtered = await call<unknown>("planViewerBench.tilePixels()");
-        await call(`planViewerBench.tile("unfiltered")`);
-        return { samePixels: Number(JSON.stringify(filtered) === JSON.stringify(await call<unknown>("planViewerBench.tilePixels()"))) };
+        await call(`planViewerBench.firstPaint("recorded")`);
+        const compared: Record<string, Row> = {};
+        for (const zoom of [4, 16]) {
+          await call(`planViewerBench.zoom(${zoom}, "swap")`);
+          const drawn = await call<Row>(`planViewerBench.tile("now")`);
+          const filtered = await call<Record<string, unknown>>("planViewerBench.tilePixels()");
+          await call(`planViewerBench.tile("unfiltered")`);
+          const unfiltered = await call<Record<string, unknown>>("planViewerBench.tilePixels()");
+          compared[`zoom${zoom}`] = { filtered: drawn.filtered, size: filtered.size, sha256: filtered.sha256,
+            same: filtered.sha256 === unfiltered.sha256 && filtered.size === unfiltered.size, unfilteredSha256: unfiltered.sha256 };
+        }
+        return compared;
       })];
     }
     if (plans.includes("c")) {
@@ -184,7 +205,9 @@ async function main() {
 }
 
 function printTable(results: Record<string, Array<Record<string, unknown>>>, plans: HeavyPlanName[]) {
-  const cell = (name: HeavyPlanName, way: "before" | "after", key: string) => {
+  const ways = Object.keys(results[plans[0]!]![0]!);
+  const WAY_LABELS: Record<string, string> = { before: "avant", after: "après", afterFit: "après, bornes à l'ajusté" };
+  const cell = (name: HeavyPlanName, way: string, key: string) => {
     const rows = results[name]!.map((entry) => (entry[way] as Record<string, Row | number | null>)[key]);
     if (typeof rows[0] === "number" || rows[0] === null) return rows[0] === null ? "—" : `${median(rows as number[])} Mio`;
     const measured = rows as Row[];
@@ -196,15 +219,16 @@ function printTable(results: Record<string, Array<Record<string, unknown>>>, pla
     ["tile4", "Tuile nette à 4 ×"], ["pan4", "Tuile après un déplacement de 40 px"], ["tile16", "Tuile nette à 16 ×"],
     ["preview", "Aperçu d'une page voisine (avant : au zoom 4 ×, après : ajusté)"],
     ["footprintMiB", "Mémoire des processus en fin de passe (rendu + GPU)"]];
-  console.log(`| Scénario (durée · pire écart entre deux images) | ${plans.map((name) => `${name} avant | ${name} après`).join(" | ")} |`);
-  console.log(`|---|${plans.map(() => "---|---").join("|")}|`);
+  console.log(`| Scénario (durée · pire écart entre deux images) | ${plans.flatMap((name) => ways.map((way) => `${name} ${WAY_LABELS[way]}`)).join(" | ")} |`);
+  console.log(`|---|${plans.flatMap(() => ways.map(() => "---")).join("|")}|`);
   for (const [key, label] of scenarios) {
-    console.log(`| ${label} | ${plans.map((name) => `${cell(name, "before", key)} | ${cell(name, "after", key)}`).join(" | ")} |`);
+    console.log(`| ${label} | ${plans.flatMap((name) => ways.map((way) => cell(name, way, key))).join(" | ")} |`);
   }
   console.log("");
   for (const name of plans) {
-    const same = results[`${name}-pixels`]![0]!.samePixels === 1;
-    console.log(`Plan ${name} : tuile filtrée ${same ? "identique" : "DIFFÉRENTE"} au pixel près de la tuile non filtrée.`);
+    const compared = results[`${name}-pixels`]![0]! as Record<string, { filtered: boolean; same: boolean; size: string }>;
+    console.log(`Plan ${name}, bornes relevées sur la page ajustée : ${Object.entries(compared).map(([zoom, row]) =>
+      `à ${zoom.slice("zoom".length)} ×, tuile ${row.filtered ? `filtrée ${row.same ? "identique" : "DIFFÉRENTE"}` : "NON FILTRÉE"} (${row.size})`).join(", ")}.`);
   }
   for (const [key, entries] of Object.entries(results).filter(([key]) => key.startsWith("c-canvasMaxAreaInBytes"))) {
     const { tile4, pixels } = entries[0] as { tile4: Row; pixels: Row };

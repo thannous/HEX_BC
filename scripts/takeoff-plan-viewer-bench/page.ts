@@ -129,15 +129,18 @@ const bench = {
     return { size: state.size };
   },
 
-  /** The page drawn at the fitted view, as a poste opens it (`now`: recording its bounds once it is past its ceiling). */
-  firstPaint: (way: "before" | "now") => measure(async () => {
+  /**
+   * The page drawn at the fitted view, as a poste opens it. `now`: recording the bounds of its operations once it is past
+   * its ceiling; `recorded`: recording them whatever its size (what a tile at any zoom then filters by).
+   */
+  firstPaint: (way: "before" | "now" | "recorded") => measure(async () => {
     const { page, size, front } = state!;
     const { scale, viewport, pixels, capped } = basePixels(1);
     front.style.width = `${size.width * scale}px`;
     front.style.height = `${size.height * scale}px`;
     front.width = pixels.width;
     front.height = pixels.height;
-    await page.render({ canvas: front, viewport, recordOperations: way === "now" && capped }).promise;
+    await page.render({ canvas: front, viewport, recordOperations: way === "recorded" || (way === "now" && capped) }).promise;
     return { canvas: `${pixels.width}×${pixels.height}` };
   }),
 
@@ -184,9 +187,11 @@ const bench = {
    * The sharp tile of what the frame shows, at the zoom drawn last and panned by `pan`. `before`: the visible
    * patch, every operation run. `now`: preparePdfDetail with its margin and the recorded bounds; nothing drawn
    * when the tile shown still covers the view. `unfiltered`: that tile, every operation run (the same pixels expected).
+   * `zoom`: the tile at that zoom before its sharp page, as the viewer draws it once the page's bounds are known.
    */
-  tile: (way: "before" | "now" | "unfiltered", pan = { x: 0, y: 0 }) => measure(async () => {
+  tile: (way: "before" | "now" | "unfiltered", pan = { x: 0, y: 0 }, zoom?: number) => measure(async () => {
     const current = state!;
+    if (zoom) current.zoom = zoom;
     const { scale, offset } = view(current.zoom, pan);
     if (way !== "before") {
       const detail = preparePdfDetail(current.page, scale, FRAME, offset);
