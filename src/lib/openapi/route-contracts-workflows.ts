@@ -43,7 +43,14 @@ import {
 } from "@/lib/takeoff/count-marks-contracts";
 import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { countMarksLocateRequestSchema, countMarksLocateResultSchema } from "@/lib/takeoff/count-mark-locate-contracts";
-import { manualPosteAllowedSchema, manualPosteRequestSchema, manualPosteResultSchema } from "@/lib/takeoff/manual-poste-contracts";
+import {
+  manualPosteAllowedSchema,
+  manualPosteRemovalPreviewSchema,
+  manualPosteRemovalRequestSchema,
+  manualPosteRemovalResultSchema,
+  manualPosteRequestSchema,
+  manualPosteResultSchema,
+} from "@/lib/takeoff/manual-poste-contracts";
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
@@ -762,6 +769,45 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
   },
   {
+    id: "read-affaire-takeoff-manual-poste-removal",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/manual-postes/{itemId}",
+    summary: "Voir ce que la suppression d’un poste ajouté à la main retire",
+    description: "Lecteurs de l’affaire, dans l’entreprise active. Pour « Supprimer ce poste » : la désignation du poste, la révision de la liste, le nombre de tracés vivants et de repères (proposés, à attribuer ou retenus sur ses lectures actuelles) que la suppression retire, et, quand le poste reste, la raison : membre qui n’écrit pas la liste, poste qui n’est pas ajouté à la main (DPGF, gabarit, dossier ou ouvrage repéré par la lecture), quantité retenue (décision acceptée, saisie, part verticale) ou poste envoyé au devis. N’écrit rien.",
+    tags: ["Takeoff"],
+    pathParameters: [
+      { name: "projectId", schema: uuidSchema, description: "Affaire cible." },
+      { name: "itemId", schema: uuidSchema, description: "Poste de la liste." },
+    ],
+    success: [{ status: "200", description: "Ce que la suppression retire, ou pourquoi le poste reste.", schema: {
+      schemaName: "ApiTakeoffManualPosteRemovalPreviewResponse",
+      schema: z.object({ ok: z.literal(true), data: manualPosteRemovalPreviewSchema }), io: "output",
+    } }],
+    extraErrors: [{ status: "404", description: "Poste ou affaire introuvable pour ce membre." }],
+  },
+  {
+    id: "remove-affaire-takeoff-manual-poste",
+    method: "delete",
+    path: "/api/affaires/{projectId}/takeoff/manual-postes/{itemId}",
+    summary: "Supprimer un poste ajouté à la main",
+    description: "Administrateur de l’entreprise active ou ingénieur à qui l’affaire appartient. En une commande : une révision de la liste sans le poste, ses tracés retirés dans leur journal, ses repères retirés comme « pas ce poste » dans le leur, et la suppression consignée. Seul un poste ajouté à la main, sans quantité retenue et jamais envoyé au devis, se supprime. La commande compare la révision de la liste lue et les nombres de tracés et de repères confirmés. La même clé d’intention rend la même suppression ; une autre demande sous la même clé est refusée (409).",
+    tags: ["Takeoff"],
+    pathParameters: [
+      { name: "projectId", schema: uuidSchema, description: "Affaire cible." },
+      { name: "itemId", schema: uuidSchema, description: "Poste à supprimer." },
+    ],
+    body: { schema: manualPosteRemovalRequestSchema, description: "Clé d’intention, révision de la liste lue, tracés et repères confirmés." },
+    success: [{ status: "200", description: "La révision sans le poste, les tracés et repères retirés et si la demande est rejouée.", schema: {
+      schemaName: "ApiTakeoffManualPosteRemovalResponse",
+      schema: z.object({ ok: z.literal(true), data: manualPosteRemovalResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "404", description: "Poste absent de la liste actuelle." },
+      { status: "409", description: "Poste qui n’est pas ajouté à la main, quantité retenue, poste envoyé au devis, liste, tracés ou repères modifiés depuis la confirmation, ou clé d’intention déjà employée pour un autre contenu : rien n’est écrit." },
+      { status: "422", description: "Demande illisible." },
+    ],
+  },
+  {
     id: "locate-affaire-takeoff-count-marks",
     method: "post",
     path: "/api/affaires/{projectId}/takeoff/count-marks/locate",
@@ -776,7 +822,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     extraErrors: [
       { status: "400", description: "Le poste n’est pas compté en pièces, la réponse n’est pas mesurée ou sa lecture n’est pas terminée (TAKEOFF_MARKS_INVALID)." },
       { status: "404", description: "Réponse introuvable pour ce membre (TAKEOFF_MARKS_ANSWER_NOT_FOUND), ou plan d’origine indisponible." },
-      { status: "409", description: "Lecture remplacée (TAKEOFF_MARKS_ANSWER_REPLACED), plan déjà envoyé au devis (TAKEOFF_MARKS_PLAN_SENT), page dont le cadre n’est plus celui enregistré (TAKEOFF_MARKS_PAGE_GEOMETRY_CONFLICT), poste ou observation qui ne sont plus ceux de la réponse (TAKEOFF_MARKS_ITEM_FOREIGN, TAKEOFF_MARKS_OBSERVATION_FOREIGN) : rien n’est écrit." },
+      { status: "409", description: "Lecture remplacée (TAKEOFF_MARKS_ANSWER_REPLACED), plan déjà envoyé au devis (TAKEOFF_MARKS_PLAN_SENT), poste supprimé de la liste (TAKEOFF_MARKS_ITEM_REMOVED), page dont le cadre n’est plus celui enregistré (TAKEOFF_MARKS_PAGE_GEOMETRY_CONFLICT), poste ou observation qui ne sont plus ceux de la réponse (TAKEOFF_MARKS_ITEM_FOREIGN, TAKEOFF_MARKS_OBSERVATION_FOREIGN) : rien n’est écrit." },
       { status: "422", description: "Demande illisible." },
     ],
   },
@@ -886,7 +932,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     extraErrors: [
       { status: "400", description: "Page au-delà de la dernière page connue du plan, ou trop de tracés ou de points sur la page : rien n’est écrit." },
       { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée et que sa préparation confirmée ne nomme pas (ou copie remplacée depuis dans le dossier), poste ou tracé introuvable." },
-      { status: "409", description: "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu, surface (prise au dessin ou tracée à la main) sur une surface déjà mesurée pour son poste : rien n’est écrit." },
+      { status: "409", description: "Plan déjà envoyé au devis pour ce poste, poste supprimé de la liste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu, surface (prise au dessin ou tracée à la main) sur une surface déjà mesurée pour son poste : rien n’est écrit." },
       { status: "422", description: "Commande illisible, forme refusée ou échelle à la main non plausible, avec sa phrase." },
     ],
   },

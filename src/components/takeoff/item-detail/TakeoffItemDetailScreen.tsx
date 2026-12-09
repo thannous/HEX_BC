@@ -684,6 +684,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
             setListReload((count) => count + 1);
           }
         }}
+        onPosteRemoved={({ label, nextItemId }) => {
+          setNotice({ tone: "success", text: `Poste « ${label} » supprimé.` });
+          // The detail opens the next poste (or goes back to the list): the list it moves in is read again without it.
+          if (analysis && nextItemId) void reopenAnalysis(analysis, nextItemId);
+          else if (!analysis) setListReload((count) => count + 1);
+        }}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (

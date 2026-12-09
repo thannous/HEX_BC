@@ -65,3 +65,61 @@ export const MANUAL_POSTE_REFUSALS = {
 } as const;
 
 export type ManualPosteRefusal = keyof typeof MANUAL_POSTE_REFUSALS;
+
+/**
+ * « Supprimer ce poste »: a poste added by hand leaves the list with its tracés and its marks, when no quantity is retained
+ * and nothing was sent (public.remove_takeoff_manual_poste). The preview says what goes with it, or why it stays; the
+ * command names the list's revision and the counts the member confirmed, and replays by its intention key.
+ */
+export const manualPosteRemovalPreviewSchema = z.object({
+  item_id: z.string().uuid(),
+  label: z.string().nullable(),
+  list_revision: z.number().int().min(0).nullable(),
+  traces: z.number().int().min(0),
+  marks: z.number().int().min(0),
+  /** The refusal's code, null when the poste may be removed. */
+  refusal: z.string().nullable(),
+  /** The refusal in the member's words. */
+  reason: z.string().nullable(),
+}).strict();
+export type ManualPosteRemovalPreview = z.infer<typeof manualPosteRemovalPreviewSchema>;
+
+export const manualPosteRemovalRequestSchema = z.object({
+  intent_key: z.string().uuid(),
+  expected_revision: z.number().int().min(1),
+  traces: z.number().int().min(0),
+  marks: z.number().int().min(0),
+}).strict();
+export type ManualPosteRemovalRequest = z.infer<typeof manualPosteRemovalRequestSchema>;
+
+export const manualPosteRemovalResultSchema = z.object({
+  item_id: z.string().uuid(),
+  list_revision: z.number().int().min(1),
+  traces: z.number().int().min(0),
+  marks: z.number().int().min(0),
+  replayed: z.boolean(),
+}).strict();
+export type ManualPosteRemovalResult = z.infer<typeof manualPosteRemovalResultSchema>;
+
+/** The removal's refusals, by their own code, in the member's words. */
+export const MANUAL_POSTE_REMOVAL_REFUSALS = {
+  TAKEOFF_ITEM_LIST_FORBIDDEN: "Seuls un administrateur de l’entreprise ou l’ingénieur propriétaire de l’affaire suppriment un poste.",
+  TAKEOFF_POSTE_REMOVAL_NOT_FOUND: "Ce poste n’est plus dans la liste : rechargez la page.",
+  TAKEOFF_POSTE_REMOVAL_NOT_MANUAL: "Seul un poste ajouté à la main se supprime : un poste venu du DPGF, d’un gabarit, du dossier ou de la lecture reste dans la liste.",
+  TAKEOFF_POSTE_REMOVAL_RETAINED: "Retirez d’abord la quantité retenue.",
+  TAKEOFF_POSTE_REMOVAL_SENT: "Ce poste a été envoyé au devis : il ne se supprime plus.",
+  TAKEOFF_ITEM_LIST_STALE: "La liste des postes a changé : rouvrez la suppression.",
+  TAKEOFF_POSTE_REMOVAL_CHANGED: "Les tracés ou les repères du poste ont changé : vérifiez de nouveau ce qui sera retiré.",
+  TAKEOFF_ITEM_LIST_INTENT_CONFLICT: "Cette suppression a déjà été enregistrée avec un autre contenu : rouvrez-la.",
+  TAKEOFF_POSTE_REMOVAL_INVALID: "Ce poste n’a pas pu être supprimé : réessayez.",
+} as const;
+export type ManualPosteRemovalRefusal = keyof typeof MANUAL_POSTE_REMOVAL_REFUSALS;
+
+/** What the removal takes with it, in one sentence (« 2 tracés et 3 repères seront retirés. »), or null for nothing. */
+export function manualPosteRemovalSummary(traces: number, marks: number): string | null {
+  const parts = [[traces, "tracé"], [marks, "repère"]].filter(([count]) => Number(count) > 0)
+    .map(([count, noun]) => `${count} ${noun}${Number(count) > 1 ? "s" : ""}`);
+  if (parts.length === 0) return null;
+  const plural = parts.length > 1 || traces + marks > 1;
+  return `${parts.join(" et ")} ${plural ? "seront retirés" : "sera retiré"}.`;
+}
