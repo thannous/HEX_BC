@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  agreedClue, clueFromLabel, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
+  agreedClue, clueFromLabel, labelNamesPipe, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
   type PreselectionPoste,
 } from "@/lib/takeoff/poste-preselection";
 import { createDrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
@@ -109,6 +109,19 @@ describe("rankPostesForClue", () => {
     expect(readPosteKey(inox).size?.outer).toEqual([110]);
   });
 
+  it("reads a stainless drainage outer diameter the generic reader leaves out: Ø110 before Ø125, whatever their order", () => {
+    const inox125 = poste("Tube EU inox Ø125", "ml", EVACUATION);
+    const inox110 = poste("Tube EU inox Ø110", "ml", EVACUATION);
+    expect(readPosteKey(inox125).size).toEqual({ printed: "Ø 125", outer: [125] });
+    expect(readPosteKey(inox110).size).toEqual({ printed: "Ø 110", outer: [110] });
+    const label = clueFromLabel("EU inox Ø110", { measure: "length", places: [] });
+    for (const order of [[inox125, inox110], [inox110, inox125]]) {
+      expect(rankPostesForClue(label, order)).toEqual([{ itemId: inox110.itemId, score: 11, reasons: "EU Ø110 · Inox · ml" }]);
+    }
+    // A size the series does not have stays absent.
+    expect(readPosteKey(poste("Tube EU inox Ø37", "ml", EVACUATION)).size).toBeNull();
+  });
+
   it("keeps the list's order between equal scores", () => {
     const first = poste("Tube PVC EU Ø100", "ml", EVACUATION);
     const second = poste("Tube PVC EU Ø100", "ml", EVACUATION);
@@ -155,6 +168,21 @@ describe("readers", () => {
     expect(agreedClue(along)).toMatchObject({ network: "EU", material: "pvc", size: null, printed: "EU - PVC Ø100 / EU - PVC Ø125" });
     const apart = [clueFromLabel("EU Ø100", { measure: null, places: [] }), clueFromLabel("EP Ø125", { measure: null, places: [] })];
     expect(agreedClue(apart)).toBeNull();
+  });
+
+  it("takes from labels that each name part of it what they name: a size printed beside its network", () => {
+    const beside = [clueFromLabel("20/22", { measure: "length", places: [] }), clueFromLabel("EF", { measure: "length", places: [] })];
+    expect(agreedClue(beside)).toMatchObject({ network: "EF", size: "20/22", material: null, printed: "20/22 / EF" });
+    const ranked = rankPostesForClue(agreedClue(beside), all);
+    expect(ranked.map(({ itemId }) => itemId)).toEqual([list.efCuivre22.itemId]);
+    // A label naming another network still leaves the network unread.
+    const crossed = [...beside, clueFromLabel("ECS", { measure: "length", places: [] })];
+    expect(agreedClue(crossed)).toMatchObject({ network: null, size: "20/22" });
+  });
+
+  it("reads a network or a size wherever a printed text names it, as a pipe label", () => {
+    expect(["Cuivre 20/22 EF", "20/22", "EF - Cuivre 20/22", "Voir détail 3", "LOT 12 PLOMBERIE", "Échelle 1/50"].map(labelNamesPipe))
+      .toEqual([true, true, true, false, false, false]);
   });
 });
 

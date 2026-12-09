@@ -112,25 +112,31 @@ function readKey(poste: PreselectionPoste): PosteKey {
   // designation first, then each section on its own, the nearest first: an attribute the designation leaves out is the
   // nearest section's that names it, never a further one's (« EU » under « EU/EV » is EU alone). A section naming two
   // networks gives them as an ambiguity, and none further up is read for the network.
+  // The size the generic reader leaves out (stainless drainage Ø110, Ø125) is kept as printed (parsePipeLabel), each text on
+  // its own, to be read below in the series of the poste's network.
   const read = (category: string | null) => {
     const reading = readItemKey({ designation: poste.label, category, unit: "ml" }, { rooms: [] });
     const key = reading.status === "out_of_score" ? null : reading.key;
     const networks = key?.network ? [key.network]
       : reading.status === "unreadable" && reading.reason === "network_ambiguous" ? reading.among as NetworkCode[] : [];
-    return { networks, material: key?.material ?? null, dn: key?.dn ?? null };
+    const pipe = parsePipeLabel(category ?? poste.label);
+    return { networks, material: key?.material ?? null, dn: key?.dn ?? null, printed: pipe.dn !== null ? printedSize(pipe.dn, pipe.notation) : null };
   };
-  let { networks, material, dn } = read(null);
+  let { networks, material, dn, printed } = read(null);
   for (const section of [...poste.sectionPath].reverse()) {
-    if (networks.length && material && dn) break;
+    if (networks.length && material && (dn || printed)) break;
     const found = read(section);
     if (!networks.length) networks = found.networks;
     material ??= found.material;
-    dn ??= found.dn;
+    if (!dn && !printed) ({ dn, printed } = found);
   }
   // The size read in the series of the poste's network and material, as the label's is (sizeFacet): the generic reader
-  // leaves out some series (stainless drainage), which would make an identical label and poste disagree.
-  const series = dn && networks.length === 1 ? outerDiameters(dn.printed, networks[0]!, material) : [];
-  const size = dn ? { printed: dn.printed, outer: series.length ? series : [...new Set(dn.entries.map((entry) => entry.od_mm))] } : null;
+  // leaves out some series (stainless drainage), which would make an identical label and poste disagree. A size it does
+  // not read at all is the one printed, when that series has it; else none.
+  const sizeText = dn?.printed ?? printed;
+  const series = sizeText && networks.length === 1 ? outerDiameters(sizeText, networks[0]!, material) : [];
+  const size = dn ? { printed: dn.printed, outer: series.length ? series : [...new Set(dn.entries.map((entry) => entry.od_mm))] }
+    : printed && series.length ? { printed, outer: series } : null;
   return { networks, material, size, measure: preselectionMeasureOf(poste.expectedUnit), places: placesOf([poste.label, ...poste.sectionPath]) };
 }
 
@@ -250,15 +256,29 @@ export function clueFromLabel(text: string, context: { measure: PreselectionMeas
 }
 
 /**
- * The clue of several labels read along what was pointed (a long run passes several): what they all agree on, the rest
- * left unread. Labels that disagree on everything give no clue.
+ * A printed text that names a pipe as « Postes compatibles » reads it (clueFromLabel): a network or a size, wherever it
+ * stands (« Cuivre 20/22 EF », « 20/22 »).
+ */
+export function labelNamesPipe(text: string) {
+  const clue = clueFromLabel(text, { measure: null, places: [] });
+  return clue.network !== null || clue.size !== null;
+}
+
+/**
+ * The clue of several labels read along what was pointed (a long run passes several): each attribute the labels that
+ * name it agree on (a size printed beside its network, « 20/22 » and « EF »), the rest left unread. Labels that disagree
+ * on everything give no clue.
  */
 export function agreedClue(clues: readonly PlanClue[]): PlanClue | null {
-  const [first, ...others] = clues;
+  const [first] = clues;
   if (!first) return null;
-  const same = <K extends "network" | "material" | "size">(key: K) => (others.every((clue) => clue[key] === first[key]) ? first[key] : null);
+  const same = <K extends "network" | "material" | "size">(key: K): PlanClue[K] => {
+    const named = clues.map((clue) => clue[key]).filter((value) => value !== null);
+    return named.length && named.every((value) => value === named[0]) ? named[0]! : null;
+  };
   const material = same("material");
-  const agreed: PlanClue = { ...first, network: same("network"), material, materialLabel: material ? first.materialLabel : null, size: same("size"),
+  const agreed: PlanClue = { ...first, network: same("network"), material,
+    materialLabel: material ? clues.find((clue) => clue.material === material)!.materialLabel : null, size: same("size"),
     printed: [...new Set(clues.map((clue) => clue.printed).filter(Boolean))].join(" / ") || null };
   return clueIsReadable(agreed) ? agreed : null;
 }

@@ -222,7 +222,11 @@ export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: 
   return [...groups.values()];
 }
 
-export function readLabelBlocks(texts: readonly VectorText[]): LabelBlock[] {
+/**
+ * `alsoKeeps`: a block the pipe label leaves out that its reader still takes (« Postes compatibles » reads a network
+ * after the size, an ID/OD pair, « Cuivre 20/22 EF »); the vector reading keeps none.
+ */
+export function readLabelBlocks(texts: readonly VectorText[], alsoKeeps?: (text: string) => boolean): LabelBlock[] {
   const lines = mergeTextLines(texts);
   // A line that names its own network starts another label (two pipes labelled side by side).
   const groups = stackedLineGroups(lines, (line) => {
@@ -237,7 +241,7 @@ export function readLabelBlocks(texts: readonly VectorText[]): LabelBlock[] {
     });
     const text = sorted.map((line) => line.str.trim()).join(" ").replace(/\s+/g, " ");
     const label = parsePipeLabel(text);
-    if (label.network === null && !label.unlistedFluid && label.dn === null) continue;
+    if (label.network === null && !label.unlistedFluid && label.dn === null && !alsoKeeps?.(text)) continue;
     const boxes = sorted.map(glyphBox);
     const box = emptyBox();
     for (const entry of boxes) {
