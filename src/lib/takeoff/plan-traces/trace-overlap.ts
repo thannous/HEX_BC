@@ -1,7 +1,7 @@
 import { difference, intersection, union } from "polyclip-ts";
 
-import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
-import { areaInSquarePoints, lengthInPoints, planTraceShapeProblem, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { PLAN_TRACE_LIMITS, type PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import { areaInSquarePoints, planTraceShapeProblem, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { roomOutlineIntersectionPieces } from "@/lib/takeoff/vectors/room-outlines";
 
@@ -174,29 +174,81 @@ function along(points: readonly PlanTracePoint[], size: PlanPageSize) {
   return { at, cumulative, total: cumulative[cumulative.length - 1] ?? 0 };
 }
 
+/** The side of a cell of the segment index: 20 mm of paper, a few cells per run's leg. */
+const CELL_PT = 20 / MM_PER_POINT;
+
+/** A segment cut into pieces of at most one cell, for the index (a long diagonal costs its length, not its box's area). */
+function piecesOf(a: Pt, b: Pt): Array<[Pt, Pt]> {
+  const count = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / CELL_PT));
+  return Array.from({ length: count }, (_, index): [Pt, Pt] => [
+    { x: a.x + ((b.x - a.x) * index) / count, y: a.y + ((b.y - a.y) * index) / count },
+    { x: a.x + ((b.x - a.x) * (index + 1)) / count, y: a.y + ((b.y - a.y) * (index + 1)) / count },
+  ]);
+}
+
 /**
- * The stretches of a run (page points along it) that lie within TRACE_OVERLAP.lateralMm of another run, each continuous
- * stretch kept when at least TRACE_OVERLAP.minCommonMm long.
+ * The legs of the runs already compared with, each listed in the cells its pieces' boxes meet: a leg of a new run meets
+ * only the legs of the cells round it, so a page of hundreds of runs costs what lies near the new one.
  */
-export function commonStretches(points: readonly PlanTracePoint[], other: readonly PlanTracePoint[], size: PlanPageSize) {
-  const run = along(points, size);
-  const them = onPage(other, size);
-  const intervals: Array<[number, number]> = [];
-  for (let index = 1; index < run.at.length; index += 1) {
-    const a = run.at[index - 1]!, b = run.at[index]!;
-    const length = run.cumulative[index]! - run.cumulative[index - 1]!;
-    if (!(length > 0)) continue;
-    const u = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
-    const box = { x0: Math.min(a.x, b.x) - LATERAL_PT, x1: Math.max(a.x, b.x) + LATERAL_PT, y0: Math.min(a.y, b.y) - LATERAL_PT,
-      y1: Math.max(a.y, b.y) + LATERAL_PT };
-    for (let edge = 1; edge < them.length; edge += 1) {
-      const q0 = them[edge - 1]!, q1 = them[edge]!;
-      if (Math.max(q0.x, q1.x) < box.x0 || Math.min(q0.x, q1.x) > box.x1 || Math.max(q0.y, q1.y) < box.y0 || Math.min(q0.y, q1.y) > box.y1) continue;
-      const span = bandSpan(a, u, length, q0, q1, LATERAL_PT);
-      if (span) intervals.push([run.cumulative[index - 1]! + span[0], run.cumulative[index - 1]! + span[1]]);
+class SegmentIndex {
+  private readonly cells = new Map<string, number[]>();
+  readonly legs: Array<{ owner: number; q0: Pt; q1: Pt }> = [];
+
+  add(owner: number, points: readonly Pt[]) {
+    for (let index = 1; index < points.length; index += 1) {
+      const id = this.legs.push({ owner, q0: points[index - 1]!, q1: points[index]! }) - 1;
+      for (const [a, b] of piecesOf(points[index - 1]!, points[index]!)) {
+        this.visit(a, b, 0, (key) => {
+          const list = this.cells.get(key);
+          if (!list) this.cells.set(key, [id]);
+          else if (list[list.length - 1] !== id) list.push(id);
+        });
+      }
     }
   }
-  return merged(intervals).filter(([lo, hi]) => hi - lo + EPSILON_PT >= MIN_COMMON_PT);
+
+  /** The legs within `margin` of the boxes of a leg's pieces. */
+  near(a: Pt, b: Pt, margin: number) {
+    const found = new Set<number>();
+    for (const [p, q] of piecesOf(a, b)) this.visit(p, q, margin, (key) => { for (const id of this.cells.get(key) ?? []) found.add(id); });
+    return found;
+  }
+
+  private visit(a: Pt, b: Pt, margin: number, each: (key: string) => void) {
+    for (let cx = Math.floor((Math.min(a.x, b.x) - margin) / CELL_PT); cx <= Math.floor((Math.max(a.x, b.x) + margin) / CELL_PT); cx += 1) {
+      for (let cy = Math.floor((Math.min(a.y, b.y) - margin) / CELL_PT); cy <= Math.floor((Math.max(a.y, b.y) + margin) / CELL_PT); cy += 1) {
+        each(`${cx},${cy}`);
+      }
+    }
+  }
+}
+
+/**
+ * For each run of the index near a run, the stretches of that run (page points along it) that lie within
+ * TRACE_OVERLAP.lateralMm of it, each continuous stretch kept when at least TRACE_OVERLAP.minCommonMm long.
+ */
+function commonStretches(run: ReturnType<typeof along>, index: SegmentIndex) {
+  const byOwner = new Map<number, Array<[number, number]>>();
+  for (let leg = 1; leg < run.at.length; leg += 1) {
+    const a = run.at[leg - 1]!, b = run.at[leg]!;
+    const length = run.cumulative[leg]! - run.cumulative[leg - 1]!;
+    if (!(length > 0)) continue;
+    const u = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+    for (const id of index.near(a, b, LATERAL_PT)) {
+      const { owner, q0, q1 } = index.legs[id]!;
+      const span = bandSpan(a, u, length, q0, q1, LATERAL_PT);
+      if (!span) continue;
+      const list = byOwner.get(owner) ?? [];
+      list.push([run.cumulative[leg - 1]! + span[0], run.cumulative[leg - 1]! + span[1]]);
+      byOwner.set(owner, list);
+    }
+  }
+  const kept = new Map<number, Array<[number, number]>>();
+  for (const [owner, intervals] of byOwner) {
+    const stretches = merged(intervals).filter(([lo, hi]) => hi - lo + EPSILON_PT >= MIN_COMMON_PT);
+    if (stretches.length) kept.set(owner, stretches);
+  }
+  return kept;
 }
 
 /** The part of a run from `lo` to `hi` page points along it, as normalised points. */
@@ -216,19 +268,13 @@ function stretchOf(run: ReturnType<typeof along>, lo: number, hi: number, size: 
   return [pointAt(lo), ...inside, pointAt(hi)].map((point) => offPage(point, size));
 }
 
-function lengthCheck(add: OverlapAdd, others: readonly OverlapTrace[], size: PlanPageSize): TraceOverlapCheck | null {
-  const run = along(add.points, size);
+/** A run against the runs of the index (`owners`: the tracé each of the index's owners is). */
+function lengthCheck(add: OverlapAdd, run: ReturnType<typeof along>, index: SegmentIndex, owners: readonly OverlapTrace[],
+  size: PlanPageSize): TraceOverlapCheck | null {
   const found: TraceOverlapWith[] = [];
   const all: Array<[number, number]> = [];
-  // A take of a whole style compares hundreds of runs with each other: a tracé whose box misses the run's is not walked.
-  const box = boxOf(run.at.map((point): [number, number] => [point.x, point.y]));
-  for (const other of others) {
-    if (other.kind !== "length") continue;
-    const theirs = boxOf(ringOf(other.points, size));
-    if (theirs.x0 > box.x1 + LATERAL_PT || theirs.x1 < box.x0 - LATERAL_PT || theirs.y0 > box.y1 + LATERAL_PT
-      || theirs.y1 < box.y0 - LATERAL_PT) continue;
-    const stretches = commonStretches(add.points, other.points, size);
-    if (!stretches.length) continue;
+  for (const [owner, stretches] of [...commonStretches(run, index)].sort(([left], [right]) => left - right)) {
+    const other = owners[owner]!;
     all.push(...stretches);
     found.push({ traceId: other.id, itemId: other.itemId, samePoste: other.itemId === add.itemId, kind: "length",
       shared: stretches.reduce((sum, [lo, hi]) => sum + hi - lo, 0), pieces: stretches.map(([lo, hi]) => stretchOf(run, lo, hi, size)) });
@@ -310,9 +356,13 @@ export function overlappedSurfaces(shares: ReturnType<typeof surfaceShares>) {
 
 function surfaceCheck(add: OverlapAdd, others: readonly OverlapTrace[], size: PlanPageSize): TraceOverlapCheck | null {
   const surfaces = others.filter((other) => other.kind === "surface");
+  // Refused by its own poste's surfaces alone, as handFillTaken judges a zone: another poste's surface under it adds to the
+  // warning, never to the refusal.
+  const own = surfaces.filter((other) => other.itemId === add.itemId);
+  const refused = own.length > 0 && overlappedSurfaces(surfaceShares(add.points, own, size)).length > 0;
   const shares = surfaceShares(add.points, surfaces, size);
   const hit = overlappedSurfaces(shares);
-  if (!hit.length) return null;
+  if (!hit.length && !refused) return null;
   const found = hit.map((index): TraceOverlapWith => ({ traceId: surfaces[index]!.id, itemId: surfaces[index]!.itemId,
     samePoste: surfaces[index]!.itemId === add.itemId, kind: "surface", shared: shares.shares[index]!.shared,
     pieces: shares.shares[index]!.rings.map((ring) => openRing(ring, size)) }));
@@ -320,6 +370,7 @@ function surfaceCheck(add: OverlapAdd, others: readonly OverlapTrace[], size: Pl
   const theirs = hit.map((index) => [ringOf(surfaces[index]!.points, size)]);
   let shared = found.reduce((sum, entry) => sum + entry.shared, 0);
   let trimmed: PlanTracePoint[][] | null = null;
+  if (refused || !theirs.length) return { id: add.id, kind: "surface", with: found, shared, trimmed, refused };
   try {
     // Counted once where the surfaces overlap each other.
     shared = Math.min(shared, intersection([zone], union(theirs[0]!, ...theirs.slice(1))).reduce((sum, polygon) =>
@@ -335,24 +386,48 @@ function surfaceCheck(add: OverlapAdd, others: readonly OverlapTrace[], size: Pl
   } catch {
     trimmed = null;
   }
-  return { id: add.id, kind: "surface", with: found, shared, trimmed,
-    refused: found.some((entry) => entry.samePoste) };
+  return { id: add.id, kind: "surface", with: found, shared, trimmed, refused };
+}
+
+/**
+ * The most points a page's tracés and the adds compared with them may hold for the check to run: the page's own bound
+ * (PLAN_TRACE_LIMITS.pagePoints), which the database's command enforces on what it keeps. Beyond it the command could not
+ * be kept anyway, and the check, bounded by it, is never run on more.
+ */
+export const TRACE_OVERLAP_MAX_POINTS = PLAN_TRACE_LIMITS.pagePoints;
+
+/** Whether a page's tracés and the adds compared with them hold more points than the check runs on. */
+export function overlapCheckTooLarge(adds: ReadonlyArray<{ points: readonly unknown[] }>, live: ReadonlyArray<{ points: readonly unknown[] }>) {
+  return [...adds, ...live].reduce((sum, trace) => sum + trace.points.length, 0) > TRACE_OVERLAP_MAX_POINTS;
 }
 
 /**
  * Each add that overlaps a tracé kept on its page (`live`, any poste) or an add before it in the same list (a take of
  * several runs), in order; adds that overlap nothing are left out. A tracé with the add's own identity is the same
- * tracé (a command sent again), never an overlap.
+ * tracé (a command sent again), never an overlap. The runs are indexed by cell, so a page of hundreds of runs costs
+ * what lies near each add; the caller keeps the whole under TRACE_OVERLAP_MAX_POINTS (overlapCheckTooLarge).
  */
 export function checkTraceOverlaps(adds: readonly OverlapAdd[], live: readonly OverlapTrace[], size: PlanPageSize): TraceOverlapCheck[] {
   const ids = new Set(adds.map((add) => add.id.toLowerCase()));
   const kept = live.filter((trace) => !ids.has(trace.id.toLowerCase()));
+  const index = new SegmentIndex();
+  const owners: OverlapTrace[] = [];
+  const indexed = (trace: OverlapTrace, points: readonly Pt[]) => index.add(owners.push(trace) - 1, points);
+  for (const trace of kept) if (trace.kind === "length") indexed(trace, onPage(trace.points, size));
+  const surfaces = kept.filter((trace) => trace.kind === "surface");
   const checks: TraceOverlapCheck[] = [];
-  adds.forEach((add, index) => {
-    if (add.kind === "length" ? lengthInPoints(add.points, size) <= 0 : add.points.length < 3) return;
-    const others = [...kept, ...adds.slice(0, index)];
-    const check = add.kind === "length" ? lengthCheck(add, others, size) : surfaceCheck(add, others, size);
-    if (check) checks.push(check);
-  });
+  for (const add of adds) {
+    if (add.kind === "length") {
+      const run = along(add.points, size);
+      if (!(run.total > 0)) continue;
+      const check = lengthCheck(add, run, index, owners, size);
+      if (check) checks.push(check);
+      indexed(add, run.at);
+    } else if (add.points.length >= 3) {
+      const check = surfaceCheck(add, surfaces, size);
+      if (check) checks.push(check);
+      surfaces.push(add);
+    }
+  }
   return checks;
 }

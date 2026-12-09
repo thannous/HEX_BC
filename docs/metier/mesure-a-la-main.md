@@ -250,7 +250,13 @@ comparaison quand il reçoit le tracé : c'est elle qui décide.
 - Une surface sur une surface déjà mesurée pour son propre poste est refusée,
   même « quand même », qu'elle soit prise au dessin ou tracée à la main : « Cette
   zone recouvre une surface déjà mesurée pour ce poste. » Le contour tracé reste
-  à modifier.
+  à modifier. Le refus se juge sur les seules surfaces du poste ; celles d'un
+  autre poste dessous n'ajoutent qu'à l'avertissement.
+- Les parties gardées par « Retirer la partie commune » sont comparées de
+  nouveau : un tracé qui revient sur lui-même laisse des parties l'une sur
+  l'autre, et l'avertissement le dit avant tout envoi.
+- Une page dont les tracés et le nouveau dépassent 20 000 points n'est pas
+  comparée : le tracé est refusé comme la page le refuserait de toute façon.
 - La raison choisie part avec le tracé et s'écrit dans le journal du serveur
   (`takeoff.plan_traces.overlap_kept`). Elle n'est pas encore gardée dans le
   journal des tracés de la base.

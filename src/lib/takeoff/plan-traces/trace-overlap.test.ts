@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { lengthInPoints } from "@/lib/takeoff/plan-traces/geometry";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 
-import { checkTraceOverlaps, TRACE_OVERLAP, type OverlapAdd, type OverlapTrace } from "./trace-overlap";
+import { checkTraceOverlaps, overlapCheckTooLarge, TRACE_OVERLAP, type OverlapAdd, type OverlapTrace } from "./trace-overlap";
 
 // Whether a tracé about to be kept measures again what one kept on its page measures: fictional runs and rooms on a
 // fictional A3 sheet (1190 × 842 points). A millimetre of paper is 1/MM_PER_POINT points; at 1/50, 5 cm is 1 mm of paper.
@@ -88,6 +88,19 @@ describe("two runs", () => {
     expect(checkTraceOverlaps([add], [main], SIZE)).toEqual([]);
   });
 
+  it("are found among hundreds of runs kept on the page, only the near one named", () => {
+    const many = Array.from({ length: 300 }, (_, index) => kept(100 + index, [at(20 + (index % 30) * 38, 20 + Math.floor(index / 30) * 30),
+      at(40 + (index % 30) * 38, 30 + Math.floor(index / 30) * 30)]));
+    const [check] = checkTraceOverlaps([adding([at(300, 400), at(900, 400)])], [...many, main], SIZE);
+    expect(check!.with.map((entry) => entry.traceId)).toEqual([main.id]);
+  });
+
+  it("are not compared on a page holding more points than it keeps", () => {
+    const heavy = Array.from({ length: 20 }, (_, index) => kept(200 + index, Array.from({ length: 1000 }, (__, point) => at(point, index))));
+    expect(overlapCheckTooLarge([adding([at(0, 0), at(10, 0)])], heavy)).toBe(true);
+    expect(overlapCheckTooLarge([adding([at(0, 0), at(10, 0)])], heavy.slice(1))).toBe(false);
+  });
+
   it("are never compared with a surface", () => {
     expect(checkTraceOverlaps([adding([at(100, 400), at(700, 400)])], [kept(5, room(100, 400, 700, 500), { kind: "surface" })], SIZE))
       .toEqual([]);
@@ -125,6 +138,12 @@ describe("two surfaces", () => {
     expect(checkTraceOverlaps([adding(zone, { kind: "surface", origin: "hand" })], [own], SIZE)[0]!.refused).toBe(true);
     expect(checkTraceOverlaps([adding(zone, { kind: "surface", origin: "drawing" })], [theirs], SIZE)[0]!.refused).toBe(false);
     expect(checkTraceOverlaps([adding(zone, { kind: "surface", origin: "hand" })], [theirs], SIZE)[0]!.refused).toBe(false);
+    // Refused by its own poste's surfaces alone: half over another poste's and 4 % over its own is a warning (the
+    // zone « Remplir une zone » lets be saved), both named.
+    const edge = kept(12, room(392, 100, 600, 300), { kind: "surface", itemId: POSTE });
+    const [mixed] = checkTraceOverlaps([adding(zone, { kind: "surface", origin: "drawing" })], [theirs, edge], SIZE);
+    expect(mixed!.refused).toBe(false);
+    expect(mixed!.with.map((entry) => entry.samePoste)).toEqual([false, true]);
     // A length traced twice for one poste stays a warning.
     const run = kept(11, [at(100, 600), at(700, 600)], { itemId: POSTE });
     expect(checkTraceOverlaps([adding([at(200, 600), at(600, 600)])], [run], SIZE)[0]!.refused).toBe(false);

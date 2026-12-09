@@ -22,7 +22,8 @@ import {
 } from "@/lib/takeoff/plan-traces/api-contracts";
 import { planTraceHandScaleSchema, planTracePageSchema, planTracePointSchema } from "@/lib/takeoff/plan-traces/contracts";
 import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
-import { checkTraceOverlaps, type OverlapAdd, type OverlapTrace, type TraceOverlapCheck } from "@/lib/takeoff/plan-traces/trace-overlap";
+import { checkTraceOverlaps, overlapCheckTooLarge, type OverlapAdd, type OverlapTrace, type TraceOverlapCheck }
+  from "@/lib/takeoff/plan-traces/trace-overlap";
 import { planTraceValue, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -367,8 +368,12 @@ async function checkOverlaps(access: AffaireAccess, command: DatabaseCommand, ac
   // Another revision than the one seen: the command answers « stale » or « replayed » and writes nothing.
   if ((page?.revision ?? 0) !== command.seen_revision) return none;
   const geometry = page?.geometry ?? command.page.geometry;
-  const live: OverlapTrace[] = (page?.traces ?? []).map((trace) => ({ id: trace.id.toLowerCase(), itemId: trace.item_id.toLowerCase(),
-    kind: trace.kind, points: trace.points }));
+  // What the same command removes is not there once it is applied: an add is never compared with it.
+  const removed = new Set(command.gestures.flatMap((gesture) => (gesture.type === "remove" ? [gesture.id.toLowerCase()] : [])));
+  const live: OverlapTrace[] = (page?.traces ?? []).filter((trace) => !removed.has(trace.id.toLowerCase()))
+    .map((trace) => ({ id: trace.id.toLowerCase(), itemId: trace.item_id.toLowerCase(), kind: trace.kind, points: trace.points }));
+  // More points than a page keeps: the command would be refused anyway; refused here, before any comparison.
+  if (overlapCheckTooLarge(adds, live)) throw refusalError("TAKEOFF_TRACES_LIMIT_EXCEEDED");
   const checks = checkTraceOverlaps(adds, live, { width: geometry.width, height: geometry.height });
   if (checks.some((check) => check.refused)) throw refusalError("TAKEOFF_TRACES_FILL_OVERLAP");
   const reasons = new Map(accepted.map((entry) => [entry.id.toLowerCase(), entry.reason]));

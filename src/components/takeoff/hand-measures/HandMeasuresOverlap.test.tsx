@@ -102,6 +102,20 @@ describe("a length over a tracé already kept", () => {
     await waitFor(() => expect(state.pages[0]!.traces).toHaveLength(3));
   });
 
+  it("checks the pieces of a cut again: a run that doubles back leaves pieces over each other, said before anything is sent", async () => {
+    // Another poste's run from 15 to 25 mm of paper; this one goes 0 → 40 mm and comes back to 0.
+    const middle = trace(6, [at(200 + 15 * MM, 400), at(200 + 25 * MM, 400)], { itemId: OTHER_ITEM });
+    const { state, client } = double({ pages: [page({ traces: [middle] })] });
+    mount(client);
+    await lengthTool();
+    traceRun([200, 400], [200 + 40 * MM, 400], [200, 400]);
+    fireEvent.click(within(await choice()).getByRole("button", { name: "Retirer la partie commune" }));
+    // The way back's first piece (15 → 0 mm) lies over the way out's (0 → 15 mm): this poste, 0,75 m at 1/50.
+    await waitFor(() => expect(screen.getByTestId("mesures-main-chevauchement-poste")).toHaveTextContent("Ce poste · 0,75 m en commun"));
+    expect(state.commands).toEqual([]);
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
+  });
+
   it("warns of a run traced twice for this poste, kept without a reason", async () => {
     const own = trace(7, [at(200, 400), at(800, 400)]);
     const { state, client } = double({ pages: [page({ traces: [own] })] });

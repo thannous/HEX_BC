@@ -323,6 +323,20 @@ describe("the overlap check of a command's adds", () => {
     expect(edited()).toHaveLength(1);
   });
 
+  it("does not compare an add with a tracé the same command removes", async () => {
+    await expect(editPlanTraces(PROJECT, command([{ type: "remove", id: TRACE }, over]))).resolves.toEqual({ outcome: "applied", revision: 5 });
+    expect(edited()).toHaveLength(1);
+  });
+
+  it("refuses, before any comparison, a page holding more points than it keeps", async () => {
+    stored = { hand_scale: null, traces: Array.from({ length: 20 }, (_, index) => ({ ...run,
+      id: `e1000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      points: Array.from({ length: 1000 }, (__, point) => at(100 + point, 300 + index)) })) };
+    await expect(editPlanTraces(PROJECT, command([over]))).rejects.toMatchObject({ status: 400, code: "TAKEOFF_TRACES_LIMIT_EXCEEDED",
+      message: PLAN_TRACE_EDIT_REFUSALS.TAKEOFF_TRACES_LIMIT_EXCEEDED });
+    expect(edited()).toEqual([]);
+  });
+
   it("refuses an accepted overlap that names no add", async () => {
     await expect(editPlanTraces(PROJECT, { ...command([over]), overlaps_accepted: [{ id: TRACE, reason: null }] }))
       .rejects.toMatchObject({ status: 422, code: "TAKEOFF_TRACES_INVALID" });
