@@ -62,6 +62,14 @@ export type ProductRecord = {
   reliability_score?: number | null;
   /** The costing workbook's code it was imported under; absent when the list was read without it. */
   workbook_source_reference?: string | null;
+  /**
+   * The article's laying values (kits, lot 0), copied by an ouvrage line linked to it; null: not filled in. Absent
+   * when the list was read without them: the form then sends only those typed.
+   */
+  labor_hours_per_unit?: number | null;
+  labor_role_id?: string | null;
+  default_k_fo?: number | null;
+  default_k_mo?: number | null;
   _supplyTypeName?: string | null;
   _referencePriceSourceOrderId?: string | null;
   _referencePriceSourceOrderReference?: string | null;
@@ -82,6 +90,11 @@ export type ProductPayload = {
   unit_price_cents: number;
   is_active: boolean;
   supply_type_id: string | null;
+  /** The laying values; null clears one. Left out when unchanged and unknown, or empty at creation. */
+  labor_hours_per_unit?: number | null;
+  labor_role_id?: string | null;
+  default_k_fo?: number | null;
+  default_k_mo?: number | null;
   /** Only ever "validated", and only from the draft form: the server stamps who validated and when. */
   catalogue_status?: Extract<ProductCatalogueStatus, "validated">;
 };
@@ -98,7 +111,34 @@ type ProductFormState = {
   unit_price_euros: string;
   is_active: boolean;
   supply_type_id: string;
+  labor_hours_per_unit: string;
+  labor_role_id: string;
+  default_k_fo: string;
+  default_k_mo: string;
 };
+
+/** A labour role the form offers, as the ouvrage editor lists them (the member's active roles). */
+export type ProductLaborRole = { id: string; name: string; hourly_rate_cents?: number };
+
+type LayingField = "labor_hours_per_unit" | "default_k_fo" | "default_k_mo";
+const LAYING_NUMBER_LABELS: Record<LayingField, string> = {
+  labor_hours_per_unit: "Le temps de pose",
+  default_k_fo: "Le K FO",
+  default_k_mo: "Le K MO",
+};
+
+/** A stored number as the field shows it, with the decimal comma; null is an empty field. */
+function decimalInput(value: number | null | undefined) {
+  return value === null || value === undefined ? "" : String(value).replace(".", ",");
+}
+
+/** Empty: null (not filled in); a non-negative number, comma or dot; anything else: undefined (refused). */
+function parseLayingNumber(value: string): number | null | undefined {
+  const written = value.trim().replace(/\s/g, "").replace(",", ".");
+  if (!written) return null;
+  if (!/^\d+(?:\.\d+)?$/.test(written)) return undefined;
+  return Number(written);
+}
 
 type ProductFormModalProps = {
   open: boolean;
@@ -109,6 +149,8 @@ type ProductFormModalProps = {
   materialSuggestions?: readonly string[];
   /** Supply types of the tenant; an administrator can add one from the form, since a tenant may have none. */
   supplyTypes?: readonly ProductSupplyType[];
+  /** The member's labour roles, offered as the article's role. */
+  laborRoles?: readonly ProductLaborRole[];
   /**
    * The member is an administrator of the active tenant, the only role `createSupplyType` accepts: the form
    * offers « Nouvelle famille » to them alone. Absent, it is not offered.
@@ -180,6 +222,10 @@ function initialFormState(product: ProductRecord | null): ProductFormState {
       : "",
     is_active: product?.is_active ?? true,
     supply_type_id: product?.supply_type_id ?? "",
+    labor_hours_per_unit: decimalInput(product?.labor_hours_per_unit),
+    labor_role_id: product?.labor_role_id ?? "",
+    default_k_fo: decimalInput(product?.default_k_fo),
+    default_k_mo: decimalInput(product?.default_k_mo),
   };
 }
 
@@ -209,6 +255,7 @@ export function ProductFormModal({
   error,
   materialSuggestions,
   supplyTypes,
+  laborRoles = [],
   canCreateSupplyType = false,
   canChangeReference = false,
   onSupplyTypeCreated,
@@ -299,6 +346,22 @@ export function ProductFormModal({
       return;
     }
 
+    const numbers = {} as Record<LayingField, number | null>;
+    for (const field of Object.keys(LAYING_NUMBER_LABELS) as LayingField[]) {
+      const parsed = parseLayingNumber(form[field]);
+      if (parsed === undefined) {
+        setLocalError(`${LAYING_NUMBER_LABELS[field]} doit être un nombre positif ou nul.`);
+        return;
+      }
+      numbers[field] = parsed;
+    }
+    const laying = { ...numbers, labor_role_id: form.labor_role_id || null };
+    // An article whose values were read sends them all (null clears one); otherwise only those filled in.
+    const layingKnown = product !== null && product.labor_hours_per_unit !== undefined;
+    const layingPayload = Object.fromEntries(
+      Object.entries(laying).filter(([, value]) => layingKnown || value !== null),
+    ) as Partial<typeof laying>;
+
     const unit = form.unit.trim();
     setSubmitIntent(wantsValidation ? "validate" : "save");
 
@@ -314,6 +377,7 @@ export function ProductFormModal({
       unit_price_cents: unitPriceCents,
       is_active: form.is_active,
       supply_type_id: form.supply_type_id || null,
+      ...layingPayload,
       ...(wantsValidation ? { catalogue_status: "validated" as const } : {}),
     });
   }
@@ -564,6 +628,75 @@ export function ProductFormModal({
                       ? "Utilisez « Examiner le prix » dans le catalogue pour valider une moyenne fournisseur ou justifier un autre prix."
                       : "Prix initial facultatif. Les offres fournisseurs permettront ensuite de proposer une référence à valider."}
                   </FieldDescription>
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend className="text-sm font-semibold text-foreground">Pose</legend>
+              <p id="product-laying-hint" className="mt-1 text-xs text-muted-foreground">
+                Repris par une ligne d’ouvrage liée à l’article, où ils restent modifiables. Vide : non renseigné.
+              </p>
+
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <div className="flex min-w-0 flex-col gap-2">
+                  <FieldLabel htmlFor="product-labor-hours">Temps de pose (h par unité)</FieldLabel>
+                  <Input
+                    id="product-labor-hours"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="Ex. 0,25"
+                    aria-describedby="product-laying-hint"
+                    value={form.labor_hours_per_unit}
+                    onChange={(event) => setField("labor_hours_per_unit", event.target.value)}
+                  />
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-2">
+                  <FieldLabel htmlFor="product-labor-role">Rôle de main-d’œuvre</FieldLabel>
+                  <NativeSelect
+                    id="product-labor-role"
+                    aria-describedby="product-laying-hint"
+                    value={form.labor_role_id}
+                    onChange={(event) => setField("labor_role_id", event.target.value)}
+                  >
+                    <option value="">Non renseigné</option>
+                    {laborRoles.map((role) => (
+                      <option key={role.id} value={role.id}>
+                        {role.name}
+                      </option>
+                    ))}
+                    {/* The role of another member, or one archived since: kept as it is. */}
+                    {form.labor_role_id && !laborRoles.some((role) => role.id === form.labor_role_id) ? (
+                      <option value={form.labor_role_id}>Rôle actuel (hors de votre liste)</option>
+                    ) : null}
+                  </NativeSelect>
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-2">
+                  <FieldLabel htmlFor="product-k-fo">K FO</FieldLabel>
+                  <Input
+                    id="product-k-fo"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="Ex. 1,10"
+                    aria-describedby="product-laying-hint"
+                    value={form.default_k_fo}
+                    onChange={(event) => setField("default_k_fo", event.target.value)}
+                  />
+                </div>
+
+                <div className="flex min-w-0 flex-col gap-2">
+                  <FieldLabel htmlFor="product-k-mo">K MO</FieldLabel>
+                  <Input
+                    id="product-k-mo"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="Ex. 1,00"
+                    aria-describedby="product-laying-hint"
+                    value={form.default_k_mo}
+                    onChange={(event) => setField("default_k_mo", event.target.value)}
+                  />
                 </div>
               </div>
             </fieldset>

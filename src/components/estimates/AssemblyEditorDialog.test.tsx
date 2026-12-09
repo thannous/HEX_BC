@@ -72,6 +72,45 @@ const ASSEMBLY: EstimateAssemblyDetail = {
   ],
 };
 
+const LABOR_ROLES = [
+  {
+    id: LABOR_ROLE_ID,
+    tenant_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    user_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    name: "Compagnon",
+    hourly_rate_cents: 4500,
+    is_active: true,
+    position: 1,
+    created_at: "2026-07-14T08:00:00.000Z",
+    updated_at: "2026-07-14T08:00:00.000Z",
+  },
+];
+
+const VALVE_ARTICLE = {
+  id: "33333333-3333-4333-8333-333333333333",
+  reference: "VAN-015",
+  designation: "Vanne fictive DN15",
+  unit: "u",
+  unit_price_cents: 2150,
+  reference_price_validation_id: "44444444-4444-4444-8444-444444444444",
+};
+
+function stubCatalogueSearch(items: Array<Record<string, unknown>>) {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ ok: true, data: { items } }),
+  }));
+}
+
+/** Types the valve's designation in the first line until the catalogue suggestion links it. */
+async function linkValve(user: ReturnType<typeof userEvent.setup>) {
+  const designation = screen.getByLabelText("Désignation *");
+  await user.type(designation, "Vanne fictive DN1");
+  await waitFor(() => expect(document.querySelectorAll("datalist option")).toHaveLength(1));
+  await user.type(designation, "5");
+  expect(screen.getByText("VAN-015")).toBeInTheDocument();
+}
+
 describe("AssemblyEditorDialog", () => {
   afterEach(() => {
     cleanup();
@@ -295,6 +334,106 @@ describe("AssemblyEditorDialog", () => {
       unit: "u",
       unitCostHtCents: 2150,
     }));
+  });
+
+  it("copies the article's laying values at link, follows the quantity, and keeps them editable (kits, lot 0)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => Promise<void>>();
+    onSubmit.mockResolvedValue(undefined);
+    stubCatalogueSearch([{
+      ...VALVE_ARTICLE,
+      labor_hours_per_unit: 0.25,
+      labor_role_id: LABOR_ROLE_ID,
+      default_k_fo: 1.2,
+      default_k_mo: 1.15,
+    }]);
+
+    render(
+      <AssemblyEditorDialog
+        isSubmitting={false}
+        initialValue={null}
+        supplyTypes={SUPPLY_TYPES}
+        laborRoles={LABOR_ROLES}
+        onClose={() => undefined}
+        onSubmit={onSubmit}
+      />
+    );
+
+    await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Kit vanne");
+    await linkValve(user);
+
+    expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.25);
+    expect(screen.getByLabelText("Rôle de main-d’œuvre")).toHaveValue(LABOR_ROLE_ID);
+    expect(screen.getByLabelText("Coefficient FO")).toHaveValue(1.2);
+    expect(screen.getByLabelText("Coefficient MO")).toHaveValue(1.15);
+
+    // The hours are the article's hours per unit × the line's quantity, while they are the article's.
+    await user.clear(screen.getByLabelText("Quantité par défaut"));
+    await user.type(screen.getByLabelText("Quantité par défaut"), "4");
+    expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(1);
+
+    // Hours typed on the line are the line's: the quantity no longer changes them.
+    await user.clear(screen.getByLabelText("Temps MO (h)"));
+    await user.type(screen.getByLabelText("Temps MO (h)"), "2");
+    await user.clear(screen.getByLabelText("Quantité par défaut"));
+    await user.type(screen.getByLabelText("Quantité par défaut"), "8");
+    expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(2);
+    await user.clear(screen.getByLabelText("Coefficient MO"));
+    await user.type(screen.getByLabelText("Coefficient MO"), "1.3");
+
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    expect(onSubmit.mock.calls[0][0].items[0]).toEqual(expect.objectContaining({
+      productId: VALVE_ARTICLE.id,
+      defaultQuantity: 8,
+      laborHours: 2,
+      laborRoleId: LABOR_ROLE_ID,
+      kFo: 1.2,
+      kMo: 1.3,
+    }));
+  });
+
+  it("keeps the line's values the article does not fill, never takes a role outside the member's list, and says rounded hours", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => Promise<void>>();
+    onSubmit.mockResolvedValue(undefined);
+    stubCatalogueSearch([{
+      ...VALVE_ARTICLE,
+      labor_hours_per_unit: 0.0125,
+      labor_role_id: "99999999-9999-4999-8999-999999999999",
+      default_k_fo: null,
+      default_k_mo: null,
+    }]);
+
+    render(
+      <AssemblyEditorDialog
+        isSubmitting={false}
+        initialValue={null}
+        supplyTypes={SUPPLY_TYPES}
+        laborRoles={LABOR_ROLES}
+        onClose={() => undefined}
+        onSubmit={onSubmit}
+      />
+    );
+
+    await user.type(screen.getByLabelText("Nom de l'ouvrage *"), "Kit vanne");
+    await user.clear(screen.getByLabelText("Coefficient FO"));
+    await user.type(screen.getByLabelText("Coefficient FO"), "1.4");
+    await user.clear(screen.getByLabelText("Quantité par défaut"));
+    await user.type(screen.getByLabelText("Quantité par défaut"), "3");
+    await linkValve(user);
+
+    expect(screen.getByLabelText("Coefficient FO")).toHaveValue(1.4);
+    expect(screen.getByLabelText("Coefficient MO")).toHaveValue(1);
+    expect(screen.getByLabelText("Rôle de main-d’œuvre")).toHaveValue("");
+    // 0.0125 h × 3 = 0.0375 h, kept at 0.038 h on the line.
+    expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.038);
+    expect(screen.getByText("Temps MO arrondi au millième d’heure : un devis au moteur 3 refusera cette ligne sans correction.")).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText("Quantité par défaut"));
+    await user.type(screen.getByLabelText("Quantité par défaut"), "4");
+    expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.05);
+    expect(screen.queryByText(/Temps MO arrondi/)).not.toBeInTheDocument();
   });
 
   it("allows a supply line to select a labor role and enter labor time", async () => {

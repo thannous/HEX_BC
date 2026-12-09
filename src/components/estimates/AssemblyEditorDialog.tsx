@@ -16,6 +16,9 @@ import { cn } from "@/lib/utils";
 import {
   countLinesWithoutReferencePrice,
   hasArticleReferencePrice,
+  laborHoursForQuantity,
+  readArticleLayingValues,
+  type ArticleLayingValues,
   type AssemblyLinkedArticle,
 } from "@/lib/estimates/assembly-article-link";
 import type {
@@ -56,6 +59,11 @@ type AssemblyDraftItem = {
   /** The line's article: its cost is then the article's reference price, not typed. */
   productId: string | null;
   linkedArticle: AssemblyLinkedArticle | null;
+  /**
+   * The linked article's hours per unit while the line's hours are their copy: they then follow the quantity.
+   * Null once the hours are typed, or without a copy. Not saved: the line stores its hours (h_mo).
+   */
+  laborHoursPerUnit: number | null;
 };
 
 type AssemblyDraftMember = {
@@ -117,6 +125,7 @@ function createEmptyItem(sequence: number): AssemblyDraftItem {
     sourceMetadata: {},
     productId: null,
     linkedArticle: null,
+    laborHoursPerUnit: null,
   };
 }
 
@@ -161,6 +170,7 @@ function toDraftItems(
       sourceMetadata: item.source_metadata ?? {},
       productId: item.product_id ?? null,
       linkedArticle: item.linked_article ?? null,
+      laborHoursPerUnit: null,
     };
   });
 }
@@ -191,8 +201,56 @@ function linkToArticle(item: AssemblyDraftItem, article: AssemblyLinkedArticle):
   };
 }
 
+/** The quantity a line's hours are for: an empty quantity is saved as none, which an estimate reads as 1. */
+function readLineQuantity(item: Pick<AssemblyDraftItem, "defaultQuantity">) {
+  return Math.max(readFiniteNumber(item.defaultQuantity, 1), 0);
+}
+
+/**
+ * Kits, lot 0: the line takes the laying values the article carries (hours = hours per unit × the line's quantity,
+ * role, K FO, K MO) and keeps its own where the article has none. A copy at link, editable on the line. Labour roles
+ * belong to each member: a role outside the editor's list is not taken.
+ */
+function copyLayingValues(
+  item: AssemblyDraftItem,
+  laying: ArticleLayingValues,
+  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>
+): Partial<AssemblyDraftItem> {
+  const patch: Partial<AssemblyDraftItem> = { laborHoursPerUnit: laying.labor_hours_per_unit };
+  if (laying.labor_hours_per_unit !== null) {
+    patch.laborHours = String(laborHoursForQuantity(laying.labor_hours_per_unit, readLineQuantity(item)).hours);
+  }
+  if (laying.labor_role_id && laborRoles.some((role) => role.id === laying.labor_role_id)) {
+    patch.laborRoleId = laying.labor_role_id;
+  }
+  if (laying.default_k_fo !== null) patch.kFo = String(laying.default_k_fo);
+  if (laying.default_k_mo !== null) patch.kMo = String(laying.default_k_mo);
+  return patch;
+}
+
+/** A catalogue suggestion picked for the line: linked to its article, with the article's laying values. */
+function linkToCatalogueItem(
+  item: AssemblyDraftItem,
+  suggestion: CatalogueItem,
+  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>
+): Partial<AssemblyDraftItem> {
+  return {
+    ...linkToArticle(item, toLinkedArticle(suggestion)),
+    ...copyLayingValues(item, readArticleLayingValues(suggestion), laborRoles),
+  };
+}
+
+/** The line's hours were rounded from the article's hours per unit: a v3 estimate refuses the ouvrage. */
+function hasRoundedArticleHours(item: AssemblyDraftItem) {
+  return (
+    item.productId !== null &&
+    item.laborHoursPerUnit !== null &&
+    laborHoursForQuantity(item.laborHoursPerUnit, readLineQuantity(item)).inexact
+  );
+}
+
 /** « Délier »: a free line that keeps the values it had. */
-const UNLINKED: Partial<AssemblyDraftItem> = { productId: null, linkedArticle: null };
+const UNLINKED: Partial<AssemblyDraftItem> = { productId: null, linkedArticle: null, laborHoursPerUnit: null };
 
 function toDraftMembers(
   initialValue: EstimateAssemblyDetail | null | undefined
@@ -901,7 +959,7 @@ export function AssemblyEditorDialog({
                         searchEnabled={!isLabor}
                         onChange={(title) => updateItem(index, { title })}
                         onSelect={(suggestion) =>
-                          updateItem(index, linkToArticle(item, toLinkedArticle(suggestion)))
+                          updateItem(index, linkToCatalogueItem(item, suggestion, laborRoles))
                         }
                       />
                       {item.productId ? (
@@ -911,6 +969,11 @@ export function AssemblyEditorDialog({
                           disabled={isSubmitting}
                           onUnlink={() => updateItem(index, UNLINKED)}
                         />
+                      ) : null}
+                      {hasRoundedArticleHours(item) ? (
+                        <p className="px-2 pb-1 text-xs font-medium text-warning">
+                          Temps MO arrondi au millième d’heure : un devis au moteur 3 refusera cette ligne sans correction.
+                        </p>
                       ) : null}
                     </div>
 
@@ -957,11 +1020,21 @@ export function AssemblyEditorDialog({
                         min={0}
                         step="0.01"
                         value={item.defaultQuantity}
-                        onChange={(event) =>
-                          updateItem(index, {
-                            defaultQuantity: event.target.value,
-                          })
-                        }
+                        onChange={(event) => {
+                          const defaultQuantity = event.target.value;
+                          // Hours copied from the article follow the quantity until they are typed.
+                          updateItem(
+                            index,
+                            item.laborHoursPerUnit === null
+                              ? { defaultQuantity }
+                              : {
+                                  defaultQuantity,
+                                  laborHours: String(
+                                    laborHoursForQuantity(item.laborHoursPerUnit, readLineQuantity({ defaultQuantity })).hours
+                                  ),
+                                }
+                          );
+                        }}
                       />
                     </div>
 
@@ -1050,6 +1123,7 @@ export function AssemblyEditorDialog({
                         onChange={(event) =>
                           updateItem(index, {
                             laborHours: event.target.value,
+                            laborHoursPerUnit: null,
                           })
                         }
                       />

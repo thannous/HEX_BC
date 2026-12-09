@@ -500,6 +500,7 @@
     "20261209212400_catalogue_reference_price_filter.sql": "9b15ec50c6f1596d2981782e521ca5e6bcf4b41c33c5a5dc7ec8103e5ff93534",
     "20261209220109_estimate_assembly_items_article_link.sql": "f003aef55cb161a4fe7966468f2ac2422d5acec98f94754f30ec32493f657deb",
     "20261209220552_supplier_offer_validity_state.sql": "fcec6a25fa19450063ba10a9f8aa8343e7a841d4a084a48e84393fe6fd889f1b",
-    "20261209223347_kit_insertion_price_sources.sql": "acd9897420784ff8a91a3cebb3497f58f9146a6b923e425ccc61a2f7ed38ada0"
+    "20261209223347_kit_insertion_price_sources.sql": "acd9897420784ff8a91a3cebb3497f58f9146a6b923e425ccc61a2f7ed38ada0",
+    "20261209231000_products_article_labor_defaults.sql": "1e88f955d85756228e04f74ad5f3c07b05fd6f57711d40135c20f5204ee2c290"
   }
 }

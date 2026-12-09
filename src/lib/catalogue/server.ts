@@ -775,8 +775,16 @@ export async function listCatalogueItems(input: CatalogueListQueryInput) {
   };
 }
 
+type PageArticleExtras = {
+  created_from_material_request: boolean | null;
+  labor_hours_per_unit: number | null;
+  labor_role_id: string | null;
+  default_k_fo: number | null;
+  default_k_mo: number | null;
+};
+
 export async function listCataloguePage(input: CataloguePageQueryInput) {
-  const { supabase } = await asCatalogueError(getAuthenticatedTenantContext);
+  const { supabase, tenantId } = await asCatalogueError(getAuthenticatedTenantContext);
   const rpcInput = {
     p_q: input.q || null,
     p_materials: input.material,
@@ -832,29 +840,34 @@ export async function listCataloguePage(input: CataloguePageQueryInput) {
     totalItems = asSafeInteger(rpcRecords(countProbe.data)[0]?.total_count);
   }
 
-  // TI-690: the « Nouveau » mark of an article created from a material request. Read beside the page rather
-  // than added to catalogue_products_page, whose explicit columns would need the function dropped and copied
-  // again: one indexed read of at most 100 ids.
+  // TI-690: the « Nouveau » mark of an article created from a material request, and (kits, lot 0) the article's
+  // laying values, which its form edits and « Créer un kit » copies. Read beside the page rather than added to
+  // catalogue_products_page, whose explicit columns would need the function dropped and copied again: one indexed
+  // read of at most 100 ids, in the active company.
   const pageIds = pageRows.map((row) => row.id).filter((id): id is string => typeof id === "string");
-  const createdFromRequest = new Set<string>();
+  const besidePage = new Map<string, PageArticleExtras>();
   if (pageIds.length > 0) {
     const { data: origins, error: originsError } = await supabase
       .from(CATALOGUE_TABLE)
-      .select("id, created_from_material_request")
+      .select("id, created_from_material_request, labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo")
+      .eq("tenant_id", tenantId)
       .in("id", pageIds);
     if (originsError) {
       throw mapSupabaseError(originsError, "Impossible de charger la page du catalogue.");
     }
-    for (const origin of (origins ?? []) as Array<{ id: string; created_from_material_request: boolean | null }>) {
-      if (origin.created_from_material_request === true) createdFromRequest.add(origin.id);
-    }
+    for (const origin of (origins ?? []) as Array<PageArticleExtras & { id: string }>) besidePage.set(origin.id, origin);
   }
 
   const items = pageRows.map((row) => {
     const normalized = normalizeCatalogueRecord(row);
+    const extras = typeof row.id === "string" ? besidePage.get(row.id) : undefined;
     return {
       ...normalized,
-      created_from_material_request: typeof row.id === "string" && createdFromRequest.has(row.id),
+      created_from_material_request: extras?.created_from_material_request === true,
+      labor_hours_per_unit: extras?.labor_hours_per_unit ?? null,
+      labor_role_id: extras?.labor_role_id ?? null,
+      default_k_fo: extras?.default_k_fo ?? null,
+      default_k_mo: extras?.default_k_mo ?? null,
       _status: normalized.is_active === false ? "archived" : "active",
       _supplyTypeName:
         typeof row.supply_type_name === "string" ? row.supply_type_name : null,

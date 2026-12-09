@@ -53,3 +53,50 @@ export function countLinesWithoutReferencePrice(
 ) {
   return items.filter((item) => item.linked_article && !item.linked_article.has_reference_price).length;
 }
+
+/**
+ * Kits, lot 0 (20261209231000): an article carries default laying values (products.labor_hours_per_unit,
+ * labor_role_id, default_k_fo, default_k_mo; null = not filled). An ouvrage line copies them when it is linked to
+ * the article and keeps them editable: a copy at link, not followed like the reference price.
+ */
+export type ArticleLayingValues = {
+  labor_hours_per_unit: number | null;
+  labor_role_id: string | null;
+  default_k_fo: number | null;
+  default_k_mo: number | null;
+};
+
+function readLayingNumber(value: unknown) {
+  const number = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+
+/** Reads the laying values of a catalogue row (the search returns every column of the article). */
+export function readArticleLayingValues(row: Record<string, unknown>): ArticleLayingValues {
+  const roleId = typeof row.labor_role_id === "string" && row.labor_role_id.trim() !== "" ? row.labor_role_id : null;
+  return {
+    labor_hours_per_unit: readLayingNumber(row.labor_hours_per_unit),
+    labor_role_id: roleId,
+    default_k_fo: readLayingNumber(row.default_k_fo),
+    default_k_mo: readLayingNumber(row.default_k_mo),
+  };
+}
+
+/**
+ * The hours of a line for its quantity: hours per unit (4 decimals, as a v3 line) × quantity (3 decimals), kept at
+ * the three decimals of estimate_assembly_items.h_mo, computed on integers as the kits import does. `inexact` says
+ * the hours were rounded (or lost with a zero quantity): a v3 estimate then refuses to insert the ouvrage
+ * (ESTIMATE_V3_ASSEMBLY_HOURS_PER_UNIT_INEXACT) until the line is corrected.
+ */
+export function laborHoursForQuantity(hoursPerUnit: number, quantity: number) {
+  const tenThousandths = BigInt(Math.round(Math.max(hoursPerUnit, 0) * 10000));
+  const thousandths = BigInt(Math.round(Math.max(quantity, 0) * 1000));
+  const product = tenThousandths * thousandths;
+  // BigInt(): the project targets ES2017, without bigint literals.
+  const remainder = product % BigInt(10000);
+  const rounded = product / BigInt(10000) + (remainder * BigInt(2) >= BigInt(10000) ? BigInt(1) : BigInt(0));
+  return {
+    hours: Number(rounded) / 1000,
+    inexact: remainder !== BigInt(0) || (thousandths === BigInt(0) && tenThousandths > BigInt(0)),
+  };
+}
