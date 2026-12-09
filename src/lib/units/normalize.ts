@@ -238,3 +238,12 @@ export function normalizeMeasurementUnit(
   const resolution = RESOLUTION_BY_TOKEN.get(measurementUnitToken(raw));
   return resolution ? { ...resolution } : { unitCode: null, pricingStatus: null };
 }
+
+/**
+ * How a unit is written beside a price (« 24,00 €/m² »): the referential's symbol when the entry resolves to an active
+ * unit, else the entry as it was written.
+ */
+export function measurementUnitSymbol(raw: string): string {
+  const code = normalizeMeasurementUnit(raw).unitCode;
+  return MEASUREMENT_UNITS.find((unit) => unit.code === code)?.symbol ?? raw.trim();
+}

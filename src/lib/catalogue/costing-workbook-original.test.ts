@@ -78,9 +78,15 @@ async function originalWorkbook() {
   return readCostingWorkbookFile(XLSX.write(book, { bookType: "xlsm", type: "array" }) as ArrayBuffer);
 }
 
-/** The reading as JSON holds it: the set of repeated rows as a list. */
+/**
+ * The reading as JSON holds it: the set of repeated rows as a list. What later changes add to each article (a unit read
+ * in the designation) is left out here and asserted apart, so that the golden file stays the earlier output.
+ */
 function reading(rows: Parameters<typeof readCostingWorkbookRows>[0]) {
-  const { articles, issues, sections, supplierReferenceOccurrences, repeatedRows } = readCostingWorkbookRows(rows);
+  const read = readCostingWorkbookRows(rows);
+  const { issues, sections, supplierReferenceOccurrences, repeatedRows } = read;
+  const articles = read.articles.map((article) =>
+    Object.fromEntries(Object.entries(article).filter(([key]) => key !== "unit_from_designation")));
   const { headerRow, found, missingRequired, unrecognised } = inspectCostingWorkbookColumns(rows);
   return JSON.parse(JSON.stringify({
     articles, issues, sections, supplierReferenceOccurrences, repeatedRows: [...repeatedRows],
@@ -95,6 +101,8 @@ describe("the original costing workbook", () => {
     // What the server receives and reads again.
     const sent = (JSON.parse(costingWorkbookImportBody(rows, false)) as { rows: typeof rows }).rows;
     expect(reading(sent)).toEqual(golden.sent);
+    // No wording of the original ends with a unit (« 25 m3/h » is a ratio): no unit is read in a designation.
+    expect(readCostingWorkbookRows(rows).articles.filter((entry) => entry.unit_from_designation)).toEqual([]);
   });
 
   it("is read in its own layout, from « All_data » alone, with no header taken for another column", async () => {
