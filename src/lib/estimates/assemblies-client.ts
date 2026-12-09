@@ -15,7 +15,13 @@ import type { Database } from "@/types/database";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
 import type { LaborRole } from "@/lib/estimates/editor-items";
 import type { AssemblyLinkedArticle } from "@/lib/estimates/assembly-article-link";
-import { parseKitPriceOptions, type KitPriceChoice, type KitPriceOptions } from "@/lib/estimates/kit-price-sources";
+import {
+  parseEstimateLinePriceSources,
+  parseKitPriceOptions,
+  type EstimateLinePriceSources,
+  type KitPriceChoice,
+  type KitPriceOptions,
+} from "@/lib/estimates/kit-price-sources";
 
 type EstimateAssemblyItemRow =
   Database["public"]["Tables"]["estimate_assembly_items"]["Row"];
@@ -387,4 +393,18 @@ export async function fetchAssemblyPriceOptions(
     "Impossible de charger les prix des articles."
   );
   return parseKitPriceOptions(getRootPayload(payload));
+}
+
+/** Kits lot C: the price sources of an article line inserted from a kit. */
+export async function fetchEstimateLinePriceSources(
+  versionId: string,
+  itemId: string,
+  signal?: AbortSignal
+): Promise<EstimateLinePriceSources> {
+  const payload = await requestJson<unknown>(
+    `/api/estimates/${encodeURIComponent(versionId)}/items/${encodeURIComponent(itemId)}/price-sources`,
+    { method: "GET", signal },
+    "Impossible de charger les sources de prix de la ligne."
+  );
+  return parseEstimateLinePriceSources(getRootPayload(payload));
 }

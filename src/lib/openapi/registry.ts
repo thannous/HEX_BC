@@ -2,7 +2,7 @@ import { revisionRequestSchema, revisionResponseSchema } from "@/lib/takeoff/con
 import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib/takeoff/item-redistribution-contracts";
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
-import { kitPriceOptionsSchema } from "@/lib/estimates/kit-price-sources";
+import { estimateLinePriceSourcesSchema, kitPriceOptionsSchema } from "@/lib/estimates/kit-price-sources";
 import { kitPriceChoicesSchema } from "@/lib/estimates/schemas";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
@@ -325,6 +325,8 @@ const estimateItemSchema = z
       price_id: uuidSchema,
       name: z.string().nullable(),
       reference: z.string().nullable(),
+      valid_from: z.string().nullable().optional(),
+      valid_to: z.string().nullable().optional(),
     }).nullable().optional(),
     id: uuidSchema,
     version_id: uuidSchema,
@@ -1753,6 +1755,9 @@ const apiEstimateItemsSchemaDefinition = successResponseSchemaDefinition(
 );
 const apiKitPriceOptionsSchemaDefinition = successResponseSchemaDefinition(
   "ApiKitPriceOptionsResponse", kitPriceOptionsSchema
+);
+const apiEstimateLinePriceSourcesSchemaDefinition = successResponseSchemaDefinition(
+  "ApiEstimateLinePriceSourcesResponse", estimateLinePriceSourcesSchema
 );
 const apiEstimateAssemblyInsertSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateAssemblyInsertResponse", estimateAssemblyInsertDataSchema
@@ -4315,6 +4320,18 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       "200": jsonResponse("Point de départ de « Établie sur ».",
         successResponseSchemaDefinition("ApiEstimateLineOfferChoiceSuggestionResponse",
           z.strictObject({ established_on: z.string().nullable() }))),
+      "404": jsonResponse("Version ou ligne introuvable.", openApiSharedSchemaDefinitions.apiFailureResponse),
+    },
+  },
+  {
+    method: "get",
+    path: "/api/estimates/{versionId}/items/{itemId}/price-sources",
+    summary: "Sources de prix d'une ligne d'ouvrage",
+    description: "Pour une ligne insérée depuis un ouvrage de la bibliothèque et liée à un article : le prix de référence de l'article, les tarifs fournisseurs que la ligne peut prendre aujourd'hui (mêmes règles qu'à l'insertion : actifs, devise du devis, unité de la ligne, « À jour » ou « À surveiller » selon public.supplier_offer_validity_state) et l'état du tarif qu'elle porte, même expiré. Le devis ne change jamais tout seul : le choix s'applique par la mise à jour de la ligne. Lecture limitée à l'entreprise active ; 400 ESTIMATE_LINE_PRICE_SOURCES_INVALID pour une ligne sans article ou hors ouvrage.",
+    tags: ["Estimate Items"],
+    parameters: [versionIdPathParameter, estimateItemIdPathParameter],
+    responses: {
+      "200": jsonResponse("Prix de référence, tarifs valables et tarif actuel de la ligne.", apiEstimateLinePriceSourcesSchemaDefinition),
       "404": jsonResponse("Version ou ligne introuvable.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },

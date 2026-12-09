@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { supplierOfferValidityEnd, supplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
+import { selectedFoPriceOrigin, type FoPriceOrigin } from "@/lib/estimates/fo-price-origin";
+
 /**
  * Kits built from articles, lot B: where the prices of a kit's article lines come from when the kit is inserted into
  * an estimate. Every line starts on its article's reference price; one global choice « Prendre les prix chez
@@ -143,4 +146,106 @@ export function kitPriceChoices(
 export function formatKitTariffDay(value: string) {
   const [year, month, dayOfMonth] = value.split("-");
   return `${dayOfMonth}/${month}/${year}`;
+}
+
+/*
+ * Lot C: in the estimate, an article line of an inserted kit changes price source between its reference price and a
+ * tariff of its article valid today. The estimate never changes by itself: a tariff that expires after it was chosen
+ * keeps its price on the line, which says « Tarif expiré depuis le … » and offers « Prendre le prix de référence ».
+ * The sources are the server's (public.estimate_line_price_sources); the choice is written through the line patch the
+ * editor already uses for « Retenir cette offre ».
+ */
+
+const lineTariffSchema = kitTariffSchema.extend({ transport_mode: z.string().nullable() });
+
+const currentTariffSchema = z.object({
+  supplier_price_id: uuid,
+  supplier_name: z.string().nullable(),
+  supplier_reference: z.string().nullable(),
+  valid_from: day,
+  valid_to: day,
+  validity_end: day.nullable(),
+  validity_state: z.enum(["current", "watch", "expired", "upcoming"]).nullable(),
+});
+
+export const estimateLinePriceSourcesSchema = z.object({
+  item_id: uuid,
+  version_id: uuid,
+  day,
+  currency: z.string(),
+  unit: z.string().nullable(),
+  product_id: uuid,
+  product_reference: z.string().nullable(),
+  product_designation: z.string(),
+  reference_price_cents: cents,
+  current: currentTariffSchema.nullable(),
+  tariffs: z.array(lineTariffSchema),
+});
+
+export type EstimateLineTariff = z.infer<typeof lineTariffSchema>;
+export type EstimateLinePriceSources = z.infer<typeof estimateLinePriceSourcesSchema>;
+
+export function parseEstimateLinePriceSources(value: unknown): EstimateLinePriceSources {
+  return estimateLinePriceSourcesSchema.parse(value);
+}
+
+/** A line whose price source can change: an article line inserted from a kit. */
+export function isKitArticleLine(item: { item_type?: string | null; source_provider?: string | null; product_id?: string | null }) {
+  return (item.item_type ?? "line") === "line" && item.source_provider === "assembly_library" && Boolean(item.product_id);
+}
+
+export type KitLinePricePatch = {
+  unit_price_ht_cents: number;
+  selected_supplier_price_id: string | null;
+  fo_price_origin?: FoPriceOrigin | null;
+};
+
+/**
+ * The line patch for a source: the reference price, or a tariff the server offers today. Engine 3 also records the
+ * price origin (« référence » or « fournisseur »); engine 1 has none. Null for a tariff that is not offered (expired
+ * since the sources were read, another article's): the line is then left as it is.
+ */
+export function kitLineSourcePatch(
+  sources: Pick<EstimateLinePriceSources, "product_id" | "reference_price_cents" | "tariffs">,
+  key: KitLineSourceKey,
+  isV3: boolean,
+): KitLinePricePatch | null {
+  if (key === "reference") {
+    return {
+      unit_price_ht_cents: sources.reference_price_cents,
+      selected_supplier_price_id: null,
+      ...(isV3 ? { fo_price_origin: selectedFoPriceOrigin({ price_source: "reference", product_id: sources.product_id, supplier_price_id: null }) } : {}),
+    };
+  }
+  const tariff = sources.tariffs.find((entry) => entry.supplier_price_id === key);
+  if (!tariff) return null;
+  return {
+    unit_price_ht_cents: tariff.line_price_cents,
+    selected_supplier_price_id: tariff.supplier_price_id,
+    ...(isV3 ? { fo_price_origin: selectedFoPriceOrigin({ product_id: sources.product_id, supplier_price_id: tariff.supplier_price_id, transport_mode: tariff.transport_mode }) } : {}),
+  };
+}
+
+/** The local calendar day `YYYY-MM-DD`, the day the estimator reads the estimate on. */
+export function localDay(date: Date = new Date()) {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/**
+ * When the tariff a line holds has expired (public.supplier_offer_validity_state, mirrored in supplier-offer-validity),
+ * the first day it no longer counts: « Tarif expiré depuis le … ». Null when it is still valid, or its dates are
+ * unknown.
+ */
+export function selectedTariffExpiredSince(
+  tariff: { valid_from?: string | null; valid_to?: string | null } | null | undefined,
+  today: string,
+): string | null {
+  if (!tariff?.valid_from || !tariff.valid_to) return null;
+  if (supplierOfferValidityState(tariff.valid_from, tariff.valid_to, today) !== "expired") return null;
+  const lastDay = supplierOfferValidityEnd(tariff.valid_from, tariff.valid_to);
+  if (!lastDay) return null;
+  const next = new Date(`${lastDay}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
 }

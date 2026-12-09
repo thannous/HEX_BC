@@ -29,6 +29,7 @@ import { bulkUpdateEstimateItems } from "@/lib/estimates/item-bulk-server";
 import { createEstimateItem } from "@/lib/estimates/item-create-server";
 import {
   computeAssemblyMetrics,
+  getEstimateLinePriceSources,
   insertAssemblyIntoVersion,
   insertTemplateIntoVersion,
 } from "@/lib/estimates/assemblies-server";
@@ -1360,6 +1361,29 @@ describe("estimate assemblies insertion", () => {
       "insert_estimate_assembly_with_receipt",
       expect.objectContaining({ p_price_choices: priceChoices })
     );
+  });
+
+  it("kits, lot C : lit les sources de prix d'une ligne d'ouvrage et refuse une ligne sans article", async () => {
+    const supabase = createAssemblyInsertSupabaseMock();
+    const sources = {
+      item_id: INSERTED_LINE_ID, version_id: VERSION_ID, day: "2026-12-09", currency: "EUR", unit: "ml",
+      product_id: ITEM_ID_2, product_reference: "LP-1", product_designation: "Tube", reference_price_cents: 1000,
+      current: null, tariffs: [],
+    };
+    supabase.rpc.mockImplementationOnce(async () => ({ data: sources, error: null }) as never);
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+    await expect(getEstimateLinePriceSources({ versionId: VERSION_ID, itemId: INSERTED_LINE_ID })).resolves.toEqual(sources);
+    expect(supabase.rpc).toHaveBeenCalledWith("estimate_line_price_sources", { p_item_id: INSERTED_LINE_ID });
+
+    supabase.rpc.mockImplementationOnce(async () => ({ data: null,
+      error: { code: "22023", message: "ESTIMATE_LINE_PRICE_SOURCES_INVALID", details: null, hint: null } }) as never);
+    await expect(getEstimateLinePriceSources({ versionId: VERSION_ID, itemId: INSERTED_LINE_ID }))
+      .rejects.toMatchObject({ status: 400, code: "ESTIMATE_LINE_PRICE_SOURCES_INVALID" });
+
+    supabase.rpc.mockImplementationOnce(async () => ({ data: { ...sources, version_id: ITEM_ID_1 }, error: null }) as never);
+    await expect(getEstimateLinePriceSources({ versionId: VERSION_ID, itemId: INSERTED_LINE_ID }))
+      .rejects.toMatchObject({ status: 404 });
   });
 
   it("kits, lot B : sans choix, chaque ligne garde son prix de référence", async () => {

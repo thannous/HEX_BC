@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
-import { parseKitPriceOptions, type KitPriceOptions } from "@/lib/estimates/kit-price-sources";
+import { parseKitPriceOptions, type KitPriceChoice, type KitPriceOptions } from "@/lib/estimates/kit-price-sources";
 
 const id = (suffix: string) => `c8a00000-0000-4000-8000-${suffix.padStart(12, "0")}`;
 
@@ -34,8 +34,10 @@ const options = (tariffs: boolean): KitPriceOptions => parseKitPriceOptions({
   day: "2026-12-09", currency: "EUR", kits: [kit(id("401"), "Kit tube", tariffs), kit(id("403"), "Kit raccord", tariffs)],
 });
 
-function renderPicker(input: { tariffs: boolean; anchorItemId?: string | null; onInsert?: ReturnType<typeof vi.fn> }) {
-  const onInsert = input.onInsert ?? vi.fn(async () => true);
+type InsertKit = (assemblyId: string, priceChoices: KitPriceChoice[]) => Promise<boolean | void>;
+
+function renderPicker(input: { tariffs: boolean; anchorItemId?: string | null; onInsert?: Mock<InsertKit> }) {
+  const onInsert = input.onInsert ?? vi.fn<InsertKit>(async () => true);
   const onClose = vi.fn();
   const loadPriceOptions = vi.fn(async () => options(input.tariffs));
   render(<AssemblyPicker isOpen isReadOnly={false} anchorItemId={input.anchorItemId ?? null} onClose={onClose}

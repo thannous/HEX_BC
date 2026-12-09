@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isKitArticleLine,
+  kitLineSourcePatch,
+  localDay,
+  parseEstimateLinePriceSources,
+  selectedTariffExpiredSince,
   kitLineKey,
   kitPriceChoices,
   kitPriceOptionsHaveTariffs,
@@ -82,5 +87,63 @@ describe("kit price sources", () => {
 
   it("never sends a tariff the line was not offered", () => {
     expect(resolveKitLineSource(collier, null, id("301"))).toEqual({ kind: "reference", priceCents: 300 });
+  });
+});
+
+describe("kit line price sources in the estimate (lot C)", () => {
+  const sources = parseEstimateLinePriceSources({
+    item_id: id("701"), version_id: id("601"), day: "2026-12-09", currency: "EUR", unit: "ml",
+    product_id: id("121"), product_reference: "KP-1", product_designation: "Tube", reference_price_cents: 1000,
+    current: { supplier_price_id: id("303"), supplier_name: "Acier", supplier_reference: null,
+      valid_from: "2026-07-01", valid_to: "2026-12-05", validity_end: "2026-12-05", validity_state: "expired" },
+    tariffs: [{ ...tariff("301", "111", "Acier", 900), transport_mode: "included" }],
+  });
+
+  it("reads the server's sources, the expired current tariff included", () => {
+    expect(sources.current?.validity_state).toBe("expired");
+    expect(sources.tariffs.map((entry) => entry.supplier_price_id)).toEqual([id("301")]);
+    expect(() => parseEstimateLinePriceSources({ ...sources, tariffs: [{ ...sources.tariffs[0], validity_state: "expired" }] }))
+      .toThrow();
+  });
+
+  it("patches an engine 1 line with the price and the tariff only", () => {
+    expect(kitLineSourcePatch(sources, id("301"), false)).toEqual({ unit_price_ht_cents: 900, selected_supplier_price_id: id("301") });
+    expect(kitLineSourcePatch(sources, "reference", false)).toEqual({ unit_price_ht_cents: 1000, selected_supplier_price_id: null });
+  });
+
+  it("records the price origin on an engine 3 line", () => {
+    expect(kitLineSourcePatch(sources, id("301"), true)).toMatchObject({
+      unit_price_ht_cents: 900, selected_supplier_price_id: id("301"),
+      fo_price_origin: { kind: "supplier", source_id: id("301"), transport_mode: "included" },
+    });
+    expect(kitLineSourcePatch(sources, "reference", true)).toMatchObject({
+      unit_price_ht_cents: 1000, selected_supplier_price_id: null,
+      fo_price_origin: { kind: "reference", source_id: id("121") },
+    });
+  });
+
+  it("never patches a tariff that is not offered today", () => {
+    expect(kitLineSourcePatch(sources, id("303"), false)).toBeNull();
+  });
+
+  it("says since when a held tariff has expired, by the one validity rule", () => {
+    expect(selectedTariffExpiredSince({ valid_from: "2026-07-01", valid_to: "2026-12-05" }, "2026-12-09")).toBe("2026-12-06");
+    expect(selectedTariffExpiredSince({ valid_from: "2026-07-01", valid_to: "2026-12-09" }, "2026-12-09")).toBeNull();
+    // Six months after valid_from, even when valid_to is later.
+    expect(selectedTariffExpiredSince({ valid_from: "2026-05-01", valid_to: "2026-12-31" }, "2026-12-09")).toBe("2026-11-02");
+    expect(selectedTariffExpiredSince({ valid_from: "2026-12-10", valid_to: "2027-01-31" }, "2026-12-09")).toBeNull();
+    expect(selectedTariffExpiredSince(null, "2026-12-09")).toBeNull();
+    expect(selectedTariffExpiredSince({ valid_from: null, valid_to: "2026-12-05" }, "2026-12-09")).toBeNull();
+  });
+
+  it("only offers a source change on article lines inserted from a kit", () => {
+    expect(isKitArticleLine({ item_type: "line", source_provider: "assembly_library", product_id: id("121") })).toBe(true);
+    expect(isKitArticleLine({ item_type: "line", source_provider: "assembly_library", product_id: null })).toBe(false);
+    expect(isKitArticleLine({ item_type: "line", source_provider: "manual", product_id: id("121") })).toBe(false);
+    expect(isKitArticleLine({ item_type: "section", source_provider: "assembly_library", product_id: id("121") })).toBe(false);
+  });
+
+  it("reads today on the user's calendar", () => {
+    expect(localDay(new Date(2026, 11, 9, 23, 30))).toBe("2026-12-09");
   });
 });

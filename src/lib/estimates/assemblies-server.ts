@@ -56,7 +56,7 @@ import type {
 } from "@/lib/estimates/schemas";
 import { listTemplateLinesConvertedForV3 } from "@/lib/estimates/template-v3-hours";
 import type { Database, Json } from "@/types/database";
-import { parseKitPriceOptions, type KitPriceChoice } from "@/lib/estimates/kit-price-sources";
+import { parseEstimateLinePriceSources, parseKitPriceOptions, type KitPriceChoice } from "@/lib/estimates/kit-price-sources";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 type Supabase = SupabaseClient<Database>;
@@ -1019,4 +1019,34 @@ export async function getAssemblyPriceOptions(input: { versionId: string; assemb
   } catch (parseError) {
     throw internalError("Prix des articles illisibles.", parseError, "KIT_PRICE_OPTIONS_UNREADABLE");
   }
+}
+
+/**
+ * Kits lot C: the price sources of an article line inserted from a kit (reference price, tariffs valid today, state of
+ * the tariff it holds). The line must be in this version, of the active company.
+ */
+export async function getEstimateLinePriceSources(input: { versionId: string; itemId: string }) {
+  const context = await getAuthenticatedContext();
+  const { supabase } = context;
+  assertCanWriteEstimateWorkflows(context.tenantRole);
+  await getVersionAccessOrThrow(supabase, input.versionId, context);
+
+  const { data, error } = await supabase.rpc("estimate_line_price_sources", { p_item_id: input.itemId });
+  if (error) {
+    if (errorMessageContains(error, "estimate line not found")) {
+      throw notFound("Ligne introuvable.", error);
+    }
+    if (errorMessageContains(error, "ESTIMATE_LINE_PRICE_SOURCES_INVALID")) {
+      throw badRequest("Cette ligne ne vient pas d'un ouvrage avec article.", error, "ESTIMATE_LINE_PRICE_SOURCES_INVALID");
+    }
+    throw mapSupabaseError(error, "Impossible de charger les sources de prix de la ligne.");
+  }
+  let sources;
+  try {
+    sources = parseEstimateLinePriceSources(data);
+  } catch (parseError) {
+    throw internalError("Sources de prix illisibles.", parseError, "ESTIMATE_LINE_PRICE_SOURCES_UNREADABLE");
+  }
+  if (sources.version_id !== input.versionId) throw notFound("Ligne introuvable.");
+  return sources;
 }
