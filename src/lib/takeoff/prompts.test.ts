@@ -180,10 +180,12 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
 
     expect(JSON.parse(sent[sent.indexOf("MANIFESTE") + 1]).page_scales).toEqual([{ page: 1, scale: "1/50" }]);
     const rule = sent.find((line) => /^\d+\. page_scales :/u.test(line));
+    expect(rule).toMatch(/confirmée par le métreur ou lue dans le cartouche/u);
     expect(rule).toMatch(/échelle vérifiable pour le dessin principal de cette page/u);
-    expect(rule).toMatch(/outcome=measured, method scaled_measure/u);
-    expect(rule).toMatch(/evidence cite l'échelle employée/u);
+    expect(rule).toMatch(/le long d'un tracé dessiné, ou entre des cotes ou des extrémités visibles, est une mesure \(outcome=measured, method scaled_measure\)/u);
+    expect(rule).toMatch(/evidence cite ce rapport tel que page_scales l'écrit/u);
     expect(rule).toMatch(/measurement_basis reste la base de mesure/u);
+    expect(rule).toMatch(/devinée ou approchée reste uncertain avec ESTIMATE/u);
     expect(rule).toMatch(/Une page absente de page_scales suit la règle précédente/u);
     // A page without a retained scale keeps the rule it had: a cote or a verifiable scale, else SCALE_UNKNOWN.
     expect(sent).toContainEqual(expect.stringMatching(/une échelle vérifiable \(dont celle de page_scales\), sinon uncertain avec SCALE_UNKNOWN/u));

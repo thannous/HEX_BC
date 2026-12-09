@@ -217,7 +217,7 @@ export async function processItemListLevelC(input: {
     pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens });
   const reading = await readPlanAgainstItemList({ call: input.call, job, items, listRevision: input.order.revision, model: input.model,
     config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot,
-    // The scale each sheet was confirmed at, the one the vector reading measures it with: the model may measure at it too.
+    // The scale retained for each sheet (confirmed or read in its title block), the one the vector reading measures it with.
     pageScale: (page) => preparationPageScale(sourceFile.preparationSnapshot,planFile.plan_file_id, page),
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage } });
   // The vector reading travels with the answers: what the database could not store of it is left out before the call.

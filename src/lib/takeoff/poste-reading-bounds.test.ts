@@ -21,7 +21,8 @@ import {
 } from "@/lib/takeoff/launch-request";
 import { TAKEOFF_ITEM_ANSWER_LIMITS } from "@/lib/takeoff/item-answer-limits";
 import { planPosteBatches, POSTE_EXCHANGE_LIMITS, posteExchangeOutputMaxBytes } from "@/lib/takeoff/poste-exchange";
-import { POSTE_CANDIDATE_REASON_TEXT, POSTE_MERGE_REASONS, POSTE_PUBLICATION_REASONS, POSTE_WORKER_REASONS_RESERVED_BYTES } from "@/lib/takeoff/poste-exchange-merge";
+import { POSTE_CANDIDATE_REASON_TEXT, POSTE_MERGE_REASONS, POSTE_MERGE_REMARKS, POSTE_PUBLICATION_REASONS, POSTE_WORKER_REASONS_RESERVED_BYTES }
+  from "@/lib/takeoff/poste-exchange-merge";
 import { listEntryBytes, PUBLISHED_CHUNK_PLACEHOLDER, publishedReason } from "@/lib/takeoff/poste-publication-size";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import type { Poste } from "@/lib/takeoff/poste-list";
@@ -235,7 +236,10 @@ describe("the bytes of a plan's answers", () => {
     const explanations: Partial<Record<(typeof POSTE_MERGE_REASONS)[number], string>> = POSTE_CANDIDATE_REASON_TEXT;
     const reasonsBytes = POSTE_MERGE_REASONS.reduce((size, code) => size + listEntryBytes(jsonbTextBytes(publishedReason({ code,
       by: "worker", text: explanations[code] ?? null, chunkId: PUBLISHED_CHUNK_PLACEHOLDER }))), 0);
-    expect(Math.max(reasonsBytes, ...POSTE_PUBLICATION_REASONS.map((code) => listEntryBytes(jsonbTextBytes(publishedReason({ code,
+    // A measured answer holds no merge reason: a remark of the merge at most, and the publisher's hypothesis.
+    const remarkBytes = Math.max(...POSTE_MERGE_REMARKS.map((code) => listEntryBytes(jsonbTextBytes(publishedReason({ code,
+      by: "worker", text: null, chunkId: null })))));
+    expect(Math.max(reasonsBytes, ...POSTE_PUBLICATION_REASONS.map((code) => remarkBytes + listEntryBytes(jsonbTextBytes(publishedReason({ code,
       by: "worker", text: null, chunkId: null })))))).toBeLessThanOrEqual(POSTE_WORKER_REASONS_RESERVED_BYTES);
     expect(POSTE_READING_MAX_FRAGMENTS).toBe(19);
     expect(posteExchangeOutputMaxBytes(40, 15)).toBe(250_886);

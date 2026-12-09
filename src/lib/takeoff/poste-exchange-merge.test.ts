@@ -17,6 +17,7 @@ import {
   type PostePlanAnswer,
   type PosteVectorReading,
 } from "@/lib/takeoff/poste-exchange-merge";
+import { describePosteReason } from "@/lib/takeoff/poste-aggregation";
 import type { Poste } from "@/lib/takeoff/poste-list";
 
 function poste(id: string, label: string, expectedUnit: string | null = "u", qualifiers: Poste["qualifiers"] = {},
@@ -454,26 +455,59 @@ describe("mergePosteReadings", () => {
       ["uncertain", ["BASIS_MISMATCH"]], ["uncertain", ["BASIS_UNSTATED"]], ["measured", []], ["measured", []]]);
   });
 
-  // A sheet confirmed at 1/50: the model's length measured at that scale, on the requested basis, is a measure; the merge
-  // keeps its own checks (a scaled measure that states no basis stays uncertain), and the answer stays a reading to review.
-  it("measures a length the model read at the page's retained scale, its basis stated", () => {
-    const axis = poste("00000000-0000-4000-8000-000000000031", "Canalisation EF", "ml", {}, "à l'axe");
-    const free = poste("00000000-0000-4000-8000-000000000032", "Canalisation ECS", "ml");
-    const items = [axis, free];
-    const scaled = (basis: string | null, asRequested: boolean): Reading => ({ page: 2, quantity: 12.5, unit: "ml", method: "scaled_measure",
-      basis, asRequested, evidence: "Tracé EF mesuré au 1/50 retenu pour la page" });
-    const fragments = read((call, key, local) => {
-      if (fragmentOf(call) !== 1) return notFound(key, local.pages);
-      expect(call.manifest.page_scales).toEqual([{ page: 2, scale: "1/50" }]);
-      return measured(key, local.pages, [key === "P0001" ? scaled("à l'axe", true) : scaled(null, false)]);
-    }, { items, pageScales: new Map([[2, 50]]) });
-    const { answers } = mergePosteReadings({ items, planPages: PLAN_PAGES, fragments });
+  // A sheet retained at 1/50 (PDF pages 2 and 3, original 22 and 23; page 4 has none). The model reads a picture: its
+  // measure at that scale stays measured for the member, with a remark the review shows as an alert, unless the vector
+  // reading of its page corroborates it. A measure that does not cite the page's ratio, or cites one on a page without a
+  // retained scale, is SCALE_UNKNOWN as before; a measure between cotes on a page without one is unchanged.
+  describe("a measure at the page's retained scale", () => {
+    const pageScales = new Map([[2, 50], [3, 50]]);
+    const scaled = (page: number, evidence: string, unit = "ml", basis: string | null = "à l'axe"): Reading => ({ page, quantity: 12.5,
+      unit, method: "scaled_measure", basis, evidence });
+    const codes = (answer: PostePlanAnswer) => answer.reasons.map((reason) => reason.code);
 
-    expect(answerOf(answers, axis)).toMatchObject({ outcome: "measured", quantity: { value: 12.5, unit: "ml" }, reasons: [] });
-    expect(answerOf(answers, axis).observations).toMatchObject([{ page: 22, method: "scaled_measure", role: "contribution",
-      evidence: "Tracé EF mesuré au 1/50 retenu pour la page" }]);
-    expect(answerOf(answers, free)).toMatchObject({ outcome: "uncertain", quantity: null });
-    expect(answerOf(answers, free).reasons.map((reason) => reason.code)).toEqual(["BASIS_UNSTATED"]);
+    it("stays measured with a remark when nothing corroborates it, and cites its scale or is SCALE_UNKNOWN", () => {
+      const readings: Reading[] = [
+        scaled(2, "Tracé EU mesuré au 1/50 le long de l'axe dessiné"),
+        scaled(2, "Dalle mesurée entre ses arêtes visibles au 1 : 50", "m2", "surface nette"),
+        scaled(2, "Tracé mesuré le long de l'axe dessiné"),
+        scaled(4, "Tracé mesuré au 1/50 du cartouche"),
+        scaled(4, "Longueur entre les cotes 4,50 et 8,00"),
+        scaled(3, "Tracé mesuré au 1/20 du détail"),
+        scaled(2, "Tracé mesuré au 1/50", "ml", null),
+      ];
+      const items = readings.map((reading, index) => poste(`00000000-0000-4000-8000-00000000006${index}`, `Ouvrage ${index + 1}`,
+        reading.unit ?? "ml"));
+      const fragments = read((call, key, local) => fragmentOf(call) === 1
+        ? measured(key, local.pages, [readings[Number(key.slice(1)) - 1]]) : notFound(key, local.pages), { items, pageScales });
+      const { answers } = mergePosteReadings({ items, planPages: PLAN_PAGES, fragments });
+
+      expect(answers.map((answer) => [answer.outcome, codes(answer), answer.quantity?.value ?? null, answer.candidate?.value ?? null]))
+        .toEqual([
+          ["measured", ["SCALE_UNCORROBORATED"], 12.5, null],
+          ["measured", ["SCALE_UNCORROBORATED"], 12.5, null],
+          ["uncertain", ["SCALE_UNKNOWN"], null, 12.5],
+          ["uncertain", ["SCALE_UNKNOWN"], null, 12.5],
+          ["measured", [], 12.5, null],
+          ["uncertain", ["SCALE_UNKNOWN"], null, 12.5],
+          ["uncertain", ["BASIS_UNSTATED"], null, null],
+        ]);
+      expect(describePosteReason("SCALE_UNCORROBORATED")).toBe("Mesuré à l’échelle par la lecture, non recoupé par le tracé : à vérifier sur le plan.");
+    });
+
+    it("needs no remark when the vector reading of its page corroborates it", () => {
+      const ef = poste("00000000-0000-4000-8000-000000000071", "Distribution eau froide", "ml", { network: "EF", material: "cuivre", diameter: "DN 22" });
+      const fragments = read((call, key, local) => fragmentOf(call) === 1
+        ? measured(key, local.pages, [scaled(3, "Tracé EF DN 22 mesuré au 1/50 le long de l'axe dessiné")]) : notFound(key, local.pages),
+      { items: [ef], pageScales });
+      const vector = (quantity: number): PosteVectorReading => ({ key: "v-ef", page: 23, kind: "network", room: null,
+        designation: "EF cuivre DN 22", quantity, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle : 3 tronçons d’axe." });
+
+      const agreeing = answerOf(mergePosteReadings({ items: [ef], planPages: PLAN_PAGES, fragments, vectorReadings: [vector(12.52)] }).answers, ef);
+      expect(agreeing).toMatchObject({ outcome: "measured", quantity: { value: 12.5, unit: "ml" }, reasons: [] });
+      const differing = answerOf(mergePosteReadings({ items: [ef], planPages: PLAN_PAGES, fragments, vectorReadings: [vector(20)] }).answers, ef);
+      expect(differing).toMatchObject({ outcome: "uncertain", candidate: { value: 12.5, unit: "ml" } });
+      expect(codes(differing)).toEqual(["READINGS_DISAGREE"]);
+    });
   });
 
   // Closing round, point 3: every unit other than a length or a surface agrees exactly.

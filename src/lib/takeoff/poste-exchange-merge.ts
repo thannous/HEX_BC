@@ -31,10 +31,18 @@ export const POSTE_MERGE_REASONS = ["UNIT_MISMATCH", "NON_INTEGER_COUNT", "READI
   "QUANTITY_OUT_OF_RANGE",
   // Vector readings this item matches beyond what one answer holds: kept as the result's own, never attached to it.
   "VECTOR_READINGS_UNATTACHED"] as const;
-// The publisher can add one hypothesis reason to an answer measured by the merge, which has none of the merge reasons.
+/**
+ * A remark of the merge on a measured answer, which it leaves measured (the review shows it as an alert to settle): a
+ * measure at the page's retained scale that no vector reading corroborates. An answer with a merge reason is uncertain and
+ * never has it, so it takes none of the merge reasons' places (POSTE_READING_MAX_FRAGMENTS).
+ */
+export const POSTE_MERGE_REMARKS = ["SCALE_UNCORROBORATED"] as const;
+// The publisher can add one hypothesis reason to an answer measured by the merge, which has no merge reason (a remark at most).
 export const POSTE_PUBLICATION_REASONS = ["QUANTITY_ESTIMATED", "NOT_OBSERVABLE"] as const;
-export const POSTE_WORKER_REASONS = [...POSTE_MERGE_REASONS, ...POSTE_PUBLICATION_REASONS] as const;
-type PosteMergeReason = (typeof POSTE_MERGE_REASONS)[number];
+export const POSTE_WORKER_REASONS = [...POSTE_MERGE_REASONS, ...POSTE_MERGE_REMARKS, ...POSTE_PUBLICATION_REASONS] as const;
+type PosteMergeReason = (typeof POSTE_MERGE_REASONS)[number] | (typeof POSTE_MERGE_REMARKS)[number];
+/** A measure at a scale the page's retained one is not, or that does not cite it: the reason that answer's fragment gives. */
+const SCALE_NOT_RETAINED_TEXT = "La mesure à l’échelle ne cite pas l’échelle retenue pour sa page.";
 export type PosteWorkerReason = (typeof POSTE_WORKER_REASONS)[number];
 
 export const POSTE_CANDIDATE_REASON_TEXT = {
@@ -110,6 +118,8 @@ export type PosteFragmentReading = {
   ownedPages: number[];
   contextPages: number[];
   unreadablePages: number[];
+  /** The original pages whose retained scale the call carried (its manifest's `page_scales`), with that ratio. */
+  pageScales?: Array<{ page: number; scale: string }>;
   answers: Array<{
     itemId: string;
     outcome: PosteAnswerOutcome;
@@ -170,6 +180,7 @@ export function remapPosteFragmentReading(call: PosteExchangeCall, output: Poste
     ownedPages: call.manifest.page_scope.owned_pages.map(original),
     contextPages: call.manifest.page_scope.pages.filter((value) => !owned.has(value)).map(original),
     unreadablePages: output.unreadable_pages.map(original),
+    pageScales: call.manifest.page_scales.map((entry) => ({ page: original(entry.page), scale: entry.scale })),
     answers: output.responses.map((response) => {
       const itemId = call.itemIdByKey.get(response.post_id);
       if (!itemId) throw new PosteExchangeRefusal("FOREIGN_ITEM", { chunkId: call.manifest.chunk_id, keys: [response.post_id] });
@@ -242,7 +253,28 @@ type Draft = {
   observations: PosteReadingObservation[];
   searched: Set<number>;
   unreadable: Set<number>;
+  /** The original pages with a retained scale (« 1/50 »), and those where a vector reading corroborates the model's measure. */
+  scales: Map<number, string>;
+  corroborated: Set<number>;
 };
+
+/** A ratio an evidence cites (« 1/50 », « 1 : 100 », « 1/49,87 »): its denominator. A smaller one is no drawing's scale (« 1/2" »). */
+const CITED_RATIO = /(?<![\d.,])1\s*[/:]\s*(\d+(?:[.,]\d+)?)(?!\d)/gu;
+const citedRatios = (evidence: string) => [...evidence.matchAll(CITED_RATIO)]
+  .map((match) => Number(match[1].replace(",", "."))).filter((denominator) => denominator >= 5);
+
+/**
+ * A model's measure at a scale, held to the scales the preparation retained: on a page with one, it cites that ratio; on a
+ * page without, it cites none (a ratio printed on the sheet alone is not a verifiable scale). A measure from cotes on a
+ * page without a retained scale cites none and stays as it was.
+ */
+function scaledMeasureCitesItsScale(entry: { page: number; evidence: string }, scales: ReadonlyMap<number, string>) {
+  const cited = citedRatios(entry.evidence);
+  const retained = scales.get(entry.page);
+  if (retained === undefined) return cited.length === 0;
+  const denominator = Number(retained.slice(2));
+  return cited.some((value) => Math.abs(value - denominator) <= 0.01);
+}
 
 /** A reason of the worker, once per code on an answer (the first call that gave it). */
 function flag(draft: Draft, code: PosteMergeReason, chunkId: string | null = null) {
@@ -274,9 +306,10 @@ const mergedRefusal = (code: "MISSING_ANSWER" | "PAGE_OUTSIDE_SLICE" | "UNPROCES
  * owner fragment, a disagreement on an overlap page kept.
  */
 function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentReading[]): Draft {
-  const draft: Draft = { item, outcome: "not_found", modelReasons: [], workerReasons: [], observations: [], searched: new Set(),
-    unreadable: new Set() };
   const fragments = allFragments.filter((fragment) => fragment.requestedItemIds.includes(item.id));
+  const draft: Draft = { item, outcome: "not_found", modelReasons: [], workerReasons: [], observations: [], searched: new Set(),
+    unreadable: new Set(), corroborated: new Set(),
+    scales: new Map(fragments.flatMap((fragment) => (fragment.pageScales ?? []).map(({ page, scale }) => [page, scale] as const))) };
   // One call per fragment asks an item (its batch): two would read the same pages twice.
   if (new Set(fragments.map((fragment) => fragment.ownedPages.join(","))).size !== fragments.length) {
     throw new Error("An item is asked twice on the same fragment.");
@@ -295,6 +328,14 @@ function mergeItem(item: PosteReadingItem, allFragments: readonly PosteFragmentR
     if (answer.unusableFigure) flag(draft, "FIGURE_UNUSABLE", fragment.chunkId);
     if (answer.outcome === "uncertain" || answer.outcome === "not_found") {
       addModelReason(draft, { code: answer.reasonCode!, by: "model", text: answer.reasonText, chunkId: fragment.chunkId });
+    }
+    // A measure at a scale that is not its page's retained one, or that does not cite it: the answer is as the model's
+    // SCALE_UNKNOWN, given in the place of this fragment's reason (a measured answer gives none).
+    if (answer.outcome === "measured" && answer.observations.some((entry) => owned.has(entry.page) && entry.countsAs === "distinct"
+      && entry.method === "scaled_measure" && !COUNT_UNITS.has(unitCode(entry.unit) ?? "")
+      && !scaledMeasureCitesItsScale(entry, draft.scales))) {
+      uncertain = true;
+      addModelReason(draft, { code: "SCALE_UNKNOWN", by: "worker", text: SCALE_NOT_RETAINED_TEXT, chunkId: fragment.chunkId });
     }
     for (const entry of answer.observations) {
       // Only a distinct object of a measured reading, on a page its fragment owns, counts; another reading of an object
@@ -407,6 +448,7 @@ function attachVectorReadings(drafts: readonly Draft[], readings: readonly Poste
       budget.left -= cost;
       attached = true;
       draft.observations.push(observation);
+      if (corroborates) draft.corroborated.add(reading.page);
       if (draft.outcome === "not_found") {
         draft.outcome = "uncertain";
         flag(draft, "VECTOR_ONLY");
@@ -544,6 +586,10 @@ function finalize(draft: Draft, sharedVectorReadings: ReadonlySet<string>): Post
   if (draft.unreadable.size) flag(draft, "PAGES_UNREADABLE");
   if (draft.outcome === "measured" && beyondDomain(oneUnitTotal(contributions))) flag(draft, "QUANTITY_OUT_OF_RANGE");
   if (draft.workerReasons.length && draft.outcome !== "uncertain") draft.outcome = "uncertain";
+  // A measure at the page's retained scale, read on a picture of the sheet: kept measured, with a remark that makes it an
+  // alert to settle in review, unless a vector reading of its page corroborates it.
+  if (draft.outcome === "measured" && contributions.some((entry) => entry.source === "model" && entry.method === "scaled_measure"
+    && isMeasure(entry) && draft.scales.has(entry.page) && !draft.corroborated.has(entry.page))) flag(draft, "SCALE_UNCORROBORATED");
   // Only a measured answer counts: the positive readings of any other answer are candidates, never contributions.
   if (draft.outcome !== "measured") {
     draft.observations = draft.observations.map((entry) => entry.role === "contribution" ? { ...entry, role: "candidate" } : entry);

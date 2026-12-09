@@ -178,8 +178,8 @@ export type PosteExchangeRequestedItem = {
 };
 
 /**
- * A page's scale as the model receives it: the page of the attached PDF and its ratio (« 1/50 »), the one the confirmed
- * preparation retained for that sheet (the member's review of the sheets, or the preparation's reference calibration).
+ * A page's scale as the model receives it: the page of the attached PDF and its ratio (« 1/50 »), the one the preparation
+ * retained for that sheet (confirmed by the member or read in the title block, or its reference calibration).
  */
 export type PosteExchangePageScale = { page: number; scale: string };
 
