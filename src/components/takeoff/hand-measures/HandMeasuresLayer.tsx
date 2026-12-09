@@ -352,9 +352,9 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
       {selected && selectedAt ? (
         <div role="group" aria-label={uiFill(uiText("Tracé {number} sélectionné"), { number: hand.traces.indexOf(selected) + 1 })}
           data-testid="mesures-main-trace-choisi"
-          className="pointer-events-auto absolute flex -translate-x-1/2 translate-y-3 items-center gap-1 rounded-control border border-border bg-surface p-1 text-xs shadow-md"
+          className="pointer-events-auto absolute flex -translate-x-1/2 translate-y-3 items-center gap-1 rounded-control border-2 border-primary bg-surface p-1 text-xs shadow-lg"
           style={{ left: selectedAt.x * width, top: selectedAt.y * height }}>
-          <span className="whitespace-nowrap px-1 font-mono">
+          <span className="whitespace-nowrap px-1.5 font-mono text-sm font-semibold text-foreground">
             {selected.value && !("refused" in selected.value) ? formatPlanTraceValue(selected.value) : uiText("Sans échelle")} · {origins[selected.origin]}
           </span>
           {hand.canEdit ? <Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => hand.askRemove(selected.id)}>Retirer</Button> : null}
