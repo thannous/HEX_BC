@@ -77,9 +77,9 @@ export function useTakeoffActivityFeed(input: { tenantId: string | null; userId:
  * Reads a screen's own answer again when the affaire's takeoff moved: once per check whose marker differs from the
  * marker that answer was read under, or that failed, could not vouch for the affaire or was refused. A check that could
  * not vouch (the server cannot tell whether anything moved) is read at each check while a plan is read (every 8 s, the
- * 10 s promise); otherwise at most once per the pace's cadence for the key (15 s while the zone's result is awaited, 30 s
- * for anything else), one that comes sooner being read when the cadence ends, unless the key was read meanwhile. A check
- * that comes
+ * 10 s promise); otherwise at most once per the latest check's cadence for the key (15 s while the zone's result is
+ * awaited, 30 s for anything else), one that comes sooner being read when it ends, or later once the tab is shown and the
+ * screen follows again, unless the key was read meanwhile. A check that comes
  * while the screen reads waits for that read: its answer may already carry the new marker. A screen that is not shown
  * reads nothing; when the member comes back to it after 5 minutes, it reads once whatever the marker (what the marker
  * does not cover). `hold`: the screen does not follow this check yet (it is checked again when `hold` ends). `failed`:
@@ -110,21 +110,22 @@ export function useFollowTakeoffActivity(input: {
   useEffect(() => {
     latestRefresh.current = refresh;
   }, [refresh]);
-  // The read of an unvouched check put off until the pace's cadence since the key's last read ends; dropped while the
-  // screen holds, follows nothing or its own retry reads it (a failed read).
-  const unvouched = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The read of an unvouched check put off until the pace's cadence since the key's last read ends (how to drop it).
+  // Dropped while the screen holds, follows nothing or reads another key: its check is then followed again once the
+  // screen can (put off again, or read at once if its time is past); a failed read's own retry reads it.
+  const unvouched = useRef<(() => void) | undefined>(undefined);
   const hold = input.hold === true;
   const failing = input.failed === true;
   useEffect(() => {
     if (enabled && !hold && !failing) return;
-    clearTimeout(unvouched.current);
-    unvouched.current = undefined;
+    if (dropPutOff(unvouched)) handled.current = null;
   }, [enabled, hold, failing]);
-  useEffect(() => () => clearTimeout(unvouched.current), []);
+  useEffect(() => () => void dropPutOff(unvouched), []);
   useEffect(() => {
     if (!readKey) return;
     let entry = keyFollows.get(readKey);
-    if (!entry) keyFollows.set(readKey, entry = { readAt: 0, check: null, followers: 0 });
+    // A key the screen starts to read: SWR reads it then, its cadence counts from there.
+    if (!entry) keyFollows.set(readKey, entry = { readAt: Date.now(), check: null, followers: 0 });
     const joined = entry;
     joined.followers += 1;
     shared.current = joined;
@@ -132,6 +133,7 @@ export function useFollowTakeoffActivity(input: {
       joined.followers -= 1;
       if (joined.followers === 0 && keyFollows.get(readKey) === joined) keyFollows.delete(readKey);
       if (shared.current === joined) shared.current = null;
+      if (dropPutOff(unvouched)) handled.current = null;
     };
   }, [readKey]);
   useEffect(() => {
@@ -161,26 +163,23 @@ export function useFollowTakeoffActivity(input: {
       if (state.marker === null && wait > 0) {
         // A marker that cannot vouch comes at each check, and checks also come with the member's returns and the screens
         // that join: the key is read at most once per the pace's cadence, the check put off being read when it ends unless
-        // the key was read since (a check, a return, a delay).
-        if (unvouched.current === undefined) {
-          unvouched.current = setTimeout(() => {
-            unvouched.current = undefined;
-            const now = shared.current ?? own.current;
-            if (now.readAt !== readAt || document.visibilityState !== "visible") return;
-            now.readAt = Date.now();
-            latestRefresh.current();
-          }, wait);
-        }
+        // the key was read since (a check, a return, a delay). Each check puts it off again: its pace may have changed.
+        dropPutOff(unvouched);
+        unvouched.current = putOff(wait, () => {
+          unvouched.current = undefined;
+          if (follow.readAt !== readAt) return;
+          follow.readAt = Date.now();
+          latestRefresh.current();
+        });
         return;
       }
     }
-    clearTimeout(unvouched.current);
-    unvouched.current = undefined;
+    dropPutOff(unvouched);
     follow.tried = state.marker;
     follow.check = state.check;
     follow.readAt = Date.now();
     latestRefresh.current();
-  }, [enabled, input.hold, input.failed, busy, state, marker]);
+  }, [enabled, input.hold, input.failed, busy, state, marker, readKey]);
 
   const { waits } = input;
   useEffect(() => {
@@ -240,6 +239,33 @@ export function useFollowTakeoffActivity(input: {
  */
 function unvouchedReadGap(pace: TakeoffActivityState["pace"]) {
   return pace === "watching" ? TAKEOFF_ACTIVITY_WATCHING_MS : pace === "waiting" ? TAKEOFF_ACTIVITY_WAITING_MS : 0;
+}
+
+/** Calls `read` once `wait` has passed and the tab is shown; returns how to drop it. */
+function putOff(wait: number, read: () => void) {
+  let onShown: (() => void) | undefined;
+  const timer = setTimeout(() => {
+    if (document.visibilityState === "visible") return read();
+    const shown = () => {
+      if (document.visibilityState !== "visible") return;
+      document.removeEventListener("visibilitychange", shown);
+      read();
+    };
+    onShown = shown;
+    document.addEventListener("visibilitychange", shown);
+  }, wait);
+  return () => {
+    clearTimeout(timer);
+    if (onShown) document.removeEventListener("visibilitychange", onShown);
+  };
+}
+
+/** Drops a read put off; whether one was. */
+function dropPutOff(put: { current: (() => void) | undefined }) {
+  const drop = put.current;
+  put.current = undefined;
+  drop?.();
+  return drop !== undefined;
 }
 
 /** setTimeout keeps at most a signed 32-bit delay. */

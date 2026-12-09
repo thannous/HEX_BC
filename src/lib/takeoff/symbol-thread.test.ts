@@ -140,7 +140,8 @@ describe("a search refused, a thread lost", () => {
 });
 
 // Review of the thread (2026-12-09): reading a plan's structure cannot be interrupted, so an abandoned search held its
-// slot until the read ended. A search's call that runs on after its abort stops the search's thread.
+// slot until the read ended. A search's call that runs on after its abort stops the search's thread; « Symboles
+// identiques »' shared thread is bounded the same way (its route's test).
 describe("a search's call that runs on after its abort", () => {
   /** Threads busy with a plan's structure: they never answer. */
   function silentThreads() {
@@ -166,18 +167,6 @@ describe("a search's call that runs on after its abort", () => {
     await expect(search.call("frames", { bytes: bytes(), pages: [1] }, { signal: AbortSignal.abort() }))
       .rejects.toThrow("Le fil de calcul des symboles a été arrêté.");
     expect(stopped).toEqual([true, true]);
-  });
-
-  it("leaves running a shared thread, which answers its other calls", async () => {
-    const stopped = silentThreads();
-    const shared = new SymbolThread(LONG);
-    const controller = new AbortController();
-    const call = shared.call("frames", { bytes: bytes(), pages: [1] }, { signal: controller.signal });
-    controller.abort();
-    await new Promise((resolve) => setTimeout(resolve, SEARCH_ABORT_GRACE_MS + 100));
-    expect(stopped).toEqual([false]);
-    shared.terminate();
-    await expect(call).rejects.toThrow();
   });
 
   it("gives the searches' threads that grace", () => {

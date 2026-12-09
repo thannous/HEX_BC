@@ -130,3 +130,22 @@ describe("a symbol search the member leaves", () => {
     expect(order.slice(0, 2)).toEqual(["close", "release"]);
   });
 });
+
+describe("a symbol search out of time", () => {
+  it("says so when its deadline stops the example's page read, not that the page is unreadable", async () => {
+    const clock = vi.spyOn(performance, "now");
+    const thread = { call: vi.fn(async () => {
+      // The read takes the search's whole time: it is aborted at the deadline, and its thread stopped.
+      clock.mockReturnValue(performance.now() + 3_600_000);
+      throw new Error("Le fil de calcul des symboles a été arrêté.");
+    }) };
+    vi.mocked(takeSymbolSearchThread).mockReturnValue({ thread, release } as never);
+    try {
+      await expect(searchCountSymbols(M3_PROJECT_ID, command())).rejects.toMatchObject({ status: 500,
+        message: "La recherche de symboles n’a pas pu aboutir. Relancez-la." });
+      expect(release).toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});

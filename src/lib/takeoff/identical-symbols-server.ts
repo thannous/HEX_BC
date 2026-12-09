@@ -10,7 +10,7 @@ import {
 import type { IdenticalSymbolsReading } from "./identical-symbols-match";
 import { getAuthenticatedTakeoffContext } from "./job-read-server";
 import { sharedBytes, toInstant } from "./symbol-thread-protocol";
-import { identicalSymbolsThread } from "./symbol-thread-server";
+import { identicalSymbolsThread, SymbolThreadStopped } from "./symbol-thread-server";
 import { checkAttestedTakeoffPlan, readAttestedTakeoffPlan } from "./vectors/read-server";
 
 /**
@@ -25,11 +25,15 @@ import { checkAttestedTakeoffPlan, readAttestedTakeoffPlan } from "./vectors/rea
  * - its own deadline (IDENTICAL_SYMBOLS_LIMITS.elapsedMs from its start) and its own abort (the member left, or tapped
  *   again on the same page in the same tab: that newer tap, newer by its arrival, replaces it and takes its place);
  * - a place among at most MAX_WAITING requests per process past their rights check: beyond, the answer is `busy`, at once.
+ *   A request aborted leaves its place once the thread has had ANSWER_AFTER_ABORT_MS to answer, even if a step it cannot
+ *   interrupt holds the thread; the thread stopped past its grace (symbol-thread-server.ts), its other requests answer `busy`.
  */
 
 const NOT_FOUND = "Plan introuvable.";
 /** Requests past their rights check, waiting or computing at once in this process. */
 const MAX_WAITING = 6;
+/** After its abort, the time a request's call has to answer what it found (a match's copies so far, at its deadline). */
+const ANSWER_AFTER_ABORT_MS = 250;
 
 /** The tap computing for a member's tab on a page, and when it arrived: only a newer tap replaces it. */
 const computing = new Map<string, { controller: AbortController; arrival: number }>();
@@ -86,12 +90,18 @@ export async function findIdenticalSymbols(projectId: string, request: Identical
   waiting++;
   // The bytes, when the thread asks for them: read with this request's rights, shared with the thread without a copy.
   const bytes = () => readAttestedTakeoffPlan(jobId, planFileId).then(sharedBytes, () => null);
+  const late = new Promise<null>((resolve) => {
+    const settle = () => setTimeout(() => resolve(null), ANSWER_AFTER_ABORT_MS);
+    if (aborted.aborted) settle();
+    else aborted.addEventListener("abort", settle, { once: true });
+  });
   try {
-    return answer(started, await identicalSymbolsThread.call("identical.find",
-      { key, request, page, deadline: toInstant(deadline) }, { signal: aborted, callbacks: { bytes } }));
-  } catch {
-    // Nothing a tap asks is worth an error page: what could not be read (the thread stopped) is said as such.
-    return answer(started, empty(aborted.aborted ? "limited" : "unreadable"));
+    const reading = await Promise.race([identicalSymbolsThread.call("identical.find",
+      { key, request, page, deadline: toInstant(deadline) }, { signal: aborted, callbacks: { bytes } }), late]);
+    return answer(started, reading ?? empty("limited"));
+  } catch (error) {
+    // Nothing a tap asks is worth an error page: a thread stopped held is said `busy` (try again), another failure as such.
+    return answer(started, empty(aborted.aborted ? "limited" : error instanceof SymbolThreadStopped ? "busy" : "unreadable"));
   } finally {
     clearTimeout(timer);
     waiting--;

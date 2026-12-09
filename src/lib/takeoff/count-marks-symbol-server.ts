@@ -253,7 +253,8 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
     if (!sourceBytes) throw conflict("Le plan de l’exemple est indisponible.");
     const sourceFrame = (await pageFrames(thread, sourceBytes, [command.example.page], signal, deadline).catch(() => []))[0];
     if (signal.aborted) throw conflict(INTERRUPTED);
-    if (!sourceFrame) throw badRequest("La page de l’exemple n’est pas lisible.");
+    // A read cut short by the deadline says nothing of the page: the search is out of time, as when its reader cannot open.
+    if (!sourceFrame) throw performance.now() >= deadline ? internalError(UNFINISHED) : badRequest("La page de l’exemple n’est pas lisible.");
     reader = await openSymbolReader(thread, { bytes: sourceBytes, key: first.plan.answerId, ...sourceFrame }, command.example.box,
       deadline, signal).catch(() => { if (signal.aborted) return null; throw internalError(UNFINISHED); });
     if (signal.aborted) throw conflict(INTERRUPTED);

@@ -14,7 +14,8 @@ import type { Box } from "./vectors/geometry";
  * The symbol searches' threads, from the server's process (symbol-thread-work.ts says what they compute). A search across
  * sheets takes a thread of its own for its whole length: at most MAX_SYMBOL_SEARCHES at once in a process, beyond which
  * the search is refused at once, to be tried again in a few seconds (`symbolSearchBusy`). « Symboles identiques » has one
- * thread, which keeps its pages; its taps are ordered and bounded by identical-symbols-server.ts.
+ * thread, which keeps its pages; its taps are ordered and bounded by identical-symbols-server.ts. A thread whose aborted
+ * call does not answer within its grace is held by a step it cannot interrupt: it is stopped, and the next call starts another.
  *
  * A thread starts with its first call and stops after a while without one (its memory then returns to the system). One
  * that stops while calls wait (its memory exhausted, an error) fails them; the next call starts another. It gets no
@@ -30,7 +31,19 @@ const SEARCH_IDLE_MS = 60_000;
 export const SEARCH_ABORT_GRACE_MS = 500;
 /** « Symboles identiques » keeps its pages while its thread lives: as long as a failure is remembered (identical-symbols-pages.ts). */
 const IDENTICAL_IDLE_MS = 5 * 60_000;
+/**
+ * « Symboles identiques »' grace: a page's index is built without a look at the abort (0.3 s measured, about twice under
+ * load, identical-symbols-pages.ts), a plan's structure read in one block. Past it the thread is stopped, its pages with it.
+ */
+export const IDENTICAL_ABORT_GRACE_MS = 3_000;
 const BUSY = "Le serveur termine une autre recherche de symboles. Relancez la recherche dans quelques secondes.";
+
+/** A call failed because its thread was stopped (held past its grace): tried again, it runs in another thread. */
+export class SymbolThreadStopped extends Error {
+  constructor() {
+    super("Le fil de calcul des symboles a été arrêté.");
+  }
+}
 
 type Callbacks = Partial<Record<string, () => Promise<unknown>>>;
 type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void; callbacks: Callbacks; unlisten: () => void };
@@ -71,8 +84,8 @@ export class SymbolThread {
   private started = 0;
 
   /**
-   * `abortGraceMs`: a call still running this long after its abort stops the thread (its calls fail; the next one starts
-   * another). Only for a thread one request owns: « Symboles identiques » shares its thread between members.
+   * `abortGraceMs`: a call still running this long after its abort stops the thread (its calls fail with
+   * SymbolThreadStopped; the next one starts another).
    */
   constructor(private readonly idleMs: number, private readonly options: { abortGraceMs?: number } = {}) {
     threads.add(this);
@@ -124,7 +137,7 @@ export class SymbolThread {
     this.port = null;
     if (this.idle) clearTimeout(this.idle);
     this.idle = null;
-    this.fail(new Error("Le fil de calcul des symboles a été arrêté."));
+    this.fail(new SymbolThreadStopped());
     port?.terminate();
   }
 
@@ -202,7 +215,7 @@ export function takeSymbolSearchThread() {
   };
 }
 
-export const identicalSymbolsThread = new SymbolThread(IDENTICAL_IDLE_MS);
+export const identicalSymbolsThread = new SymbolThread(IDENTICAL_IDLE_MS, { abortGraceMs: IDENTICAL_ABORT_GRACE_MS });
 
 /**
  * The search across sheets' reader of one example, in `thread` (count-marks-symbol-reader-server.ts's makeSymbolReader):
