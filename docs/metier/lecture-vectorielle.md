@@ -50,17 +50,21 @@ sur la conduite comme une suite.
 
 Un sous-réseau est le texte que le plan imprime en tête de ses libellés
 (« EF-Nord - cuivre DN 22 »), jamais une liste du dépôt. La tête s’arrête
-avant la matière, le diamètre ou un nombre seul ; les mots de niveau,
+avant la matière, le diamètre ou un nombre seul qui suit le code du réseau
+(« EF 22 » ; « EF Lot 2 » garde son 2) ; les mots de niveau,
 d’emplacement ou d’état (« RDC », « ext », « existant ») sont écartés où qu’ils
 soient. Il faut au moins un mot avec une lettre hors du vocabulaire, qui ne soit
 ni une matière, ni un niveau, ni un qualificatif (« sanitaire », « bouclage ») :
-« EF », « EF 22 » ou « EF Fluxo » n’en donnent pas. Il suit la conduite comme son
-libellé ; une conduite libellée sans diamètre garde le sien. Un poste n’est un
-poste de sous-réseau que si son réseau est un sous-réseau que le plan imprime ;
-il ne reçoit alors que ses longueurs, et sa valeur est dite partielle si une
-conduite du réseau sans sous-réseau a sa matière et son diamètre. Sinon il lit
-le réseau entier, comme un poste qui nomme le réseau. Les sous-codes de légende et les fluides hors
-nomenclature restent au réseau ; le banc reste noté par réseau.
+« EF », « EF 22 » ou « EF Fluxo » n’en donnent pas, et « EF-1 », « EF-2 » ou
+« EF 1er étage » se lisent comme le réseau. Il suit la conduite comme son
+libellé ; une conduite libellée sans diamètre garde le sien. Un poste qui nomme
+un sous-réseau imprimé par le plan ne reçoit que ses longueurs, dites
+partielles si une conduite du réseau sans sous-réseau a sa matière et son
+diamètre. Un poste qui nomme un sous-réseau que le plan n’imprime pas (ou
+l’écrit autrement) ne reçoit que les conduites sans sous-réseau, toujours dites
+partielles. Un poste qui nomme le réseau les reçoit toutes. Les sous-codes de
+légende et les fluides hors nomenclature restent au réseau ; le banc reste noté
+par réseau.
 
 ## Decisions dans le métré
 

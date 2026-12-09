@@ -9,8 +9,9 @@ import type { Poste } from "@/lib/takeoff/poste-list";
 // fictional, codes generic. The tests guard that:
 // - a poste naming a sub-network gets the totals of that sub-network only, however it is spelled, never another
 //   sub-network's nor the network's own;
-// - a poste naming a sub-network the plan does not print reads as its network (review round 1), whether or not the plan
-//   prints other sub-networks of it; its value is partial when a run of its network prints no sub-network;
+// - a poste naming a sub-network the plan does not print (or spells otherwise) gets only its network's totals that print
+//   no sub-network, never a printed sub-network's, and its value is always partial (review round 2); a printed
+//   sub-network's value is partial when a run of its network prints no sub-network;
 // - an ordinary word beside the network (« EF sanitaire », « ECS bouclage ») never makes a sub-network poste;
 // - a poste naming its network alone (« EF », « Eau froide ») gets every total of it, sub-networks included;
 // - a poste whose network names no sub-network reads its own words exactly as before (« ECS-R », « bouclage ECS »,
@@ -44,6 +45,24 @@ function candidates(items: Poste[], vectorReadings: PosteVectorReading[]) {
     .map((entry) => entry.vectorKey).sort()]));
 }
 
+/** The plan's answers, in the items' order, the model finding nothing. */
+function answersOf(items: Poste[], vectorReadings: PosteVectorReading[]) {
+  const fragments = buildPdfChunks(3, { thresholdPages: 5, chunkSizePages: 6, overlapPages: 2 });
+  const calls = planPosteExchangeCalls({ listRevision: 2, items, fragments, ownedPages: ownedChunkPages(fragments) });
+  const readings = calls.map((call) => {
+    const output = PosteExchangeOutputSchema.parse({
+      schema_version: "v4", prompt_version: "takeoff-c-postes-v6", chunk_id: call.manifest.chunk_id,
+      responses: call.manifest.requested_posts.map((entry) => ({ post_id: entry.post_id, outcome: "not_found",
+        searched_pages: call.manifest.page_scope.pages, reason_code: "NO_INDICATION", reason_text: "Aucun indice.", observations: [] })),
+      unreadable_pages: [], unlisted_findings: [], warnings: [],
+    });
+    validatePosteExchangeOutput(call, output);
+    return remapPosteFragmentReading(call, output, (page) => 20 + page);
+  });
+  const merged = mergePosteReadings({ items, planPages: PLAN_PAGES, fragments: readings, vectorReadings });
+  return items.map((item) => merged.answers.find((answer) => answer.itemId === item.id)!);
+}
+
 const vector = (key: string, designation: string, subNetwork?: string): PosteVectorReading => ({ key, page: 22, kind: "network", room: null,
   ...(subNetwork !== undefined && { subNetwork }), designation, quantity: 10, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle : 2 tronçons d’axe." });
 
@@ -69,8 +88,8 @@ describe("vector totals of a poste naming a sub-network", () => {
     expect(found.get("Tube cuivre en toutes lettres")).toEqual(["v-ef", "v-efs", "v-nord", "v-sud"]);
     // Its network read through its code segments (EFS is EF), its sub-network through LOT… here NORD.
     expect(found.get("Tube cuivre sanitaire nord")).toEqual(["v-efs"]);
-    // A sub-network the plan does not print: the poste reads as its network (decision of review round 1).
-    expect(found.get("Tube cuivre est")).toEqual(["v-ef", "v-efs", "v-nord", "v-sud"]);
+    // A sub-network the plan does not print: only the network's totals without a sub-network (review round 2).
+    expect(found.get("Tube cuivre est")).toEqual(["v-ef"]);
   });
 
   it("reads a poste naming no sub-network in its own words, as before", () => {
@@ -94,8 +113,8 @@ describe("vector totals of a poste naming a sub-network", () => {
       poste("00000000-0000-4000-8000-000000000022", "Tube ECS sud", "ECS-Sud")];
     const found = candidates(items, plain);
     expect(found.get("Tube cuivre nord")).toEqual(["v-ef"]);
-    // ECS prints a sub-network on this plan, but not this one: the poste reads as ECS.
-    expect(found.get("Tube ECS sud")).toEqual(["v-ecs"]);
+    // ECS prints a sub-network on this plan, but not this one, and no ECS total without one: nothing.
+    expect(found.get("Tube ECS sud")).toEqual([]);
   });
 
   it("reads a poste whose network carries an ordinary word (use, material, loop) as before, never as a sub-network", () => {
@@ -117,27 +136,39 @@ describe("vector totals of a poste naming a sub-network", () => {
 
   it("says a sub-network's vector value is partial where a run of its network prints no sub-network", () => {
     const items = [poste("00000000-0000-4000-8000-000000000041", "Tube cuivre nord", "EF-Nord")];
-    const answerOf = (vectorReadings: PosteVectorReading[]) => {
-      const fragments = buildPdfChunks(3, { thresholdPages: 5, chunkSizePages: 6, overlapPages: 2 });
-      const calls = planPosteExchangeCalls({ listRevision: 2, items, fragments, ownedPages: ownedChunkPages(fragments) });
-      const fragmentReadings = calls.map((call) => {
-        const output = PosteExchangeOutputSchema.parse({
-          schema_version: "v4", prompt_version: "takeoff-c-postes-v6", chunk_id: call.manifest.chunk_id,
-          responses: call.manifest.requested_posts.map((entry) => ({ post_id: entry.post_id, outcome: "not_found",
-            searched_pages: call.manifest.page_scope.pages, reason_code: "NO_INDICATION", reason_text: "Aucun indice.", observations: [] })),
-          unreadable_pages: [], unlisted_findings: [], warnings: [],
-        });
-        validatePosteExchangeOutput(call, output);
-        return remapPosteFragmentReading(call, output, (page) => 20 + page);
-      });
-      return mergePosteReadings({ items, planPages: PLAN_PAGES, fragments: fragmentReadings, vectorReadings }).answers[0]!;
-    };
+    const answerOf = (vectorReadings: PosteVectorReading[]) => answersOf(items, vectorReadings)[0]!;
     const unlabelled = answerOf([vector("v-nord", "EF · EF-Nord cuivre DN 22", "EF-Nord"), vector("v-ef", "EF cuivre DN 22")]);
     expect(unlabelled.reasons.map(({ code }) => code)).toContain("CANDIDATE_PARTIAL");
     // Another size, or only labelled runs: nothing left out.
     const otherSize = answerOf([vector("v-nord", "EF · EF-Nord cuivre DN 22", "EF-Nord"), vector("v-ef", "EF cuivre DN 40")]);
     expect(otherSize.reasons.map(({ code }) => code)).not.toContain("CANDIDATE_PARTIAL");
     expect(otherSize.candidate).toEqual({ value: 10, unit: "ml" });
+  });
+
+  // Review round 2: a sub-network the plan does not print never takes a printed sub-network's runs.
+  const est = poste("00000000-0000-4000-8000-000000000051", "Tube cuivre est", "EF-Est");
+  const nord = poste("00000000-0000-4000-8000-000000000052", "Tube cuivre nord", "EF-Nord");
+  const codes = (answer: { reasons: Array<{ code: string }> }) => answer.reasons.map(({ code }) => code);
+
+  it("gives an unprinted sub-network's poste nothing where the plan prints only another sub-network (A)", () => {
+    const [answer] = answersOf([est], [{ ...vector("v-nord", "EF · EF-Nord cuivre DN 22", "EF-Nord"), quantity: 37 }]);
+    expect(answer!.observations).toEqual([]);
+    expect(answer!.candidate).toBeNull();
+  });
+
+  it("gives an unprinted sub-network's poste the unlabelled runs only, partial, the printed one's staying its own (B)", () => {
+    const [eastAnswer, northAnswer] = answersOf([est, nord],
+      [{ ...vector("v-nord", "EF · EF-Nord cuivre DN 22", "EF-Nord"), quantity: 37 }, { ...vector("v-ef", "EF cuivre DN 22"), quantity: 5 }]);
+    expect(eastAnswer!.observations.map(({ vectorKey }) => vectorKey)).toEqual(["v-ef"]);
+    expect(codes(eastAnswer!)).toContain("CANDIDATE_PARTIAL");
+    expect(northAnswer!.observations.map(({ vectorKey }) => vectorKey)).toEqual(["v-nord"]);
+    expect(northAnswer!.candidate).toEqual({ value: 37, unit: "ml" });
+  });
+
+  it("treats a sub-network spelled otherwise than the plan prints it as unprinted", () => {
+    const [answer] = answersOf([est], [vector("v-efs-est", "EF · EFS-Est cuivre DN 22", "EFS-Est"), vector("v-ef", "EF cuivre DN 22")]);
+    expect(answer!.observations.map(({ vectorKey }) => vectorKey)).toEqual(["v-ef"]);
+    expect(codes(answer!)).toContain("CANDIDATE_PARTIAL");
   });
 
   it("still requires the material and size of the poste", () => {

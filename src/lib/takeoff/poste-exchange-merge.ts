@@ -228,8 +228,10 @@ function oneUnitTotal(observations: readonly PosteReadingObservation[]) {
  * own words, in a length; a room's surface whose name the item's label holds, in an area. An item whose network is, once
  * folded (case, accents and punctuation aside), a sub-network the plan's readings print (« EF-Nord », « ef nord ») reads
  * its network's code and is measured only by the readings of that sub-network. An item naming a sub-network the plan does
- * not print (networkOfHead: « EF-Est ») reads as its network, every reading of it. Any other item reads its own words, as
- * before: « EF », « Eau froide », « EF sanitaire » are measured by all the readings of EF, sub-networks included.
+ * not print (networkOfHead: « EF-Est », or « EF-Est » where the plan prints « EFS-Est ») reads its network's code and is
+ * measured only by the readings that print no sub-network, never by a printed sub-network's runs; its value is always
+ * partial (attachVectorReadings). Any other item reads its own words, as before: « EF », « Eau froide », « EF sanitaire »
+ * are measured by all the readings of EF, sub-networks included.
  */
 function vectorMatches(item: PosteReadingItem, reading: PosteVectorReading, printed: PrintedSubNetworks) {
   if (!item.expectedUnit) return false;
@@ -239,8 +241,9 @@ function vectorMatches(item: PosteReadingItem, reading: PosteVectorReading, prin
   }
   const own = subNetworkPoste(item, printed);
   if (own && (!reading.subNetwork || foldSubNetwork(reading.subNetwork) !== own.folded)) return false;
-  const head = !own && item.qualifiers.network ? networkOfHead(item.qualifiers.network) : null;
-  const family = own?.network ?? (head?.subNetwork ? head.network : null);
+  const unprinted = own ? null : unprintedSubNetwork(item);
+  if (unprinted && reading.subNetwork) return false;
+  const family = own?.network ?? unprinted;
   const network = family ? NETWORKS[family].aliases[0] : item.qualifiers.network;
   const words = [item.label, network, item.qualifiers.material, item.qualifiers.diameter].filter(Boolean).join(" ");
   return haveComparableQuantities({ designation: words, unit: item.expectedUnit, quantity: 1 },
@@ -263,13 +266,20 @@ function subNetworkPoste(item: PosteReadingItem, printed: PrintedSubNetworks) {
   return network ? { folded: name, network } : null;
 }
 
+/** The network of an item naming a sub-network (networkOfHead) the plan does not print; null for any other item. */
+function unprintedSubNetwork(item: PosteReadingItem) {
+  const head = item.qualifiers.network ? networkOfHead(item.qualifiers.network) : null;
+  return head?.subNetwork ? head.network : null;
+}
+
 /**
- * Whether a sub-network's item leaves out a reading of its network that prints no sub-network and matches its material
- * and size: the plan does not say which sub-network that run belongs to, so the item's value may be partial.
+ * Whether a sub-network's item may have a partial value: one naming a sub-network the plan does not print always (the
+ * runs without a sub-network it is given are not all its own); one the plan prints where a reading of its network that
+ * prints no sub-network matches its material and size (the plan does not say which sub-network that run belongs to).
  */
 function leavesOutUnlabelled(item: PosteReadingItem, readings: readonly PosteVectorReading[], printed: PrintedSubNetworks) {
   const own = subNetworkPoste(item, printed);
-  if (!own) return false;
+  if (!own) return unprintedSubNetwork(item) !== null;
   const asNetwork = { ...item, qualifiers: { ...item.qualifiers, network: NETWORKS[own.network].aliases[0] } };
   return readings.some((reading) => reading.kind !== "surface" && !reading.subNetwork && vectorMatches(asNetwork, reading, new Map()));
 }

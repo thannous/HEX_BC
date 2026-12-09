@@ -108,14 +108,23 @@ describe("sub-network of a label head", () => {
     ["EF Fluxo", "EF"], ["EF Cu22", "EF"], ["EU PVCP", "EU"], ["EF Pe", "EF"], ["EF CU", "EF"],
     ["EF N+1", "EF"], ["EF Niv 1", "EF"], ["EF Niveau 2", "EF"], ["EF étage", "EF"], ["EF Niv1", "EF"],
     ["EF sanitaire", "EF"], ["EF potable", "EF"], ["EF froide", "EF"], ["ECS retour", "ECS"], ["ECS bouclage", "ECS"], ["EF L=12m", "EF"],
+    ["EF 1er étage", "EF"], ["EF 2e", "EF"], ["EF 2ème", "EF"], ["EF-2", "EF"],
   ] as const)("reads « %s » as its network %s alone", (head, network) => {
     expect(networkOfHead(head)).toEqual({ network, subNetwork: null });
     const label = `${head} - cuivre DN 22`;
     expect(subNetworkOfLabel(label, network)).toBeNull();
   });
 
+  it("keeps the number that ends a word of a sub-network, so that two lots or buildings stay apart", () => {
+    for (const head of ["EF-Lot 2", "EF Lot 1", "EF Bât 1", "EF Bât 2", "EF Bur. 2"]) {
+      expect(networkOfHead(head), head).toEqual({ network: "EF", subNetwork: head });
+    }
+    expect(foldSubNetwork(networkOfHead("EF Lot 1")!.subNetwork!)).not.toBe(foldSubNetwork(networkOfHead("EF Lot 2")!.subNetwork!));
+    expect(networkOfHead("EF-Lot 2 - cuivre DN 22".split(" - ")[0]!)?.subNetwork).toBe("EF-Lot 2");
+  });
+
   it("keeps a sub-network followed by a size, a level or a material", () => {
-    for (const head of ["EF-Nord 16x2", "EF-Nord 22", "EF-Nord Fluxo", "EF-Nord N+1", "EF-Nord Cu22", "EF N+1 Nord"]) {
+    for (const head of ["EF-Nord 16x2", "EF-Nord DN22", "EF-Nord Fluxo", "EF-Nord N+1", "EF-Nord Cu22", "EF N+1 Nord"]) {
       expect(networkOfHead(head)?.subNetwork, head).toBe(head === "EF N+1 Nord" ? "EF Nord" : "EF-Nord");
     }
   });

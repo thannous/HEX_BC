@@ -362,7 +362,6 @@ const LEVEL_WORD = /^(?:[RN][+-]\d{1,2}|SS\d{1,2}|SOUS-SOL)$/i;
 const HEAD_STOP = new RegExp([
   String.raw`\bDN\s*-?\s*\d`, "[Øø⌀∅]", String.raw`(?<![\p{L}\p{N}])[Oo]\s*\d`,
   String.raw`(?<![\p{N}.,])\d+(?:[.,]\d+)?\s*(?:[x×]\s*\d|\/\s*\d|mm\b|["”″])`,
-  String.raw`(?<=\s)\d+(?:[.,]\d+)?(?![\p{L}\p{N}])`,
   String.raw`\bpouces?\b`, String.raw`\b[EeÉé]p(?:ais|aisseur)?\b`, String.raw`(?<![\p{L}\p{N}])L\s*=`, String.raw`\+(?!\d)`, "[(,;:]",
 ].join("|"), "u");
 // Materials a plan prints in a head that the vocabulary's patterns do not read, in any case: a trade name of multilayer
@@ -417,8 +416,15 @@ function headStop(text: string) {
   const stops = [HEAD_STOP.exec(text)?.index, HEAD_MATERIAL_STOP.exec(text)?.index, ...MATERIAL_PATTERNS.map(({ pattern }) => pattern.exec(text)?.index)];
   const plain = stripAccents(text);
   for (const { pattern } of MATERIAL_ALIAS_PATTERNS) for (const found of plain.matchAll(pattern)) stops.push(found.index);
+  // A bare number is a size only right after a network's code or alias (« EF 22 », « EU 100 PVC »): after another word it
+  // belongs to it (« EF Lot 2 », « EF Bât 1 »).
+  for (const found of text.matchAll(BARE_NUMBER)) {
+    const before = text.slice(0, found.index).trimEnd().split(/[\s\-/.]+/).at(-1) ?? "";
+    if (NETWORK_TOKENS[normalizeToken(before)] !== undefined || NAMED_BY.has(foldSubNetwork(before))) stops.push(found.index);
+  }
   return Math.min(text.length, ...stops.filter((index): index is number => index !== undefined));
 }
+const BARE_NUMBER = /(?<=\s)\d+(?:[.,]\d+)?(?![\p{L}\p{N}])/gu;
 
 /** The words of a head with where each starts and ends (« R-1 » is one word, not a return and a 1). */
 function headWords(head: string) {
@@ -474,11 +480,11 @@ export function networkOfHead(text: string): NetworkHead | null {
 const MATERIAL_WORD = /^(?:CU\d*|CUIVRE|PE|PER|PEX|PEHD|PE100|PVC[A-Z]*|FLUXO|MULTICOUCHE|INOX|ACIER|FONTE|SMU|GALVA[A-Z]*)$/;
 
 /**
- * A segment that never makes a sub-network on its own: one without a letter (a size, « 22 »), a material, a level
- * (« N+1 », « Niv1 »), a length (« L=12M ») or a word that qualifies the fluid or the run (QUALIFIER_WORDS).
+ * A segment that never makes a sub-network on its own: one without a letter (a size, « 22 »), an ordinal (« 1er »,
+ * « 2ème »), a material, a level (« N+1 », « Niv1 »), a length (« L=12M ») or a word that qualifies the fluid or the run (QUALIFIER_WORDS).
  */
 function neutralSegment(segment: string) {
-  return !/[A-Z]/.test(segment) || MATERIAL_WORD.test(segment) || LEVEL_WORD.test(segment) || /^(?:NIV|NIVEAU)\d{0,2}$/.test(segment)
+  return !/[A-Z]/.test(segment) || /^\d+(?:ER|ERE|E|EME|ND|NDE)$/.test(segment) || MATERIAL_WORD.test(segment) || LEVEL_WORD.test(segment) || /^(?:NIV|NIVEAU)\d{0,2}$/.test(segment)
     || /^L=/.test(segment) || QUALIFIER_WORDS.has(segment) || PLACE_WORDS.has(segment);
 }
 
