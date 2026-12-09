@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { vectorSymbolHits, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
 import type { VectorPageExtraction } from "./vectors/extraction";
@@ -41,4 +41,44 @@ it("gives the copies without doubt first, then the questions by likelihood, and 
   const kept = vectorSymbolHits(page, pattern, performance.now() + 5_000, { index, keep: ({ x }) => x < 100 });
   expect(kept.hits.map(({ x }) => x)).toEqual([5, 45, 85]);
   expect(kept.setAside).toBe(0);
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+// Two copies of one symbol, each a fill under its own outline, a stem and lettering on two lines, behind a small decoy:
+// mirrored, the lettering reads its lines the other way round (« CD AB »), so each copy is set aside under its mirrored
+// poses and kept under the others. A slice may start on a copy's last, mirrored, pose: it is still kept.
+it("counts no copy set aside across slices when another pose of it is kept, its fill absorbed in its outline", async () => {
+  const black = { layer: null, color: "#000000" }, fill = { layer: null, color: "#000000", fill: true };
+  const rectangle = (x: number) => [x, 0, x + 20, 0, x + 20, 12, x, 12];
+  const symbol = (x: number) => [
+    { xy: rectangle(x), closed: true, group: 1 }, { xy: rectangle(x), closed: true, group: 0 },
+    { xy: [x + 6, 6, x + 14, 6], closed: false, group: 0 },
+  ];
+  const drawn = [{ xy: [300, 0, 301, 0, 301, 1, 300, 1], closed: true, group: 0 }, ...symbol(0), ...symbol(60)];
+  let at = 0;
+  const lettered = {
+    width: 400, height: 100, page: 1,
+    paths: drawn.map(({ xy, closed, group }) => {
+      const path = { group, start: at, count: xy.length / 2, closed };
+      at += path.count;
+      return path;
+    }),
+    points: Float32Array.from(drawn.flatMap(({ xy }) => xy)),
+    groups: [black, fill],
+    layers: [],
+    texts: [0, 60].flatMap((x) => [{ str: "AB", x: x + 4, y: 5, width: 8, height: 3, angle: 0 },
+      { str: "CD", x: x + 4, y: 10, width: 8, height: 3, angle: 0 }]),
+  } as unknown as VectorPageExtraction;
+  const index = indexSymbolPage(lettered);
+  const pattern = index.pattern([2, 3]);
+  const whole = vectorSymbolHits(lettered, pattern, performance.now() + 5_000, { index });
+  expect(whole.hits.map(({ x, doubts, pathIds }) => [x, doubts, pathIds])).toEqual([[10, [], [1, 2, 3]], [70, [], [4, 5, 6]]]);
+  expect(whole.setAside).toBe(0);
+  // Every slice pauses at its first check (every 16 attempts): one starts on the first copy's last, mirrored, pose.
+  let clock = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (clock += 100));
+  const sliced = await vectorSymbolHitsInSlices(lettered, pattern, Number.MAX_SAFE_INTEGER, { index, aborted: () => false });
+  expect(sliced.hits).toEqual(whole.hits);
+  expect(sliced.setAside).toBe(0);
 });
