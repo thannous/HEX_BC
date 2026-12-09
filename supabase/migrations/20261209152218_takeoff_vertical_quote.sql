@@ -69,7 +69,7 @@ revoke all on function private.vertical_native_sources(uuid) from public,anon,au
 -- A manual line is free of the active target. Remember its address solely to require explicit reattachment.
 create table private.takeoff_vertical_retained_lines (
   tenant_id uuid not null, project_id uuid not null, version_id uuid not null references public.estimate_versions(id) on delete cascade,
-  item_id uuid not null, line_id uuid not null references public.estimate_items(id) on delete cascade,
+  item_id uuid not null, line_id uuid not null, -- historical address, retained even if the member deletes the manual line
   receipt_id uuid not null,
   primary key(version_id,item_id),
   foreign key(receipt_id,tenant_id,project_id,version_id)
@@ -243,13 +243,52 @@ language sql stable set search_path='' as $$
     from matched
 $$;
 alter table public.takeoff_item_vertical_parts add column marks jsonb check(marks is null or jsonb_typeof(marks)='array');
+-- Revisions are a fast path. When an unrelated family changes, compare only the runs and evidence of the saved selection.
+create function private.vertical_selection_current(p public.takeoff_item_vertical_parts,register_ integer,stack_ integer)
+returns boolean language plpgsql stable set search_path='' as $$
+declare current_marks jsonb; valid_selection boolean;
+begin
+  if not coalesce(p.active,false) then return false; end if;
+  if (p.register_revision,p.stack_revision)=(register_,stack_) then return true; end if;
+  if p.marks is null then return false; end if;
+  current_marks:=private.vertical_part_marks(p);
+  if not (p.marks @> current_marks and current_marks @> p.marks) then return false; end if;
+  with marked as (
+    select v.id,v.nature,private.takeoff_vertical_route_ok(p.tenant_id,p.project_id,
+      (select jsonb_agg(jsonb_build_object('bottom_level_id',r.bottom_level_id,'top_level_id',r.top_level_id) order by r.position)
+       from public.takeoff_vertical_runs r where r.vertical_id=v.id)) route_ok
+    from public.takeoff_verticals v join jsonb_array_elements(current_marks) m on v.id=(m->>'id')::uuid
+  ), quantities as (
+    select v.id,selection.line,
+      case when v.route_ok then case when p.measure='slabs' then
+        case when a.building=b.building and a.rank<b.rank then b.rank-a.rank-case when r.crosses_top_slab then 0 else 1 end end
+      else round(r.extra_length_m+case when r.typed_height_m is not null then
+        case when (a.id is not null or r.bottom_level_label is null) and (b.id is not null or r.top_level_label is null)
+             then r.typed_height_m end
+        when a.building=b.building and a.altitude_datum=b.altitude_datum and b.altitude_m>a.altitude_m then b.altitude_m-a.altitude_m end,2) end end q
+    from marked v join public.takeoff_vertical_runs r on r.vertical_id=v.id
+    left join public.takeoff_building_levels a on a.id=r.bottom_level_id left join public.takeoff_building_levels b on b.id=r.top_level_id
+    join jsonb_array_elements(p.lines) selection(line) on selection.line->>'nature'=v.nature
+      and selection.line->>'material_key'=private.vertical_spelling_key(r.material,false)
+      and selection.line->>'diameter_key'=private.vertical_spelling_key(r.diameter,true)
+  )
+  select count(distinct line)=jsonb_array_length(p.lines) and count(distinct id)=p.verticals_count
+    and count(*) filter(where q is null)=p.left_out_count and
+    p.quantity=case when p.measure='slabs' then sum(q) else round(sum(q)/private.takeoff_item_send_length_factor(p.unit),2) end
+    into valid_selection from quantities;
+  return coalesce(valid_selection,false);
+end;
+$$;
+revoke all on function private.vertical_selection_current(public.takeoff_item_vertical_parts,integer,integer) from public,anon,authenticated,service_role;
+
 create function private.freeze_vertical_part_marks() returns trigger language plpgsql set search_path='' as $$
 begin
   if new.active then new.marks:=private.vertical_part_marks(new); end if;
   return new;
 end;
 $$;
-create trigger freeze_vertical_part_marks before insert or update on public.takeoff_item_vertical_parts for each row
+-- PostgreSQL fires same-event triggers by name. The existing direct-writer guard must run first.
+create trigger takeoff_item_vertical_parts_writer_marks before insert or update on public.takeoff_item_vertical_parts for each row
   execute function private.freeze_vertical_part_marks();
 revoke all on function private.vertical_spelling_key(text,boolean),private.vertical_part_marks(public.takeoff_item_vertical_parts),
   private.freeze_vertical_part_marks() from public,anon,authenticated,service_role;
@@ -351,6 +390,8 @@ declare
   action_ text:='set';
   status_ text:='not_sent';
   decision text:=p_choice->>'action';
+  selection_current boolean;
+  identity_changed boolean;
   unit_ text;
   historical record;
   kept_line uuid;
@@ -361,6 +402,7 @@ begin
   select * into entry from public.takeoff_list_revision_entries e where e.revision_id=p_revision.id and e.item_id=p_item;
   select * into source from public.takeoff_item_vertical_parts v where
     (v.tenant_id,v.project_id,v.item_id)=(p_tenant,p_project,p_item);
+  selection_current:=private.vertical_selection_current(source,p_register,p_stack);
   select * into prior from public.takeoff_item_vertical_send_parts v where
     (v.tenant_id,v.project_id,v.version_id,v.item_id)=(p_tenant,p_project,p_version,p_item)
     order by (v.state='live') desc,v.created_at desc,v.id limit 1;
@@ -423,9 +465,15 @@ begin
     private.takeoff_item_send_composed(reference,held+coalesce(sent.quantity,0),protective,factor) else reference end;
   line.source_metadata:=historical.metadata;
   expected:=private.geometry_net_send_quantity(line,expected,null,'{}','[]');
+  identity_changed:=target.id is not null and
+    (target.network is distinct from private.takeoff_item_send_folded(entry.qualifiers->>'network')
+     or target.material is distinct from private.takeoff_item_send_folded(entry.qualifiers->>'material')
+     or target.diameter is distinct from private.takeoff_item_send_folded(entry.qualifiers->>'diameter')
+     or (entry.measurement_basis is not null and target.basis is not null
+       and target.basis is distinct from private.takeoff_item_send_folded(entry.measurement_basis)));
   if sent.id is not null then
     status_:=case when source.active and source.revision=sent.source_revision and not p_hidden and entry.item_id is not null
-      and source.register_revision=p_register and source.stack_revision=p_stack and line.id is not null
+      and selection_current and not identity_changed and line.id is not null
       and line.quantity=expected and private.takeoff_item_send_unit(line.unit_code)=unit_
       and private.takeoff_unit_token(entry.expected_unit)=private.takeoff_unit_token(source.unit)
       then 'sent' else 'stale' end;
@@ -457,7 +505,8 @@ begin
   elsif p_hidden then reason:='La part est masquée dans le total retenu de l’affaire.';
   elsif private.takeoff_unit_token(entry.expected_unit) is distinct from private.takeoff_unit_token(source.unit)
     or unit_ is null then reason:='L’unité du poste a changé.';
-  elsif source.register_revision<>p_register or source.stack_revision<>p_stack then reason:='Rubrique modifiée. Mettez à jour la part du poste.';
+  elsif identity_changed then reason:='Le réseau, le matériau, le diamètre ou la base de mesure de la cible a changé.';
+  elsif not selection_current then reason:='Rubrique modifiée. Mettez à jour la part du poste.';
   elsif (sent.id is not null or kept_line is not null) and line.id is null then reason:='Ligne supprimée. Seul le retrait est possible.';
   elsif line.id is not null and private.takeoff_item_send_unit(line.unit_code) is distinct from unit_ then reason:='L’unité de la ligne a changé.';
   elsif historical.ambiguous then reason:='Un bloc historique recouvre partiellement un apport de plan.';
@@ -716,7 +765,6 @@ end;
 $$;
 revoke all on function public.confirm_takeoff_vertical_send(uuid,uuid,uuid,uuid,boolean,jsonb,uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function public.confirm_takeoff_vertical_send(uuid,uuid,uuid,uuid,boolean,jsonb,uuid,text,jsonb) to service_role;
-commit;
 
 -- Read only the journal for lines in this version. Aggregation happens before PostgREST pagination.
 create function public.read_takeoff_vertical_line_sources(p_tenant uuid,p_project uuid,p_version uuid,p_lines uuid[])
@@ -764,3 +812,4 @@ returns jsonb language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.read_takeoff_vertical_statuses(uuid,uuid,uuid[]) from public,anon,service_role;
 grant execute on function public.read_takeoff_vertical_statuses(uuid,uuid,uuid[]) to authenticated;
+commit;

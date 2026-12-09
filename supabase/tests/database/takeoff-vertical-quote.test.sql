@@ -39,6 +39,12 @@ select throws_ok($q$select public.preview_takeoff_vertical_send(pg_temp.f(11),pg
   '42501','REDISTRIBUTION_FORBIDDEN','same member cannot choose their other company');
 select throws_ok($q$select public.preview_takeoff_vertical_send(pg_temp.f(10),pg_temp.f(3),pg_temp.f(20),pg_temp.f(900),true,'[]')$q$,
   '42501','REDISTRIBUTION_FORBIDDEN','viewer cannot prepare a write');
+select throws_ok($q$select public.preview_takeoff_vertical_send(pg_temp.f(10),pg_temp.f(1),pg_temp.f(20),pg_temp.f(900),true,
+  jsonb_build_array(jsonb_build_object('item_id',pg_temp.f(330),'action','set')))$q$,'22023','VERTICAL_SEND_INVALID',
+  'choosing a poste in the other company reveals no quantity or receipt');
+select throws_ok($q$select public.confirm_takeoff_vertical_send(pg_temp.f(10),pg_temp.f(1),pg_temp.f(20),pg_temp.f(900),true,
+  pg_temp.quote_choices(),pg_temp.f(902),repeat('0',64),'{}')$q$,'40001','VERTICAL_SEND_REQUEST_CONFLICT',
+  'reusing a receipt key for another request discloses no result');
 select is((select count(*) from pg_constraint where conrelid='public.takeoff_item_vertical_send_parts'::regclass
   and confrelid='public.takeoff_item_send_receipts'::regclass),1::bigint,'one unambiguous relationship to receipts');
 \ir ../fixtures/vertical-quote-vectors.sql
@@ -104,6 +110,20 @@ select ok((select pg_temp.quote_op(version_id,'set')#>>'{plan,lines,0,reason}' f
 select is(pg_temp.confirm_op(pg_temp.f(900),'set','{"reattach":true,"recompose":true}',914,3444,3444)#>>'{lines,0,estimate_item_id}',
   (select line_id::text from first_vertical),'explicit reattachment uses the same ID');
 select is((select count(*) from public.estimate_items where version_id=pg_temp.f(900) and item_type='line'),1::bigint,'no second priced line');
+-- An unrelated saved family is harmless even when the register generation advances. A changed mark at equal quantity matters.
+insert into public.takeoff_verticals(id,tenant_id,project_id,rank,nature,number,set_by,set_at)
+  values(pg_temp.f(951),pg_temp.f(10),pg_temp.f(20),0,'EU','1',pg_temp.f(1),now());
+insert into public.takeoff_vertical_runs(tenant_id,project_id,vertical_id,position,crosses_top_slab,typed_height_m,material,diameter)
+  values(pg_temp.f(10),pg_temp.f(20),pg_temp.f(951),0,true,3.2,'PVC','Ø100');
+select pg_temp.write(1,pg_temp.cmd('set',952,300,0,pg_temp.part(3.2,'ml','length',null,
+  jsonb_build_array(pg_temp.lines()->0))||'{"verticals_count":1}'::jsonb));
+insert into public.takeoff_verticals(id,tenant_id,project_id,rank,nature,number,set_by,set_at)
+  values(pg_temp.f(953),pg_temp.f(10),pg_temp.f(20),1,'EP','1',pg_temp.f(1),now());
+select ok((select private.vertical_selection_current(p,p.register_revision+1,p.stack_revision)
+  from public.takeoff_item_vertical_parts p where p.item_id=pg_temp.f(300)),'unchanged EU selection survives an unrelated EP edit');
+update public.takeoff_verticals set number='2' where id=pg_temp.f(951);
+select ok(not (select private.vertical_selection_current(p,p.register_revision+1,p.stack_revision)
+  from public.takeoff_item_vertical_parts p where p.item_id=pg_temp.f(300)),'renamed mark changes the evidence at equal quantity');
 grant select on first_vertical to authenticated;
 select pg_temp.sign_in(3);
 set local role authenticated;

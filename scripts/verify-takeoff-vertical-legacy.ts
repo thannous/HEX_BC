@@ -20,6 +20,7 @@ async function main() {
   const git = (...args:string[]) => execFileSync("git",["-C",legacy,...args],{encoding:"utf8"}).trim();
   assert.equal(git("rev-parse","HEAD"), git("rev-parse",reference+"^{commit}"));
   assert.equal(git("status","--porcelain","--untracked-files=normal"),"");
+  const processEnvironment = createLocalCiEnvironment(process.env);
   await runLocalSupabaseCi({
     delegatedDatabaseChecks:"the separate complete pgTAP and RLS campaign",
     async runApplication(env) {
@@ -53,7 +54,7 @@ async function main() {
       const origin = `http://127.0.0.1:${port}`;
       const child = spawn(process.execPath,["node_modules/next/dist/bin/next","dev","--webpack","--hostname","127.0.0.1","--port",String(port)],{
         cwd:legacy,stdio:["ignore","ignore","ignore"],env:{
-          ...createLocalCiEnvironment(process.env),NEXT_TELEMETRY_DISABLED:"1",NEXT_PUBLIC_SUPABASE_URL:backend.origin,
+          ...processEnvironment,NEXT_TELEMETRY_DISABLED:"1",NEXT_PUBLIC_SUPABASE_URL:backend.origin,
           NEXT_PUBLIC_SUPABASE_ANON_KEY:env.NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY:env.SUPABASE_SERVICE_ROLE_KEY,
           TAKEOFF_MODULE_ENABLED_BY_DEFAULT:"1",E2E_TELEMETRY_DISABLED:"1",
         },

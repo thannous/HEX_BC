@@ -488,6 +488,6 @@
     "20261209042524_dpgf_import_imposed_pu.sql": "4572e94ef3298fb3f3803164f5e8f4c8a04698482fd9e8540ffe7aac19aaa4e1",
     "20261209055226_takeoff_plan_trace_confirmed_copy.sql": "9741920a36fbb0cc7d4b499048be2c84bb9dfba8bcd2ecc00ec079e7091bf942",
     "20261209095903_takeoff_item_vertical_parts.sql": "c2ee2ab2fd491d612b864de3ee9b50d6cba6e1b39201b640a3f28f7702aec96b",
-    "20261209152218_takeoff_vertical_quote.sql": "bec394c69bab35b69b3123b55828c1b29d2ed0754e8145536a61a3993b4f0039"
+    "20261209152218_takeoff_vertical_quote.sql": "9d63de57b42f29d97747d0cc1199e277668bae40335be9932bf6408d7c63ee6a"
   }
 }

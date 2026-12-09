@@ -332,7 +332,7 @@ export type VerticalPartCheck =
  * The comparison of a part with the rubric as read now, for the poste in its unit now; null once the part's unit no
  * longer takes its measure.
  */
-export function checkVerticalPart(part: Pick<ItemVerticalPart, "measure" | "quantity" | "unit" | "scope" | "lines">,
+export function checkVerticalPart(part: Pick<ItemVerticalPart, "measure" | "quantity" | "unit" | "scope" | "lines"> & Partial<Pick<ItemVerticalPart,"verticals" | "leftOut">>,
   stored: StoredVerticalRegister, posteUnit: string | null): VerticalPartCheck | null {
   if (!verticalPartInPosteUnit(part.unit, posteUnit)) return { kind: "unit", part: part.unit, poste: posteUnit?.trim() || null };
   if (posteVerticalMeasure(part.unit) !== part.measure) return null;
@@ -346,7 +346,8 @@ export function checkVerticalPart(part: Pick<ItemVerticalPart, "measure" | "quan
   const now = rubricQuantity(selection.total, part.measure, part.unit);
   if (now === null) return null;
   const same = part.measure === "length" ? Math.abs(now - part.quantity) < 0.005 : now === part.quantity;
-  if (same) return { kind: "equal", leftOut: selection.leftOut };
+  if (same && (part.verticals === undefined || part.verticals === selection.verticals)
+    && (part.leftOut === undefined || part.leftOut === selection.leftOut)) return { kind: "equal", leftOut: selection.leftOut };
   // Written in the poste's spelling of the unit (the same unit, another case or space): the one the server compares.
   const facts = verticalPartFacts(view, selection, part.measure, posteUnit?.trim() || part.unit);
   if (!facts) return { kind: "gone", missing: [], leftOut: selection.leftOut };
