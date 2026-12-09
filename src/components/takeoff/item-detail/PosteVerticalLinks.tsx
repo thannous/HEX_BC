@@ -167,7 +167,7 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
                     const name = `${line.nature} · ${line.material} · ${line.diameter}`;
                     return (
                       <li key={line.key}>
-                        <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2">
+                        <label className="flex min-h-11 cursor-pointer items-center gap-2 py-2">
                           <input type="checkbox" className="size-4 shrink-0" checked={keys.has(line.key)} disabled={busy}
                             onChange={(event) => toggle(line.key, event.target.checked)} />
                           <span className="min-w-0 flex-1">
