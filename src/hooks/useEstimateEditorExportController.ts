@@ -237,9 +237,12 @@ export function useEstimateEditorExportController(input: {
     });
   }, [runStreamingExport]);
 
+  // An issued version (sent, accepted, archived) exports its frozen document: it has no pending change to save, and its
+  // save is blocked. Only an editable draft is saved first.
+  const isDraft = version?.status === "draft";
   const exportDpgfClient = useCallback(async () => {
     if (isExporting || !isV3) return;
-    if (flushBeforeClientExport && !(await flushBeforeClientExport())) {
+    if (isDraft && flushBeforeClientExport && !(await flushBeforeClientExport())) {
       reportError("Enregistrez les modifications du devis avant d'exporter le DPGF client.");
       return;
     }
@@ -249,7 +252,7 @@ export function useEstimateEditorExportController(input: {
       logMessage: "Erreur lors de l'export DPGF client.",
       fallbackMessage: "Impossible d'exporter le DPGF client.",
     });
-  }, [flushBeforeClientExport, isExporting, isV3, reportError, runStreamingExport]);
+  }, [flushBeforeClientExport, isDraft, isExporting, isV3, reportError, runStreamingExport]);
 
   const exportBdc = useCallback(async () => {
     await runStreamingExport({
