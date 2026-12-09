@@ -71,6 +71,8 @@ const STALE_MESSAGES: Record<string, string> = {
   quantity_changed: "La quantité qu’écrirait l’envoi n’est plus celle de l’aperçu.",
   target_changed: "La ligne qui recevrait un poste a changé depuis l’aperçu.",
   target_claimed: "Une ligne du devis est déjà alimentée pour un autre poste.",
+  vertical_contract_required: "Une part des liaisons verticales est déjà au devis. Rouvrez l’aperçu pour la prendre en compte.",
+  vertical_reattach_required: "Rattachez d’abord la ligne conservée depuis la rubrique des liaisons verticales.",
   target_unproven: "Une ligne du DPGF ne peut pas recevoir ce poste : rien ne prouve qu’elle vient de sa ligne du DPGF.",
   entry_suspended: "La quantité saisie sur une ligne est inférieure à la quantité retenue.",
   dpgf_reference_unread: "La quantité du DPGF d’une ligne a changé depuis l’aperçu.",

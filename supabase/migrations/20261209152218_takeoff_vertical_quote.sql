@@ -148,10 +148,10 @@ begin
     join jsonb_array_elements(job_parts) j on (j->>'item_id')::uuid=v.item_id
     where v.tenant_id=tenant and v.version_id=target_version and v.state='live')
     and plan->'version' is distinct from '2'::jsonb then
-    raise exception 'TAKEOFF_VERTICAL_CONTRACT_REQUIRED' using errcode='40001';
+    raise exception 'TAKEOFF_ITEM_SEND_PREVIEW_STALE' using errcode='40001', detail='{"reason":"vertical_contract_required"}';
   end if;
   if exists(select from private.takeoff_vertical_retained_lines k join jsonb_array_elements(plan->'targets') j on (j->>'item_id')::uuid=k.item_id
-    where k.version_id=target_version and k.tenant_id=tenant) then raise exception 'TAKEOFF_VERTICAL_REATTACH' using errcode='40001'; end if;
+    where k.version_id=target_version and k.tenant_id=tenant) then raise exception 'TAKEOFF_ITEM_SEND_PREVIEW_STALE' using errcode='40001', detail='{"reason":"vertical_reattach_required"}'; end if;
   if plan->>'version'='2' and private.vertical_plan_facts(tenant,target_version,job_parts) is distinct from plan->'sent_verticals' then
     raise exception 'TAKEOFF_VERTICAL_CHANGED' using errcode='40001';
   end if;
@@ -479,6 +479,15 @@ begin
       then 'sent' else 'stale' end;
   end if;
   if decision='withdraw' then
+    if line.id is not null then
+      usage_kind:=case when exists(select from public.purchase_order_items i where i.source_estimate_item_id=line.id)
+          or exists(select from private.estimate_purchase_transfers t where t.source_item_id=line.id) then 'achat'
+        when line.id=any(private.takeoff_redistribution_used_lines(array[line.id])) then 'utilisée'
+        when private.takeoff_redistribution_edited(line) or coalesce(line.pu_ht_cents,0)<>0
+          or coalesce(line.imposed_pu_ht_cents,0)<>0 or line.quantity is distinct from expected
+          or exists(select from public.takeoff_item_send_receipts r where r.id=target.created_by_receipt_id and r.command_kind='copy'
+            and (r.write_plan->'protected_targets' is null or r.write_plan->'protected_targets' @> jsonb_build_array(jsonb_build_array(p_item,target.breakdown,target.compartment_key)))) then 'chiffrée ou modifiée' end;
+    end if;
     action_:='withdraw';
     if sent.id is null then reason:='Aucune part envoyée à retirer.';
     elsif line.id is null then action_:='detach'; reason:=null;
@@ -488,13 +497,6 @@ begin
       if plan_count>0 then action_:='detach';
       else action_:='keep'; end if;
     elsif mode_<>'dpgf' and plan_count=0 then
-      usage_kind:=case when exists(select from public.purchase_order_items i where i.source_estimate_item_id=line.id)
-          or exists(select from private.estimate_purchase_transfers t where t.source_item_id=line.id) then 'achat'
-        when line.id=any(private.takeoff_redistribution_used_lines(array[line.id])) then 'utilisée'
-        when private.takeoff_redistribution_edited(line) or coalesce(line.pu_ht_cents,0)<>0
-          or coalesce(line.imposed_pu_ht_cents,0)<>0 or line.quantity is distinct from expected
-          or exists(select from public.takeoff_item_send_receipts r where r.id=target.created_by_receipt_id and r.command_kind='copy'
-            and (r.write_plan->'protected_targets' is null or r.write_plan->'protected_targets' @> jsonb_build_array(jsonb_build_array(p_item,target.breakdown,target.compartment_key)))) then 'chiffrée ou modifiée' end;
       action_:=case when usage_kind is null then 'delete' else 'keep' end;
     end if;
     if action_ in ('keep','detach') and line.id is not null and not coalesce((p_choice->>'keep')::boolean,false) then
@@ -535,6 +537,7 @@ begin
         jsonb_strip_nulls(jsonb_build_object('marks',private.vertical_part_marks(source))) else '{}'::jsonb end end,
     'previous',case when sent.id is not null then to_jsonb(sent) end,'mode',mode_,'compartment',compartment,
     'sections',path,'list_sections',entry.sections,'with_dpgf',p_with_dpgf,'unit',unit_,
+    'line_unit',case when line.id is null then unit_ else line.unit_code end,
     'basis',private.takeoff_item_send_folded(entry.measurement_basis),'network',private.takeoff_item_send_folded(entry.qualifiers->>'network'),
     'material',private.takeoff_item_send_folded(entry.qualifiers->>'material'),'diameter',private.takeoff_item_send_diameter(entry.qualifiers->>'diameter'),
     'plan_quantity',held,'reference',reference,'gap',gap,'review_gap',gap_review,'expected_quantity',expected,
@@ -685,7 +688,8 @@ begin
       compartment_key='vacated:'||t.id where t.id=target_ and t.version_id=p_version;
     perform set_config('mergeone.vertical_withdrawal','',true);
   end if;
-  return jsonb_build_object('item_id',item_,'target_id',target_,'estimate_item_id',line_,'action',action_,'usage',l->'usage',
+  return jsonb_build_object('item_id',item_,'label',l->'label','line_unit',l->'line_unit',
+    'target_id',target_,'estimate_item_id',line_,'action',action_,'usage',l->'usage',
     'old_part_id',previous_,'new_part_id',part_,'quantity_before',l->'quantity_before','quantity_after',l->'quantity_after','ht_before',l->'ht_before');
 end;
 $$;

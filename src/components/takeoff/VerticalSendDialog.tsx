@@ -148,8 +148,8 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
           <h3>Envoi confirmé</h3>
           <p>Reçu {receipt.receipt_id}</p>
           {receipt.lines.map(line => <p key={line.item_id}>
-            <strong>{receiptDecision[line.action]}</strong>{line.usage ? ` · Usage : ${line.usage}` : ""}<br />
-            {number(line.quantity_before)} → {number(line.quantity_after)} · HT net {amount(line.ht_before,currency)} → {amount(line.ht_after,currency)}
+            <strong>{line.label ? `${line.label} · ` : ""}{receiptDecision[line.action]}</strong>{line.usage ? ` · Usage : ${line.usage}` : ""}<br />
+            {number(line.quantity_before)} → {number(line.quantity_after)} {line.line_unit} · HT net {amount(line.ht_before,currency)} → {amount(line.ht_after,currency)}
             {line.estimate_item_id && line.action!=="delete" && <Link className="ml-2 underline" href={takeoffItemSendLandingHref(receipt.version_id,{
               lines_written:[line.estimate_item_id],sections_created:[],
             })}>Ouvrir la ligne du devis</Link>}
@@ -178,8 +178,8 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
               {source && <p>{source.scope_kind==="shaft" ? `GT ${source.shaft_number} · ` : ""}{source.lines.map(l=>[l.nature,l.material,l.diameter].filter(Boolean).join(" ")).join(", ")}
                 {marks?.length ? ` · ${marks.slice(0,8).map(m=>m.name).join(", ")} (${marks.length} repères)` : ` · ${source.verticals_count} liaisons`}
                 {source.left_out_count ? ` · ${source.left_out_count} tronçons omis` : ""}</p>}
-              <p>Quantité de ligne {number(line.quantity_before)} → {number(line.quantity_after)} {line.unit}
-                {prices && ` · HT net ${amount(prices[0],currency)} → ${amount(prices[1],currency)}`}</p>
+              <p>Quantité de ligne {number(line.quantity_before)} → {number(line.quantity_after)} {line.line_unit}
+                {prices ? ` · HT net ${amount(prices[0],currency)} → ${amount(prices[1],currency)}` : ` · HT net actuel ${amount(line.ht_before,currency)}`}</p>
               {line.reference!==null && <p>Référence DPGF {number(line.reference)} {line.unit}</p>}
               {line.usage && <p>Usage de la ligne : {line.usage}</p>}
               {line.reason && <p>{line.reason}</p>}

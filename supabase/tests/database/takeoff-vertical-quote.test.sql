@@ -127,6 +127,19 @@ select ok((select pg_temp.quote_op(version_id,'set')#>>'{plan,lines,0,reason}' f
 select is(pg_temp.confirm_op(pg_temp.f(900),'set','{"reattach":true,"recompose":true}',914,3444,3444)#>>'{lines,0,estimate_item_id}',
   (select line_id::text from first_vertical),'explicit reattachment uses the same ID');
 select is((select count(*) from public.estimate_items where version_id=pg_temp.f(900) and item_type='line'),1::bigint,'no second priced line');
+-- A changed quote unit cannot be recomposed from metres. The price, use and real line unit must survive the explicit withdrawal.
+savepoint incompatible_unit;
+select set_config('miaouffrage.estimate_v3_writer',pg_temp.f(900)::text,true);
+update public.estimate_items set unit_code='u' where id=(select line_id from first_vertical);
+select is(pg_temp.quote_op(pg_temp.f(900),'set')#>>'{plan,lines,0,reason}','L’unité de la ligne a changé.',
+  'a changed line unit blocks a new send');
+select is((select jsonb_build_array(l->'action',l->'usage',l->'line_unit') from
+  (select pg_temp.quote_op(pg_temp.f(900),'withdraw')#>'{plan,lines,0}' l) q),'["keep","chiffrée ou modifiée","u"]'::jsonb,
+  'the preview shows the actual line unit and the protection on withdrawal');
+select is((select jsonb_build_array(l->'action',l->'usage',l->'line_unit',l->'ht_before',l->'ht_after') from
+  (select pg_temp.confirm_op(pg_temp.f(900),'withdraw','{"keep":true}',958,3444,3444)#>'{lines,0}' l) q),
+  '["keep","chiffrée ou modifiée","u",3444,3444]'::jsonb,'the receipt freezes the unit, use and price it kept');
+rollback to savepoint incompatible_unit;
 -- An unrelated saved family is harmless even when the register generation advances. A changed mark at equal quantity matters.
 insert into public.takeoff_verticals(id,tenant_id,project_id,rank,nature,number,set_by,set_at)
   values(pg_temp.f(951),pg_temp.f(10),pg_temp.f(20),0,'EU','1',pg_temp.f(1),now());

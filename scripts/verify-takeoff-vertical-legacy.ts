@@ -65,7 +65,7 @@ async function main() {
         E2E_TELEMETRY_DISABLED: "1",
       };
       console.log("Compile the original release", git("rev-parse", "HEAD"));
-      execFileSync(process.execPath, ["scripts/next-build.mjs", "--webpack"], {cwd: legacy, env: appEnvironment, stdio: "inherit"});
+      execFileSync(process.execPath, ["--import", "tsx", "scripts/next-build.mjs", "--webpack"], {cwd: legacy, env: appEnvironment, stdio: "inherit"});
       console.log("Previous Next.js build", readFileSync(path.join(legacy, ".next/BUILD_ID"), "utf8").trim());
       const port = Number(process.argv[3] ?? 41361);
       await assertLocalAppPortAvailable(port);
@@ -115,9 +115,9 @@ async function main() {
           assert.equal(preview.data.contract_version,undefined);
           assert.equal(preview.data.confirmable,true,JSON.stringify(preview.data.blocked));
           const sent=await post(base+"confirm",{...choices,request_id:randomUUID(),plan_digest:preview.data.plan_digest});
+          console.log(`old app ${reference}, ${labels[index]}, preview ${preview.status}, confirmation ${sent.status}`);
           assert.equal(sent.status,affected ? 409 : 200,sent.code);
           if (!affected) assert.equal(sent.data.lines_written,1);
-          console.log(`old app ${reference}, ${labels[index]}, preview ${preview.status}, confirmation ${sent.status}`);
         }
         // Old contract can write to the migrated database when the vertical journal is empty.
         await oldSend(0);
