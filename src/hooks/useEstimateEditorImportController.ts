@@ -11,6 +11,7 @@ import {
   type MutableRefObject,
 } from "react";
 
+import { applyEstimatePriceProposals } from "@/lib/estimates/price-proposal-client";
 import { applyEstimatePriceReuse } from "@/lib/estimates/price-reuse-client";
 import {
   applyEstimateStructureDraft,
@@ -33,6 +34,7 @@ import type {
   ImportLinkedDpgfSourceResult,
 } from "@/lib/estimates/schemas";
 import type { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
+import type { PriceProposalApplyInput, PriceProposalApplyResult } from "@/lib/estimates/price-proposal-contracts";
 import type { PriceReuseApplyInput, PriceReuseApplyResult } from "@/lib/estimates/price-reuse-contracts";
 import type { EstimateVersionRow } from "@/lib/estimates/editor-items";
 import { describeV3ConvertedLines } from "@/lib/estimates/v3-converted-lines";
@@ -69,7 +71,8 @@ export type EstimateEditorImportMutation =
   | "estimate-sections"
   | "structure-draft"
   | "linked-dpgf"
-  | "price-reuse";
+  | "price-reuse"
+  | "price-proposal";
 
 /** Reprise des prix confirmée dans le dialogue (docs/metier/reprise-des-prix.md). */
 export type EstimateEditorPriceReuseInput = PriceReuseApplyInput;
@@ -112,6 +115,7 @@ export type EstimateEditorImportController = {
     isImportFromEstimateDialogOpen: boolean;
     isEstimateStructureDraftDialogOpen: boolean;
     isPriceReuseDialogOpen: boolean;
+    isPriceProposalDialogOpen: boolean;
     importSummaryMessage: string | null;
     activeMutation: EstimateEditorImportMutation | null;
   };
@@ -128,6 +132,9 @@ export type EstimateEditorImportController = {
     openPriceReuseDialog: () => boolean;
     closePriceReuseDialog: () => void;
     confirmPriceReuse: (input: EstimateEditorPriceReuseInput) => Promise<void>;
+    openPriceProposalDialog: () => boolean;
+    closePriceProposalDialog: () => void;
+    confirmPriceProposal: (input: PriceProposalApplyInput) => Promise<void>;
     applyEstimateStructureDraft: (
       draftId: string,
       input: ApplyEstimateStructureDraftPayload
@@ -158,6 +165,7 @@ type ScopedImportUiState = {
   isImportFromEstimateDialogOpen: boolean;
   isEstimateStructureDraftDialogOpen: boolean;
   isPriceReuseDialogOpen: boolean;
+  isPriceProposalDialogOpen: boolean;
   isStructureDraftAutoOpenConsumed: boolean;
   importSummaryMessage: string | null;
   activeMutation: EstimateEditorImportMutation | null;
@@ -210,6 +218,7 @@ function createEmptyImportUiState(scopeKey: string): ScopedImportUiState {
     isImportFromEstimateDialogOpen: false,
     isEstimateStructureDraftDialogOpen: false,
     isPriceReuseDialogOpen: false,
+    isPriceProposalDialogOpen: false,
     isStructureDraftAutoOpenConsumed: false,
     importSummaryMessage: null,
     activeMutation: null,
@@ -298,6 +307,7 @@ export function useEstimateEditorImportController({
   const isPriceReuseDialogOpen = isImportUiStateCurrent
     ? scopedImportUiState.isPriceReuseDialogOpen
     : false;
+  const isPriceProposalDialogOpen = isImportUiStateCurrent && scopedImportUiState.isPriceProposalDialogOpen;
   const importSummaryMessage = isImportUiStateCurrent
     ? scopedImportUiState.importSummaryMessage
     : null;
@@ -783,6 +793,44 @@ export function useEstimateEditorImportController({
     [getVersionSnapshot, runStructuralMutation]
   );
 
+  const openPriceProposalDialog = useCallback(() => {
+    if (!canOpenDialog()) return false;
+    setScopedImportUiState({
+      ...createEmptyImportUiState(scopeKey),
+      isPriceProposalDialogOpen: true,
+      isStructureDraftAutoOpenConsumed: true,
+    });
+    return true;
+  }, [canOpenDialog, scopeKey]);
+
+  const closePriceProposalDialog = useCallback(() => {
+    if (!isControllerScopeCurrent() || routeVersionIdRef.current !== routeVersionId) return;
+    setScopedImportUiState((previous) =>
+      previous.scopeKey === scopeKey ? { ...previous, isPriceProposalDialogOpen: false } : previous
+    );
+  }, [isControllerScopeCurrent, routeVersionId, scopeKey]);
+
+  /** « Proposer les prix » confirmé (TI-808) : une écriture atomique du serveur, puis le relevé du brouillon. */
+  const confirmPriceProposal = useCallback(
+    async (input: PriceProposalApplyInput) => {
+      await runStructuralMutation<PriceProposalApplyResult>({
+        kind: "price-proposal",
+        actionLabel: "appliquer les prix proposés",
+        failureMessage: "Impossible d’appliquer les prix.",
+        tokenRefreshFailureMessage: "Impossible de rafraichir le jeton de version après l’application des prix.",
+        execute: (versionId) => {
+          const token = getVersionSnapshot()?.updated_at;
+          if (!token) throw new ExpectedImportOperationError(STALE_OPERATION_MESSAGE);
+          return applyEstimatePriceProposals(versionId, input, token);
+        },
+        getResultVersionId: (result) => result.version.id,
+        getVersionToken: (result) => result.version,
+        buildSummary: (result) => `${result.applied_count} prix appliqué${result.applied_count > 1 ? "s" : ""} depuis « Proposer les prix ».`,
+      });
+    },
+    [getVersionSnapshot, runStructuralMutation]
+  );
+
   const openEstimateStructureDraftDialog = useCallback(() => {
     if (!canOpenDialog()) return false;
     setScopedImportUiState({
@@ -872,6 +920,7 @@ export function useEstimateEditorImportController({
       isImportFromEstimateDialogOpen,
       isEstimateStructureDraftDialogOpen,
       isPriceReuseDialogOpen,
+      isPriceProposalDialogOpen,
       importSummaryMessage,
       activeMutation,
     }),
@@ -881,6 +930,7 @@ export function useEstimateEditorImportController({
       isEstimateStructureDraftDialogOpen,
       isImportFromEstimateDialogOpen,
       isPriceReuseDialogOpen,
+      isPriceProposalDialogOpen,
       isImportingDpgfSource,
       isLoadingLinkedDpgfSource,
       linkedDpgfSource,
@@ -900,6 +950,9 @@ export function useEstimateEditorImportController({
       openPriceReuseDialog,
       closePriceReuseDialog,
       confirmPriceReuse,
+      openPriceProposalDialog,
+      closePriceProposalDialog,
+      confirmPriceProposal,
       applyEstimateStructureDraft: applyStructureDraft,
       clearImportSummary,
     }),
@@ -909,11 +962,14 @@ export function useEstimateEditorImportController({
       closeEstimateStructureDraftDialog,
       closeImportFromEstimateDialog,
       closePriceReuseDialog,
+      closePriceProposalDialog,
       confirmImportFromEstimate,
+      confirmPriceProposal,
       confirmPriceReuse,
       importLinkedDpgfSource,
       openEstimateStructureDraftDialog,
       openImportFromEstimateDialog,
+      openPriceProposalDialog,
       openPriceReuseDialog,
       refreshLinkedDpgfSource,
     ]

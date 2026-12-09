@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  PRICE_BOOK_SOURCE_DESIGNATION,
   suggestPriceBookColumnMapping,
+  UNIT_CONFLICT_MESSAGE,
   validatePriceBookRows,
   type CsvImportRow,
   type PriceBookColumnMapping,
@@ -269,6 +271,131 @@ describe("price book csv import validation with lookups", () => {
 
     expect(result.rejectedRowsCount).toBe(0);
     expect(result.acceptedItems.map((item) => item.unit)).toEqual(["ml", "ml", "U", null]);
+  });
+
+  // The rule of the costing workbook import (unitFromDesignationEnd): without a unit, the one the designation ends with.
+  it("keeps on the offer the unit a designation ends with when the row gives none", async () => {
+    const mmBdc = await validatePriceBookRows(
+      [
+        { ID: "TUBE-INOX-28", Materiau: "Inox", Caracteristique: "Tube soudé (ml)", Precision: "28x1,5", Unite: "",
+          F1_nom: "CEDEO", F1_prix: "12,50" },
+        // The row's unit wins; a size is never a unit.
+        { ID: "TUBE-INOX-28", Caracteristique: "Tube soudé (ml)", Unite: "U", F1_nom: "ARCUS", F1_prix: "12,20" },
+        { ID: "CABLE-3G1.5", Caracteristique: "Câble 3G (1.5 mm)", F1_nom: "CEDEO", F1_prix: "1,10" },
+      ],
+      { F1_nom: "supplier_name", ID: "product_reference", F1_prix: "unit_price" },
+      { profile: "mm_bdc", lookups: TEST_LOOKUPS },
+    );
+    expect(mmBdc.rejectedRowsCount).toBe(0);
+    expect(mmBdc.acceptedItems.map((item) => item.unit)).toEqual(["ml", "U", null]);
+
+    const generic = await validatePriceBookRows(
+      [
+        { fournisseur: "CEDEO", ref: "TUBE-INOX-28", libelle: "Tube inox 28 /ml", prix: "10,00" },
+        { fournisseur: "ARCUS", ref: "CABLE-3G1.5", libelle: "Câble 3G 1.5 mm", prix: "1,00" },
+      ],
+      { fournisseur: "supplier_name", ref: "product_reference", libelle: "product_designation", prix: "unit_price" },
+      { lookups: TEST_LOOKUPS },
+    );
+    expect(generic.rejectedRowsCount).toBe(0);
+    expect(generic.acceptedItems.map((item) => item.unit)).toEqual(["ml", null]);
+  });
+
+  it("lets a filled unit column always win over the designation, in a generic file", async () => {
+    const mapping: PriceBookColumnMapping = {
+      fournisseur: "supplier_name", ref: "product_reference", libelle: "product_designation", unite: "unit", prix: "unit_price",
+    };
+    const result = await validatePriceBookRows(
+      [
+        { fournisseur: "CEDEO", ref: "TUBE-INOX-28", libelle: "Tube acier (ml)", unite: "u", prix: "24,00" },
+        { fournisseur: "ARCUS", ref: "TUBE-INOX-28", libelle: "Tube acier (ml)", unite: "", prix: "24,00" },
+      ],
+      mapping,
+      { lookups: TEST_LOOKUPS },
+    );
+    expect(result.acceptedItems.map((item) => item.unit)).toEqual(["u", "ml"]);
+    expect(result.previewRows.map((row) => [row.metadata?.unit, row.metadata?.unitFromDesignation])).toEqual([["u", false], ["ml", true]]);
+  });
+
+  it("reads no flow, no male thread, but a unit glued after a word, in both formats", async () => {
+    const designations = ["Circulateur 25 m³ / h", "Coude fileté mâle (M)", "Plinthe/ml"];
+    const mmBdc = await validatePriceBookRows(
+      designations.map((designation, index) => ({
+        ID: "TUBE-INOX-28", Caracteristique: designation, F1_nom: "CEDEO", F1_prix: `1${index},00`,
+      })),
+      { F1_nom: "supplier_name", ID: "product_reference", F1_prix: "unit_price" },
+      { profile: "mm_bdc", lookups: TEST_LOOKUPS },
+    );
+    expect(mmBdc.acceptedItems.map((item) => item.unit)).toEqual([null, null, "ml"]);
+    const generic = await validatePriceBookRows(
+      designations.map((designation, index) => ({ fournisseur: "CEDEO", ref: "TUBE-INOX-28", libelle: designation, prix: `1${index},00` })),
+      { fournisseur: "supplier_name", ref: "product_reference", libelle: "product_designation", prix: "unit_price" },
+      { lookups: TEST_LOOKUPS },
+    );
+    expect(generic.acceptedItems.map((item) => item.unit)).toEqual([null, null, "ml"]);
+  });
+
+  it("proposes the unit column for a whole unit header only, and keeps « Prix par unité » a price", () => {
+    for (const header of ["Unité", "Unités", "U", "UOM", "Unité de prix", "Unité d’achat", "unite"]) {
+      expect(suggestPriceBookColumnMapping(["Fournisseur", "Référence", header, "Prix"])[header], header).toBe("unit");
+    }
+    for (const header of ["Nombre d’unités par carton", "Unitaire", "Unit price"]) {
+      expect(suggestPriceBookColumnMapping(["Fournisseur", "Référence", header])[header], header).not.toBe("unit");
+    }
+    expect(suggestPriceBookColumnMapping(["Fournisseur", "Référence", "Prix par unité"])).toMatchObject({ "Prix par unité": "unit_price" });
+  });
+
+  it("shows in the preview the price the validation read, in cents", async () => {
+    const result = await validatePriceBookRows(
+      [{ fournisseur: "CEDEO", ref: "TUBE-INOX-28", prix: "24,000", devise: "USD" }],
+      { fournisseur: "supplier_name", ref: "product_reference", prix: "unit_price", devise: "currency" },
+      { lookups: TEST_LOOKUPS },
+    );
+    expect(result.acceptedItems.map((item) => item.unit_price_cents)).toEqual([2400]);
+    expect(result.previewRows[0]?.unitPriceCents).toBe(2400);
+  });
+
+  it("reads the unit in the file's designation, never in the name of the article it was resolved to", async () => {
+    const mapping: PriceBookColumnMapping = { fournisseur: "supplier_name", libelle: "product_designation", prix: "unit_price" };
+    const lookups: PriceBookLookups = { ...TEST_LOOKUPS, products: [{ id: PRODUCT_ID_1, reference: null, designation: "Tube acier (ml)" }] };
+    // As applyAutomaticResolutions leaves the row: the catalogue's name over the column, the file's designation kept.
+    const result = await validatePriceBookRows(
+      [{ fournisseur: "CEDEO", libelle: "Tube acier (ml)", prix: "24,00", [PRICE_BOOK_SOURCE_DESIGNATION]: "Tube acier galva" }],
+      mapping,
+      { lookups },
+    );
+    expect(result.acceptedItems.map((item) => [item.product_id, item.unit])).toEqual([[PRODUCT_ID_1, null]]);
+  });
+
+  it("holds back the same offer at two units, and says so on each, instead of keeping the first as a duplicate", async () => {
+    const mapping: PriceBookColumnMapping = { fournisseur: "supplier_name", ref: "product_reference", unite: "unit", prix: "unit_price" };
+    const result = await validatePriceBookRows(
+      [
+        { fournisseur: "CEDEO", ref: "TUBE-INOX-28", unite: "u", prix: "24,00" },
+        { fournisseur: "CEDEO", ref: "TUBE-INOX-28", unite: "ml", prix: "24,00" },
+        // The same unit written otherwise is a duplicate, as before.
+        { fournisseur: "CEDEO", ref: "CABLE-3G1.5", unite: "m", prix: "1,00" },
+        { fournisseur: "CEDEO", ref: "CABLE-3G1.5", unite: "ML", prix: "1,00" },
+        // Another article, another price: untouched.
+        { fournisseur: "ARCUS", ref: "TUBE-INOX-28", unite: "u", prix: "24,00" },
+      ],
+      mapping,
+      { lookups: TEST_LOOKUPS },
+    );
+    expect(result.acceptedItems.map((item) => [item.supplier_id, item.product_id, item.unit])).toEqual([
+      [SUPPLIER_ID_1, PRODUCT_ID_2, "m"],
+      [SUPPLIER_ID_2, PRODUCT_ID_1, "u"],
+    ]);
+    expect(result.rejectedRows.map((row) => [row.lineNumber, row.errorCode, row.reason])).toEqual([
+      [2, "UNIT_CONFLICT", UNIT_CONFLICT_MESSAGE],
+      [3, "UNIT_CONFLICT", UNIT_CONFLICT_MESSAGE],
+    ]);
+    expect(UNIT_CONFLICT_MESSAGE).toBe("Même article à deux unités : choisissez l’offre à garder.");
+    expect(result.ignoredRows.map((row) => row.errorCode)).toEqual(["DUPLICATE_CANDIDATE"]);
+    expect(result.previewRows.slice(0, 2).map((row) => [row.status, row.reason])).toEqual([
+      ["invalid", UNIT_CONFLICT_MESSAGE],
+      ["invalid", UNIT_CONFLICT_MESSAGE],
+    ]);
   });
 
   it("parses mm_bdc rows when headers are lowercase variants", async () => {

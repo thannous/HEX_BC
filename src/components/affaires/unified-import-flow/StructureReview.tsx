@@ -107,6 +107,8 @@ export function StructureReview({
   }
 
   if (!preview) return null;
+  // Rows the « PU de vente imposé HT » column leaves without a PU: « Non chiffrée », never at 0 €.
+  const notPricedRows = preview.summary.not_priced_rows;
 
   return (
     <section data-slot="card" className="rounded-card border border-border bg-surface shadow-card p-card" aria-labelledby="structure-review-title">
@@ -119,17 +121,25 @@ export function StructureReview({
             Structure du DPGF
           </h3>
           <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
-            Confirmez les titres détectés. Les lignes ordinaires sans prix seront
-            conservées avec une valeur de 0 €.
+            {notPricedRows > 0
+              ? "Confirmez les titres détectés. Les lignes sans PU de vente imposé seront créées « Non chiffrée », jamais à 0 €."
+              : "Confirmez les titres détectés. Les lignes ordinaires sans prix seront conservées avec une valeur de 0 €."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
           <span className="rounded-full bg-info-subtle px-2 py-1 font-medium text-info">
             {preview.summary.candidate_rows} titre(s)
           </span>
-          <span className="rounded-full bg-warning-subtle px-2 py-1 font-medium text-warning">
-            {preview.summary.zero_price_rows} ligne(s) à 0 €
-          </span>
+          {notPricedRows > 0 ? (
+            <span className="rounded-full bg-warning-subtle px-2 py-1 font-medium text-warning">
+              {notPricedRows} ligne(s) « Non chiffrée »
+            </span>
+          ) : null}
+          {preview.summary.zero_price_rows > 0 || notPricedRows === 0 ? (
+            <span className="rounded-full bg-warning-subtle px-2 py-1 font-medium text-warning">
+              {preview.summary.zero_price_rows} ligne(s) à 0 €
+            </span>
+          ) : null}
           <span className="rounded-full bg-muted px-2 py-1 font-medium text-muted-foreground">
             <UiText value="{count} pied(s) ignoré(s)" values={{ count: preview.summary.ignored_footer_rows }} />
           </span>

@@ -27,6 +27,7 @@ import { Steps, type Step } from "@/components/ui/steps";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import { checkBriefTakeoffScale, type BriefTakeoffCalibration } from "@/lib/takeoff/brief-takeoff-framing";
 import { BatchSheetScales } from "./BatchSheetScales";
+import { withConfirmedSheetScale, type SheetScales } from "@/lib/takeoff/sheet-scale-retained";
 import { TakeoffBuildingLevels } from "./TakeoffBuildingLevels";
 import { getDeclaredPlanReference } from "@/lib/takeoff/plan-revision-identity";
 import {
@@ -361,6 +362,15 @@ export function TakeoffPreparationPage({
     ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || "tous les ouvrages des plans retenus",
   scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : ""].filter(Boolean).join(", ");
   const calibrated = draft.conventions.measurement_basis === "calibrated";
+  /** Retains sheets' ratios, from « Échelles des feuilles » or from a cote pointed in the scale check. */
+  const retainSheetScales = (values: Map<string, SheetScales>) => {
+    const prepared = mode === "measure_all" ? changeTakeoffObjective(draft, [...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]) : draft;
+    onChange({ ...prepared,
+      sources: prepared.sources.map((source) => values.has(source.document_id)
+        ? { ...source, sheet_scales: values.get(source.document_id), confirmed: false } : source),
+      conventions: { ...prepared.conventions, confirmed: false,
+        measurement_basis: prepared.conventions.measurement_basis === "calibrated" ? "calibrated" : "dimensioned" } });
+  };
   // The cote serves a calibrated basis, and « Tout mesurer », whose calibration turns it into explicit measures.
   const calibrationShown = calibrated || mode === "measure_all";
   const calibrationBlock = <section aria-labelledby={`${id}-calibration`} className="takeoff-prep-scale-block">
@@ -513,13 +523,13 @@ export function TakeoffPreparationPage({
         </div>}
         {/* A calibrated basis leads with its cote; any other leads with the sheets' ratios. « Tout mesurer » offers both. */}
         {calibrated && calibrationBlock}
-        <BatchSheetScales projectId={projectId} sources={draft.sources} onApply={values=>{
-          const prepared=mode==="measure_all"?changeTakeoffObjective(draft,[...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]):draft;
-          onChange({...prepared,sources:prepared.sources.map(s=>values.has(s.document_id)?{...s,sheet_scales:values.get(s.document_id),confirmed:false}:s),
-            conventions:{...prepared.conventions,measurement_basis:prepared.conventions.measurement_basis==="calibrated"?"calibrated":"dimensioned",confirmed:false}});
-        }}/>
+        <BatchSheetScales projectId={projectId} sources={draft.sources} onApply={retainSheetScales}/>
         {(!calibrationShown || !scaleTarget || (scaleTarget.requireSinglePagePdf && scaleSource?.page_count == null)) &&
-          <TakeoffScalePreview projectId={projectId} plans={retainedPlans} />}
+          <TakeoffScalePreview projectId={projectId} plans={retainedPlans} onRetain={(sheet) => {
+            // A ratio checked by a cote is retained as the list retains one: the sheet's other ratios stay.
+            const source = draft.sources.find(({ document_id }) => document_id === sheet.documentId);
+            if (source) retainSheetScales(new Map([[sheet.documentId, withConfirmedSheetScale(source.sheet_scales, sheet)]]));
+          }} />}
         {!calibrated && calibrationShown && calibrationBlock}
       </fieldset>}
 
