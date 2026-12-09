@@ -98,10 +98,16 @@ const BASE: StoredVerticalRegister = { revision: 7, stack_revision: 3, levels: L
   column("EV", "1", null, tronçon("RDC", "R+2", "Ø100"), tronçon("R+2", "TOIT", "Ø100")),
   column("EP", "1", null, tronçon("RDC", "R+3", "Ø125")),
 ] };
-/** R+3 corrected two metres higher: 24,50 ml become 28,50 ml. */
+/** R+3 corrected two metres higher: the EU line's 18,50 ml become 22,50 ml (EU and EV: 24,50 become 28,50). */
 const MOVED: StoredVerticalRegister = { ...BASE, revision: 8, stack_revision: 4,
   levels: LEVELS.map((level) => (level.level === "R+3" ? { ...level, altitude_m: 21 } : level)) };
+/** R+3 corrected again, one metre higher still: the EU line gives 24,50 ml. */
+const MOVED_AGAIN: StoredVerticalRegister = { ...BASE, revision: 9, stack_revision: 5,
+  levels: LEVELS.map((level) => (level.level === "R+3" ? { ...level, altitude_m: 22 } : level)) };
+/** The EU and EV lines: the EV column's last tronçon is to complete, so the note's lines leave one out. */
 const NOTE = "Liaisons verticales · EU PVC Ø100 ; EV PVC Ø100 · 3 verticales · rubrique 7, niveaux 3";
+/** The EU line alone: nothing left out. */
+const NOTE_EU = "Liaisons verticales · EU PVC Ø100 · 2 verticales · rubrique 7, niveaux 3";
 const ORIGIN = "Longueur des lignes cochées de la rubrique « Liaisons verticales ».";
 
 type Scenario = { canReview: boolean; sent: boolean; unit: string; verticals: number; register: StoredVerticalRegister; entries: ItemEntryView[];
@@ -188,9 +194,13 @@ describe("TakeoffItemDetailScreen, « Liaisons verticales »", () => {
     fireEvent.click(tool);
     await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
     expect(here()).toBe(address);
-    expect(rubricDialog().getByText("Lignes cochées d’après le poste : PVC, Ø100.")).toBeVisible();
-    expect(line("EV · PVC · Ø100")).toBeChecked();
+    // No network qualifier: the label « Chute EU … » names it; EV, of the same material and diameter, is left to tick.
+    expect(rubricDialog().getByText("Lignes cochées d’après le poste : PVC, Ø100, réseau EU d’après le libellé du poste.")).toBeVisible();
+    expect(line("EV · PVC · Ø100")).not.toBeChecked();
     expect(line("EP · PVC · Ø125")).not.toBeChecked();
+    expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 18,50 ml · 2 verticales");
+    expect(rubricDialog().queryByText(/pas compté dans ce total/)).not.toBeInTheDocument();
+    fireEvent.click(line("EV · PVC · Ø100"));
     expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 24,50 ml · 3 verticales");
     expect(rubricDialog().getByText(/1 tronçon « à compléter » n’est pas compté dans ce total\./)).toBeVisible();
     expect(rubricDialog().getByRole("link", { name: "Compléter la rubrique" }))
@@ -219,9 +229,19 @@ describe("TakeoffItemDetailScreen, « Liaisons verticales »", () => {
     open();
     await settle();
     fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
-    await waitFor(() => expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 10 u · 3 verticales"));
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 10 u" }));
-    await waitFor(() => expect(entryDialog().getByLabelText("Quantité")).toHaveValue("10"));
+    await waitFor(() => expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 6 u · 2 verticales"));
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 6 u" }));
+    await waitFor(() => expect(entryDialog().getByLabelText("Quantité")).toHaveValue("6"));
+  });
+
+  it.each(["ens", "lot", "forfait"])("is not offered on a lump sum (« %s »): slabs are never a quantity of it", async (unit) => {
+    scenario.unit = unit;
+    open();
+    await settle();
+    expect(await tools().findByRole("button", { name: "Saisir une quantité" })).toBeVisible();
+    await settle();
+    expect(tools().queryByRole("button", { name: "Reprendre les liaisons verticales" })).not.toBeInTheDocument();
+    expect(rubric.count).not.toHaveBeenCalled();
   });
 
   it("ticks nothing and says so when no line is the poste's, and retains nothing untouched", async () => {
@@ -240,12 +260,28 @@ describe("TakeoffItemDetailScreen, « Liaisons verticales »", () => {
     fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
     await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
     scenario.register = MOVED;
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 24,50 ml" }));
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 18,50 ml" }));
     await waitFor(() => expect(rubricDialog().getByText(/La rubrique a changé depuis l’ouverture/)).toBeVisible());
-    expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 28,50 ml · 3 verticales");
+    expect(rubricDialog().getByTestId("poste-liaisons-total")).toHaveTextContent("Total : 22,50 ml · 2 verticales");
     expect(screen.queryByRole("dialog", { name: "Saisir une quantité" })).not.toBeInTheDocument();
-    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 28,50 ml" }));
-    await waitFor(() => expect(entryDialog().getByLabelText("Quantité")).toHaveValue("28,50"));
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 22,50 ml" }));
+    await waitFor(() => expect(entryDialog().getByLabelText("Quantité")).toHaveValue("22,50"));
+  });
+
+  it("locks the ticks and the gaine while « Retenir » reads the rubric again", async () => {
+    open();
+    await settle();
+    fireEvent.click(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" }));
+    await waitFor(() => expect(line("EU · PVC · Ø100")).toBeChecked());
+    let release: () => void = () => undefined;
+    rubric.load.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => resolve(ok({ register: scenario.register, qualifiers: scenario.qualifiers }));
+    }));
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 18,50 ml" }));
+    await waitFor(() => expect(line("EV · PVC · Ø100")).toBeDisabled());
+    expect(rubricDialog().getByLabelText("Gaine")).toBeDisabled();
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeInTheDocument());
   });
 
   it("is not offered on a poste in m², beside « Saisir », and the rubric is not read", async () => {
@@ -259,9 +295,9 @@ describe("TakeoffItemDetailScreen, « Liaisons verticales »", () => {
   });
 
   it.each([
-    ["a member who only reads", () => { scenario.canReview = false; }],
-    ["a poste whose plan is sent to the estimate", () => { scenario.sent = true; }],
-  ])("is not offered, as « Saisir » is not, to %s", async (_case, given) => {
+    ["a member who may read but not review", () => { scenario.canReview = false; }, false],
+    ["a poste whose plan is sent to the estimate", () => { scenario.sent = true; }, true],
+  ])("is not offered, as « Saisir » is not, to %s", async (_case, given, counted) => {
     given();
     open();
     await settle();
@@ -269,6 +305,8 @@ describe("TakeoffItemDetailScreen, « Liaisons verticales »", () => {
     await settle();
     expect(evidence().queryByRole("button", { name: "Reprendre les liaisons verticales" })).not.toBeInTheDocument();
     expect(evidence().queryByRole("button", { name: "Saisir une quantité" })).not.toBeInTheDocument();
+    // A member without the review right never reads the rubric for it.
+    if (!counted) expect(rubric.count).not.toHaveBeenCalled();
   });
 
   it("is not offered while the affaire's rubric holds no vertical", async () => {
@@ -279,6 +317,10 @@ describe("TakeoffItemDetailScreen, « Liaisons verticales »", () => {
     await waitFor(() => expect(rubric.count).toHaveBeenCalled());
     await settle();
     expect(tools().queryByRole("button", { name: "Reprendre les liaisons verticales" })).not.toBeInTheDocument();
+    // Filled in another tab: the window comes back, the tool appears without a reload.
+    scenario.verticals = 4;
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(await tools().findByRole("button", { name: "Reprendre les liaisons verticales" })).toBeVisible();
   });
 });
 
@@ -286,31 +328,101 @@ describe("TakeoffItemDetailScreen, the entry the rubric gave, afterwards", () =>
   const followed = () => within(evidence().getByTestId("poste-liaisons-suivi"));
 
   it("says the entry agrees with the rubric", async () => {
-    scenario.entries = [entry(24.5, NOTE)];
+    scenario.entries = [entry(18.5, NOTE_EU)];
     open();
     await settle();
     expect(await evidence().findByText("La saisie correspond à la rubrique.")).toBeVisible();
     expect(evidence().queryByRole("button", { name: /Remplacer la saisie/ })).not.toBeInTheDocument();
+    expect(followed().queryByText(/pas compté dans ce total/)).not.toBeInTheDocument();
+  });
+
+  it("says, beside agreeing, the tronçons the entry's lines leave out", async () => {
+    scenario.entries = [entry(24.5, NOTE)];
+    open();
+    await settle();
+    expect(await evidence().findByText("La saisie correspond à la rubrique.")).toBeVisible();
+    expect(followed().getByText(/1 tronçon « à compléter » n’est pas compté dans ce total\./)).toBeVisible();
+    expect(followed().getByRole("link", { name: "Compléter la rubrique" }))
+      .toHaveAttribute("href", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff/liaisons-verticales`);
   });
 
   it("gives the rubric's new figure and replaces the entry through the same prefilled entry, read again first", async () => {
+    scenario.entries = [entry(18.5, NOTE_EU)];
+    scenario.register = MOVED;
+    open();
+    await settle();
+    expect(await evidence().findByText("La rubrique donne maintenant 22,50 ml (retenu : 18,50 ml).")).toBeVisible();
+    const address = here();
+    const reads = rubric.read.mock.calls.length;
+    fireEvent.click(followed().getByRole("button", { name: "Remplacer la saisie par 22,50 ml" }));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeInTheDocument());
+    expect(rubric.read.mock.calls.length).toBeGreaterThan(reads);
+    expect(entryDialog().getByLabelText("Quantité")).toHaveValue("22,50");
+    fireEvent.click(entryDialog().getByRole("button", { name: "Continuer" }));
+    await waitFor(() => expect(entryDialog().getByLabelText("Note (facultative)"))
+      .toHaveValue("Liaisons verticales · EU PVC Ø100 · 2 verticales · rubrique 8, niveaux 4"));
+    expect(entryDialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC);
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    expect(here()).toBe(address);
+  });
+
+  it("offers no direct replacement when the lines leave tronçons out: the dialog states them before retaining", async () => {
     scenario.entries = [entry(24.5, NOTE)];
     scenario.register = MOVED;
     open();
     await settle();
     expect(await evidence().findByText("La rubrique donne maintenant 28,50 ml (retenu : 24,50 ml).")).toBeVisible();
-    const address = here();
-    const reads = rubric.read.mock.calls.length;
-    fireEvent.click(followed().getByRole("button", { name: "Remplacer la saisie par 28,50 ml" }));
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeInTheDocument());
-    expect(rubric.read.mock.calls.length).toBeGreaterThan(reads);
-    expect(entryDialog().getByLabelText("Quantité")).toHaveValue("28,50");
+    expect(followed().queryByRole("button", { name: /Remplacer la saisie/ })).not.toBeInTheDocument();
+    expect(followed().getByText(/1 tronçon « à compléter » n’est pas compté dans ce total\./)).toBeVisible();
+    expect(followed().getByRole("link", { name: "Compléter la rubrique" })).toBeVisible();
+    fireEvent.click(followed().getByRole("button", { name: "Reprendre les liaisons verticales" }));
+    await waitFor(() => expect(line("EV · PVC · Ø100")).toBeChecked());
+    expect(line("EU · PVC · Ø100")).toBeChecked();
+    expect(rubricDialog().getByText(/Lignes cochées d’après la saisie à remplacer/)).toBeVisible();
+    expect(rubricDialog().getByText(/1 tronçon « à compléter » n’est pas compté dans ce total\./)).toBeVisible();
+    fireEvent.click(rubricDialog().getByRole("button", { name: "Retenir 28,50 ml" }));
+    await waitFor(() => expect(entryDialog().getByLabelText("Quantité")).toHaveValue("28,50"));
     fireEvent.click(entryDialog().getByRole("button", { name: "Continuer" }));
-    await waitFor(() => expect(entryDialog().getByLabelText("Note (facultative)"))
-      .toHaveValue("Liaisons verticales · EU PVC Ø100 ; EV PVC Ø100 · 3 verticales · rubrique 8, niveaux 4"));
-    expect(entryDialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC);
+    await waitFor(() => expect(entryDialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
-    expect(here()).toBe(address);
+  });
+
+  it("says so when the figure moved again at the moment of replacing, and opens nothing", async () => {
+    scenario.entries = [entry(18.5, NOTE_EU)];
+    scenario.register = MOVED;
+    open();
+    await settle();
+    expect(await evidence().findByText("La rubrique donne maintenant 22,50 ml (retenu : 18,50 ml).")).toBeVisible();
+    scenario.register = MOVED_AGAIN;
+    fireEvent.click(followed().getByRole("button", { name: "Remplacer la saisie par 22,50 ml" }));
+    expect(await followed().findByRole("alert")).toHaveTextContent("La rubrique a encore changé : vérifiez le nouveau chiffre avant de remplacer la saisie.");
+    expect(followed().getByText("La rubrique donne maintenant 24,50 ml (retenu : 18,50 ml).")).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Saisir une quantité" })).not.toBeInTheDocument();
+  });
+
+  it("says so when the rubric cannot be read again, and opens nothing", async () => {
+    scenario.entries = [entry(18.5, NOTE_EU)];
+    scenario.register = MOVED;
+    open();
+    await settle();
+    expect(await evidence().findByText("La rubrique donne maintenant 22,50 ml (retenu : 18,50 ml).")).toBeVisible();
+    rubric.read.mockRejectedValueOnce(new Error("réseau coupé"));
+    fireEvent.click(followed().getByRole("button", { name: "Remplacer la saisie par 22,50 ml" }));
+    expect(await followed().findByRole("alert")).toHaveTextContent("La rubrique n’a pas pu être relue : la saisie n’est pas ouverte. Réessayez.");
+    expect(screen.queryByRole("dialog", { name: "Saisir une quantité" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["an hypothesis not included", { category: "hypothesis", included: false }],
+    ["another category", { category: "site_survey" }],
+  ] as const)("compares nothing for %s, even with the rubric's note", async (_case, changes) => {
+    scenario.entries = [{ ...entry(18.5, NOTE_EU), ...changes }];
+    open();
+    await settle();
+    await waitFor(() => expect(evidence().getByText(/Liaisons verticales · EU PVC Ø100/)).toBeVisible());
+    await settle();
+    expect(evidence().queryByTestId("poste-liaisons-suivi")).not.toBeInTheDocument();
+    expect(evidence().queryByText("La saisie correspond à la rubrique.")).not.toBeInTheDocument();
   });
 
   it("says plainly a line the note names is gone, with no figure and nothing to replace", async () => {

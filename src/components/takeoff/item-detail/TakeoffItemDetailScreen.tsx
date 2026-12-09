@@ -533,11 +533,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
 
   const base = (line: ItemDetailLine, intentKey: string) => ({ command_version: ITEM_REVIEW_COMMAND_VERSION, intent_key: intentKey,
     scope: tableAddress.scope, targets: [line.targets] });
-  const onGesture = (request: ItemDetailGestureRequest) => {
+  // False when the request is refused (what is shown changed since it was asked), for the caller to say so.
+  const onGesture = (request: ItemDetailGestureRequest): boolean | void => {
     setNotice(null);
     // Asked on what is shown now, and offered on it: otherwise nothing is opened nor sent.
     if (!shown || request.key !== shown.key
-      || !(request.surveyOnly ? request.gesture === "enter_quantity" && shown.unmeasuredSurvey : shown.offered.includes(request.gesture))) return;
+      || !(request.surveyOnly ? request.gesture === "enter_quantity" && shown.unmeasuredSurvey : shown.offered.includes(request.gesture))) return false;
     if (request.gesture === "accept_measured" && request.quantityChoice && shown.line.quantityOptions) {
       void runCommand({ ...base(shown.line, newIntent()), gesture: "accept_measured", quantity_choice: request.quantityChoice }, "accepté", null);
       return;
@@ -548,7 +549,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       return;
     }
     const dpgf = request.gesture === "enter_quantity" ? request.prefill?.dpgf : undefined;
-    if (dpgf && !sameItemDpgfProposal(dpgf, itemDpgfProposal(shown.line))) return;
+    if (dpgf && !sameItemDpgfProposal(dpgf, itemDpgfProposal(shown.line))) return false;
     // A poste whose quantity retained is its whole-affaire entry: a new entry starts on replacing it, at the affaire.
     const wholeEntry = shown.line.wholeEntry ?? (shown.line.entry?.scope === "affaire" ? shown.line.entry : null);
     const replacesWhole = request.gesture === "enter_quantity" && shown.line.retained?.source === "entered" && wholeEntry?.included === true;
@@ -565,6 +566,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       ...(measure ? { measure: { unit: measure.unit, note: measure.note, ...(measure.planKey && { planKey: measure.planKey }),
         ...(measure.origin && { origin: measure.origin }) } } : {}),
       byTools: request.prefill !== undefined, surveyOnly: request.surveyOnly });
+    return true;
   };
 
   if (refusal) {

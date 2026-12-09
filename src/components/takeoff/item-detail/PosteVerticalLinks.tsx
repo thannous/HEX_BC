@@ -14,9 +14,9 @@ import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import type { ItemEntryView } from "@/lib/takeoff/item-table";
 import type { StoredVerticalRegister } from "@/lib/takeoff/vertical-register";
 import {
-  checkRubricEntry, defaultRubricKeys, formatRubricQuantity, qualifiersSentence, readRubricNote, RUBRIC_POSTE_SENTENCES as SAY, rubricPrefill,
-  rubricQuantity, rubricSelection, rubricView, type PosteVerticalMeasure, type PosteVerticalQualifiers, type RubricPrefill,
-  type RubricScope,
+  checkRubricEntry, formatRubricQuantity, qualifiersSentence, readRubricNote, RUBRIC_POSTE_SENTENCES as SAY, rubricDefaults,
+  rubricNoteLineKey, rubricPrefill, rubricQuantity, rubricSelection, rubricView, type PosteVerticalMeasure, type PosteVerticalQualifiers,
+  type RubricNote, type RubricPrefill, type RubricScope,
 } from "@/lib/takeoff/vertical-register-poste";
 import { cn } from "@/lib/utils";
 
@@ -32,11 +32,14 @@ import { cn } from "@/lib/utils";
 /** The rubric's page, where its totals are declared and completed. */
 export const verticalRegisterHref = (projectId: string) => `/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`;
 
-/** Whether the affaire's rubric holds a vertical, read once per affaire for the visit (and again on each `enabled` poste). */
+/**
+ * Whether the affaire's rubric holds a vertical: read once per affaire, and again when the window comes back (a rubric
+ * filled in another tab makes the tool appear without a reload).
+ */
 export function useVerticalLinksOffered(projectId: string, enabled: boolean) {
   const count = useSWR(enabled ? ["poste-vertical-links-count", projectId] : null,
     async () => unwrapTakeoffActionResult(await countTakeoffVerticalsAction(projectId)),
-    { revalidateOnFocus: false, shouldRetryOnError: false });
+    { revalidateOnFocus: true, shouldRetryOnError: false });
   return enabled && (count.data ?? 0) > 0;
 }
 
@@ -48,17 +51,17 @@ const plural = (count: number, one: string, many: string) => `${count} ${count >
  * « Reprendre les liaisons verticales »: the lines of the scope chosen (the affaire, a gaine), each with its verticals, its
  * figure and the tronçons it leaves out; the poste's lines ticked on opening; the sum following the ticks. « Retenir »
  * reads the rubric again: unchanged, the entry opens prefilled (`onRetain`); changed, the dialog shows it read anew and
- * says so, nothing prefilled.
+ * says so, nothing prefilled. Opened from an entry the rubric gave (`from`), it starts on that entry's scope and lines.
  */
-export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, unit, onClose, onRetain }: {
-  projectId: string; itemId: string; label: string; measure: PosteVerticalMeasure; unit: string;
+export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, unit, from = null, onClose, onRetain }: {
+  projectId: string; itemId: string; label: string; measure: PosteVerticalMeasure; unit: string; from?: RubricNote | null;
   onClose: () => void; onRetain: (prefill: RubricPrefill) => void;
 }) {
   const titleId = useId();
   const scopeId = useId();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [scope, setScope] = useState<RubricScope>({ kind: "affaire" });
+  const [scope, setScope] = useState<RubricScope>(from?.scope ?? { kind: "affaire" });
   const [keys, setKeys] = useState<ReadonlySet<string>>(new Set());
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -73,22 +76,32 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
       if (!current) return;
       setLoaded(data);
       setFailure(null);
-      setKeys(new Set(defaultRubricKeys(rubricView(data.register).lines ?? [], data.qualifiers)));
+      // From an entry: its scope and the lines its note names that the rubric still has; else the poste's defaults.
+      const noteLines = from && Array.isArray(from.lines) ? from.lines : null;
+      const noted = from && noteLines ? rubricView(data.register, from.scope) : null;
+      if (noteLines && noted?.lines) {
+        const present = new Set(noted.lines.map((line) => line.key));
+        setScope(noted.scope);
+        setKeys(new Set(noteLines.map(rubricNoteLineKey).filter((key) => present.has(key))));
+      } else {
+        setScope({ kind: "affaire" });
+        setKeys(new Set(rubricDefaults(rubricView(data.register).lines ?? [], data.qualifiers, label).keys));
+      }
     }, (error: unknown) => { if (current) setFailure(error instanceof Error ? error.message : "Impossible de lire les liaisons verticales de l’affaire."); });
     return () => { current = false; };
-  }, [attempt, itemId, projectId]);
+  }, [attempt, from, itemId, label, projectId]);
 
   const view = useMemo(() => (loaded ? rubricView(loaded.register, scope) : null), [loaded, scope]);
   const lines = view?.lines ?? [];
   const selection = rubricSelection(lines, keys, measure);
   const prefill = view ? rubricPrefill(view, selection, measure, unit) : null;
-  const matched = loaded ? qualifiersSentence(loaded.qualifiers) : null;
-  const defaults = loaded ? defaultRubricKeys(lines, loaded.qualifiers) : [];
+  const defaults = loaded ? rubricDefaults(lines, loaded.qualifiers, label) : null;
+  const asked = loaded ? qualifiersSentence(loaded.qualifiers) : null;
 
   const chooseScope = (next: RubricScope) => {
-    if (!loaded) return;
+    if (!loaded || busy) return;
     setScope(next);
-    setKeys(new Set(defaultRubricKeys(rubricView(loaded.register, next).lines ?? [], loaded.qualifiers)));
+    setKeys(new Set(rubricDefaults(rubricView(loaded.register, next).lines ?? [], loaded.qualifiers, label).keys));
   };
   const toggle = (key: string, on: boolean) => setKeys((current) => {
     const next = new Set(current);
@@ -150,14 +163,14 @@ export function PosteVerticalLinksDialog({ projectId, itemId, label, measure, un
               {view.scopes.length > 2 ? (
                 <div className="flex flex-col gap-1">
                   <label htmlFor={scopeId} className="typo-meta">Gaine</label>
-                  <NativeSelect id={scopeId} className="sm:w-64" value={scopeValue(view.scope)}
+                  <NativeSelect id={scopeId} className="sm:w-64" value={scopeValue(view.scope)} disabled={busy}
                     onChange={(event) => chooseScope(scopeOf(event.target.value))}>
                     {view.scopes.map((entry) => <option key={scopeValue(entry.scope)} value={scopeValue(entry.scope)}>{entry.label}</option>)}
                   </NativeSelect>
                 </div>
               ) : null}
               <p className="text-xs text-foreground-secondary">
-                {defaults.length && matched ? SAY.matched(matched) : SAY.noMatch(matched)}
+                {from ? SAY.fromEntry : defaults?.matched ? SAY.matched(defaults.matched) : SAY.noMatch(asked)}
               </p>
               <fieldset className="flex flex-col">
                 <legend className="sr-only">Lignes de la rubrique à reprendre</legend>
@@ -214,58 +227,90 @@ const scopeValue = (scope: RubricScope) => (scope.kind === "shaft" ? `gt:${scope
 const scopeOf = (value: string): RubricScope => (value.startsWith("gt:") ? { kind: "shaft", number: Number(value.slice(3)) }
   : value === "unshafted" ? { kind: "unshafted" } : { kind: "affaire" });
 
+/** The affaire's rubric as 2a's reader gives it (its write right aside). */
+async function readRegister(projectId: string): Promise<StoredVerticalRegister> {
+  const { revision, stack_revision, levels, shafts, verticals } = unwrapTakeoffActionResult(await loadTakeoffVerticalRegisterAction(projectId));
+  return { revision, stack_revision, levels, shafts, verticals };
+}
+
 /**
  * The poste's entries a note of the rubric may tie to it, the plan shown first, then the poste's own, then its other plans':
- * the first one whose note the application wrote is the one compared.
+ * the first one in « Calcul documenté », included, whose note the application wrote is the one compared. Another category
+ * or a hypothesis not included is not the rubric's figure: it is never said to agree with it.
  */
 export function rubricEntryOf(entries: ReadonlyArray<ItemEntryView | null | undefined>): ItemEntryView | null {
-  return entries.find((entry): entry is ItemEntryView => Boolean(entry && readRubricNote(entry.note))) ?? null;
+  return entries.find((entry): entry is ItemEntryView => Boolean(entry && entry.category === "documented_calculation" && entry.included
+    && readRubricNote(entry.note))) ?? null;
 }
 
 /**
  * Afterwards: the entry the rubric gave, compared with the rubric now. Equal, said; different, the new figure and
- * « Remplacer la saisie par … » where an entry is offered, read again before the entry opens; a line or a gaine gone,
- * said, no figure; a note that names no lines, said once. A note the member rewrote shows nothing (no entry given here).
+ * « Remplacer la saisie par … » where an entry is offered, read again before the entry opens. When the lines now leave
+ * tronçons out, said with the dialog's own sentence and link, and the replacement goes through the dialog (`onReview`),
+ * where that is stated before retaining. A line or the gaine gone, said, no figure; a note that names no lines, said once.
+ * A note the member rewrote shows nothing (no entry given here).
  */
-export function PosteVerticalLinksCheck({ projectId, entry, version, canReplace, onReplace }: {
+export function PosteVerticalLinksCheck({ projectId, entry, version, canReplace, onReplace, onReview = null }: {
   projectId: string; entry: ItemEntryView; version: number; canReplace: boolean;
   onReplace: (prefill: RubricPrefill, entry: ItemEntryView) => void;
+  /** Opens « Reprendre les liaisons verticales » on the entry's scope and lines; null where the tool is not offered. */
+  onReview?: (() => void) | null;
 }) {
-  const register = useSWR(["poste-vertical-links-register", projectId, version], async () => {
-    const { revision, stack_revision, levels, shafts, verticals } = unwrapTakeoffActionResult(await loadTakeoffVerticalRegisterAction(projectId));
-    return { revision, stack_revision, levels, shafts, verticals } satisfies StoredVerticalRegister;
-  }, { shouldRetryOnError: false, keepPreviousData: true });
+  const register = useSWR(["poste-vertical-links-register", projectId, version], () => readRegister(projectId),
+    { shouldRetryOnError: false, keepPreviousData: true });
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const check = register.data ? checkRubricEntry(entry, register.data) : null;
   if (!check) return null;
+  const leftOut = check.kind === "equal" || check.kind === "different" ? check.leftOut : check.kind === "gone" ? check.leftOut ?? 0 : 0;
   const replace = async () => {
     if (check.kind !== "different" || busy) return;
     setBusy(true);
+    setProblem(null);
     try {
-      // Read again: the figure offered is the rubric's at the moment of the entry, never one read before.
-      const fresh = await register.mutate();
-      const now = fresh ? checkRubricEntry(entry, fresh) : null;
-      if (now?.kind === "different" && now.prefill.note === check.prefill.note && now.prefill.quantity === check.prefill.quantity) {
+      // Read again: the figure offered is the rubric's at the moment of the entry, never one read before (nor the cache's
+      // when the read fails). What was read is shown.
+      const fresh = await readRegister(projectId);
+      void register.mutate(fresh, { revalidate: false });
+      const now = checkRubricEntry(entry, fresh);
+      if (now?.kind === "different" && now.leftOut === 0 && now.prefill.note === check.prefill.note && now.prefill.quantity === check.prefill.quantity) {
         onReplace(now.prefill, entry);
+      } else {
+        setProblem(SAY.movedAgain);
       }
+    } catch {
+      setProblem(SAY.rereadFailed);
     } finally {
       setBusy(false);
     }
   };
+  const review = canReplace && onReview && (check.kind === "different" || check.kind === "gone") && leftOut > 0 ? (
+    <Button size="sm" variant="outline" className={cn("w-full", "pointer-coarse:h-11")} onClick={onReview}>{SAY.title}</Button>
+  ) : null;
   return (
     <div className="flex flex-col gap-1 text-xs" data-testid="poste-liaisons-suivi">
       {check.kind === "equal" ? <p className="text-success">{SAY.equal}</p>
         : check.kind === "different" ? (
           <>
             <p role="status" className="text-warning">{SAY.different(check.now, check.retained)}</p>
-            {canReplace ? (
+            {canReplace && leftOut === 0 ? (
               <Button size="sm" variant="outline" className={cn("w-full", "pointer-coarse:h-11")} disabled={busy} onClick={() => void replace()}>
                 {SAY.replace(check.now)}
               </Button>
             ) : null}
           </>
         ) : check.kind === "gone" ? <p role="status" className="text-warning">{SAY.gone(check.missing)}</p>
-          : <p className="text-foreground-secondary">{SAY.unnamed(check.lines)}</p>}
+          : check.kind === "gaine" ? <p role="status" className="text-warning">{SAY.gaine(check.name)}</p>
+            : <p className="text-foreground-secondary">{SAY.unnamed(check.lines)}</p>}
+      {leftOut > 0 ? (
+        <p className="text-warning">
+          {SAY.leftOut(leftOut)}{" "}
+          <Link className="underline" href={verticalRegisterHref(projectId)}>Compléter la rubrique</Link>
+          {check.kind === "different" && canReplace ? <> {SAY.throughDialog}</> : null}
+        </p>
+      ) : null}
+      {review}
+      {problem ? <p role="alert" className="text-danger">{problem}</p> : null}
     </div>
   );
 }
