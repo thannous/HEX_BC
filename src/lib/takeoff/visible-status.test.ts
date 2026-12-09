@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { apiKeyErrorMessage } from "@/lib/ai/access/api-key-errors";
+
 import {
-  describeTakeoffJobFailure, getTakeoffFailureReasonLabel, isTakeoffKeyStopMessage, takeoffCompletionFailureReason, TAKEOFF_KEY_STOP_MESSAGES,
+  describeTakeoffJobFailure, getTakeoffFailureReasonLabel, isTakeoffKeyStopMessage, takeoffCompletionFailureReason, TAKEOFF_API_CONNECTION_CHANGED,
+  TAKEOFF_API_KEY_LOST_MESSAGE, TAKEOFF_API_RESPONSE_LOST_MESSAGE, TAKEOFF_KEY_STOP_MESSAGES,
 } from "@/lib/takeoff/visible-status";
 
 const CODES = ["AI_PROVIDER", "AI_RATE_LIMIT", "FORBIDDEN", "INTERNAL_ERROR", "TAKEOFF_WORKER_NOT_STARTED", "TAKEOFF_WORKER_OUTCOME_UNKNOWN",
@@ -56,6 +59,37 @@ describe("failure texts", () => {
     expect(describeTakeoffJobFailure("TAKEOFF_REQUEST_BUDGET_EXHAUSTED"))
       .toBe("Le budget de cette analyse était épuisé : ce plan n’a pas été lu en entier.");
     expect(describeTakeoffJobFailure("AI_TIMEOUT", { paidWithKey: true })).toBe("Délai dépassé.");
+  });
+
+  // A plan paid by a personal key stopped in 440 ms because the Keychain held no key for that checkout's
+  // installation; the activity said only « Le service d’analyse n’a pas pu terminer le métré. ».
+  it("says that the payer's key is lost, and what to do, for the text its worker stores, and only under AI_PROVIDER", () => {
+    const shown = getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER", fallbackMessage: TAKEOFF_API_CONNECTION_CHANGED });
+    expect(shown).toBe(TAKEOFF_API_KEY_LOST_MESSAGE);
+    expect(shown).toMatch(/^La clé API OpenAI du payeur a été remplacée ou retirée, ou ce Mac ne retrouve plus la clé enregistrée/u);
+    expect(shown).toMatch(/Les résultats déjà enregistrés sont conservés\. Vérifiez la clé dans Mon profil › Accès IA, enregistrez-la de nouveau si besoin, puis relancez ce plan\.$/u);
+    // The stored text is the one rows already carry.
+    expect(TAKEOFF_API_CONNECTION_CHANGED).toBe("La clé API OpenAI du payeur a été remplacée ou retirée. Les résultats déjà enregistrés sont conservés.");
+    expect(getTakeoffFailureReasonLabel({ errorCode: "INTERNAL_ERROR", fallbackMessage: TAKEOFF_API_CONNECTION_CHANGED }))
+      .toBe("Une erreur interne a interrompu l’analyse.");
+    expect(getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER", fallbackMessage: "FICTIONAL_PLAN_MARKER" }))
+      .toBe("Le service d’analyse n’a pas pu terminer le métré.");
+  });
+
+  // AI_KEY_RESPONSE_LOST (no exploitable result recorded, cost unknown): the activity said only the code's general fact.
+  // The code also covers a reply « completed » without usage, so the text claims no cause and advises no split.
+  it("says that no exploitable result was recorded and that the call may be billed, for the text a key's worker stores", () => {
+    const stored = apiKeyErrorMessage("AI_KEY_RESPONSE_LOST");
+    expect(stored).toBe("La réponse n’a pas été reçue. Cet appel a pu être facturé : consommation à confirmer. MergeOne ne l’a pas renvoyé.");
+    const shown = getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER", fallbackMessage: stored });
+    expect(shown).toBe(TAKEOFF_API_RESPONSE_LOST_MESSAGE);
+    expect(shown).toBe("L’analyse n’a pas pu enregistrer un résultat exploitable pour ce plan. "
+      + "L’appel a pu être facturé : vérifiez la consommation de votre projet OpenAI.");
+    expect(shown).not.toMatch(/découpez|n’est pas arrivée|relancé tel quel/u);
+    // Under another code, the stored text stays unread.
+    expect(getTakeoffFailureReasonLabel({ errorCode: "INTERNAL_ERROR", fallbackMessage: stored })).toBe("Une erreur interne a interrompu l’analyse.");
+    // The row, read by its code alone, keeps the code's fact.
+    expect(describeTakeoffJobFailure("AI_PROVIDER")).toBe("Le service d’analyse n’a pas pu terminer le métré.");
   });
 
   it("recognises the three stops of a key's request as written, and no other text", () => {
