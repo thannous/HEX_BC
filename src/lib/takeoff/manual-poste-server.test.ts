@@ -45,6 +45,8 @@ function stored(revision: number) {
 }
 
 let answers: Array<{ data: unknown; error: { message: string; code?: string } | null }> = [];
+/** What the list's revisions hold under the tap's intention key, look after look (none by default). */
+let recorded: Array<{ revision: number } | null> = [];
 const calls: Array<Record<string, unknown>> = [];
 
 function request(values: Record<string, unknown> = {}) {
@@ -55,12 +57,19 @@ beforeEach(() => {
   vi.clearAllMocks();
   calls.length = 0;
   answers = [];
+  recorded = [];
   vi.mocked(requireAffaireAccess).mockResolvedValue({
     context: { supabase: {}, tenantId: TENANT, userId: MEMBER, tenantRole: "engineer" },
     project: { id: PROJECT, tenant_id: TENANT, user_id: MEMBER, name: "Affaire", reference: null, client_name: null, is_archived: false },
   } as never);
   vi.mocked(readStoredItemList).mockResolvedValue(stored(4) as never);
   vi.mocked(createServiceRoleClient).mockReturnValue({
+    from: (table: string) => {
+      expect(table).toBe("takeoff_list_revisions");
+      const builder = { select: () => builder, eq: () => builder,
+        maybeSingle: async () => ({ data: recorded.shift() ?? null, error: null }) };
+      return builder;
+    },
     rpc: vi.fn(async (name: string, args: Record<string, unknown>) => {
       expect(name).toBe("create_takeoff_manual_poste");
       calls.push(args);
@@ -91,13 +100,25 @@ describe("createManualPosteOnPlan", () => {
     expect(added.sections).not.toEqual(lavabo.sections);
   });
 
-  it("sends the same gesture under the same key whatever the list read: a second tap replays", async () => {
-    await createManualPosteOnPlan(PROJECT, request());
-    vi.mocked(readStoredItemList).mockResolvedValue(stored(5) as never);
+  it("replays a tap whose answer was lost from its intention key alone, the list already holding its poste", async () => {
+    recorded = [{ revision: 5 }];
     answers = [{ data: [{ item_id: LAVABO, answer_id: ANSWER, revision: 5, replayed: true }], error: null }];
     const replayed = await createManualPosteOnPlan(PROJECT, request());
-    expect(calls[1].p_gesture_sha256).toBe(calls[0].p_gesture_sha256);
+    expect(readStoredItemList).not.toHaveBeenCalled();
+    expect(calls).toEqual([expect.objectContaining({ p_expected_revision: 5, p_intent_key: INTENT, p_entries: [] })]);
     expect(replayed).toMatchObject({ answer_id: ANSWER, replayed: true });
+  });
+
+  it("replays a double tap recorded between the look for its key and the list's read", async () => {
+    const own = { ...lavabo, item_id: "a0000000-0000-4000-8000-000000000002", source_key: "manual:own", label: "Siphon de sol",
+      origin: { kind: "manual", intentId: INTENT, addedBy: MEMBER, addedAt: "2026-12-09T08:00:00Z", addedInRevision: 5 } as never };
+    const scope = { tenantId: TENANT, projectId: PROJECT };
+    vi.mocked(readStoredItemList).mockResolvedValue({ ...stored(5), entries: [lavabo, own],
+      revision: storedItemListRevision(scope, { revision: 5, entries: [lavabo, own], aliases: {} }) } as never);
+    recorded = [null, { revision: 5 }];
+    answers = [{ data: [{ item_id: own.item_id, answer_id: ANSWER, revision: 5, replayed: true }], error: null }];
+    expect(await createManualPosteOnPlan(PROJECT, request())).toMatchObject({ item_id: own.item_id, replayed: true });
+    expect(calls).toEqual([expect.objectContaining({ p_expected_revision: 5, p_entries: [] })]);
   });
 
   it("reads the list again once when another writer recorded a revision meanwhile", async () => {
@@ -126,6 +147,7 @@ describe("createManualPosteOnPlan", () => {
   it.each([
     ["TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED", 409, "L’analyse de ce plan n’a pas encore publié ses postes : attendez sa fin pour en ajouter un."],
     ["TAKEOFF_MANUAL_POSTE_PLAN_SENT", 409, "Ce plan est déjà envoyé au devis : un nouveau poste ne s’y ajoute plus."],
+    ["TAKEOFF_MANUAL_POSTE_SUPERSEDED", 409, "Une lecture plus récente de ce plan existe : ajoutez le poste depuis la dernière analyse du plan."],
     ["TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND", 404, "Cette analyse n’est plus disponible sur ce plan : rechargez la page."],
     ["TAKEOFF_MANUAL_POSTE_UNIT", 422, "Un poste pointé sur le plan se compte à la pièce : choisissez une unité comptée."],
     ["TAKEOFF_ITEM_LIST_FORBIDDEN", 403, "Seuls un administrateur de l’entreprise ou l’ingénieur propriétaire de l’affaire ajoutent un poste."],

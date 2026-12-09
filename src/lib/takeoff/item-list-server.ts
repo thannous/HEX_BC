@@ -125,6 +125,33 @@ export async function readSealedItemListItems(client: Client, input: {
   return entries.map(posteFromStoredEntry);
 }
 
+/**
+ * The items of a plan's manual answers (« Nouveau poste »), each read from the list revision its answer names (the
+ * revision that created it, never the one the analysis sealed), in the order given. An answer whose entry cannot be read
+ * is refused: the send never guesses a poste's unit or section.
+ */
+export async function readManualAnswerItems(client: Client, input: {
+  tenantId: string; projectId: string; answerIds: readonly string[];
+}): Promise<Poste[]> {
+  if (input.answerIds.length === 0) return [];
+  const failure = "Impossible de lire les postes ajoutés à la main sur ce plan.";
+  const { data: answers, error } = await client.from("takeoff_item_answers").select("id, item_id, list_revision_id")
+    .eq("tenant_id", input.tenantId).eq("project_id", input.projectId).in("id", [...input.answerIds]);
+  if (error) throw mapSupabaseError(error, failure);
+  const { data: entries, error: entriesError } = answers?.length ? await client.from("takeoff_list_revision_entries")
+    .select("revision_id, item_id, source_key, label, expected_unit, measurement_basis, qualifiers, sections, synonyms, origin, reference_quantity")
+    .eq("tenant_id", input.tenantId).eq("project_id", input.projectId)
+    .in("revision_id", [...new Set(answers.map(({ list_revision_id }) => list_revision_id))])
+    .in("item_id", [...new Set(answers.map(({ item_id }) => item_id))]) : { data: [], error: null };
+  if (entriesError) throw mapSupabaseError(entriesError, failure);
+  return input.answerIds.map((answerId) => {
+    const answer = answers?.find(({ id }) => id.toLowerCase() === answerId.toLowerCase());
+    const entry = answer && (entries ?? []).find((row) => row.revision_id === answer.list_revision_id && row.item_id === answer.item_id);
+    if (!entry) throw internalError(failure);
+    return posteFromStoredEntry(entry as unknown as StoredItemListEntry);
+  });
+}
+
 /** The reasons a row of the DPGF was left out of the list as its structure, never as a reading of its content. */
 const STRUCTURAL_EXCLUSIONS = new Set(["footer", "ignored", "parameters", "header", "empty", "unreadable_designation"]);
 

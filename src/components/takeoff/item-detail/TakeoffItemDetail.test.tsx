@@ -1025,6 +1025,18 @@ describe("the counted marks of the item", () => {
       .toEqual({ itemId: created, planKey: PLAN_RDC, page: 2 });
   });
 
+  // A later analysis that reads a poste added by hand replaces its hand count (decided 2026-12-09): never silently.
+  it("says when the reading shown replaced a hand count of the poste on this plan", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+    const answerId = basinLine.readings[0]!.answer!.answerId;
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2 }), { readings: DETAIL_READINGS.map((reading) =>
+      reading.answer?.answerId === answerId ? { ...reading, answer: { ...reading.answer, replacesManualAt: "2026-12-01T09:00:00Z" } }
+        : reading) });
+    await settle();
+    expect(evidence().getByTestId("poste-detail-comptage-remplace"))
+      .toHaveTextContent(/^Comptage à la main du .+ remplacé par la lecture du .+\.$/);
+  });
+
   // Follow-ups of lot 5: an earlier reading showed no marks. Once the server proves the answer that job gave for the item
   // on that plan, its own marks are shown on its own copy, read only, with the way to the current reading.
   it("show an earlier reading's own marks, read only, on its own copy, and the way to the current one", async () => {

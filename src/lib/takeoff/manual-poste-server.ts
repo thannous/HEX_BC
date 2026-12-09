@@ -35,6 +35,7 @@ const DATABASE_REFUSALS: ReadonlyArray<[string, ManualPosteRefusal]> = [
   ["TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND", "TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND"],
   ["TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED", "TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED"],
   ["TAKEOFF_MANUAL_POSTE_PLAN_SENT", "TAKEOFF_MANUAL_POSTE_PLAN_SENT"],
+  ["TAKEOFF_MANUAL_POSTE_SUPERSEDED", "TAKEOFF_MANUAL_POSTE_SUPERSEDED"],
   ["TAKEOFF_MANUAL_POSTE_UNIT", "TAKEOFF_MANUAL_POSTE_UNIT"],
   ["TAKEOFF_MANUAL_POSTE_INVALID", "TAKEOFF_MANUAL_POSTE_INVALID"],
   ["TAKEOFF_ITEM_LIST_INVALID", "TAKEOFF_MANUAL_POSTE_INVALID"],
@@ -66,7 +67,36 @@ export async function createManualPosteOnPlan(projectId: string, input: ManualPo
   const service = createServiceRoleClient();
   await requireListWriter(service, scope, context.userId);
   const gesture = manualPosteGesture(input);
+  const intentKey = input.intent_key.toLowerCase();
+  type Outcome = { result: ManualPosteResult } | { refused: ManualPosteRefusal | null; error: { message: string } };
+  const command = async (expectedRevision: number, itemId: string, entries: Json): Promise<Outcome> => {
+    const { data, error } = await service.rpc("create_takeoff_manual_poste", {
+      p_tenant_id: scope.tenantId, p_project_id: scope.projectId, p_actor: context.userId, p_job_id: input.job_id.toLowerCase(),
+      p_expected_revision: expectedRevision, p_intent_key: intentKey, p_gesture_sha256: gesture, p_item_id: itemId,
+      p_entries: entries,
+    });
+    if (error) return { refused: DATABASE_REFUSALS.find(([code]) => error.message?.includes(code))?.[1] ?? null, error };
+    const [row] = (data ?? []) as Array<{ item_id: string; answer_id: string; revision: number; replayed: boolean }>;
+    if (!row) throw internalError(FAILURE);
+    return { result: manualPosteResultSchema.parse({ item_id: row.item_id, answer_id: row.answer_id, list_revision: row.revision,
+      replayed: row.replayed }) };
+  };
+  const answered = (outcome: Outcome): ManualPosteResult => {
+    if ("result" in outcome) return outcome.result;
+    if (outcome.refused) refusal(outcome.refused);
+    throw mapSupabaseError(outcome.error as Parameters<typeof mapSupabaseError>[0], FAILURE);
+  };
+  // The same tap again (a lost answer, a double tap): the list already holds its poste, which the database answers from
+  // the intention key alone, before any revision is built (rebuilding it would define the poste a second time).
+  const replayed = async () => {
+    const { data, error } = await service.from("takeoff_list_revisions").select("revision").eq("tenant_id", scope.tenantId)
+      .eq("project_id", scope.projectId).eq("intent_key", intentKey).maybeSingle();
+    if (error) throw mapSupabaseError(error, FAILURE);
+    return data ? answered(await command(data.revision, intentKey, [] as unknown as Json)) : null;
+  };
   for (let attempt = 0; ; attempt += 1) {
+    const earlier = await replayed();
+    if (earlier) return earlier;
     const stored = await readStoredItemList(service, scope);
     if (!stored) refusal("TAKEOFF_MANUAL_POSTE_NO_LIST");
     const sectionPath = input.section_of_item_id
@@ -74,30 +104,26 @@ export async function createManualPosteOnPlan(projectId: string, input: ManualPo
     // The section chosen left the list since the form read it: the member chooses again (nothing is written).
     if (input.section_of_item_id && !sectionPath) refusal("TAKEOFF_MANUAL_POSTE_SECTION_GONE");
     const known = new Set(stored.revision.items.map(({ id }) => id));
-    const next = withAddedItem(stored.revision, {
-      intentId: input.intent_key.toLowerCase(), addedBy: context.userId, addedAt: new Date().toISOString(),
-      label: input.label.trim(), expectedUnit: input.unit, measurementBasis: null, qualifiers: {}, sectionPath,
-    });
+    let next;
+    try {
+      next = withAddedItem(stored.revision, {
+        intentId: intentKey, addedBy: context.userId, addedAt: new Date().toISOString(),
+        label: input.label.trim(), expectedUnit: input.unit, measurementBasis: null, qualifiers: {}, sectionPath,
+      });
+    } catch (caught) {
+      // The list read already holds this tap's poste, recorded by a concurrent call since the intention was looked for.
+      const concurrent = await replayed();
+      if (concurrent) return concurrent;
+      throw caught;
+    }
     const added = next.items.filter(({ id }) => !known.has(id));
     if (added.length !== 1) throw internalError(FAILURE);
     // The recorder requires every existing entry whole, an accepted source key included.
     const previous = new Map(stored.entries.map((entry) => [entry.item_id, entry]));
     const entries = itemListEntries(next).map((entry) => previous.get(entry.item_id) ?? entry);
-    const { data, error } = await service.rpc("create_takeoff_manual_poste", {
-      p_tenant_id: scope.tenantId, p_project_id: scope.projectId, p_actor: context.userId, p_job_id: input.job_id.toLowerCase(),
-      p_expected_revision: stored.row.revision, p_intent_key: input.intent_key.toLowerCase(), p_gesture_sha256: gesture,
-      p_item_id: added[0]!.id, p_entries: entries as unknown as Json,
-    });
-    if (error) {
-      const said = DATABASE_REFUSALS.find(([code]) => error.message?.includes(code))?.[1];
-      // Another writer recorded a revision between the read and the command: read the list again, once.
-      if (said === "TAKEOFF_ITEM_LIST_STALE" && attempt === 0) continue;
-      if (said) refusal(said);
-      throw mapSupabaseError(error, FAILURE);
-    }
-    const [row] = (data ?? []) as Array<{ item_id: string; answer_id: string; revision: number; replayed: boolean }>;
-    if (!row) throw internalError(FAILURE);
-    return manualPosteResultSchema.parse({ item_id: row.item_id, answer_id: row.answer_id, list_revision: row.revision,
-      replayed: row.replayed });
+    const outcome = await command(stored.row.revision, added[0]!.id, entries as unknown as Json);
+    // Another writer (or this tap, sent twice) recorded a revision between the read and the command: look again, once.
+    if ("refused" in outcome && outcome.refused === "TAKEOFF_ITEM_LIST_STALE" && attempt === 0) continue;
+    return answered(outcome);
   }
 }

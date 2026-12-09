@@ -5,7 +5,7 @@ import { z } from "zod";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
-import { readSealedItemListItems } from "@/lib/takeoff/item-list-server";
+import { readManualAnswerItems, readSealedItemListItems } from "@/lib/takeoff/item-list-server";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import type {
   ItemSendAnswer,
@@ -146,8 +146,14 @@ export async function readItemSendFacts(member: Member, input: {
   if (facts.list_revision_id.toLowerCase() !== input.list.revisionId.toLowerCase()) {
     unreadable(input.jobId, "Ce plan a été lu contre une autre liste que celle de sa demande.");
   }
-  const items: ItemSendListItem[] = await readSealedItemListItems(member.supabase as never, { tenantId: member.tenantId,
+  const sealed: ItemSendListItem[] = await readSealedItemListItems(member.supabase as never, { tenantId: member.tenantId,
     projectId: input.projectId, revisionId: input.list.revisionId, itemCount: input.list.itemCount });
+  // A poste a member added on this plan (« Nouveau poste ») is in no sealed list: it is read from the revision its manual
+  // answer names, after the sealed items, as the writer reads it.
+  const sealedIds = new Set(sealed.map(({ id }) => id.toLowerCase()));
+  const manual = await readManualAnswerItems(member.supabase as never, { tenantId: member.tenantId, projectId: input.projectId,
+    answerIds: facts.answers.filter((answer) => !sealedIds.has(answer.item_id.toLowerCase())).map((answer) => answer.answer_id) });
+  const items: ItemSendListItem[] = [...sealed, ...manual];
   const answered = new Set(facts.answers.map((answer) => answer.item_id.toLowerCase()));
   const answers: ItemSendAnswer[] = facts.answers.map((answer) => ({
     itemId: answer.item_id,

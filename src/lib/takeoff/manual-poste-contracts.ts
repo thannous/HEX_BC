@@ -44,6 +44,7 @@ export const MANUAL_POSTE_REFUSALS = {
   TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND: "Cette analyse n’est plus disponible sur ce plan : rechargez la page.",
   TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED: "L’analyse de ce plan n’a pas encore publié ses postes : attendez sa fin pour en ajouter un.",
   TAKEOFF_MANUAL_POSTE_PLAN_SENT: "Ce plan est déjà envoyé au devis : un nouveau poste ne s’y ajoute plus.",
+  TAKEOFF_MANUAL_POSTE_SUPERSEDED: "Une lecture plus récente de ce plan existe : ajoutez le poste depuis la dernière analyse du plan.",
   TAKEOFF_MANUAL_POSTE_UNIT: "Un poste pointé sur le plan se compte à la pièce : choisissez une unité comptée.",
   TAKEOFF_MANUAL_POSTE_INVALID: "Ce poste n’a pas pu être ajouté : vérifiez sa désignation et réessayez.",
   TAKEOFF_ITEM_LIST_STALE: "La liste des postes a changé pendant l’ajout : réessayez.",

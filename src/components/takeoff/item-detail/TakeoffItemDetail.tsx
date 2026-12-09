@@ -23,7 +23,7 @@ import { CountSymbolReviewProvider, useCountSymbolReviewQueue } from "@/componen
 import { CountSymbolReviewReader } from "@/components/takeoff/count-marks/CountSymbolReview";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
-import { NewPosteOnPlanProvider, type NewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
+import { NewPosteOnPlanProvider, usePendingPointing, type NewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
 import { MANUAL_POSTE_REASON } from "@/lib/takeoff/manual-poste-contracts";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
@@ -930,14 +930,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const blocked = Boolean(unconfirmed[itemId]) || load.state === "missing" || gone || load.state === "error" || choice.kind === "mismatch";
   // « Nouveau poste » from the plan: offered on the current reading of a plan not sent (the marks' tools show it to an
   // operator only); once created, the poste is shown on the same sheet and its pointing armed (CountMarksScope).
-  const [armFor, setArmFor] = useState<string | null>(null);
-  const clearArm = useCallback(() => setArmFor(null), []);
+  // The pointing waits for the poste created only while it is the one shown (usePendingPointing).
+  const { armFor, arm: armPointing, clear: clearArm } = usePendingPointing(itemId);
   const newPosteJob = address.marksRevision === undefined && !earlierAnswer && !sentJob && !blocked ? marksAnswer?.jobId ?? null : null;
   const newPoste = useMemo<NewPosteOnPlan | null>(() => (newPosteJob ? { projectId, viewerKey: viewer, jobId: newPosteJob,
     onCreated: ({ itemId: created, answerId }) => {
-      setArmFor(answerId);
+      armPointing({ itemId: created, answerId });
       openItemOnSheet(created);
-    } } : null), [newPosteJob, openItemOnSheet, projectId, viewer]);
+    } } : null), [armPointing, newPosteJob, openItemOnSheet, projectId, viewer]);
   const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,

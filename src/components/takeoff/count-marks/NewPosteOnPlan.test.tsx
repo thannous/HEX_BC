@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope } from "@/components/takeoff/count-marks/CountMarksScope";
-import { NewPosteOnPlanProvider, type NewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
+import { NewPosteOnPlanProvider, usePendingPointing, type NewPosteOnPlan } from "@/components/takeoff/count-marks/NewPosteOnPlan";
 import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
 
 import { ANSWER, answer, double, frame, JOB, mark, panel, PROJECT, Tools, view, VIEWER } from "./CountMarks.test-utils";
@@ -147,5 +147,19 @@ describe("the poste created is pointed at once", () => {
     await screen.findByTestId("reperes-liste");
     expect(screen.queryByTestId("reperes-pointage")).toBeNull();
     expect(onArmed).not.toHaveBeenCalled();
+  });
+});
+
+describe("the pointing a poste just created waits for", () => {
+  it("holds while the poste created is shown, and is dropped once another poste is shown", () => {
+    const shown = renderHook(({ itemId }) => usePendingPointing(itemId), { initialProps: { itemId: "b0000000-0000-4000-8000-000000000001" } });
+    act(() => shown.result.current.arm({ itemId: ITEM, answerId: CREATED_ANSWER }));
+    expect(shown.result.current.armFor).toBeNull();
+    shown.rerender({ itemId: ITEM });
+    expect(shown.result.current.armFor).toBe(CREATED_ANSWER);
+    shown.rerender({ itemId: "b0000000-0000-4000-8000-000000000002" });
+    expect(shown.result.current.armFor).toBeNull();
+    shown.rerender({ itemId: ITEM });
+    expect(shown.result.current.armFor).toBeNull();
   });
 });

@@ -105,6 +105,7 @@ const answerSchema = z.object({
   }).strict().optional().describe("Couverture du candidat et motifs de l’incertitude, avec leur page quand elle est connue."),
   anomalies: z.array(z.enum(ITEM_ANSWER_ANOMALIES)),
   readAt: timestamp,
+  replacesManualAt: timestamp.optional().describe("Lecture qui a remplacé un comptage à la main du poste sur ce plan : sa date."),
 }).strict();
 
 const decisionSchema = z.discriminatedUnion("kind", [

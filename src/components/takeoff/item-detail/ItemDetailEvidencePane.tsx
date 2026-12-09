@@ -403,6 +403,11 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           Ce plan est envoyé au devis : sa lecture se consulte ici, aucune décision ne s’y prend plus.
         </p>
       ) : null}
+      {answer?.replacesManualAt && !earlier ? (
+        <p role="note" className="rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="poste-detail-comptage-remplace">
+          Comptage à la main du {formatItemDetailDate(answer.replacesManualAt)} remplacé par la lecture du {formatItemDetailDate(answer.readAt)}.
+        </p>
+      ) : null}
       {showTools ? <PosteObtainTools obtain={obtain} onEnter={enterHere} /> : null}
       {traced ? <PosteTraces obtain={obtain} /> : null}
 

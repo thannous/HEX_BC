@@ -106,6 +106,8 @@ export type TakeoffItemAnswer = {
   /** « manual »: the member added the poste on this plan, without a reading; its quantity is its count marks'. Absent
    *  for a reading. */
   origin?: "manual";
+  /** A reading that replaced a member's hand count (« Nouveau poste »): when that count was made. */
+  replacesManualAt?: string;
 };
 
 /** One plan's reading of one item: the latest job asked about it there, its unit's state, and the current answer. */
@@ -195,6 +197,7 @@ export function parseTakeoffItemAnswer(document: unknown): TakeoffItemAnswer {
     publishedAt: text(row.published_at, "date de publication"),
     observations: Array.isArray(row.observations) ? row.observations.map(observation) : invalid("observations"),
     ...(row.origin === "manual" ? { origin: "manual" as const } : {}),
+    ...(typeof row.replaces_manual_at === "string" ? { replacesManualAt: row.replaces_manual_at } : {}),
   };
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { ListPlus } from "lucide-react";
-import { createContext, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import useSWR, { useSWRConfig } from "swr";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -40,6 +40,22 @@ export function NewPosteOnPlanProvider({ value, children }: { value: NewPosteOnP
 
 export function useNewPosteOnPlan() {
   return useContext(NewPosteOnPlanContext);
+}
+
+/**
+ * The pointing a poste just created waits for (CountMarksScope's `armAddFor`): its answer, while the detail shows that
+ * poste. Another poste shown drops it: the member who went elsewhere before the pointing started never finds it armed
+ * later on a poste they come back to.
+ */
+export function usePendingPointing(itemId: string) {
+  const [pending, setPending] = useState<{ itemId: string; answerId: string } | null>(null);
+  const [shown, setShown] = useState(itemId);
+  if (shown !== itemId) {
+    setShown(itemId);
+    if (pending && pending.itemId.toLowerCase() !== itemId.toLowerCase()) setPending(null);
+  }
+  const clear = useCallback(() => setPending(null), []);
+  return { armFor: pending && pending.itemId.toLowerCase() === itemId.toLowerCase() ? pending.answerId : null, arm: setPending, clear };
 }
 
 const UNIT_LABELS: Record<ManualPosteUnit, string> = { u: "u (unité)", pce: "pce (pièce)", ens: "ens (ensemble)", lot: "lot" };

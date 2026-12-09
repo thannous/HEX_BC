@@ -113,6 +113,8 @@ export type ItemAnswerView = {
   };
   anomalies: ItemAnswerAnomaly[];
   readAt: string;
+  /** This reading replaced a member's hand count of the poste on this plan, made then: the screen says it. */
+  replacesManualAt?: string;
 };
 
 export type ItemAnswerDecision =
