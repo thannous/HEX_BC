@@ -426,8 +426,11 @@ function applyResult(input: PriceProposalApplyInput, items: readonly ItemRow[], 
   });
 }
 
-export async function applyPriceProposals(versionId: string, input: PriceProposalApplyInput,
+export async function applyPriceProposals(versionId: string, request: PriceProposalApplyInput,
   concurrencyToken: string | null): Promise<PriceProposalApplyResult> {
+  // UUIDs compare case-insensitively, like the fingerprint: the database's lines and proposals are lower case.
+  const input: PriceProposalApplyInput = { ...request, selections: request.selections.map((selection) => ({
+    ...selection, line_id: selection.line_id.toLowerCase(), proposal_id: selection.proposal_id.toLowerCase() })) };
   const { context, target } = await readTarget(versionId);
   if (!concurrencyToken?.trim()) throw badRequest("Jeton de concurrence manquant (If-Match).", undefined, "VERSION_TOKEN_REQUIRED");
   const targetItems = await readItems(context, target);

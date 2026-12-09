@@ -293,6 +293,16 @@ describe("applyPriceProposals", () => {
     expect(new Set(mocks.receipt.mock.calls.map(([, key]) => key)).size).toBe(3);
   });
 
+  it("matches line and proposal ids whatever their case, like the fingerprint", async () => {
+    const upper = { ...selection, line_id: LINE.toUpperCase(), proposal_id: `offer:${OFFER.toUpperCase()}` };
+    expect(await apply({ selections: [upper] }))
+      .toMatchObject({ applied_count: 1, lines: [{ line_id: LINE, proposal_id: `offer:${OFFER}`, pu_ht_cents: 319 }] });
+    // The same request in lower case is the same write, under the same key.
+    await apply();
+    expect(commits()).toHaveLength(2);
+    expect(commits()[1]).toEqual(commits()[0]);
+  });
+
   it("requires If-Match before reading any receipt", async () => {
     mocks.receipt.mockResolvedValue({ committed: true });
     expect(await refusal(() => apply({}, null))).toBe("VERSION_TOKEN_REQUIRED");
