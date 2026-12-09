@@ -16,7 +16,9 @@ import { plural } from "@/lib/text/plural";
  * a page left unsearched stops the plan's analysis with an explicit error, never a silent « not found ».
  */
 export const POSTE_EXCHANGE_SCHEMA_VERSION = "v4";
-export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v6";
+// v7: each call's manifest carries the scale the confirmed preparation retained for each page (`page_scales`), and the rule
+// makes a length or a surface measured on such a page a measure on a verifiable scale. Earlier versions stay as stored.
+export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v7";
 
 /**
  * The bounds of one call. A batch holds at most `itemsPerCall` items and `batchBytes` of their entries (an item longer than
@@ -175,6 +177,17 @@ export type PosteExchangeRequestedItem = {
   synonyms: string[];
 };
 
+/**
+ * A page's scale as the model receives it: the page of the attached PDF and its ratio (« 1/50 »), the one the confirmed
+ * preparation retained for that sheet (the member's review of the sheets, or the preparation's reference calibration).
+ */
+export type PosteExchangePageScale = { page: number; scale: string };
+
+/** A ratio as a plan writes it: « 1/50 », a calibrated one at two decimals (« 1/49.87 »). */
+export function posteExchangeScaleText(denominator: number) {
+  return `1/${Math.round(denominator * 100) / 100}`;
+}
+
 /** What one call asks, as the prompt carries it (internal field names, never the screen's words). */
 export type PosteExchangeManifest = {
   schema_version: typeof POSTE_EXCHANGE_SCHEMA_VERSION;
@@ -184,6 +197,8 @@ export type PosteExchangeManifest = {
   chunk_id: string;
   /** Pages of the attached PDF, numbered from 1: all of them, those the call answers for, and those read as context. */
   page_scope: { pages: number[]; owned_pages: number[]; context_pages: number[] };
+  /** The fragment's pages whose scale the confirmed preparation retained, each once; a page without one is left out. */
+  page_scales: PosteExchangePageScale[];
   requested_posts: PosteExchangeRequestedItem[];
 };
 
@@ -272,13 +287,15 @@ const range = (first: number, last: number) =>
 /**
  * The calls of one plan's reading: every fragment of its PDF crossed with every batch of the requested items, in the
  * list's order. Each fragment answers for the pages it owns (`ownedPages`, from `ownedChunkPages`) and reads the others
- * as context; each item keeps one opaque key over all the calls of the plan.
+ * as context; each item keeps one opaque key over all the calls of the plan. `pageScales`: the retained scale (its
+ * denominator) of each page of the plan's PDF that has one, by page of that PDF (1-based); each call carries its fragment's.
  */
 export function planPosteExchangeCalls(input: {
   listRevision: number;
   items: readonly Poste[];
   fragments: readonly TakeoffPdfChunk[];
   ownedPages: readonly (readonly number[])[];
+  pageScales?: ReadonlyMap<number, number>;
 }): PosteExchangeCall[] {
   if (input.items.length === 0) throw new Error("A reading against the list needs at least one item.");
   if (input.fragments.length === 0 || input.fragments.length !== input.ownedPages.length) {
@@ -292,6 +309,11 @@ export function planPosteExchangeCalls(input: {
     const local = range(1, fragment.endPage - fragment.startPage + 1);
     const owned = input.ownedPages[fragmentIndex].map((value) => value - offset);
     const ownedSet = new Set(owned);
+    const scales = local.flatMap((value) => {
+      const denominator = input.pageScales?.get(value + offset);
+      return denominator !== undefined && Number.isFinite(denominator) && denominator > 0
+        ? [{ page: value, scale: posteExchangeScaleText(denominator) }] : [];
+    });
     batches.forEach((batch, batchIndex) => {
       calls.push({
         ordinal: calls.length + 1,
@@ -304,6 +326,7 @@ export function planPosteExchangeCalls(input: {
           list_revision: input.listRevision,
           chunk_id: posteExchangeChunkId(fragmentIndex, batchIndex),
           page_scope: { pages: local, owned_pages: owned, context_pages: local.filter((value) => !ownedSet.has(value)) },
+          page_scales: scales.map((entry) => ({ ...entry })),
           requested_posts: batch.map(({ key, item }) => posteExchangeRequestedItem(key, item)),
         },
       });

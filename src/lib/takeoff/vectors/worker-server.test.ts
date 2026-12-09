@@ -23,6 +23,7 @@ import { VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 import { LocalGroupsStop, type LocalGroupsCall } from "@/lib/takeoff/vectors/group-local-model-server";
 import {
   preparationCalibration,
+  preparationPageScale,
   readTakeoffVectorPages,
   TAKEOFF_VECTOR_DECISIONS_LIMITS,
   TAKEOFF_VECTOR_LOCAL_LIMITS,
@@ -693,4 +694,23 @@ it("reads the confirmed metric sheet scale only for the matching document bytes 
   expect(preparationCalibration(snapshot,documentId,1)).toBeNull();
   source.content_hash="b".repeat(64);
   expect(preparationCalibration(snapshot,documentId,2)).toBeNull();
+});
+
+// The reading against the list receives the same scale the vector reader measures a page with: a sheet's retained ratio,
+// or the ratio of the preparation's reference line; none for a sheet the preparation retained no scale for.
+it("gives the reading against the list each page's retained ratio, a reference line's included",()=>{
+  const prep=createEmptyTakeoffPreparation(),documentId=crypto.randomUUID(),hash="c".repeat(64);
+  prep.conventions.measurement_basis="calibrated";
+  // 100 mm on the sheet for 5 m: 1/50.
+  const sheet100mm=100/(25.4/72);
+  prep.conventions.calibration={document_id:documentId,page:3,reference_length:5,reference_unit:"m",measured_span:100,measured_span_unit:"paper_mm",
+    reference_line:{points:[{x:10,y:20},{x:10+sheet100mm,y:20}],source_sha256:hash}};
+  prep.sources=[takeoffPreparationSourceSchema.parse({kind:"plan",document_id:documentId,document_name:"R+1 fictif.pdf",revision:null,source_version:"v1",
+    pages:[1,2,3],active:true,confirmed:true,content_hash:hash,sheet_scales:{sha256:hash,pages:[{page:1,denominator:20,basis:"cartouche_format"},{page:2,denominator:50,basis:"confirmed"}]}})];
+  const snapshot:TakeoffPreparationSnapshot={schema_version:1,preparation_revision:1,confirmed_at:new Date().toISOString(),confirmed_by:crypto.randomUUID(),preparation:prep,readiness:evaluateTakeoffPreparation(prep)};
+
+  expect([1,2,4].map(page=>preparationPageScale(snapshot,documentId,page))).toEqual([20,50,null]);
+  expect(preparationPageScale(snapshot,documentId,3)).toBeCloseTo(50,6);
+  expect(preparationPageScale(snapshot,"autre-document",2)).toBeNull();
+  expect(preparationPageScale(undefined,documentId,2)).toBeNull();
 });

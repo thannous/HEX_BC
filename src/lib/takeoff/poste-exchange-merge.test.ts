@@ -36,7 +36,7 @@ const PLAN_PAGES = Array.from({ length: 12 }, (_, index) => 21 + index);
 const originalPageOf = (pdfPage: number) => 20 + pdfPage;
 
 type Script = (call: PosteExchangeCall, key: string, local: { pages: number[]; owned: number[] }) => PosteExchangeAnswer;
-type Options = { items?: Poste[]; unreadable?: (call: PosteExchangeCall) => number[] };
+type Options = { items?: Poste[]; unreadable?: (call: PosteExchangeCall) => number[]; pageScales?: ReadonlyMap<number, number> };
 
 const notFound = (key: string, pages: number[]): PosteExchangeAnswer => ({ post_id: key, outcome: "not_found",
   searched_pages: pages, reason_code: "NO_INDICATION", reason_text: "Aucun indice sur les pages lues.", observations: [] });
@@ -55,11 +55,12 @@ const measured = (key: string, pages: number[], observations: Reading[]): PosteE
 /** The plan read as the worker reads it: the calls planned, each answered, validated, then mapped back to the plan. */
 function read(script: Script, options: Options = {}): PosteFragmentReading[] {
   const fragments = buildPdfChunks(12, CHUNKING);
-  const calls = planPosteExchangeCalls({ listRevision: 2, items: options.items ?? ITEMS, fragments, ownedPages: ownedChunkPages(fragments) });
+  const calls = planPosteExchangeCalls({ listRevision: 2, items: options.items ?? ITEMS, fragments, ownedPages: ownedChunkPages(fragments),
+    pageScales: options.pageScales });
   return calls.map((call) => {
     const local = { pages: call.manifest.page_scope.pages, owned: call.manifest.page_scope.owned_pages };
     const output = PosteExchangeOutputSchema.parse({
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v6", chunk_id: call.manifest.chunk_id,
+      schema_version: "v4", prompt_version: "takeoff-c-postes-v7", chunk_id: call.manifest.chunk_id,
       responses: call.manifest.requested_posts.map((entry) => script(call, entry.post_id, local)),
       unreadable_pages: options.unreadable?.(call) ?? [], unlisted_findings: [], warnings: [],
     });
@@ -451,6 +452,28 @@ describe("mergePosteReadings", () => {
 
     expect(answers.map((answer) => [answer.outcome, answer.reasons.map((reason) => reason.code)])).toEqual([
       ["uncertain", ["BASIS_MISMATCH"]], ["uncertain", ["BASIS_UNSTATED"]], ["measured", []], ["measured", []]]);
+  });
+
+  // A sheet confirmed at 1/50: the model's length measured at that scale, on the requested basis, is a measure; the merge
+  // keeps its own checks (a scaled measure that states no basis stays uncertain), and the answer stays a reading to review.
+  it("measures a length the model read at the page's retained scale, its basis stated", () => {
+    const axis = poste("00000000-0000-4000-8000-000000000031", "Canalisation EF", "ml", {}, "à l'axe");
+    const free = poste("00000000-0000-4000-8000-000000000032", "Canalisation ECS", "ml");
+    const items = [axis, free];
+    const scaled = (basis: string | null, asRequested: boolean): Reading => ({ page: 2, quantity: 12.5, unit: "ml", method: "scaled_measure",
+      basis, asRequested, evidence: "Tracé EF mesuré au 1/50 retenu pour la page" });
+    const fragments = read((call, key, local) => {
+      if (fragmentOf(call) !== 1) return notFound(key, local.pages);
+      expect(call.manifest.page_scales).toEqual([{ page: 2, scale: "1/50" }]);
+      return measured(key, local.pages, [key === "P0001" ? scaled("à l'axe", true) : scaled(null, false)]);
+    }, { items, pageScales: new Map([[2, 50]]) });
+    const { answers } = mergePosteReadings({ items, planPages: PLAN_PAGES, fragments });
+
+    expect(answerOf(answers, axis)).toMatchObject({ outcome: "measured", quantity: { value: 12.5, unit: "ml" }, reasons: [] });
+    expect(answerOf(answers, axis).observations).toMatchObject([{ page: 22, method: "scaled_measure", role: "contribution",
+      evidence: "Tracé EF mesuré au 1/50 retenu pour la page" }]);
+    expect(answerOf(answers, free)).toMatchObject({ outcome: "uncertain", quantity: null });
+    expect(answerOf(answers, free).reasons.map((reason) => reason.code)).toEqual(["BASIS_UNSTATED"]);
   });
 
   // Closing round, point 3: every unit other than a length or a surface agrees exactly.

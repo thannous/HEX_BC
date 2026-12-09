@@ -23,7 +23,7 @@ import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context
 import { refreshTakeoffRulesAfterResult } from "@/lib/takeoff/result-finalization";
 import type { DownloadedTakeoffFile, TakeoffSourceDocumentRef } from "@/lib/takeoff/source-loader";
 import { storableVectorOutcomes, vectorRenderWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
-import { takeoffVectorGroupCallsBound, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
+import { preparationPageScale, takeoffVectorGroupCallsBound, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 
 /**
  * The worker's side of the second measuring order (lot 4): a job of one analysis per plan whose request sealed the
@@ -217,6 +217,8 @@ export async function processItemListLevelC(input: {
     pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens });
   const reading = await readPlanAgainstItemList({ call: input.call, job, items, listRevision: input.order.revision, model: input.model,
     config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot,
+    // The scale each sheet was confirmed at, the one the vector reading measures it with: the model may measure at it too.
+    pageScale: (page) => preparationPageScale(sourceFile.preparationSnapshot,planFile.plan_file_id, page),
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage } });
   // The vector reading travels with the answers: what the database could not store of it is left out before the call.
   const pages = await input.readVectors(paidClassifier);

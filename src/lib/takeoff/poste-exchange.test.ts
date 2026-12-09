@@ -45,7 +45,7 @@ function oneCall(items = ITEMS, pageCount = 4): PosteExchangeCall {
 
 function output(call: PosteExchangeCall, responses: PosteExchangeOutput["responses"], extra: Partial<PosteExchangeOutput> = {}): PosteExchangeOutput {
   return PosteExchangeOutputSchema.parse({
-    schema_version: "v4", prompt_version: "takeoff-c-postes-v6", chunk_id: call.manifest.chunk_id, responses,
+    schema_version: "v4", prompt_version: "takeoff-c-postes-v7", chunk_id: call.manifest.chunk_id, responses,
     unreadable_pages: [], unlisted_findings: [], warnings: [], ...extra,
   });
 }
@@ -149,6 +149,30 @@ describe("planPosteExchangeCalls", () => {
     }
     expect(batches.length).toBeGreaterThan(1);
   });
+
+  // The scale each sheet was confirmed at reaches the reader, page by page of its fragment; a sheet without one is left out.
+  it("carries the retained scale of each page of its fragment, numbered as the attached PDF", () => {
+    const fragments = buildPdfChunks(20, { thresholdPages: 15, chunkSizePages: 10, overlapPages: 2 });
+    const pageScales = new Map([[2, 50], [10, 20], [17, 49.874]]);
+    const calls = planPosteExchangeCalls({ listRevision: 1, items: ITEMS, fragments, ownedPages: ownedChunkPages(fragments), pageScales });
+
+    // Fragments 1–10, 9–18 and 17–20: page 10 is page 2 of the second fragment, page 17 its page 9 and the third's page 1.
+    expect(calls.map((call) => call.manifest.page_scales)).toEqual([
+      [{ page: 2, scale: "1/50" }, { page: 10, scale: "1/20" }],
+      [{ page: 2, scale: "1/20" }, { page: 9, scale: "1/49.87" }],
+      [{ page: 1, scale: "1/49.87" }],
+    ]);
+  });
+
+  it("carries no scale when the preparation retained none, and no quantity with one", () => {
+    expect(oneCall().manifest.page_scales).toEqual([]);
+    const fragments = buildPdfChunks(4, { thresholdPages: 15, chunkSizePages: 10, overlapPages: 2 });
+    const [call] = planPosteExchangeCalls({ listRevision: 3, items: ITEMS, fragments, ownedPages: ownedChunkPages(fragments),
+      pageScales: new Map([[1, 100], [3, Number.NaN], [4, 0]]) });
+
+    expect(call.manifest.page_scales).toEqual([{ page: 1, scale: "1/100" }]);
+    expect(JSON.stringify(call.manifest)).not.toMatch(/"37"|:37\b|referenceQuantity|reference_quantity/u);
+  });
 });
 
 describe("PosteExchangeOutputSchema", () => {
@@ -239,7 +263,7 @@ describe("PosteExchangeOutputSchema", () => {
     const pages = Array.from({ length: 15 }, (_, index) => L.pages - index);
     let left = L.observationsPerCall;
     const specimen = {
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v6", chunk_id: "f999-b9999", unreadable_pages: pages,
+      schema_version: "v4", prompt_version: "takeoff-c-postes-v7", chunk_id: "f999-b9999", unreadable_pages: pages,
       responses: Array.from({ length: L.itemsPerCall }, () => {
         const count = Math.min(L.observationsPerAnswer, left);
         left -= count;
@@ -288,7 +312,7 @@ describe("PosteExchangeOutputSchema", () => {
     for (const quantity of [999_999_999.999, 0.0007509328246261776]) {
       let left = L.observationsPerCall;
       const specimen = PosteExchangeOutputSchema.parse({
-        schema_version: "v4", prompt_version: "takeoff-c-postes-v6", chunk_id: "f999-b9999", unreadable_pages: pages,
+        schema_version: "v4", prompt_version: "takeoff-c-postes-v7", chunk_id: "f999-b9999", unreadable_pages: pages,
         responses: Array.from({ length: L.itemsPerCall }, () => {
           const count = Math.min(L.observationsPerAnswer, left);
           left -= count;
@@ -316,7 +340,7 @@ describe("PosteExchangeOutputSchema", () => {
     const pages = full.manifest.page_scope.pages;
     let left = L.observationsPerCall;
     const answer = PosteExchangeOutputSchema.parse({
-      schema_version: "v4", prompt_version: "takeoff-c-postes-v6", chunk_id: full.manifest.chunk_id, unreadable_pages: pages,
+      schema_version: "v4", prompt_version: "takeoff-c-postes-v7", chunk_id: full.manifest.chunk_id, unreadable_pages: pages,
       responses: full.manifest.requested_posts.map((entry) => {
         const count = Math.min(L.observationsPerAnswer, left);
         left -= count;

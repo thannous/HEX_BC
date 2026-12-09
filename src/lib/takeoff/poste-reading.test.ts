@@ -102,6 +102,22 @@ describe("readPlanAgainstItemList", () => {
     expect(call.received).toEqual([]);
   });
 
+  it("tells each call the scale retained for its sheets, found by their original page", async () => {
+    const call = controlledPosteCall();
+    const asked: number[] = [];
+    await readPlanAgainstItemList({ call, job: JOB, items: ITEMS, listRevision: 5, model: "controlled", config: CONFIG,
+      pdf: { fileName: "Plan RDC.pdf", bytes: await plan(20), originalPageNumbers: Array.from({ length: 20 }, (_, index) => 101 + index) },
+      pageScale: (page) => {
+        asked.push(page);
+        return page === 102 ? 50 : page === 118 ? 20 : null;
+      } });
+
+    expect(asked).toEqual(Array.from({ length: 20 }, (_, index) => 101 + index));
+    // Original page 118 is the PDF's page 18: page 10 of fragment 9–18, page 2 of fragment 17–20.
+    expect(call.received.map((entry) => readPosteManifest(entry.prompt).page_scales)).toEqual([
+      [{ page: 2, scale: "1/50" }], [{ page: 10, scale: "1/20" }], [{ page: 2, scale: "1/20" }]]);
+  });
+
   it("asks a long list in batches, each item keeping its key over the plan", async () => {
     const items = Array.from({ length: 41 }, (_, index) => poste(100 + index, `Poste ${index}`));
     const call = controlledPosteCall();
