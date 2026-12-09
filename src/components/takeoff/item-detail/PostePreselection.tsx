@@ -14,7 +14,7 @@ import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import {
   agreedClue, clueFromLabel, rankPostesForClue, sheetPlaces, type PlanClue, type PosteMatch, type PreselectionMeasure,
 } from "@/lib/takeoff/poste-preselection";
-import { labelAt, labelsAlong, midpointOfPolylines, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
+import { interiorAwayFrom, labelAt, labelsAlong, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
 import { cn } from "@/lib/utils";
 
 import styles from "./item-detail.module.css";
@@ -150,11 +150,13 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
     if (!pointed || !clue) return;
     const source = `« ${clue.printed} » ${SOURCE_WORDS[pointed.kind]}, page ${pointed.page}`;
     // The run is selected again from its own point nearest the tap: whatever the pointer's reach, the same run. One chosen
-    // among several (« Trait suivant » at a junction or a crossing) is selected again from halfway along it, inside it: the
-    // tap's point may be the one it shares with the others, where the first of them would be selected again.
+    // among several (« Trait suivant » at a junction or a crossing) is selected again from a point inside it away from the
+    // tap: the tap's point, or halfway along it when they cross there, is shared with the others, where the first of them
+    // would be selected again.
     const polylines = pointed.kind === "trait" && size ? pointed.polylines.map((points) => toPage(points, size)) : null;
-    const inside = pointed.kind === "trait" && polylines ? pointed.chosenAmong ? midpointOfPolylines(polylines)
-      : nearestOnPolylines(polylines, toPage([pointed.anchor], size!)[0]!) : null;
+    const tapped = pointed.kind === "trait" && size ? toPage([pointed.anchor], size)[0]! : null;
+    const inside = pointed.kind === "trait" && polylines && tapped ? pointed.chosenAmong ? interiorAwayFrom(polylines, tapped)
+      : nearestOnPolylines(polylines, tapped) : null;
     const anchor = inside && size ? toNormal(inside, size) : null;
     const carry = pointed.kind === "trait" ? { page: pointed.page, tool: "follow" as const, anchor: anchor ?? pointed.anchor,
       useAxis: pointed.useAxis, points: [] }

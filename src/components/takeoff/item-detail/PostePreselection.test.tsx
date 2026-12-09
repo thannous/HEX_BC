@@ -75,7 +75,8 @@ describe("PostePreselection", () => {
     Object.assign((value as unknown as { follow: { shown: Record<string, unknown> } }).follow.shown, { candidates: 2, candidate: 1 });
     const { onChoose } = show(value);
     fireEvent.click(await screen.findByTestId("poste-preselectionne"));
-    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ carry: { page: 2, tool: "follow", anchor: at(120, 70), points: [] } }));
+    // Inside it, the farthest from the junction of its quarter, half and three-quarter points.
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ carry: { page: 2, tool: "follow", anchor: at(120, 55), points: [] } }));
   });
 
   it("reads nothing in labels printed over each other: a tap on them says so, a run reads the others", async () => {

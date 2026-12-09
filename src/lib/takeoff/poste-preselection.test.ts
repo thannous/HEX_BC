@@ -4,7 +4,9 @@ import {
   agreedClue, clueFromLabel, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
   type PreselectionPoste,
 } from "@/lib/takeoff/poste-preselection";
-import { labelAt, labelsAlong, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
+import { createDrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
+import { RED, p, strokesOf } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
+import { interiorAwayFrom, labelAt, labelsAlong, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
 
 // A fictional plumbing bordereau: one zone of a plan, its sections and its look-alike lines (diameter, material, service).
 let next = 0;
@@ -172,6 +174,19 @@ describe("labels near what was pointed", () => {
     expect(labelAt([near, far], { x: 110, y: 96 })?.text).toBe("EU - PVC Ø100");
     expect(labelAt([near, far], { x: 110, y: 101 })?.text).toBe("EU - PVC Ø100");
     expect(labelAt([near, far], { x: 110, y: 130 })).toBeNull();
+  });
+
+  it("selects a run chosen among several again from inside it, away from where they cross, even halfway along it", () => {
+    // Two runs crossing at the horizontal's midpoint, with no shared vertex: the tap there lists both.
+    const index = createDrawnSelectionIndex(strokesOf({ lines: [[[100, 250], [900, 250]]] }, { lines: [[[500, 50], [500, 450]]], style: RED }));
+    const tap = p(500, 250);
+    const under = index.candidates(tap, 6);
+    expect(under).toHaveLength(2);
+    for (const chosen of under) {
+      const anchor = interiorAwayFrom([chosen.points], tap)!;
+      expect(Math.hypot(anchor.x - tap.x, anchor.y - tap.y)).toBeGreaterThan(50);
+      expect(index.candidates(anchor, 6)[0]?.points).toEqual(chosen.points);
+    }
   });
 
   it("finds the point of a run nearest a tap, to select that run again", () => {

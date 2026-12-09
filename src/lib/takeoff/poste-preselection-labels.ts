@@ -100,19 +100,27 @@ export function nearestOnPolylines(polylines: ReadonlyArray<readonly Point[]>, p
   return best.point;
 }
 
-/**
- * The point halfway along polylines (all in one space): a run chosen among several at a junction or a crossing is selected
- * again from there, inside it, never from the point it shares with the others.
- */
-export function midpointOfPolylines(polylines: ReadonlyArray<readonly Point[]>): Point | null {
+/** The point at this fraction of the polylines' whole length (0.5: halfway), their first point when they have no length. */
+export function pointAlongPolylines(polylines: ReadonlyArray<readonly Point[]>, fraction: number): Point | null {
   const segments = polylines.flatMap((points) => points.slice(1).map((to, index) => ({ from: points[index]!, to })));
   const total = segments.reduce((sum, { from, to }) => sum + Math.hypot(to.x - from.x, to.y - from.y), 0);
   if (!(total > 0)) return polylines.find((points) => points.length > 0)?.[0] ?? null;
-  let left = total / 2;
+  let left = total * fraction;
   for (const { from, to } of segments) {
     const length = Math.hypot(to.x - from.x, to.y - from.y);
     if (length >= left && length > 0) return { x: from.x + (to.x - from.x) * left / length, y: from.y + (to.y - from.y) * left / length };
     left -= length;
   }
   return segments.at(-1)!.to;
+}
+
+/**
+ * A point inside the polylines, away from `avoid` (where several runs met under the tap: a junction or a crossing, which
+ * may lie halfway along them): of the points at a quarter, half and three quarters of their length, the farthest from it.
+ * Selected again there, the run is the one under that point, not the first of those that met.
+ */
+export function interiorAwayFrom(polylines: ReadonlyArray<readonly Point[]>, avoid: Point): Point | null {
+  const points = [0.25, 0.5, 0.75].map((fraction) => pointAlongPolylines(polylines, fraction)).filter((point): point is Point => point !== null);
+  return points.reduce<Point | null>((best, point) => !best
+    || Math.hypot(point.x - avoid.x, point.y - avoid.y) > Math.hypot(best.x - avoid.x, best.y - avoid.y) + 1e-9 ? point : best, null);
 }
