@@ -563,6 +563,24 @@ describe("mergePosteReadings", () => {
       expect(answerOf(mergePosteReadings({ items: [free], planPages: PLAN_PAGES, fragments: runs }).answers, free))
         .toMatchObject({ outcome: "measured", quantity: { value: 22.1, unit: "ml" }, reasons: [] });
     });
+
+    // « Nette » names no perimeter: a surface the model says is not on the requested basis stays on another one.
+    it("keeps a mismatch on a « net » basis the model declares other than the requested one", () => {
+      const requested = "Surface nette de plancher";
+      const bases: Array<[string, boolean]> = [["Surface nette réellement équipée", false], ["Surface nette de plancher", false],
+        ["Surface nette réellement équipée", true]];
+      const items = bases.map((_, index) => poste(`00000000-0000-4000-8000-00000000009${index + 1}`, `Sol ${index + 1}`, "m2", {}, requested));
+      const fragments = read((call, key, local) => {
+        if (fragmentOf(call) !== 1) return notFound(key, local.pages);
+        const [basis, asRequested] = bases[Number(key.slice(1)) - 1];
+        return measured(key, local.pages, [{ page: 1, quantity: 42, unit: "m2", method: "annotation", basis, asRequested,
+          evidence: "Surface cotée" }]);
+      }, { items, pageScales });
+      const { answers } = mergePosteReadings({ items, planPages: PLAN_PAGES, fragments });
+
+      expect(answers.map((entry) => [entry.outcome, codes(entry)])).toEqual([
+        ["uncertain", ["BASIS_MISMATCH"]], ["measured", []], ["measured", []]]);
+    });
   });
 
   // Closing round, point 3: every unit other than a length or a surface agrees exactly.

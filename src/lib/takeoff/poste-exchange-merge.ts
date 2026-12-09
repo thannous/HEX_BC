@@ -576,12 +576,23 @@ const contradictsBasis = (item: PosteReadingItem, entry: PosteReadingObservation
   return requested !== "" && stated !== "" && requested !== stated;
 };
 /**
- * A measure on the item's requested basis: not contradicting it, and declared on it or stating the same families (a model
+ * The families that name where a measure runs (the axis, a face, overall). « Net » and « brut » only qualify the rest of
+ * the text: « surface nette de plancher » and « surface nette réellement équipée » are two perimeters.
+ */
+const PERIMETER_FAMILIES = new Set(["axis", "inner", "outer", "overall"]);
+/** Two bases stated in the same words, or on the same families, each of them naming where the measure runs. */
+const samePerimeter = (requested: string, stated: string) => {
+  if (folded(requested) === folded(stated)) return true;
+  const families = basisFamilies(requested);
+  return families !== "" && basisFamilies(stated) === families && families.split("+").every((family) => PERIMETER_FAMILIES.has(family));
+};
+/**
+ * A measure on the item's requested basis: not contradicting it, and declared on it or stating the same perimeter (a model
  * that describes its run, « à l'axe du tronçon dessiné », may declare false a basis it did follow).
  */
 const followsRequestedBasis = (item: PosteReadingItem, entry: PosteReadingObservation) => !contradictsBasis(item, entry)
   && (entry.basisAsRequested || (item.measurementBasis !== null && entry.measurementBasis !== null
-    && basisFamilies(item.measurementBasis) !== "" && basisFamilies(entry.measurementBasis) === basisFamilies(item.measurementBasis)));
+    && samePerimeter(item.measurementBasis, entry.measurementBasis)));
 /** On the item's requested basis: declared so, its stated basis (if any) the requested one, a scaled measure stating it. */
 const onRequestedBasis = (item: PosteReadingItem, entry: PosteReadingObservation) => followsRequestedBasis(item, entry)
   && !unstatedBasis(entry);

@@ -21,7 +21,6 @@ import { buildLevelCRunMetricRows } from "@/lib/takeoff/level-c-chunk-metrics";
 import { prepareLevelCReading, type ProcessLevelCMetricsSummary } from "@/lib/takeoff/level-c-reading";
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { buildTakeoffItemAnswersPublication, publishTakeoffItemAnswers } from "@/lib/takeoff/poste-publication-server";
-import { sheetBandAnchorRows, writeSheetBandAnchorsQuietly } from "@/lib/takeoff/sheet-band-anchors-server";
 import { finishPlanReading, planPagesOf, posteVectorReadings, readPlanAgainstItemList } from "@/lib/takeoff/poste-reading";
 import { logCompletedAuditEvent } from "@/lib/takeoff/processing-audit";
 import { TAKEOFF_LEVEL_C, type Supabase } from "@/lib/takeoff/processing-context";
@@ -280,9 +279,6 @@ export async function processItemListLevelC(input: {
   // reading. The command checks the lease under its lock, and only its own answer that the lease is lost ends the attempt.
   await input.renewLease().catch(() => undefined);
   const resultId = await publishTakeoffItemAnswers(input.supabase, publication, { renewLease: input.renewLease });
-  if (publication.p_vector) {
-    await writeSheetBandAnchorsQuietly(input.supabase as never, job.tenant_id, sheetBandAnchorRows(vectorOutcomes, publication.p_vector.pages));
-  }
   await logCompletedAuditEvent({ supabase: input.supabase, userId: input.userId, job, resultId, itemsCount: publication.p_items.length,
     warningsCount: publication.p_result.warnings.length, durationMs: totalDurationMs });
   await refreshTakeoffRulesAfterResult({ supabase: input.supabase, job });

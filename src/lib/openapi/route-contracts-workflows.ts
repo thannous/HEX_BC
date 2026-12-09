@@ -47,7 +47,6 @@ import { manualPosteAllowedSchema, manualPosteRequestSchema, manualPosteResultSc
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
-import { sheetBandCommandResultSchema, sheetBandCommandSchema, sheetBandsViewSchema } from "@/lib/takeoff/sheet-band-contracts";
 import {
   planTraceRevisionTransferApplyResultSchema,
   planTraceRevisionTransferApplySchema,
@@ -927,40 +926,6 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "404", description: "Copie cible non scellée dans l’affaire ou poste introuvable." },
       { status: "409", description: "Poste déjà envoyé au devis sur la cible, conflit de géométrie, d’identifiant ou de clé d’intention." },
       { status: "422", description: "Charge utile invalide ou géométrie de tracé refusée." },
-    ],
-  },
-  {
-    id: "get-affaire-takeoff-sheet-bands",
-    method: "get",
-    path: "/api/affaires/{projectId}/takeoff/sheet-bands",
-    summary: "Lire la bande commune des feuilles d’un niveau pour un poste",
-    description: "Lecteurs de l’affaire, module Métré actif. Pour le poste et l’analyse de la lecture nommée (les métrés de son lancement), chaque paire de feuilles d’un même niveau que l’analyse a lues pour le poste : la bande que les deux feuilles dessinent toutes deux (Z1/Z2), trouvée à chaque lecture par le recalage de leurs lignes de bâtiment (automatique quand il est sans ambiguïté, sinon proposée et à confirmer ; jamais pour deux vues d’une même zone), la décision du membre sur elle, la bande sur chaque feuille en parts de la page, les repères retenus du poste qui tombent au même endroit sur les deux feuilles (doublons de bande, ou gardés distincts par le membre) et le nombre de doublons du niveau à compter une fois (chaque repère au plus une fois, sur toutes les bandes du niveau) tant que la bande est automatique ou confirmée ; la quantité du poste et son envoi ne les déduisent pas encore. Les feuilles sont appariées par jeu de plans, bâtiment et niveau ; deux feuilles de la même zone ne le sont jamais, et une paire dont la zone ou le bâtiment n’est pas connu n’est que proposée. Rien n’est stocké que la parole du membre et les ancres que la bande seule lit ; rien ne va au devis sans sa validation. N’écrit rien.",
-    tags: ["Takeoff"],
-    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
-    queryParameters: [
-      { name: "poste", schema: uuidSchema, description: "Poste montré.", required: true },
-      { name: "lecture", schema: uuidSchema, description: "Métré de la lecture montrée : son lancement est l’analyse.", required: true },
-    ],
-    success: [{ status: "200", description: "Les bandes de chaque niveau, leurs doublons et le total du niveau.", schema: {
-      schemaName: "ApiTakeoffSheetBandsResponse", schema: z.object({ ok: z.literal(true), data: sheetBandsViewSchema }), io: "output",
-    } }],
-    extraErrors: [{ status: "404", description: "Lecture introuvable dans cette affaire." }],
-  },
-  {
-    id: "decide-affaire-takeoff-sheet-bands",
-    method: "post",
-    path: "/api/affaires/{projectId}/takeoff/sheet-bands",
-    summary: "Confirmer la bande commune de deux feuilles, ou garder deux repères distincts",
-    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Soit la décision sur la bande de deux feuilles qu’une lecture de l’affaire a scellées (confirmée ou refusée, avec la translation et la bande pour lesquelles elle est prise, ou effacée), soit « Ce sont deux éléments différents » sur deux repères de l’affaire posés sur deux pages (gardés distincts, ou de nouveau joints), soit le recalcul gratuit (lecture du PDF attesté sur le serveur, sans appel facturé) des ancres de recalage des feuilles du niveau de la lecture qui n’en ont pas, au plus quatre feuilles. Le tenant et l’auteur viennent de la session.",
-    tags: ["Takeoff"],
-    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
-    body: { schema: sheetBandCommandSchema, description: "Décision sur une bande, ou deux repères gardés distincts." },
-    success: [{ status: "200", description: "La décision est enregistrée.", schema: {
-      schemaName: "ApiTakeoffSheetBandsDecisionResponse", schema: z.object({ ok: z.literal(true), data: sheetBandCommandResultSchema }), io: "output",
-    } }],
-    extraErrors: [
-      { status: "404", description: "Feuilles qu’aucune lecture de l’affaire n’a scellées, ou repère d’une autre affaire." },
-      { status: "422", description: "Décision illisible, feuilles dans le mauvais ordre ou deux repères d’une même page." },
     ],
   },
   {

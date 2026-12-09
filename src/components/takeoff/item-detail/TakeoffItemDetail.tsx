@@ -33,7 +33,6 @@ import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
-import { SheetBandLayer, SheetBandNote, shownBand, useSheetBands } from "@/components/takeoff/sheet-band/SheetBands";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
@@ -953,13 +952,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
   const blocked = Boolean(unconfirmed[itemId]) || load.state === "missing" || gone || load.state === "error" || choice.kind === "mismatch";
-  // « Bande commune Z1/Z2 »: the band the sheet shown shares with the other sheet of its level in this analysis, read again
-  // with the plan's layers (a save of the marks).
-  const sheetBands = useSheetBands({ projectId, itemId, jobId: reading?.answer && !blocked ? reading.answer.jobId : null,
-    refresh: layersRefresh });
-  const sheetBandSheet = reading?.answer && address.marksRevision === undefined
-    ? { answerId: reading.answer.answerId, jobId: reading.answer.jobId, page: opening.page } : null;
-  const sheetBand = shownBand(sheetBands.view, sheetBandSheet);
   // « Nouveau poste » from the plan: offered on the current reading of a plan not sent (the marks' tools show it to an
   // operator only); once created, the poste is shown on the same sheet and its pointing armed (CountMarksScope).
   // The pointing waits for the poste created only while it is the one shown (usePendingPointing).
@@ -1484,8 +1476,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
-                      {sheetBand && sheetBandSheet && frame.page === opening.page
-                        ? <SheetBandLayer frame={frame} shown={sheetBand} sheet={sheetBandSheet} /> : null}
                       {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
                       <SharedBandsLayer frame={frame} />
                       {vectorOffer ? <VectorRunLayer frame={frame} page={vectorOffer.page} run={vectorRun} /> : null}
@@ -1501,9 +1491,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
                   {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
-                  {showItem && sheetBand ? <SheetBandNote key={`${itemId}:bande`} shown={sheetBand} itemId={itemId} canEdit={Boolean(sheetBands.view?.canEdit)}
-                    pending={sheetBands.pending} failed={sheetBands.failed} notice={sheetBands.notice}
-                    onDecide={(command) => void sheetBands.decide(command)} /> : null}
                   {showItem ? <SharedBandsBar vectorSentence={vectorBand?.said ?? readingBand} /> : null}
                   {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
                   {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
