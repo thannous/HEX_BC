@@ -6,7 +6,7 @@ import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasures
 import { Button } from "@/components/ui/button";
 import { vectorGeometrySegments, type PlanBox } from "@/lib/takeoff/plan-bring";
 import { formatHandQuantity } from "@/lib/takeoff/plan-traces/hand-measures";
-import type { VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
+import { vectorLineDoubts, vectorLineStillSays, type VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
 import { cn } from "@/lib/utils";
 
 import { posteOwnTraceCount } from "./ItemDetailObtainQuantity";
@@ -17,32 +17,41 @@ import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
  * « Retenir cette longueur » (vector-length-offer.ts): the one vector length a length poste may retain in one tap. Its run
  * is drawn on the plan as long as the offer stands, so the member sees what they would retain before anything opens; the
  * tap brings it into view and opens the hand measures' entry prefilled (« Calcul documenté », its note), which the member
- * confirms, changes or cancels. Offered once the run is placed on its page: a length whose geometry cannot be shown is not
- * retained in one tap. Hand tracés of the poste on this plan take its place (their own « Retenir »).
+ * confirms, changes or cancels. Offered once the run is placed on its page and its line, read again, still says the
+ * length (included, not corrected): a length whose geometry cannot be shown is not retained in one tap. A length with
+ * doubts (its confidence, the reader's doubts on its line) is shown with them and « Voir sur le plan », without the
+ * button. Hand tracés of the poste on this plan take its place (their own « Retenir »).
  */
 
-/** The run of the offer on its page: being read, placed (its label as the plan prints it, its segments), or not placeable. */
-export type VectorRun = { status: "reading" } | { status: "located"; label: string | null; segments: PlanBox[] } | { status: "missing" };
+/**
+ * The run of the offer on its page: being read; placed (its label as the plan prints it, its segments, the doubts that
+ * keep it from one tap); or not offered (not placeable, its line excluded or corrected since).
+ */
+export type VectorRun = { status: "reading" } | { status: "located"; label: string | null; segments: PlanBox[]; doubts: string[] }
+  | { status: "missing" };
 
 export function useVectorRun(request: { viewer: string; jobId: string; planFileId: string; offer: VectorLengthOffer } | null): VectorRun | null {
   const viewer = request?.viewer ?? null, jobId = request?.jobId ?? null, planFileId = request?.planFileId ?? null;
-  const page = request?.offer.page ?? null, itemId = request?.offer.vectorItemId ?? null;
-  const key = viewer && jobId && planFileId && page !== null && itemId ? `${viewer}|${jobId}|${planFileId}|${page}|${itemId}` : null;
+  const page = request?.offer.page ?? null, itemId = request?.offer.vectorItemId ?? null, metres = request?.offer.metres ?? null;
+  const key = viewer && jobId && planFileId && page !== null && itemId && metres !== null
+    ? `${viewer}|${jobId}|${planFileId}|${page}|${itemId}|${metres}` : null;
   const [read, setRead] = useState<{ key: string; run: VectorRun } | null>(null);
   useEffect(() => {
-    if (!key || !viewer || !jobId || !planFileId || page === null || !itemId) return;
+    if (!key || !viewer || !jobId || !planFileId || page === null || !itemId || metres === null) return;
     let live = true;
     void vectorReading(viewer, jobId).then((places) => {
       if (!live) return;
       const shown = places?.find((entry) => entry.plan_file_id === planFileId && entry.source_page === page);
       const item = shown?.located.find((entry) => entry.takeoff_item_id.toLowerCase() === itemId.toLowerCase());
-      const segments = item && shown ? vectorGeometrySegments(item.geometry, shown.reading) : null;
-      setRead({ key, run: item && segments ? { status: "located", label: item.dxf_label?.trim() || null, segments } : { status: "missing" } });
+      const segments = item && shown && vectorLineStillSays({ metres }, item) ? vectorGeometrySegments(item.geometry, shown.reading) : null;
+      setRead({ key, run: item && segments
+        ? { status: "located", label: item.dxf_label?.trim() || null, segments, doubts: vectorLineDoubts(item) } : { status: "missing" } });
     });
     return () => { live = false; };
-  }, [itemId, jobId, key, page, planFileId, viewer]);
-  if (!key) return null;
-  return read?.key === key ? read.run : { status: "reading" };
+  }, [itemId, jobId, key, metres, page, planFileId, viewer]);
+  if (!key || !request) return null;
+  const run = read?.key === key ? read.run : { status: "reading" as const };
+  return run.status === "located" ? { ...run, doubts: [...request.offer.doubts, ...run.doubts] } : run;
 }
 
 /** Whether the offer is the window's to show: none while the poste has hand tracés of its own on this plan. */
@@ -67,7 +76,7 @@ export function VectorRunLayer({ frame, page, run }: { frame: ItemDetailPageFram
 
 /**
  * The offer at the window's foot: the length, its label and page, then « Retenir cette longueur » (the entry prefilled) and
- * « Voir sur le plan » (the run brought into view, nothing opened).
+ * « Voir sur le plan » (the run brought into view, nothing opened); with doubts, the doubts in place of « Retenir ».
  */
 export function VectorLengthRetainAction({ offer, run, primary, onRetain, onShow }: {
   offer: VectorLengthOffer; run: VectorRun | null; primary: boolean; onRetain: () => void; onShow: () => void;
@@ -75,15 +84,22 @@ export function VectorLengthRetainAction({ offer, run, primary, onRetain, onShow
   const describedBy = useId();
   const shown = useVectorLengthShown();
   if (!shown || run?.status !== "located") return null;
+  const doubtful = run.doubts.length > 0;
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1" data-testid="poste-retenir-longueur">
       <p id={describedBy} className="text-xs text-foreground-secondary">
         <span className="font-medium text-foreground">Longueur lue sur le plan : {formatHandQuantity(offer.quantity, offer.unit)}</span>
         {run.label ? ` · ${run.label}` : ""} · page {offer.page}. Seule longueur du plan pour ce poste, surlignée sur le plan.
       </p>
+      {doubtful ? (
+        <div role="note" aria-label="À vérifier avant de retenir cette longueur" className="text-xs text-warning">
+          <p className="font-medium">À vérifier avant de la retenir : tracez ou saisissez la longueur.</p>
+          <ul className="list-disc pl-4">{run.doubts.map((doubt) => <li key={doubt}>{doubt}</li>)}</ul>
+        </div>
+      ) : null}
       <div className="flex gap-2">
-        <Button size="sm" variant={primary ? "primary" : "outline"} className={cn("min-w-0 flex-1", "pointer-coarse:h-11")}
-          aria-describedby={describedBy} onClick={onRetain}>Retenir cette longueur</Button>
+        {doubtful ? null : <Button size="sm" variant={primary ? "primary" : "outline"} className={cn("min-w-0 flex-1", "pointer-coarse:h-11")}
+          aria-describedby={describedBy} onClick={onRetain}>Retenir cette longueur</Button>}
         <Button size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={onShow}>Voir sur le plan</Button>
       </div>
     </div>

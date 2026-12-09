@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONFIDENCE_DOUBT_CODES, RULE_NOT_APPLIED } from "@/lib/takeoff/confidence-doubts";
 import { pipeTraceSheetSchema } from "@/lib/takeoff/pipe-trace-contracts";
 
 import { surfaceDeductionReportSchema, surfaceDeductionSheetSchema } from "@/lib/takeoff/surface-deduction-contracts";
@@ -40,6 +41,15 @@ export const takeoffVectorReadingResponseSchema = z.object({
       geometry: VectorItemGeometrySchema,
       /** Present only for an included takeoff item the member can read. */
       dxf_label: z.string().optional(),
+      /** Whether the takeoff item is excluded now (reviewed), when the member can read it. */
+      is_excluded: z.boolean().optional(),
+      /** The included takeoff item's quantity and unit as they now are (a review may have corrected them). */
+      current_quantity: z.object({ quantity: z.number().finite(), unit: z.string() }).strict().optional(),
+      /**
+       * The doubts the reader recorded on the included vector line (confidence-doubts.ts), every one, retained or not;
+       * RULE_NOT_APPLIED for a network line read before the rule.
+       */
+      confidence_doubts: z.array(z.enum([...CONFIDENCE_DOUBT_CODES, RULE_NOT_APPLIED])).optional(),
       /** An included measured contribution linked to this surface at the current revision. */
       bound_surface_label: z.string().optional(),
       /** Finish tag recorded on a validated room outline item (e.g. "LVT-1"), when present. */

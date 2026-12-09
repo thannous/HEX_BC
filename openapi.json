@@ -57695,6 +57695,11 @@
                                             "measurementBasis": {
                                               "type": "string"
                                             },
+                                            "lowConfidence": {
+                                              "description": "Sa confiance est sous le seuil de l’entreprise.",
+                                              "type": "boolean",
+                                              "const": true
+                                            },
                                             "row": {
                                               "anyOf": [
                                                 {
@@ -59382,6 +59387,11 @@
                                       },
                                       "measurementBasis": {
                                         "type": "string"
+                                      },
+                                      "lowConfidence": {
+                                        "description": "Sa confiance est sous le seuil de l’entreprise.",
+                                        "type": "boolean",
+                                        "const": true
                                       },
                                       "row": {
                                         "anyOf": [
@@ -152088,6 +152098,48 @@
                           },
                           "dxf_label": {
                             "type": "string"
+                          },
+                          "is_excluded": {
+                            "type": "boolean"
+                          },
+                          "current_quantity": {
+                            "type": "object",
+                            "properties": {
+                              "quantity": {
+                                "type": "number"
+                              },
+                              "unit": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "quantity",
+                              "unit"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "confidence_doubts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "DN_NOT_READ",
+                                "MATERIAL_NOT_READ",
+                                "NETWORK_PARTLY_UNSIZED",
+                                "LENGTH_IN_FRAGMENTS",
+                                "PARALLEL_TWIN_RUNS",
+                                "SHARED_COLOUR_UNRESOLVED",
+                                "SCALE_NOT_CHECKED",
+                                "DN_FROM_NEIGHBOUR_ONLY",
+                                "DN_INHERITED_AT_BRANCH",
+                                "DASHED_STROKE",
+                                "LABEL_CONFLICT",
+                                "LABEL_CROSSING_AMBIGUOUS",
+                                "CLASS_FROM_MODEL",
+                                "CLASS_FROM_RULE",
+                                "RULE_NOT_APPLIED"
+                              ]
+                            }
                           },
                           "bound_surface_label": {
                             "type": "string"

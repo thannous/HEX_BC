@@ -7,6 +7,7 @@ import { PLAN_FILES_BUCKET, TAKEOFF_FILES_BUCKET } from "@/lib/storage/buckets";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { matchesAttestedPlanFile, sealedTakeoffPlanSources } from "@/lib/takeoff/attested-plan-source";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { readConfidenceDoubts, RULE_NOT_APPLIED } from "@/lib/takeoff/confidence-doubts";
 import {
   getAuthenticatedTakeoffContext,
   getTakeoffJobDetailByIdOrThrow,
@@ -50,8 +51,29 @@ type GeometryRow = {
     is_excluded: boolean;
     metadata?: unknown;
     updated_at?: string | null;
+    quantity?: number | string | null;
+    unit?: string | null;
   } | null;
 };
+
+/**
+ * The doubts an included vector line records (every code it knows), RULE_NOT_APPLIED for a network or insulation line
+ * read before the rule; none for another line, or one the member cannot read.
+ */
+function lineDoubts(item: GeometryRow["item"], geometry: unknown) {
+  if (!item || item.is_excluded) return null;
+  const read = readConfidenceDoubts(item.metadata);
+  if (read) return read.doubts;
+  const kind = (geometry as { kind?: unknown } | null)?.kind;
+  return kind === "network" || kind === "insulation" ? [RULE_NOT_APPLIED] as const : null;
+}
+
+/** An included item's quantity and unit as they now are, when both are readable. */
+function currentQuantity(item: GeometryRow["item"]) {
+  const quantity = item?.quantity === null || item?.quantity === undefined ? Number.NaN : Number(item.quantity);
+  return item && !item.is_excluded && Number.isFinite(quantity) && typeof item.unit === "string" && item.unit
+    ? { quantity, unit: item.unit } : null;
+}
 
 function readMetadataText(metadata: unknown, key: string): string | undefined {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
@@ -193,7 +215,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   const networkPages = new Set<string>();
   for (let start = 0; ; start += GEOMETRY_PAGE_ROWS) {
     const { data, error, count } = await context.supabase.from("takeoff_item_geometries" as never)
-      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded,metadata,updated_at)" as never, { count: "exact" })
+      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded,metadata,updated_at,quantity,unit)" as never, { count: "exact" })
       .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
       .order("takeoff_item_id" as never).range(start, start + GEOMETRY_PAGE_ROWS - 1);
     if (error) readError(jobId, "Impossible de charger la géométrie du métré.", error);
@@ -279,8 +301,13 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
           const usable = geometry && scale ? surfaceDeductionScaleUsable(scale, geometry, saved?.zones ?? []) : false;
           const finishTag = row.item?.is_excluded === false ? readMetadataText(row.item.metadata, "finish_tag") : undefined;
           const roomOutline = readRoomOutlineMeta(row.item, stored);
+          const current = currentQuantity(row.item);
+          const doubts = lineDoubts(row.item, stored);
           return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
             ...(row.item?.is_excluded === false && { dxf_label: row.item.designation }),
+            ...(row.item && typeof row.item.is_excluded === "boolean" && { is_excluded: row.item.is_excluded }),
+            ...(current && { current_quantity: current }),
+            ...(doubts && { confidence_doubts: [...doubts] }),
             ...(usable && boundLabels.has(row.takeoff_item_id) && { bound_surface_label: boundLabels.get(row.takeoff_item_id) }),
             ...(finishTag && { finish_tag: finishTag }),
             ...(roomOutline && { room_outline: roomOutline }),

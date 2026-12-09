@@ -54,10 +54,14 @@ const pageSchema = z.object({
   }),
   items: z.array(z.unknown()),
 });
-const itemSchema = z.object({ takeoff_item_id: z.string(), dxf_label: z.string().optional(), geometry: z.object({
-  segments_m: z.array(z.tuple([finite, finite, finite, finite])), polygon_m: z.array(finite).nullable(),
-  bounds_m: z.tuple([finite, finite, finite, finite]).optional(), scale_zone: z.number().int().optional(),
-}) });
+// With what « Retenir cette longueur » checks of the line as it now is (VectorLengthRetain): its label, whether it is
+// excluded, its quantity, its doubts.
+const itemSchema = z.object({ takeoff_item_id: z.string(), dxf_label: z.string().optional(), is_excluded: z.boolean().optional(),
+  pipe_trace_excluded: z.literal(true).optional(), current_quantity: z.object({ quantity: finite, unit: z.string() }).optional(),
+  confidence_doubts: z.array(z.string()).optional(), geometry: z.object({
+    segments_m: z.array(z.tuple([finite, finite, finite, finite])), polygon_m: z.array(finite).nullable(),
+    bounds_m: z.tuple([finite, finite, finite, finite]).optional(), scale_zone: z.number().int().optional(),
+  }) });
 export type VectorPlaces = Array<z.infer<typeof pageSchema> & { located: Array<z.infer<typeof itemSchema>> }>;
 
 function placesOf(body: unknown): VectorPlaces | null {

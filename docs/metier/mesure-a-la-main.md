@@ -214,8 +214,10 @@ et complète, ne porte qu'une longueur : une seule conduite assortie au réseau
 qu'aucun autre poste du plan ne réclame. Sa conduite est surlignée sur le plan
 avant tout geste ; le bouton l'amène en vue puis ouvre la saisie avec la
 longueur, « Calcul documenté » et une note qui cite son étiquette et sa page.
-Deux longueurs ou plus, un tracé partagé ou des tracés à la main du poste sur
-ce plan : rien en un geste.
+Deux longueurs ou plus, un tracé partagé, une ligne exclue ou corrigée depuis,
+ou des tracés à la main du poste sur ce plan : rien en un geste. Une longueur
+sous le seuil de confiance ou dont la ligne porte un doute est montrée avec ses
+doutes, sans le bouton.
 
 ## Droits et figement
 

@@ -118,20 +118,29 @@ function handTraces(laid: boolean) {
   };
 }
 
-/** The reading's vector pages: page 3 at 1/50, the run of the poste (two segments of centreline) and another one. */
+/**
+ * The reading's vector pages: page 3 at 1/50, the run of the poste (two segments of centreline, its line as it now is:
+ * included, 12,40 ml, no doubt, unless a test says otherwise) and another one.
+ */
 const metres = (points: number) => points * 0.0254 / 72 * 50;
-const vectorPages = { pages: [{ plan_file_id: COPY_RDC, source_page: 3,
+type RunLine = { is_excluded?: boolean; pipe_trace_excluded?: true; current_quantity?: { quantity: number; unit: string };
+  confidence_doubts?: string[] };
+const vectorPagesWith = (line: RunLine) => ({ pages: [{ plan_file_id: COPY_RDC, source_page: 3,
   reading: { size_pt: [SHEET.width, SHEET.height], scale: { status: "verified", denominator: 50, reason: null } },
   items: [
     { takeoff_item_id: RUN_ITEM, dxf_label: LABEL, geometry: { segments_m: [[metres(100), metres(400), metres(500), metres(400)],
-      [metres(500), metres(400), metres(500), metres(600)]], polygon_m: null } },
-    { takeoff_item_id: OTHER_RUN_ITEM, dxf_label: "EF · EF-Sud Cuivre DN 22", geometry: { segments_m: [[metres(700), metres(100),
-      metres(900), metres(100)]], polygon_m: null } },
-  ] }] };
+      [metres(500), metres(400), metres(500), metres(600)]], polygon_m: null }, ...line },
+    { takeoff_item_id: OTHER_RUN_ITEM, dxf_label: "EF · EF-Sud Cuivre DN 22", is_excluded: false, confidence_doubts: [],
+      current_quantity: { quantity: 3.1, unit: "ml" }, geometry: { segments_m: [[metres(700), metres(100), metres(900), metres(100)]],
+        polygon_m: null } },
+  ] }] });
+const INCLUDED: RunLine = { is_excluded: false, current_quantity: { quantity: 12.4, unit: "ml" }, confidence_doubts: [] };
+let vectorPages = vectorPagesWith(INCLUDED);
 
 let fetched: string[] = [];
 let laid = false;
 beforeEach(() => {
+  vectorPages = vectorPagesWith(INCLUDED);
   // A length poste (« ml »), as written in its list.
   scenario = { readings: withAnswer(vectorAnswer([run("v-1", 12.4)], 12.4)), canReview: true,
     items: DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound ? { ...item, label: "Tube cuivre EF-Nord DN 22", expectedUnit: "ml" } : item)) };
@@ -261,6 +270,42 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     await waitFor(() => expect(fetched.filter((path) => path.endsWith("/vector-pages"))).toHaveLength(1));
     await settle();
     expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["excluded since", { ...INCLUDED, is_excluded: true, current_quantity: undefined }],
+    ["set apart from the pipe tracés", { ...INCLUDED, pipe_trace_excluded: true as const }],
+    ["corrected by a review", { ...INCLUDED, current_quantity: { quantity: 9.8, unit: "ml" } }],
+  ])("offers nothing for a run whose line was %s", async (_case, line) => {
+    vectorPages = vectorPagesWith(line);
+    open();
+    await settle();
+    await waitFor(() => expect(fetched.filter((path) => path.endsWith("/vector-pages"))).toHaveLength(1));
+    await settle();
+    expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
+    expect(evidence().queryByText(/Longueur lue sur le plan/)).not.toBeInTheDocument();
+    expect(runOnPlan()).not.toBeInTheDocument();
+  });
+
+  it("shows the doubts of the run's line in place of « Retenir », the run still shown on the plan", async () => {
+    vectorPages = vectorPagesWith({ ...INCLUDED, confidence_doubts: ["SCALE_NOT_CHECKED", "DN_INHERITED_AT_BRANCH"] });
+    open();
+    await settle();
+    const doubts = await evidence().findByRole("note", { name: "À vérifier avant de retenir cette longueur" });
+    expect(within(doubts).getByText("Échelle non contrôlée par une cote.")).toBeVisible();
+    expect(within(doubts).getByText(/Des dérivations sans libellé reprennent le diamètre/)).toBeVisible();
+    expect(foot().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
+    fireEvent.click(foot().getByRole("button", { name: "Voir sur le plan" }));
+    await waitFor(() => expect(runOnPlan()).toBeInTheDocument());
+  });
+
+  it("shows a length below the tenant's confidence threshold with that doubt, never in one tap", async () => {
+    scenario.readings = withAnswer(vectorAnswer([{ ...run("v-1", 12.4), lowConfidence: true }], 12.4));
+    open();
+    await settle();
+    const doubts = await evidence().findByRole("note", { name: "À vérifier avant de retenir cette longueur" });
+    expect(within(doubts).getByText("Confiance de la lecture sous le seuil de l’entreprise.")).toBeVisible();
+    expect(foot().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
   });
 
   it("gives way to the member's own hand tracés on this plan, which « Retenir » then retains", async () => {
