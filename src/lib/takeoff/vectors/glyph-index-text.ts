@@ -34,8 +34,14 @@
 // every range, so a font that prints it is left as read. A text decoded never gains a character the font file does not
 // draw at that place; it may lose a space.
 
+// The server's child script (extraction.ts) and the browser's annex reading (glyph-index-reader.ts) gather the same
+// records from pdfjs and hand them to glyphIndexFont, then to decodeGlyphIndexTexts: one decision for both.
+
 /** One text as the extraction reads it, with the font it is set in. */
 export type GlyphIndexText = { str: string; font?: number };
+
+/** The font files read to prove a glyph order: one larger, or one past the page's total, leaves its texts as read. */
+export const GLYPH_INDEX_FONT_LIMITS = { maxFontBytes: 8 * 1024 * 1024, maxFontsBytes: 24 * 1024 * 1024 } as const;
 
 /** What the PDF holds of a font whose texts hold control characters. */
 export type GlyphIndexFont = {
@@ -52,6 +58,19 @@ export type GlyphIndexFont = {
   /** Whether every glyph the text operators show in this font came with its own code as its character. */
   codeAsText: boolean;
 };
+
+/** What a page's reading gathers of such a font, before its file is read. */
+export type GlyphIndexFontRead = Omit<GlyphIndexFont, "contours" | "drawsCode"> & {
+  /** For each code under 256 the text operators show, the character of the font file pdfjs draws it with (-1: unknown). */
+  draws: Record<string, number>;
+  /** The embedded font file as pdfjs kept it, or null when it has none or exceeds GLYPH_INDEX_FONT_LIMITS. */
+  file: Uint8Array | null;
+};
+
+/** The record decodeGlyphIndexTexts decides on, its file read. */
+export function glyphIndexFont({ file, draws, ...font }: GlyphIndexFontRead): GlyphIndexFont {
+  return { ...font, contours: file && readGlyphContours(file), drawsCode: file ? readDrawnGlyphs(file, draws) : {} };
+}
 
 const SPACE_GLYPH = 3;
 const ASCII_LAST = 97;
@@ -105,7 +124,7 @@ function character(glyph: number) {
 }
 
 /** A control character no text prints: the mark of glyph indices returned as characters. */
-function holdsControl(str: string) {
+export function holdsControl(str: string) {
   for (let position = 0; position < str.length; position += 1) {
     const code = str.charCodeAt(position);
     if (code < 32 && (code < 9 || code > 13)) return true;

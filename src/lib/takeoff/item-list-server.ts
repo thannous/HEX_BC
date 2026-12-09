@@ -34,7 +34,7 @@ import { asRecord } from "@/lib/value-guards";
 type Client = SupabaseClient<Database>;
 
 export type StoredItemListRevisionRow = {
-  id: string; revision: number; cause: "initial" | "proposal" | "item_added"; sources: Json; item_count: number;
+  id: string; revision: number; cause: "initial" | "proposal" | "item_added" | "item_removed"; sources: Json; item_count: number;
   content_sha256: string; created_by: string; created_at: string; intent_key: string;
 };
 

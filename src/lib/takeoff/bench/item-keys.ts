@@ -22,7 +22,7 @@ import { toUnitToken } from "@/lib/takeoff/units";
 //   French designation, wins (« calorifuge sur tube cuivre » is an insulation).
 // - Organ: the aliases of ORGANS, leftmost wins (« mitigeur de lavabo »).
 // - DN: inch sizes first, read with their mark (« 3/4" », « 3/4 pouce »,
-//   « 1"1/4 », « 1 1/4" », « 2" »), which DIMENSION_PATTERNS would read as a
+//   « 1"1/4 », « 1 1/4" », « 1-1/4" », « 2" »), which DIMENSION_PATTERNS would read as a
 //   bare fraction; then the DN, size, ID/OD pair, Ø and mm values
 //   DIMENSION_PATTERNS reads (price-reuse-matching.ts), each resolved by
 //   findDiameterEntries with the item's material; a thickness (« ép. 32 mm »)
@@ -74,7 +74,8 @@ import { toUnitToken } from "@/lib/takeoff/units";
 // - An unreadable item keeps the attributes it read and the networks or rooms it
 //   hesitates between, so that the score can tell which missed key it may be.
 
-export const ITEM_KEY_READER_VERSION = 5;
+// v6: a mixed inch size written with a hyphen (« 1-1/4" ») is one size, no longer its fraction alone (« 1/4" »).
+export const ITEM_KEY_READER_VERSION = 6;
 
 export type ScoredUnit = "ml" | "m2" | "u";
 
@@ -227,13 +228,33 @@ function diameterText(kind: string, value: string) {
 
 // « 1"1/4 » and « 1 1/4" » (one-digit whole part), « 3/4" », « 2" »; the mark touches the number, so that a
 // closing quote after a word or a space (« DN 20 "EF" ») is no inch mark.
-const INCH_SIZE = /(?<![\w./"])(?:(\d)"\s*(\d+\/\d+)|(\d)\s+(\d+\/\d+)"|(\d+\/\d+)"|(\d+)")(?![\w/])/g;
+const INCH_SIZE = /(?<![\w./"])(?:(\d)"\s*(\d+\/\d+)|(\d)(?:\s+|-)(\d+\/\d+)"|(\d+\/\d+)"|(\d+)")(?![\w/])/g;
 
 function inchText(match: readonly string[]) {
   const [, whole, fraction, spacedWhole, spacedFraction, alone, inches] = match;
   if (whole !== undefined) return `${whole}"${fraction}`;
   if (spacedWhole !== undefined) return `${spacedWhole}"${spacedFraction}`;
   return `${alone ?? inches}"`;
+}
+
+/**
+ * The inch sizes a text prints, in order, as the diameter table writes them (« 1"1/4 », « 3/4" », « 2" »), and the text
+ * left with each replaced by a space (`at`: where each stood in it). Every reader of inches reads them here (« Postes
+ * compatibles » too), so that a new way of printing them is read the same everywhere.
+ */
+export function readInchSizes(text: string): { sizes: string[]; at: number[]; rest: string } {
+  const sizes: string[] = [];
+  const at: number[] = [];
+  let removed = 0;
+  const marked = unquote(text).replace(/[″”“]|''/g, "\"").replace(/\s*\bpouces?\b/gi, "\"");
+  const rest = marked.replace(INCH_SIZE, (...match: Array<string | number>) => {
+    const printed = String(match[0]);
+    at.push(Number(match.at(-2)) - removed);
+    removed += printed.length - 1;
+    sizes.push(inchText(match.slice(0, 7).map((group) => group as string)));
+    return " ";
+  });
+  return { sizes, at, rest };
 }
 
 type DiameterRead = Read<ItemDiameter> | { found: true; unknown: true };
@@ -297,11 +318,9 @@ function readDiameterField(text: string, material: MaterialCode | null): Diamete
     if (entries.length > 0) values.push({ printed, entries });
     else if (unknownWithoutEntry) unknown = true;
   };
-  const marked = unquote(text).replace(/[″”“]|''/g, "\"").replace(/\s*\bpouces?\b/gi, "\"");
-  let normalized = normalizeDimensionText(marked.replace(INCH_SIZE, (...match: string[]) => {
-    resolve(inchText(match), true);
-    return " ";
-  }));
+  const inches = readInchSizes(text);
+  for (const printed of inches.sizes) resolve(printed, true);
+  let normalized = normalizeDimensionText(inches.rest);
   for (const { kind, pattern, value } of DIMENSION_PATTERNS) {
     normalized = normalized.replace(pattern, (...match: string[]) => {
       // The thickness pattern (« ep 32 mm ») shares the mm kind: it is never a diameter.

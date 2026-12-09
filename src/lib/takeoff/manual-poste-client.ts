@@ -1,5 +1,12 @@
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
-import { manualPosteAllowedSchema, manualPosteResultSchema, type ManualPosteRequest } from "@/lib/takeoff/manual-poste-contracts";
+import {
+  manualPosteAllowedSchema,
+  manualPosteRemovalPreviewSchema,
+  manualPosteRemovalResultSchema,
+  manualPosteResultSchema,
+  type ManualPosteRemovalRequest,
+  type ManualPosteRequest,
+} from "@/lib/takeoff/manual-poste-contracts";
 
 /**
  * A network failure or a lost answer: the poste may have been added. Sent again with the same intention key, the same
@@ -20,4 +27,23 @@ export function readManualPosteAllowed(projectId: string, jobId: string) {
   return callTakeoffApi(`/api/affaires/${encodeURIComponent(projectId)}/takeoff/manual-postes?analyse=${encodeURIComponent(jobId)}`,
     { method: "GET", cache: "no-store" }, manualPosteAllowedSchema, "Impossible de vérifier l’analyse de ce plan.",
     TAKEOFF_READ_REQUEST_TIMEOUT_MS);
+}
+
+/** A lost answer to « Supprimer ce poste »: sent again with the same intention key, the same removal is answered. */
+export const MANUAL_POSTE_REMOVAL_UNANSWERED = "La réponse du serveur n’est pas arrivée. Vérifiez votre connexion puis réessayez : "
+  + "le poste ne sera pas supprimé deux fois.";
+
+const removalPath = (projectId: string, itemId: string) =>
+  `/api/affaires/${encodeURIComponent(projectId)}/takeoff/manual-postes/${encodeURIComponent(itemId)}`;
+
+/** What « Supprimer ce poste » would take with it, or why the poste stays. */
+export function readManualPosteRemoval(projectId: string, itemId: string) {
+  return callTakeoffApi(removalPath(projectId, itemId), { method: "GET", cache: "no-store" }, manualPosteRemovalPreviewSchema,
+    "Impossible de vérifier ce poste.", TAKEOFF_READ_REQUEST_TIMEOUT_MS);
+}
+
+/** « Supprimer ce poste », as the member confirmed it. */
+export function removeManualPoste(projectId: string, itemId: string, request: ManualPosteRemovalRequest) {
+  return callTakeoffApi(removalPath(projectId, itemId), { method: "DELETE", body: JSON.stringify(request) },
+    manualPosteRemovalResultSchema, MANUAL_POSTE_REMOVAL_UNANSWERED, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
 }

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
+import { formatPageSelection, parsePageSelection } from "@/lib/takeoff/page-selection";
 import { reconcileTakeoffPageTriageStatuses } from "@/lib/takeoff/page-triage";
 import { findPlanRevisionConflicts, getDeclaredPlanReference, hasCyclicPlanRevisionDecisions, type PlanRevisionDecision } from "@/lib/takeoff/plan-revision-identity";
 import { DEFAULT_DOSSIER_SCOPE_INCLUSION, getDeducedPlanCandidates } from "@/lib/takeoff/preparation-from-dossier";
@@ -57,6 +58,9 @@ type Props = {
   estimateVersionId?: string | null;
   /** No version before the send: only « Analyse et revue uniquement » can be chosen. */
   analysisOnly?: boolean;
+  /** Page entries refused by their field, by piece: held by the panel, which holds the launch while one is left. */
+  pageEntries: Readonly<Record<string, PreparationPageEntry>>;
+  onPageEntry: (documentId: string, entry: PreparationPageEntry | null) => void;
 };
 
 export function ListField({ label, values, onChange, multiline = false, placeholder = "Séparez les valeurs par une virgule" }: {
@@ -75,13 +79,47 @@ export function ListField({ label, values, onChange, multiline = false, placehol
   </label>;
 }
 
-export function PagesField({ name, pages, onChange }: { name: string; pages: number[]; onChange: (pages: number[]) => void }) {
+/** A page entry the preparation refused: the text typed and why it names no pages. */
+export type PreparationPageEntry = { text: string; message: string };
+
+/**
+ * The pages of one piece. An entry that names pages (« 1-3, 5 ») changes them; one that names none stays in the field
+ * with its reason and goes to `onEntry`, never to the preparation: its owner holds the launch until it is corrected,
+ * and gives it back as `entry` when the field shows again.
+ */
+export function PagesField({ name, pages, pageCount = null, entry, onChange, onEntry }: {
+  name: string; pages: number[]; pageCount?: number | null; entry: PreparationPageEntry | null;
+  onChange: (pages: number[]) => void; onEntry: (entry: PreparationPageEntry | null) => void;
+}) {
   const errorId = useId();
-  const [text, setText] = useState(pages.join(", "));
-  const parse = (value: string) => value.trim() === "" ? [] : value.split(",").map((part) => /^\s*[1-9]\d*\s*$/.test(part) ? Number(part) : -1);
-  const invalid = parse(text).some((page) => page < 1);
-  useEffect(() => { if (JSON.stringify(parse(text)) !== JSON.stringify(pages)) setText(pages.join(", ")); }, [pages, text]);
-  return <label className="space-y-1 text-sm"><span>Pages</span><Input aria-label={`Pages de ${name}`} aria-invalid={invalid} aria-describedby={invalid ? errorId : undefined} value={text} placeholder="Toutes les pages" onChange={(event) => { setText(event.target.value); onChange(parse(event.target.value)); }} />{invalid && <span id={errorId} className="block text-xs text-danger">Indiquez des pages entières positives séparées par des virgules. Aucune page invalide ne sera ignorée.</span>}</label>;
+  const hintId = useId();
+  const [text, setText] = useState(entry?.text ?? formatPageSelection(pages));
+  // Pages changed elsewhere (a triage, a deduplication) show here, unless the field holds an entry still to correct. A
+  // held entry that names pages now (the piece's page count known since) is retained as typed, and holds no more.
+  useEffect(() => {
+    const shown = parsePageSelection(text, pageCount);
+    if (!("pages" in shown)) return;
+    const same = shown.pages.join() === [...pages].sort((a, b) => a - b).join();
+    if (entry) {
+      onEntry(null);
+      if (!same) onChange(shown.pages);
+    } else if (!same) setText(formatPageSelection(pages));
+  }, [entry, onChange, onEntry, pages, pageCount, text]);
+  const shown = parsePageSelection(text, pageCount);
+  const error = "error" in shown ? shown.error : null;
+  return <label className="space-y-1 text-sm"><span>Pages</span>
+    <Input aria-label={`Pages de ${name}`} aria-invalid={error !== null} aria-describedby={error ? `${errorId} ${hintId}` : hintId}
+      value={text} placeholder="Toutes les pages" onChange={(event) => {
+        const value = event.target.value;
+        setText(value);
+        const next = parsePageSelection(value, pageCount);
+        if ("error" in next) { onEntry({ text: value, message: next.error }); return; }
+        onEntry(null);
+        if (next.pages.join() !== [...pages].sort((a, b) => a - b).join()) onChange(next.pages);
+      }} />
+    {error && <span id={errorId} className="block text-xs text-danger">{error} Corrigez la saisie pour lancer le métré.</span>}
+    <span id={hintId} className="block text-xs text-muted-foreground">Vide : toutes les pages. Exemple : 1-3, 5.</span>
+  </label>;
 }
 
 export function PreparationConfirmation({ label, accessibleLabel, checked, onChange }: { label: string; accessibleLabel?: string; checked: boolean; onChange: (checked: boolean) => void }) {
@@ -260,7 +298,7 @@ export function PreparationUnknownFields({ draft, onChange, projectId, available
 }
 
 /** The four steps of the preparation dialog (the affaire's page lays the preparation out in TakeoffPreparationPage). */
-export function TakeoffPreparationFields({ draft, onChange, step, projectId, availableSources, effectiveSources = draft.sources, orderedQuestionIds = [], showOptions = true, estimateVersionId = null, analysisOnly = false }: Props) {
+export function TakeoffPreparationFields({ draft, onChange, step, projectId, availableSources, effectiveSources = draft.sources, orderedQuestionIds = [], showOptions = true, estimateVersionId = null, analysisOnly = false, pageEntries, onPageEntry }: Props) {
   const id = useId();
   const [pointingCalibration, setPointingCalibration] = useState(false);
   const changeSource = (documentId: string, patch: Partial<TakeoffPreparation["sources"][number]>) => onChange(changePreparationSource(draft, documentId, patch));
@@ -293,7 +331,8 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
         </label>
         {source.active && sourceRole(source.kind) && <p className="pl-6 text-xs text-muted-foreground">{sourceRole(source.kind)}</p>}
         {draft.provenance && getUnresolvedRevisionReading(source) && <RevisionReadingChoice source={source} onChange={(patch) => changeSource(source.document_id, patch)} />}
-        {source.active && <PagesField name={source.document_name} pages={source.pages_before_deduplication ?? source.pages} onChange={(pages) => changeSource(source.document_id, { pages })} />}
+        {source.active && <PagesField name={source.document_name} pages={source.pages_before_deduplication ?? source.pages} pageCount={source.page_count ?? null}
+          entry={pageEntries[source.document_id] ?? null} onEntry={(entry) => onPageEntry(source.document_id, entry)} onChange={(pages) => changeSource(source.document_id, { pages })} />}
         {source.active && source.kind === "plan" && <label className="block space-y-1 text-sm"><span>Référence du plan (facultative)</span>
           <Input aria-label={`Référence du plan de ${source.document_name}`} value={getDeclaredPlanReference(source) ?? ""}
             placeholder="Référence commune à plusieurs indices" onChange={(event) => {
@@ -439,7 +478,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, projectId, ava
           ) : <p className="font-medium">À préciser</p>}
         </dd>
       </div>
-      <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${source.pages.join(", ")}` : " · toutes les pages"}${sourceRole(source.kind) ? ` · ${sourceRole(source.kind)}` : ""}`).join(" ; ") || "Aucune"}</dd></div>
+      <div><dt className="text-muted-foreground">Sources actives</dt><dd className="mt-1">{effectiveSources.filter((source) => source.active).map((source) => `${source.document_name} · ${source.revision ?? "indice inconnu"}${source.pages.length ? ` · pages ${formatPageSelection(source.pages)}` : " · toutes les pages"}${sourceRole(source.kind) ? ` · ${sourceRole(source.kind)}` : ""}`).join(" ; ") || "Aucune"}</dd></div>
       <div><dt className="text-muted-foreground">Périmètre</dt><dd className="mt-1">{scopeSummary}</dd></div>
       <div><dt className="text-muted-foreground">Exclusions</dt><dd className="mt-1">{draft.scope.exclusions.join(" · ") || "Aucune exclusion déclarée"}</dd></div>
       <div><dt className="text-muted-foreground">Conventions</dt><dd className="mt-1">{({ unknown: "Base inconnue", documented: "Comptage ou quantités documentaires", dimensioned: "Cotes explicites", calibrated: "Échelle par calibration", documentary_evidence: "Cotes et preuves du dossier" })[draft.conventions.measurement_basis]} · {draft.conventions.unit_mode === "per_item" ? "Unité par ouvrage" : draft.conventions.unit ?? "unité inconnue"}</dd></div>

@@ -2,9 +2,9 @@
 
 Le métré automatique peut laisser un poste sans quantité (« Incertain », « Non
 trouvé »). Le chiffreur mesure alors lui-même, sur la copie exacte du plan que la
-lecture a scellée, ce qui manque. Sans lecture du poste sur le plan (analyses en
-échec), il mesure sur la copie du dossier que la préparation confirmée du métré
-nomme, avec son empreinte. L'outil sert les postes dont l'unité attendue est une
+lecture a scellée, ce qui manque. Sans lecture (analyses en échec), il mesure
+sur la copie que la préparation confirmée nomme, avec son empreinte et les pages
+comptées à la confirmation. L'outil sert les postes dont l'unité attendue est une
 longueur métrique (m, ml, cm, mm ou km), mesurés en longueurs, et les postes en
 m², mesurés en surfaces (« Un poste en m² », plus bas). Un poste en « Ft » est un
 forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent déjà par les
@@ -62,19 +62,19 @@ message qui suit offre « Rétablir ».
 ## Postes compatibles
 
 En tête de la « Liste des postes », « Postes compatibles » range les postes
-chargés où va ce que le chiffreur pointe (trait de « Suivre un trait »,
-tracé en cours, libellé touché), d'après les libellés de tuyau voisins
-(« EU - PVC Ø100 ») et la désignation puis les sections du poste. Un poste est
-proposé si son réseau, son diamètre ou son matériau concorde et qu'aucun critère
-lu des deux côtés ne diffère : réseau (EU n'est pas EV), diamètre (DN et Ø du
-même tube), matériau, unité (un trait va à un poste en m), niveau et zone,
-chacun à part.
+chargés où va ce que l'on pointe (trait suivi, tracé en cours, libellé
+touché), d'après les libellés voisins, la désignation puis les
+sections du poste. Un poste est proposé si réseau, diamètre ou matériau concorde
+et si aucun critère lu des deux côtés ne diffère : réseau (EU n'est pas EV),
+diamètre (DN et Ø d'un tube), matériau, unité (un trait va en m), niveau et
+zone, chacun à part.
 
-Chaque poste dit pourquoi (« EU Ø100 · PVC · ml · R+1 »). Le premier,
-présélectionné, s'ouvre par son bouton ou O sur la même page avec le même trait
-(son bord s'il était choisi) ou le tracé en cours, sans rien prendre ; un chemin
-ou un style entier se resélectionne dans le poste. Le choix reste jusqu'à
-« Effacer » ; une page illisible le dit.
+Chaque poste dit pourquoi (« EU Ø100 · PVC · ml ») et s'ouvre par son
+bouton sur la même page avec le même trait (son bord s'il est choisi) ou le
+tracé en cours, sans rien prendre ; un chemin ou un style se resélectionne dans
+le poste. Le premier est présélectionné (O) s'il est seul ou devance le
+suivant, et si deux critères concordent : réseau, diamètre, matériau. Le choix
+reste jusqu'à « Effacer » ; une page illisible le dit.
 
 ## Un poste en m²
 

@@ -365,6 +365,65 @@ describe("useEstimateEditorBulkController", () => {
     expect(clientMocks.bulkUpdateEstimateItems).toHaveBeenCalledTimes(3);
   });
 
+  // N39: a role applied to a selection is labor, as when typed on one line. The full line is written with its
+  // nature, so a « Fournitures seules » line left as is would reach the server as a blocking « Nature de ligne
+  // incohérente ».
+  it("turns supply-only lines into supply and labor when a role is applied to the selection, and undoes it", async () => {
+    const supplyOnly = createLine("line-supply", { line_nature: "supply_only", h_mo: 0 });
+    const laborOnly = createLine("line-labor", { line_nature: "labor_only", unit_price_ht_cents: 0 });
+    const poseOnly = createLine("line-pose", { line_nature: "pose_only", unit_price_ht_cents: 0 });
+    const harness = createHarness({ items: [supplyOnly, laborOnly, poseOnly], isLaborSplitEnabled: false });
+
+    await act(async () => {
+      await harness.result.current.actions.bulkSetLaborRole([supplyOnly.id, laborOnly.id, poseOnly.id], "role-plombier");
+    });
+
+    const natures = () => harness.getItems().map((item) => [item.id, item.labor_role_id, item.line_nature]);
+    expect(natures()).toEqual([
+      [supplyOnly.id, "role-plombier", "supply_and_labor"],
+      [laborOnly.id, "role-plombier", "labor_only"],
+      [poseOnly.id, "role-plombier", "pose_only"],
+    ]);
+    const updates = clientMocks.bulkUpdateEstimateItems.mock.calls[0][2] as Array<{ id: string; updates: { line_nature?: string } }>;
+    expect(updates.find((update) => update.id === supplyOnly.id)?.updates).toMatchObject({ line_nature: "supply_and_labor" });
+
+    const command = readHistoryCommand(harness.pushHistoryCommand);
+    await act(async () => {
+      await command.undo();
+    });
+    expect(natures()).toEqual([
+      [supplyOnly.id, null, "supply_only"],
+      [laborOnly.id, null, "labor_only"],
+      [poseOnly.id, null, "pose_only"],
+    ]);
+    // Undo writes the original nature back, or the server would keep the promoted one.
+    const undoUpdates = clientMocks.bulkUpdateEstimateItems.mock.calls[1][2] as Array<{ id: string; updates: { line_nature?: string } }>;
+    expect(undoUpdates.find((update) => update.id === supplyOnly.id)?.updates).toMatchObject({ line_nature: "supply_only" });
+
+    // Clearing the role keeps the nature: a missing value never demotes a line.
+    await act(async () => {
+      await command.redo();
+      await harness.result.current.actions.bulkSetLaborRole([supplyOnly.id], null);
+    });
+    expect(natures()[0]).toEqual([supplyOnly.id, null, "supply_and_labor"]);
+  });
+
+  it("applies the role to the workshop and site roles too in split mode, with the same nature rule", async () => {
+    const supplyOnly = createLine("line-supply", { line_nature: "supply_only", h_mo: 0 });
+    const harness = createHarness({ items: [supplyOnly], isLaborSplitEnabled: true });
+
+    await act(async () => {
+      await harness.result.current.actions.bulkSetLaborRole([supplyOnly.id], "role-plombier");
+    });
+
+    expect(harness.getItems()[0]).toMatchObject({
+      labor_role_id: "role-plombier",
+      labor_role_atelier_id: "role-plombier",
+      labor_role_chantier_id: "role-plombier",
+      line_nature: "supply_and_labor",
+    });
+  });
+
   it("does nothing for an empty batch, a batch without a line, or a missing version", async () => {
     const section = { ...createLine("section-1"), item_type: "section" as const, parent_id: null };
     const harness = createHarness({ items: [section] });

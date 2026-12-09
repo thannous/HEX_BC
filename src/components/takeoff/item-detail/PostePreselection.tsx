@@ -12,7 +12,7 @@ import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
 import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import {
-  agreedClue, clueFromLabel, rankPostesForClue, sheetPlaces, type PlanClue, type PosteMatch, type PreselectionMeasure,
+  agreedClue, clueFromLabel, preselectedMatch, rankPostesForClue, sheetPlaces, type PlanClue, type PosteMatch, type PreselectionMeasure,
 } from "@/lib/takeoff/poste-preselection";
 import { interiorAwayFrom, labelAt, labelsAlong, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,9 @@ const SOURCE_WORDS: Record<Pointed["kind"], string> = { trait: "près du trait s
  * A path between two taps (« Autre chemin » included) or « Tous les traits de ce style » is not carried: the poste would
  * select it again from one point as a single run, and its length would change in silence. The member selects it again there.
  */
+// O without a poste preselected (preselectedMatch): a tie, or too little read to tell one.
+const SEVERAL_FIT = "Plusieurs postes conviennent : choisissez-en un dans la liste.";
+const TOO_LITTLE_READ = "Le plan n'en dit pas assez pour présélectionner : choisissez le poste dans la liste.";
 const NOT_CARRIED = "Un chemin entre deux points ou des traits de même style ne se reportent pas : refaites la sélection dans le poste.";
 
 /** A choice made in « Postes compatibles », and what the poste opens with. */
@@ -178,10 +181,13 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
     onChoose({ itemId: match.itemId, label: labelOf.get(match.itemId) ?? "Poste", reasons: match.reasons, source, carry });
   }, [clue, itemId, labelOf, onChoose, pointed, size]);
 
-  // O: the preselected poste, from the plan or the list, as its button does (a field, a dialog or a modifier keep it).
+  // O: the preselected poste, from the plan or the list, as its button does (a field, a dialog or a modifier keep it). Without
+  // one (a tie, a size alone), O opens nothing and says to choose in the list.
   const first = matches[0] ?? null;
-  const latest = useRef({ first, choose });
-  latest.current = { first, choose };
+  const preselected = useMemo(() => preselectedMatch(matches), [matches]);
+  const [unchosen, setUnchosen] = useState<readonly PosteMatch[] | null>(null);
+  const latest = useRef({ preselected, matches, choose });
+  latest.current = { preselected, matches, choose };
   useEffect(() => {
     if (!first) return;
     const listener = (event: KeyboardEvent) => {
@@ -189,7 +195,8 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
         || !bareKeyMayDecide(event, document.getElementById("dashboard-main-content") ?? document.body)
         || (event.target instanceof Element && event.target.closest("[role=dialog], [role=alertdialog]"))) return;
       event.preventDefault();
-      if (latest.current.first) latest.current.choose(latest.current.first);
+      if (latest.current.preselected) latest.current.choose(latest.current.preselected);
+      else setUnchosen(latest.current.matches);
     };
     document.addEventListener("keydown", listener);
     return () => document.removeEventListener("keydown", listener);
@@ -236,21 +243,27 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
           </p>
           {matches.length ? (
             <ul className={cn(styles.postes, "mt-1")}>
-              {matches.slice(0, SHOWN).map((match, index) => (
+              {matches.slice(0, SHOWN).map((match) => (
                 <li key={match.itemId}>
-                  <Button type="button" variant={index === 0 ? "outline" : "ghost"} size="sm" onClick={() => choose(match)}
-                    aria-keyshortcuts={index === 0 ? "O" : undefined} data-testid={index === 0 ? "poste-preselectionne" : undefined}
+                  <Button type="button" variant={match === preselected ? "outline" : "ghost"} size="sm" onClick={() => choose(match)}
+                    aria-keyshortcuts={match === preselected ? "O" : undefined}
+                    data-testid={match === preselected ? "poste-preselectionne" : undefined}
                     aria-current={match.itemId === itemId ? "true" : undefined}
                     className={cn(workspaceContent.row, styles.twoLines, "h-auto w-full justify-start gap-2 font-normal")}>
                     <span className="flex min-w-0 flex-1 flex-col items-start text-start">
                       <span className={cn(styles.label, "font-medium text-foreground")}>{labelOf.get(match.itemId)}</span>
                       <span className="typo-meta">{match.reasons}{match.itemId === itemId ? " · affiché" : ""}</span>
                     </span>
-                    {index === 0 ? <span className="flex shrink-0 items-center gap-1 text-xs text-foreground-secondary">Présélectionné<KeyChip>O</KeyChip></span> : null}
+                    {match === preselected ? <span className="flex shrink-0 items-center gap-1 text-xs text-foreground-secondary">Présélectionné<KeyChip>O</KeyChip></span> : null}
                   </Button>
                 </li>
               ))}
             </ul>
+          ) : null}
+          {matches.length && !preselected ? (
+            <p className="m-0 px-2 text-xs text-foreground" aria-live="polite" data-testid="postes-compatibles-a-choisir">
+              {unchosen === matches ? matches.length > 1 ? SEVERAL_FIT : TOO_LITTLE_READ : null}
+            </p>
           ) : null}
           {matches.length && pointed.kind === "trait" && !pointed.single ? <p className="m-0 px-2 text-xs text-muted-foreground">{NOT_CARRIED}</p> : null}
           {matches.length > SHOWN ? <p className="m-0 px-2 text-xs text-muted-foreground">et {matches.length - SHOWN} autres postes compatibles</p> : null}

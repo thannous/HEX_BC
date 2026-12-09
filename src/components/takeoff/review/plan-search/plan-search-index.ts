@@ -79,7 +79,7 @@ async function indexSources(sources: readonly PlanSearchSource[], update: (chang
         for (const sheet of sheets) {
           try {
             const page = await document.getPage(sheet.page);
-            const { texts, width, height } = await readPlanTexts(page);
+            const { texts, width, height } = await readPlanTexts(page, task);
             page.cleanup();
             const index = indexPlanSheet(sheet.sheetId, texts, { width, height });
             read.add(sheet.sheetId);

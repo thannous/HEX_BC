@@ -283,6 +283,7 @@ function refusalError(code: TakeoffCountMarkEditRefusal, details?: unknown) {
     case "TAKEOFF_MARKS_OBJECT_DUPLICATE":
     case "TAKEOFF_MARKS_PAGE_GEOMETRY_CONFLICT":
     case "TAKEOFF_MARKS_PLAN_SENT":
+    case "TAKEOFF_MARKS_ITEM_REMOVED":
     case "TAKEOFF_MARKS_ITEM_FOREIGN":
     case "TAKEOFF_MARKS_OBSERVATION_FOREIGN":
       return conflict(message, details, code);

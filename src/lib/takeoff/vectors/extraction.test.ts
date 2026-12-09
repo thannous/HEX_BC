@@ -94,7 +94,9 @@ import {
   extractVectorPage, VECTOR_EXTRACTION_LIMITS, VectorExtractionError, type VectorPageExtraction,
 } from "@/lib/takeoff/vectors/extraction";
 import { pointsToMetres, polylineLength } from "@/lib/takeoff/vectors/geometry";
-import { buildTrueType, contoursFor, glyphOf, glyphs } from "@/lib/takeoff/vectors/glyph-index-text.test-fixtures";
+import {
+  contoursFor, glyphOf, glyphs, registerGlyphIndexFont, showGlyphs,
+} from "@/lib/takeoff/vectors/glyph-index-text.test-fixtures";
 import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
@@ -114,27 +116,6 @@ function addRawPage(doc: PDFDocument, size: [number, number], content: string[],
   page.node.set(PDFName.of("Resources"), doc.context.obj(resources));
   page.node.set(PDFName.of("Contents"), doc.context.register(doc.context.stream(content.join("\n"))));
   return page;
-}
-
-/** A CIDToGIDMap stream: each CID to the glyph of its number, but those `moved` sends elsewhere. */
-function cidToGidStream(moved: Record<number, number>) {
-  const map = new Uint8Array(2 * 256);
-  for (let cid = 0; cid < 256; cid += 1) {
-    const glyph = moved[cid] ?? cid;
-    map[2 * cid] = glyph >> 8;
-    map[2 * cid + 1] = glyph & 0xff;
-  }
-  return map;
-}
-
-/** A ToUnicode CMap that maps these codes alone. */
-function toUnicodeCMap(chars: Record<number, string>) {
-  const hex = (value: number) => value.toString(16).padStart(4, "0");
-  const lines = Object.entries(chars).map(([code, char]) => `<${hex(Number(code))}> <${hex(char.charCodeAt(0))}>`);
-  return "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Partial def /CMapType 2 def\n"
-    + "1 begincodespacerange <0000> <FFFF> endcodespacerange\n"
-    + `${lines.length} beginbfchar\n${lines.join("\n")}\nendbfchar\n`
-    + "endcmap CMapName currentdict /CMap defineresource pop end end";
 }
 
 function fontResources(doc: PDFDocument, font: PDFFont) {
@@ -638,20 +619,10 @@ describe("extractVectorPage", () => {
     // A CID TrueType font coded by glyph index, without ToUnicode; its file has neither cmap nor glyph names.
     const lines = ["ECHELLE 1/100ème", "14.02 m²", "Lot 3 : sanitaires"];
     const coded = lines.map(glyphs).sort();
-    const build = (name: string, contours: number[] | null, { cidToGid, toUnicode }: { cidToGid?: Record<number, number>; toUnicode?: Record<number, string> } = {}) => buildPdf((doc) => {
-      const file = contours ? buildTrueType(contours) : null;
-      const descriptor = doc.context.register(doc.context.obj({ Type: "FontDescriptor", FontName: name, Flags: 32,
-        FontBBox: [-665, -325, 2000, 1006], ItalicAngle: 0, Ascent: 905, Descent: -212, CapHeight: 716, StemV: 80,
-        ...(file ? { FontFile2: doc.context.register(doc.context.flateStream(file, { Length1: file.length })) } : {}) }));
-      const descendant = doc.context.register(doc.context.obj({ Type: "Font", Subtype: "CIDFontType2", BaseFont: name,
-        CIDSystemInfo: { Registry: PDFString.of("Adobe"), Ordering: PDFString.of("Identity"), Supplement: 0 },
-        FontDescriptor: descriptor, DW: 556, W: [3, [278], 17, [278], 18, [278], 80, [833], 240, [333]],
-        CIDToGIDMap: cidToGid ? doc.context.register(doc.context.flateStream(cidToGidStream(cidToGid))) : "Identity" }));
-      const font = doc.context.register(doc.context.obj({ Type: "Font", Subtype: "Type0", BaseFont: name, Encoding: "Identity-H",
-        DescendantFonts: [descendant], ...(toUnicode ? { ToUnicode: doc.context.register(doc.context.flateStream(toUnicodeCMap(toUnicode))) } : {}) }));
-      addRawPage(doc, [400, 300], lines.map((line, index) =>
-        `BT /F1 10 Tf 100 ${50 + 30 * index} Td <${[...line].map((char) => glyphOf(char).toString(16).padStart(4, "0")).join("")}> Tj ET`),
-      { Font: doc.context.obj({ F1: font }) });
+    const build = (name: string, contours: number[] | null, embed: { cidToGid?: Record<number, number>; toUnicode?: Record<number, string> } = {}) => buildPdf((doc) => {
+      const font = registerGlyphIndexFont(doc, name, { contours, ...embed });
+      addRawPage(doc, [400, 300], lines.map((line, index) => `BT /F1 10 Tf 100 ${50 + 30 * index} Td ${showGlyphs(line)} ET`),
+        { Font: doc.context.obj({ F1: font }) });
     });
     const drawn = contoursFor(lines.join(""), 241);
     const strs = async (bytes: Uint8Array) => (await extractVectorPage(bytes, 1)).texts.map((text) => text.str).sort();
@@ -677,16 +648,8 @@ describe("extractVectorPage", () => {
     // code 20 (« 1 ») with glyph 19 (« 0 »). Each is set once by Tf and then replaced by the other through gs.
     const bytes = await buildPdf((doc) => {
       const ctx = doc.context;
-      const font = (name: string, contours: number[], cidToGid: Record<number, number> | null) => {
-        const file = buildTrueType(contours);
-        const descriptor = ctx.register(ctx.obj({ Type: "FontDescriptor", FontName: name, Flags: 32, FontBBox: [0, 0, 1000, 1000],
-          ItalicAngle: 0, Ascent: 905, Descent: -212, CapHeight: 716, StemV: 80,
-          FontFile2: ctx.register(ctx.flateStream(file, { Length1: file.length })) }));
-        const descendant = ctx.register(ctx.obj({ Type: "Font", Subtype: "CIDFontType2", BaseFont: name,
-          CIDSystemInfo: { Registry: PDFString.of("Adobe"), Ordering: PDFString.of("Identity"), Supplement: 0 }, FontDescriptor: descriptor, DW: 556,
-          CIDToGIDMap: cidToGid ? ctx.register(ctx.flateStream(cidToGidStream(cidToGid))) : "Identity" }));
-        return ctx.register(ctx.obj({ Type: "Font", Subtype: "Type0", BaseFont: name, Encoding: "Identity-H", DescendantFonts: [descendant] }));
-      };
+      const font = (name: string, contours: number[], cidToGid: Record<number, number> | null) =>
+        registerGlyphIndexFont(doc, name, { contours, ...(cidToGid ? { cidToGid } : {}), widths: false });
       const ascii = Array.from({ length: 94 }, (_, index) => String.fromCharCode(33 + index)).join("");
       const moved: Record<number, number> = { [glyphOf("1")]: glyphOf("0"), [glyphOf("2")]: glyphOf("1") };
       for (let cid = 0; cid < 256; cid += 1) moved[cid] ??= 1;

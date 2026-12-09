@@ -93,6 +93,32 @@ describe("resolvePromotedEstimateLineNature", () => {
   });
 });
 
+// N39: the batch writer (estimate_items_batch) promotes a « Fournitures seules » line when an edit brings labor, hours
+// per unit (engine v3) included. The editor and the TS writers follow the same rule, or the editor keeps showing a
+// nature the server no longer holds.
+describe("labor entered as hours per unit (engine v3)", () => {
+  it("promotes a supply-only line, as the batch writer does", () => {
+    for (const key of ["h_mo_per_unit", "h_mo_atelier_per_unit", "h_mo_chantier_per_unit"] as const) {
+      expect(resolvePromotedEstimateLineNature({ line_nature: "supply_only", unit_price_ht_cents: 31000, h_mo: 0 }, { [key]: 2 }))
+        .toBe("supply_and_labor");
+    }
+  });
+
+  it("does not promote on hours cleared, and derives the nature of a line without one", () => {
+    expect(resolvePromotedEstimateLineNature({ line_nature: "supply_only", unit_price_ht_cents: 31000 }, { h_mo_per_unit: 0 }))
+      .toBe("supply_only");
+    expect(resolveEstimateLineNature({ unit_price_ht_cents: 0, h_mo_per_unit: 1.5 })).toBe("labor_only");
+    expect(resolveEstimateLineNature({ unit_price_ht_cents: 1200, h_mo_per_unit: 1.5 })).toBe("supply_and_labor");
+  });
+
+  it("leaves a labor-only or POSE SEULE line as it is", () => {
+    expect(resolvePromotedEstimateLineNature({ line_nature: "labor_only", unit_price_ht_cents: 0 }, { h_mo_per_unit: 2 }))
+      .toBe("labor_only");
+    expect(resolvePromotedEstimateLineNature({ line_nature: "pose_only", unit_price_ht_cents: 0 }, { h_mo_per_unit: 2 }))
+      .toBe("pose_only");
+  });
+});
+
 // TI-539 : POSE SEULE est un choix explicite de l'utilisateur, imprimé sur le devis. Elle n'est jamais déduite
 // d'un prix vide ou nul, et aucune saisie ne la retire à la place de l'utilisateur.
 describe("POSE SEULE", () => {

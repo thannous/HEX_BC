@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  agreedClue, clueFromLabel, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
+  agreedClue, clueFromLabel, labelNamesPipe, placesOf, preselectedMatch, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
   type PreselectionPoste,
 } from "@/lib/takeoff/poste-preselection";
 import { createDrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
@@ -38,7 +38,7 @@ const clue = (overrides: Partial<PlanClue>): PlanClue => ({
 describe("rankPostesForClue", () => {
   it("puts the poste of the run's label first, with why in a few words, and leaves out every look-alike that differs", () => {
     const ranked = rankPostesForClue(clueFromLabel("EU - PVC Ø100", { measure: "length", places: [] }), all);
-    expect(ranked[0]).toEqual({ itemId: list.euPvc100.itemId, score: 11, reasons: "EU Ø100 · PVC · ml" });
+    expect(ranked[0]).toEqual({ itemId: list.euPvc100.itemId, score: 11, reasons: "EU Ø100 · PVC · ml", agreeing: 3 });
     const proposed = ranked.map(({ itemId }) => itemId);
     // Another diameter, material or network (EV is not EU), a fitting counted in units, an insulation, a lump sum.
     for (const other of [list.euPvc110, list.euPvc40, list.euFonte100, list.evPvc100, list.epPvc100, list.euCoude100, list.euCalo100,
@@ -73,7 +73,7 @@ describe("rankPostesForClue", () => {
   it("matches a size printed as a DN to the same tube printed by its outer diameter", () => {
     const fonte = [poste("Tube fonte SMU EU Ø110", "ml", EVACUATION)];
     expect(rankPostesForClue(clue({ network: "EU", size: "DN 100", material: "fonte", materialLabel: "fonte SMU", measure: "length" }), fonte))
-      .toEqual([{ itemId: fonte[0]!.itemId, score: 11, reasons: "EU DN100 · Fonte SMU · ml" }]);
+      .toEqual([{ itemId: fonte[0]!.itemId, score: 11, reasons: "EU DN100 · Fonte SMU · ml", agreeing: 3 }]);
   });
 
   it("ranks the level of the sheet first and leaves out a poste of another level", () => {
@@ -106,13 +106,137 @@ describe("rankPostesForClue", () => {
     const inox = poste("Tube EU inox DN100", "ml", EVACUATION);
     const ranked = rankPostesForClue(clueFromLabel("EU inox DN100", { measure: "length", places: [] }), [inox, list.euPvc40]);
     expect(ranked.map(({ itemId }) => itemId)).toEqual([inox.itemId]);
-    expect(readPosteKey(inox).size?.outer).toEqual([110]);
+    expect(readPosteKey(inox).sizes.map(({ outer }) => outer)).toEqual([[110]]);
+  });
+
+  it("reads a stainless drainage outer diameter the generic reader leaves out: Ø110 before Ø125, whatever their order", () => {
+    const inox125 = poste("Tube EU inox Ø125", "ml", EVACUATION);
+    const inox110 = poste("Tube EU inox Ø110", "ml", EVACUATION);
+    expect(readPosteKey(inox125).sizes).toEqual([{ printed: "Ø 125", outer: [125] }]);
+    expect(readPosteKey(inox110).sizes).toEqual([{ printed: "Ø 110", outer: [110] }]);
+    const label = clueFromLabel("EU inox Ø110", { measure: "length", places: [] });
+    for (const order of [[inox125, inox110], [inox110, inox125]]) {
+      expect(rankPostesForClue(label, order)).toEqual([{ itemId: inox110.itemId, score: 11, reasons: "EU Ø110 · Inox · ml", agreeing: 3 }]);
+    }
+    // An outer diameter printed that differs rules the poste out: one naming no network (read in the label's), one of a
+    // size the series does not have.
+    const bare125 = poste("Tube inox Ø125", "ml", ["LOT 12 PLOMBERIE"]);
+    const bare110 = poste("Tube inox Ø110", "ml", ["LOT 12 PLOMBERIE"]);
+    const outOfSeries = poste("Tube EU inox Ø37", "ml", EVACUATION);
+    expect(readPosteKey(outOfSeries).sizes).toEqual([{ printed: "Ø 37", outer: [] }]);
+    expect(rankPostesForClue(label, [bare125, outOfSeries, bare110]).map(({ itemId }) => itemId)).toEqual([bare110.itemId]);
+  });
+
+  it("reads both sizes of a poste printing two (a reducer): it goes with either, never with a third", () => {
+    const reducer = poste("Réduction PVC EU Ø100 Ø50", "ml", [...EVACUATION, "EU Ø125"]);
+    const ranked = (printed: string) => rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), [reducer]);
+    expect(ranked("EU - PVC Ø125")).toEqual([]);
+    expect(ranked("EU - PVC Ø50")).toEqual([{ itemId: reducer.itemId, score: 11, reasons: "EU Ø50 · PVC · ml", agreeing: 3 }]);
+    expect(ranked("EU - PVC Ø100").map(({ itemId }) => itemId)).toEqual([reducer.itemId]);
+    expect(readPosteKey(reducer).sizes.map(({ printed }) => printed)).toEqual(["Ø 100", "Ø 50"]);
+  });
+
+  it("reads inches with their mark, never as an ID/OD pair: a reducer 3/4\" 1/2\" goes with DN15", () => {
+    const reducer = poste('Réduction acier EF 3/4" 1/2"', "u", ALIMENTATION);
+    const count = (printed: string) => rankPostesForClue(clueFromLabel(printed, { measure: "count", places: [] }), [reducer]).map(({ itemId }) => itemId);
+    expect(count("EF DN15")).toEqual([reducer.itemId]);
+    expect(count("EF DN20")).toEqual([reducer.itemId]);
+    expect(count("EF DN50")).toEqual([]);
+    expect(readPosteKey(reducer).sizes.map(({ printed }) => printed)).toEqual(['3/4"', '1/2"']);
+    expect(readPosteKey(poste('Tube acier EF 1/2"', "ml", ALIMENTATION)).sizes.map(({ printed }) => printed)).toEqual(['1/2"']);
+    expect(readPosteKey(poste("Tube cuivre EF 20/22", "ml", ALIMENTATION)).sizes).toEqual([{ printed: "20/22", outer: [22] }]);
+  });
+
+  it("reads a mixed number of inches as one size: « 1 1/4\" », « 1-1/4\" », « 1\"1/4 » are DN32", () => {
+    const count = (printed: string, postes: PreselectionPoste[]) => rankPostesForClue(clueFromLabel(printed, { measure: "count", places: [] }), postes)
+      .map(({ itemId }) => itemId);
+    const reducer = poste('Réduction acier EF 1 1/4" 1/2"', "u", ALIMENTATION);
+    expect(count("EF DN32", [reducer])).toEqual([reducer.itemId]);
+    expect(count("EF DN15", [reducer])).toEqual([reducer.itemId]);
+    expect(count("EF DN50", [reducer])).toEqual([]);
+    expect(readPosteKey(reducer).sizes).toEqual([{ printed: '1"1/4', outer: [42.4] }, { printed: '1/2"', outer: [21.3] }]);
+    for (const label of ['Tube acier EF 1-1/4"', 'Tube acier EF 1"1/4', 'Tube acier EF 1 1/4"', 'Tube acier EF 1" 1/4"']) {
+      expect(readPosteKey(poste(label, "ml", ALIMENTATION)).sizes.map(({ outer }) => outer)).toEqual([[42.4]]);
+    }
+    const tube = poste('Tube acier 1-1/4"', "ml", ALIMENTATION);
+    expect(rankPostesForClue(clueFromLabel("EF DN32", { measure: "length", places: [] }), [tube]).map(({ itemId }) => itemId)).toEqual([tube.itemId]);
+    // An inch size the table does not have restricts nothing, never another size.
+    const odd = poste('Raccord acier EF 7 5/8"', "u", ALIMENTATION);
+    expect(count("EF DN15", [odd])).toEqual([odd.itemId]);
+  });
+
+  it("reads inches as the generic reader does: « 1\" 1/4\" 1/2\" » is a reducer 1\"1/4 to 1/2\", never a 1\" size", () => {
+    const reducer = poste('Réduction acier EF 1" 1/4" 1/2"', "u", ALIMENTATION);
+    const count = (printed: string) => rankPostesForClue(clueFromLabel(printed, { measure: "count", places: [] }), [reducer]).map(({ itemId }) => itemId);
+    expect(readPosteKey(reducer).sizes).toEqual([{ printed: '1"1/4', outer: [42.4] }, { printed: '1/2"', outer: [21.3] }]);
+    expect(count("EF DN32")).toEqual([reducer.itemId]);
+    expect(count("EF DN15")).toEqual([reducer.itemId]);
+    expect(count("EF DN25")).toEqual([]);
+    expect(count("EF DN50")).toEqual([]);
+    // A label printing its inches so, with a slope after them, is a pipe annotation; a slope before them is not.
+    expect(labelNamesPipe('EF acier 1" 1/4" pente 1 %')).toBe(true);
+    expect(labelNamesPipe('EF acier 1-1/4" 2 %')).toBe(true);
+    expect(labelNamesPipe('2 % EF acier 1-1/4"')).toBe(false);
+  });
+
+  it("compares an outer diameter printed outside the table with a poste's resolved one, in mm", () => {
+    const copper = poste("Tube cuivre EF 20/22", "ml", ALIMENTATION);
+    expect(rankPostesForClue(clueFromLabel("EF cuivre Ø37", { measure: "length", places: [] }), [copper])).toEqual([]);
+    const at22 = rankPostesForClue(clueFromLabel("EF cuivre Ø22", { measure: "length", places: [] }), [copper]);
+    expect(preselectedMatch(at22)?.itemId).toBe(copper.itemId);
+    // Not comparable (an inch no series resolves against a DN): neither agrees nor differs.
+    const fitting = poste('Raccord EF 5/16"', "u", ALIMENTATION);
+    expect(rankPostesForClue(clueFromLabel("EF DN15", { measure: "count", places: [] }), [fitting]).map(({ itemId }) => itemId))
+      .toEqual([fitting.itemId]);
+  });
+
+  it("keeps the size the generic reader resolves when a poste prints one tube twice (« 20/22 Ø22 », « DN100 Ø100 »)", () => {
+    const copper = poste("Tube cuivre EF 20/22 Ø22", "ml", ALIMENTATION);
+    const ranked = (printed: string, postes: PreselectionPoste[]) => rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), postes)
+      .map(({ itemId }) => itemId);
+    expect(ranked("EF - Cuivre Ø28", [copper])).toEqual([]);
+    expect(ranked("EF - Cuivre 20/22", [copper])).toEqual([copper.itemId]);
+    expect(ranked("EF - Cuivre Ø22", [copper])).toEqual([copper.itemId]);
+    const pvc = poste("Tube PVC EU DN100 Ø100", "ml", EVACUATION);
+    expect(ranked("EU - PVC Ø125", [pvc])).toEqual([]);
+    expect(ranked("EU - PVC Ø100", [pvc])).toEqual([pvc.itemId]);
+    expect(readPosteKey(copper).sizes).toHaveLength(1);
   });
 
   it("keeps the list's order between equal scores", () => {
     const first = poste("Tube PVC EU Ø100", "ml", EVACUATION);
     const second = poste("Tube PVC EU Ø100", "ml", EVACUATION);
     expect(rankPostesForClue(clue({ network: "EU" }), [second, first]).map(({ itemId }) => itemId)).toEqual([second.itemId, first.itemId]);
+  });
+});
+
+describe("preselectedMatch", () => {
+  const ranked = (printed: string, postes: PreselectionPoste[]) => rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), postes);
+
+  it("preselects the first only when it ranks strictly ahead and two of network, size and material agree", () => {
+    expect(preselectedMatch(ranked("EF - Cuivre 20/22", all))?.itemId).toBe(list.efCuivre22.itemId);
+    const inox = [poste("Tube EU inox Ø125", "ml", EVACUATION), poste("Tube EU inox Ø110", "ml", EVACUATION)];
+    expect(preselectedMatch(ranked("EU inox Ø110", inox))?.itemId).toBe(inox[1]!.itemId);
+  });
+
+  it("lists without preselecting on a size alone, in any trade", () => {
+    for (const printed of ["20/22", "Ø110", "DN100"]) {
+      const matches = ranked(printed, [...all, poste("Tube acier noir DN100", "ml", ["LOT 14 CVC"])]);
+      expect(matches.length).toBeGreaterThan(0);
+      expect(preselectedMatch(matches)).toBeNull();
+    }
+    // A landscape plan: « 12/14 » beside an edging run proposes the copper tube, never preselected.
+    const landscape = [poste("Bordure béton", "ml", ["LOT 3 ESPACES VERTS"]), poste("Tube cuivre EF 12/14", "ml", ALIMENTATION)];
+    const matches = ranked("12/14", landscape);
+    expect(matches.map(({ itemId }) => itemId)).toEqual([landscape[1]!.itemId]);
+    expect(preselectedMatch(matches)).toBeNull();
+  });
+
+  it("preselects nothing between two postes of equal score, in any trade", () => {
+    const plumbing = [poste("Tube PVC EU Ø100", "ml", EVACUATION), poste("Tube PVC EU Ø100 (vide sanitaire)", "ml", EVACUATION)];
+    expect(preselectedMatch(ranked("EU - PVC Ø100", plumbing))).toBeNull();
+    const heating = [poste("Tube acier noir EC-D DN40 chaufferie", "ml", ["LOT 14 CVC"]), poste("Tube acier noir EC-D DN40 gaine", "ml", ["LOT 14 CVC"])];
+    expect(preselectedMatch(ranked("EC-D - Acier noir DN40", heating))).toBeNull();
   });
 });
 
@@ -155,6 +279,43 @@ describe("readers", () => {
     expect(agreedClue(along)).toMatchObject({ network: "EU", material: "pvc", size: null, printed: "EU - PVC Ø100 / EU - PVC Ø125" });
     const apart = [clueFromLabel("EU Ø100", { measure: null, places: [] }), clueFromLabel("EP Ø125", { measure: null, places: [] })];
     expect(agreedClue(apart)).toBeNull();
+  });
+
+  it("never completes a label with another along a run: a size and a network printed apart give no clue", () => {
+    const size = clueFromLabel("20/22", { measure: "length", places: [] });
+    const network = clueFromLabel("EF", { measure: "length", places: [] });
+    expect(agreedClue([size, network])).toBeNull();
+    // The size alone proposes the postes of that size, whatever their network.
+    expect(rankPostesForClue(agreedClue([size]), all).map(({ itemId }) => itemId)).toEqual([list.efCuivre22.itemId, list.ecsCuivre22.itemId]);
+  });
+
+  it("keeps as a pipe annotation a text of nothing but a network, a material, a size and a slope naming a network or a size", () => {
+    expect(["Cuivre 20/22 EF", "20/22", "EF - Cuivre 20/22", "Cuivre 20/22 mm", "20/22 pente 1 %", "EF 20/22 pente 1 %", "Ø110 mm EU 2 %"]
+      .map(labelNamesPipe)).toEqual([true, true, true, true, true, true, true]);
+    expect(["Cuivre", "Voir détail 3", "LOT 12 PLOMBERIE", "Échelle 1/50", "Feuille 20/22", "Lot 20/22", "Cote 20/22",
+      "Cartouche – Plan du réseau EF", "Pente 1 %", "Feuille 20/22 mm"].map(labelNamesPipe)).toEqual(Array(10).fill(false));
+  });
+
+  it("reads a percentage without « pente » as a slope only after a size, in a text naming a network or a material", () => {
+    expect(["90 % EF", "20/22 90 %", "EF 90 % 20/22"].map(labelNamesPipe)).toEqual([false, false, false]);
+    expect(["Ø110 mm EU 2 %", "Cuivre 20/22 1 %", "EF 20/22 pente 1 %"].map(labelNamesPipe)).toEqual([true, true, true]);
+  });
+
+  it("reads no network in a text naming two, wherever they stand (two lines read as one)", () => {
+    expect(clueFromLabel("EF Cuivre 20/22 ECS", { measure: null, places: [] })).toMatchObject({ network: null, size: "20/22", material: "cuivre" });
+    expect(clueFromLabel("Cuivre 20/22 ECS", { measure: null, places: [] })).toMatchObject({ network: "ECS", size: "20/22" });
+  });
+
+  it("reads no network in a supply and its return printed together, and preselects neither, whatever the list's order", () => {
+    const supplyAndReturn = clueFromLabel("EG-D / EG-R DN50", { measure: "length", places: [] });
+    expect(supplyAndReturn).toMatchObject({ network: null, size: "DN 50" });
+    const supply = poste("Tube acier EG-D DN50", "ml", ["LOT 14 CVC"]);
+    const back = poste("Tube acier EG-R DN50", "ml", ["LOT 14 CVC"]);
+    for (const order of [[supply, back], [back, supply]]) {
+      const ranked = rankPostesForClue(supplyAndReturn, order);
+      expect(ranked.map(({ itemId }) => itemId)).toEqual(order.map(({ itemId }) => itemId));
+      expect(preselectedMatch(ranked)).toBeNull();
+    }
   });
 });
 

@@ -364,18 +364,23 @@ describe("resolveItemDetailPlan, a plan of the dossier", () => {
     expect((await dossier(UPLOAD)).plan).toMatchObject({ key: UPLOAD, planFileId: UPLOAD, generation: null, contentSha256: DIGEST });
   });
 
-  // The last page of that copy, in the database writer's order: the confirmed source's count, else the largest a launch of
-  // the affaire sealed for these bytes, else the copy's row's; none when no source counted it.
+  // The last page of that copy, in the database writer's order: the confirmed source's count, else the one its
+  // confirmation counted on these bytes (`sealed_page_count`), else the largest a launch of the affaire sealed for these
+  // bytes, else the copy's row's; none when no source counted it (a source confirmed before the count was recorded).
   it("gives the confirmed copy's last page as the writer resolves it, or none", async () => {
     const copies = [{ id: COPY_B, current: true, generation: "2", piece: PIECE }];
     const confirmed = snapshot([{ id: COPY_B, name: "Plan RDC indice B.pdf" }]);
     const source = (confirmed.preparation.sources as Array<Record<string, unknown>>)[0]!;
-    const counted = (pageCount: number | null) => ({ ...confirmed, preparation: { ...confirmed.preparation,
-      sources: [{ ...source, page_count: pageCount }] } });
+    const counted = (pageCount: number | null, sealed?: unknown) => ({ ...confirmed, preparation: { ...confirmed.preparation,
+      sources: [{ ...source, page_count: pageCount, ...(sealed !== undefined ? { sealed_page_count: sealed } : {}) }] } });
     const launch = (pageCount: number, digest = DIGEST, planFileId = COPY_B.toUpperCase()) =>
       ({ plans: [{ plan_file_id: planFileId, content_sha256: digest, page_count: pageCount }] });
-    stage({ copies, answers: [], filePageCount: null, preparations: [{ confirmed: counted(2) }], launches: [launch(5)] });
+    stage({ copies, answers: [], filePageCount: null, preparations: [{ confirmed: counted(2, 6) }], launches: [launch(5)] });
     expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 2 });
+    stage({ copies, answers: [], filePageCount: 9, preparations: [{ confirmed: counted(null, 6) }], launches: [launch(5)] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 6 });
+    stage({ copies, answers: [], filePageCount: null, preparations: [{ confirmed: counted(null, 100001) }], launches: [launch(5)] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 5 });
     stage({ copies, answers: [], filePageCount: 9, preparations: [{ confirmed: counted(null) }],
       launches: [launch(3), launch(4), launch(7, "d".repeat(64)), launch(8, DIGEST, COPY_A), { plans: "none" }] });
     expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 4 });

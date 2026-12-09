@@ -105,6 +105,7 @@ export function reconcilePreparationSources(
       // A new version: the index the member settled for the former bytes no longer applies.
       const next = { ...source, ...current, active: source.active, pages: source.pages, revision: preparation.provenance ? current.revision : source.revision, plan_identity: null, confirmed: false, page_triage: null };
       delete next.revision_reading_settled;
+      delete next.sealed_page_count;
       return [next];
     }
     const triage = source.page_triage;
