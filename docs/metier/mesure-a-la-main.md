@@ -263,6 +263,27 @@ Sur la feuille qui ne la compte pas :
 Les bandes restent dans ce navigateur, pour l'affaire : rien en base ni au devis
 hors de la saisie confirmée et de sa note.
 
+## Mesurer ce plan à la main
+
+Un plan qu'aucune analyse n'a lu peut être ouvert à la mesure à la main, sans
+lecture : « Mesurer ce plan à la main », dans le détail d'un poste montré sur la
+copie du dossier et dans « Préparer le métré », à part de « Lancer le métré ».
+La confirmation nomme le plan et ses pages et dit « Aucune lecture automatique,
+aucun coût. ». Le plan devient une analyse « Mesure à la main » : chaque poste de
+la liste y est « À mesurer à la main », jamais « introuvable », et repères,
+tracés, « Retenir », revue et envoi s'y appliquent comme après une lecture.
+
+Le serveur n'ouvre que la copie et les octets que la préparation confirmée
+nomme, avec ses pages ; il compte les pages dans les octets. Sont refusés, une
+phrase par cause : drapeau éteint pour la société, membre qui n'est ni
+administrateur ni ingénieur de l'affaire, plan non confirmé tel quel, pages ou
+copie changées depuis, plan déjà analysé (l'écran mène à son analyse), affaire
+sans liste de postes, lecture en cours. Une seule analyse à la main par copie ;
+un nouvel indice ne la déplace pas. Une lecture ultérieure du plan publie ses
+réponses et dit quand la mesure à la main qu'elle remplace a été faite
+(`replaces_manual_at`) ; une quantité retenue reste et l'emporte, sans être
+réécrite.
+
 ## Droits et figement
 
 Tout lecteur de l'affaire voit les tracés. Seul un opérateur du métré de

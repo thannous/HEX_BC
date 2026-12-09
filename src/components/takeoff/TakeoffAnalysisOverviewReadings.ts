@@ -25,6 +25,8 @@ export type TakeoffReading = {
   status: string;
   tone: "neutral" | "info" | "success" | "warning" | "danger";
   order: string | null;
+  /** A plan opened by hand (« Mesurer ce plan à la main »): never read, nothing of it is a reading's result. */
+  hand?: boolean;
   sourceName?: string | null;
   readsList: boolean;
   plans: NonNullable<StandaloneJob["plans"]>;
@@ -79,6 +81,7 @@ function fromRequest(request: TakeoffRequestActivity): TakeoffReading {
     settingsRevision: [request.state, request.reason?.code, request.admittedAt, request.closedAt,
       ...request.jobs.map((job) => job.lastTransitionAt)].join("|"),
     readsList: request.order === "item_list",
+    ...(request.intent === HAND_ANALYSIS_INTENT && { hand: true }),
     order: request.intent === HAND_ANALYSIS_INTENT ? HAND_ANALYSIS_NAME
       : request.units ? (request.order === "item_list" ? "Lecture sur la liste des postes" : "Lecture libre") : null,
     coverage: describeTakeoffRequestActivityCoverage(request),

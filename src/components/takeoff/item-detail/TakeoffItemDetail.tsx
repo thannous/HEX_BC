@@ -58,6 +58,8 @@ import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { PostePreselection, usePreselectionChoice, type PreselectionChoice } from "./PostePreselection";
 import { useItemDetailPlanSearch } from "./ItemDetailPlanSearch";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
+import { ItemDetailHandAnalysis } from "@/components/takeoff/item-detail/ItemDetailHandAnalysis";
+import { useHandAnalysisPlans, type HandAnalysisOpened } from "@/components/takeoff/HandAnalysisOpenControl";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
   ItemDetailKeys, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailStrip, ItemDetailTrail, ItemDetailWindowsRail,
@@ -102,6 +104,7 @@ import {
   type ItemDetailLine,
   type ItemDetailLineRead,
   type ItemDetailObservation,
+  ITEM_NEVER_READ_HAND_MESSAGE,
   ITEM_NEVER_READ_MESSAGE,
   type ItemDetailOfferedGesture,
   type ItemDetailPlanChoice,
@@ -970,15 +973,28 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       setNotice(`Poste « ${label} » ajouté : touchez le plan pour poser son premier repère.`);
       openItemOnSheet(created);
     } } : null), [armPointing, newPosteJob, openItemOnSheet]);
+  // « Mesurer ce plan à la main »: read for a member who reviews, on the dossier's copy of a plan no reading answered,
+  // or on a poste no plan is offered to yet (then the detail says where a plan is confirmed to be measured by hand).
+  const handNeverRead = canReview && choice.kind === "none" && Boolean(line);
+  const handAnalysis = useHandAnalysisPlans(projectId, canReview && choice.kind === "dossier" || handNeverRead);
+  const neverReadMessage = handNeverRead && handAnalysis.offered ? ITEM_NEVER_READ_HAND_MESSAGE : ITEM_NEVER_READ_MESSAGE;
   const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
-    emptyMessage: choice.kind === "none" && line ? ITEM_NEVER_READ_MESSAGE : "Aucun plan n’est associé à ce poste pour le moment.", insets });
+    emptyMessage: choice.kind === "none" && line ? neverReadMessage : "Aucun plan n’est associé à ce poste pour le moment.", insets });
   // The hand measures of a poste in a metric length (lengths laid or followed on the plan) or in m² (surfaces traced):
   // on the exact copy a reading sealed (or, on a plan no reading answered, the dossier's copy the confirmed preparation
   // names), from the table as in a review, never on an earlier reading or on a sent
   // revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
+  // Once a plan is opened by hand, the page is read again on its new analysis, where every hand tool and gesture applies.
+  const handAnalysisFile = canReview && view?.document.kind === "dossier" ? view.document.planFileId : null;
+  const handAnalysisPlan = handAnalysisFile ? handAnalysis.plans.find((entry) => entry.plan_file_id === handAnalysisFile) ?? null : null;
+  const openedByHand = (opened: HandAnalysisOpened) => {
+    go({ planKey: opened.planKey ?? handPlan?.key ?? address.planKey, jobId: opened.jobId, answerId: null, observationId: null,
+      source: null, page: null });
+    window.location.reload();
+  };
   const handUnit = line?.expectedUnit ?? null;
   const handOn = handMeasuresOffered({ earlierReading: olderReading,
     sentRevision: address.marksRevision !== undefined, blocked, hidden: hideItem, unit: handUnit,
@@ -1336,6 +1352,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
+          neverReadMessage={neverReadMessage}
+          handAnalysis={<ItemDetailHandAnalysis projectId={projectId} plan={handAnalysisPlan} onOpened={openedByHand} />}
           entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
             onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}

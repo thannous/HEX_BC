@@ -1,3 +1,4 @@
+import { HAND_ANALYSIS_ITEM_STATE, HAND_ANALYSIS_REASON } from "@/lib/takeoff/hand-analysis-contracts";
 import type { ItemDetailPlanUnavailable } from "@/lib/takeoff/item-detail-contracts";
 import type { ItemDetailGesture } from "@/lib/takeoff/item-detail";
 import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
@@ -14,6 +15,14 @@ import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
  */
 
 export const ITEM_DETAIL_OUTCOME_LABELS = { measured: "Mesuré", uncertain: "Incertain", not_found: "Non trouvé" } as const;
+
+/** An answer of a plan opened by hand (« Mesurer ce plan à la main »): no reading answered it, so nothing failed. */
+export const isHandAnswer = (answer: { reasonCode?: string | null } | null | undefined) => answer?.reasonCode === HAND_ANALYSIS_REASON;
+
+/** What an answer says in a word: its outcome, or « À mesurer à la main » for a plan opened by hand. */
+export function itemDetailOutcomeLabel(answer: { outcome: keyof typeof ITEM_DETAIL_OUTCOME_LABELS; reasonCode?: string | null }) {
+  return isHandAnswer(answer) ? HAND_ANALYSIS_ITEM_STATE : ITEM_DETAIL_OUTCOME_LABELS[answer.outcome];
+}
 
 export const itemDetailIneligibilityLabel = (reason: ItemIneligibility | null) =>
   (reason ? ITEM_INELIGIBILITY_LABELS[reason] : null) ?? "ne s’applique pas";

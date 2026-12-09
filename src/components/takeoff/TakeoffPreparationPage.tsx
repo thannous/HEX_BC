@@ -166,6 +166,8 @@ export type TakeoffPreparationPageProps = {
   planSetId?: string | null;
   launch: {
     summary: string; payer: ReactNode; button: ReactNode; notices: ReactNode; errors: ReactNode;
+    /** « Mesurer ce plan à la main », apart from the launch: the confirmed plans the member may open without a reading. */
+    byHand?: ReactNode;
     /** Why the launch is held when no field of the page can lift it (another analysis, the brief): said from every step. */
     held?: string | null;
     /** Where the results go when it is an estimate version: never only inside the collapsed settings. */
@@ -682,6 +684,7 @@ export function TakeoffPreparationPage({
           </div>
           <div className="takeoff-prep-launch-button">{running ? <Badge variant="info" size="md">Métré en cours</Badge> : launch.button}</div>
         </div>
+        {launch.byHand}
         {estimate && <p className="takeoff-prep-note">Une estimation reste une hypothèse.</p>}
       </section>
       </>)}

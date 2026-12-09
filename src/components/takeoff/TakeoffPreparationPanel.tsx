@@ -27,6 +27,7 @@ import { describeTakeoffRequestUnitState } from "@/lib/takeoff/request-activity"
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "./TakeoffPaymentFields";
 import { TakeoffReasonText } from "./TakeoffReasonText";
+import { TakeoffPreparationHandAnalysis } from "./TakeoffPreparationHandAnalysis";
 import { describeTakeoffPageLaunch, TakeoffPreparationPage, type TakeoffAssistancePlace, type TakeoffPageMissing,
   type TakeoffPreparationPageProps } from "./TakeoffPreparationPage";
 import { useTakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
@@ -493,6 +494,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       launch={{
         summary: describeTakeoffPageLaunch(selectedPlanCount, effective.objective),
         payer, button: recovery ? null : launchButton,
+        byHand: <TakeoffPreparationHandAnalysis projectId={projectId} />,
         destination: !analysisOnly && destinationSummary ? <p>Destination : {destinationSummary}</p> : null,
         payment: recovery ?? (paymentAtLaunch ? <>{paymentSummary}{paymentFields}</> : null),
         // A held launch's notice is said above the steps, from every step; the others stay beside the button.
