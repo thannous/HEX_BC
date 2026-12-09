@@ -611,8 +611,12 @@ const administrationContracts: RouteContract[] = [
   },
   {
     id: "get-takeoff-unlisted-finds", method: "get", path: "/api/affaires/{projectId}/takeoff/items/finds",
-    summary: "Consulter les ouvrages vus hors liste", description: "Sources lisibles par le membre, décisions et faits de la lecture.",
+    summary: "Consulter les ouvrages vus hors liste", description: "Sources lisibles par le membre, décisions et faits de la lecture. Avec « lecture » et « plan » (les deux ensemble), ceux de cette lecture de ce plan seulement : ses ouvrages et ses décisions, les avis du plan.",
     tags: ["Takeoff"], pathParameters: [projectIdParameter],
+    queryParameters: [
+      { name: "lecture", schema: z.string().uuid(), description: "Lecture (métré) dont lire les ouvrages ; avec « plan »." },
+      { name: "plan", schema: z.string().uuid(), description: "Identité logique du plan de cette lecture ; avec « lecture »." },
+    ],
     success: [{ status: "200", description: "Ouvrages et décisions visibles.",
       schema: { schemaName: "TakeoffUnlistedFinds", schema: z.object({ ok: z.literal(true), data: findsViewSchema }), io: "output" } }],
   },

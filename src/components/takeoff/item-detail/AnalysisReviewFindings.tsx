@@ -101,8 +101,10 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   children: (findings: ReactNode, count: number) => ReactNode;
 }) {
   const router = useRouter();
+  // This reading's ouvrages only, sorted out by the server; the key keeps the affaire third, as the list's gestures refresh it.
   const { data, error, isLoading, mutate } = useSWR(
-    jobId ? ["unlisted-finds", viewerKey, projectId] : null, () => fetchUnlistedFinds(projectId), { shouldRetryOnError: false },
+    jobId ? ["unlisted-finds", viewerKey, projectId, jobId, planKey] : null,
+    () => fetchUnlistedFinds(projectId, jobId && planKey ? { jobId, planKey } : undefined), { shouldRetryOnError: false },
   );
   const scope = JSON.stringify([viewerKey, projectId, jobId, planKey]);
   const [sortings, setSortings] = useState(() => new Map<string, Sorting>());

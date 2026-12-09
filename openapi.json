@@ -8283,7 +8283,7 @@
           "Takeoff"
         ],
         "summary": "Consulter les ouvrages vus hors liste",
-        "description": "Sources lisibles par le membre, décisions et faits de la lecture.",
+        "description": "Sources lisibles par le membre, décisions et faits de la lecture. Avec « lecture » et « plan » (les deux ensemble), ceux de cette lecture de ce plan seulement : ses ouvrages et ses décisions, les avis du plan.",
         "parameters": [
           {
             "name": "projectId",
@@ -8292,6 +8292,24 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/GetTakeoffUnlistedFindsProjectIdParameter"
+            }
+          },
+          {
+            "name": "lecture",
+            "in": "query",
+            "description": "Lecture (métré) dont lire les ouvrages ; avec « plan ».",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetTakeoffUnlistedFindsLectureParameter"
+            }
+          },
+          {
+            "name": "plan",
+            "in": "query",
+            "description": "Identité logique du plan de cette lecture ; avec « lecture ».",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/GetTakeoffUnlistedFindsPlanParameter"
             }
           }
         ],
@@ -61043,6 +61061,16 @@
         "additionalProperties": false
       },
       "GetTakeoffUnlistedFindsProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "GetTakeoffUnlistedFindsLectureParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "GetTakeoffUnlistedFindsPlanParameter": {
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"

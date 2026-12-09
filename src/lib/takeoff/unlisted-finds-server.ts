@@ -19,7 +19,12 @@ import { designationKey, type FindCommand, type FindsView } from "./unlisted-fin
 type Client = SupabaseClient<Database>;
 type Publication = { job_id: string; launch_unit_key: string; answer_count: number; pages: number[];
   takeoff_launch_requests: { manifest: Json }; takeoff_list_revisions: { item_count: number } };
-type Decision = Database["public"]["Tables"]["takeoff_find_decisions"]["Row"];
+const DECISION_COLUMNS = "id,job_id,finding_index,plan_logical_id,plan_file_id,intake_document_id,plan_name,page,evidence,designation,designation_key,reason,detail,item_id,decided_by,decided_at";
+type Decision = Pick<Database["public"]["Tables"]["takeoff_find_decisions"]["Row"], "id" | "job_id" | "finding_index" | "plan_logical_id"
+  | "plan_file_id" | "intake_document_id" | "plan_name" | "page" | "evidence" | "designation" | "designation_key" | "reason" | "detail"
+  | "item_id" | "decided_by" | "decided_at">;
+/** One reading of one plan: the ouvrages the poste's detail sorts, for an analysis it opened. */
+export type FindsReading = { jobId: string; planKey: string };
 const readFailure = "Impossible de lire les ouvrages hors liste.";
 
 async function requireFindsAccess(projectId: string) {
@@ -28,16 +33,26 @@ async function requireFindsAccess(projectId: string) {
   return access;
 }
 
-export async function readUnlistedFinds(projectId: string): Promise<FindsView> {
+/**
+ * The ouvrages the affaire's readings saw outside its list, with their decisions and notices, as the member may read them.
+ * With `reading`, those of that reading of that plan only (its finds and decisions, the plan's notices), worked out from
+ * that plan's readings alone: a later reading of the same plan still replaces a page's findings, and a decision taken on
+ * another reading of the plan still settles the same designation, as for the whole affaire.
+ */
+export async function readUnlistedFinds(projectId: string, reading?: FindsReading): Promise<FindsView> {
   const { context, project } = await requireFindsAccess(projectId);
+  const only = reading && { jobId: reading.jobId.toLowerCase(), planKey: reading.planKey.toLowerCase() };
   const scope = { tenantId: context.tenantId, projectId: project.id };
   const member = context.supabase as unknown as Client;
   const service = createServiceRoleClient();
   const [list, right, decisions, publications] = await Promise.all([
     readItemListOverview(member, service, scope),
     service.rpc("takeoff_item_list_may_write", { p_actor: context.userId, p_project_id: project.id, p_tenant_id: context.tenantId }),
-    readOrdered<Decision>((from, to) => member.from("takeoff_find_decisions").select("*",{ count: "exact" })
-      .eq("tenant_id", context.tenantId).eq("project_id", project.id).is("undone_at",null).order("decided_at").order("id").range(from,to)),
+    readOrdered<Decision>((from, to) => {
+      const query = member.from("takeoff_find_decisions").select(DECISION_COLUMNS, { count: "exact" })
+        .eq("tenant_id", context.tenantId).eq("project_id", project.id).is("undone_at",null);
+      return (only ? query.eq("plan_logical_id", only.planKey) : query).order("decided_at").order("id").range(from,to);
+    }),
     readOrdered<Publication>((from,to) => service.from("takeoff_item_answer_publications")
       .select("job_id,launch_unit_key,answer_count,pages,takeoff_launch_requests!inner(manifest),takeoff_list_revisions!inner(item_count)", { count: "exact" })
       .eq("tenant_id", context.tenantId).eq("project_id", project.id).order("published_at",{ ascending: false })
@@ -50,6 +65,8 @@ export async function readUnlistedFinds(projectId: string): Promise<FindsView> {
     const unit = manifest?.units.find(unit => unit.key === row.launch_unit_key);
     const plan = unit?.plans.length === 1 && manifest?.plans.get(unit.plans[0]);
     if (!plan || !plan.planFileId || !plan.logicalId) return [];
+    // The reading's plan only: the supersession below runs over one plan's readings, its decisions over its designations.
+    if (only && plan.logicalId.toLowerCase() !== only.planKey) return [];
     const retainedPages = new Set(plan.pages);
     const unitPages = new Set(unit.pages ?? []);
     const pages = new Set(row.pages.filter(page => (!retainedPages.size || retainedPages.has(page))
@@ -60,7 +77,9 @@ export async function readUnlistedFinds(projectId: string): Promise<FindsView> {
       wholeList: row.answer_count > 0 && !Array.isArray(asRecord(asRecord(asRecord(raw)?.order)?.list)?.asked_item_ids)
         && row.answer_count === row.takeoff_list_revisions.item_count }];
   });
-  const documentIds = [...new Set([...candidates.map(p => p.documentId), ...decisions.map(d => d.intake_document_id)]
+  // The decisions answered: the reading's own with `reading` (the others of its plan still settle its designations below).
+  const shown = only ? decisions.filter(d => d.job_id.toLowerCase() === only.jobId) : decisions;
+  const documentIds = [...new Set([...candidates.map(p => p.documentId), ...shown.map(d => d.intake_document_id)]
     .filter((id): id is string => !!id))];
   const [visibility, documents] = await Promise.all([
     readTakeoffVisibleSources({ ...scope, supabase: context.supabase, ids: candidates.flatMap(plan => [plan.fileId, plan.documentId]) }),
@@ -107,8 +126,8 @@ export async function readUnlistedFinds(projectId: string): Promise<FindsView> {
     .eq("project_id", project.id).in("job_id",ids));
   if (jobs.error) throw mapSupabaseError(jobs.error, readFailure);
   const byJob = new Map(jobs.data.map(row => [row.job_id,row]));
-  const names = await memberNames(member, decisions.map(row => row.decided_by));
-  const findDecisions: FindsView["decisions"] = decisions.map(d => ({
+  const names = await memberNames(member, shown.map(row => row.decided_by));
+  const findDecisions: FindsView["decisions"] = shown.map(d => ({
     id: d.id, jobId: d.job_id, index: d.finding_index, planKey: d.plan_logical_id, fileId: d.plan_file_id,
     documentId: documentLink(d.intake_document_id), planName: d.plan_name, page: d.page, evidence: d.evidence, designation: d.designation,
     reason: d.reason as FindsView["decisions"][number]["reason"], detail: d.detail, itemId: d.item_id,
@@ -122,7 +141,8 @@ export async function readUnlistedFinds(projectId: string): Promise<FindsView> {
     const row = byJob.get(plan.jobId);
     if (!row) continue;
     const entries = Array.isArray(row.unlisted_findings) ? row.unlisted_findings : [];
-    for (const [index, entry] of entries.entries()) {
+    // With `reading`, its own finds; the notices are the plan's, every reading of it included.
+    for (const [index, entry] of only && plan.jobId.toLowerCase() !== only.jobId ? [] : entries.entries()) {
       const f = asRecord(entry);
       if (!f || typeof f.page !== "number" || !plan.visiblePages.has(f.page) || typeof f.evidence !== "string" || typeof f.designation !== "string") continue;
       const key = JSON.stringify([plan.planKey,designationKey(f.designation)]);
