@@ -273,6 +273,37 @@ describe("ProductsTable, optional columns", () => {
     expect(cellOf(ARCHIVED_DRAFT, "Statut").getByText("Archivé")).toBeInTheDocument();
   });
 
+  it("says « Prix retenu » for an article with a reference price and « Sans prix » otherwise, whatever its tariffs", () => {
+    // A priced article whose best tariff is stale, an unpriced one with a fresh tariff, and a validated 0 €.
+    const stalePriced = { ...PRICED, _priceStatus: "stale" as const };
+    const freshUnpriced = { ...ARCHIVED_DRAFT, unit_price_cents: 0, _priceStatus: "fresh" as const };
+    const validatedZero = buildProduct({
+      id: "56565656-5656-4656-8656-565656565656",
+      designation: "Joint fourni par le client",
+      unit_price_cents: 0,
+      reference_price_validation_id: "78787878-7878-4878-8878-787878787878",
+    });
+    render(
+      <ProductsTable
+        products={[stalePriced, freshUnpriced, validatedZero]}
+        isInitialLoading={false}
+        isCatalogueEmpty={false}
+        totalItems={3}
+        updatingStatusId={null}
+        onCreate={vi.fn()}
+        onTemplateImport={vi.fn()}
+        onEdit={vi.fn()}
+        onReviewPrice={vi.fn()}
+        onToggleArchive={vi.fn()}
+        onValidate={vi.fn()}
+      />,
+    );
+    expect(cellOf(stalePriced, "État du prix").getByText("Prix retenu")).toBeInTheDocument();
+    expect(cellOf(freshUnpriced, "État du prix").getByText("Sans prix")).toBeInTheDocument();
+    expect(cellOf(validatedZero, "État du prix").getByText("Prix retenu")).toBeInTheDocument();
+    expect(screen.queryByText(/À jour|À surveiller|À revalider/)).not.toBeInTheDocument();
+  });
+
   it("lets the table scroll sideways inside its own region", () => {
     renderWith(new Set<ProductColumnId>(["material", "grade", "dimensions", "supplierPrices", "updatedAt"]));
     const region = screen.getByRole("region", { name: "Produits" });

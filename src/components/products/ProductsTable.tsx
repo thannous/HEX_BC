@@ -98,30 +98,20 @@ function characteristicsTitle(product: ProductView) {
   return `${characteristicsMain(product)} · ${characteristicsDetails(product)}`;
 }
 
-function freshnessLabel(status: ProductView["_priceStatus"]) {
-  switch (status) {
-    case "fresh":
-      return "À jour";
-    case "aging":
-      return "À surveiller";
-    case "stale":
-      return "À revalider";
-    default:
-      return "Sans prix";
-  }
+/**
+ * The « État du prix » of an article: its reference price, retained or missing (0 €, never validated), the same
+ * rule as the price cell and the « Sans prix de référence » filter. Supplier tariffs are on the tarifs page.
+ */
+function hasReferencePrice(product: ProductView) {
+  return product.unit_price_cents !== 0 || Boolean(product.reference_price_validation_id);
 }
 
-function freshnessVariant(status: ProductView["_priceStatus"]): NonNullable<BadgeProps["variant"]> {
-  switch (status) {
-    case "fresh":
-      return "success";
-    case "aging":
-      return "warning";
-    case "stale":
-      return "danger";
-    default:
-      return "neutral";
-  }
+function priceStateLabel(product: ProductView) {
+  return hasReferencePrice(product) ? "Prix retenu" : "Sans prix";
+}
+
+function priceStateVariant(product: ProductView): NonNullable<BadgeProps["variant"]> {
+  return hasReferencePrice(product) ? "success" : "neutral";
 }
 
 type ProductsTableProps = {
@@ -446,13 +436,13 @@ export function ProductsTable({
                         return (
                           <td key={column.id}>
                             <Badge
-                              variant={freshnessVariant(product._priceStatus)}
+                              variant={priceStateVariant(product)}
                               className={cn(
                                 "h-auto max-w-full rounded-control py-1 text-micro leading-tight sm:rounded-full sm:whitespace-nowrap sm:text-xs",
                                 dense ? "whitespace-nowrap py-0.5" : "whitespace-normal",
                               )}
                             >
-                              {freshnessLabel(product._priceStatus)}
+                              {priceStateLabel(product)}
                             </Badge>
                           </td>
                         );
