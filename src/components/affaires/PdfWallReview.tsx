@@ -75,7 +75,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
       try {
         const doc = await task.promise,
           p = await doc.getPage(+page),
-          info = await inspectPlanPage(p);
+          info = await inspectPlanPage(p, task);
         if (info.multiple) throw Error("Isolez la vue à mesurer sur cette feuille à plusieurs échelles.");
         const view = p.getViewport({ scale: Math.min(4, 2000 / Math.max(info.width, info.height)) }),
           surface = document.createElement("canvas");

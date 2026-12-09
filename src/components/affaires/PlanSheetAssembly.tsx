@@ -288,7 +288,7 @@ export function PlanSheetAssembly({
         try {
           const doc = await task.promise,
             page = await doc.getPage(source.page),
-            info = await inspectPlanPage(page);
+            info = await inspectPlanPage(page, task);
           if (info.multiple)
             throw new Error("Isolez la vue d’une feuille à plusieurs échelles avant son assemblage.");
           const canvas = document.createElement("canvas"),

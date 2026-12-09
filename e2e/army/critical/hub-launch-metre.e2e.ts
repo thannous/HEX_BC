@@ -505,7 +505,7 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   await expect(dialog.getByRole("button", "Proposer le tri des pages", { exact: true })).toHaveCount(0);
   await expect(dialog.getByText(/Tri des pages · Decisions n.est pas activé pour le métré\. La sélection manuelle des pages reste disponible\./)).toBeVisible();
   const pages = dialog.getByLabel(`Pages de ${file.file_name}`, { exact: true });
-  // A refused page list names its reason to screen readers (aria-describedby), only while refused.
+  // A refused page list names its reason to screen readers (aria-describedby), only while refused; the format hint stays.
   const pagesReason = () => ui.browser.evaluate((name) => {
     const input = [...document.querySelectorAll("input")].find((node) => node.getAttribute("aria-label") === name);
     const ids = (input?.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
@@ -513,9 +513,9 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   }, `Pages de ${file.file_name}`);
   await pages.fill("0");
   await expect(pages).toHaveAttribute("aria-invalid", "true");
-  await expect.poll(pagesReason).toContain("Indiquez des pages entières positives");
+  await expect.poll(pagesReason).toContain("« 0 » : la première page est la page 1.");
   await pages.fill("1");
-  await expect.poll(pagesReason).toBe("");
+  await expect.poll(pagesReason).toBe("Vide : toutes les pages. Exemple : 1-3, 5.");
   await saveTakeoffPreparation(ui);
   const manual = await read();
   expect(manual.draft.sources.filter((source) => source.active).map((source) => ({ pages: source.pages, page_triage: source.page_triage }))).toEqual([{ pages: [1], page_triage: null }]);

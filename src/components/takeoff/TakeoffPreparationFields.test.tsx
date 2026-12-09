@@ -1,9 +1,9 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createEmptyTakeoffPreparation, takeoffPreparationSourceSchema, type TakeoffPreparationUnknown } from "@/lib/takeoff/preparation";
 
-import { TakeoffPreparationFields } from "./TakeoffPreparationFields";
+import { PagesField, TakeoffPreparationFields } from "./TakeoffPreparationFields";
 
 afterEach(cleanup);
 
@@ -20,7 +20,7 @@ describe("the reservations of the preparation", () => {
     draft.sources = [source("plan", "plan"), source("dpgf", "dpgf"), source("annexe", "other")];
     draft.unknowns = [reservation("membre", null), reservation("plan", "plan"), reservation("dpgf", "dpgf"),
       reservation("annexe", "annexe"), reservation("retiree", "piece-retiree")];
-    render(<TakeoffPreparationFields draft={draft} onChange={vi.fn()} step={2} projectId="projet-fictif" availableSources={[]} />);
+    render(<TakeoffPreparationFields draft={draft} onChange={vi.fn()} step={2} projectId="projet-fictif" availableSources={[]} pageEntries={{}} onPageEntry={vi.fn()} />);
     const said = (id: string) => within(screen.getByRole("group", { name: `Hauteur ${id} ?` })).queryByText(/^Non transmise au lecteur de plans/)
       ?.textContent ?? null;
     expect(["membre", "plan", "dpgf", "annexe", "retiree"].map(said)).toEqual([null, null,
@@ -34,9 +34,38 @@ describe("the reservations of the preparation", () => {
     draft.sources = [source("plan", "plan"), source("cctp", "cctp")];
     draft.unknowns = [{ ...reservation("prescrite", "cctp"), answer: "Sous plafond, en apparent." },
       { ...reservation("chiffrée", "cctp"), answer: "Le CCTP prévoit 120 m de tube." }];
-    render(<TakeoffPreparationFields draft={draft} onChange={vi.fn()} step={2} projectId="projet-fictif" availableSources={[]} />);
+    render(<TakeoffPreparationFields draft={draft} onChange={vi.fn()} step={2} projectId="projet-fictif" availableSources={[]} pageEntries={{}} onPageEntry={vi.fn()} />);
     const said = (id: string) => within(screen.getByRole("group", { name: `Hauteur ${id} ?` })).queryByText(/^Non transmise au lecteur de plans/)
       ?.textContent ?? null;
     expect(["prescrite", "chiffrée"].map(said)).toEqual([null, expect.stringContaining("rattachée au CCTP")]);
+  });
+});
+
+// N26: the pages field never hands the preparation pages the estimator did not type, and never keeps a hold on an entry
+// that names pages.
+describe("the pages field", () => {
+  it("keeps a half-typed range as typed, and shows stored pages as ranges", () => {
+    const onChange = vi.fn(), onEntry = vi.fn();
+    render(<PagesField name="plan.pdf" pages={[3, 1, 2, 7]} entry={null} onChange={onChange} onEntry={onEntry} />);
+    const field = screen.getByRole("textbox", { name: "Pages de plan.pdf" });
+    expect(field).toHaveValue("1-3, 7");
+    fireEvent.change(field, { target: { value: "1-" } });
+    expect(field).toHaveValue("1-");
+    expect(onEntry).toHaveBeenLastCalledWith({ text: "1-", message: "« 1- » n’est ni une page ni une plage de pages." });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("retains a held entry as typed once the piece's page count reaches it", () => {
+    const onChange = vi.fn(), onEntry = vi.fn();
+    const entry = { text: "1-4", message: "« 1-4 » dépasse la dernière page de la pièce (3)." };
+    const { rerender } = render(<PagesField name="plan.pdf" pages={[1, 2]} pageCount={3} entry={entry} onChange={onChange} onEntry={onEntry} />);
+    const field = screen.getByRole("textbox", { name: "Pages de plan.pdf" });
+    expect(field).toHaveValue("1-4");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(onEntry).not.toHaveBeenCalled();
+    rerender(<PagesField name="plan.pdf" pages={[1, 2]} pageCount={4} entry={entry} onChange={onChange} onEntry={onEntry} />);
+    expect(onEntry).toHaveBeenCalledWith(null);
+    expect(onChange).toHaveBeenCalledWith([1, 2, 3, 4]);
+    expect(field).toHaveValue("1-4");
   });
 });

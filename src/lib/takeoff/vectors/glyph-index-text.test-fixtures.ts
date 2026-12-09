@@ -1,5 +1,8 @@
-// A fictional font for the tests of glyph-index-text.ts: what a PDF holds of a font coded by glyph index, and a
-// minimal TrueType file whose glyphs are triangles (one per contour). No glyph of a real font is copied.
+// A fictional font for the tests of glyph-index-text.ts: what a PDF holds of a font coded by glyph index, a minimal
+// TrueType file whose glyphs are triangles (one per contour), and the PDF font that embeds it (the server's and the
+// browser's readings read the same PDFs). No glyph of a real font is copied.
+import { PDFString, type PDFDocument, type PDFRef } from "pdf-lib";
+
 import type { GlyphIndexFont } from "@/lib/takeoff/vectors/glyph-index-text";
 
 /** Glyph indices of the characters the tests print outside ASCII, in the order of the Windows core fonts. */
@@ -200,4 +203,63 @@ export function buildCmapFile(four: Record<number, number>, twelve?: Record<numb
   vf.setUint32(24, cmap.length);
   file.set(cmap, 28);
   return file;
+}
+
+/** A CIDToGIDMap stream: each CID to the glyph of its number, but those `moved` sends elsewhere. */
+export function cidToGidStream(moved: Record<number, number>) {
+  const map = new Uint8Array(2 * 256);
+  for (let cid = 0; cid < 256; cid += 1) {
+    const glyph = moved[cid] ?? cid;
+    map[2 * cid] = glyph >> 8;
+    map[2 * cid + 1] = glyph & 0xff;
+  }
+  return map;
+}
+
+/** A ToUnicode CMap that maps these codes alone. */
+export function toUnicodeCMap(chars: Record<number, string>) {
+  const hex = (value: number) => value.toString(16).padStart(4, "0");
+  const lines = Object.entries(chars).map(([code, char]) => `<${hex(Number(code))}> <${hex(char.charCodeAt(0))}>`);
+  return "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Partial def /CMapType 2 def\n"
+    + "1 begincodespacerange <0000> <FFFF> endcodespacerange\n"
+    + `${lines.length} beginbfchar\n${lines.join("\n")}\nendbfchar\n`
+    + "endcmap CMapName currentdict /CMap defineresource pop end end";
+}
+
+/** How a fictional font coded by glyph index is embedded. */
+export type GlyphIndexPdfFont = {
+  /** Its file's glyphs (contoursFor), or null for a font without file. */
+  contours: readonly number[] | null;
+  cidToGid?: Record<number, number>;
+  /** A ToUnicode that maps these codes alone. */
+  toUnicode?: Record<number, string>;
+  /**
+   * Declares Arial's widths of the space, « . », « / », « m » and « ² » (true by default), every other glyph at 556;
+   * an array is written as the font's W instead.
+   */
+  widths?: boolean | (number | number[])[];
+};
+
+/**
+ * Registers a Type0 font coded by glyph index (Identity-H) over a CID TrueType font whose file has neither cmap nor
+ * glyph names, without ToUnicode unless `toUnicode` maps some codes.
+ */
+export function registerGlyphIndexFont(doc: PDFDocument, name: string, { contours, cidToGid, toUnicode, widths = true }: GlyphIndexPdfFont): PDFRef {
+  const context = doc.context;
+  const file = contours ? buildTrueType(contours) : null;
+  const descriptor = context.register(context.obj({ Type: "FontDescriptor", FontName: name, Flags: 32,
+    FontBBox: [-665, -325, 2000, 1006], ItalicAngle: 0, Ascent: 905, Descent: -212, CapHeight: 716, StemV: 80,
+    ...(file ? { FontFile2: context.register(context.flateStream(file, { Length1: file.length })) } : {}) }));
+  const descendant = context.register(context.obj({ Type: "Font", Subtype: "CIDFontType2", BaseFont: name,
+    CIDSystemInfo: { Registry: PDFString.of("Adobe"), Ordering: PDFString.of("Identity"), Supplement: 0 },
+    FontDescriptor: descriptor, DW: 556,
+    ...(widths ? { W: widths === true ? [3, [278], 17, [278], 18, [278], 80, [833], 240, [333]] : widths } : {}),
+    CIDToGIDMap: cidToGid ? context.register(context.flateStream(cidToGidStream(cidToGid))) : "Identity" }));
+  return context.register(context.obj({ Type: "Font", Subtype: "Type0", BaseFont: name, Encoding: "Identity-H",
+    DescendantFonts: [descendant], ...(toUnicode ? { ToUnicode: context.register(context.flateStream(toUnicodeCMap(toUnicode))) } : {}) }));
+}
+
+/** The operator that shows a line in a font coded by glyph index: each character as its glyph's code. */
+export function showGlyphs(line: string) {
+  return `<${[...line].map((char) => glyphOf(char).toString(16).padStart(4, "0")).join("")}> Tj`;
 }
