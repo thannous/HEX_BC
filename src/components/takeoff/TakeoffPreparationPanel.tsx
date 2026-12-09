@@ -27,6 +27,7 @@ import { describeTakeoffRequestUnitState } from "@/lib/takeoff/request-activity"
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "./TakeoffPaymentFields";
 import { TakeoffReasonText } from "./TakeoffReasonText";
+import { TakeoffPreparationHandAnalysis } from "./TakeoffPreparationHandAnalysis";
 import { describeTakeoffPageLaunch, TakeoffPreparationPage, type TakeoffAssistancePlace, type TakeoffPageMissing,
   type TakeoffPreparationPageProps } from "./TakeoffPreparationPage";
 import { useTakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
@@ -96,7 +97,7 @@ export function TakeoffPreparationPanel(props: TakeoffPreparationPanelProps) {
 
 function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, destinationSummary = null, itemListOrder = false, launchWaiting = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, launchRecovery, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps & { viewerKey: string }) {
   const stepsId = useId();
-  const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
+  const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, confirmForHand, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
   const [planChoices, setPlanChoices] = useState<Record<string, boolean>>({});
   // A page entry its field refused never reaches the draft: it waits here, and holds the launch, until it is corrected.
   const [pageEntries, setPageEntries] = useState<Record<string, PreparationPageEntry>>({});
@@ -122,6 +123,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const [renewedRevision, setRenewedRevision] = useState<number | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null);
+  // Each « Confirmer sans lancer » reads the plans offered to the hand measure again.
+  const [handConfirmations, setHandConfirmations] = useState(0);
   const [paymentStale, setPaymentStale] = useState(false);
   const briefNotice = briefConfirmation?.notice;
   const payment = useTakeoffPaymentSettings(projectId, launchDisabled || (briefConfirmation && !briefNotice) ? null : "preparation", explicitPaymentRequired);
@@ -154,7 +157,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   }, [draft, isRelaunch, asPage]);
 
   const persistedRevision = saveState === "saved" && !record?.needsSave ? record?.revision : null;
-  const preparationConfirmed = Boolean(persistedRevision && record?.confirmedAt);
+  // Confirmed to be measured by hand only, without a subscription: a launch confirms it again, so it reads as not confirmed.
+  const preparationConfirmed = Boolean(persistedRevision && record?.confirmedAt && !record.confirmedWithoutExecution);
   const [previousTargetVersion, setPreviousTargetVersion] = useState(estimateVersionId);
   useEffect(() => {
     if (previousTargetVersion === estimateVersionId) return;
@@ -249,6 +253,10 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const canLaunch = Boolean(readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination && !needsTargetDestination
     && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
     && saveState !== "error" && !stale && paymentReady && !itemListMissing && !itemListUnsettled);
+  // « Confirmer sans lancer » (to measure by hand): the plans and answers the launch needs, without its payment, list or
+  // destination, which a launch confirms again.
+  const canConfirmForHand = Boolean(readiness?.can_launch && refusedPages.length === 0 && !locked && !emptyChoice && !briefPlanCountInvalid
+    && saveState !== "error" && !stale);
   const blockerSteps = new Set<number>(readiness?.blockers.map(({ path }) => {
     const field = path.split(".")[0];
     if (field === "sources") return 0;
@@ -333,6 +341,26 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       if (cause instanceof TakeoffActionError && cause.code === "TAKEOFF_CHATGPT_SELECTION_CHANGED") payment.reload();
       setPaymentStale(cause instanceof TakeoffActionError && cause.reloadSettings);
       setLaunchError(cause instanceof TakeoffActionError ? cause.message : "Impossible de confirmer le lancement. Vos réponses sont conservées.");
+    } finally { setConfirming(false); onBusyChange?.(false); }
+  }
+
+  async function confirmForHandMeasure() {
+    if (!canConfirmForHand) return;
+    setConfirming(true);
+    onBusyChange?.(true);
+    setLaunchError(null);
+    setSelectionNotice(null);
+    try {
+      const confirmed = await confirmForHand(choosePlans ? chosen : undefined, { combineIdenticalPlans: !asPage });
+      if (confirmed === null) {
+        if (asPage) setRefusals((count) => count + 1);
+        else openStep(0);
+        return;
+      }
+      setHandConfirmations((count) => count + 1);
+    } catch (cause) {
+      setLaunchError(cause instanceof TakeoffActionError ? cause.message
+        : "Impossible de confirmer les plans. Vos réponses sont conservées.");
     } finally { setConfirming(false); onBusyChange?.(false); }
   }
 
@@ -529,6 +557,12 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       launch={{
         summary: describeTakeoffPageLaunch(selectedPlanCount, effective.objective),
         payer, button: recovery ? null : launchButton,
+        // Read again after each save or confirmation: a save clears the confirmation the plans were offered under.
+        byHand: <TakeoffPreparationHandAnalysis projectId={projectId}
+          refreshKey={`${handConfirmations}:${record?.revision ?? ""}:${record?.confirmedAt ?? ""}`}
+          // The brief's launch confirms its own plans: « Confirmer sans lancer » is offered on the plan set's page only.
+          confirmation={briefConfirmation ? undefined
+            : { disabled: !canConfirmForHand, busy: confirming, run: confirmForHandMeasure }} />,
         destination: !analysisOnly && destinationSummary ? <p>Destination : {destinationSummary}</p> : null,
         payment: recovery ?? (paymentAtLaunch ? <>{paymentSummary}{paymentFields}</> : null),
         // A held launch's notice is said above the steps, from every step; the others stay beside the button.

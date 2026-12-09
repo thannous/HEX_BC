@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import useSWR from "swr";
 
+import { HAND_ANALYSIS_ITEM_STATE, HAND_ANALYSIS_NAME } from "@/lib/takeoff/hand-analysis-contracts";
 import { COUNT_FORMAT, QUANTITY_FORMAT } from "@/lib/format/fr";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -346,7 +347,8 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
       <header className="takeoff-overview-card-heading">
         <h2 id="takeoff-review-points-heading" tabIndex={-1} className={`scroll-mt-24 ${FOCUS_TARGET}`}>Postes à vérifier</h2>
         {review ? <Badge variant={review.pending > 0 ? "warning" : "neutral"}>
-          {analysis.planReview ? <><span>Signalements IA</span><span className="font-mono">{COUNT_FORMAT.format(review.pending)}</span></>
+          {analysis.planReview && !analysis.hand ? <><span>Signalements IA</span><span className="font-mono">{COUNT_FORMAT.format(review.pending)}</span></>
+            : analysis.hand ? `${COUNT_FORMAT.format(review.pending)} ${HAND_ANALYSIS_ITEM_STATE.toLocaleLowerCase("fr")}`
             : `${review.pending} point${review.pending === 1 ? "" : "s"} à traiter`}
         </Badge> : null}
       </header>
@@ -419,7 +421,7 @@ export const FOCUS_TARGET = "rounded-control focus:outline-2 focus:outline-offse
  * its controls inert.
  */
 function readingTitle(analysis: TakeoffReading | undefined) {
-  return analysis ? `Lecture du ${readingDate.format(new Date(analysis.createdAt))}` : "Lecture";
+  return analysis ? `${analysis.hand ? `${HAND_ANALYSIS_NAME} du` : "Lecture du"} ${readingDate.format(new Date(analysis.createdAt))}` : "Lecture";
 }
 
 function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTemplate, reviewLeads, query, compact, busy, onChanged,
@@ -441,7 +443,7 @@ function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTempl
           aria-label={busy ? "Chargement de la lecture…" : undefined}>
           {title}
         </h2>
-        {analysis ? <Badge variant={analysis.tone}>{compact && analysis.planReview && analysis.tone === "success" ? "Lecture IA terminée" : analysis.status}</Badge> : null}
+        {analysis ? <Badge variant={analysis.tone}>{compact && analysis.planReview && analysis.tone === "success" && !analysis.hand ? "Lecture IA terminée" : analysis.status}</Badge> : null}
       </header>
       {analysis ? (
         <div key={selection} className="takeoff-card-body" inert={busy}>
@@ -575,7 +577,7 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
         </div>
       ) : !settings ? <p role="status" className="takeoff-overview-note">Chargement des réglages…</p> : null}
       {pilotage ? <details className="w-full text-sm">
-        <summary className="w-fit cursor-pointer font-medium">Résultats de la lecture IA</summary>
+        <summary className="w-fit cursor-pointer font-medium">{analysis.hand ? "Postes de la mesure à la main" : "Résultats de la lecture IA"}</summary>
         <div className="space-y-2 pt-4">
           <ReviewProgress analysis={analysis} review={settings?.review ?? null} />
           {settings?.review && settings.review.pending > 0 ? (

@@ -21,6 +21,7 @@ import {
   TAKEOFF_C_TIMEOUT_MS_FLAG_KEY,
   TAKEOFF_C_TIMEOUT_MS_MAX,
   TAKEOFF_C_TIMEOUT_MS_MIN,
+  TAKEOFF_HAND_ANALYSIS_ENABLED_FLAG_KEY,
   TAKEOFF_MODULE_ENABLED_FLAG_KEY,
 } from "@/lib/takeoff/constants";
 import type { Database } from "@/types/database";
@@ -126,6 +127,17 @@ export async function isTakeoffEnabled(
   }
 
   return isFeatureEnabled(tenantId, TAKEOFF_MODULE_ENABLED_FLAG_KEY, input);
+}
+
+/**
+ * « Mesurer ce plan à la main » without an automatic reading, for this company: its flag's row, on. No row, a failed
+ * read or a flag off all read as off; no server default turns it on (the database's command reads the same row).
+ */
+export async function isTakeoffHandAnalysisEnabled(
+  tenantId: string,
+  input?: { supabase?: Supabase }
+) {
+  return isFeatureEnabled(tenantId, TAKEOFF_HAND_ANALYSIS_ENABLED_FLAG_KEY, input);
 }
 
 export async function getTakeoffChunkingConfigForTenant(

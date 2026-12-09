@@ -1,3 +1,4 @@
+import { HAND_ANALYSIS_REASON } from "@/lib/takeoff/hand-analysis-contracts";
 import type { ItemAnswerView } from "@/lib/takeoff/item-table";
 import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { MANUAL_POSTE_REASON } from "@/lib/takeoff/manual-poste-contracts";
@@ -28,7 +29,7 @@ export function describeItemUncertainty(answer: ItemAnswerView, expectedUnit: st
     : primary?.code === "PAGES_UNREADABLE" && answer.unreadablePages.length === 1 ? answer.unreadablePages[0] : null;
   const { unitCode } = normalizeMeasurementUnit(answer.candidate?.unit ?? expectedUnit);
   const count = MEASUREMENT_UNITS.some((unit) => unit.code === unitCode && unit.dimension === "count")
-    && (answer.observations.some(({ method }) => method === "symbol_count") || has("NON_INTEGER_COUNT") || has(MANUAL_POSTE_REASON));
+    && (answer.observations.some(({ method }) => method === "symbol_count") || has("NON_INTEGER_COUNT") || has(MANUAL_POSTE_REASON) || has(HAND_ANALYSIS_REASON));
   const action = canReview && has("NOT_OBSERVABLE") && !scale ? "enter"
     : canReview && !qualifier && !scale && count && answer.unreadablePages.length === 0 ? "count" : "check";
   const pageLabel = page === null ? "" : ` · page ${page}`;

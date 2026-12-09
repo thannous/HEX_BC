@@ -1357,6 +1357,8 @@ async function fetchAffaireHubPlansSummaryWithContext(
       // The affaire's own column: an analysis read outside any estimate version (the brief's automatic takeoff) is the
       // affaire's latest as much as one bound to a version.
       .eq("project_id" as never, project.id as never)
+      // A plan opened by hand (« Mesurer ce plan à la main ») read nothing: it is never the affaire's latest analysis.
+      .neq("execution_provider" as never, "hand" as never)
       .order("created_at" as never, { ascending: false })
       .limit(1)
       .maybeSingle(),

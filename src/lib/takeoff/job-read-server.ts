@@ -325,7 +325,8 @@ const takeoffJobItemSchema: z.ZodType<TakeoffJobItem> = z.object({
 
 export type TakeoffJobDetailRow = {
   id: string;
-  execution_provider?: "gemini" | "chatgpt_local";
+  /** hand: a plan opened for measuring by hand (no reading, no engine). */
+  execution_provider?: "gemini" | "chatgpt_local" | "hand";
   execution_host_id?: string | null;
   analysis_outcome?: string | null;
   estimate_version_id: string | null;

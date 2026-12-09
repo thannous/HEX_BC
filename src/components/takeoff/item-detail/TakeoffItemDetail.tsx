@@ -61,6 +61,8 @@ import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { PostePreselection, usePreselectionChoice, type PreselectionChoice } from "./PostePreselection";
 import { useItemDetailPlanSearch } from "./ItemDetailPlanSearch";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
+import { ItemDetailHandAnalysis } from "@/components/takeoff/item-detail/ItemDetailHandAnalysis";
+import { useHandAnalysisPlans, type HandAnalysisOpened } from "@/components/takeoff/HandAnalysisOpenControl";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
   ItemDetailKeys, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailStrip, ItemDetailTrail, ItemDetailWindowsRail,
@@ -106,6 +108,7 @@ import {
   type ItemDetailLine,
   type ItemDetailLineRead,
   type ItemDetailObservation,
+  ITEM_NEVER_READ_HAND_MESSAGE,
   ITEM_NEVER_READ_MESSAGE,
   type ItemDetailOfferedGesture,
   type ItemDetailPlanChoice,
@@ -118,7 +121,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { atelierRoomToolHref } from "@/lib/takeoff/atelier-proof";
 import { locatableObservations } from "@/lib/takeoff/count-mark-locate-contracts";
 import { fetchRoomToolPages, roomToolOffered } from "@/lib/takeoff/room-tool-offer";
-import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { ITEM_DECISION_LABELS, describeItemLineState, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 
 import styles from "./item-detail.module.css";
@@ -996,15 +999,28 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       setNotice(`Poste « ${label} » ajouté : touchez le plan pour poser son premier repère.`);
       openItemOnSheet(created);
     } } : null), [armPointing, newPosteJob, openItemOnSheet]);
+  // « Mesurer ce plan à la main »: read for a member who reviews, on the dossier's copy of a plan no reading answered,
+  // or on a poste no plan is offered to yet (then the detail says where a plan is confirmed to be measured by hand).
+  const handNeverRead = canReview && choice.kind === "none" && Boolean(line);
+  const handAnalysis = useHandAnalysisPlans(projectId, canReview && choice.kind === "dossier" || handNeverRead);
+  const neverReadMessage = handNeverRead && handAnalysis.offered ? ITEM_NEVER_READ_HAND_MESSAGE : ITEM_NEVER_READ_MESSAGE;
   const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
-    emptyMessage: choice.kind === "none" && line ? ITEM_NEVER_READ_MESSAGE : "Aucun plan n’est associé à ce poste pour le moment.", insets });
+    emptyMessage: choice.kind === "none" && line ? neverReadMessage : "Aucun plan n’est associé à ce poste pour le moment.", insets });
   // The hand measures of a poste in a metric length (lengths laid or followed on the plan) or in m² (surfaces traced):
   // on the exact copy a reading sealed (or, on a plan no reading answered, the dossier's copy the confirmed preparation
   // names), from the table as in a review, never on an earlier reading or on a sent
   // revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
+  // Once a plan is opened by hand, the page is read again on its new analysis, where every hand tool and gesture applies.
+  const handAnalysisFile = canReview && view?.document.kind === "dossier" ? view.document.planFileId : null;
+  const handAnalysisPlan = handAnalysisFile ? handAnalysis.plans.find((entry) => entry.plan_file_id === handAnalysisFile) ?? null : null;
+  const openedByHand = (opened: HandAnalysisOpened) => {
+    go({ planKey: opened.planKey ?? handPlan?.key ?? address.planKey, jobId: opened.jobId, answerId: null, observationId: null,
+      source: null, page: null });
+    window.location.reload();
+  };
   const handUnit = line?.expectedUnit ?? null;
   const handPlace = () => ({ earlierReading: olderReading, sentRevision: address.marksRevision !== undefined, blocked, hidden: hideItem,
     documentUnavailable: view?.document.kind === "unavailable", contentSha256: handPlan?.contentSha256, planFileId: handPlan?.planFileId,
@@ -1196,7 +1212,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     const quantity = earlier ? historicalEntry?.quantity && { quantity: historicalEntry.quantity.value, unit: historicalEntry.quantity.unit }
       : entry.observed;
     const state = earlier ? (historicalEntry ? ITEM_DETAIL_OUTCOME_LABELS[historicalEntry.outcome] : "Lecture antérieure")
-      : analysis && entry.decision !== "none" ? ITEM_DECISION_LABELS[entry.decision] : ITEM_STATE_LABELS[entry.state];
+      : analysis && entry.decision !== "none" ? ITEM_DECISION_LABELS[entry.decision] : describeItemLineState(entry);
     return { itemId: entry.itemId, label: entry.label, quantity: quantity ? formatItemQuantity(quantity.quantity, quantity.unit) : null,
       state: `${state}${!found && !outside?.carried && entry.itemId === outside?.line.itemId ? " · hors du filtre" : ""}`,
       // An earlier reading's quantity is that one plan's; the item's own is its total over the plans it adds up.
@@ -1353,6 +1369,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
+          neverReadMessage={neverReadMessage}
+          handAnalysis={<ItemDetailHandAnalysis projectId={projectId} plan={handAnalysisPlan} onOpened={openedByHand} />}
           entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
             onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
@@ -1449,7 +1467,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
       onKeyDown={onPosteKey}>
       <p role="status" aria-live="polite" className="sr-only">
-        {notice || (line && !hideItem ? `${line.label} : ${ITEM_STATE_LABELS[line.state]}` : "")}
+        {notice || (line && !hideItem ? `${line.label} : ${describeItemLineState(line)}` : "")}
       </p>
       <NewPosteOnPlanProvider value={newPoste}>
       <CountMarksScope key={address.marksRevision === undefined ? revisionVersion ?? "plan" : `${address.versionId}:envoye:${address.marksRevision}`}

@@ -30,7 +30,7 @@ import {
 } from "@/components/workspace";
 import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
 import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
-import { ITEM_DETAIL_OUTCOME_LABELS } from "@/lib/takeoff/item-detail-labels";
+import { itemDetailOutcomeLabel } from "@/lib/takeoff/item-detail-labels";
 import { ITEM_UNIT_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { POSTE_HIGHLIGHT_WORDS } from "@/lib/takeoff/poste-highlight";
 import { cn } from "@/lib/utils";
@@ -50,7 +50,7 @@ function readingWord(reading: ItemDetailLine["readings"][number]) {
   // Read again: the item's total leaves this plan out until the new reading ends, so its tab says where that reading is.
   if (reading.unit === "queued" || reading.unit === "running") return ITEM_UNIT_STATE_LABELS[reading.unit];
   if (answer?.outcome === "measured" && answer.quantity) return formatItemQuantity(answer.quantity.quantity, answer.quantity.unit);
-  return answer ? ITEM_DETAIL_OUTCOME_LABELS[answer.outcome] : ITEM_UNIT_STATE_LABELS[reading.unit];
+  return answer ? itemDetailOutcomeLabel(answer) : ITEM_UNIT_STATE_LABELS[reading.unit];
 }
 
 /**
