@@ -122,6 +122,7 @@ afterEach(async () => {
   proxies.clear();
   state = null;
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /**
@@ -555,6 +556,55 @@ describe("usePdfPage", () => {
     await waitFor(() => expect(state?.painted).toBe(true));
     expect(proxies.get("pages.pdf#1")!.recordedBBoxes).toBeNull();
     expect(proxies.get("pages.pdf#2")!.recordedBBoxes).toMatchObject({ partial: false });
+  });
+
+  // Final check of the plan viewer's branch (2026-12-09): on a screen of one pixel per CSS pixel, a page turned to from its
+  // preview was painted with no bounds of its operations, and its first deep zoom waited for its whole page before its tile.
+  it("records the bounds of a page shown from its preview, drawn again hidden once the view rests", async () => {
+    const pdf = { pages: 2, held: false };
+    documents.set("turn.pdf", pdf);
+    stubPdfjs();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    const source = sourceOf("turn.pdf");
+    const { rerender } = render(<Sheet source={source} page={1} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    // Page 2 drawn ahead with the pixels of the page fitted, as on a screen at 1 ×.
+    const preview = document.createElement("canvas");
+    [preview.width, preview.height] = [byId("page").width, byId("page").height];
+    vi.spyOn(PdfPagePreviews.prototype, "take").mockImplementation((number) => (number === 2 ? preview : null));
+    pdf.held = true;
+    const drawn = renders.length;
+    rerender(<Sheet source={source} page={2} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    expect(renders).toHaveLength(drawn);
+    expect(proxies.get("turn.pdf#2")!.recordedBBoxes).toBeNull();
+    // Once the view rests, the page is drawn again on the spare canvas, recording; the preview stays shown meanwhile.
+    await wait(200);
+    expect(renders).toHaveLength(drawn + 1);
+    const hidden = renders.at(-1)!;
+    expect(hidden).toMatchObject({ page: 2, params: { recordOperations: true } });
+    expect(hidden.params.canvas).toBe(byId("spare"));
+    expect([byId("page").hidden, byId("spare").hidden]).toEqual([false, true]);
+    expect(state?.painted).toBe(true);
+    await act(async () => hidden.release());
+    expect(proxies.get("turn.pdf#2")!.recordedBBoxes).toMatchObject({ partial: false });
+    // The first deep zoom's tile goes without waiting for its sharp page.
+    rerender(<Sheet source={source} page={2} scale={8} offset={{ x: -2000, y: -1500 }} />);
+    await wait(150);
+    expect(tileRenders()).toHaveLength(1);
+    expect(tileRenders()[0]!.params.operationsFilter).toEqual(expect.any(Function));
+  });
+
+  it("lets the page painted last and its bounds go when another source is asked, even one that fails to load", async () => {
+    documents.set("painted.pdf", { pages: 1 });
+    documents.set("broken.pdf", { pages: 1, broken: true });
+    stubPdfjs();
+    const { rerender } = render(<Sheet source={sourceOf("painted.pdf")} page={1} scale={8} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    expect(proxies.get("painted.pdf#1")!.recordedBBoxes).toMatchObject({ partial: false });
+    rerender(<Sheet source={sourceOf("broken.pdf")} page={1} scale={8} />);
+    await waitFor(() => expect(state?.failure).toBe("load_failed"));
+    expect(proxies.get("painted.pdf#1")!.recordedBBoxes).toBeNull();
   });
 
   // Review of the plan viewer's branch (2026-12-09): a document still downloading was destroyed when its source went null

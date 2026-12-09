@@ -370,8 +370,12 @@ const bench = {
     return { firstCompleted, partialLeft: left !== null, partialSame, recorded: recorded !== null, ...compared };
   },
 
-  /** A neighbour drawn ahead (pdf-page-previews.ts, 2 MP at most) for a page turn at `zoom`; the plan's page stands in. */
-  preview: (zoom: number) => measure(async () => {
+  /**
+   * A neighbour drawn ahead (pdf-page-previews.ts, 2 MP at most) for a page turn at `zoom`; the plan's page stands in.
+   * `record`: recording the bounds of its operations (those of this page let go first). Fitted, a preview has the pixels of
+   * the page on a screen at 1 ×, which usePdfPage shows as its page and then draws again hidden to record them.
+   */
+  preview: (zoom: number, record = false) => measure(async () => {
     const { page, size } = state!;
     const scale = Math.min(pdfCanvasScale(size, view(zoom).scale, 1), Math.sqrt(PREVIEW_PIXELS / (size.width * size.height)));
     const viewport = page.getViewport({ scale });
@@ -379,9 +383,10 @@ const bench = {
     const target = document.createElement("canvas");
     target.width = pixels.width;
     target.height = pixels.height;
-    await page.render({ canvas: target, viewport }).promise;
+    if (record) page.recordedBBoxes = null;
+    await page.render({ canvas: target, viewport, recordOperations: record }).promise;
     release(target);
-    return { canvas: `${pixels.width}×${pixels.height}` };
+    return { canvas: `${pixels.width}×${pixels.height}`, recorded: page.recordedBBoxes !== null };
   }),
 
   async close() {

@@ -15,8 +15,8 @@ import { HEAVY_PLANS, heavyPlanPdf, type HeavyPlanName } from "../src/lib/takeof
 // as the detail of a poste does, the viewer's former way, then the bounds of the page's operations recorded by the first
 // zoom or by the first paint (scripts/takeoff-plan-viewer-bench/page.ts), and prints the medians: time, worst gap between
 // two frames, longest task, a poste opened then brought to a point at 4 ×, and on macOS the memory of the page's processes.
-// The tile filtered by the bounds is compared with every operation run, the bounds recorded on the fitted page or again
-// after a bring stopped the first paint.
+// The tile filtered by the bounds is compared with every operation run, the bounds recorded on the fitted page (also at
+// one pixel per CSS pixel), or again after a bring stopped the first paint.
 // A last pass answers whether pdf.js's `canvasMaxAreaInBytes` would spare memory on a scanned plan without visible loss.
 // See docs/testing/takeoff-plan-viewer-bench.md.
 
@@ -180,12 +180,13 @@ async function main() {
         (results[`${name}-bring`] ??= []).push(brought);
         console.error(`Plan ${name}, passe ${rep + 1}/${reps} faite.`);
       }
-      // Apart from the timed passes, whose memory it would swell: the filtered tile against every operation run.
-      results[`${name}-pixels`] = [await session(server.origin, async (page) => {
+      // Apart from the timed passes, whose memory it would swell: the filtered tile against every operation run, the bounds
+      // recorded by the fitted page, or at one pixel per CSS pixel (a screen at 1 ×, half the fitted page's pixels here).
+      const comparedAfter = (recordedBy: string) => session(server.origin, async (page) => {
         const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
         await call(`planViewerBench.open("${name}.pdf")`);
-        await call(`planViewerBench.firstPaint("recorded")`);
-        const compared: Record<string, Row> = {};
+        const recorded = await call<Row>(`planViewerBench.${recordedBy}`);
+        const compared: Record<string, Row> = { recordedOn: { canvas: recorded.canvas } };
         for (const zoom of [4, 16]) {
           await call(`planViewerBench.zoom(${zoom}, "swap")`);
           const drawn = await call<Row>(`planViewerBench.tile("now")`);
@@ -196,7 +197,9 @@ async function main() {
             same: filtered.sha256 === unfiltered.sha256 && filtered.size === unfiltered.size, unfilteredSha256: unfiltered.sha256 };
         }
         return compared;
-      })];
+      });
+      results[`${name}-pixels`] = [await comparedAfter(`firstPaint("recorded")`)];
+      results[`${name}-pixels-1x`] = [await comparedAfter("preview(1, true)")];
       // A bring during the first paint, about 40 % of the way through it: the bounds recorded again, the tile unchanged.
       const firstPaints = results[`${name}-bring`]!.map((entry) => Number((entry.first as Row).firstPaintMs));
       const cancelAfterMs = Math.round(0.4 * median(firstPaints));
@@ -266,9 +269,11 @@ function printTable(results: Record<string, Array<Record<string, unknown>>>, pla
       + `relevées à nouveau : ${cancelled.recorded ? "oui" : "NON"}, tuile filtrée ${cancelled.zoom4.same ? "identique" : "DIFFÉRENTE"} à 4 × et ${cancelled.zoom16.same ? "identique" : "DIFFÉRENTE"} à 16 ×.`);
   }
   for (const name of plans) {
-    const compared = results[`${name}-pixels`]![0]! as Record<string, { filtered: boolean; same: boolean; size: string }>;
-    console.log(`Plan ${name}, bornes relevées sur la page ajustée : ${Object.entries(compared).map(([zoom, row]) =>
-      `à ${zoom.slice("zoom".length)} ×, tuile ${row.filtered ? `filtrée ${row.same ? "identique" : "DIFFÉRENTE"}` : "NON FILTRÉE"} (${row.size})`).join(", ")}.`);
+    for (const [key, label] of [["pixels", "la page ajustée"], ["pixels-1x", "la page ajustée à 1 pixel par pixel CSS"]] as const) {
+      const { recordedOn, ...compared } = results[`${name}-${key}`]![0]! as Record<string, { filtered: boolean; same: boolean; size: string; canvas?: string }>;
+      console.log(`Plan ${name}, bornes relevées sur ${label} (${recordedOn!.canvas}) : ${Object.entries(compared).map(([zoom, row]) =>
+        `à ${zoom.slice("zoom".length)} ×, tuile ${row.filtered ? `filtrée ${row.same ? "identique" : "DIFFÉRENTE"}` : "NON FILTRÉE"} (${row.size})`).join(", ")}.`);
+    }
   }
   for (const [key, entries] of Object.entries(results).filter(([key]) => key.startsWith("c-canvasMaxAreaInBytes"))) {
     const { tile4, pixels } = entries[0] as { tile4: Row; pixels: Row };

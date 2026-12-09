@@ -272,6 +272,12 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     }
     if (previous) release(previous);
     kept.current = null;
+    // The page painted last goes with its document, and the bounds pdf.js keeps on it: now, not once another page paints
+    // (a source that fails to load paints none).
+    const before = paintedLast.current;
+    paintedLast.current = null;
+    if (before) before.page.recordedBBoxes = null;
+    setPainted(null);
     setLoaded(null);
     setOpening(true);
     let load = pendingLoad.current;
@@ -483,6 +489,13 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       }
       if (displayed.current === shown && front.width === pixels.width && front.height === pixels.height) {
         complete();
+        // A page shown from its preview (a screen of one pixel per CSS pixel) has no bounds of its operations: the pages
+        // drawn ahead record none, which costs a third more per page drawn, turned to or not (takeoff:plan-viewer-bench).
+        // It is drawn again hidden once the view rests, its preview shown meanwhile, and records them: the tile of its first
+        // deep zoom then goes without its whole page drawn first.
+        if (!recordedOperationBounds(shown.page)) {
+          timer = setTimeout(() => { forgetSharpen = whenFree(() => { void render(); }); }, SHARPEN_DELAY_MS);
+        }
       } else if (retained) {
         // The sharper page waits for the zoom to rest, and for the member's gesture to end.
         timer = setTimeout(() => { forgetSharpen = whenFree(() => { void render(); }); }, SHARPEN_DELAY_MS);
