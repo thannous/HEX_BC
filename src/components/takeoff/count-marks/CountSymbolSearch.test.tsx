@@ -281,3 +281,29 @@ describe("the search by example's rectangle", () => {
     expect(screen.queryByRole("group", { name: "Rectangle de l’exemple" })).not.toBeInTheDocument();
   });
 });
+
+// Server load (2026-12-09): each return to the window read the page's marks again, so a member switching windows read
+// them at each switch. A return reads them at most once per 30 s.
+describe("a return to the window", () => {
+  it("reads the page's marks again at most once per 30 s", async () => {
+    render(<Screen pageFrame={frame()} />);
+    await screen.findByRole("button", { name: "Encadrer le symbole" });
+    await vi.waitFor(() => expect(reader.readPage).toHaveBeenCalled());
+    await act(async () => {});
+    const before = vi.mocked(reader.readPage).mock.calls.length;
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+
+    act(() => window.dispatchEvent(new Event("focus")));
+    await vi.waitFor(() => expect(reader.readPage).toHaveBeenCalledTimes(before + 1));
+    await act(async () => {});
+    now.mockReturnValue(start + 29_000);
+    act(() => window.dispatchEvent(new Event("focus")));
+    await act(async () => {});
+    expect(reader.readPage).toHaveBeenCalledTimes(before + 1);
+
+    now.mockReturnValue(start + 30_000);
+    act(() => window.dispatchEvent(new Event("focus")));
+    await vi.waitFor(() => expect(reader.readPage).toHaveBeenCalledTimes(before + 2));
+  });
+});

@@ -34,6 +34,11 @@ type Selection = { example: SymbolExample | null; exclusions: SymbolArea[] };
 type Plan = SymbolSearchResponse["report"]["plans"][number];
 type OpenPlan = Pick<Plan, "planKey" | "jobId" | "answerId">;
 const EMPTY: Selection = { example: null, exclusions: [] };
+/**
+ * A return to the window reads the search outside the scope, or the page's marks, again at most once per 30 s: a member
+ * who keeps switching windows does not read them at each switch (another session's change shows within 30 s of a return).
+ */
+const FOCUS_READ_GAP_MS = 30_000;
 
 type SearchContext = {
   source: Place | null;
@@ -90,6 +95,8 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
   const [error, setError] = useState<string | null>(null);
   const sent = useRef<AbortController | null>(null);
   const searchVersion = useRef(0);
+  // When a return to the window last read the page's marks: the first return reads them, as SWR's focus throttle.
+  const pageFocusReadAt = useRef(Number.NEGATIVE_INFINITY);
   // The search belongs to the item shown: what was searched, framed or chosen for another item is dropped when the item
   // changes, as a remount would drop it. The detail keeps its workspace mounted from one item to the next (the list
   // keeps the keyboard), so the scope resets itself instead of being keyed by the item.
@@ -136,7 +143,9 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
     if (!hasReadings || !outside || !answerId || !page) return;
     let controller: AbortController | null = null;
     const query = new URLSearchParams({ poste: itemId });
+    let readAt = Number.NEGATIVE_INFINITY;
     const refresh = () => {
+      readAt = Date.now();
       setConfirmedOutside(null);
       controller?.abort();
       controller = new AbortController();
@@ -150,14 +159,22 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
           }
         }, (caught: unknown) => { if (!signal.aborted && isRightRefusal(caught)) onRefused?.(caught); });
     };
+    const onReturn = () => {
+      if (Date.now() - readAt >= FOCUS_READ_GAP_MS) refresh();
+    };
     refresh();
-    window.addEventListener("focus", refresh);
-    return () => { window.removeEventListener("focus", refresh); controller?.abort(); };
+    window.addEventListener("focus", onReturn);
+    return () => { window.removeEventListener("focus", onReturn); controller?.abort(); };
   }, [path, itemId, hasReadings, outside, answerId, page, onRefused]);
   useEffect(() => {
     if (!hasReadings || outside || !refreshPage) return;
-    window.addEventListener("focus", refreshPage);
-    return () => window.removeEventListener("focus", refreshPage);
+    const onReturn = () => {
+      if (Date.now() - pageFocusReadAt.current < FOCUS_READ_GAP_MS) return;
+      pageFocusReadAt.current = Date.now();
+      refreshPage();
+    };
+    window.addEventListener("focus", onReturn);
+    return () => window.removeEventListener("focus", onReturn);
   }, [hasReadings, outside, refreshPage]);
 
   function start(kind: AreaKind) {

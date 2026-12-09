@@ -9,7 +9,7 @@ import {
   type TakeoffActivityState,
 } from "@/components/takeoff/takeoff-activity-feed";
 import { nextTakeoffResumeDeadline } from "@/components/takeoff/takeoff-resume-view";
-import { TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS } from "@/lib/takeoff/activity-marker";
+import { TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS, TAKEOFF_ACTIVITY_UNVOUCHED_READ_GAP_MS } from "@/lib/takeoff/activity-marker";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffResumeDecision } from "@/lib/takeoff/operator-state";
 import { TAKEOFF_REQUEST_WAITING_REFRESH_MS } from "@/lib/takeoff/request-activity";
@@ -73,7 +73,9 @@ export function useTakeoffActivityFeed(input: { tenantId: string | null; userId:
 
 /**
  * Reads a screen's own answer again when the affaire's takeoff moved: once per check whose marker differs from the
- * marker that answer was read under, or that failed, could not vouch for the affaire or was refused. A check that comes
+ * marker that answer was read under, or that failed, could not vouch for the affaire or was refused. A check that could
+ * not vouch (an affaire too busy for the marker) is read at most once per 30 s for the key: one that comes sooner is read
+ * when the 30 s end, unless the key was read meanwhile. A check that comes
  * while the screen reads waits for that read: its answer may already carry the new marker. A screen that is not shown
  * reads nothing; when the member comes back to it after 5 minutes, it reads once whatever the marker (what the marker
  * does not cover). `hold`: the screen does not follow this check yet (it is checked again when `hold` ends). `failed`:
@@ -104,6 +106,17 @@ export function useFollowTakeoffActivity(input: {
   useEffect(() => {
     latestRefresh.current = refresh;
   }, [refresh]);
+  // The read of an unvouched check put off until the key's last read is 30 s old; dropped while the screen holds, follows
+  // nothing or its own retry reads it (a failed read).
+  const unvouched = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hold = input.hold === true;
+  const failing = input.failed === true;
+  useEffect(() => {
+    if (enabled && !hold && !failing) return;
+    clearTimeout(unvouched.current);
+    unvouched.current = undefined;
+  }, [enabled, hold, failing]);
+  useEffect(() => () => clearTimeout(unvouched.current), []);
   useEffect(() => {
     if (!readKey) return;
     let entry = keyFollows.get(readKey);
@@ -137,7 +150,27 @@ export function useFollowTakeoffActivity(input: {
         return;
       }
       if (state.failed || state.refused || state.marker === null || state.marker === last) return;
-    } else if (!state.failed && !state.refused && state.marker !== null && state.marker === marker) return;
+    } else if (!state.failed && !state.refused) {
+      if (state.marker !== null && state.marker === marker) return;
+      const readAt = follow.readAt;
+      const wait = readAt + TAKEOFF_ACTIVITY_UNVOUCHED_READ_GAP_MS - Date.now();
+      if (state.marker === null && wait > 0) {
+        // A marker that cannot vouch comes at each check (every 8 s while a plan is read): the key is read at most once
+        // per 30 s, the check put off being read when they end unless the key was read since (a check, a return, a delay).
+        if (unvouched.current === undefined) {
+          unvouched.current = setTimeout(() => {
+            unvouched.current = undefined;
+            const now = shared.current ?? own.current;
+            if (now.readAt !== readAt || document.visibilityState !== "visible") return;
+            now.readAt = Date.now();
+            latestRefresh.current();
+          }, wait);
+        }
+        return;
+      }
+    }
+    clearTimeout(unvouched.current);
+    unvouched.current = undefined;
     follow.tried = state.marker;
     follow.check = state.check;
     follow.readAt = Date.now();
@@ -176,7 +209,6 @@ export function useFollowTakeoffActivity(input: {
   // What the takeoff marker does not cover: read again when the member comes back to the tab (visibility or focus) and
   // the key's last read is at least 5 minutes old, once for the key, whatever the number of its screens; not while the
   // screen holds (not on view, its options open). A read that fails then joins the key's retry chain.
-  const hold = input.hold === true;
   useEffect(() => {
     if (!enabled || hold) return;
     const start = shared.current ?? own.current;

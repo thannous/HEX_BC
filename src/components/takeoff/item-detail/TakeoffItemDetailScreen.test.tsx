@@ -1352,6 +1352,13 @@ describe("the retention panel checks the current measure", () => {
     confidence_threshold: 0.5, rules_required: false, proof_required: false, rows: [],
   };
   function show() { return open(ITEMS.basin, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`); }
+  // The detail reads the review again on a return to the window once 30 s passed since the last read (DETAIL_SWR_CONFIG):
+  // the member comes back later.
+  const realNow = Date.now.bind(Date);
+  function returnLater() {
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() + 31_000);
+    act(() => window.dispatchEvent(new Event("focus")));
+  }
   function expectNoAcceptance() {
     expect(evidence().queryByText(/^Retenu sur ce plan/)).toBeNull();
     expect(evidence().queryByText(/^Retenu au devis : [0-9]/)).toBeNull();
@@ -1373,7 +1380,7 @@ describe("the retention panel checks the current measure", () => {
     // Another session changed the measured row while the detail stayed mounted.
     read.mockResolvedValue({ ...retained, revision: "b".repeat(64), quantity: 4, gap: 3, effective_decision: null, retained: null,
       reason: null });
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
     expect(read).toHaveBeenCalledTimes(readsBefore);
     act(() => window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(readsBefore + 1));
@@ -1381,6 +1388,15 @@ describe("the retention panel checks the current measure", () => {
     expect(await evidence().findByText("Quantité observée · 4 u")).toBeInTheDocument();
     expect(evidence().getByText(expiry)).toBeInTheDocument();
     expectNoAcceptance();
+
+    // Server load (2026-12-09): a member who keeps switching windows reads it again at most once per 30 s.
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    act(() => window.dispatchEvent(new Event("focus")));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(read).toHaveBeenCalledTimes(readsBefore + 1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    act(() => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(readsBefore + 2));
   });
 
   it("withdraws cached acceptance on a failed re-read and checks again on retry", async () => {
@@ -1389,7 +1405,7 @@ describe("the retention panel checks the current measure", () => {
     await screen.findByText("Retenu sur ce plan · 3 u");
     const recheck = Promise.withResolvers<MeasureReview>();
     read.mockReturnValueOnce(recheck.promise);
-    act(() => window.dispatchEvent(new Event("focus")));
+    returnLater();
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
     expect(evidence().getByText("Vérification de la décision sur cette mesure…")).toBeInTheDocument();
     expectNoAcceptance();
@@ -1419,7 +1435,7 @@ describe("the retention panel checks the current measure", () => {
 
     const recheck = Promise.withResolvers<MeasureReview>();
     review.mockReturnValueOnce(recheck.promise);
-    act(() => window.dispatchEvent(new Event("focus")));
+    returnLater();
     // The dialog is modal: the window behind it is read, not reached.
     await screen.findByText("Vérification de la décision sur cette mesure…");
     expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("Contrôlé sur place");
@@ -1434,7 +1450,7 @@ describe("the retention panel checks the current measure", () => {
     show();
     await screen.findByText("Retenu sur ce plan · 3 u");
     read.mockResolvedValue({ ...retained, revision: "b".repeat(64), reason: "quantity_choice", effective_decision: null, retained: null });
-    act(() => window.dispatchEvent(new Event("focus")));
+    returnLater();
     await screen.findByText("Choisissez la source de quantité dans le détail du comptage.");
     expectNoAcceptance();
     expect(evidence().getByText(expiry)).toBeInTheDocument();
@@ -1455,7 +1471,7 @@ describe("the retention panel checks the current measure", () => {
     // The poste still has no decision when the next review confirms a new individual acceptance.
     read.mockResolvedValue({ ...retained, revision: "c".repeat(64), decision_revision: 2, quantity: 4,
       gap: 3, retained: { quantity: 4, unit: "u" } });
-    act(() => window.dispatchEvent(new Event("focus")));
+    returnLater();
     await screen.findByText("Retenu sur ce plan · 4 u");
     expect(evidence().queryByText(expiry)).toBeNull();
   });

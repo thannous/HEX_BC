@@ -29,3 +29,8 @@ export const TAKEOFF_ACTIVITY_WAITING_MS = 30_000;
  * member comes back to the tab at most this often, and at once after their own gestures.
  */
 export const TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS = 5 * 60_000;
+/**
+ * A marker that cannot vouch for the affaire (more activity than it reads at once) still counts as a change, but a screen
+ * reads its answer again for it at most this often: an affaire that busy is not read every 8 s by each screen.
+ */
+export const TAKEOFF_ACTIVITY_UNVOUCHED_READ_GAP_MS = 30_000;

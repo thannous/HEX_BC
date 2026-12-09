@@ -523,15 +523,35 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  // Beyond what the marker can vouch for, its answer and the zone's are both null: each check counts as a change.
-  it("reads the zone at each check that could not vouch for the affaire", async () => {
+  // Beyond what the marker can vouch for, its answer and the zone's are both null: each check counts as a change, read at
+  // most once per 30 s (server load, 2026-12-09: an affaire that busy was read every 8 s by each of its screens).
+  it("reads the zone at most once per 30 s at the checks that could not vouch for the affaire", async () => {
     marker.value = null;
     read.mockImplementation(async () => ({ ok: true, data: running() }));
     showAs(OPERATOR, running(), new Map());
-    await advance(1_000);
+    // The checks at 0, 8, 16 and 24 s come within 30 s of the answer shown: the first read is put off until then.
+    await advance(25_000);
+    expect(read).not.toHaveBeenCalled();
+    await advance(6_000);
     expect(read).toHaveBeenCalledTimes(1);
-    await advance(8_000);
+    await advance(25_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    await advance(10_000);
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  // A check that moves to a marker that vouches again is read at once, the read put off dropped with it.
+  it("reads at once a marker that vouches again, without the read put off for an unvouched one", async () => {
+    marker.value = null;
+    read.mockImplementation(async () => ({ ok: true, data: running() }));
+    showAs(OPERATOR, running(), new Map());
+    await advance(9_000);
+    expect(read).not.toHaveBeenCalled();
+    marker.value = "m2";
+    await advance(8_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    await advance(20_000);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   // CI, RELANCE04 and RELANCE06: a new answer would replace the plans the member is choosing from in the options; the

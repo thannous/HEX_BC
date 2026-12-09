@@ -14,6 +14,7 @@ import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQ
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
+import { SWRConfig } from "swr";
 
 import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailOpenAddress, type ItemDetailShown } from "@/components/takeoff/item-detail/TakeoffItemDetail";
 import { forgetItemDetailOpener, readItemDetailOpener, rememberItemDetailOpener } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
@@ -227,6 +228,11 @@ type Props = {
 };
 
 const analysisKey = ({ jobId, planKey }: { jobId: string; planKey: string }) => `${jobId}|${planKey}`;
+/**
+ * The detail's reads that follow the window's focus (the measure's review: another session may change the row) read again
+ * at most once per 30 s, not every 5 s: a member who keeps switching windows does not read them at each switch.
+ */
+const DETAIL_SWR_CONFIG = { focusThrottleInterval: 30_000 } as const;
 
 /**
  * The poste's screen, on the takeoff page's one address (`?poste=…`), in the perimeter that address names: the whole
@@ -328,11 +334,13 @@ export function TakeoffItemDetailScreen(props: Props) {
   if (unknown) return <p role="status">Chargement de l’analyse…</p>;
   // One tree in every perimeter: the analysis's ouvrages repérés are a window of the same screen, none elsewhere.
   return (
-    <AnalysisReviewFindings projectId={projectId} viewerKey={viewerKey} jobId={analysis?.jobId ?? null} planKey={analysis?.planKey ?? null}>
-      {(findings, count) => <TakeoffItemDetailContent {...props} analysis={analysis} reviewNavigation={reviewNavigation}
-        reviewFindings={findings} reviewFindingsCount={count} openAddress={openAddress} reopenAnalysis={reopenAnalysis}
-        openingNotice={opening ? "Ouverture de l’analyse…" : openFailure} />}
-    </AnalysisReviewFindings>
+    <SWRConfig value={DETAIL_SWR_CONFIG}>
+      <AnalysisReviewFindings projectId={projectId} viewerKey={viewerKey} jobId={analysis?.jobId ?? null} planKey={analysis?.planKey ?? null}>
+        {(findings, count) => <TakeoffItemDetailContent {...props} analysis={analysis} reviewNavigation={reviewNavigation}
+          reviewFindings={findings} reviewFindingsCount={count} openAddress={openAddress} reopenAnalysis={reopenAnalysis}
+          openingNotice={opening ? "Ouverture de l’analyse…" : openFailure} />}
+      </AnalysisReviewFindings>
+    </SWRConfig>
   );
 }
 
