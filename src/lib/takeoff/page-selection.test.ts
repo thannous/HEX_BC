@@ -22,9 +22,12 @@ describe("parsePageSelection", () => {
     expect(parsePageSelection("6-4")).toEqual({ pages: [4, 5, 6] });
   });
 
-  it("reads an empty entry as every page", () => {
+  it("reads an empty entry as every page, and separators alone as no entry at all", () => {
     expect(parsePageSelection("")).toEqual({ pages: [] });
     expect(parsePageSelection("   ")).toEqual({ pages: [] });
+    for (const text of [",", ";", " , ; "]) {
+      expect(parsePageSelection(text)).toEqual({ error: "Indiquez des pages, ou videz le champ pour lire toutes les pages." });
+    }
   });
 
   it("refuses an entry that names no page, and says which part", () => {

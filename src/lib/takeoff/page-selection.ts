@@ -19,8 +19,11 @@ const TOKEN = /^(\d+)(?:-(\d+))?$/;
 export function parsePageSelection(text: string, pageCount: number | null = null): PageSelection {
   const normalized = text.trim().replace(/\s+à\s+/giu, "-").replace(/\s*[-‐-―−]\s*/gu, "-");
   if (normalized === "") return { pages: [] };
+  const tokens = normalized.split(/[\s,;]+/u).filter(Boolean);
+  // Separators alone name no page: only an empty entry means every page.
+  if (tokens.length === 0) return { error: "Indiquez des pages, ou videz le champ pour lire toutes les pages." };
   const pages = new Set<number>();
-  for (const token of normalized.split(/[\s,;]+/u).filter(Boolean)) {
+  for (const token of tokens) {
     const match = TOKEN.exec(token);
     if (!match) return { error: `« ${token} » n’est ni une page ni une plage de pages.` };
     const first = Number(match[1]), last = match[2] === undefined ? first : Number(match[2]);

@@ -545,6 +545,27 @@ describe("TakeoffPreparationPanel", () => {
     expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeDisabled();
   });
 
+  // N26: an identical copy adds its pages to the plan read for it, so a refused entry there holds the launch and the
+  // registered save as one on the plan itself would.
+  it("holds the launch on a refused page entry of an identical copy, whose pages the launch reads", async () => {
+    const content_hash = "a".repeat(64);
+    stored = { ...stored, provenance: buildDeducedTakeoffPreparation({ sources: [SOURCE], planSetId: PLAN_SET_ID }).provenance,
+      sources: [{ ...SOURCE, content_hash, page_count: 3 }, { ...SECOND_PLAN, content_hash, page_count: 3, pages: [2] }] };
+    availableSources = stored.sources;
+    const onRegisterSave = vi.fn();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} onRegisterSave={onRegisterSave} />);
+    expect(await screen.findByRole("button", { name: "Confirmer et lancer le métré" })).toBeEnabled();
+    await openOptions();
+    fireEvent.click(screen.getByRole("button", { name: /Mes documents/ }));
+    fireEvent.change(screen.getByLabelText(`Pages de ${SECOND_PLAN.document_name}`), { target: { value: "2, x" } });
+    expect(screen.getByRole("checkbox", { name: /^Je confirme les documents/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: /Vérifier et lancer/ }));
+    expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeDisabled();
+    expect(screen.getByText(`Pages de « ${SECOND_PLAN.document_name} » : « x » n’est ni une page ni une plage de pages.`)).toBeInTheDocument();
+    const registered = onRegisterSave.mock.calls.at(-1)![0] as () => Promise<number | null>;
+    await expect(registered()).rejects.toThrow(/Corrigez ou videz ce champ pour continuer/);
+  });
+
   it("keeps one version of a plan when the member's revision choices go round in a circle", async () => {
     const revisions = ["A", "B", "C"].map((index) => ({ ...SOURCE, document_id: `plan-${index}`, document_name: `Plan rev ${index}.pdf`,
       revision: index, source_version: `version-${index}`, content_hash: index.toLowerCase().repeat(64) }));

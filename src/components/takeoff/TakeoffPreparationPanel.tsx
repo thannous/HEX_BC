@@ -232,8 +232,15 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const needsAnalysisDestination = analysisOnly && (asPage || !preparationConfirmed) && effective?.destination.kind === "estimate_review";
   const needsTargetDestination = !preparationConfirmed && !analysisOnly && effective?.destination.kind === "estimate_review"
     && Boolean(estimateVersionId) && effective.destination.estimate_version_id !== estimateVersionId;
-  // Only a piece this launch reads holds it: a plan left out (another index retained, a plan not chosen) does not.
-  const refusedPages = (launchSources ?? []).filter((source) => source.active && pageEntries[source.document_id]);
+  // Only a piece this launch reads holds it: a plan left out (another index retained, a plan not chosen) does not, but an
+  // identical copy does, its pages added to the plan read for it (resolveDeducedPlanVersions).
+  const launchById = new Map((launchSources ?? []).map((source) => [source.document_id, source]));
+  const readsPages = (source: TakeoffPreparation["sources"][number]) => {
+    if (source.active) return true;
+    const kept = source.alternate_of ? launchById.get(source.alternate_of) : undefined;
+    return Boolean(kept?.active && source.content_hash && kept.content_hash === source.content_hash);
+  };
+  const refusedPages = (launchSources ?? []).filter((source) => pageEntries[source.document_id] && readsPages(source));
   const refusedPageMessages = refusedPages.map((source) => `Pages de « ${source.document_name} » : ${pageEntries[source.document_id]!.message}`);
   const refusedPagesKey = refusedPageMessages.join("\n");
   useEffect(() => {
