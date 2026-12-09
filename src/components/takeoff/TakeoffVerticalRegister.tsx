@@ -223,7 +223,7 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
       </p>
       <p role="status" className={cn(!status && "sr-only")}>{status}</p>
 
-      {!levels.length && <div className="space-y-1 rounded-md border p-3">
+      {!levels.length && <div className="space-y-1 rounded-card border p-4">
         <p className="font-medium">Aucun niveau du bâtiment enregistré pour cette affaire.</p>
         <p>Les hauteurs se calculent à partir des niveaux validés au cadrage : ouvrez « Niveaux du bâtiment » à l’étape « Ce que je veux mesurer »
           de la préparation du métré. En attendant, saisissez les hauteurs des tronçons à la main.</p>
@@ -258,7 +258,7 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
         const title = shaft ? shaftName(shaft.number) : "Hors gaine";
         const headingId = `${id}-${shaft?.key ?? "hors-gaine"}`;
         const lines = groupsWithLines.get(shaft?.key ?? null) ?? [];
-        return <section key={shaft?.key ?? "hors-gaine"} aria-labelledby={headingId} className="space-y-3">
+        return <section key={shaft?.key ?? "hors-gaine"} aria-labelledby={headingId} className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id={headingId} className="text-base font-semibold">{title}</h2>
             {shaft && <CellInput aria-label={`Désignation de la gaine ${title}`} className="w-60" value={shaft.label} disabled={locked}
@@ -285,9 +285,9 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
         </section>;
       })}
 
-      {!readOnly && <fieldset className="space-y-2 rounded-md border p-3" disabled={locked}>
+      {!readOnly && <fieldset className="space-y-2 rounded-card border p-4" disabled={locked}>
         <legend className="px-1 font-medium">Ajouter une liaison verticale</legend>
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-end gap-4">
           <label className="space-y-1">
             <span className="block">Nature</span>
             <NativeSelect size="sm" wrapperClassName="w-56" value={adding.nature} onChange={(event) => setAdding((current) => ({ ...current, nature: event.target.value }))}>
@@ -337,7 +337,7 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
           Une nature hors de la liste : choisissez « Autre code… ».</p>
       </fieldset>}
 
-      {quantities.lines.length > 0 && <section aria-labelledby={`${id}-totaux`} className="space-y-3">
+      {quantities.lines.length > 0 && <section aria-labelledby={`${id}-totaux`} className="space-y-4">
         <h2 id={`${id}-totaux`} className="text-base font-semibold">Totaux de l’affaire</h2>
         {(quantities.left_out_of_lengths > 0 || quantities.left_out_of_slabs > 0) && <p className="text-warning">
           {plural(quantities.left_out_of_lengths, "tronçon", "tronçons")} hors des longueurs et {quantities.left_out_of_slabs} hors des dalles :
@@ -395,7 +395,7 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
     </NativeSelect>;
   }
 
-  return <article className="space-y-2 rounded-md border p-3" aria-label={`Liaison ${name}`}>
+  return <article className="space-y-2 rounded-card border p-4" aria-label={`Liaison ${name}`}>
     <div className="flex flex-wrap items-center gap-2">
       <h3 className="font-semibold">{name}{nature && <span className="font-normal text-muted-foreground"> — {nature}</span>}</h3>
       <NativeSelect size="sm" wrapperClassName="w-40" aria-label={`Gaine de ${name}`} value={vertical.shaft === null ? "none" : String(vertical.shaft)} disabled={locked}

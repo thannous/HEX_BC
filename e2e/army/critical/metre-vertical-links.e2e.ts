@@ -70,9 +70,9 @@ armyTest("MVL01 the estimator declares a series of verticals in a gaine, checks 
   // The subtotal under GT 1: one line, three verticals, 13,10 + 2 × 37,80 m, 4 + 2 × 12 slabs.
   const subtotal = screen.getByRole("table", "Sous-total GT 1", { exact: true });
   await expect(subtotal.getByRole("row")).toHaveCount(2);
-  await expect(subtotal.getByRole("row").nth(1)).toHaveText("EUPVCØ100388,7028aucun");
+  await expect(subtotal.getByRole("row").nth(1)).toHaveText("EU PVC Ø100 3 88,70 28 aucun");
   await expect(screen.getByRole("table", "Totaux de l’affaire par nature, matériau et diamètre", { exact: true }).getByRole("row").nth(1))
-    .toHaveText("EUPVCØ100388,7028aucun");
+    .toHaveText("EU PVC Ø100 3 88,70 28 aucun");
   const editedScreenshot = await app.screenshot("MVL01-series-and-subtotal");
 
   // The save, its request held for the measurement below.
