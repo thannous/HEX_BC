@@ -21,6 +21,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserProvider } from "@/lib/auth/user-context";
 import { EstimateEditorTable } from "@/components/estimates/EstimateEditorTable";
 import { useEstimateEditorRowActions } from "@/components/estimates/context/EstimateEditorRowActionsContext";
+import { DEFAULT_ESTIMATE_COLUMN_ORDER } from "@/hooks/useEstimateColumnOrder";
+import type { EstimateColumnId } from "@/hooks/useEstimateColumnWidths";
 import { beforePassiveEffectsOf } from "@/test/before-passive-effects";
 import type { Database } from "@/types/database";
 
@@ -128,7 +130,7 @@ function createItem(partial: Partial<EditorEstimateItem>): EditorEstimateItem {
   } as EstimateItem;
 }
 
-function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems?: Promise<EstimateItem[]> }) {
+function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems?: Promise<EstimateItem[]>; laborSplit?: boolean }) {
   const onPatchItem = vi.fn();
   const createNode = (nextItems: EstimateItem[]) => {
     const lineCount = nextItems.filter((item) => item.item_type === "line").length;
@@ -150,6 +152,7 @@ function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems
       <EstimateEditorTable
         versionId="version-1"
         currency="EUR"
+        isLaborSplitEnabled={options.laborSplit}
         items={nextItems}
         categories={[]}
         supplyTypes={[]}
@@ -279,6 +282,24 @@ describe("EstimateEditorTable integration", () => {
     // Same cost, but typed by hand: no offer is retained, so the applicable one is signalled.
     rerenderItems([{ ...line, quantity: 150, unit_price_ht_cents: 200, selected_supplier_price_id: null }]);
     expect(await screen.findByText(hint)).toBeVisible();
+  });
+
+  // The cells of a row and the grid's tracks follow the default order of the columns; the header's cells are only moved
+  // when the member chose another order. In « Complet » the supplier sits with the supply columns, before the labour ones.
+  it.each([
+    ["Complet", "full", false],
+    ["Complet, la main-d’œuvre éclatée", "full", true],
+    ["Standard", "standard", false],
+  ])("orders the header of « %s » as the grid orders its columns", (_label, preset, laborSplit) => {
+    localStorage.setItem("est-col-vis:user-1", preset);
+    localStorage.setItem("est-col-schema-v2:user-1", "2");
+    localStorage.setItem("est-col-override:user-1", "true");
+    renderEstimateEditorTable({ items: [createItem({ id: "line-1", item_type: "line", title: "Ligne fictive" })], laborSplit });
+    const head = screen.getByTestId("estimate-editor-table-head");
+    const shown = [...head.querySelectorAll("[data-testid^='estimate-column-resize-']")]
+      .map((handle) => handle.getAttribute("data-testid")!.replace("estimate-column-resize-", "") as EstimateColumnId);
+    expect(shown.includes("supplier")).toBe(preset === "full");
+    expect(shown).toEqual(DEFAULT_ESTIMATE_COLUMN_ORDER.filter((id) => shown.includes(id)));
   });
 
   it("keeps the focused row mounted when an optimistic id is reconciled", () => {
