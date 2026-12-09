@@ -720,9 +720,10 @@ export function useEstimateEditorBulkController({
       if (selectedLines.length === 0) return;
 
       reportError(null);
-      const updatedLines = selectedLines.map((line) =>
-        normalizeLine({
-          ...line,
+      // A role is labor: a « Fournitures seules » line becomes « Fournitures + pose », as when it is typed on one line.
+      // The whole line is written, nature included, so the batch writer does not promote it in our place.
+      const updatedLines = selectedLines.map((line) => {
+        const patch = {
           labor_role_id: laborRoleId,
           ...(isLaborSplitEnabled
             ? {
@@ -730,8 +731,13 @@ export function useEstimateEditorBulkController({
                 labor_role_chantier_id: laborRoleId,
               }
             : {}),
-        })
-      );
+        };
+        return normalizeLine({
+          ...line,
+          ...patch,
+          line_nature: resolvePromotedEstimateLineNature(line, patch),
+        });
+      });
 
       try {
         if (

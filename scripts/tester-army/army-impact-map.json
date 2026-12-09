@@ -878,6 +878,19 @@
       ]
     },
     {
+      "id": "takeoff-manual-poste-removal",
+      "note": "« Supprimer ce poste » : un poste ajouté à la main, sans quantité retenue ni envoi, quitte la liste avec ses tracés et ses repères ; le détail montre le poste suivant.",
+      "paths": [
+        "src/lib/takeoff/manual-poste-removal-server.ts",
+        "src/app/api/affaires/[projectId]/takeoff/manual-postes/[itemId]/**",
+        "src/components/takeoff/item-detail/RemoveManualPoste.tsx",
+        "supabase/migrations/*_takeoff_manual_poste_removal.sql"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/poste-removal.e2e.ts"
+      ]
+    },
+    {
       "id": "worker-lifecycle",
       "note": "Worker du métré possédé (TKW) : cycle de vie d'un métré local réclamé par son hôte, lecture vectorielle et le viewer de la revue (TI-662).",
       "paths": [

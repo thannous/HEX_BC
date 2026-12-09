@@ -259,7 +259,7 @@ const confirmedSnapshotSchema = z.object({ preparation: z.object({ sources: z.ar
 const boundPageCount = z.number().int().min(1).max(100000);
 const confirmedPlanSourceSchema = z.object({ kind: z.literal("plan"), active: z.literal(true), confirmed: z.literal(true),
   document_id: z.string(), plan_set_id: z.string(), content_hash: z.string().regex(/^[0-9a-f]{64}$/i),
-  page_count: z.unknown().optional() });
+  page_count: z.unknown().optional(), sealed_page_count: z.unknown().optional() });
 const launchManifestSchema = z.object({ plans: z.array(z.unknown()) });
 const manifestPlanSchema = z.object({ plan_file_id: z.string(), content_sha256: z.string(), page_count: boundPageCount });
 
@@ -268,7 +268,8 @@ const manifestPlanSchema = z.object({ plan_file_id: z.string(), content_sha256: 
  * confirmed, naming this copy in its plan set), or null: the copy a tracé may be laid on when no reading answered on the
  * plan, under the database writer's own rule (private.takeoff_plan_trace_confirmed_copy, which checks the copy's affaire,
  * its recorded piece and its generation as this module names them). Its digest, and its last page in the writer's order:
- * the confirmed source's count, else the largest a launch of the affaire sealed for these bytes, else the copy's row's;
+ * the confirmed source's count, else the one its confirmation counted on these bytes (`sealed_page_count`), else the
+ * largest a launch of the affaire sealed for these bytes, else the copy's row's;
  * null when none is known, a plan the writer refuses at every page until it is confirmed again. Read by the service once
  * the member may read the copy: nothing else of the preparation is returned.
  */
@@ -284,8 +285,10 @@ async function confirmedCopy(service: Service, context: Context, projectId: stri
     if (!source.success || source.data.document_id.toLowerCase() !== copy.id
       || source.data.plan_set_id.toLowerCase() !== copy.plan_set_id) continue;
     const digest = source.data.content_hash.toLowerCase();
-    const recorded = boundPageCount.safeParse(source.data.page_count);
-    if (recorded.success) return { digest, pageCount: recorded.data };
+    for (const count of [source.data.page_count, source.data.sealed_page_count]) {
+      const recorded = boundPageCount.safeParse(count);
+      if (recorded.success) return { digest, pageCount: recorded.data };
+    }
     const launched = await launchedPageCount(service, context, projectId, copy.id, digest);
     const row = boundPageCount.safeParse(copy.page_count);
     return { digest, pageCount: launched ?? (row.success ? row.data : null) };

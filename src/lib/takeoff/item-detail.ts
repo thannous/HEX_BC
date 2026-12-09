@@ -269,3 +269,23 @@ export class ItemDetailQueue {
       next: page.page.lines[index + 1]?.itemId ?? null };
   }
 }
+
+/**
+ * The poste the detail opens once the one at `index` of the table (pages of `limit` lines) is removed: the list read
+ * again, the poste that took its place (the next one, moved up, maybe from the next page), else the one before it (the
+ * last poste removed, perhaps on the previous page), else none: the list. Read from the list as it is now, never from
+ * the frozen queue, whose next page shifted by one.
+ */
+export async function itemDetailAfterRemoval(input: { index: number; limit: number; removedItemId: string;
+  readPage(offset: number): Promise<ItemDetailQueuePage> }): Promise<string | null> {
+  const { index, limit, removedItemId } = input;
+  if (limit <= 0 || index < 0) return null;
+  const offset = Math.floor(index / limit) * limit;
+  const lines = (await input.readPage(offset)).page.lines.filter((line) => line.itemId !== removedItemId);
+  const at = index - offset;
+  const chosen = lines[at] ?? lines[at - 1] ?? lines.at(-1);
+  if (chosen) return chosen.itemId;
+  if (offset === 0) return null;
+  const before = (await input.readPage(offset - limit)).page.lines.filter((line) => line.itemId !== removedItemId);
+  return before.at(-1)?.itemId ?? null;
+}

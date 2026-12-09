@@ -290,6 +290,7 @@ function refusalError(code: PlanTraceEditRefusal, details?: unknown) {
     case "TAKEOFF_TRACES_FILL_OVERLAP":
     case "TAKEOFF_TRACES_PAGE_GEOMETRY_CONFLICT":
     case "TAKEOFF_TRACES_PLAN_SENT":
+    case "TAKEOFF_TRACES_ITEM_REMOVED":
       return conflict(message, undefined, code);
     case "TAKEOFF_TRACES_SCALE_REFUSED":
       return unprocessableEntity(typeof details === "string" ? details : message, undefined, code);

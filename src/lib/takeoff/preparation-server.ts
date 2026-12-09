@@ -384,6 +384,8 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     source.active = false;
     omittedReferences.push({ id: source.document_id, name: source.document_name, reason });
   };
+  // A count is the sealing's own, of the bytes it reads now: none comes from the draft.
+  for (const source of draft.sources) delete source.sealed_page_count;
   const sealed = draft.sources.filter((source) => source.active && !source.document_id.startsWith("upload:"));
   // What a reading attaches (`planReadingRole`). Another written piece is sealed as a source the member retained.
   const attached = (source: TakeoffPreparationSource) => planReadingRole(source.kind) === "reference";
@@ -493,9 +495,12 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
       // Opened as the worker opens it, its real size and pages counted. The worker never opens a version the revision
       // choices set aside (it only compares its bytes), and an identical copy set aside gives its pages to the plan
       // kept: what it reads is checked once the choices apply (`assertReadPlans`).
+      // Its count is kept beside the dossier's (`sealed_page_count`), never in its place: a launch compares `page_count`
+      // with the file's row.
       try {
-        planCounts.set(source.document_id, { file_size_bytes: bytes.byteLength,
-          page_count: (await openPreparedPlan(bytes, [])).pdf.getPageCount() });
+        const counted = (await openPreparedPlan(bytes, [])).pdf.getPageCount();
+        planCounts.set(source.document_id, { file_size_bytes: bytes.byteLength, page_count: counted });
+        source.sealed_page_count = counted;
       } catch (refusal) {
         if (!(refusal instanceof PreparedPlanRefusal)) throw refusal;
         unopenedPlans.set(source.document_id, new PreparationPlanSealError(piece, "invalid"));

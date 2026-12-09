@@ -1007,17 +1007,35 @@ describe("the sealing of a member's confirmation", () => {
     expect(f.getRecord()?.confirmed_snapshot).toBeNull();
   });
 
-  // A plan confirmed without any count in the dossier: its confirmed source keeps the dossier's count, none, even though
-  // the sealing counted its bytes. A launch refuses a confirmed plan whose count is not the dossier's
-  // (private.enforce_takeoff_job_preparation, TAKEOFF_PREPARATION_SOURCE_STALE, read as « Accès refusé. »).
-  it("keeps the dossier's count, none, in the confirmed source of a plan the dossier counts no pages for", async () => {
+  // A plan confirmed without any count in the dossier: its confirmed source keeps the dossier's count, none, and the count
+  // the sealing made on its bytes beside it (`sealed_page_count`, the last page of a hand measure on it). A launch refuses
+  // a confirmed plan whose `page_count` is not the dossier's (private.enforce_takeoff_job_preparation,
+  // TAKEOFF_PREPARATION_SOURCE_STALE, read as « Accès refusé. »).
+  it("keeps the dossier's count, none, in the confirmed source of a plan the dossier counts no pages for, and the sealed count beside it", async () => {
     const f = fixture();
     f.file.page_count = null;
     f.contents.set(f.file.file_path, await pdfOfPages(2));
     f.file.file_size_bytes = f.contents.get(f.file.file_path)!.byteLength;
     await confirmPlanSet(M3_PLAN_SET_ID);
-    const snapshot = f.getRecord()?.confirmed_snapshot as { preparation: { sources: Array<{ document_id: string; page_count: number | null }> } };
-    expect(snapshot.preparation.sources.find((source) => source.document_id === f.file.id)?.page_count).toBeNull();
+    const snapshot = f.getRecord()?.confirmed_snapshot as { preparation: { sources: Array<{ document_id: string; page_count: number | null; sealed_page_count?: number }> } };
+    const source = snapshot.preparation.sources.find((entry) => entry.document_id === f.file.id);
+    expect(source).toMatchObject({ page_count: null, sealed_page_count: 2 });
+  });
+
+  // A count a draft carries is never the sealing's: the confirmation writes its own.
+  it("records the count the sealing made, never the one a saved draft carries", async () => {
+    const f = fixture();
+    f.file.page_count = null;
+    f.contents.set(f.file.file_path, await pdfOfPages(2));
+    f.file.file_size_bytes = f.contents.get(f.file.file_path)!.byteLength;
+    const opened = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
+    const draft = { ...opened.draft, sources: opened.draft.sources.map((source) => ({ ...source, sealed_page_count: 40 })) };
+    const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft, expectedRevision: opened.revision });
+    await confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! });
+    const snapshot = f.getRecord()?.confirmed_snapshot as { preparation: { sources: Array<{ document_id: string; sealed_page_count?: number }> } };
+    expect(snapshot.preparation.sources.find((entry) => entry.document_id === f.file.id)?.sealed_page_count).toBe(2);
+    expect(snapshot.preparation.sources.filter((entry) => entry.document_id !== f.file.id && entry.sealed_page_count !== undefined))
+      .toEqual([]);
   });
 
   // A count the dossier already records is the one kept.

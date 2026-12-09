@@ -6,6 +6,7 @@ import useSWR from "swr";
 import useSWRImmutable from "swr/immutable";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
+import { RemoveManualPoste } from "@/components/takeoff/item-detail/RemoveManualPoste";
 import { AddManualPosteDialog, AddManualPosteTrigger, type AddedManualPoste, type ManualPostePlan } from "@/components/takeoff/AddManualPosteDialog";
 import { MeasureRetention } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, itemPlansRetained, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
@@ -96,6 +97,7 @@ import type { ItemDetailPlanRequest } from "@/lib/takeoff/item-detail-contracts"
 import {
   ItemDetailQueue,
   chooseItemDetailPlan,
+  itemDetailAfterRemoval,
   itemDetailChoiceAddress,
   itemDetailGestureOffer,
   itemDetailOpeningPage,
@@ -227,6 +229,8 @@ type Props = {
   openingNotice?: string | null;
   /** Called after the user adds a manual poste from the detail workspace strip so the caller can refresh its list. */
   onPosteAdded?: (added: AddedManualPoste) => void;
+  /** After « Supprimer ce poste »: the poste the detail opens next (none: back to the list), for the caller to read its list. */
+  onPosteRemoved?: (removed: { itemId: string; label: string; nextItemId: string | null }) => void;
 };
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "missing" } | { state: "error" };
@@ -313,7 +317,7 @@ function analysisQueue(analysis: AnalysisReview | undefined) {
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
   refresh = null, onShown, confirming = false, analysis, hrefForAddress: givenHrefForAddress, reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
-  onScopeApplied, otherPlans, openAddress, openingNotice = null, onPosteAdded }: Props) {
+  onScopeApplied, otherPlans, openAddress, openingNotice = null, onPosteAdded, onPosteRemoved }: Props) {
   const version = refresh?.version ?? 0;
   // The list of the perimeter's reader: another reader (another perimeter, analysis or member) starts its list afresh,
   // in place (see the reset below), so that the plan, the panels and the windows stay. An analysis's opening holds its
@@ -719,6 +723,26 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onBack(itemTableReturnHref(projectId, tableQuery, index === null ? { itemId, offset: 0 }
       : { itemId, offset: itemTablePageOffset(index, context?.page.limit ?? 0) }));
   }, [analysis, context, itemId, onBack, position, projectId, tableQuery]);
+  // A poste removed leaves the detail for its neighbour in the list, else for the list: never an empty screen. The table's
+  // list is read again without it (the frozen queue's next page moved up by one); an analysis' list, read at its revision,
+  // offers the neighbour already loaded.
+  const posteRemoved = ({ itemId: removed, label }: { itemId: string; label: string }) => {
+    const asked = navigation.current;
+    const leave = (nextItemId: string | null) => {
+      if (onPosteRemoved) onPosteRemoved({ itemId: removed, label, nextItemId });
+      else setNotice(`Poste « ${label} » supprimé.`);
+      if (navigation.current !== asked) return;
+      if (nextItemId) openItem(nextItemId);
+      else back();
+    };
+    if (!analysis && position && context) {
+      void itemDetailAfterRemoval({ index: position.index, limit: context.page.limit, removedItemId: removed,
+        readPage: (offset) => reader.readQueue({ kind: "page", offset }) }).catch(() => null).then(leave);
+      return;
+    }
+    const near = [queue.neighbour(removed, 1), queue.neighbour(removed, -1)].find((next) => next && "itemId" in next);
+    leave(near && "itemId" in near ? near.itemId : null);
+  };
 
   // What is offered on what is shown: the one rule the buttons, the keys and the page's confirmations read.
   const offer = useCallback((requested: ItemDetailOfferedGesture) =>
@@ -1357,6 +1381,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
             onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
+          removal={canReview && !hideItem && line.origin === "manual" ? <RemoveManualPoste key={viewer + line.itemId} projectId={projectId}
+            itemId={line.itemId} label={line.label} onRemoved={posteRemoved} /> : null}
           showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
           vectorLength={vectorLength}
           verticalLinks={verticalOffered && tableScope.kind === "affaire" && !line.verticalPart?.active ? () => setVerticalFor(itemId) : null}

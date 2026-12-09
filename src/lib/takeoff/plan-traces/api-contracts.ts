@@ -38,6 +38,7 @@ export const PLAN_TRACE_EDIT_REFUSALS = {
   TAKEOFF_TRACES_PLAN_NOT_FOUND: "Ce plan n’a été ni lu ni confirmé dans la préparation du métré de cette affaire, ou sa copie a été remplacée : ses tracés ne peuvent pas être gardés.",
   TAKEOFF_TRACES_PAGE_GEOMETRY_CONFLICT: "Ce plan ne correspond plus à la page affichée : rechargez-la.",
   TAKEOFF_TRACES_ITEM_NOT_FOUND: "Ce poste n’existe pas dans cette affaire.",
+  TAKEOFF_TRACES_ITEM_REMOVED: "Ce poste a été supprimé de la liste : ses tracés ne changent plus.",
   TAKEOFF_TRACES_TRACE_CONFLICT: "Ce tracé a déjà été enregistré avec un autre contenu ou supprimé : rechargez la page.",
   TAKEOFF_TRACES_TRACE_NOT_FOUND: "Ce tracé n’existe pas sur cette page.",
   /**

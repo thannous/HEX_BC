@@ -101,6 +101,8 @@ type Props = {
   measureRetention?: ReactNode;
   /** « Mesurer ce poste », under the quantities. */
   measure?: ReactNode;
+  /** « Supprimer ce poste », on a poste added by hand. */
+  removal?: ReactNode;
   /**
    * « Retenir cette longueur » (VectorLengthRetain), offered at the foot where the poste has nothing to retain or accept
    * yet and no hand tracés of its own here.
@@ -307,7 +309,7 @@ function firstSentence(text: string | null | undefined) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, vectorLength = null, verticalLinks = null, verticalPart = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null, handAnalysis = null, neverReadMessage = ITEM_NEVER_READ_MESSAGE }, heading) {
+    decide, entryScopeActions, measureRetention, measure, removal = null, vectorLength = null, verticalLinks = null, verticalPart = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null, handAnalysis = null, neverReadMessage = ITEM_NEVER_READ_MESSAGE }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -483,6 +485,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       ) : null}
       {!earlier && verticalPart ? verticalPart(showTools && Boolean(verticalLinks)) : null}
       {measure}
+      {!earlier && removal ? <div>{removal}</div> : null}
 
       <div className="flex flex-col">
         <Fold title={proofTitle} testId="poste-detail-preuve">
