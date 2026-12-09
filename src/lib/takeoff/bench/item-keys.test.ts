@@ -127,6 +127,10 @@ describe("takeoff bench item key reader", () => {
     expect(key(read("Robinet de puisage 1/2\"", "u"))).toMatchObject({ organ: "robinet-puisage", dn: ["acier:21.3"] });
     for (const printed of ["Vanne 1\"1/4", "Vanne 1\" 1/4", "Vanne 1 1/4\"", "Vanne 1-1/4\""]) expect(key(read(printed, "u")).dn).toEqual(["acier:42.4"]);
     expect(key(read("Vanne 2\"", "u")).dn).toEqual(["acier:60.3"]);
+    // A hyphen joins a whole part to its fraction only before an inch mark, never after a DN nor before a whole inch size.
+    expect(key(read("Vanne DN15-1/2\"", "u")).dn).toEqual(["acier:21.3"]);
+    expect(key(read("Vanne 2-3/4", "u")).dn).toBeNull();
+    expect(key(read("Vanne 1-2\"", "u")).dn).toEqual(["acier:60.3"]);
     expect(read("Vanne 7/8\"", "u")).toMatchObject({ status: "unreadable", reason: "dn_unknown" });
     expect(key(read("Vanne 1/4 de tour EF DN 15", "u")).dn).toEqual(key(read("Vanne EF DN 15", "u")).dn);
     expect(key(read("Vanne DN 20 \"EF\"", "u")).dn).toEqual(key(read("Vanne DN 20", "u")).dn);

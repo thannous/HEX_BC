@@ -74,7 +74,8 @@ import { toUnitToken } from "@/lib/takeoff/units";
 // - An unreadable item keeps the attributes it read and the networks or rooms it
 //   hesitates between, so that the score can tell which missed key it may be.
 
-export const ITEM_KEY_READER_VERSION = 5;
+// v6: a mixed inch size written with a hyphen (« 1-1/4" ») is one size, no longer its fraction alone (« 1/4" »).
+export const ITEM_KEY_READER_VERSION = 6;
 
 export type ScoredUnit = "ml" | "m2" | "u";
 
