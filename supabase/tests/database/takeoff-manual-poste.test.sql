@@ -331,12 +331,33 @@ select results_eq($$select t.state, t.origin_kind, jsonb_array_length(t.readings
   'the item table shows the poste on plan-a with its manual answer');
 reset role;
 
--- A sent plan takes no poste.
+-- A plan sent takes no poste: bound to an estimate version (the send's own rule), or its job applied.
 set local session_replication_role = replica;
-update public.takeoff_jobs set status = 'applied' where id = pg_temp.f(1002);
+update public.takeoff_jobs set estimate_version_id = pg_temp.f(9000) where id = pg_temp.f(1002);
 set local session_replication_role = origin;
 select throws_ok($$select * from pg_temp.create_(1, 602, 402, 2, 1002, pg_temp.entries(402, 'u', 0, 3))$$, '55000',
-  'TAKEOFF_MANUAL_POSTE_PLAN_SENT', 'a plan already sent to an estimate takes no new poste');
+  'TAKEOFF_MANUAL_POSTE_PLAN_SENT', 'a plan bound to an estimate takes no new poste');
+set local session_replication_role = replica;
+update public.takeoff_jobs set estimate_version_id = null, status = 'applied' where id = pg_temp.f(1002);
+set local session_replication_role = origin;
+select throws_ok($$select * from pg_temp.create_(1, 602, 402, 2, 1002, pg_temp.entries(402, 'u', 0, 3))$$, '55000',
+  'TAKEOFF_MANUAL_POSTE_PLAN_SENT', 'nor does a plan already sent to an estimate');
+
+-- Only the plan's current analysis takes a poste: not one whose copy of the plan was replaced, nor one a later analysis
+-- of the same plan followed.
+update public.plan_files set metadata = metadata || '{"intake_cleanup_pending": "true"}'::jsonb where id = pg_temp.f(100);
+select throws_ok($$select * from pg_temp.create_(1, 603, 403, 2, 1001, pg_temp.entries(403, 'u', 0, 3))$$, '55000', 'TAKEOFF_MANUAL_POSTE_SUPERSEDED', 'an analysis of a replaced copy takes no poste');
+update public.plan_files set metadata = metadata - 'intake_cleanup_pending' where id = pg_temp.f(100);
+set local session_replication_role = replica;
+insert into public.takeoff_launch_requests select (jsonb_populate_record(r, jsonb_build_object('id', pg_temp.f(510),
+  'intent_key', pg_temp.f(511)))).* from public.takeoff_launch_requests r where r.id = (select launch_request_id
+    from public.takeoff_jobs where id = pg_temp.f(1001));
+insert into public.takeoff_jobs select (jsonb_populate_record(j, jsonb_build_object('id', pg_temp.f(1003),
+  'launch_request_id', pg_temp.f(510), 'created_at', clock_timestamp() + interval '1 second'))).*
+from public.takeoff_jobs j where j.id = pg_temp.f(1001);
+set local session_replication_role = origin;
+select throws_ok($$select * from pg_temp.create_(1, 603, 403, 2, 1001, pg_temp.entries(403, 'u', 0, 3))$$, '55000', 'TAKEOFF_MANUAL_POSTE_SUPERSEDED',
+  'an analysis a later one of the same plan followed takes no poste');
 
 -- 6. A reading of another revision than its publication's is refused, as its former key refused it.
 select throws_ok($$insert into public.takeoff_item_answers (tenant_id, project_id, job_id, list_revision_id, item_id, plan_file_id,

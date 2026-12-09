@@ -25,9 +25,11 @@
 --    their primary key.
 -- 3. private.takeoff_item_reading_pairs: an item a member added by hand on a job's plan is asked of that job on that
 --    plan, as the items of its sealed order are. Every reader of the pairs (the table, its facets, « À décider », the
---    review, the send's preview and writer) then sees the poste on that plan with its manual answer. A later request that
---    seals a list holding the poste reads it again on that plan: its reading is then the current one, as for any item
---    (the manual answer and its marks stay, as the history of the poste on that plan).
+--    review) then sees the poste on that plan with its manual answer; the send by item reads the poste from the
+--    revision its answer names (section 5). A later request that seals a list holding the poste reads it again on that
+--    plan: its reading is then the current one, as for any item (the manual answer and its marks stay, as the history
+--    of the poste on that plan), and its document says when the hand count it replaced was made (replaces_manual_at).
+--    A poste is added only in the plan's current analysis: published, not sent, its copy current, no later analysis.
 -- 4. public.create_takeoff_manual_poste: the command, called by the server with the member of the session (service
 --    role only). In one transaction: the list revision that adds the poste (public.record_takeoff_list_revision, under
 --    the payload the server built, as the « Ajouter un poste » and « Ouvrages repérés » commands do), then its manual
@@ -50,16 +52,17 @@
 -- What the previous application version sees while this is applied and after: nothing changes in its writes; its
 -- readers read the manual answers only once this version creates them.
 --
--- Locks of this migration: taken first, in one statement, without waiting (nowait): a busy table refuses the migration
--- at once, nothing applied. Held for the DDL and the key's validation (an index probe per answer) until the commit.
--- Nothing is copied or backfilled.
+-- Locks of this migration: taken first, in one statement; it waits at most 10 s for the readers under way (a busy table
+-- then refuses the migration, nothing applied). Held for the DDL and the key's validation (an index probe per answer)
+-- until the commit. Nothing is copied or backfilled.
 begin;
 
-set local lock_timeout = '5s';
+-- The answers are read all the time: the lock waits for the readers under way (at most 10 s), then is held for the DDL.
+set local lock_timeout = '10s';
 -- The bodies are validated when they first run (the database tests run every one), as #447 does.
 set local check_function_bodies = off;
 
-lock table public.takeoff_item_answer_publications, public.takeoff_item_answers in access exclusive mode nowait;
+lock table public.takeoff_item_answer_publications, public.takeoff_item_answers in access exclusive mode;
 
 -- 1. The origin of an answer, and what a manual answer is.
 alter table public.takeoff_item_answers
@@ -114,6 +117,10 @@ returns jsonb language sql stable security definer set search_path = '' as $$
         'occurrence_coverage', o.occurrence_coverage) order by o.ordinal)
       from public.takeoff_item_answer_observations o where o.answer_id = p_answer.id), '[]'::jsonb))
     || case when p_answer.origin = 'manual' then pg_catalog.jsonb_build_object('origin', 'manual') else '{}'::jsonb end
+    -- A reading that replaced a member's hand count says when that count was made: the screen tells it, never silently.
+    || coalesce((select pg_catalog.jsonb_build_object('replaces_manual_at', replaced.published_at)
+      from public.takeoff_item_answers replaced where replaced.id = p_answer.replaces_answer_id and replaced.origin = 'manual'),
+      '{}'::jsonb)
 $$;
 
 -- 3. The pairs: an item added by hand on a job's plan is asked of that job there.
@@ -161,7 +168,8 @@ $$;
 --    Refuses: TAKEOFF_ITEM_LIST_FORBIDDEN (not a writer of the affaire's list and marks), TAKEOFF_MANUAL_POSTE_INVALID
 --    (a malformed command or payload), TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND (no such analysis in the affaire, or one that
 --    reads no list on a plan), TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED (the analysis has not published its postes yet),
---    TAKEOFF_MANUAL_POSTE_PLAN_SENT (the plan is already sent to an estimate), TAKEOFF_MANUAL_POSTE_UNIT (not a count
+--    TAKEOFF_MANUAL_POSTE_PLAN_SENT (the plan is already sent to an estimate), TAKEOFF_MANUAL_POSTE_SUPERSEDED (not the
+--    plan's current analysis: a later one, or a copy replaced), TAKEOFF_MANUAL_POSTE_UNIT (not a count
 --    unit), TAKEOFF_ITEM_LIST_STALE (the list moved since it was read), TAKEOFF_ITEM_LIST_INTENT_CONFLICT (another
 --    gesture under the key).
 create function public.create_takeoff_manual_poste(p_tenant_id uuid, p_project_id uuid, p_actor uuid, p_job_id uuid,
@@ -219,7 +227,8 @@ begin
   if job.id is null then
     raise exception 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND' using errcode = 'P0002';
   end if;
-  if job.status::text = 'applied' then
+  -- A plan sent (its job applied, or bound to an estimate version) is the quote's: the send's own rule.
+  if job.status::text = 'applied' or job.estimate_version_id is not null then
     raise exception 'TAKEOFF_MANUAL_POSTE_PLAN_SENT' using errcode = '55000';
   end if;
   select p.* into publication from public.takeoff_item_answer_publications p where p.job_id = job.id;
@@ -238,6 +247,21 @@ begin
   if plan.logical_id is null or (select count(*) from private.takeoff_item_answer_plans(request.manifest,
       private.takeoff_launch_unit(request.manifest, job.launch_unit_key))) <> 1 then
     raise exception 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  -- Only the plan's current analysis takes a poste: its copy is still the plan's current one, and no later analysis of
+  -- that plan (one not failed nor cancelled) exists.
+  if not exists (select 1 from private.resolve_takeoff_plan_location_source(p_tenant_id, p_project_id, plan.plan_file_id) f
+      where f.current_copy and f.source_id = plan.logical_id)
+    or exists (select 1 from public.takeoff_jobs later
+      join public.takeoff_launch_requests r on r.id = later.launch_request_id and r.tenant_id = later.tenant_id
+        and r.project_id = later.project_id
+      cross join lateral private.takeoff_item_answer_plans(r.manifest, private.takeoff_launch_unit(r.manifest, later.launch_unit_key)) p
+      where later.tenant_id = p_tenant_id and later.project_id = p_project_id and later.id <> job.id
+        and r.item_list_revision_id is not null and p.logical_id = plan.logical_id
+        and later.status::text not in ('failed', 'canceled')
+        and (later.created_at, later.id) > (job.created_at, job.id)
+        and not exists (select 1 from public.takeoff_item_answers c where c.job_id = later.id and c.comparison_only)) then
+    raise exception 'TAKEOFF_MANUAL_POSTE_SUPERSEDED' using errcode = '55000';
   end if;
 
   -- The revision that adds the poste, on the revision the server read.
@@ -290,5 +314,52 @@ revoke all on function public.create_takeoff_manual_poste(uuid, uuid, uuid, uuid
   from public, anon, authenticated;
 grant execute on function public.create_takeoff_manual_poste(uuid, uuid, uuid, uuid, integer, uuid, text, uuid, jsonb)
   to service_role;
+
+-- 5. The send by item of a plan whose analysis holds a manual answer. The send reads each item of the plan from the
+--    list revision its answer names: the sealed one for a reading, the one that created the poste for a manual answer
+--    (the server's facts and preview do the same). The writer, private.apply_takeoff_item_send_plan, read a target's
+--    entry, a part left out and a section's title in the sealed revision only: a manual poste sent or left out was then
+--    refused as an item changed. Its four lookups now go through the two functions below; for a plan without a manual
+--    answer they give the sealed revision, as before. Its body is changed in place, each anchor found exactly once on
+--    the current catalog, as 20261206201400 does.
+create function private.takeoff_item_send_entry_revision(p_job_id uuid, p_item_id uuid, p_sealed uuid)
+returns uuid language sql stable set search_path = '' as $$
+  select coalesce((select a.list_revision_id from public.takeoff_item_answers a
+    where a.job_id = p_job_id and a.item_id = p_item_id and a.origin = 'manual' limit 1), p_sealed)
+$$;
+revoke all on function private.takeoff_item_send_entry_revision(uuid, uuid, uuid) from public, anon, authenticated, service_role;
+
+create function private.takeoff_item_send_entry_revisions(p_job_id uuid, p_sealed uuid)
+returns uuid[] language sql stable set search_path = '' as $$
+  select array[p_sealed] || array(select distinct a.list_revision_id from public.takeoff_item_answers a
+    where a.job_id = p_job_id and a.origin = 'manual')
+$$;
+revoke all on function private.takeoff_item_send_entry_revisions(uuid, uuid) from public, anon, authenticated, service_role;
+
+do $migration$
+declare
+  change record;
+  body text;
+  writer regprocedure := 'private.apply_takeoff_item_send_plan(uuid,uuid,boolean,jsonb,uuid,jsonb,boolean)'::regprocedure;
+begin
+  body := pg_catalog.pg_get_functiondef(writer);
+  for change in select * from (values
+    ($a$li.revision_id=launch.item_list_revision_id and li.item_id=items.id$a$,
+      $r$li.revision_id=private.takeoff_item_send_entry_revision(target_job_id,items.id,launch.item_list_revision_id) and li.item_id=items.id$r$),
+    ($a$li.revision_id = launch.item_list_revision_id$a$,
+      $r$li.revision_id = private.takeoff_item_send_entry_revision(target_job_id, (o.part ->> 'item_id')::uuid, launch.item_list_revision_id)$r$),
+    ($a$where entry.revision_id = launch.item_list_revision_id and entry.item_id = (target ->> 'item_id')::uuid;$a$,
+      $r$where entry.revision_id = private.takeoff_item_send_entry_revision(target_job_id, (target ->> 'item_id')::uuid, launch.item_list_revision_id) and entry.item_id = (target ->> 'item_id')::uuid;$r$),
+    ($a$where entry.revision_id = launch.item_list_revision_id and listed.value ->> 'title' = section ->> 'title'$a$,
+      $r$where entry.revision_id = any (private.takeoff_item_send_entry_revisions(target_job_id, launch.item_list_revision_id)) and listed.value ->> 'title' = section ->> 'title'$r$)
+  ) as patches(anchor, replacement) loop
+    if (pg_catalog.length(body) - pg_catalog.length(pg_catalog.replace(body, change.anchor, ''))) / pg_catalog.length(change.anchor) <> 1 then
+      raise exception 'Unexpected send writer anchor: %', change.anchor;
+    end if;
+    body := pg_catalog.replace(body, change.anchor, change.replacement);
+  end loop;
+  execute body;
+end;
+$migration$;
 
 commit;
