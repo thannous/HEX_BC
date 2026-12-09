@@ -103,13 +103,16 @@ export const takeoffPageTriageSchema = z.object({
 export type TakeoffPageTriage = z.infer<typeof takeoffPageTriageSchema>;
 export type TakeoffPageTriagePage = z.infer<typeof takeoffPageTriagePageSchema>;
 
-const LEVEL_PATTERNS: Array<[RegExp, (match: RegExpExecArray) => string]> = [
+/** The level tokens of a plan (RDC, R+n, R-n, SSn), each with the canonical form of its match. Shared with the reading
+ * of level altitudes (level-altitudes.ts). */
+export const TAKEOFF_LEVEL_PATTERNS: ReadonlyArray<readonly [RegExp, (match: RegExpExecArray) => string]> = [
   [/\bR\.?D\.?C\b/giu, () => "RDC"],
   [/\brez[ -]de[ -]chauss[ée]e\b/giu, () => "RDC"],
   [/\bR[ \t]{0,2}([+-])[ \t]{0,2}(\d{1,2})(?![.,]\d)\b/giu, (match) => `R${match[1]}${Number(match[2])}`],
   [/\bSS[ \t]{0,2}-?[ \t]{0,2}(\d{1,2})(?![.,]\d)\b/giu, (match) => `SS${Number(match[1])}`],
   [/\bsous[ -]sol[ \t]{0,2}(?:n°|no\.?)?[ \t]{0,2}(\d{1,2})\b/giu, (match) => `SS${Number(match[1])}`],
 ];
+const LEVEL_PATTERNS = TAKEOFF_LEVEL_PATTERNS as Array<[RegExp, (match: RegExpExecArray) => string]>;
 const ZONE_PATTERN = /\bZ(?:ONE)?[ \t]{0,2}-?[ \t]{0,2}(\d{1,2})(?![.,]\d)\b/giu;
 
 function matchAll(text: string, patterns: Array<[RegExp, (match: RegExpExecArray) => string]>) {
@@ -179,11 +182,24 @@ export function takeoffTextPrintsLevel(text: string, label: string) {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u").test(text);
 }
 
-function levelRank(level: string) {
-  if (level.startsWith("SS")) return -1000 - Number(level.slice(2));
-  if (level.startsWith("R-")) return -Number(level.slice(2));
+/** The roof, above every floor (level-altitudes.ts reads it; the page triage never proposes it). */
+export const TAKEOFF_ROOF_LEVEL = "TOITURE";
+
+/**
+ * Building order of a canonical level token, from the lowest up: SSn below R-n below RDC below R+n below the roof.
+ * Null for any other label (a free label keeps the place the member gives it).
+ */
+export function takeoffLevelRank(level: string): number | null {
+  if (level === TAKEOFF_ROOF_LEVEL) return 10_000;
   if (level === "RDC") return 0;
-  return Number(level.slice(2));
+  const match = /^(SS|R-|R\+)(\d{1,2})$/u.exec(level);
+  if (!match) return null;
+  const number = Number(match[2]);
+  return match[1] === "SS" ? -1000 - number : match[1] === "R-" ? -number : number;
+}
+
+function levelRank(level: string) {
+  return takeoffLevelRank(level) ?? 0;
 }
 
 /**
