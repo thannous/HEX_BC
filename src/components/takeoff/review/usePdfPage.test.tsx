@@ -428,31 +428,30 @@ describe("usePdfPage", () => {
     expect([front.width, front.height]).toEqual([0, 0]);
   });
 
-  it("records the bounds of the page's operations on a zoom, and forgets those of a zoom stopped part way", async () => {
+  it("records the bounds of the page's operations on its first render, and again after a bring stopped it part way", async () => {
     const source = sourceOf("bounds.pdf");
-    const pdf = { pages: 1, held: false };
+    const pdf = { pages: 1, held: true };
     documents.set("bounds.pdf", pdf);
     stubPdfjs();
+    const bases = () => renders.filter(({ params }) => params.transform === undefined);
     const { rerender } = render(<Sheet source={source} page={1} scale={1} />);
-    await waitFor(() => expect(state?.painted).toBe(true));
-    // The first page drawn, which the member waits for, records nothing while it fits under the ceiling.
-    expect(renders[0]!.params.recordOperations).toBe(false);
+    await waitFor(() => expect(bases()).toHaveLength(1));
+    // The first render records, fitted under the ceiling as it is: the first zoom's tile need not wait for its sharp page.
+    expect(bases()[0]!.params.recordOperations).toBe(true);
     const proxy = proxies.get("bounds.pdf#1")!;
-    pdf.held = true;
+    // A bring before it completes: what it recorded of part of the page is forgotten, and the next render records again.
     rerender(<Sheet source={source} page={1} scale={2} />);
-    await waitFor(() => expect(renders).toHaveLength(2));
-    expect(renders[1]!.params.recordOperations).toBe(true);
-    rerender(<Sheet source={source} page={1} scale={3} />);
-    expect(renders[1]!.cancelled).toBe(true);
+    expect(bases()[0]!.cancelled).toBe(true);
     expect(proxy.recordedBBoxes).toBeNull();
-    await waitFor(() => expect(renders).toHaveLength(3));
-    await act(async () => renders[2]!.release());
+    await waitFor(() => expect(bases()).toHaveLength(2));
+    expect(bases()[1]!.params.recordOperations).toBe(true);
+    await act(async () => bases()[1]!.release());
     expect(proxy.recordedBBoxes).toMatchObject({ partial: false });
     // Kept in fractions of the page, the bounds serve every later zoom: none records them again.
-    rerender(<Sheet source={source} page={1} scale={4} />);
-    await waitFor(() => expect(renders).toHaveLength(4));
-    expect(renders[3]!.params.recordOperations).toBe(false);
-    await act(async () => renders[3]!.release());
+    rerender(<Sheet source={source} page={1} scale={3} />);
+    await waitFor(() => expect(bases()).toHaveLength(3));
+    expect(bases()[2]!.params.recordOperations).toBe(false);
+    await act(async () => bases()[2]!.release());
     expect(proxy.recordedBBoxes).toMatchObject({ partial: false });
   });
 
@@ -639,11 +638,12 @@ describe("usePdfPage", () => {
     act(() => state!.holdBackground(true));
     rerender(<Sheet source={source} page={1} scale={8} offset={{ x: -2000, y: -1500 }} />);
     await wait(300);
+    // Neither the sharper page nor the tile, which the bounds recorded on the first render let go without it.
     expect(renders).toHaveLength(1);
     act(() => state!.holdBackground(false));
-    await waitFor(() => expect(renders).toHaveLength(2));
     await waitFor(() => expect(state?.painted).toBe(true));
     await wait(150);
+    expect(renders.filter(({ params }) => params.transform === undefined)).toHaveLength(2);
     expect(tileRenders()).toHaveLength(1);
   });
 

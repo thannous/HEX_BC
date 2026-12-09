@@ -12,9 +12,11 @@ import { HEAVY_PLANS, heavyPlanPdf, type HeavyPlanName } from "../src/lib/takeof
 
 // `npm run takeoff:plan-viewer-bench -- [--plans a,b,c] [--reps 3] [--out <file.json>]`: draws the heavy fictional plans
 // (src/lib/takeoff/bench/heavy-plans/plan.ts, generated in memory, never written to the repository) in headless Chromium
-// as the detail of a poste does, the viewer's former way, its own, and its own with the bounds of the page's operations
-// recorded on the fitted page (scripts/takeoff-plan-viewer-bench/page.ts), and
-// prints the medians: time, worst gap between two frames, longest task, and on macOS the memory of the page's processes.
+// as the detail of a poste does, the viewer's former way, then the bounds of the page's operations recorded by the first
+// zoom or by the first paint (scripts/takeoff-plan-viewer-bench/page.ts), and prints the medians: time, worst gap between
+// two frames, longest task, a poste opened then brought to a point at 4 ×, and on macOS the memory of the page's processes.
+// The tile filtered by the bounds is compared with every operation run, the bounds recorded on the fitted page or again
+// after a bring stopped the first paint.
 // A last pass answers whether pdf.js's `canvasMaxAreaInBytes` would spare memory on a scanned plan without visible loss.
 // See docs/testing/takeoff-plan-viewer-bench.md.
 
@@ -85,6 +87,9 @@ async function footprint(browser: Browser) {
 }
 
 type Row = Record<string, unknown> & { ms?: number; worstGapMs?: number };
+/** The viewer before December 2026 (c205cf10b), with the bounds recorded by the first zoom, and by the first paint (now). */
+const WAYS = ["before", "zoom", "first"] as const;
+const WAY_LABELS: Record<string, string> = { before: "avant", zoom: "bornes au 1er zoom", first: "bornes au 1er affichage" };
 
 async function session(origin: string, work: (page: Page, browser: Browser) => Promise<Record<string, Row | number | null>>) {
   const browser = await chromium.launch({ headless: true });
@@ -134,7 +139,8 @@ async function main() {
           const preview = await call<Row>("planViewerBench.preview(4)");
           return { firstPaint, zoom4, tile4, pan4, tile16, preview, footprintMiB: await footprint(browser) };
         });
-        const after = await session(server.origin, async (page, browser) => {
+        // The bounds recorded by the first zoom's sharp page (the viewer until the owner's choice of 2026-12-09).
+        const zoom = await session(server.origin, async (page, browser) => {
           const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
           await call(`planViewerBench.open("${name}.pdf")`);
           const firstPaint = await call<Row>(`planViewerBench.firstPaint("now")`);
@@ -147,9 +153,9 @@ async function main() {
           const preview = await call<Row>("planViewerBench.preview(1)");
           return { firstPaint, zoom4, tile4, pan4, tile16, preview, footprintMiB: await footprint(browser) };
         });
-        // Its own way, the bounds recorded on the fitted page: the tile at 4 × is drawn before the sharp page, which then
+        // The viewer now: the bounds recorded on the fitted page, the tile at 4 × drawn before the sharp page, which then
         // records nothing.
-        const afterFit = await session(server.origin, async (page, browser) => {
+        const first = await session(server.origin, async (page, browser) => {
           const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
           await call(`planViewerBench.open("${name}.pdf")`);
           const firstPaint = await call<Row>(`planViewerBench.firstPaint("recorded")`);
@@ -161,7 +167,17 @@ async function main() {
           const preview = await call<Row>("planViewerBench.preview(1)");
           return { firstPaint, zoom4, tile4, pan4, tile16, preview, footprintMiB: await footprint(browser) };
         });
-        (results[name] ??= []).push({ before, after, afterFit });
+        (results[name] ??= []).push({ before, zoom, first });
+        // A poste opened, then brought to a point at 4 × as soon as its first paint completes, each way in a page of its own.
+        const brought: Record<string, Row> = {};
+        for (const way of WAYS) {
+          brought[way] = await session(server.origin, async (page) => {
+            const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
+            await call(`planViewerBench.open("${name}.pdf")`);
+            return { bring: await call<Row>(`planViewerBench.openThenBring("${way}")`) };
+          }).then(({ bring }) => bring as Row);
+        }
+        (results[`${name}-bring`] ??= []).push(brought);
         console.error(`Plan ${name}, passe ${rep + 1}/${reps} faite.`);
       }
       // Apart from the timed passes, whose memory it would swell: the filtered tile against every operation run.
@@ -180,6 +196,14 @@ async function main() {
             same: filtered.sha256 === unfiltered.sha256 && filtered.size === unfiltered.size, unfilteredSha256: unfiltered.sha256 };
         }
         return compared;
+      })];
+      // A bring during the first paint, about 40 % of the way through it: the bounds recorded again, the tile unchanged.
+      const firstPaints = results[`${name}-bring`]!.map((entry) => Number((entry.first as Row).firstPaintMs));
+      const cancelAfterMs = Math.round(0.4 * median(firstPaints));
+      results[`${name}-cancelled`] = [await session(server.origin, async (page) => {
+        const call = <T>(script: string) => page.evaluate(script) as Promise<T>;
+        await call(`planViewerBench.open("${name}.pdf")`);
+        return { cancelAfterMs, ...await call<Row>(`planViewerBench.bringDuringFirstPaint(${cancelAfterMs})`) };
       })];
     }
     if (plans.includes("c")) {
@@ -206,7 +230,6 @@ async function main() {
 
 function printTable(results: Record<string, Array<Record<string, unknown>>>, plans: HeavyPlanName[]) {
   const ways = Object.keys(results[plans[0]!]![0]!);
-  const WAY_LABELS: Record<string, string> = { before: "avant", after: "après", afterFit: "après, bornes à l'ajusté" };
   const cell = (name: HeavyPlanName, way: string, key: string) => {
     const rows = results[name]!.map((entry) => (entry[way] as Record<string, Row | number | null>)[key]);
     if (typeof rows[0] === "number" || rows[0] === null) return rows[0] === null ? "—" : `${median(rows as number[])} Mio`;
@@ -225,6 +248,23 @@ function printTable(results: Record<string, Array<Record<string, unknown>>>, pla
     console.log(`| ${label} | ${plans.flatMap((name) => ways.map((way) => cell(name, way, key))).join(" | ")} |`);
   }
   console.log("");
+  // Opened, then brought to a point at 4 × once drawn: medians of the first paint, of the tile and the sharp page after the
+  // bring, of the worst gap between two frames after it.
+  const bring = (name: HeavyPlanName, way: string) => {
+    const rows = results[`${name}-bring`]!.map((entry) => entry[way] as Row);
+    const of = (key: string) => median(rows.map((row) => Number(row[key])));
+    return `${of("firstPaintMs")} · ${of("tileMs")} · ${of("sharpMs")} · ${of("worstGapSinceMs")} ms${rows.every((row) => row.filtered) ? "" : " (non filtrée)"}`;
+  };
+  console.log(`| Ouvert, puis amené à 4 × (1er affichage · tuile nette · page nette · pire écart après l'amenée) | ${plans.flatMap((name) => WAYS.map((way) => `${name} ${WAY_LABELS[way]}`)).join(" | ")} |`);
+  console.log(`|---|${plans.flatMap(() => WAYS.map(() => "---")).join("|")}|`);
+  console.log(`| Médianes | ${plans.flatMap((name) => WAYS.map((way) => bring(name, way))).join(" | ")} |`);
+  console.log("");
+  for (const name of plans) {
+    const cancelled = results[`${name}-cancelled`]![0]! as Record<string, unknown> & Record<"zoom4" | "zoom16", { same: boolean }>;
+    console.log(`Plan ${name}, amené ${cancelled.cancelAfterMs} ms après le début du 1er affichage : affichage ${cancelled.firstCompleted ? "TERMINÉ AVANT" : "arrêté"}, `
+      + `bornes partielles laissées par pdf.js : ${cancelled.partialLeft ? "oui" : "non"}${cancelled.partialSame === null ? "" : cancelled.partialSame ? " (sans perte)" : " (tuile différente si gardées)"}, `
+      + `relevées à nouveau : ${cancelled.recorded ? "oui" : "NON"}, tuile filtrée ${cancelled.zoom4.same ? "identique" : "DIFFÉRENTE"} à 4 × et ${cancelled.zoom16.same ? "identique" : "DIFFÉRENTE"} à 16 ×.`);
+  }
   for (const name of plans) {
     const compared = results[`${name}-pixels`]![0]! as Record<string, { filtered: boolean; same: boolean; size: string }>;
     console.log(`Plan ${name}, bornes relevées sur la page ajustée : ${Object.entries(compared).map(([zoom, row]) =>

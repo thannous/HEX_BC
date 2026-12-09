@@ -391,12 +391,11 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       loaded.previews.pause(retained || preview ? bytes + Math.max(bytes, retainedBytes, previewBytes) : bytes);
     }
     // The bounds of the page's operations, by which a tile draws only what reaches it, are recorded once per page (pdf.js
-    // would not record them again either). pdf.js keeps them in 256ths of the page, whatever the scale they were recorded
-    // at: bounds recorded on the fitted page give a tile at 4 × and 16 × the same pixels as every operation run
-    // (takeoff:plan-viewer-bench). Recording adds 0.1 to 0.4 s to a heavy plan's render, so it is done on a render the
-    // member does not wait for, a zoom's (the page drawn before stays shown). The first render, which the member waits
-    // for, records only when the page is already past its ceiling, a tile being needed at once.
-    const record = retained || backing < scale * dpr;
+    // would not record them again either), on its first render, whatever its scale. pdf.js keeps them in 256ths of the
+    // page, whatever the scale they were recorded at: bounds recorded on the fitted page give a tile at 4 × and 16 × the
+    // same pixels as every operation run (takeoff:plan-viewer-bench). Recording adds 0.1 to 0.2 s to a heavy plan's first
+    // render, and a poste opened is brought to and zoomed: the first zoom's tile then goes without waiting for its sharp
+    // page. A first render stopped part way records again on the next (forgetPartialBounds).
     let active = true;
     let task: RenderTask | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -438,7 +437,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       // swapped in when complete, or off-screen and copied.
       const replacing = displayed.current === shown;
       const target = !replacing ? front : back ?? element.ownerDocument.createElement("canvas");
-      recording = record && !recordedOperationBounds(shown.page);
+      recording = !recordedOperationBounds(shown.page);
       drawingOnBack = target === back;
       try {
         target.width = pixels.width;
