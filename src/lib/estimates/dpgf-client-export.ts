@@ -12,7 +12,7 @@ import {
 import { isKitSection, kitComponentIds } from "@/lib/estimates/kit-presentation";
 import { sanitizeFilenameSegment } from "@/lib/estimates/legacy-export-projection";
 import { isPoseOnlyLine, poseOnlyDesignation } from "@/lib/estimates/line-nature";
-import { readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
+import { hasUnreadableOfferChoice, readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
 import type { EstimateItem } from "@/lib/estimates/prepare-estimate-document-data";
 import {
   checkProvisionalQuantityMentions,
@@ -47,11 +47,14 @@ import { conflict } from "@/lib/http/api-response";
  * restent internes (offer-choice.ts) : le client lit seulement qu'elle n'est pas chiffrée dans l'offre.
  * Comme le document client (CommercialEstimateDocument.tsx) : un kit métier tient sur une ligne, au montant agrégé, sans
  * ses composants ; une ligne POSE SEULE porte sa mention. Un brouillon ne part pas sans la phrase publique de chaque
- * quantité provisionnelle dans les précisions (même contrôle que l'envoi, gating.ts).
+ * quantité provisionnelle dans les précisions (même contrôle que l'envoi, gating.ts) ni avec un choix d'offre illisible ;
+ * aucune version ne part avec une quantité provisionnelle sur un composant de kit (assertDpgfClientExportable).
  */
 
 export const ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY = "ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY";
 export const ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED = "ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED";
+export const ESTIMATE_DPGF_CLIENT_OFFER_CHOICE_UNREADABLE = "ESTIMATE_DPGF_CLIENT_OFFER_CHOICE_UNREADABLE";
+export const ESTIMATE_DPGF_CLIENT_KIT_COMPONENT_PROVISIONAL = "ESTIMATE_DPGF_CLIENT_KIT_COMPONENT_PROVISIONAL";
 
 export const DPGF_CLIENT_COLUMNS = ["N°", "Désignation", "Quantité", "Unité", "PU HT", "Montant HT"] as const;
 export const DPGF_CLIENT_SHEET_NAME = "DPGF";
@@ -117,6 +120,9 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
   for (const siblings of children.values()) siblings.sort((left, right) => left.position - right.position);
   // Composants d'un kit métier : comptés (postes à préciser compris), jamais publiés.
   const hidden = kitComponentIds(document.items);
+  // Sous-totaux et kits sont des sommes de bruts de lignes : avec une remise, l'éditeur affiche des nets ; le classeur
+  // le dit plutôt que de répartir la remise (qui reste au pied, entre brut et net).
+  const beforeDiscount = (label: string) => (prepared.v3.totals.discount.appliedCents > 0 ? `${label} (avant remise)` : label);
 
   const rows: DpgfClientRow[] = [];
   const visit = (parentId: string | null, depth: number): number => {
@@ -132,9 +138,9 @@ export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfCli
         const inner = visit(item.id, depth + 1);
         const total = euros(prepared.sectionTotalsById[item.id]?.totalHtCents ?? 0);
         if (kit) {
-          rows.push({ cells: [numero, partial(item.title, inner), null, null, null, total], style: "line", amounts: true, depth });
+          rows.push({ cells: [numero, partial(beforeDiscount(item.title), inner), null, null, null, total], style: "line", amounts: true, depth });
         } else if (shown) {
-          rows.push({ cells: [null, partial(`Sous-total HT ${item.title}`, inner), null, null, null, total],
+          rows.push({ cells: [null, partial(beforeDiscount(`Sous-total HT ${item.title}`), inner), null, null, null, total],
             style: "subtotal", amounts: true, depth });
         }
         toSpecify += inner;
@@ -224,13 +230,55 @@ export async function writeDpgfClientWorkbook(input: {
   await workbook.commit();
 }
 
+/** Les lignes nommées pour le chiffreur : numéro du document et titre. */
+function nameLines(document: EstimateV3ExportDocument, ids: readonly string[]): string {
+  const byId = new Map(document.items.map((item) => [item.id, item]));
+  return ids.map((id) => {
+    const numero = document.prepared.numberingById[id];
+    const title = `« ${byId.get(id)?.title ?? ""} »`;
+    return numero ? `${numero} ${title}` : title;
+  }).join(", ");
+}
+
 /**
- * Un brouillon annonce chaque quantité provisionnelle dans les précisions, par la phrase écrite d'après la ligne
- * actuelle, et n'y garde aucune phrase périmée (même contrôle que l'envoi, gating.ts). Une version émise est exportée
- * sur son gel : son texte est celui qui est parti.
+ * Ce que le DPGF client ne peut pas publier tel quel :
+ * - une quantité provisionnelle sur un composant de kit, masqué : sa phrase, dans les précisions recopiées par le
+ *   classeur, publierait sa désignation, sa quantité et son unité (même pour une version émise) ;
+ * - sur un brouillon, un choix d'offre illisible (même critère que l'envoi, `offer_choice_unreadable`) ;
+ * - sur un brouillon, la phrase publique manquante ou périmée d'une quantité provisionnelle (même contrôle que l'envoi,
+ *   gating.ts). Une version émise est exportée sur son gel : son texte est celui qui est parti.
  */
-export function assertDpgfClientProvisionalMentions(document: EstimateV3ExportDocument) {
+export function assertDpgfClientExportable(document: EstimateV3ExportDocument) {
+  const hidden = kitComponentIds(document.items);
+  const kitProvisional = document.items
+    .filter((item) => hidden.has(item.id) && readOfferProvisionalQuantity(item) !== null)
+    .map((item) => item.id);
+  if (kitProvisional.length > 0) {
+    const plural = kitProvisional.length > 1;
+    throw conflict(
+      `DPGF client non exporté. ${plural ? "Les lignes" : "La ligne"} ${nameLines(document, kitProvisional)} `
+        + `${plural ? "sont des composants" : "est un composant"} de kit, que le DPGF client ne publie pas, et `
+        + `${plural ? "portent" : "porte"} une quantité provisionnelle dont la phrase ${plural ? "les" : "le"} décrirait au client. `
+        + "Retirez la déclaration du composant et portez la provision au niveau du kit.",
+      { item_ids: kitProvisional },
+      ESTIMATE_DPGF_CLIENT_KIT_COMPONENT_PROVISIONAL,
+    );
+  }
   if (document.version.status !== "draft") return;
+
+  const unreadableIds = new Set(document.unreadableOfferChoiceIds ?? []);
+  const unreadable = document.items.filter((item) => hasUnreadableOfferChoice(item, unreadableIds)).map((item) => item.id);
+  if (unreadable.length > 0) {
+    const plural = unreadable.length > 1;
+    throw conflict(
+      `DPGF client non exporté. Une réserve ou une quantité provisionnelle est déclarée sur ${plural ? "les lignes" : "la ligne"} `
+        + `${nameLines(document, unreadable)}, mais l'outil ne sait pas la relire : un administrateur la déclare de nouveau `
+        + "depuis la ligne (bouton « Hypothèse »).",
+      { item_ids: unreadable },
+      ESTIMATE_DPGF_CLIENT_OFFER_CHOICE_UNREADABLE,
+    );
+  }
+
   const entries: ProvisionalQuantityMentionEntry[] = [];
   for (const item of document.items) {
     const provisional = readOfferProvisionalQuantity(item);
@@ -239,15 +287,10 @@ export function assertDpgfClientProvisionalMentions(document: EstimateV3ExportDo
   const exclusions = (document.version as { exclusions?: string | null }).exclusions ?? null;
   const { missingItemIds, staleCount } = checkProvisionalQuantityMentions(exclusions, entries);
   if (missingItemIds.length === 0 && staleCount === 0) return;
-  const byId = new Map(document.items.map((item) => [item.id, item]));
-  const named = missingItemIds.map((id) => {
-    const numero = document.prepared.numberingById[id];
-    const title = `« ${byId.get(id)?.title ?? ""} »`;
-    return numero ? `${numero} ${title}` : title;
-  });
+  const plural = missingItemIds.length > 1;
   const messages = [
-    ...(named.length > 0 ? [`Le texte « ${ESTIMATE_SERVICE_LIMITS_TITLE} » doit annoncer la quantité provisionnelle `
-      + `${named.length > 1 ? "des lignes" : "de la ligne"} ${named.join(", ")} : insérez ${named.length > 1 ? "leurs phrases" : "sa phrase"}, `
+    ...(missingItemIds.length > 0 ? [`Le texte « ${ESTIMATE_SERVICE_LIMITS_TITLE} » doit annoncer la quantité provisionnelle `
+      + `${plural ? "des lignes" : "de la ligne"} ${nameLines(document, missingItemIds)} : insérez ${plural ? "leurs phrases" : "sa phrase"}, `
       + "relisez, enregistrez."] : []),
     ...(staleCount > 0 ? [`Le texte « ${ESTIMATE_SERVICE_LIMITS_TITLE} » contient ${staleCount > 1 ? `${staleCount} phrases` : "une phrase"} `
       + `« quantité provisionnelle » qui ne correspond plus à aucune ligne : ${staleCount > 1 ? "retirez-les ou corrigez-les" : "retirez-la ou corrigez-la"}.`] : []),
@@ -280,7 +323,7 @@ export async function streamEstimateVersionDpgfClientXlsx(
     );
   }
   const document = await loadEstimateV3ExportDocument(versionId);
-  assertDpgfClientProvisionalMentions(document);
+  assertDpgfClientExportable(document);
   const filename = buildDpgfClientFilename({
     projectName: details.version.estimate_projects.name,
     projectReference: details.version.estimate_projects.reference,

@@ -33,7 +33,13 @@ import {
 
 import { resolveEstimateEngineVersionForDisplay } from "@/lib/estimates/calc-engine-version";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
-import { hasOfferLineLabourInput, hasOfferLimitsText, readOfferProvisionalQuantity, readOfferReserve } from "@/lib/estimates/offer-choice";
+import {
+  hasOfferLineLabourInput,
+  hasOfferLimitsText,
+  hasUnreadableOfferChoice,
+  readOfferProvisionalQuantity,
+  readOfferReserve,
+} from "@/lib/estimates/offer-choice";
 import {
   checkProvisionalQuantityMentions,
   composeProvisionalQuantityMention,
@@ -440,8 +446,7 @@ function flagLineStatusesAndOfferChoices(input: {
     // TI-682, lot C: a declared choice the application cannot read (the database only stores one it reads) blocks the
     // send. The line would otherwise leave as an undeclared one: no sentence asked, a warning at most. A « Non chiffrée »
     // line is already blocked until classified (not_priced_unclassified), whatever its choice.
-    const unreadableChoice = isEngine3 && pricingStatus !== "not_priced"
-      && (unreadableOfferChoiceIds.has(item.id) || (item.offer_choice != null && readOfferProvisionalQuantity(item) === null));
+    const unreadableChoice = isEngine3 && hasUnreadableOfferChoice(item, unreadableOfferChoiceIds);
     if (unreadableChoice) itemIdsByFlag.offer_choice_unreadable.add(item.id);
     if (pricingStatus === "not_priced") {
       // TI-682, lot C, PR 4 (D10, D28): a readable reserve declared by an administrator lets the line leave unpriced; the

@@ -15,6 +15,8 @@ import {
   DPGF_CLIENT_RESERVE,
   DPGF_CLIENT_TO_SPECIFY,
   ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY,
+  ESTIMATE_DPGF_CLIENT_KIT_COMPONENT_PROVISIONAL,
+  ESTIMATE_DPGF_CLIENT_OFFER_CHOICE_UNREADABLE,
   ESTIMATE_DPGF_CLIENT_PROVISIONAL_MENTION_REQUIRED,
   streamEstimateVersionDpgfClientXlsx,
 } from "@/lib/estimates/dpgf-client-export";
@@ -104,6 +106,8 @@ function documentItem(overrides: Partial<EstimateItem>): EstimateItem {
 /** The document the server prepares from a version frozen by the pure engine (same path as the PDF and exports). */
 function frozenDocument(options: {
   params?: Partial<EstimateV3Params>; status?: string; exclusions?: string | null; provisional?: boolean;
+  /** A provisional quantity on the kit's first component (line 10), hidden from the client. */
+  kitProvisional?: boolean;
 } = {}) {
   const inputs = LINES.map((line) => v3Line(line.n, { parent_id: line.parent, ...line.input }));
   const breakdown = computeEstimateV3Breakdown({
@@ -123,7 +127,8 @@ function frozenDocument(options: {
         k_fo: Number(input.k_fo), h_mo_per_unit: input.h_mo_per_unit === null ? null : Number(input.h_mo_per_unit),
         pricing_status: breakdown.lines[index].pricing_status, tax_rate_bp: breakdown.lines[index].tax_rate_bp,
         was_not_priced: breakdown.lines[index].pricing_status === "not_priced",
-        offer_choice: ((options.provisional && line.n === 1 ? PROVISIONAL : line.offer_choice) ?? null) as EstimateItem["offer_choice"],
+        offer_choice: (((options.provisional && line.n === 1) || (options.kitProvisional && line.n === 10)
+          ? PROVISIONAL : line.offer_choice) ?? null) as EstimateItem["offer_choice"],
         ...(line.line_nature ? { line_nature: line.line_nature } : {}),
         pu_ht_cents: snapshot.pu_ht_cents, snapshot_pu_ht_cents: snapshot.snapshot_pu_ht_cents,
         snapshot_gross_ht_cents: snapshot.snapshot_gross_ht_cents, snapshot_gross_fo_ht_cents: snapshot.snapshot_gross_fo_ht_cents,
@@ -358,6 +363,14 @@ describe("DPGF client export", () => {
     expect(cents(findRow(rows, "Total HT brut"))).toBe(projection.version.gross_ht_cents);
     expect(cents(findRow(rows, "Remise commerciale (5 %)"))).toBe(-projection.version.discount_applied_cents);
     expect(cents(findRow(rows, /^Total HT net — Total partiel : 4 postes à préciser$/))).toBe(projection.version.total_ht_cents);
+    // Subtotals and kits sum the lines' gross amounts: with a discount, they say so (the editor shows net ones).
+    expect(rows.filter((row) => /^Sous-total HT|^Kit /.test(row.designation)).map((row) => row.designation)).toEqual([
+      "Kit nourrice collective (avant remise) — Total partiel : 1 poste à préciser",
+      "Sous-total HT Réseau eau froide (avant remise) — Total partiel : 1 poste à préciser",
+      "Sous-total HT Réseau eau chaude (avant remise) — Total partiel : 1 poste à préciser",
+      "Sous-total HT Niveau R+1 · Zone Nord (avant remise) — Total partiel : 2 postes à préciser",
+      "Sous-total HT Niveau R+2 · Zone Sud (avant remise) — Total partiel : 2 postes à préciser",
+    ]);
   });
 
   it("writes the service limits text the client document prints", async () => {
@@ -396,6 +409,38 @@ describe("DPGF client export", () => {
 
     const issued = await exportWorkbook(frozenDocument({ provisional: true, status: "sent" }).document);
     findRow(readRows(issued.workbook.worksheets[0]), "Tube cuivre Ø 14");
+  });
+
+  it("refuses a draft with an offer choice the send gate cannot read, naming the lines", async () => {
+    mockVersion(3);
+    const { document } = frozenDocument();
+    // Line 2: unreadable at reading (handed over as null). Line 8: a priced line carrying a reserve, no provisional quantity.
+    const reserve = LINES.find((line) => line.n === 3)!.offer_choice as EstimateItem["offer_choice"];
+    const items = document.items.map((item) => item.id === fixtureLineId(8) ? { ...item, offer_choice: reserve } : item);
+    vi.mocked(loadEstimateV3ExportDocument).mockResolvedValue({ ...document, items, unreadableOfferChoiceIds: [fixtureLineId(2)] });
+
+    const refusal = await streamEstimateVersionDpgfClientXlsx(VERSION_ID).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({ status: 409, code: ESTIMATE_DPGF_CLIENT_OFFER_CHOICE_UNREADABLE });
+    expect((refusal as Error).message).toBe("DPGF client non exporté. Une réserve ou une quantité provisionnelle est déclarée "
+      + "sur les lignes 01.1.2 « Raccord à sertir Ø 14 », 02.4 « Ballon d'eau chaude 200 L », mais l'outil ne sait pas la "
+      + "relire : un administrateur la déclare de nouveau depuis la ligne (bouton « Hypothèse »).");
+
+    // An issued version leaves on its snapshot.
+    const issued = frozenDocument({ status: "sent" }).document;
+    await exportWorkbook({ ...issued, unreadableOfferChoiceIds: [fixtureLineId(2)] });
+  });
+
+  it("refuses a provisional quantity on a hidden kit component, draft or issued", async () => {
+    for (const status of ["draft", "sent"]) {
+      mockVersion(3);
+      vi.mocked(loadEstimateV3ExportDocument).mockResolvedValue(frozenDocument({ kitProvisional: true, status }).document);
+
+      const refusal = await streamEstimateVersionDpgfClientXlsx(VERSION_ID).catch((error: unknown) => error);
+      expect(refusal).toMatchObject({ status: 409, code: ESTIMATE_DPGF_CLIENT_KIT_COMPONENT_PROVISIONAL });
+      expect((refusal as Error).message).toBe("DPGF client non exporté. La ligne 01.1.3.1 « Composant caché Alpha » est un "
+        + "composant de kit, que le DPGF client ne publie pas, et porte une quantité provisionnelle dont la phrase le "
+        + "décrirait au client. Retirez la déclaration du composant et portez la provision au niveau du kit.");
+    }
   });
 
   it("names the file DPGF_<affaire>_<version>.xlsx without forbidden characters", async () => {
