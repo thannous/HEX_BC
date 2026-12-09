@@ -50,7 +50,9 @@ describe("AddManualPosteButton & AddManualPosteDialog", () => {
     mount({ compact: true });
 
     const trigger = screen.getByRole("button", { name: "Nouveau poste : ajouter un poste manuel" });
+    expect(trigger).toHaveAttribute("title", "Nouveau poste : ajouter un poste manuel");
     expect(trigger).toHaveTextContent("Nouveau poste");
+    expect(screen.getByText("Nouveau poste")).toHaveClass("max-2xl:sr-only");
     expect(screen.queryByRole("button", { name: "Ajouter un poste" })).toBeNull();
 
     fireEvent.click(trigger);

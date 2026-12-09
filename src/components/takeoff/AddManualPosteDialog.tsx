@@ -487,10 +487,11 @@ export function AddManualPosteButton({
         size={size}
         className={cn("shrink-0 whitespace-nowrap pointer-coarse:min-h-11 pointer-coarse:px-4", className)}
         aria-label={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
+        title={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
         onClick={() => setOpen(true)}
       >
         <Plus className="size-4" aria-hidden="true" />
-        <span>{compact ? "Nouveau poste" : "Ajouter un poste manuel"}</span>
+        <span className={compact ? "max-2xl:sr-only" : undefined}>{compact ? "Nouveau poste" : "Ajouter un poste manuel"}</span>
       </Button>
       <AddManualPosteDialog
         projectId={projectId}
