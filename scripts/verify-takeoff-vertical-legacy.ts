@@ -1,4 +1,4 @@
-/** Run through the local campaign lock, with a clean, dependency-installed checkout of the old application as argv[2]. */
+/** Under the local campaign lock: <clean checkout> [port] [expected main commit, default 507d3afd6]. */
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -16,12 +16,16 @@ import { assertLocalAppPortAvailable, reserveAppPort } from "./tester-army/app-p
 
 // Only the named step and HTTP/SQL codes are printed. Session, environment and response bodies stay private.
 let step = "verify old checkout";
-const reference = "507d3afd6";
+const reference = process.argv[4] ?? "507d3afd6";
 async function main() {
   assert(process.argv[2], "Pass the path of the old, clean checkout");
   const legacy = path.resolve(process.argv[2]);
   const git = (...args:string[]) => execFileSync("git",["-C",legacy,...args],{encoding:"utf8"}).trim();
-  assert.equal(git("rev-parse","HEAD"), git("rev-parse",reference+"^{commit}"));
+  assert.match(reference,/^[0-9a-f]{7,40}$/u);
+  const expected = git("rev-parse",reference+"^{commit}");
+  assert.equal(git("rev-parse","HEAD"), expected);
+  assert.equal(git("merge-base", "507d3afd6", expected), git("rev-parse","507d3afd6^{commit}"));
+  assert.equal(git("merge-base", "origin/main", expected), expected);
   assert.equal(git("status","--porcelain","--untracked-files=normal"),"");
   const processEnvironment = createLocalCiEnvironment(process.env);
   await runLocalSupabaseCi({
