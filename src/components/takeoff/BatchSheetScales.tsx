@@ -45,7 +45,8 @@ const STATES = {
  * several candidates to choose from (« À saisir »), several local scales on the sheet.
  */
 function stateOf(row: Row): State {
-  if (row.multiple) return STATES.several;
+  // The list offers no ratio for a sheet with several local scales; a cote pointed in the scale check may retain one.
+  if (row.multiple) return row.saved !== null ? STATES.retained : STATES.several;
   if (!row.value.trim()) return STATES.blank;
   // A text that is no ratio (« 2/100 ») is one to check: retaining refuses it and says what to type.
   const value = sheetScaleDenominator(row.value);
@@ -77,6 +78,29 @@ export function BatchSheetScales({
     // The sheet whose typed ratio the last « Retenir » refused, until it is typed again.
     [refused, setRefused] = useState<string | null>(null);
   const rowKey = (row: Row) => row.id + "/" + row.page;
+  // A ratio retained outside the list (a cote pointed in the scale check) reaches the sheets already read: left as
+  // they were, « Retenir les échelles » would write the list back without it.
+  const retainedKey = JSON.stringify(sources.map((source) => [source.document_id, source.sheet_scales ?? null]));
+  const [seenRetainedKey, setSeenRetainedKey] = useState(retainedKey);
+  /** The pages retained for a row's file, when retained on the bytes the row was read from. */
+  const retainedPages = (row: Pick<Row, "id" | "hash">) => {
+    const scales = sources.find((source) => source.document_id === row.id)?.sheet_scales;
+    return scales?.sha256 === row.hash ? scales.pages : [];
+  };
+  if (seenRetainedKey !== retainedKey) {
+    setSeenRetainedKey(retainedKey);
+    const synced = rows.map((row) => {
+      const saved = retainedPages(row).find(({ page }) => page === row.page)?.denominator ?? null;
+      return saved === null || saved === row.saved ? row : { ...row, saved, value: formatSheetScaleDenominator(saved) };
+    });
+    setRows(synced);
+    // A refusal named the text of its row: replaced, the text it refused is gone.
+    if (synced.some((row, index) => row !== rows[index] && rowKey(row) === refused)) {
+      setRefused(null);
+      setMessage("");
+      setWarning(false);
+    }
+  }
   async function inspect() {
     setBusy(true);
     setMessage("");
@@ -129,6 +153,8 @@ export function BatchSheetScales({
         }
       }
       setRows(results);
+      // The reading took the ratios retained when it started: one retained meanwhile is taken at the next render.
+      setSeenRetainedKey("");
       if (!results.length) setMessage("Aucune feuille active à vérifier.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Impossible de lire les échelles.");
@@ -141,9 +167,12 @@ export function BatchSheetScales({
     let blank = 0,
       several = 0;
     for (const row of rows) {
-      const group = values.get(row.id) ?? { sha256: row.hash, pages: [] };
+      // The list decides the sheets it shows with a field. A ratio retained elsewhere for the same file stays: a page
+      // read after the list, or a sheet with several local scales confirmed by a cote.
+      const group = values.get(row.id) ?? { sha256: row.hash, pages: retainedPages(row).filter(({ page }) =>
+        rows.every((other) => other.id !== row.id || other.page !== page || other.multiple)) };
       values.set(row.id, group);
-      if (row.multiple) several += 1;
+      if (row.multiple) several += row.saved === null ? 1 : 0;
       else if (!row.value.trim()) blank += 1;
       if (row.multiple || !row.value.trim()) continue;
       // The denominator alone or the ratio as the title block prints it (« 1/100 »): anything else is refused, never guessed.
@@ -154,12 +183,15 @@ export function BatchSheetScales({
         setRefused(rowKey(row));
         return;
       }
+      // A ratio confirmed before (by a cote, or typed) stays confirmed when the reading agrees with it.
+      const confirmed = retainedPages(row).some((kept) => kept.page === row.page && kept.denominator === value && kept.basis === "confirmed");
       group.pages.push({
         page: row.page,
         denominator: value,
-        basis: value === row.auto ? "cartouche_format" : "confirmed",
+        basis: value === row.auto && !confirmed ? "cartouche_format" : "confirmed",
       });
     }
+    for (const group of values.values()) group.pages.sort((left, right) => left.page - right.page);
     const retained = rows.length - blank - several;
     // Nothing retained changes nothing: the ratios retained before stay, and no sheet loses its confirmation.
     if (retained > 0) {
@@ -227,7 +259,7 @@ export function BatchSheetScales({
                       </th>
                       <td>
                         {r.multiple ? (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-muted-foreground">{r.saved === null ? "—" : `1/${formatSheetScaleDenominator(r.saved)}`}</span>
                         ) : (
                           <span className="flex items-center gap-1">
                             <span aria-hidden="true">1/</span>
@@ -264,6 +296,7 @@ export function BatchSheetScales({
                           <OneLine>
                             {state.key === "check" && others.length && !picks.length
                               ? `${state.label} · aussi ${others.map((s) => "1/" + s).join(", ")}`
+                              : r.multiple && state.key === "retained" ? `${state.label} · plusieurs échelles`
                               : state.label}
                           </OneLine>
                         </span>

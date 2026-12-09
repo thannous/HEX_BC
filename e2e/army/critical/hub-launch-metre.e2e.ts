@@ -316,6 +316,8 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   await preview.getByLabel("Longueur réelle de la référence", { exact: true }).fill("1");
   await expect(preview.getByText(/^Échelle calculée à partir du pointage/)).toBeVisible();
   await expect(preview.getByRole("button", "Appliquer la calibration", { exact: true })).toHaveCount(0);
+  // The check retains a sheet's ratio only once the cote agrees with the ratio typed from the plan.
+  await expect(preview.getByRole("button", "Retenir l’échelle de cette feuille", { exact: true })).toBeDisabled();
   await preview.getByRole("button", "Retour à la préparation", { exact: true }).click();
   await openAdvancedSettings(dialog, "Mes documents");
   await expect(pages).toHaveValue("1, 2");
