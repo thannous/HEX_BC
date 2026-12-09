@@ -32,8 +32,10 @@ function sheet(texts: VectorText[], imageCoverage = 0): VectorPageExtraction {
 }
 const frame = { width: 800, height: 600 };
 const observation = (evidence: string, ordinal = 1, page = 1) => ({ ordinal, page, evidence, confidence: 0.8 });
-const locate = (extraction: VectorPageExtraction, observations: ReturnType<typeof observation>[], label = "WC suspendu (fictif)") =>
-  labelPageMarks({ extraction, frame, page: 1, itemId: "poste-wc", label, observations });
+// A label written on stacked lines, each a text height and a quarter below the one above (as plans print them).
+const stacked = (lines: string[], x: number, y: number) => lines.map((str, index) => text(str, x, y + index * 10));
+const locate = (extraction: VectorPageExtraction, observations: ReturnType<typeof observation>[], label = "WC suspendu (fictif)",
+  quantity: number | null = null) => labelPageMarks({ extraction, frame, page: 1, itemId: "poste-wc", label, observations, quantity });
 
 describe("what an observation cites", () => {
   it("takes the words written in capitals when nothing is quoted, plan vocabulary aside", () => {
@@ -99,8 +101,38 @@ describe("the label locator on a vector page", () => {
 
   it("finds the aliases when nothing is quoted, and nothing when a quote is absent from the plan", () => {
     const page = sheet([text("CUVETTE", 100, 100), text("WC", 300, 100)]);
-    expect(locate(page, [observation("Comptés sur le schéma fictif")]).marks).toHaveLength(2);
+    expect(locate(page, [observation("Comptés sur le schéma fictif")], undefined, 2).marks).toHaveLength(2);
     expect(locate(page, [observation("Deux « LM » lus")]).marks).toEqual([]);
+  });
+
+  it("proposes the fallback terms only within the answer's counted quantity, past what the other observations propose", () => {
+    // Two places the reading quoted, and plain « WC » labels elsewhere that only the poste's own terms find.
+    const quoted = [text("WC PMR", 100, 100), text("WC PMR", 300, 100)];
+    const plain = (count: number) => Array.from({ length: count }, (_, index) => text("WC", 100 + 60 * index, 400));
+    const observations = [observation("Deux « WC PMR » fictifs", 1), observation("Deux autres appareils fictifs", 2)];
+    // The fallback adds two places to the two quoted ones: within a quantity of 4, all are proposed, the quoted ones linked
+    // to both observations.
+    const within = locate(sheet([...quoted, ...plain(2)]), observations, undefined, 4).marks;
+    expect(within).toHaveLength(4);
+    expect(within[0].proposals.map((proposal) => proposal.observation_ordinal)).toEqual([1, 2]);
+    // It would add eight places for a quantity of 4: it proposes nothing, the quoted places stay.
+    const past = locate(sheet([...quoted, ...plain(8)]), observations, undefined, 4);
+    expect(past.marks).toHaveLength(2);
+    expect([...past.located]).toEqual([1]);
+    // Without a known quantity, the fallback proposes nothing.
+    expect(locate(sheet(plain(2)), [observation("Deux appareils fictifs")]).marks).toEqual([]);
+  });
+
+  it("lets the fallback join a label of several lines another observation already marked on another of its lines", () => {
+    // One label on two lines: the reading quoted its second line, the poste's own terms find its first.
+    const page = sheet([...stacked(["WC", "réf R99"], 100, 100), text("WC", 500, 400)]);
+    const { marks } = locate(page, [observation("Repère « réf R99 »", 1), observation("Deux appareils fictifs", 2)], undefined, 2);
+    expect(marks).toHaveLength(2);
+    expect(marks[0].proposals.map((proposal) => proposal.observation_ordinal)).toEqual([1, 2]);
+    expect(marks[1].proposals.map((proposal) => proposal.observation_ordinal)).toEqual([2]);
+    // With a quantity of 1, the label already marked adds nothing and the other « WC » is the one place added.
+    expect(locate(page, [observation("Repère « réf R99 »", 1), observation("Deux appareils fictifs", 2)], undefined, 1).marks)
+      .toHaveLength(2);
   });
 
   it("leaves out the rows under a legend heading", () => {
@@ -188,8 +220,6 @@ describe("the label locator on a vector page", () => {
     expect(mark.y * 600).toBeCloseTo(centre.y);
   });
 
-  // A label written on stacked lines, each a text height and a quarter below the one above (as plans print them).
-  const stacked = (lines: string[], x: number, y: number) => lines.map((str, index) => text(str, x, y + index * 10));
 
   it("finds a quote written on two or three stacked lines, boxed over the lines it crosses", () => {
     const page = sheet([...stacked(["Repère", "BECS 15L"], 100, 100), ...stacked(["Repère", "BECS 15L"], 400, 300),

@@ -60,7 +60,7 @@ describe("what a reading's job locates", () => {
         timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 } };
     };
     const observations = [1, 2, 3].map((page, index) => ({ ordinal: index + 1, page, evidence: "« WC »", confidence: 0.9 }));
-    const result = await locateLabelGeneration({ bytes, answers: [{ itemId: "a", label: "WC", observations }], deadline: 10_000,
+    const result = await locateLabelGeneration({ bytes, answers: [{ itemId: "a", label: "WC", quantity: 3, observations }], deadline: 10_000,
       clock: () => now, extract });
     expect(timeouts).toEqual([10_000]);
     expect(result.unread).toEqual([2, 3]);
@@ -88,7 +88,7 @@ describe("what a reading's job locates", () => {
       return { texts: [{ text: { str: "LAVABO", x: 300, y: 300, width: 36, height: 10, angle: 0 }, confidence: 0.7 }], complete: false,
         failure: "read: deadline" };
     };
-    const answers = [{ itemId: "a", label: "Lavabo (fictif)", observations: [
+    const answers = [{ itemId: "a", label: "Lavabo (fictif)", quantity: 3, observations: [
       { ordinal: 1, page: 1, evidence: "« WC »", confidence: 0.9 },
       { ordinal: 2, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
       { ordinal: 3, page: 2, evidence: "« LAVABO »", confidence: 0.9 }] }];
@@ -115,8 +115,8 @@ describe("what a reading's job locates", () => {
   });
 
   it("traces an answer not located and a locate that failed, with counts only", () => {
-    const answers = [{ itemId: "a", label: "WC (fictif)", observations: [{ ordinal: 1, page: 1, evidence: "« WC »", confidence: 0.9 }] },
-      { itemId: "b", label: "Lavabo (fictif)", observations: [{ ordinal: 1, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
+    const answers = [{ itemId: "a", label: "WC (fictif)", quantity: 1, observations: [{ ordinal: 1, page: 1, evidence: "« WC »", confidence: 0.9 }] },
+      { itemId: "b", label: "Lavabo (fictif)", quantity: 2, observations: [{ ordinal: 1, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
         { ordinal: 2, page: 1, evidence: "« LM »", confidence: 0.9 }] }];
     const outcome = { generation: { pages: [], marks: [label(0.2, 1, "a")] }, located: new Map([["a", new Set([1])]]), unread: [],
       ocrIncomplete: [] };

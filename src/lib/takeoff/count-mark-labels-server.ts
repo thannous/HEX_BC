@@ -38,7 +38,7 @@ export function labelAnswersOf(answers: readonly TakeoffItemAnswer[], items: rea
     const item = byId.get(answer.item_id);
     if (!item) return [];
     const observations = locatableObservations(answer, item.expectedUnit);
-    return observations.length ? [{ itemId: answer.item_id, label: item.label, observations }] : [];
+    return observations.length ? [{ itemId: answer.item_id, label: item.label, quantity: answer.quantity?.value ?? null, observations }] : [];
   });
 }
 
@@ -75,7 +75,7 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   const unread = pages.filter((page) => !frames.some((frame) => frame.page === page));
   const marksOf = (read: PageRead, lines: readonly LabelLine[]) => input.answers.map((answer) => ({ answer,
     marks: labelPageMarks({ extraction: read.extraction, frame: read.frame.geometry, page: read.frame.page, itemId: answer.itemId,
-      label: answer.label, observations: answer.observations, keep: read.keep, lines }).marks }));
+      label: answer.label, observations: answer.observations, quantity: answer.quantity, keep: read.keep, lines }).marks }));
   // 1. The text layer of every page.
   type PageRead = { frame: Frame; extraction: VectorPageExtraction; keep: ReturnType<typeof labelKeep>; lines: LabelLine[] };
   const reads: PageRead[] = [];

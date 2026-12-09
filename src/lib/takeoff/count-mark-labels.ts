@@ -20,8 +20,9 @@ import { isRasterExtraction } from "./vectors/pipeline";
  * fallback never stands in for what the model said it read. Whole tokens and whole compounds (« EU » is not in
  * « EU-EV »), case and accents ignored, on the page's merged text lines and on the stacks of lines that write one label;
  * occurrences in a legend (its frame or the rows under a « Légende » or « Détail type » heading) are not proposed;
- * overlapping occurrences of one observation are one. Every occurrence found is proposed, more than the observation
- * counted included: the member sees all and keeps what is right. A page without text (a scan) locates nothing.
+ * overlapping occurrences of one observation are one. Every occurrence of what an observation cites is proposed, more
+ * than it counted included: the member sees all and keeps what is right. The fallback terms propose only within the
+ * answer's counted quantity (labelPageMarks). A page without text (a scan) locates nothing.
  */
 
 export const COUNT_MARK_LABEL_METHOD = "label_text";
@@ -36,8 +37,8 @@ type Box = { x0: number; y0: number; x1: number; y1: number };
 
 /** An observation as published (its 1-based ordinal in its answer), on its page. */
 export type LabelObservation = { ordinal: number; page: number; evidence: string; confidence: number | null };
-/** The answer of a counted poste, with its observations that can be located. */
-export type LabelAnswer = { itemId: string; label: string; observations: LabelObservation[] };
+/** The answer of a counted poste, with its observations that can be located and its counted quantity (null if unknown). */
+export type LabelAnswer = { itemId: string; label: string; quantity: number | null; observations: LabelObservation[] };
 
 export { locatableObservations } from "./count-mark-locate-contracts";
 
@@ -131,26 +132,34 @@ export function capitalTerms(evidence: string): string[] {
   });
 }
 
+/** The terms an observation cites, and whether they are its poste's fallback terms (it cites none of its own). */
+export function citedTerms(evidence: string, label: string): { terms: string[]; fallback: boolean } {
+  const quoted = quotedTerms(evidence);
+  if (quoted.length) return { terms: quoted, fallback: false };
+  const capitals = capitalTerms(evidence);
+  return capitals.length ? { terms: capitals, fallback: false } : { terms: fallbackTerms(label), fallback: true };
+}
+
 /** The terms an observation cites: its quotes first, else its capital words, else its poste's fallback terms. */
 export function observationTerms(evidence: string, label: string) {
-  const quoted = quotedTerms(evidence);
-  if (quoted.length) return quoted;
-  const capitals = capitalTerms(evidence);
-  return capitals.length ? capitals : fallbackTerms(label);
+  return citedTerms(evidence, label).terms;
 }
 
 // A plan's own plural of a cited word (« LAVABOS » for « lavabo »), for words of three letters or more.
 const sameToken = (text: string, term: string) => text === term || (term.length >= 3 && (text === term + "s" || text === term + "x"));
 
-/** An occurrence found; `ocr` when it was read in an image of the page, with the reader's confidence. */
-export type LabelHit = { centre: Point; box: Box; text: string; ocr?: { confidence: number } };
+/**
+ * An occurrence found; `ocr` when it was read in an image of the page, with the reader's confidence; `stack`: the label
+ * of several lines it was found on (labelLines).
+ */
+export type LabelHit = { centre: Point; box: Box; text: string; ocr?: { confidence: number }; stack?: object };
 
 /**
  * A merged text line and the source runs it was made of (mergeTextLineRuns): where each of its characters comes from. A
  * word read by OCR in an image is a line of its own (`ocr`), never merged with the text layer's runs. A stack of lines
- * (labelLines) is a line too, whose runs are those of its lines.
+ * (labelLines) is a line too, whose runs are those of its lines; `stack` is the same object on it and on each of its lines.
  */
-export type LabelLine = { line: VectorText; runs: readonly MergedTextRun[]; ocr?: { confidence: number } };
+export type LabelLine = { line: VectorText; runs: readonly MergedTextRun[]; ocr?: { confidence: number }; stack?: object };
 
 /**
  * The corners of characters [start, end) of one source run, in the page's points: its glyphs rise from its baseline at its
@@ -188,13 +197,17 @@ export const LABEL_STACK_MAX_LINES = 4;
  * A plan writes a label on two or three lines (« Ballon » above « ECS 15L ») that a reading quotes joined. Each stack of
  * lines that reads as one label (stackedLineGroups: the next line 0.9 to 1.7 heights below, overlapping it, at most
  * LABEL_STACK_MAX_LINES lines) is also a line of its own: its lines from top to bottom, then along, joined by a space, each
- * keeping its runs (so a term found across them is boxed over the lines it crosses). Its lines stay separate places: a
- * schematic stacks the labels of distinct fixtures too (« WC » above « WC »). A word read by OCR is stacked only with other
- * words read so, at the lowest of their confidences.
+ * keeping its runs (so a term found across them is boxed over the lines it crosses). Its lines stay separate places for
+ * what an observation cites itself: a schematic stacks the labels of distinct fixtures too (« WC » above « WC »); the
+ * stack they share is kept (`stack`) for the fallback terms only (labelPageMarks). A word read by OCR is stacked only
+ * with other words read so, at the lowest of their confidences.
  */
 function withStacks(lines: readonly LabelLine[]): LabelLine[] {
+  const own = [...lines];
   const joined = stackedLineGroups(lines.map((entry) => entry.line))
     .filter((group) => group.length > 1 && group.length <= LABEL_STACK_MAX_LINES).map((group): LabelLine => {
+      const stack = {};
+      for (const index of group) own[index] = { ...own[index], stack };
       const head = lines[group[0]].line;
       const c = Math.cos(head.angle), s = Math.sin(head.angle);
       const sorted = group.map((index) => lines[index]).sort((left, right) =>
@@ -208,9 +221,10 @@ function withStacks(lines: readonly LabelLine[]): LabelLine[] {
         runs.push(...entry.runs.map((run) => ({ text: run.text, start: run.start + offset, end: run.end + offset })));
       }
       const confidences = sorted.flatMap((entry) => (entry.ocr ? [entry.ocr.confidence] : []));
-      return { line: { ...sorted[0].line, str }, runs, ...(confidences.length ? { ocr: { confidence: Math.min(...confidences) } } : {}) };
+      return { line: { ...sorted[0].line, str }, runs, stack,
+        ...(confidences.length ? { ocr: { confidence: Math.min(...confidences) } } : {}) };
     });
-  return [...lines, ...joined];
+  return [...own, ...joined];
 }
 
 /** A page's text runs merged into lines (mergeTextLines' rule), each line with its source runs, then its stacked lines. */
@@ -265,7 +279,8 @@ export function findLabelHits(lines: readonly LabelLine[], terms: readonly strin
         if (!box) continue;
         const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
         if (!keep(centre) || hits.some((hit) => overlapping(hit.box, box))) continue;
-        hits.push({ centre, box, text: line.str.slice(start, end), ...(entry.ocr && { ocr: { confidence: entry.ocr.confidence } }) });
+        hits.push({ centre, box, text: line.str.slice(start, end), ...(entry.ocr && { ocr: { confidence: entry.ocr.confidence } }),
+          ...(entry.stack && { stack: entry.stack }) });
       }
     }
   }
@@ -316,18 +331,31 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
  * is not readable (labelPageReadable) gives none. `located`: the observations a kept proposal names. An occurrence read in
  * an image (`lines` holding ocrLabelLines) is a proposal of method label_ocr, whose confidence is the lower of the
  * observation's and the word's.
+ *
+ * An observation that cites no term of its own (its poste's fallback terms: owner decision of 2026-12-09) comes after the
+ * others, and proposes only when the places it would add are no more than the answer's counted `quantity`: a place
+ * another observation already proposes, or a line of a label of several lines already marked, adds none and is joined.
+ * Otherwise it proposes nothing (the poste stays to locate by hand); so does it when the quantity is unknown.
  */
 export function labelPageMarks(input: { extraction: VectorPageExtraction; frame: { width: number; height: number }; page: number;
-  itemId: string; label: string; observations: readonly LabelObservation[]; keep?: (point: Point) => boolean; lines?: readonly LabelLine[] }) {
+  itemId: string; label: string; observations: readonly LabelObservation[]; quantity?: number | null; keep?: (point: Point) => boolean;
+  lines?: readonly LabelLine[] }) {
   const { extraction, frame, page } = input;
   const lines = input.lines ?? labelLines(extraction.texts);
   if (!labelPageReadable(extraction, frame) || !lines.length) return { marks: [] as LabelMark[], located: new Set<number>() };
   const keep = input.keep ?? labelKeep(extraction);
-  const marks: Array<LabelMark & { raw: Box }> = [];
+  const marks: Array<LabelMark & { raw: Box; stacks: Set<object> }> = [];
   const located = new Set<number>();
-  for (const observation of input.observations) {
-    if (observation.page !== page) continue;
-    const hits = findLabelHits(lines, observationTerms(observation.evidence, input.label), keep);
+  const cited = input.observations.filter((observation) => observation.page === page)
+    .map((observation) => ({ observation, ...citedTerms(observation.evidence, input.label) }));
+  for (const { observation, terms, fallback } of [...cited.filter((entry) => !entry.fallback), ...cited.filter((entry) => entry.fallback)]) {
+    const hits = findLabelHits(lines, terms, keep);
+    const markedBy = (hit: LabelHit) => marks.find((mark) => overlapping(mark.raw, hit.box)
+      || (fallback && hit.stack !== undefined && mark.stacks.has(hit.stack)));
+    if (fallback) {
+      const added = hits.filter((hit) => !markedBy(hit)).length;
+      if (input.quantity === null || input.quantity === undefined || !(added <= input.quantity)) continue;
+    }
     hits.forEach((hit, index) => {
       if (marks.length >= COUNT_MARK_LABEL_PAGE_LIMIT) return;
       const observed = observation.confidence !== null && observation.confidence >= 0 && observation.confidence <= 1
@@ -342,10 +370,11 @@ export function labelPageMarks(input: { extraction: VectorPageExtraction; frame:
         source_ref: ((hit.ocr ? "image:" : "texte:") + hit.text.replace(/\s+/g, " ").replace(/:\/\//g, " ")).slice(0, 200),
         ...(confidence !== null && { confidence }),
       };
-      const shared = marks.find((mark) => overlapping(mark.raw, hit.box));
+      const shared = markedBy(hit);
       if (shared) {
         if (shared.proposals.length < 8 && !shared.proposals.some((entry) => entry.observation_ordinal === observation.ordinal)) {
           shared.proposals.push(proposal);
+          if (hit.stack) shared.stacks.add(hit.stack);
           located.add(observation.ordinal);
         }
         return;
@@ -353,7 +382,8 @@ export function labelPageMarks(input: { extraction: VectorPageExtraction; frame:
       const box: [number, number, number, number] = [clamp(hit.box.x0 / frame.width), clamp(hit.box.y0 / frame.height),
         clamp(hit.box.x1 / frame.width), clamp(hit.box.y1 / frame.height)];
       marks.push({ page, x: clamp(hit.centre.x / frame.width), y: clamp(hit.centre.y / frame.height),
-        ...(box[0] < box[2] && box[1] < box[3] && { box }), proposals: [proposal], raw: hit.box });
+        ...(box[0] < box[2] && box[1] < box[3] && { box }), proposals: [proposal], raw: hit.box,
+        stacks: new Set(hit.stack ? [hit.stack] : []) });
       located.add(observation.ordinal);
     });
   }

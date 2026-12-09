@@ -53,7 +53,7 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
   const client = context.supabase;
   const answerId = input.answerId.toLowerCase();
   const { data: answer, error } = await client.from("takeoff_item_answers")
-    .select("id, job_id, item_id, list_revision_id, plan_file_id, outcome")
+    .select("id, job_id, item_id, list_revision_id, plan_file_id, outcome, quantity")
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", answerId).maybeSingle();
   if (error) throw mapSupabaseError(error, READ_FAILURE);
   if (!answer) throw notFound(TAKEOFF_COUNT_MARK_EDIT_REFUSALS.TAKEOFF_MARKS_ANSWER_NOT_FOUND, undefined, "TAKEOFF_MARKS_ANSWER_NOT_FOUND");
@@ -77,7 +77,8 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
   if (!counted.length) return result(false, 0, 0);
 
   const bytes = new Uint8Array(await readAttestedTakeoffPlan(answer.job_id, answer.plan_file_id));
-  const answers = [{ itemId: answer.item_id, label: entry.data.label, observations: counted }];
+  const answers = [{ itemId: answer.item_id, label: entry.data.label,
+    quantity: answer.quantity === null ? null : Number(answer.quantity), observations: counted }];
   const outcome = await locateLabelGeneration({ bytes, deadline, answers });
   // The server's log keeps what the locator did (counts, pages and reasons, never the plan's content).
   console.info("Takeoff label locate", { answerId, ...labelLocateTrace(answers, outcome) });
