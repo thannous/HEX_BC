@@ -34,11 +34,11 @@ function register(extra: StoredVertical[] = [], changes: Partial<StoredVerticalR
     revision: 7, stack_revision: 3, levels,
     shafts: [{ id: GT1, number: 1, label: null }, { id: GT2, number: 2, label: "noyau nord" }],
     verticals: [
-      // EU PVC Ø100 (two spellings, one total): 9 m + 9 m + 0,50 m of complement.
+      // EU PVC Ø100 (two spellings of one outside diameter, one total): 9 m + 9 m + 0,50 m of complement.
       vertical("EU", "1", GT1, run("RDC", "R+3", "PVC", "Ø100")),
-      vertical("EU", "2", GT2, run("RDC", "R+3", "pvc", "DN 100", { extra_length_m: 0.5 })),
+      vertical("EU", "2", GT2, run("RDC", "R+3", "pvc", "ø 100 mm", { extra_length_m: 0.5 })),
       // EV PVC Ø100, then a change of diameter on the same vertical; one tronçon to complete (no roof altitude).
-      vertical("EV", "1", GT1, run("RDC", "R+2", "PVC", "100"), run("R+2", "R+3", "PVC", "Ø125"), run("R+3", "TOIT", "PVC", "Ø125")),
+      vertical("EV", "1", GT1, run("RDC", "R+2", "PVC", "diamètre 100"), run("R+2", "R+3", "PVC", "Ø125"), run("R+3", "TOIT", "PVC", "Ø125")),
       // Out of any gaine: a nature outside the base list, a material with spaces.
       vertical("EUG", "1", null, run("RDC", "R+1", "Fonte SMU", "Ø150")),
       ...extra,
@@ -103,16 +103,33 @@ describe("defaultRubricKeys", () => {
 
   it("ticks the lines of the poste's material and diameter, spellings grouped as the totals group them", () => {
     expect(ticked({ material: "PVC", diameter: "Ø100" })).toEqual(["EU Ø100", "EV Ø100"]);
-    expect(ticked({ material: " pvc ", diameter: "DN100" })).toEqual(["EU Ø100", "EV Ø100"]);
+    expect(ticked({ material: " pvc ", diameter: "⌀ 100 mm" })).toEqual(["EU Ø100", "EV Ø100"]);
     expect(ticked({ material: "fonte smu", diameter: "diam. 150" })).toEqual(["EUG Ø150"]);
   });
 
   it("narrows to the network when the poste names one", () => {
-    expect(ticked({ network: "EU", material: "PVC", diameter: "100" })).toEqual(["EU Ø100"]);
-    expect(ticked({ network: "Eaux vannes", material: "PVC", diameter: "100" })).toEqual(["EV Ø100"]);
-    expect(ticked({ network: "EU/EV", material: "PVC", diameter: "100" })).toEqual(["EU Ø100", "EV Ø100"]);
-    expect(ticked({ network: "Chute EU", material: "PVC", diameter: "100" })).toEqual(["EU Ø100"]);
-    expect(ticked({ network: "EP", material: "PVC", diameter: "100" })).toEqual([]);
+    expect(ticked({ network: "EU", material: "PVC", diameter: "Ø100" })).toEqual(["EU Ø100"]);
+    expect(ticked({ network: "Eaux vannes", material: "PVC", diameter: "Ø100" })).toEqual(["EV Ø100"]);
+    expect(ticked({ network: "EU/EV", material: "PVC", diameter: "Ø100" })).toEqual(["EU Ø100", "EV Ø100"]);
+    expect(ticked({ network: "Chute EU", material: "PVC", diameter: "Ø100" })).toEqual(["EU Ø100"]);
+    expect(ticked({ network: "EP", material: "PVC", diameter: "Ø100" })).toEqual([]);
+  });
+
+  it("keeps a diameter in its family: outside diameter, nominal size and bare number are never ticked for one another", () => {
+    // Beside the outside diameters, a nominal size and a bare number of the same figure: three lines.
+    const families = rubricView(register([vertical("EU", "3", GT1, run("RDC", "R+1", "PVC", "DN 100")),
+      vertical("EU", "4", GT1, run("RDC", "R+1", "PVC", "100"))])).lines!;
+    expect(families.filter((line) => line.nature === "EU").map((line) => line.diameter).sort()).toEqual(["100", "DN 100", "Ø100"]);
+    const tick = (diameter: string) => defaultRubricKeys(families, { material: "PVC", diameter })
+      .map((key) => families.find((line) => line.key === key)!).map((line) => `${line.nature} ${line.diameter}`);
+    expect(tick("Ø100")).toEqual(["EU Ø100", "EV Ø100"]);
+    expect(tick("DN100")).toEqual(["EU DN 100"]);
+    expect(tick("dn 100 mm")).toEqual(["EU DN 100"]);
+    expect(tick("100")).toEqual(["EU 100"]);
+    expect(tick("100 mm")).toEqual(["EU 100"]);
+    // Without the line of its own family, a poste ticks nothing rather than a neighbour's.
+    expect(ticked({ material: "PVC", diameter: "DN 100" })).toEqual([]);
+    expect(ticked({ material: "PVC", diameter: "100" })).toEqual([]);
   });
 
   it("ticks nothing when nothing matches, or when the poste gives neither material nor diameter", () => {
@@ -156,6 +173,10 @@ describe("the note", () => {
         { nature: "EF", material: "—PE", diameter: "«16»" },
         { nature: "CS", material: "Acier · galva", diameter: "»" },
         { nature: "ECS", material: "Cu", diameter: "ø 22/1" },
+        { nature: "EU", material: "PVC", diameter: "DN 100" },
+        { nature: "EU", material: "PVC", diameter: "100" },
+        { nature: "EU", material: "PVC", diameter: "∅100 mm" },
+        { nature: "EU", material: "PVC", diameter: "diamètre 100" },
       ] }),
       note({ lines: { count: 40 } }),
       note({ lines: { count: 1 }, verticals: 1 }),
@@ -237,6 +258,44 @@ describe("checkRubricEntry", () => {
     const gaine = prefillFor(["EU Ø100"], "length", "ml", { kind: "shaft", number: 2 });
     expect(checkRubricEntry({ quantity: 9.5, unit: "ml", note: gaine.note }, { ...stored, shafts: stored.shafts.filter((shaft) => shaft.number !== 2),
       verticals: stored.verticals.filter((entry) => entry.shaft_id !== GT2) })).toEqual({ kind: "gone", missing: ["GT 2"] });
+  });
+
+  it("finds a line written back from the note in its own family, never in another", () => {
+    const families = register([vertical("EU", "3", GT1, run("RDC", "R+1", "PVC", "DN 100")),
+      vertical("EU", "4", GT1, run("RDC", "R+1", "PVC", "100"))]);
+    const prefill = (diameter: string) => {
+      const view = rubricView(families);
+      return rubricPrefill(view, rubricSelection(view.lines!, view.lines!.filter((line) => line.nature === "EU" && line.diameter === diameter)
+        .map((line) => line.key), "length"), "length", "ml")!;
+    };
+    const nominal = prefill("DN 100"), bare = prefill("100"), outside = prefill("Ø100");
+    expect([nominal.value, bare.value, outside.value]).toEqual([3, 3, 18.5]);
+    expect(nominal.note).toBe("Liaisons verticales · EU PVC «DN 100» · 1 verticale · rubrique 7, niveaux 3");
+    expect(bare.note).toBe("Liaisons verticales · EU PVC 100 · 1 verticale · rubrique 7, niveaux 3");
+    for (const entry of [nominal, bare, outside]) {
+      expect(checkRubricEntry({ quantity: entry.value, unit: "ml", note: entry.note }, families)).toEqual({ kind: "equal" });
+    }
+    // The nominal size gone: said gone, though an outside diameter and a bare number of the same figure remain.
+    const withoutNominal = { ...families, verticals: families.verticals.filter((entry) => entry.runs[0]!.diameter !== "DN 100") };
+    expect(checkRubricEntry({ quantity: 3, unit: "ml", note: nominal.note }, withoutNominal)).toEqual({ kind: "gone", missing: ["EU PVC DN 100"] });
+    // A note naming the bare number never takes the outside diameter's length.
+    const withoutBare = { ...families, verticals: families.verticals.filter((entry) => entry.runs[0]!.diameter !== "100") };
+    expect(checkRubricEntry({ quantity: 3, unit: "ml", note: bare.note }, withoutBare)).toEqual({ kind: "gone", missing: ["EU PVC 100"] });
+  });
+
+  it("takes the rubric's figures to the centimetre: each tronçon rounded once, half up, then summed", () => {
+    // R+1 at 13,005: each RDC → R+1 tronçon is 3,005 m, shown 3,01; two of them make 6,02 on the page, never 6,01.
+    const rounded = register([vertical("EUG", "2", null, run("RDC", "R+1", "Fonte SMU", "Ø150"))],
+      { levels: levels.map((entry) => (entry.level === "R+1" ? { ...entry, altitude_m: 13.005 } : entry)) });
+    const view = rubricView(rounded, { kind: "unshafted" });
+    expect(view.lines!.map((line) => [line.nature, line.length_m])).toEqual([["EUG", 6.02]]);
+    const selection = rubricSelection(view.lines!, view.lines!.map((line) => line.key), "length");
+    expect(selection.total).toBe(6.02);
+    const entry = rubricPrefill(view, selection, "length", "ml")!;
+    expect([entry.quantity, entry.value]).toEqual(["6,02", 6.02]);
+    expect(rubricPrefill(view, selection, "length", "cm")!.value).toBe(602);
+    expect(checkRubricEntry({ quantity: 6.02, unit: "ml", note: entry.note }, rounded)).toEqual({ kind: "equal" });
+    expect(checkRubricEntry({ quantity: 6.01, unit: "ml", note: entry.note }, rounded)).toMatchObject({ kind: "different", now: "6,02 ml" });
   });
 
   it("compares nothing for a rewritten note, a unit that no longer takes the measure, or lines only counted", () => {

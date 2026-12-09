@@ -110,7 +110,9 @@ export function natureMatchesNetwork(nature: string, network: string) {
 /**
  * The lines ticked on opening: those whose material and diameter are the poste's (spellings grouped as the totals group
  * them), and whose nature is its network when it names one. A poste that gives neither material nor diameter ticks
- * nothing: summing every network into one poste is never proposed.
+ * nothing: summing every network into one poste is never proposed. A diameter stays in its family as the totals keep
+ * it: a poste in « DN 100 » never ticks a « Ø100 » line, and a bare « 100 » ticks only a line written as a bare « 100 »;
+ * a wrong diameter ticked silently costs more than one box to tick by hand.
  */
 export function defaultRubricKeys(lines: readonly RubricLine[], qualifiers: PosteVerticalQualifiers): string[] {
   const material = given(qualifiers.material), diameter = given(qualifiers.diameter), network = given(qualifiers.network);
@@ -131,17 +133,22 @@ export function qualifiersSentence(qualifiers: PosteVerticalQualifiers) {
 export type RubricSelection = {
   lines: RubricLine[];
   verticals: number;
-  /** Metres (to the millimetre) for a length, slabs for a count. */
+  /** Metres (to the centimetre) for a length, slabs for a count. */
   total: number;
   leftOut: number;
 };
 
+/**
+ * The selection's figure is the sum of its lines as the rubric shows them: each line already the sum of its tronçons'
+ * lengths rounded once to the centimetre, so the poste's figure is the page's, to the centimetre. Summed in whole
+ * centimetres: no binary-float residue.
+ */
 export function rubricSelection(lines: readonly RubricLine[], keys: Iterable<string>, measure: PosteVerticalMeasure): RubricSelection {
   const chosen = new Set(keys);
   const selected = lines.filter((line) => chosen.has(line.key));
   const verticals = new Set(selected.flatMap((line) => [...line.verticalKeys]));
   const total = measure === "length"
-    ? selected.reduce((sum, line) => sum + Math.round(line.length_m * 1000), 0) / 1000
+    ? selected.reduce((sum, line) => sum + Math.round(line.length_m * 100), 0) / 100
     : selected.reduce((sum, line) => sum + line.slabs, 0);
   const leftOut = selected.reduce((sum, line) => sum + (measure === "length" ? line.left_out_of_length : line.left_out_of_slabs), 0);
   return { lines: selected, verticals: verticals.size, total, leftOut };
