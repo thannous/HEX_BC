@@ -86,7 +86,7 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
 
   return (
     <>
-      <div className="whitespace-nowrap font-mono text-xs font-semibold text-foreground sm:text-sm">
+      <div className="font-mono text-xs font-semibold text-foreground sm:whitespace-nowrap sm:text-sm">
         {hasReferencePrice ? formatEUR(product.unit_price_cents) : "Prix manquant"}
         {hasReferencePrice ? (
           <span className="ml-1 text-micro font-normal text-muted-foreground sm:text-xs">
@@ -100,7 +100,7 @@ export function ProductPriceCell({ product, density, onReviewPrice, sourceClassN
       <Button
         variant="link"
         size="xs"
-        className="mt-1 h-auto text-xs underline"
+        className="mt-1 h-auto whitespace-normal text-right text-xs underline sm:whitespace-nowrap"
         aria-label={`Examiner le prix de ${product.designation}`}
         onClick={() => onReviewPrice(product)}
       >

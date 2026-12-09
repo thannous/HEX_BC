@@ -352,6 +352,35 @@ describe("ProductsTable, optional columns", () => {
     expect(region).toHaveClass("overflow-x-auto");
     expect(region).toHaveAttribute("tabindex", "0");
   });
+
+  /*
+   * The owner could not scroll the list sideways (2026-12-09): the default columns overflowed a 1280 px screen
+   * (compact cells sized the columns to their longest text) and the sideways scrollbar sat under the last of up to
+   * 100 rows. The default columns now share the width (fixed layout, bounded narrow columns), and from md the region
+   * is bounded by the screen with its header row stuck on top, so its sideways scrollbar stays on screen.
+   */
+  it("fits the default columns in the width: a fixed layout with bounded narrow columns", () => {
+    renderTable();
+    const table = screen.getByRole("table");
+    expect(table).toHaveClass("table-fixed");
+    expect(table).not.toHaveClass("md:table-auto");
+    const header = (name: string) => screen.getByRole("columnheader", { name });
+    expect(header("Prix de référence").className).toMatch(/\bmd:w-/);
+    expect(header("État du prix").className).toMatch(/\bsm:w-/);
+    expect(header("Actions").className).toMatch(/\bw-/);
+  });
+
+  it.each([
+    ["default columns", undefined],
+    ["chosen columns", new Set<ProductColumnId>(["material", "grade", "dimensions", "unit", "updatedAt"])],
+  ])("keeps the sideways scrollbar on screen with %s: a region bounded by the screen, its header row stuck on top", (_label, visible) => {
+    if (visible) renderWith(visible);
+    else renderTable();
+    const region = screen.getByRole("region", { name: "Produits" });
+    expect(region).toHaveClass("overflow-x-auto", "md:overflow-y-auto");
+    expect(region.className).toMatch(/md:max-h-\[calc\(100dvh-/);
+    expect(region.querySelector("thead")).toHaveClass("sticky", "top-0");
+  });
 });
 
 describe("ProductsTable, empty base", () => {

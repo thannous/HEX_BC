@@ -45,14 +45,16 @@ const DEFAULT_COLUMNS: ReadonlySet<ProductColumnId> = defaultProductColumns();
 
 /**
  * Header classes of the default columns, as the table was before the chooser: on a narrow screen the reference
- * moves under the designation and the characteristics are left out.
+ * moves under the designation and the characteristics are left out. The table keeps a fixed layout at every width so
+ * that it fits its region: the narrow columns have a bounded width and the designation and characteristics share
+ * the rest, their long words wrapped (comfortable) or cut (compact), instead of sizing each column to its longest text.
  */
 const COMPACT_HEADER_CLASS: Partial<Record<ProductColumnId, string>> = {
   reference: "hidden w-36 lg:table-cell",
   designation: "w-[38%] sm:w-auto",
   characteristics: "hidden min-[700px]:table-cell",
-  price: "w-[26%] text-right sm:w-auto",
-  freshness: "w-[20%] sm:w-auto",
+  price: "w-[26%] text-right sm:w-36 md:w-44 xl:w-52",
+  freshness: "w-[20%] sm:w-32",
 };
 
 /** Columns read as amounts, aligned on the right. */
@@ -170,12 +172,20 @@ export function ProductsTable({
   const COLUMN_COUNT = columns.length + 1 + (selectable ? 1 : 0);
   const allSelected = products.length > 0 && products.every((product) => selection.has(product.id));
   return (
-    <div className="relative overflow-x-auto" role="region" aria-label="Produits" tabIndex={0}>
+    // From md the region is bounded by the screen (above the shell's bottom band) and scrolls both ways under its
+    // stuck header row: its sideways scrollbar stays on screen instead of under the last of up to 100 rows. On a
+    // phone the page scrolls the rows and a swipe the columns.
+    <div
+      className="relative overflow-x-auto md:max-h-[calc(100dvh-var(--shell-bottom-offset)-var(--space-4))] md:overflow-y-auto"
+      role="region"
+      aria-label="Produits"
+      tabIndex={0}
+    >
       <table
-        className={cn("data-table product-catalogue-table", defaultLayout ? "table-fixed md:table-auto" : "table-auto")}
+        className={cn("data-table product-catalogue-table", defaultLayout ? "table-fixed" : "table-auto")}
         data-density={density}
       >
-        <thead>
+        <thead className="sticky top-0 z-10">
           <tr>
             {selectable ? (
               <th className="w-10" scope="col">
@@ -208,7 +218,7 @@ export function ProductsTable({
                 </th>
               );
             })}
-            <th className="w-12 text-right" scope="col">
+            <th className={cn("text-right", defaultLayout ? "w-16 sm:w-20" : "w-12")} scope="col">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
