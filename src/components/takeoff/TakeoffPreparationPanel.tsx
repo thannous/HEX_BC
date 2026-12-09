@@ -2,7 +2,7 @@
 
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import Link from "next/link";
 import useSWR from "swr";
@@ -12,7 +12,7 @@ import { readPreparationItemListAction } from "@/app/dashboard/affaires/_actions
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { TakeoffPreparationFields } from "@/components/takeoff/TakeoffPreparationFields";
+import { TakeoffPreparationFields, type PreparationPageEntry } from "@/components/takeoff/TakeoffPreparationFields";
 import { useTakeoffPreparation } from "@/components/takeoff/useTakeoffPreparation";
 import { TakeoffPreparationProfiles } from "@/components/takeoff/TakeoffPreparationProfiles";
 import { TakeoffPreparationAssistance } from "@/components/takeoff/TakeoffPreparationAssistance";
@@ -98,6 +98,16 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const stepsId = useId();
   const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
   const [planChoices, setPlanChoices] = useState<Record<string, boolean>>({});
+  // A page entry its field refused never reaches the draft: it waits here, and holds the launch, until it is corrected.
+  const [pageEntries, setPageEntries] = useState<Record<string, PreparationPageEntry>>({});
+  const reportPageEntry = useCallback((documentId: string, entry: PreparationPageEntry | null) => setPageEntries((current) => {
+    const held = current[documentId];
+    if (entry === null ? held === undefined : held?.text === entry.text && held.message === entry.message) return current;
+    const next = { ...current };
+    if (entry === null) delete next[documentId];
+    else next[documentId] = entry;
+    return next;
+  }), []);
   // Each refusal of a launch on the page (a revision conflict, a duplicate) brings the member back to the plans.
   const [refusals, setRefusals] = useState(0);
   const [triaging, setTriaging] = useState(false);
@@ -214,7 +224,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const needsAnalysisDestination = analysisOnly && (asPage || !preparationConfirmed) && effective?.destination.kind === "estimate_review";
   const needsTargetDestination = !preparationConfirmed && !analysisOnly && effective?.destination.kind === "estimate_review"
     && Boolean(estimateVersionId) && effective.destination.estimate_version_id !== estimateVersionId;
-  const canLaunch = Boolean(readiness?.can_launch && !needsAnalysisDestination && !needsTargetDestination
+  const refusedPages = (draft?.sources ?? []).filter((source) => source.active && pageEntries[source.document_id]);
+  const canLaunch = Boolean(readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination && !needsTargetDestination
     && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
     && saveState !== "error" && !stale && paymentReady && !itemListMissing && !itemListUnsettled);
   const blockerSteps = new Set<number>(readiness?.blockers.map(({ path }) => {
@@ -378,7 +389,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       </div>}
     <TakeoffPreparationFields showOptions={showOptions}
       estimateVersionId={estimateVersionId} analysisOnly={analysisOnly} draft={draft} effectiveSources={displayedSources}
-      onChange={updatePreparationDraft} step={index} projectId={projectId} availableSources={availableSources} orderedQuestionIds={orderedQuestionIds} />
+      onChange={updatePreparationDraft} step={index} projectId={projectId} availableSources={availableSources} orderedQuestionIds={orderedQuestionIds}
+      pageEntries={pageEntries} onPageEntry={reportPageEntry} />
     {index === 1 && profiles}
     {index === 0 && triage(false)}
   </fieldset>;
@@ -452,6 +464,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       ...(needsTargetDestination ? [{ key: "target-destination", target: "destination" as const, message: "Associez la destination du métré à la version cible sélectionnée." }] : []),
       ...(itemListMissing ? [{ key: "postes", target: "postes" as const, message: "Choisissez les postes à mesurer." }] : []),
       ...(itemListFailed ? [{ key: "postes-read", target: "launch" as const, message: "Relisez la liste des postes." }] : []),
+      ...refusedPages.map((source) => ({ key: `pages-${source.document_id}`, target: "pages" as const,
+        message: `Pages de « ${source.document_name} » : ${pageEntries[source.document_id]!.message}` })),
     ];
     const itemListFailure = itemListFailed && <Alert variant="danger"><AlertDescription>
       {itemListError instanceof TakeoffActionError ? itemListError.message : "La liste des postes n’a pas pu être lue."}
@@ -475,7 +489,8 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       documentControls={documentControls} destinationControls={destinationControls}
       planChoice={choosePlans ? { relaunch: isRelaunch, planIds: availablePlans.map((plan) => plan.document_id), chosen, describe: describeRelaunchPlan,
         unavailable: (id) => Boolean(relaunchPlans && !relaunchPlans.currentIds.includes(id)), onChoose: choosePlan } : undefined}
-      blockers={readiness?.blockers ?? []} extraMissing={extraMissing} launchDisabled={launchDisabled} refusals={refusals}
+      blockers={readiness?.blockers ?? []} extraMissing={extraMissing} pageEntries={pageEntries} onPageEntry={reportPageEntry}
+      launchDisabled={launchDisabled} refusals={refusals}
       itemList={itemList} itemListExpected={itemListOrder} planSetId={planSetId}
       aiAttention={!paymentAtLaunch && Boolean(paymentShown && (stale || payment.error || paymentQuote?.error))}
       plansNotices={<>{relaunchWithoutCopy}{changedSources}{legacyNotice}</>}

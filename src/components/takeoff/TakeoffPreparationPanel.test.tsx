@@ -800,6 +800,49 @@ await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectCon
     await user.click(screen.getByRole("button", { name: /Vérifier et lancer/ }));
     expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeDisabled();
   });
+
+  // N26: « 1-2 » was read as an invalid page, saved as page -1, shown « p. -1 » and refused by the server as a whole.
+  it("retains a range as its pages, and never saves an entry that names none nor lets it launch", async () => {
+    const user = userEvent.setup();
+    stored = { ...stored, sources: [{ ...SOURCE, page_count: 3 }] };
+    availableSources = stored.sources;
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    const launch = await screen.findByRole("button", { name: "Confirmer et lancer le métré" });
+    expect(launch).toBeEnabled();
+    await openOptions();
+    await user.click(screen.getByRole("button", { name: /Mes documents/ }));
+    const pages = screen.getByRole("textbox", { name: `Pages de ${SOURCE.document_name}` });
+
+    fireEvent.change(pages, { target: { value: "1-2" } });
+    expect(pages).not.toHaveAttribute("aria-invalid", "true");
+    await user.click(screen.getByRole("button", { name: "Enregistrer maintenant" }));
+    await waitFor(() => expect(stored.sources[0]!.pages).toEqual([1, 2]));
+
+    // Past the end of the piece, then not a page: the field says why, the saved pages stay 1 and 2, the launch waits.
+    for (const [value, reason] of [["1-4", "« 1-4 » dépasse la dernière page de la pièce (3)."], ["1-2, x", "« x » n’est ni une page ni une plage de pages."]]) {
+      fireEvent.change(pages, { target: { value } });
+      expect(pages).toHaveValue(value);
+      expect(pages).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByText(new RegExp(reason.replace(/[.()]/g, "\\$&")))).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Enregistrer maintenant" }));
+      expect(stored.sources[0]!.pages).toEqual([1, 2]);
+    }
+    expect(actions.save.mock.calls.flatMap(([{ draft }]) => draft.sources.flatMap((source: { pages: number[] }) => source.pages))).not.toContain(-1);
+    // The documents confirmed again (a page change reopens them): the refused entry alone holds the launch.
+    await user.click(screen.getByRole("checkbox", { name: /^Je confirme les documents/ }));
+    await user.click(screen.getByRole("button", { name: /Vérifier et lancer/ }));
+    expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeDisabled();
+
+    // Corrected, from another step: the field shows what was typed, and the launch is back.
+    await user.click(screen.getByRole("button", { name: /Mes documents/ }));
+    expect(screen.getByRole("textbox", { name: `Pages de ${SOURCE.document_name}` })).toHaveValue("1-2, x");
+    fireEvent.change(screen.getByRole("textbox", { name: `Pages de ${SOURCE.document_name}` }), { target: { value: "2 à 3" } });
+    await user.click(screen.getByRole("checkbox", { name: /^Je confirme les documents/ }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer maintenant" }));
+    await waitFor(() => expect(stored.sources[0]!.pages).toEqual([2, 3]));
+    await user.click(screen.getByRole("button", { name: /Vérifier et lancer/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeEnabled());
+  });
 });
 
 describe("TakeoffPreparationPanel first load bound (#723)", () => {

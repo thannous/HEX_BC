@@ -8,6 +8,7 @@ import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPre
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
+import { formatPageSelection } from "@/lib/takeoff/page-selection";
 import { getUnresolvedRevisionReading, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 
 type Source = TakeoffPreparation["sources"][number];
@@ -87,7 +88,7 @@ export function TakeoffPreparationSourcesTable({ projectId, draft, onChange, ava
           const role = checked && source.kind !== "plan" ? sourceRole(source.kind) : null;
           const state = reading(source, checked);
           // The pages kept (« p. 2, 3 ») or, when all are read, how many there are (« 4 p. »).
-          const pages = source.pages.length ? `p. ${source.pages.join(", ")}` : source.page_count ? `${source.page_count} p.` : "—";
+          const pages = source.pages.length ? `p. ${formatPageSelection(source.pages)}` : source.page_count ? `${source.page_count} p.` : "—";
           return [
             <tr key={source.document_id} data-selected={checked ? "" : undefined}>
               <td className="takeoff-prep-check">
