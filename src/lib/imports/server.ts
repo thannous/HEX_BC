@@ -1062,8 +1062,10 @@ export async function createImportFromMultipartFormData(
             ? parseApprovedPdfTables(approvedIntakePdfTables)
             : buildSuggestedApprovedPdfTables(review);
           if (approvedTables.size === 0) {
-            throw badRequest(
-              "Aucun tableau exploitable n'a été détecté dans ce PDF DPGF."
+            // Tables without a DPGF heading are read but never imported unasked (a table of contents, a list).
+            throw badRequest(review.tables.some((table) => table.decision !== "reject")
+              ? "Aucun tableau de ce PDF ne porte un en-tête de DPGF reconnu. Relisez le PDF pour choisir les tableaux à importer."
+              : "Aucun tableau exploitable n'a été détecté dans ce PDF DPGF."
             );
           }
 

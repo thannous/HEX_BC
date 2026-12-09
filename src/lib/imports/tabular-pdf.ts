@@ -3,7 +3,7 @@ import {
   isImportReservedKey,
   type ImportRowProvenance,
 } from "@/lib/imports/payload";
-import { dpgfColumnRole } from "./dpgf-column-role";
+import { dpgfColumnRole, isDpgfHeading } from "./dpgf-column-role";
 import type { ReviewedDpgfZone } from "./pdf-zone-contract";
 import type { NormalizedImportRow } from "@/lib/imports/parser";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
@@ -23,7 +23,8 @@ export type TabularPdfTableIssueCode =
   | "empty_table"
   | "sparse_rows"
   | "row_width_mismatch"
-  | "unlocated_price";
+  | "unlocated_price"
+  | "no_dpgf_heading";
 
 export type TabularPdfTableIssue = {
   code: TabularPdfTableIssueCode;
@@ -266,7 +267,24 @@ function parseDetectedTables(value: unknown): TabularPdfDetectedTable[] {
   });
 }
 
+/**
+ * The reader takes any run of lines with wide gaps for a table: a table of contents, a bulleted list, the lines of a
+ * DPGF table cut off from their heading. Only a table whose first line is a DPGF heading is proposed; the others stay
+ * listed for the member to tick, with this note.
+ */
+const NO_DPGF_HEADING: TabularPdfTableIssue = {
+  code: "no_dpgf_heading",
+  severity: "warning",
+  message: "Aucun en-tête de DPGF reconnu (désignation avec quantité, prix unitaire ou total) : tableau non proposé. Cochez-le s’il fait partie du DPGF, ou utilisez « Lire une zone du PDF ».",
+};
+
 function summarizeTableIssues(table: TabularPdfDetectedTable): TabularPdfTableIssue[] {
+  const issues = readingIssues(table);
+  // A rejected table cannot be ticked: its own reason is enough.
+  return isDpgfHeading(table.headers) || issues.some((issue) => issue.severity === "error") ? issues : [NO_DPGF_HEADING, ...issues];
+}
+
+function readingIssues(table: TabularPdfDetectedTable): TabularPdfTableIssue[] {
   const issues: TabularPdfTableIssue[] = [];
   const nonEmptyHeaders = table.headers.filter((header) => header.length > 0);
 
@@ -390,22 +408,21 @@ export function buildTabularPdfImportReview(
     };
   });
 
-  const suggestedApprovedTables = reviewedTables
-    .filter((table) => table.decision !== "reject")
-    .map((table) => ({
-      sourcePage: table.source_page,
-      tableIndex: table.table_index,
-    }));
-
-  const approvableTables = reviewedTables.filter((table) => table.decision !== "reject");
+  // Proposed: readable, and under a DPGF heading. A table left to tick is neither proposed nor rejected.
+  const approvableTables = reviewedTables.filter((table) =>
+    table.decision !== "reject" && !table.issues.some((issue) => issue.code === NO_DPGF_HEADING.code));
+  const suggestedApprovedTables = approvableTables.map((table) => ({
+    sourcePage: table.source_page,
+    tableIndex: table.table_index,
+  }));
   const approvableRows = approvableTables.reduce((sum, table) => sum + table.row_count, 0);
   const totalRows = reviewedTables.reduce((sum, table) => sum + table.row_count, 0);
-  const rejectedTables = reviewedTables.length - approvableTables.length;
+  const rejectedTables = reviewedTables.filter((table) => table.decision === "reject").length;
 
   let reviewState: TabularPdfReviewState = "manual_required";
   if (approvableTables.length > 0) {
     reviewState =
-      rejectedTables > 0 || approvableTables.some((table) => table.decision === "review")
+      approvableTables.length < reviewedTables.length || approvableTables.some((table) => table.decision === "review")
       ? "reinforced_validation"
       : "light_validation";
   }
