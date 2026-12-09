@@ -134,9 +134,12 @@ function writtenCode(key: string) {
   return new RegExp(`(?<![A-Z0-9])(?<![A-Z0-9]\\s*[/+-]\\s*)${code}(?![A-Z0-9])(?!\\s*[/+-]\\s*[A-Z0-9])`, "g");
 }
 
+/** Hyphens as typography writes them (U+2010, U+2011, U+2012, U+2013, U+2212): a code's « - », within it or prolonging it. */
+const DASHES = /[\u2010-\u2013\u2212]/g;
+
 /** The model's compound codes a text writes in full, and the text left outside them, in capitals without accents. */
 function compoundCodes(text: string, modelNetworks: readonly ModelNetwork[]) {
-  const normalized = normalizeToken(text);
+  const normalized = normalizeToken(text.replace(DASHES, "-"));
   const found = new Map<string, ModelNetwork>();
   let outside = normalized;
   for (const network of modelNetworks) {

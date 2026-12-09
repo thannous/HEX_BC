@@ -133,6 +133,13 @@ describe("model identity", () => {
     for (const label of ["Tube Ø100 (ecs-nord)", "ECS-NORD Ø100", "Tube Ø100 ECS-NORD"]) {
       expect(match(label), label).toMatchObject({ status: "matched", key: keys[0].key });
     }
+    // Unicode dashes are hyphens (U+2010, U+2011, U+2012, U+2013, U+2212): they prolong a code, or write it.
+    for (const dash of ["\u2010", "\u2011", "\u2012", "\u2013", "\u2212"]) {
+      for (const label of [`Tube ECS-NORD${dash}EST Ø100`, `Tube EST${dash}ECS-NORD Ø100`]) {
+        expect(match(label), label).toEqual({ status: "ambiguous", keys: [], reason: "networks" });
+      }
+      expect(match(`Tube ECS${dash}NORD Ø100`), dash).toMatchObject({ status: "matched", key: keys[0].key });
+    }
   });
 
   // Not plumbing only: a compound code of any lot the model holds, here a chilled-water loop beside the directed codes.
