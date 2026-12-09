@@ -9,6 +9,7 @@ import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
+import { formatSheetScaleDenominator, SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
 import { sheetScalesAppliedMessage } from "@/lib/takeoff/sheet-scales-message";
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
@@ -46,7 +47,8 @@ const STATES = {
 function stateOf(row: Row): State {
   if (row.multiple) return STATES.several;
   if (!row.value.trim()) return STATES.blank;
-  const value = Number(row.value);
+  // A text that is no ratio (« 2/100 ») is one to check: retaining refuses it and says what to type.
+  const value = sheetScaleDenominator(row.value);
   if (row.auto !== null && value === row.auto) return STATES.read;
   if (row.saved !== null && value === row.saved) return STATES.retained;
   return STATES.check;
@@ -71,11 +73,15 @@ export function BatchSheetScales({
   const [rows, setRows] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
-    [warning, setWarning] = useState(false);
+    [warning, setWarning] = useState(false),
+    // The sheet whose typed ratio the last « Retenir » refused, until it is typed again.
+    [refused, setRefused] = useState<string | null>(null);
+  const rowKey = (row: Row) => row.id + "/" + row.page;
   async function inspect() {
     setBusy(true);
     setMessage("");
     setWarning(false);
+    setRefused(null);
     setRows([]);
     try {
       const results: Row[] = [];
@@ -114,7 +120,7 @@ export function BatchSheetScales({
               auto: info.denominator,
               saved,
               multiple: info.multiple,
-              value: String(saved ?? info.denominator ?? proposed ?? ""),
+              value: formatSheetScaleDenominator(saved ?? info.denominator ?? proposed),
               candidates: info.candidates,
             });
           }
@@ -140,10 +146,12 @@ export function BatchSheetScales({
       if (row.multiple) several += 1;
       else if (!row.value.trim()) blank += 1;
       if (row.multiple || !row.value.trim()) continue;
-      const value = Number(row.value);
-      if (!(value > 0 && value <= 100000)) {
-        setMessage("Rapport d’échelle invalide sur " + row.name + " p. " + row.page);
+      // The denominator alone or the ratio as the title block prints it (« 1/100 »): anything else is refused, never guessed.
+      const value = sheetScaleDenominator(row.value);
+      if (value === null) {
+        setMessage("Rapport d’échelle invalide sur " + row.name + " p. " + row.page + " : " + SHEET_SCALE_INPUT_HINT);
         setWarning(true);
+        setRefused(rowKey(row));
         return;
       }
       group.pages.push({
@@ -156,8 +164,9 @@ export function BatchSheetScales({
     // Nothing retained changes nothing: the ratios retained before stay, and no sheet loses its confirmation.
     if (retained > 0) {
       onApply(values);
-      setRows(rows.map((row) => (row.multiple || !row.value.trim() ? row : { ...row, saved: Number(row.value) })));
+      setRows(rows.map((row) => (row.multiple || !row.value.trim() ? row : { ...row, saved: sheetScaleDenominator(row.value) })));
     }
+    setRefused(null);
     setMessage(sheetScalesAppliedMessage(retained, blank, several));
     setWarning(retained === 0);
   }
@@ -200,8 +209,17 @@ export function BatchSheetScales({
                 {rows.map((r, i) => {
                   const state = states[i];
                   const picks = r.candidates.length > 1 ? r.candidates : [];
-                  const others = r.candidates.filter((candidate) => candidate !== Number(r.value));
-                  const fill = (value: string) => setRows(rows.map((p, j) => (i === j ? { ...p, value } : p)));
+                  const typed = sheetScaleDenominator(r.value);
+                  const others = r.candidates.filter((candidate) => candidate !== typed);
+                  const fill = (value: string) => {
+                    // The refusal is about the text it named: typing it again withdraws it.
+                    if (refused === rowKey(r)) {
+                      setRefused(null);
+                      setMessage("");
+                      setWarning(false);
+                    }
+                    setRows(rows.map((p, j) => (i === j ? { ...p, value } : p)));
+                  };
                   return (
                     <tr key={r.id + "/" + r.page}>
                       <th scope="row" className="takeoff-prep-name">
@@ -214,14 +232,12 @@ export function BatchSheetScales({
                           <span className="flex items-center gap-1">
                             <span aria-hidden="true">1/</span>
                             <Input
-                              type="number"
                               inputMode="decimal"
-                              step="any"
-                              min={0.01}
-                              max={100000}
                               size="sm"
                               className="w-24 px-2 pointer-coarse:h-11"
                               aria-label={"Dénominateur " + r.name + " page " + r.page}
+                              aria-invalid={refused === rowKey(r) || undefined}
+                              aria-describedby={refused === rowKey(r) ? `${id}-message` : undefined}
                               value={r.value}
                               onChange={(e) => fill(e.target.value)}
                             />
@@ -233,8 +249,8 @@ export function BatchSheetScales({
                                 variant="outline"
                                 className="pointer-coarse:h-11"
                                 aria-label={`Utiliser 1/${candidate} pour ${r.name} page ${r.page}`}
-                                aria-pressed={Number(r.value) === candidate}
-                                onClick={() => fill(String(candidate))}
+                                aria-pressed={typed === candidate}
+                                onClick={() => fill(formatSheetScaleDenominator(candidate))}
                               >
                                 1/{candidate}
                               </Button>
@@ -267,7 +283,7 @@ export function BatchSheetScales({
       )}
       {/* Its own element per role: an alert mounted fresh is announced, a status turned alert would not be. */}
       {message && (
-        <p key={warning ? "alert" : "status"} role={warning ? "alert" : "status"} className={cn("text-sm", warning && "text-warning")}>
+        <p id={`${id}-message`} key={warning ? "alert" : "status"} role={warning ? "alert" : "status"} className={cn("text-sm", warning && "text-warning")}>
           {message}
         </p>
       )}
