@@ -828,6 +828,7 @@ export function useEstimateEditorState({
     qualityCounts,
     isLaborSplitEnabled,
     isV3,
+    flushBeforeClientExport: flushBeforeExternalAction,
     reportError: setActionError,
     resolveErrorMessage: resolveEstimateActionError,
   });
@@ -839,11 +840,14 @@ export function useEstimateEditorState({
     exportExcel: handleExportExcel,
     exportCsv: handleExportCSV,
     exportDpgf: handleExportDpgf,
+    exportDpgfClient: handleExportDpgfClient,
     exportBdc: handleExportBdc,
   } = exportController.actions;
   const {
     isStreamingDisabled: isStreamingExportDisabled,
     isCsvDisabled: isCsvExportDisabled,
+    isDpgfClientDisabled: isDpgfClientExportDisabled,
+    dpgfClientUnavailableReason: dpgfClientExportHint,
     loadingLabel: exportLoadingLabel,
   } = exportController.meta;
 
@@ -1859,6 +1863,7 @@ export function useEstimateEditorState({
             onExportExcel: () => void handleExportExcel(),
             onExportCSV: () => void handleExportCSV(),
             onExportDpgf: () => void handleExportDpgf(),
+            onExportDpgfClient: () => void handleExportDpgfClient(),
             onExportBdc: () => void handleExportBdc(),
             onImportDpgfSource: () => void handleImportDpgfSource(),
             showImportDpgfSource: hasLinkedDpgfSource || isLoadingLinkedDpgfSource,
@@ -1869,6 +1874,8 @@ export function useEstimateEditorState({
             // ouverts par 2.7b (D-a ; v3-csv-export.ts, branche v3 de bdc-export.ts) ; le drapeau CSV suit alors le streaming.
             isExcelExportDisabled: isStreamingExportDisabled,
             isDpgfExportDisabled: isStreamingExportDisabled,
+            isDpgfClientExportDisabled,
+            dpgfClientExportHint,
             isCsvExportDisabled,
             isBdcExportDisabled: isStreamingExportDisabled,
             isExporting,
@@ -1888,10 +1895,12 @@ export function useEstimateEditorState({
       canArchive,
       canSend,
       exportLoadingLabel,
+      dpgfClientExportHint,
       flushBeforeExternalAction,
       handleExportBdc,
       handleExportCSV,
       handleExportDpgf,
+      handleExportDpgfClient,
       handleExportExcel,
       handleImportDpgfSource,
       handleOpenSettingsDrawer,
@@ -1904,6 +1913,7 @@ export function useEstimateEditorState({
       isAutoSaveEnabled,
       isAutoSaveSaving,
       isCsvExportDisabled,
+      isDpgfClientExportDisabled,
       isDraftLockAcquiring,
       isDraftLockedByOther,
       isExporting,

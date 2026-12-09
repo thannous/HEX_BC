@@ -94,6 +94,7 @@ export type EstimateEditorToolbarProps = {
   onExportExcel: () => void;
   onExportCSV: () => void;
   onExportDpgf: () => void;
+  onExportDpgfClient: () => void;
   onExportBdc: () => void;
   onImportDpgfSource: () => void;
   showImportDpgfSource: boolean;
@@ -103,6 +104,9 @@ export type EstimateEditorToolbarProps = {
   isExcelExportDisabled: boolean;
   isCsvExportDisabled: boolean;
   isDpgfExportDisabled: boolean;
+  isDpgfClientExportDisabled: boolean;
+  /** Affiché dans l'entrée « DPGF client (Excel) » quand elle est inactive pour cette raison (moteur 1). */
+  dpgfClientExportHint: string | null;
   isBdcExportDisabled: boolean;
   isExporting: boolean;
   exportLoadingLabel: string;

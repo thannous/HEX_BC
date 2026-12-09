@@ -271,6 +271,20 @@ export function readOfferProvisionalQuantity(line: OfferChoiceLine): EstimateOff
 }
 
 /**
+ * A line whose declared choice the application cannot read (send gate `offer_choice_unreadable`, client DPGF export):
+ * read as unreadable by the line reader (`unreadableIds`, whose choice it hands over as null), or a choice that is no
+ * readable provisional quantity on a line that is not « Non chiffrée » (one is already blocked until classified).
+ * Engine 3 only: the caller checks the engine.
+ */
+export function hasUnreadableOfferChoice(
+  line: OfferChoiceLine & { id: string },
+  unreadableIds: ReadonlySet<string>,
+): boolean {
+  if (line.item_type === "section" || (line.pricing_status ?? "priced") === "not_priced") return false;
+  return unreadableIds.has(line.id) || (line.offer_choice != null && readOfferProvisionalQuantity(line) === null);
+}
+
+/**
  * The line as the database leaves it after a status change (private.clear_estimate_item_offer_choice): a choice whose
  * line status no longer fits it is cleared, an unchanged status keeps it. Coming back to « Non chiffrée » never brings
  * a reserve back.
