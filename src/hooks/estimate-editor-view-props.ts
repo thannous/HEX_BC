@@ -296,6 +296,8 @@ export type EstimateChecklistProps = {
   isCollapsed: boolean;
   anomalyCount: number;
   affectedLineCount: number;
+  /** How many points block the send, as the editor's alert counts them; 0 when that alert is not shown. */
+  sendBlockerCount: number;
   onToggleCollapsed: () => void;
   onCriterionClick: (criterion: EstimateChecklistCriterion) => void;
   onShowAnomalies: () => void;

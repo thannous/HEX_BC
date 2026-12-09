@@ -42,12 +42,10 @@ const STATUS_LABEL: Record<EstimateChecklistStatus, string> = {
   blocking: "Action requise",
 };
 
+/** Always what is in order out of the total, met or not: the count never changes meaning with the colour. */
 function getCriterionCounterLabel(criterion: EstimateChecklistCriterion) {
   if (criterion.totalCount <= 0) return "0";
-  if (criterion.isComplete) {
-    return `${criterion.totalCount}/${criterion.totalCount}`;
-  }
-  return `${criterion.missingCount}/${criterion.totalCount}`;
+  return `${criterion.totalCount - criterion.missingCount}/${criterion.totalCount}`;
 }
 
 function pluralize(count: number, singular: string, plural = `${singular}s`) {
@@ -59,6 +57,7 @@ export function EstimateChecklist({
   isCollapsed,
   anomalyCount,
   affectedLineCount,
+  sendBlockerCount,
   onToggleCollapsed,
   onCriterionClick,
   onShowAnomalies,
@@ -87,9 +86,14 @@ export function EstimateChecklist({
             Les points à traiter avant l’envoi du devis.
           </p>
         </div>
-        <Badge variant={STATUS_BADGE_VARIANT[checklist.status]} size="sm">
-          {STATUS_LABEL[checklist.status]}
-        </Badge>
+        {/* The criteria are only part of the send's control: all met, the send may still be blocked (PDF, business rules). */}
+        {sendBlockerCount > 0 ? (
+          <Badge variant="danger" size="sm">Envoi bloqué</Badge>
+        ) : (
+          <Badge variant={STATUS_BADGE_VARIANT[checklist.status]} size="sm">
+            {STATUS_LABEL[checklist.status]}
+          </Badge>
+        )}
       </div>
 
       <div className="mt-4 flex items-baseline justify-between gap-4">
@@ -116,6 +120,14 @@ export function EstimateChecklist({
           style={{ width: `${checklist.progressPercent}%` }}
         />
       </div>
+
+      {sendBlockerCount > 0 ? (
+        <p className="mt-2 text-xs font-semibold text-danger" data-testid="estimate-checklist-send-blockers">
+          Envoi bloqué par{" "}
+          {sendBlockerCount === 1 ? "un point bloquant" : `${sendBlockerCount} points bloquants`}, détaillé
+          {sendBlockerCount === 1 ? "" : "s"} dans l’alerte en haut de la page.
+        </p>
+      ) : null}
 
       {checklist.blockingCount > 0 ? (
         <p className="mt-2 text-xs font-semibold text-danger">

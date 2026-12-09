@@ -1,3 +1,4 @@
+import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import type { Database } from "@/types/database";
 
 type EstimateItem = Database["public"]["Tables"]["estimate_items"]["Row"];
@@ -25,6 +26,12 @@ export type EstimateOutlierFlagsByItemId = Record<
 
 const DEFAULT_THRESHOLD_BY_METHOD: Record<EstimateOutlierMethod, number> = {
   iqr: 1.5,
+  zscore: 3,
+};
+
+/** Under this many values, a sample says nothing: no value of it is atypical. */
+const MINIMUM_SAMPLE_BY_METHOD: Record<EstimateOutlierMethod, number> = {
+  iqr: 4,
   zscore: 3,
 };
 
@@ -111,8 +118,8 @@ function normalizeConfig(
 }
 
 // Bounds are computed once per sample: a group of n lines costs one sort, not n.
-function buildIqrOutlierTest(values: number[], factor: number) {
-  if (values.length < 4) return () => false;
+function buildIqrOutlierTest(values: number[], factor: number, awayFromQuartiles: boolean) {
+  if (values.length < MINIMUM_SAMPLE_BY_METHOD.iqr) return () => false;
 
   const sorted = [...values].sort((left, right) => left - right);
   const q1 = quantile(sorted, 0.25);
@@ -121,14 +128,22 @@ function buildIqrOutlierTest(values: number[], factor: number) {
   if (q1 === null || q3 === null) return () => false;
 
   const iqr = q3 - q1;
-  const lowerBound = q1 - factor * iqr;
-  const upperBound = q3 + factor * iqr;
+  const lowerFence = q1 - factor * iqr;
+  const upperFence = q3 + factor * iqr;
+  if (!awayFromQuartiles) return (value: number) => value < lowerFence || value > upperFence;
+
+  // Where most lines share a value, the fences close on it and flag every other one (« 2 » among « 1 »). The value
+  // must also stand away from the quartile itself by the factor: over (1 + factor) times the upper one, or under the
+  // lower one divided by as much. Samples hold positive values only.
+  const ratio = 1 + factor;
+  const lowerBound = Math.min(lowerFence, q1 / ratio);
+  const upperBound = Math.max(upperFence, q3 * ratio);
 
   return (value: number) => value < lowerBound || value > upperBound;
 }
 
 function buildZScoreOutlierTest(values: number[], threshold: number) {
-  if (values.length < 3) return () => false;
+  if (values.length < MINIMUM_SAMPLE_BY_METHOD.zscore) return () => false;
 
   const mean = values.reduce((sum, current) => sum + current, 0) / values.length;
   const variance =
@@ -145,9 +160,9 @@ function buildZScoreOutlierTest(values: number[], threshold: number) {
   return (value: number) => Math.abs((value - mean) / stdDeviation) > threshold;
 }
 
-function buildOutlierTest(values: number[], config: EstimateOutlierDetectionConfig) {
+function buildOutlierTest(values: number[], config: EstimateOutlierDetectionConfig, sample: "price" | "quantity") {
   return config.method === "iqr"
-    ? buildIqrOutlierTest(values, config.threshold)
+    ? buildIqrOutlierTest(values, config.threshold, sample === "quantity")
     : buildZScoreOutlierTest(values, config.threshold);
 }
 
@@ -174,6 +189,31 @@ function buildLineGroups(
   return groups;
 }
 
+type QuantityEntry = { itemId: string; value: number };
+
+/**
+ * The unit a line's quantity is counted in: its code, else the unit an engine 1 line writes in its description
+ * (« m.l. », « Pce »), else none. Lines without a known unit compare among themselves.
+ */
+function quantityUnitKey(item: EstimateItem) {
+  return item.unit_code ?? normalizeMeasurementUnit(item.description).unitCode ?? "";
+}
+
+/** A quantity is a measure in its unit: 25 ml of pipe says nothing about 1 ens of equipment. */
+function collectQuantitiesByUnit(items: EstimateItem[]) {
+  const quantitiesByUnit = new Map<string, QuantityEntry[]>();
+  items.forEach((item) => {
+    if (item.item_type !== "line") return;
+    const value = toPositiveFiniteNumber(item.quantity);
+    if (value === null) return;
+    const unit = quantityUnitKey(item);
+    const entries = quantitiesByUnit.get(unit) ?? [];
+    entries.push({ itemId: item.id, value });
+    quantitiesByUnit.set(unit, entries);
+  });
+  return quantitiesByUnit;
+}
+
 function appendFlag(
   result: EstimateOutlierFlagsByItemId,
   itemId: string,
@@ -198,6 +238,10 @@ export function detectEstimateOutliers(input: {
   );
 
   const flagsByItemId: EstimateOutlierFlagsByItemId = {};
+  // A category may hold too few lines of a unit to compare them: they then compare with that unit's lines in the whole
+  // version, so that splitting by unit never leaves a quantity unchecked that the version can check.
+  const versionQuantitiesByUnit = collectQuantitiesByUnit(input.items);
+  const minimumSample = MINIMUM_SAMPLE_BY_METHOD[config.method];
 
   groups.forEach((groupItems) => {
     const unitPriceValues = groupItems
@@ -214,27 +258,10 @@ export function detectEstimateOutliers(input: {
         } => entry.value !== null
       );
 
-    const quantityValues = groupItems
-      .map((item) => ({
-        itemId: item.id,
-        value: toPositiveFiniteNumber(item.quantity),
-      }))
-      .filter(
-        (
-          entry
-        ): entry is {
-          itemId: string;
-          value: number;
-        } => entry.value !== null
-      );
-
     const isPriceOutlier = buildOutlierTest(
       unitPriceValues.map((entry) => entry.value),
-      config
-    );
-    const isQuantityOutlier = buildOutlierTest(
-      quantityValues.map((entry) => entry.value),
-      config
+      config,
+      "price"
     );
 
     unitPriceValues.forEach((entry) => {
@@ -242,9 +269,20 @@ export function detectEstimateOutliers(input: {
       appendFlag(flagsByItemId, entry.itemId, "price_outlier");
     });
 
-    quantityValues.forEach((entry) => {
-      if (!isQuantityOutlier(entry.value)) return;
-      appendFlag(flagsByItemId, entry.itemId, "quantity_outlier");
+    collectQuantitiesByUnit(groupItems).forEach((quantityValues, unit) => {
+      const sample =
+        quantityValues.length >= minimumSample
+          ? quantityValues
+          : versionQuantitiesByUnit.get(unit) ?? quantityValues;
+      const isQuantityOutlier = buildOutlierTest(
+        sample.map((entry) => entry.value),
+        config,
+        "quantity"
+      );
+      quantityValues.forEach((entry) => {
+        if (!isQuantityOutlier(entry.value)) return;
+        appendFlag(flagsByItemId, entry.itemId, "quantity_outlier");
+      });
     });
   });
 

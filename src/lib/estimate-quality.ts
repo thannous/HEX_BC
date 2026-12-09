@@ -76,7 +76,7 @@ export const ESTIMATE_QUALITY_FLAG_META: Record<
   quantity_outlier: {
     label: "Quantité atypique",
     description:
-      "La quantité est statistiquement atypique par rapport aux autres lignes comparées.",
+      "La quantité s’écarte nettement de celles des autres lignes de même unité.",
   },
   imposed_pu_below_computed: {
     label: "PU imposé sous le PU calculé",
