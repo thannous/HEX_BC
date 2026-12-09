@@ -83,6 +83,17 @@ describe("rankPostesForClue", () => {
     expect(ranked[0]?.reasons).toBe("EU Ø100 · PVC · ml · R+1");
   });
 
+  it("compares levels and zones each on its own: one that differs leaves the poste out, whatever the other", () => {
+    const sameZoneOtherLevel = poste("Tube PVC EU Ø100", "ml", ["R+2 zone 2"]);
+    const sameLevelOtherZone = poste("Tube PVC EU Ø100", "ml", ["R+1 zone 3"]);
+    const both = poste("Tube PVC EU Ø100", "ml", ["R+1 zone 2"]);
+    const levelOnly = poste("Tube PVC EU Ø100", "ml", ["R+1"]);
+    const ranked = rankPostesForClue(clueFromLabel("EU - PVC Ø100", { measure: "length", places: ["R+1", "Z2"] }),
+      [sameZoneOtherLevel, sameLevelOtherZone, levelOnly, both]);
+    expect(ranked.map(({ itemId }) => itemId)).toEqual([levelOnly.itemId, both.itemId]);
+    expect(ranked.find(({ itemId }) => itemId === both.itemId)?.reasons).toBe("EU Ø100 · PVC · ml · R+1 Z2");
+  });
+
   it("ranks nothing when nothing is readable: a unit alone, or no clue", () => {
     expect(rankPostesForClue(clue({ measure: "length" }), all)).toEqual([]);
     expect(rankPostesForClue(null, all)).toEqual([]);

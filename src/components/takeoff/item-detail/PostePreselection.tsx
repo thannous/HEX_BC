@@ -34,7 +34,7 @@ import styles from "./item-detail.module.css";
 const SHOWN = 6;
 
 type Pointed =
-  | { kind: "trait"; page: number; polylines: PlanTracePoint[][]; anchor: PlanTracePoint }
+  | { kind: "trait"; page: number; polylines: PlanTracePoint[][]; anchor: PlanTracePoint; useAxis?: boolean }
   | { kind: "label"; page: number; point: PlanTracePoint }
   | { kind: "stroke"; page: number; polylines: PlanTracePoint[][]; measure: PreselectionMeasure };
 
@@ -47,7 +47,7 @@ export type PreselectionChoice = {
   reasons: string;
   /** Where it was read: « « EU - PVC Ø100 » près du trait sélectionné, page 2 ». */
   source: string;
-  carry: Pick<HandCarry, "page" | "tool" | "anchor" | "points"> | null;
+  carry: Pick<HandCarry, "page" | "tool" | "anchor" | "useAxis" | "points"> | null;
 };
 export type PreselectionDecision = Omit<PreselectionChoice, "carry">;
 
@@ -110,7 +110,8 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
   const page = hand?.page ?? 0;
   // The stroke's points laid, never its tip following the pointer.
   const laid = hand?.tool === "trace" && hand.measure === "length" && hand.laid >= 2 ? JSON.stringify(hand.draft.slice(0, hand.laid)) : null;
-  const pointed = useMemo<Pointed | null>(() => (shown ? { kind: "trait", page, polylines: shown.polylines, anchor: shown.anchor }
+  const pointed = useMemo<Pointed | null>(() => (shown ? { kind: "trait", page, polylines: shown.polylines, anchor: shown.anchor,
+    useAxis: shown.axis?.taken }
     : tappedAt ? { kind: "label", page, point: tappedAt }
       : laid ? { kind: "stroke", page, polylines: [JSON.parse(laid) as PlanTracePoint[]], measure: "length" } : null), [laid, page, shown, tappedAt]);
 
@@ -128,10 +129,11 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
 
   const clue = useMemo(() => (pointed && size && labels && labels !== "failed" && labels.status === "read"
     ? clueOf(pointed, labels, size, planName) : null), [labels, planName, pointed, size]);
-  const listKey = lines.map((line) => line.itemId).join("|");
-  // The list's postes as the ranking reads them, read again only when the list changes (the detail makes a new array each render).
+  // The list's postes as the ranking reads them, read again only when what it reads changes (the detail makes a new array
+  // each render): a list read again with the same postes but another designation, section or unit ranks again.
   const toPoste = ({ itemId: id, label, sectionPath, expectedUnit }: ItemDetailLine) => ({ itemId: id, label, sectionPath, expectedUnit });
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the list's postes, not by the array that carries them
+  const listKey = JSON.stringify(lines.map(toPoste));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by what the ranking reads, not by the array that carries it
   const postes = useMemo(() => lines.map(toPoste), [listKey]);
   const matches = useMemo<PosteMatch[]>(() => rankPostesForClue(clue, postes), [clue, postes]);
   const labelOf = useMemo(() => new Map(postes.map((poste) => [poste.itemId, poste.label])), [postes]);
@@ -142,7 +144,8 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
     // The run is selected again from its own point nearest the tap: whatever the pointer's reach, the same run.
     const anchor = pointed.kind === "trait" && size ? toNormal(nearestOnPolylines(pointed.polylines.map((points) => toPage(points, size)),
       toPage([pointed.anchor], size)[0]!), size) : null;
-    const carry = pointed.kind === "trait" ? { page: pointed.page, tool: "follow" as const, anchor: anchor ?? pointed.anchor, points: [] }
+    const carry = pointed.kind === "trait" ? { page: pointed.page, tool: "follow" as const, anchor: anchor ?? pointed.anchor,
+      useAxis: pointed.useAxis, points: [] }
       : pointed.kind === "label" ? { page: pointed.page, tool: "follow" as const, anchor: null, points: [] }
         : { page: pointed.page, tool: "trace" as const, anchor: null, points: pointed.polylines[0] ?? [] };
     onChoose({ itemId: match.itemId, label: labelOf.get(match.itemId) ?? "Poste", reasons: match.reasons, source, carry });
@@ -181,8 +184,9 @@ export function PostePreselection({ lines, itemId, planName, decision, onChoose,
           : "Aucun texte lisible sur cette page : la liste reste dans son ordre."
           : !clue ? `Aucun libellé de réseau ou de diamètre lisible ${SOURCE_WORDS[pointed.kind]} : la liste reste dans son ordre.`
             : !matches.length ? `« ${clue.printed} » : aucun poste compatible dans la liste chargée.` : null;
-  // A tap that found neither a run nor a label (after a take, beside the plan) says nothing.
-  const quiet = pointed?.kind === "label" && !clue;
+  // A tap in an empty spot of a page whose labels were read (after a take, beside the plan) says nothing; a page whose
+  // labels cannot be read says why, and a reading under way waits silently.
+  const quiet = pointed?.kind === "label" && !clue && (!labels || (labels !== "failed" && labels.status === "read")) && Boolean(reader);
   if ((!pointed || quiet) && !decision) return null;
   return (
     <div className="border-b border-border-subtle" data-testid="postes-compatibles">

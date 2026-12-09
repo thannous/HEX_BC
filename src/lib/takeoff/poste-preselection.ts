@@ -172,10 +172,21 @@ function measureFacet(clue: PlanClue, poste: PosteKey): Facet {
   return poste.measure === clue.measure ? { score: 1, words: MEASURE_WORDS[clue.measure] } : "conflict";
 }
 
+/**
+ * Levels and zones compared each on its own: one both sides name and that differs is a conflict, even when the other
+ * agrees (a sheet « R+1 zone 2 » and a poste under « R+2 zone 2 »).
+ */
 function placeFacet(clue: PlanClue, poste: PosteKey): Facet {
-  if (!clue.places.length || !poste.places.length) return null;
-  const shared = poste.places.filter((place) => clue.places.includes(place));
-  return shared.length ? { score: 2, words: shared.join(" ") } : "conflict";
+  const shared: string[] = [];
+  for (const zone of [false, true]) {
+    const ours = clue.places.filter((place) => place.startsWith("Z") === zone);
+    const theirs = poste.places.filter((place) => place.startsWith("Z") === zone);
+    if (!ours.length || !theirs.length) continue;
+    const common = theirs.filter((place) => ours.includes(place));
+    if (!common.length) return "conflict";
+    shared.push(...common);
+  }
+  return shared.length ? { score: 2, words: shared.join(" ") } : null;
 }
 
 /** Whether a clue has anything to compare: a network, a size or a material (a unit alone ranks nothing). */

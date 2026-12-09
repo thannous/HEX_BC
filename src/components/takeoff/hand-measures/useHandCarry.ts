@@ -25,11 +25,13 @@ export type HandCarry = {
   tool: "follow" | "trace";
   /** « Suivre un trait »: where the run was selected, normalised; null for a printed label tapped (the tool alone). */
   anchor: PlanTracePoint | null;
+  /** « Suivre un trait » on a pipe drawn by its two faces: its axis (true) or its face (false, « Prendre le bord »). */
+  useAxis?: boolean;
   /** « Tracer »: the stroke in progress, normalised. */
   points: readonly PlanTracePoint[];
 };
 
-type Select = (point: PlanPagePoint, tolerance: number) => { kind: "selected" } | { kind: "take" } | { kind: "said"; sentence: string } | null;
+type Select = (point: PlanPagePoint, tolerance: number, useAxis?: boolean) => { kind: "selected" } | { kind: "take" } | { kind: "said"; sentence: string } | null;
 
 /**
  * Applies a carry once the chosen poste's tracés are read and it may draw there: the tool first (a page asking its scale
@@ -60,7 +62,9 @@ export function useHandCarry({ carry, itemId, plan, page, ready, tool, setTool, 
     }
     if (!carry.anchor || strokesRefused) return finish();
     if (!index) return;
-    const outcome = select(toPagePoint(carry.anchor, index.strokes.pageSize), screenToleranceInPoints(handPickTolerancePx("mouse"), scale));
+    // The face or the axis as the member chose it, never the default pick replayed from the point alone.
+    const outcome = select(toPagePoint(carry.anchor, index.strokes.pageSize), screenToleranceInPoints(handPickTolerancePx("mouse"), scale),
+      carry.useAxis);
     if (outcome?.kind === "said") say(outcome.sentence);
     finish();
   }, [carry, index, itemId, layDraft, onCarried, page, plan, ready, say, scale, select, setTool, strokesRefused, tool]);

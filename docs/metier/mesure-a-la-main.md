@@ -59,43 +59,19 @@ message qui suit offre « Rétablir ».
 
 ## Postes compatibles
 
-Le chiffreur peut pointer avant de savoir à quel poste va le tuyau. En tête de la
-« Liste des postes », « Postes compatibles » range les postes de la liste chargée
-où peut aller ce qu'il pointe :
+En tête de la « Liste des postes », « Postes compatibles » range les postes
+chargés où peut aller ce que le chiffreur pointe (trait de « Suivre un trait »,
+tracé en cours, libellé touché), d'après les libellés de tuyau imprimés à côté
+(« EU - PVC Ø100 ») et la désignation puis les sections des postes. Un poste est
+proposé si son réseau, son diamètre ou son matériau concorde et qu'aucun critère
+lu des deux côtés ne diffère : réseau (EU n'est pas EV), diamètre (DN et Ø du
+même tube), matériau, unité (un trait va à un poste en mètres), niveau et zone,
+chacun à part.
 
-- un trait sélectionné par « Suivre un trait » ;
-- le tracé en cours de « Tracer », à partir de deux points posés ;
-- un libellé imprimé touché avec « Suivre un trait ».
-
-L'écran lit les libellés de tuyau imprimés à côté, à trois hauteurs de texte au
-plus (« EU - PVC Ø100 »), avec les lecteurs du métré vectoriel. Les postes sont
-lus dans leur désignation, puis dans leurs sections. Un poste est proposé quand
-son réseau, son diamètre ou son matériau concorde, et qu'aucun critère lu des deux
-côtés ne diffère :
-
-- le **réseau** : EU et EV sont deux réseaux ; « EU/EV » imprimé les tient tous les
-  deux ;
-- le **diamètre** : un DN et un Ø qui désignent le même tube concordent ;
-- le **matériau** ;
-- l'**unité** : un trait ou un tracé va à un poste en mètres, jamais à un poste à
-  l'unité ni à un forfait ;
-- le **niveau** ou la **zone** de la feuille : ceux que donne le nom du plan, sinon le
-  seul niveau imprimé sur la page, quand le poste en nomme un.
-
-Chaque poste dit pourquoi : « EU Ø100 · PVC · ml · R+1 ». Le premier est
-présélectionné : son bouton, ou O, ouvre ce poste sur la même page. Il garde ce qui
-était pointé :
-
-- le même trait, sélectionné de nouveau à son point le plus proche de la tape ;
-- ou le tracé en cours.
-
-Le chiffreur le prend ensuite comme d'habitude (« Prendre ce parcours » ou
-Entrée, « Terminer », puis « Retenir »). Rien n'est pris, enregistré ni retenu sans
-son geste. Le choix et sa source (« d'après « EU - PVC Ø100 » près du trait
-sélectionné, page 2 ») restent affichés sur les postes suivants, jusqu'à
-« Effacer » ou un autre choix. La fenêtre de la liste, fermée, s'ouvre quand un
-pointage propose des postes. Quand rien n'est lisible, la liste garde son ordre et
-une ligne dit pourquoi.
+Chaque poste dit pourquoi (« EU Ø100 · PVC · ml · R+1 »). Le premier,
+présélectionné, s'ouvre par son bouton ou O sur la même page avec le même trait
+(son bord s'il était choisi) ou le tracé en cours, sans rien prendre. Le choix
+reste affiché jusqu'à « Effacer » ; une page illisible le dit.
 
 ## Un poste en m²
 
@@ -275,15 +251,10 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 
 ## Limites connues
 
-- « Postes compatibles » :
-  - il ne range que les postes de la liste déjà chargée ;
-  - il ne lit ni un libellé porté par une longue ligne de rappel, ni une page qui
-    masque un calque ;
-  - il ne s'offre que sur un poste qui a les outils à la main (un poste en mètres) ;
-  - un repère n'y conduit pas encore ;
-  - un chemin entre deux tapes n'est reporté que par son premier trait ;
-  - une page qui demande d'abord son échelle ne garde pas le trait ;
-  - un tracé déjà enregistré ne change pas de poste.
+- « Postes compatibles » : postes chargés, poste en mètres ; ni libellé sur une
+  longue ligne de rappel, ni calque masqué, ni repère ; d'un chemin entre deux
+  tapes, seul le premier trait est reporté, et rien sur une page qui demande son
+  échelle.
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
   Deux surfaces qui se recouvrent sont comptées deux fois.
 - « Remplir une zone » ne distingue pas une porte ouverte d'un mur (l'aperçu montre

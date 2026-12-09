@@ -390,7 +390,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const index = pageStrokes.status === "read" ? pageStrokes.index : null;
   // « Remplir une zone » finds the zone in the page's strokes: not offered where they are known not to be read.
   const fillRefusal = gestures.includes("fill") ? handFillRefusal(pageStrokes) : null;
-  const followTool = useHandFollow({ index, size, active: tool === "follow" });
+  const followTool = useHandFollow({ index, size, active: tool === "follow", page });
   const sayCarried = useCallback((text: string) => { setNotice({ text, tone: "neutral" }); setAnnouncement(text); }, []);
   const layCarried = useCallback((points: PlanTracePoint[]) => setDraft({ page, points }), [page]);
 
@@ -772,6 +772,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     if (tool === "follow" || tool === "fill") {
+      // A printed label is read without the page's strokes: noted before they are waited for or refused.
+      if (tool === "follow") followTool.noteTap(point);
       if (pageStrokes.status === "reading" || pageStrokes.status === "idle") {
         setWaiting({ page, point, kind, tool });
         setNotice({ text: SAY.tapWaits, tone: "neutral" });

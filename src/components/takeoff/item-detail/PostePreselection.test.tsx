@@ -89,6 +89,50 @@ describe("PostePreselection", () => {
     expect(onReveal).not.toHaveBeenCalled();
   });
 
+  it("carries the face of a two-face pipe as the member chose it (« Prendre le bord »), not its axis", async () => {
+    const value = hand({ polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100) });
+    const follow = (value as unknown as { follow: { shown: { axis: unknown } } }).follow;
+    follow.shown.axis = { taken: false, widthPt: 4 };
+    const { onChoose } = show(value);
+    fireEvent.click(await screen.findByTestId("poste-preselectionne"));
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ carry: expect.objectContaining({ tool: "follow", useAxis: false }) }));
+  });
+
+  it("ranks again when the list is read again with the same postes but another unit, designation or section", async () => {
+    const value = hand({ polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100) });
+    const view = (list: readonly ItemDetailLine[]) => (
+      <HandMeasuresContext.Provider value={value}>
+        <PostePreselection lines={list} itemId="p-ef" planName="Plomberie" decision={null} onChoose={vi.fn()} onClear={vi.fn()} />
+      </HandMeasuresContext.Provider>
+    );
+    const { rerender } = render(view(lines));
+    expect(await screen.findByTestId("poste-preselectionne")).toHaveTextContent("Tube PVC EU Ø100");
+    // The same ids: « p-eu100 » is now counted in units, « p-eu100-nu » a PVC tube.
+    rerender(view(lines.map((entry) => entry.itemId === "p-eu100" ? line("p-eu100", "Tube PVC EU Ø100", "u", ["Plomberie", "R+1"])
+      : entry.itemId === "p-eu100-nu" ? line("p-eu100-nu", "Tube PVC EU Ø100 neuf", "ml") : entry)));
+    await waitFor(() => expect(screen.getByTestId("poste-preselectionne")).toHaveTextContent("Tube PVC EU Ø100 neuf"));
+    expect(within(screen.getByRole("region", { name: "Postes compatibles" })).queryByText("EU Ø100 · PVC · ml · R+1")).toBeNull();
+  });
+
+  it("says why a tap on a page without readable text ranks nothing, and stays silent on an empty spot of a page read", async () => {
+    const tapped = (reader: () => Promise<unknown>) => ({
+      tool: "follow", page: 2, measure: "length", laid: 0, draft: [],
+      frame: { page: 2, size: SIZE, printedLabels: reader },
+      follow: { shown: null, tappedAt: at(400, 250) },
+    }) as unknown as HandMeasuresContextValue;
+    show(tapped(async () => ({ status: "none", reason: "no_text" })));
+    expect(await screen.findByRole("status")).toHaveTextContent("Aucun texte lisible sur cette page : la liste reste dans son ordre.");
+    cleanup();
+    show(tapped(async () => { throw new Error("pdf"); }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Libellés du plan non lus : la liste reste dans son ordre.");
+    cleanup();
+    const read = vi.fn(printedLabels);
+    show(tapped(read));
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await read.mock.results[0]!.value;
+    await waitFor(() => expect(screen.queryByTestId("postes-compatibles")).toBeNull());
+  });
+
   it("keeps the choice and its source in view on the next poste, until cleared", () => {
     const { onClear } = show(hand(null), { itemId: "p-eu100", label: "Tube PVC EU Ø100", reasons: "EU Ø100 · PVC · ml",
       source: "« EU - PVC Ø100 » près du trait sélectionné, page 2" });

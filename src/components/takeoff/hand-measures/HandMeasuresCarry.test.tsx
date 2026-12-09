@@ -1,12 +1,14 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresScope } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
-import type { HandCarry } from "@/components/takeoff/hand-measures/useHandCarry";
+import { useHandCarry, type HandCarry } from "@/components/takeoff/hand-measures/useHandCarry";
+import { useHandFollow } from "@/components/takeoff/hand-measures/useHandFollow";
 import { WorkspaceToolbar } from "@/components/workspace";
 import type { PlanTracesClient } from "@/lib/takeoff/plan-traces/client";
+import type { DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 
 import { at, card, double, frame, ITEM, OTHER_ITEM, page, PLAN, PROJECT, setUpHandMeasuresTests, target } from "./HandMeasures.test-utils";
 
@@ -61,5 +63,27 @@ describe("a poste chosen in « Postes compatibles »", () => {
       expect(onCarried).not.toHaveBeenCalled();
       unmount();
     }
+  });
+});
+
+describe("what « Postes compatibles » reads and carries", () => {
+  it("selects again the face of a two-face pipe the member chose, not its axis", () => {
+    const select = vi.fn(() => ({ kind: "selected" as const }));
+    const index = { strokes: { pageSize: { width: 1000, height: 500 } } } as unknown as DrawnSelectionIndex;
+    const props = { carry: carry({ useAxis: false }), itemId: ITEM, plan: `${PLAN.logicalId}|${PLAN.contentSha256}`, page: 1, ready: true,
+      tool: "follow" as const, setTool: vi.fn(), index, strokesRefused: false, select, scale: 1, layDraft: vi.fn(), say: vi.fn() };
+    const { rerender } = renderHook((value: typeof props) => useHandCarry(value), { initialProps: props });
+    // The tool first, then (drawn again) the selection.
+    rerender({ ...props, setTool: vi.fn() });
+    expect(select).toHaveBeenCalledWith(expect.anything(), expect.any(Number), false);
+  });
+
+  it("notes a tap of « Suivre un trait » on its page before the page's strokes are read, and forgets it on another page", () => {
+    const { result, rerender } = renderHook((props: { page: number }) => useHandFollow({ index: null, size: null, active: true, page: props.page }),
+      { initialProps: { page: 1 } });
+    act(() => result.current.noteTap(at(400, 250)));
+    expect(result.current.tappedAt).toEqual(at(400, 250));
+    rerender({ page: 2 });
+    expect(result.current.tappedAt).toBeNull();
   });
 });

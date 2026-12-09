@@ -63,14 +63,17 @@ type Update = FollowSelection | null | ((value: FollowSelection | null) => Follo
 const sameTrace = (left: readonly PlanTracePoint[], right: readonly PlanTracePoint[]) => left.length === right.length
   && left.every((point, index) => Math.abs(point.x - right[index]!.x) < 1e-9 && Math.abs(point.y - right[index]!.y) < 1e-9);
 
-export function useHandFollow({ index, size, active }: { index: DrawnSelectionIndex | null; size: PlanPageSize | null; active: boolean }) {
+export function useHandFollow({ index, size, active, page }: {
+  index: DrawnSelectionIndex | null; size: PlanPageSize | null; active: boolean; page: number;
+}) {
   // A selection belongs to its tool and to the strokes it was made on: kept with them, it is read through them, so a tap
   // made the instant the strokes arrive is never undone by a late clean-up (an effect would run after the tap).
   const [held, setHeld] = useState<{ index: DrawnSelectionIndex | null; selection: FollowSelection | null }>({ index: null, selection: null });
   if (!active && held.selection) setHeld({ index: held.index, selection: null });
   const selection = active && held.index === index ? held.selection : null;
-  // The last tap of the tool, whatever it found (a printed label, where no stroke is): « Postes compatibles » reads there.
-  const [tapped, setTapped] = useState<{ index: DrawnSelectionIndex; point: PlanPagePoint } | null>(null);
+  // The last tap of the tool on its page, normalised, whatever it found (a printed label, where no stroke is), noted before
+  // the page's strokes are read or refused (a scan with a text layer, a page too dense): « Postes compatibles » reads there.
+  const [tapped, setTapped] = useState<{ page: number; point: PlanTracePoint } | null>(null);
   if (!active && tapped) setTapped(null);
   const setSelection = useCallback((next: Update) => setHeld((current) => ({ index,
     selection: typeof next === "function" ? next(current.index === index ? current.selection : null) : next })), [index]);
@@ -125,7 +128,8 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
       points: points.map((entry) => ({ x: entry.x / pageSize.width, y: entry.y / pageSize.height })) }, point, pageSize) <= tolerance);
   }, [index, polylinesOf, selection]);
 
-  const selectAt = useCallback((point: PlanPagePoint, tolerance: number): Outcome => {
+  /** `useAxis`: on a two-face pipe, its axis (the default) or, false, the face (« Prendre le bord » chosen before). */
+  const selectAt = useCallback((point: PlanPagePoint, tolerance: number, useAxis = true): Outcome => {
     if (!index) return { kind: "said", sentence: SAY.readingStrokes };
     const listed = index.candidates(point, tolerance);
     const picked = index.pickAxis(point, tolerance);
@@ -134,14 +138,17 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     if ((axis ?? listed[0])?.unfit) return { kind: "said", sentence: DRAWN_SELECTION_REFUSALS.tooDetailed };
     const candidates = listed.filter((run) => !run.unfit);
     if (!candidates.length && !axis) return { kind: "said", sentence: SAY.noStrokeHere };
-    choose({ kind: "run", anchor: point, candidates, index: 0, axis, useAxis: axis !== null });
+    // The face is kept only where there is one to take.
+    choose({ kind: "run", anchor: point, candidates, index: 0, axis, useAxis: axis !== null && (useAxis || !candidates.length) });
     return { kind: "selected" };
   }, [choose, index]);
+
+  /** Notes where the tool was tapped on its page, normalised, before anything is read there. */
+  const noteTap = useCallback((point: PlanTracePoint) => setTapped({ page, point }), [page]);
 
   /** A tap of the tool on the plan, in page points: select, take, or the way between two taps. */
   const tap = useCallback((point: PlanPagePoint, tolerance: number): Outcome => {
     if (!index) return { kind: "said", sentence: SAY.readingStrokes };
-    setTapped({ index, point });
     if (!selection || selection.kind === "style") return selectAt(point, tolerance);
     if (onSelection(point, tolerance)) return { kind: "take" };
     const found = index.path(selection.anchor, point, tolerance);
@@ -263,8 +270,7 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
       anchor: pageSize ? { x: base.anchor.x / pageSize.width, y: base.anchor.y / pageSize.height } : { x: 0, y: 0 },
     };
   }, [index, polylinesOf, selection, toTrace]);
-  const tappedAt = useMemo(() => (active && tapped && tapped.index === index
-    ? { x: tapped.point.x / index.strokes.pageSize.width, y: tapped.point.y / index.strokes.pageSize.height } : null), [active, index, tapped]);
+  const tappedAt = active && tapped && tapped.page === page ? tapped.point : null;
 
   /** The run or the axis under a hovering pointer, before any tap: what a tap there would select. */
   const previewAt = useCallback((point: PlanPagePoint, tolerance: number): PlanTracePoint[] | null => {
@@ -275,7 +281,7 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
 
   // `select`: a selection made for the member (a poste chosen in « Postes compatibles »), never a take: a selection already
   // there is left as it is.
-  const select = useCallback((point: PlanPagePoint, tolerance: number): Outcome | null => (selection ? null : selectAt(point, tolerance)),
-    [selectAt, selection]);
-  return { selection, shown, tappedAt, tap, select, nextCandidate, toggleAxis, nextPath, sameStyle, back, clear, letGo, previewAt };
+  const select = useCallback((point: PlanPagePoint, tolerance: number, useAxis?: boolean): Outcome | null =>
+    (selection ? null : selectAt(point, tolerance, useAxis)), [selectAt, selection]);
+  return { selection, shown, tappedAt, tap, noteTap, select, nextCandidate, toggleAxis, nextPath, sameStyle, back, clear, letGo, previewAt };
 }
