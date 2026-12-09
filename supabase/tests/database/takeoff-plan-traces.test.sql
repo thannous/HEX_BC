@@ -614,6 +614,71 @@ select is(public.read_takeoff_plan_traces(pg_temp.f(20), pg_temp.f(100), pg_temp
 reset role;
 update public.tenants set is_active = true where id in (select tenant_id from public.tenant_memberships where user_id = pg_temp.f(1));
 
+-- Surface overlap at the authenticated writer. Page 8 is square here so the coordinates
+-- below are exact paper points on a 1024-point sheet. The same request can remove and add.
+create function pg_temp.rect(x1 int, y1 int, x2 int, y2 int) returns jsonb language sql immutable as $$
+  select jsonb_agg(jsonb_build_object('x', x / 1024.0, 'y', y / 1024.0) order by n)
+  from (values (1,x1,y1),(2,x2,y1),(3,x2,y2),(4,x1,y2)) v(n,x,y)
+$$;
+create function pg_temp.surfaces(intent int, revision int, variadic gestures jsonb[]) returns jsonb language sql as $$
+  select pg_temp.edit(20, pg_temp.command(intent, revision, to_jsonb(gestures), pg_temp.page(8) ||
+    '{"geometry":{"version":1,"view_box":[0,0,1024,1024],"width":1024,"height":1024,"rotation":0,"user_unit":1}}'::jsonb))
+$$;
+select ok(not has_schema_privilege(r, 'takeoff_geo', 'USAGE'), r || ' has no spatial schema access')
+from unnest(array['anon','authenticated','service_role']) r;
+select ok(not has_function_privilege(r, f, 'EXECUTE'), r || ' cannot invoke ' || f)
+from unnest(array['anon','authenticated','service_role']) r cross join unnest(array[
+  'private.takeoff_trace_polygon(jsonb,float8,float8,boolean)',
+  'private.takeoff_trace_surface_overlap(uuid,uuid,uuid,uuid,float8,float8)']) f;
+
+-- Fresh postes: earlier cases have already sent some of their measurements.
+insert into public.takeoff_list_items (id, tenant_id, project_id, origin_kind, created_in_revision, created_by)
+select pg_temp.f(i), pg_temp.f(10), pg_temp.f(20), 'manual', 1, pg_temp.f(1) from unnest(array[304,305]) i;
+
+-- This admin belongs to both companies, with the other one active.
+insert into public.tenant_memberships (tenant_id,user_id,role,is_default) values (pg_temp.f(10),pg_temp.f(5),'admin',false);
+select pg_temp.sign_in(5);
+set local role authenticated;
+select throws_ok($$select pg_temp.surfaces(920,0,pg_temp.add(14000,304,'surface',pg_temp.rect(0,0,256,256)))$$,
+  '42501','TAKEOFF_TRACES_FORBIDDEN','inactive company forbids the direct writer even for its admin');
+reset role;
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(pg_temp.surfaces(920,0,pg_temp.add(14000,304,'surface',pg_temp.rect(0,0,256,256))) ->> 'outcome',
+  'applied','first hand surface');
+select throws_ok($$select pg_temp.surfaces(921,1,pg_temp.add(14001,304,'surface',pg_temp.rect(0,0,256,256),'drawing'))$$,
+  '22023','TAKEOFF_TRACES_FILL_OVERLAP','identical outline of the same poste, even from the drawing');
+select is(pg_temp.surfaces(921,1,pg_temp.add(14001,305,'surface',pg_temp.rect(0,0,256,256))) ->> 'outcome',
+  'applied','identical outline of a different poste still allowed');
+select is(pg_temp.surfaces(922,2,pg_temp.add(14002,304,'surface',pg_temp.rect(251,0,280,256))) ->> 'outcome',
+  'applied','5-point band ignored even above ten percent of the smaller surface');
+select throws_ok($$select pg_temp.surfaces(923,3,pg_temp.add(14003,304,'surface',pg_temp.rect(5,5,10,10)))$$,
+  '22023','TAKEOFF_TRACES_FILL_OVERLAP','a narrow part covering most of the smaller surface counts');
+select is(pg_temp.surfaces(923,3,pg_temp.add(14003,304,'surface',pg_temp.rect(0,0,256,256)),pg_temp.remove(14000)) ->> 'outcome',
+  'applied','a replacement can precede its removal in the same command');
+select throws_ok($$select pg_temp.surfaces(924,4,pg_temp.add(14004,304,'surface',pg_temp.rect(512,0,640,128)),
+  pg_temp.add(14005,304,'surface',pg_temp.rect(512,0,640,128)))$$,
+  '22023','TAKEOFF_TRACES_FILL_OVERLAP','overlapping new surfaces in one batch roll it back');
+select is(pg_temp.state(8),4,'refused batch leaves revision intact');
+select is(pg_temp.surfaces(924,4,pg_temp.add(14004,304,'surface',pg_temp.rect(512,0,712,200)),
+  pg_temp.add(14005,304,'surface',pg_temp.rect(512,360,712,560))) ->> 'outcome','applied','two separate measured surfaces');
+select throws_ok($$select pg_temp.surfaces(925,5,pg_temp.add(14006,304,'surface',pg_temp.rect(512,185,712,375)))$$,
+  '22023','TAKEOFF_TRACES_FILL_OVERLAP','two 15-point strips together cover over ten percent of the new surface');
+select throws_ok($$select pg_temp.surfaces(925,5,pg_temp.add(14006,305,'surface',pg_temp.rect(256,280,456,480)),
+  pg_temp.add(14007,305,'surface',pg_temp.rect(436,280,636,480)))$$,
+  '22023','TAKEOFF_TRACES_FILL_OVERLAP','exactly ten percent of the smaller area counts');
+select is(pg_temp.surfaces(925,5,pg_temp.add(14006,305,'surface',pg_temp.rect(256,280,456,480)),
+  pg_temp.add(14007,305,'surface',pg_temp.rect(437,280,637,480))) ->> 'outcome','applied','just below ten percent');
+-- A U with a 32-point notch. Four points along either side of the notch make over 10% together;
+-- each intersection component is a thin band and covers less than half of either surface.
+select is(pg_temp.surfaces(926,6,pg_temp.add(14008,305,'surface',
+  '[{"x":0,"y":0.5},{"x":0.5,"y":0.5},{"x":0.5,"y":1},{"x":0.28125,"y":1},{"x":0.28125,"y":0.625},
+    {"x":0.25,"y":0.625},{"x":0.25,"y":1},{"x":0,"y":1}]'), pg_temp.add(14009,305,'surface',pg_temp.rect(252,800,292,864)))
+  ->> 'outcome','applied','disconnected wall bands of a concave outline are tested individually');
+select is(pg_temp.surfaces(927,7,pg_temp.add(14010,304,'surface',pg_temp.rect(700,800,706,806)),
+  pg_temp.add(14011,304,'surface',pg_temp.rect(703,800,709,806))) ->> 'outcome','applied','a thin piece of exactly half counts as a band');
+reset role;
+
 -- 6 (deletion). The test-data purge deletes an affaire with tracés, scales, states, commands and journal (the cascade runs
 --    past the direct-write refusal as the tables' owner).
 insert into private.test_data_tenants (tenant_id, label, retention_days) values (pg_temp.f(10), 'Tracés à la main (fictif)', 1);

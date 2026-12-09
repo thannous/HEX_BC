@@ -280,7 +280,8 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 Avant d'enregistrer un tracé (« Terminer », « Enregistrer la zone », « Prendre »,
 « Rétablir »), l'écran le compare aux tracés déjà retenus sur la page, de tous
 les postes, et aux autres parcours de la même prise. Le serveur refait la même
-comparaison quand il reçoit le tracé : c'est elle qui décide.
+comparaison à la réception. La base refuse aussi le recouvrement des surfaces du
+même poste au moment d’enregistrer la commande.
 
 - Deux longueurs se recouvrent quand l'une court à moins de 0,5 mm de papier de
   l'autre sur au moins 10 mm de papier d'affilée (50 cm au 1/50, 1 m au 1/100).
@@ -328,14 +329,14 @@ comparaison quand il reçoit le tracé : c'est elle qui décide.
   plan suspend les nouveaux tracés ; ceux posés restent. L'échelle s'y pose à la
   main.
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
-  Deux surfaces retenues « quand même » l'une sur l'autre sont comptées deux fois.
+  Deux postes peuvent compter la même surface « quand même ».
 - Le recouvrement de deux longueurs n'est pas vu sous 10 mm de papier commun, ni
   au-delà de 0,5 mm d'écart : deux tracés à main levée du même tuyau sans
   l'accroche peuvent s'écarter davantage et compter deux fois. Au 1/100, deux
   tuyaux à 5 cm (0,5 mm de papier) l'un de l'autre se recouvrent. Les deux bords
   d'un même tuyau, pris chacun par un poste, ne se recouvrent pas.
-- La reprise des tracés sur une nouvelle révision du plan ne passe pas par cette
-  comparaison : son aperçu montre les tracés déjà présents sur la nouvelle copie.
+- La reprise sur une nouvelle révision classe « à revoir » les surfaces qui
+  recouvrent leur poste. Les autres tracés reportables restent disponibles.
 - « Remplir une zone » ne distingue pas une porte ouverte d'un mur (l'aperçu montre
   la fuite) ; une pièce ouverte sur l'extérieur est en général refusée. Un écart
   entre murs de plus d'un demi-point de papier plus la demi-épaisseur du trait

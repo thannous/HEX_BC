@@ -637,7 +637,7 @@ export async function applyPlanTracesRevisionTransfer(
       seen_revision: currentRevision,
     };
 
-    // The tracés already on the new copy are shown by this transfer's own preview, confirmed there: no overlap gate here.
+    // The transfer preview classifies same-poste surface overlaps. The RPC enforces their refusal under its page lock.
     const result = await editPlanTraces(projectId, command, { overlapCheck: false });
     if (result.outcome === "stale") {
       return {

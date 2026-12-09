@@ -1,9 +1,9 @@
 import { difference, intersection, union } from "polyclip-ts";
 
 import { PLAN_TRACE_LIMITS, type PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
-import { areaInSquarePoints, planTraceShapeProblem, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { planTraceShapeProblem, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
-import { roomOutlineIntersectionPieces } from "@/lib/takeoff/vectors/room-outlines";
+import { outlineRingArea, roomOutlineIntersectionPieces } from "@/lib/takeoff/vectors/room-outlines";
 
 /**
  * Whether a tracé about to be kept measures again what a tracé already kept on the same page measures, for any poste:
@@ -307,12 +307,14 @@ const ringPerimeter = (ring: Ring) => ring.reduce((sum, point, index) => {
   const next = ring[(index + 1) % ring.length]!;
   return sum + Math.hypot(next[0] - point[0], next[1] - point[1]);
 }, 0);
-const ringArea = (ring: Ring) => Math.abs(ring.reduce((sum, [x, y], index) => {
-  const [nx, ny] = ring[(index + 1) % ring.length]!;
-  return sum + x * ny - nx * y;
-}, 0)) / 2;
+// The same relative tolerance as the SQL writer for strict and inclusive thresholds on floating-point areas.
+const SURFACE_RELATIVE_EPSILON = 1e-12;
+const exceeds = (value: number, threshold: number) => value > threshold * (1 + SURFACE_RELATIVE_EPSILON);
+const enoughShare = (shared: number, area: number) =>
+  area > 0 && shared >= area * HAND_FILL_OVERLAP_MIN_SHARE * (1 - SURFACE_RELATIVE_EPSILON);
+
 /** A piece of a surface too thin to count: a band no thicker than HAND_FILL_OVERLAP_MIN_THICKNESS_PT. */
-const band = (area: number, perimeter: number) => 2 * area <= HAND_FILL_OVERLAP_MIN_THICKNESS_PT * perimeter;
+const band = (area: number, perimeter: number) => !exceeds(2 * area, HAND_FILL_OVERLAP_MIN_THICKNESS_PT * perimeter);
 
 /**
  * What a zone shares with each surface whose box meets its own, the D88 way: the pieces that count (thicker than a
@@ -322,15 +324,15 @@ export function surfaceShares(zone: readonly PlanTracePoint[], surfaces: Readonl
   size: PlanPageSize) {
   const ring = ringOf(zone, size);
   const zoneBox = boxOf(ring);
-  const zoneArea = areaInSquarePoints(zone, size);
+  const zoneArea = outlineRingArea(ring);
   const shares = surfaces.map((surface) => {
     const outline = ringOf(surface.points, size);
     const box = boxOf(outline);
     if (box.x0 >= zoneBox.x1 || box.x1 <= zoneBox.x0 || box.y0 >= zoneBox.y1 || box.y1 <= zoneBox.y0) return { shared: 0, area: 0, rings: [] as Ring[] };
-    const area = areaInSquarePoints(surface.points, size);
+    const area = outlineRingArea(outline);
     try {
       const pieces = roomOutlineIntersectionPieces(ring, outline).filter((piece) => piece.area > 0
-        && (!band(piece.area, piece.perimeter) || 2 * piece.area > area || 2 * piece.area > zoneArea));
+        && (!band(piece.area, piece.perimeter) || exceeds(2 * piece.area, Math.min(area, zoneArea))));
       return { shared: pieces.reduce((sum, piece) => sum + piece.area, 0), area, rings: pieces.map((piece) => piece.outline) };
     } catch {
       return { shared: 0, area, rings: [] as Ring[] };
@@ -347,10 +349,10 @@ export function overlappedSurfaces(shares: ReturnType<typeof surfaceShares>) {
   const { zoneArea, shares: list } = shares;
   const alone = list.flatMap((share, index) => {
     const smaller = Math.min(zoneArea, share.area);
-    return smaller > 0 && share.shared >= HAND_FILL_OVERLAP_MIN_SHARE * smaller ? [index] : [];
+    return enoughShare(share.shared, smaller) ? [index] : [];
   });
   const covered = list.reduce((sum, share) => sum + share.shared, 0);
-  if (zoneArea > 0 && covered >= HAND_FILL_OVERLAP_MIN_SHARE * zoneArea) return list.flatMap((share, index) => (share.shared > 0 ? [index] : []));
+  if (enoughShare(covered, zoneArea)) return list.flatMap((share, index) => (share.shared > 0 ? [index] : []));
   return alone;
 }
 
@@ -374,11 +376,11 @@ function surfaceCheck(add: OverlapAdd, others: readonly OverlapTrace[], size: Pl
   try {
     // Counted once where the surfaces overlap each other.
     shared = Math.min(shared, intersection([zone], union(theirs[0]!, ...theirs.slice(1))).reduce((sum, polygon) =>
-      sum + polygon.reduce((area, ring, index) => area + (index === 0 ? ringArea(ring as Ring) : -ringArea(ring as Ring)), 0), 0));
+      sum + polygon.reduce((area, ring, index) => area + (index === 0 ? outlineRingArea(ring) : -outlineRingArea(ring)), 0), 0));
     const rest = difference([zone], ...theirs);
     // A piece with a hole (the zone round another surface) is no plain tracé: no cut offered.
     if (rest.every((polygon) => polygon.length === 1)) {
-      const kept = rest.map((polygon) => polygon[0] as Ring).filter((ring) => !band(ringArea(ring), ringPerimeter(ring)))
+      const kept = rest.map((polygon) => polygon[0] as Ring).filter((ring) => !band(outlineRingArea(ring), ringPerimeter(ring)))
         .map((ring) => openRing(ring, size))
         .filter((points) => points.length >= 3 && points.length <= 1000 && planTraceShapeProblem({ kind: "surface", points }) === null);
       trimmed = kept.length ? kept : null;
