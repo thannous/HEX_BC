@@ -7,6 +7,7 @@ import type { Json } from "@/types/database";
 import { mayOperate } from "./count-marks-server";
 import { assertTakeoffEnabled, isTakeoffHandAnalysisEnabled } from "./feature-flags";
 import {
+  HAND_ANALYSIS_INTENT,
   HAND_ANALYSIS_REFUSALS,
   handAnalysisResultSchema,
   type HandAnalysisPlan,
@@ -46,7 +47,8 @@ const DATABASE_REFUSALS: ReadonlyArray<[string, HandAnalysisRefusal]> = [
   ...(Object.keys(HAND_ANALYSIS_REFUSALS) as HandAnalysisRefusal[]).map((code) => [code, code] as [string, HandAnalysisRefusal]),
   ["TAKEOFF_LAUNCH_DOSSIER_CHANGED", "TAKEOFF_HAND_ANALYSIS_LIST_CHANGED"],
   ["TAKEOFF_PREPARATION_SOURCE_STALE", "TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED"],
-  ["TAKEOFF_PREPARATION_REQUIRED", "TAKEOFF_HAND_ANALYSIS_FORBIDDEN"],
+  // The job's attestation refuses a snapshot that no longer matches the copy: a change meanwhile, never a right.
+  ["TAKEOFF_PREPARATION_REQUIRED", "TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED"],
 ];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -88,6 +90,45 @@ async function readPlanRows(access: AffaireAccess): Promise<PlanRow[]> {
     p_tenant_id: context.tenantId, p_project_id: project.id, p_actor: context.userId });
   if (error) throw mapSupabaseError(error, READ_FAILURE);
   return (data ?? []) as PlanRow[];
+}
+
+/**
+ * The analysis this intention key already opened, if any (a retry after a lost answer): answered as the command replays
+ * it, whatever the screen's rule says now (the plan is analysed since, by this very gesture). Another plan or other pages
+ * under the key is a conflict, as in the command.
+ */
+async function readReplay(access: AffaireAccess, input: HandAnalysisRequest): Promise<HandAnalysisResult | null> {
+  const { context, project } = access;
+  const service = createServiceRoleClient();
+  const { data: request, error } = await service.from("takeoff_launch_requests").select("id, intent, manifest")
+    .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("origin", "manual")
+    .eq("intent_key", input.intent_key.toLowerCase()).maybeSingle();
+  if (error) throw mapSupabaseError(error, FAILURE);
+  if (!request) return null;
+  const sealed = (request.manifest as { plans?: Array<{ plan_file_id?: string; logical_id?: string; pages?: number[] }> } | null)
+    ?.plans?.[0];
+  if (request.intent !== HAND_ANALYSIS_INTENT || sealed?.plan_file_id?.toLowerCase() !== input.plan_file_id.toLowerCase()
+    || JSON.stringify(sealed?.pages?.length ? sealed.pages : null) !== JSON.stringify(input.pages)) {
+    refusal("TAKEOFF_HAND_ANALYSIS_INTENT_REUSED");
+  }
+  const { data: job, error: jobError } = await service.from("takeoff_jobs").select("id")
+    .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("launch_request_id", request.id).maybeSingle();
+  if (jobError) throw mapSupabaseError(jobError, FAILURE);
+  if (!job) throw internalError(FAILURE);
+  const { data: publication, error: publicationError } = await service.from("takeoff_item_answer_publications")
+    .select("answer_count").eq("job_id", job.id).maybeSingle();
+  if (publicationError) throw mapSupabaseError(publicationError, FAILURE);
+  return handAnalysisResultSchema.parse({ job_id: job.id, plan_key: sealed?.logical_id ?? null,
+    answer_count: publication?.answer_count ?? 0, replayed: true });
+}
+
+/** The revision of the affaire's preparation the plan was confirmed in: sealed, and checked again under its lock. */
+async function readPreparationRevision(access: AffaireAccess): Promise<number> {
+  const { data, error } = await createServiceRoleClient().from("takeoff_preparations").select("revision")
+    .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).maybeSingle();
+  if (error) throw mapSupabaseError(error, FAILURE);
+  if (!data) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
+  return data.revision;
 }
 
 /** The pages the confirmed preparation retains, ascending; null for the whole plan. */
@@ -138,6 +179,8 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
   if (!(await offered(access))) refusal("TAKEOFF_HAND_ANALYSIS_DISABLED");
   // The marks' operator rule, for what the screen offers; the command reads the right again.
   if (!mayOperate(access)) refusal("TAKEOFF_HAND_ANALYSIS_FORBIDDEN");
+  const replayed = await readReplay(access, input);
+  if (replayed) return replayed;
   const planFileId = input.plan_file_id.toLowerCase();
   const [[file], row] = await Promise.all([readPlanFiles(access, [planFileId]),
     readPlanRows(access).then((rows) => rows.find((entry) => entry.plan_file_id === planFileId))]);
@@ -167,7 +210,7 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
     refusal("TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED");
   }
   const snapshot = buildHandAnalysisSnapshot({ file, contentSha256, pages: pages ?? [], confirmedBy: context.userId,
-    confirmedAt: new Date().toISOString() });
+    confirmedAt: new Date().toISOString(), preparationRevision: await readPreparationRevision(access) });
   const { data, error } = await createServiceRoleClient().rpc("open_takeoff_hand_analysis", {
     p_tenant_id: context.tenantId, p_project_id: project.id, p_actor: context.userId,
     p_intent_key: input.intent_key.toLowerCase(), p_plan_file_id: file.id, p_content_sha256: contentSha256,

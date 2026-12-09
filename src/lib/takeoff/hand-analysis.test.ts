@@ -19,8 +19,8 @@ const file: HandAnalysisPlanFile = {
 describe("buildHandAnalysisSnapshot", () => {
   it("seals this one plan, its bytes' digest and its pages, without any engine", () => {
     const snapshot = buildHandAnalysisSnapshot({ file, contentSha256: SHA, pages: [2, 3], confirmedBy: MEMBER,
-      confirmedAt: "2026-12-09T09:00:00.000Z" });
-    expect(snapshot).toMatchObject({ schema_version: 1, preparation_revision: 1, confirmed_by: MEMBER,
+      confirmedAt: "2026-12-09T09:00:00.000Z", preparationRevision: 3 });
+    expect(snapshot).toMatchObject({ schema_version: 1, preparation_revision: 3, confirmed_by: MEMBER,
       readiness: { can_launch: true } });
     expect(snapshot).not.toHaveProperty("execution_selection");
     expect(snapshot.preparation.processing).toEqual({ level: null, provider: "auto" });
@@ -33,7 +33,7 @@ describe("buildHandAnalysisSnapshot", () => {
 
   it("is read back by the readers of an analysis's plan as a reading's snapshot is", () => {
     const snapshot = buildHandAnalysisSnapshot({ file, contentSha256: SHA, pages: [], confirmedBy: MEMBER,
-      confirmedAt: "2026-12-09T09:00:00.000Z" });
+      confirmedAt: "2026-12-09T09:00:00.000Z", preparationRevision: 3 });
     const stored = JSON.parse(JSON.stringify(snapshot)) as unknown;
     expect(parsePreparationSnapshot(stored)?.preparation.sources[0]).toMatchObject({ document_id: FILE, content_hash: SHA, pages: [] });
   });

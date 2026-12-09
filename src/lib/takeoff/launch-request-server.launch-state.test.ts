@@ -31,6 +31,11 @@ function member(data: unknown) {
     filters.push(`${column}=${String(value)}`);
     return query;
   };
+  // A plan opened by hand is never the affaire's launch: the requests read leave it out.
+  query.neq = (column: string, value: unknown) => {
+    filters.push(`${column}!=${String(value)}`);
+    return query;
+  };
   query.then = (resolve: (value: unknown) => unknown) => resolve(
     filters.includes(`tenant_id=${TENANT}`) && filters.includes(`project_id=${PROJECT}`)
       ? { data, error: null } : { data: null, error: { message: `unfiltered read: ${filters.join(", ")}` } });

@@ -279,7 +279,8 @@ phrase par cause : drapeau éteint pour la société, membre qui n'est ni
 administrateur ni ingénieur de l'affaire, plan non confirmé tel quel, pages ou
 copie changées depuis, plan déjà analysé (l'écran mène à son analyse), affaire
 sans liste de postes, lecture en cours. Une seule analyse à la main par copie ;
-un nouvel indice ne la déplace pas. Une lecture ultérieure du plan publie ses
+un nouvel indice ne la déplace pas ; elle ne compte pas comme lancement et « Lancer le
+métré » reste possible. Une lecture ultérieure du plan publie ses
 réponses et dit quand la mesure à la main qu'elle remplace a été faite
 (`replaces_manual_at`) ; une quantité retenue reste et l'emporte, sans être
 réécrite.
@@ -349,6 +350,8 @@ même poste au moment d’enregistrer la commande.
 - Sans lecture, une préparation modifiée non reconfirmée ou une nouvelle copie du
   plan suspend les nouveaux tracés ; ceux posés restent. L'échelle s'y pose à la
   main.
+- Le filtre « État » du tableau compte les postes à mesurer à la main parmi
+  « Incertain ».
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
   Deux postes peuvent compter la même surface « quand même ».
 - Le recouvrement de deux longueurs n'est pas vu sous 10 mm de papier commun, ni

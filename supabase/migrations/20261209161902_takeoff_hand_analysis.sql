@@ -47,7 +47,10 @@
 -- 5. public.open_takeoff_hand_analysis: the command, called by the server with the member of the session (service role
 --    only). Replayed by its intention key: the same gesture answers the analysis it opened, whatever happened since;
 --    another gesture under the key is a conflict. The pages sealed are those the confirmed preparation retains, and a last
---    page it knows must be the one the server counted in the bytes.
+--    page it knows must be the one the server counted in the bytes. The snapshot names the confirmed preparation's
+--    revision, checked under its lock.
+-- 6. private.launch_manual_takeoff_command: a hand job is no analysis for the first launch's rule (the affaire's first
+--    reading may follow a hand analysis).
 --
 -- What a later automatic reading does. Nothing here changes it (20261208234912): a reading of the same plan publishes
 -- its own answers, which become the current ones; a hand answer stays, its marks read-only, as the history of the poste
@@ -324,6 +327,7 @@ declare
   plan_file public.plan_files%rowtype;
   source record;
   confirmed record;
+  confirmed_revision integer;
   list public.takeoff_list_revisions%rowtype;
   sealed_source jsonb := p_snapshot #> '{preparation,sources,0}';
   manifest jsonb;
@@ -352,7 +356,8 @@ begin
   -- The affaire's preparation, held (for share) until the commit, after the affaire and before the affaire's key, as a
   -- hand tracé holds it (20261209055226): the copy it names stays the one sealed; a save waits for the command, or the
   -- command waits for the save and reads it.
-  perform 1 from public.takeoff_preparations p where p.tenant_id = p_tenant_id and p.project_id = p_project_id for share;
+  select p.revision into confirmed_revision from public.takeoff_preparations p
+  where p.tenant_id = p_tenant_id and p.project_id = p_project_id for share;
   perform private.lock_takeoff_launch_commands(p_project_id);
   if not private.takeoff_hand_analysis_enabled(p_tenant_id) then
     raise exception 'TAKEOFF_HAND_ANALYSIS_DISABLED' using errcode = '55000';
@@ -418,7 +423,9 @@ begin
   if sealed_source ->> 'plan_set_id' is distinct from plan_file.plan_set_id::text
     or sealed_source ->> 'file_path' is distinct from plan_file.file_path
     or (sealed_source ->> 'page_count')::integer is distinct from plan_file.page_count
-    or (sealed_source ->> 'source_updated_at')::timestamptz is distinct from plan_file.updated_at then
+    or (sealed_source ->> 'source_updated_at')::timestamptz is distinct from plan_file.updated_at
+    -- The confirmed preparation the server read: one saved since is read again by the member.
+    or p_snapshot -> 'preparation_revision' is distinct from pg_catalog.to_jsonb(confirmed_revision) then
     raise exception 'TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED' using errcode = '40001';
   end if;
 
@@ -517,5 +524,184 @@ revoke all on function public.open_takeoff_hand_analysis(uuid, uuid, uuid, uuid,
   from public, anon, authenticated;
 grant execute on function public.open_takeoff_hand_analysis(uuid, uuid, uuid, uuid, uuid, text, integer, integer[], jsonb)
   to service_role;
+
+
+-- 6. A hand analysis is no reading: the launch command of 20261125110250, unchanged but for its first-analysis rule,
+-- which no longer counts a hand job. An affaire whose plans were opened by hand still gets its first full reading.
+create or replace function private.launch_manual_takeoff_command(
+  p_tenant_id uuid, p_project_id uuid, p_actor uuid, p_intent_key uuid, p_intent text, p_predecessor_job_id uuid,
+  p_host text, p_selection jsonb, p_manifest jsonb, p_snapshot jsonb, p_job jsonb, p_plan_set_id uuid,
+  p_preparation_revision integer, p_module_default boolean, p_digest text, p_named_plans boolean
+) returns table (outcome text, request_id uuid, job_id uuid)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  request public.takeoff_launch_requests%rowtype;
+  running record;
+  answer record;
+  predecessor_request uuid;
+  admitted_jobs uuid[];
+  violated text;
+  running_unrequested uuid;
+  decided_mark bigint;
+begin
+  if p_intent not in ('initial', 'reread_plans') or p_intent_key is null or p_actor is null or p_plan_set_id is null
+    or p_preparation_revision is null then
+    raise exception 'TAKEOFF_LAUNCH_COMMAND_INVALID' using errcode = '22023';
+  end if;
+  if p_intent <> 'initial' and p_predecessor_job_id is null then
+    raise exception 'TAKEOFF_LAUNCH_PREDECESSOR_REQUIRED' using errcode = '22023';
+  end if;
+  if p_intent = 'initial' and p_predecessor_job_id is not null then
+    raise exception 'TAKEOFF_LAUNCH_PREDECESSOR_INVALID' using errcode = '22023';
+  end if;
+  perform private.assert_takeoff_launch_selection(p_host, p_selection);
+  if not private.takeoff_launch_active() then
+    raise exception 'TAKEOFF_LAUNCH_INACTIVE' using errcode = '55000';
+  end if;
+  if not private.takeoff_module_enabled(p_tenant_id, p_module_default) then
+    raise exception 'TAKEOFF_LAUNCH_MODULE_DISABLED' using errcode = '55000';
+  end if;
+  -- The affaire, shared, first (20261122030312): a send holds the affaire before its job and its request's row; this
+  -- command's rows (its record, its request, its jobs) lock the affaire too. Taken first, the command waits for such a send
+  -- holding nothing it needs. A Mac's claim of a retry takes nothing of the affaire (its job, then the affaire's key and
+  -- its automatic request, 20261121193413): it never waits for this lock.
+  perform 1 from public.estimate_projects as project_row
+  where project_row.id = p_project_id and project_row.tenant_id = p_tenant_id for share;
+  -- The analysis it replaces, before the affaire's key and its automatic request, when it was launched outside any request
+  -- (its Mac's claim of a retry holds that row and then waits for the key: the restart guard of 20261121193413) or when it
+  -- has ended (completed, sent or canceled: no worker holds it). A send or a preview of it holds that row, then a key share
+  -- of its request's row; this command's request names it (a key share), and it holds the affaire's automatic request
+  -- (FOR UPDATE), which that request may be: taken here, the key share waits for such a send or preview holding nothing it
+  -- needs (20261122030312). A running analysis is not locked early: its worker holds its row, and a refused relaunch never
+  -- waits for it (20261121193413).
+  if p_predecessor_job_id is not null then
+    perform 1 from public.takeoff_jobs j where j.id = p_predecessor_job_id and j.tenant_id = p_tenant_id
+      and j.project_id = p_project_id
+      and (j.launch_request_id is null
+        or j.status in ('completed'::public.takeoff_job_status, 'applied'::public.takeoff_job_status,
+          'canceled'::public.takeoff_job_status))
+    for key share;
+  end if;
+  -- Commands and reservations of one affaire are serialized on its key: the replay and the one-running rule read
+  -- committed rows, and the automatic request a confirmation reserved is always found.
+  perform private.lock_takeoff_launch_commands(p_project_id);
+  for answer in select * from private.replay_takeoff_launch_command(p_tenant_id, p_project_id, p_intent_key, p_digest) loop
+    return query select answer.outcome, answer.request_id, answer.job_id;
+    return;
+  end loop;
+  if p_predecessor_job_id is not null then
+    select j.launch_request_id into predecessor_request from public.takeoff_jobs j
+    where j.id = p_predecessor_job_id and j.tenant_id = p_tenant_id and j.project_id = p_project_id;
+    if not found then
+      raise exception 'TAKEOFF_LAUNCH_PREDECESSOR_INVALID' using errcode = '22023';
+    end if;
+  end if;
+  -- The affaire's automatic request is held before the one-running rule is read: its own admission either committed
+  -- (it runs, the command is refused) or waits for this command, which then sets it aside.
+  perform 1 from public.takeoff_launch_requests r
+  where r.tenant_id = p_tenant_id and r.project_id = p_project_id and r.origin = 'automatic' for update;
+  -- An automatic start that can still begin without a new dossier change (its eligible payer's Mac, or a gesture this
+  -- member may make) is taken on from the affaire's takeoff zone: refused, nothing is recorded. One that waits for a
+  -- dossier change or for nobody is set aside below by this explicit analysis.
+  decided_mark := private.takeoff_launch_mark_position(p_tenant_id, p_project_id);
+  if exists (select 1 from public.takeoff_launch_requests r where r.tenant_id = p_tenant_id and r.project_id = p_project_id
+      and private.takeoff_automatic_request_can_start(r, p_actor)) then
+    raise exception 'TAKEOFF_LAUNCH_AUTOMATIC_PENDING' using errcode = '55000';
+  end if;
+  -- The first analysis only on an affaire that has none, whatever launched it: any other command names the analysis it
+  -- replaces or extends.
+  -- A hand analysis (« Mesurer ce plan à la main ») read nothing: the affaire's first reading stays its first one.
+  if p_intent = 'initial' and exists (select 1 from public.takeoff_jobs j
+      where j.tenant_id = p_tenant_id and j.project_id = p_project_id and j.execution_provider <> 'hand') then
+    raise exception 'TAKEOFF_LAUNCH_ANALYSIS_EXISTS' using errcode = '22023';
+  end if;
+  select r.id, private.takeoff_launch_first_job(r.id) as job
+  into running from public.takeoff_launch_requests r
+  where r.tenant_id = p_tenant_id and r.project_id = p_project_id and r.state = 'admitted';
+  if found then
+    insert into private.takeoff_launch_commands (tenant_id, project_id, intent_key, command_digest, answer, request_id, job_id, created_by)
+    values (p_tenant_id, p_project_id, p_intent_key, p_digest, 'already_running', running.id, running.job, p_actor);
+    return query select 'already_running'::text, running.id, running.job;
+    return;
+  end if;
+  -- An analysis launched outside any request (the dialogue's launch on a version, before the activation) that has not
+  -- ended runs too: the command is recorded with it, as with a running request, and no request is created.
+  running_unrequested := private.takeoff_unrequested_analysis_running(p_tenant_id, p_project_id);
+  if running_unrequested is not null then
+    insert into private.takeoff_launch_commands (tenant_id, project_id, intent_key, command_digest, answer, request_id, job_id, created_by)
+    values (p_tenant_id, p_project_id, p_intent_key, p_digest, 'already_running', null, running_unrequested, p_actor);
+    return query select 'already_running'::text, null::uuid, running_unrequested;
+    return;
+  end if;
+  if not private.takeoff_launch_payer_eligible(p_tenant_id, p_project_id, p_actor) then
+    raise exception 'TAKEOFF_LAUNCH_PAYER_NOT_ELIGIBLE' using errcode = '42501';
+  end if;
+  if p_manifest -> 'format_version' = '2'::jsonb then
+    perform private.assert_takeoff_command_plans(p_tenant_id, p_project_id, p_preparation_revision, p_snapshot, p_named_plans);
+  end if;
+  begin
+    insert into public.takeoff_launch_requests (tenant_id, project_id, origin, intent, intent_key, command_digest,
+      predecessor_request_id, predecessor_job_id, state, payer_id, mandate_kind, mandated_at,
+      execution_host_id, mandate_selection, mandate_revision)
+    values (p_tenant_id, p_project_id, 'manual', p_intent, p_intent_key, p_digest, predecessor_request, p_predecessor_job_id,
+      'evaluating', p_actor, 'command', pg_catalog.clock_timestamp(), p_host, p_selection, 1)
+    returning * into request;
+    request := private.seal_takeoff_launch_request(request, p_manifest, p_snapshot,
+      private.takeoff_launch_mark_position(p_tenant_id, p_project_id));
+    admitted_jobs := private.insert_takeoff_launch_jobs(request, p_job);
+    perform private.record_takeoff_launch_audit(request, p_actor, 'takeoff.request.admitted', jsonb_build_object(
+      'job_ids', to_jsonb(admitted_jobs), 'manifest_digest', request.manifest_digest, 'intent', p_intent,
+      'predecessor_job_id', p_predecessor_job_id, 'execution_host_id', p_host, 'mandate_kind', 'command')
+      || case when request.manifest -> 'format_version' = '2'::jsonb then jsonb_build_object('format_version', 2) else '{}'::jsonb end);
+    -- Before setting an automatic start aside: the dossier key exclusively, last of everything this command locks, as the
+    -- automatic admission takes it. A dossier change committed since the decision above is counted, and a start it lets
+    -- begin again is decided again, under the same lock: refused, nothing is recorded.
+    perform pg_catalog.pg_advisory_xact_lock(private.takeoff_dossier_lock_key(p_project_id));
+    if exists (select 1 from public.takeoff_launch_requests r where r.tenant_id = p_tenant_id and r.project_id = p_project_id
+        and r.origin = 'automatic' and private.takeoff_launch_request_open(r)) then
+      if private.takeoff_launch_mark_position(p_tenant_id, p_project_id) <> decided_mark and exists (
+          select 1 from public.takeoff_launch_requests r where r.tenant_id = p_tenant_id and r.project_id = p_project_id
+            and private.takeoff_automatic_request_can_start(r, p_actor)) then
+        raise exception 'TAKEOFF_LAUNCH_AUTOMATIC_PENDING' using errcode = '55000';
+      end if;
+    end if;
+    -- The final dossier lock also serializes manual admission with a change of
+    -- the selected copy or its piece, even on an affaire without an automatic
+    -- request. Check the actual sealed plans for both command identities.
+    if exists (
+      select 1 from jsonb_array_elements(request.manifest -> 'plans') plan
+      where not exists (
+        select 1 from private.resolve_takeoff_plan_location_source(
+          p_tenant_id, p_project_id, (plan ->> 'plan_file_id')::uuid
+        ) source where source.current_copy
+      )
+    ) then
+      raise exception 'TAKEOFF_LAUNCH_PLAN_COPY_STALE' using errcode = '40001';
+    end if;
+    -- An automatic start that had not begun is set aside by this explicit analysis, for good: it never spends later.
+    update public.takeoff_launch_requests r set state = 'superseded', reason_code = null,
+      reason_details = jsonb_build_object('request_id', request.id), evaluation_lease_token = null, evaluation_lease_expires_at = null,
+      mandate_revision = r.mandate_revision + 1
+    where r.tenant_id = p_tenant_id and r.project_id = p_project_id and r.origin = 'automatic'
+      and r.state in ('evaluating', 'not_eligible', 'blocked');
+    insert into private.takeoff_launch_commands (tenant_id, project_id, intent_key, command_digest, answer, request_id, job_id, created_by)
+    values (p_tenant_id, p_project_id, p_intent_key, p_digest, 'admitted', request.id, admitted_jobs[1], p_actor);
+  exception when unique_violation then
+    -- Another request of the affaire was admitted meanwhile (an automatic admission that did not wait): the command's
+    -- receipt records that one.
+    get stacked diagnostics violated = constraint_name;
+    if violated is distinct from 'takeoff_launch_requests_running_uidx' then raise; end if;
+    select r.id, private.takeoff_launch_first_job(r.id) as job
+    into running from public.takeoff_launch_requests r
+    where r.tenant_id = p_tenant_id and r.project_id = p_project_id and r.state = 'admitted';
+    insert into private.takeoff_launch_commands (tenant_id, project_id, intent_key, command_digest, answer, request_id, job_id, created_by)
+    values (p_tenant_id, p_project_id, p_intent_key, p_digest, 'already_running', running.id, running.job, p_actor);
+    return query select 'already_running'::text, running.id, running.job;
+    return;
+  end;
+  return query select 'admitted'::text, request.id, admitted_jobs[1];
+end;
+$$;
 
 commit;

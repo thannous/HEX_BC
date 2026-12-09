@@ -44,6 +44,19 @@ let plans: PlanRow[];
 const plan = (values: Partial<PlanRow> = {}): PlanRow => ({ plan_file_id: FILE, plan_logical_id: PIECE, refusal: null, job_id: null,
   content_sha256: sha256Hex(bytes), pages: [], page_count: null, ...values });
 const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+/** The request an intention key already opened (a retry), and the affaire's preparation revision, as the service reads them. */
+let replay: { id: string; intent: string; manifest: unknown } | null;
+const serviceRows: Record<string, () => unknown> = {
+  takeoff_launch_requests: () => replay,
+  takeoff_jobs: () => (replay ? { id: JOB } : null),
+  takeoff_item_answer_publications: () => (replay ? { answer_count: 5 } : null),
+  takeoff_preparations: () => ({ revision: 4 }),
+};
+const serviceTable = (name: string) => {
+  const builder = { select: () => builder, eq: () => builder,
+    maybeSingle: async () => ({ data: serviceRows[name]!(), error: null }) };
+  return builder;
+};
 
 function member(tenantRole = "engineer") {
   const table = (rows: () => unknown[]) => {
@@ -74,10 +87,12 @@ beforeEach(async () => {
   bytes = new Uint8Array(await pdf.save());
   answer = { data: [{ job_id: JOB, request_id: INTENT, plan_logical_id: PIECE, answer_count: 5, replayed: false }], error: null };
   plans = [plan()];
+  replay = null;
   vi.mocked(requireAffaireAccess).mockResolvedValue(member() as never);
   vi.mocked(isTakeoffHandAnalysisEnabled).mockResolvedValue(true);
   vi.mocked(readPlanCopyBytes).mockImplementation(async () => bytes);
   vi.mocked(createServiceRoleClient).mockReturnValue({
+    from: serviceTable,
     rpc: vi.fn(async (name: string, args: Record<string, unknown>) => {
       calls.push({ name, args });
       return name === "read_takeoff_hand_analysis_plans" ? { data: plans, error: null } : answer;
@@ -97,7 +112,7 @@ describe("openHandAnalysis", () => {
     expect(args).toMatchObject({ p_tenant_id: TENANT, p_project_id: PROJECT, p_actor: MEMBER, p_intent_key: INTENT,
       p_plan_file_id: FILE, p_content_sha256: sha256Hex(bytes), p_page_count: 3, p_pages: [] });
     const snapshot = parsePreparationSnapshot(args.p_snapshot);
-    expect(snapshot).toMatchObject({ confirmed_by: MEMBER });
+    expect(snapshot).toMatchObject({ confirmed_by: MEMBER, preparation_revision: 4 });
     expect(args.p_snapshot).not.toHaveProperty("execution_selection");
     expect(snapshot?.preparation.processing).toEqual({ level: null, provider: "auto" });
     expect(snapshot?.preparation.sources).toEqual([expect.objectContaining({ document_id: FILE, content_hash: sha256Hex(bytes),
@@ -139,6 +154,19 @@ describe("openHandAnalysis", () => {
     await expect(openHandAnalysis(PROJECT, request({ pages: [2, 5] }))).rejects.toMatchObject({ status: 409,
       code: "TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED" });
     expect(commands()).toHaveLength(0);
+  });
+
+  it("answers a retry of the same gesture with the analysis it opened, whatever the screen's rule says now", async () => {
+    replay = { id: INTENT, intent: "hand_measure", manifest: { plans: [{ plan_file_id: FILE, logical_id: PIECE, pages: [] }] } };
+    plans = [plan({ refusal: "TAKEOFF_HAND_ANALYSIS_ALREADY_ANALYSED", job_id: JOB })];
+    await expect(openHandAnalysis(PROJECT, request())).resolves.toEqual({ job_id: JOB, plan_key: PIECE, answer_count: 5,
+      replayed: true });
+    await expect(openHandAnalysis(PROJECT, request({ plan_file_id: OTHER }))).rejects.toMatchObject({ status: 409,
+      code: "TAKEOFF_HAND_ANALYSIS_INTENT_REUSED" });
+    replay = { ...replay, intent: "initial" };
+    await expect(openHandAnalysis(PROJECT, request())).rejects.toMatchObject({ code: "TAKEOFF_HAND_ANALYSIS_INTENT_REUSED" });
+    expect(commands()).toHaveLength(0);
+    expect(readPlanCopyBytes).not.toHaveBeenCalled();
   });
 
   it("sends the member to the analysis the plan already has, as the reader says it", async () => {

@@ -14,6 +14,8 @@ export type HandAnalysisPlanFile = PreparationPlanFile & { updated_at: string; m
  */
 export function buildHandAnalysisSnapshot(input: {
   file: HandAnalysisPlanFile; contentSha256: string; pages: readonly number[]; confirmedBy: string; confirmedAt: string;
+  /** The revision of the affaire's confirmed preparation that names this plan. */
+  preparationRevision: number;
 }): TakeoffPreparationSnapshot {
   const source = { ...toPreparationPlanSource(input.file), active: true, confirmed: true,
     content_hash: input.contentSha256, pages: [...input.pages] };
@@ -21,5 +23,6 @@ export function buildHandAnalysisSnapshot(input: {
     ...buildDeducedTakeoffPreparation({ sources: [source], planSetId: input.file.plan_set_id }),
     processing: { level: null, provider: "auto" },
   };
-  return createTakeoffPreparationSnapshot({ preparation, confirmedBy: input.confirmedBy, confirmedAt: input.confirmedAt, revision: 1 });
+  return createTakeoffPreparationSnapshot({ preparation, confirmedBy: input.confirmedBy, confirmedAt: input.confirmedAt,
+    revision: input.preparationRevision });
 }

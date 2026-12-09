@@ -243,6 +243,9 @@ select throws_ok($$select * from pg_temp.open(1, 600, 120, project => 22)$$, '55
 select throws_ok($$select * from pg_temp.open(1, 600, 100, snapshot => jsonb_set(pg_temp.snapshot(1, 100),
   '{preparation,sources,0,source_updated_at}', '"2020-01-01T00:00:00Z"'))$$, '40001', 'TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED',
   'a copy changed since the server read it is read again');
+select throws_ok($$select * from pg_temp.open(1, 600, 100, snapshot => jsonb_set(pg_temp.snapshot(1, 100),
+  '{preparation_revision}', '2'))$$, '40001', 'TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED',
+  'so is a preparation saved since: the snapshot names the confirmed revision');
 select throws_ok($$select * from pg_temp.open(1, 600, 103)$$, '55000', 'TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED',
   'a plan the confirmed preparation does not name is confirmed in « Paramètres du métré » first');
 select throws_ok($$select * from pg_temp.open(1, 600, 100, sha => repeat('9', 64),
@@ -424,6 +427,10 @@ select throws_ok($$insert into public.takeoff_item_answers (tenant_id, project_i
     12, 'ml', searched_pages, '{}', '[]', 'HAND_MEASURE', 0, 0, 9, repeat('0', 64), 'manual'
   from public.takeoff_item_answers where job_id = (select job_id from opened) and item_id = pg_temp.f(301)$$, '23514', null,
   'a hand answer never carries a quantity of its own');
+
+-- A hand analysis read nothing: the affaire's first reading is still its first one (the launch command's rule).
+select ok(pg_catalog.pg_get_functiondef('private.launch_manual_takeoff_command(uuid, uuid, uuid, uuid, text, uuid, text, jsonb, jsonb, jsonb, jsonb, uuid, integer, boolean, text, boolean)'::regprocedure)
+  like '%j.execution_provider <> ''hand''%', 'the first launch does not count a hand job as an analysis');
 
 select * from finish();
 rollback;
