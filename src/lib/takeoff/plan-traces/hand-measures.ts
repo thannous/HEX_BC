@@ -423,14 +423,22 @@ export function handMeasureRetain(input: { line: ItemTableLine; planKey: string;
   const plan = entryPlans(input.line).find((entry) => entry.key === input.planKey) ?? null;
   const entry = plan?.entry ? { quantity: plan.entry.quantity, unit: plan.entry.unit } : null;
   const affaireEntry = input.line.entry?.scope === "affaire" || Boolean(input.line.wholeEntry);
-  const refusal = !input.canReview ? HAND_MEASURE_SENTENCES.reader
+  return { refusal: handRetainRefusal(plan, input), entry, affaireEntry };
+}
+
+/**
+ * Why tracés may not be retained as an entry on a plan, from that plan's entry eligibility as the item table gives it
+ * (entryPlans, or the selection's `entryPlans` read again), and the member's right; null when they may. One rule for
+ * the measures' panel and « Tracer puis choisir ».
+ */
+export function handRetainRefusal(plan: { reason?: string } | null, input: { canReview: boolean; offered: boolean }) {
+  return !input.canReview ? HAND_MEASURE_SENTENCES.reader
     : !plan ? HAND_MEASURE_SENTENCES.noReading
       : plan.reason === "Plan déjà envoyé au devis" ? HAND_MEASURE_SENTENCES.frozen
         : plan.reason === "Poste déjà mesuré" ? HAND_MEASURE_SENTENCES.alreadyMeasured
           : plan.reason === "Lecture en cours" ? HAND_MEASURE_SENTENCES.readingRunning
             : plan.reason ? HAND_MEASURE_SENTENCES.noReading
               : !input.offered ? HAND_MEASURE_SENTENCES.notOffered : null;
-  return { refusal, entry, affaireEntry };
 }
 
 /**

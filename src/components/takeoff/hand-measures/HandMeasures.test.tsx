@@ -903,6 +903,8 @@ describe("the scope around the screen", () => {
     const scope = (shown: typeof target | null) => (
       <HandMeasuresScope projectId={PROJECT} target={shown} page={1} client={client} showPage={() => undefined}>
         <details data-testid="pli"><summary>Pourquoi la lecture n’a rien trouvé</summary><p>Non trouvé.</p></details>
+        {/* A second child, as the detail's screen holds « Tracer puis choisir » next to its plan. */}
+        <p>Fenêtre fictive.</p>
       </HandMeasuresScope>
     );
     // Opened before the plan is resolved, as a member may open the detail's fold while the poste is read.

@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { usePlanPointers } from "@/components/plan-traces/usePlanPointers";
-import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { useHandMeasures, useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { onPlanPage, planSheetPoint, type ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Button } from "@/components/ui/button";
 import type { PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
@@ -25,7 +25,9 @@ const points = (outline: readonly PlanTracePoint[], width: number, height: numbe
 
 export function SharedBandsLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const bands = useSharedBands();
+  // The poste's own measures (its tracés in the band), and the scope's tool whatever its unit (« Tracer puis choisir »).
   const hand = useHandMeasures();
+  const scope = useHandMeasuresScope();
   const patternId = useId().replace(/:/g, "");
   const helpId = useId();
   const [rootElement, setRootElement] = useState<HTMLDivElement | null>(null);
@@ -38,7 +40,7 @@ export function SharedBandsLayer({ frame }: { frame: ItemDetailPageFrame }) {
   }, [pageHeight, pageWidth, setSize]);
   const drawing = bands?.drawing ?? null;
   // A hand tool turned on ends the band being drawn (the bar turns the hand tool off before a band is drawn).
-  const handTool = hand?.tool ?? null;
+  const handTool = scope?.tool ?? null;
   const drawingOn = drawing !== null;
   const handToolOn = useEffectEvent(() => {
     if (bands?.drawing) bands.cancel();
