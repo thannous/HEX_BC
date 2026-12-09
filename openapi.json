@@ -9861,7 +9861,7 @@
           "Takeoff"
         ],
         "summary": "Lire la bande commune des feuilles d’un niveau pour un poste",
-        "description": "Lecteurs de l’affaire, module Métré actif. Pour le poste et l’analyse de la lecture nommée (les métrés de son lancement), chaque paire de feuilles d’un même niveau que l’analyse a lues pour le poste : la bande que les deux feuilles dessinent toutes deux (Z1/Z2), trouvée à chaque lecture par le recalage de leurs lignes de bâtiment (automatique quand il est sans ambiguïté, sinon proposée et à confirmer ; jamais pour deux vues d’une même zone), la décision du membre sur elle, la bande sur chaque feuille en parts de la page, les repères retenus du poste qui tombent au même endroit sur les deux feuilles (doublons de bande, ou gardés distincts par le membre) et le total du niveau qui compte une fois chaque doublon tant que la bande est automatique ou confirmée. Rien n’est stocké que la parole du membre ; rien ne va au devis sans sa validation. N’écrit rien.",
+        "description": "Lecteurs de l’affaire, module Métré actif. Pour le poste et l’analyse de la lecture nommée (les métrés de son lancement), chaque paire de feuilles d’un même niveau que l’analyse a lues pour le poste : la bande que les deux feuilles dessinent toutes deux (Z1/Z2), trouvée à chaque lecture par le recalage de leurs lignes de bâtiment (automatique quand il est sans ambiguïté, sinon proposée et à confirmer ; jamais pour deux vues d’une même zone), la décision du membre sur elle, la bande sur chaque feuille en parts de la page, les repères retenus du poste qui tombent au même endroit sur les deux feuilles (doublons de bande, ou gardés distincts par le membre) et le nombre de doublons du niveau à compter une fois (chaque repère au plus une fois, sur toutes les bandes du niveau) tant que la bande est automatique ou confirmée ; la quantité du poste et son envoi ne les déduisent pas encore. Les feuilles sont appariées par jeu de plans, bâtiment et niveau ; deux feuilles de la même zone ne le sont jamais, et une paire dont la zone ou le bâtiment n’est pas connu n’est que proposée. Rien n’est stocké que la parole du membre et les ancres que la bande seule lit ; rien ne va au devis sans sa validation. N’écrit rien.",
         "parameters": [
           {
             "name": "projectId",
@@ -9969,7 +9969,7 @@
           "Takeoff"
         ],
         "summary": "Confirmer la bande commune de deux feuilles, ou garder deux repères distincts",
-        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Soit la décision sur la bande de deux feuilles qu’une lecture de l’affaire a scellées (confirmée ou refusée, avec la translation et la bande pour lesquelles elle est prise, ou effacée), soit « Ce sont deux éléments différents » sur deux repères de l’affaire posés sur deux pages (gardés distincts, ou de nouveau joints). Le tenant et l’auteur viennent de la session.",
+        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Soit la décision sur la bande de deux feuilles qu’une lecture de l’affaire a scellées (confirmée ou refusée, avec la translation et la bande pour lesquelles elle est prise, ou effacée), soit « Ce sont deux éléments différents » sur deux repères de l’affaire posés sur deux pages (gardés distincts, ou de nouveau joints), soit le recalcul gratuit (lecture du PDF attesté sur le serveur, sans appel facturé) des ancres de recalage des feuilles du niveau de la lecture qui n’en ont pas, au plus quatre feuilles. Le tenant et l’auteur viennent de la session.",
         "parameters": [
           {
             "name": "projectId",
@@ -69299,265 +69299,77 @@
                     "level": {
                       "type": "string"
                     },
-                    "label": {
-                      "type": "string"
-                    },
-                    "first": {
-                      "type": "object",
-                      "properties": {
-                        "planLogicalId": {
-                          "type": "string",
-                          "format": "uuid",
-                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                        },
-                        "planContentSha256": {
-                          "type": "string",
-                          "pattern": "^[0-9a-f]{64}$"
-                        },
-                        "page": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 100000
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "zone": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "jobId": {
-                          "type": "string",
-                          "format": "uuid",
-                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                        },
-                        "answerId": {
-                          "type": "string",
-                          "format": "uuid",
-                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                        },
-                        "retained": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
-                        }
-                      },
-                      "required": [
-                        "planLogicalId",
-                        "planContentSha256",
-                        "page",
-                        "name",
-                        "zone",
-                        "jobId",
-                        "answerId",
-                        "retained"
-                      ],
-                      "additionalProperties": false
-                    },
-                    "second": {
-                      "type": "object",
-                      "properties": {
-                        "planLogicalId": {
-                          "type": "string",
-                          "format": "uuid",
-                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                        },
-                        "planContentSha256": {
-                          "type": "string",
-                          "pattern": "^[0-9a-f]{64}$"
-                        },
-                        "page": {
-                          "type": "integer",
-                          "minimum": 1,
-                          "maximum": 100000
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "zone": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "jobId": {
-                          "type": "string",
-                          "format": "uuid",
-                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                        },
-                        "answerId": {
-                          "type": "string",
-                          "format": "uuid",
-                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                        },
-                        "retained": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
-                        }
-                      },
-                      "required": [
-                        "planLogicalId",
-                        "planContentSha256",
-                        "page",
-                        "name",
-                        "zone",
-                        "jobId",
-                        "answerId",
-                        "retained"
-                      ],
-                      "additionalProperties": false
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "registered",
-                        "proposed",
-                        "same_view",
-                        "unregistered"
-                      ]
-                    },
-                    "state": {
-                      "type": "string",
-                      "enum": [
-                        "automatic",
-                        "confirmed",
-                        "to_confirm",
-                        "to_confirm_again",
-                        "rejected",
-                        "none"
-                      ]
-                    },
-                    "translation": {
-                      "anyOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "dx": {
-                              "type": "number"
-                            },
-                            "dy": {
-                              "type": "number"
-                            }
-                          },
-                          "required": [
-                            "dx",
-                            "dy"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "band": {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "prefixItems": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "number"
-                            }
-                          ],
-                          "items": false,
-                          "minItems": 4,
-                          "maxItems": 4
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "width_m": {
+                    "building": {
                       "type": [
-                        "number",
+                        "string",
                         "null"
                       ]
                     },
-                    "shown": {
-                      "anyOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "first": {
-                              "anyOf": [
-                                {
-                                  "type": "array",
-                                  "prefixItems": [
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "number"
-                                    }
-                                  ],
-                                  "items": false,
-                                  "minItems": 4,
-                                  "maxItems": 4
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "second": {
-                              "anyOf": [
-                                {
-                                  "type": "array",
-                                  "prefixItems": [
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "number"
-                                    },
-                                    {
-                                      "type": "number"
-                                    }
-                                  ],
-                                  "items": false,
-                                  "minItems": 4,
-                                  "maxItems": 4
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "first",
-                            "second"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                    "label": {
+                      "type": "string"
                     },
-                    "pairs": {
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "planLogicalId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "planContentSha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "page": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "zone": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "jobId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "answerId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "retained": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "missingAnchors": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "planLogicalId",
+                          "planContentSha256",
+                          "page",
+                          "name",
+                          "zone",
+                          "jobId",
+                          "answerId",
+                          "retained",
+                          "missingAnchors"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bands": {
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -69565,67 +69377,365 @@
                           "first": {
                             "type": "object",
                             "properties": {
-                              "markId": {
+                              "planLogicalId": {
                                 "type": "string",
                                 "format": "uuid",
                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               },
-                              "x": {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 1
+                              "planContentSha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
                               },
-                              "y": {
-                                "type": "number",
+                              "page": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100000
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "zone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "jobId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "answerId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "retained": {
+                                "type": "integer",
                                 "minimum": 0,
-                                "maximum": 1
+                                "maximum": 9007199254740991
+                              },
+                              "missingAnchors": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
-                              "markId",
-                              "x",
-                              "y"
+                              "planLogicalId",
+                              "planContentSha256",
+                              "page",
+                              "name",
+                              "zone",
+                              "jobId",
+                              "answerId",
+                              "retained",
+                              "missingAnchors"
                             ],
                             "additionalProperties": false
                           },
                           "second": {
                             "type": "object",
                             "properties": {
-                              "markId": {
+                              "planLogicalId": {
                                 "type": "string",
                                 "format": "uuid",
                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               },
-                              "x": {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 1
+                              "planContentSha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
                               },
-                              "y": {
-                                "type": "number",
+                              "page": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100000
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "zone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "jobId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "answerId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "retained": {
+                                "type": "integer",
                                 "minimum": 0,
-                                "maximum": 1
+                                "maximum": 9007199254740991
+                              },
+                              "missingAnchors": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
-                              "markId",
-                              "x",
-                              "y"
+                              "planLogicalId",
+                              "planContentSha256",
+                              "page",
+                              "name",
+                              "zone",
+                              "jobId",
+                              "answerId",
+                              "retained",
+                              "missingAnchors"
                             ],
                             "additionalProperties": false
                           },
-                          "distance_m": {
-                            "type": "number"
+                          "label": {
+                            "type": "string"
                           },
-                          "distinct": {
-                            "type": "boolean"
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "registered",
+                              "proposed",
+                              "same_view",
+                              "unregistered"
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "automatic",
+                              "confirmed",
+                              "to_confirm",
+                              "to_confirm_again",
+                              "rejected",
+                              "none"
+                            ]
+                          },
+                          "translation": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "dx": {
+                                    "type": "number"
+                                  },
+                                  "dy": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "dx",
+                                  "dy"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "band": {
+                            "anyOf": [
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "items": false,
+                                "minItems": 4,
+                                "maxItems": 4
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "width_m": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "shown": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "first": {
+                                    "anyOf": [
+                                      {
+                                        "type": "array",
+                                        "prefixItems": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          }
+                                        ],
+                                        "items": false,
+                                        "minItems": 4,
+                                        "maxItems": 4
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "second": {
+                                    "anyOf": [
+                                      {
+                                        "type": "array",
+                                        "prefixItems": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "number"
+                                          }
+                                        ],
+                                        "items": false,
+                                        "minItems": 4,
+                                        "maxItems": 4
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "first",
+                                  "second"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pairs": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "first": {
+                                  "type": "object",
+                                  "properties": {
+                                    "markId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "markId",
+                                    "x",
+                                    "y"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "second": {
+                                  "type": "object",
+                                  "properties": {
+                                    "markId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "markId",
+                                    "x",
+                                    "y"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "distance_m": {
+                                  "type": "number"
+                                },
+                                "distinct": {
+                                  "type": "boolean"
+                                },
+                                "counted": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "first",
+                                "second",
+                                "distance_m",
+                                "distinct",
+                                "counted"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
                           "first",
                           "second",
-                          "distance_m",
-                          "distinct"
+                          "label",
+                          "status",
+                          "reason",
+                          "state",
+                          "translation",
+                          "band",
+                          "width_m",
+                          "shown",
+                          "pairs"
                         ],
                         "additionalProperties": false
                       }
@@ -69640,11 +69750,6 @@
                       "minimum": 0,
                       "maximum": 9007199254740991
                     },
-                    "counted": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 9007199254740991
-                    },
                     "sentence": {
                       "type": [
                         "string",
@@ -69654,19 +69759,12 @@
                   },
                   "required": [
                     "level",
+                    "building",
                     "label",
-                    "first",
-                    "second",
-                    "status",
-                    "state",
-                    "translation",
-                    "band",
-                    "width_m",
-                    "shown",
-                    "pairs",
+                    "sheets",
+                    "bands",
                     "retained",
                     "duplicates",
-                    "counted",
                     "sentence"
                   ],
                   "additionalProperties": false
@@ -69847,6 +69945,31 @@
               "distinct"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "anchors"
+              },
+              "itemId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "jobId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "kind",
+              "itemId",
+              "jobId"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -69863,6 +69986,16 @@
               "done": {
                 "type": "boolean",
                 "const": true
+              },
+              "computed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "unreadable": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [

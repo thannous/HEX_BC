@@ -19,7 +19,8 @@ import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
  * - A count mark (a retained mark of a poste) of the second sheet that falls, once in the first sheet's frame, within
  *   SHEET_BAND.duplicate_m of a retained mark of the same poste on the first sheet, both in the band, is a « doublon de
  *   bande »: one object drawn twice. Pairs are made one to one, nearest first; a pair the member called « deux éléments
- *   différents » is kept apart and never counted once.
+ *   différents » is kept apart and never counted once. Across the bands of a level, an object is deducted once per
+ *   extra sheet that draws it (levelDuplicates), never more.
  */
 
 export const SHEET_BAND_VERSION = 1;
@@ -161,34 +162,78 @@ export function bandDuplicates(input: { band: BandBox; dx: number; dy: number; r
   return [...pairs, ...close.filter((pair) => pair.distinct)];
 }
 
-export type BandDecision = { decision: "confirmed" | "rejected"; dx: number; dy: number };
+/**
+ * The member's latest word on the pair of sheets. `exact`: given for these very sheets (the same copies, by their digests);
+ * false when it was given for an earlier copy of either sheet (same plan and page, another digest).
+ */
+export type BandDecision = { decision: "confirmed" | "rejected"; dx: number; dy: number; exact: boolean };
 
 /**
- * automatic: registered and not refused; confirmed: the member confirmed this translation; to_confirm: proposed, not
- * decided yet; to_confirm_again: decided for another translation (the sheets or their reading changed); rejected: refused
- * by the member; none: no band. Only an automatic or confirmed band counts its doublons once.
+ * automatic: registered without ambiguity and not refused; confirmed: the member confirmed this translation on these
+ * sheets; to_confirm: proposed (or registered on an ambiguous pair), not decided yet; to_confirm_again: decided for
+ * another translation or another copy of a sheet; rejected: refused by the member; none: no band. A refusal, whatever
+ * translation or copy it was given for, never lets the band count again by itself: the member confirms anew. Only an
+ * automatic or confirmed band counts its doublons once.
  */
 export type BandState = "automatic" | "confirmed" | "to_confirm" | "to_confirm_again" | "rejected" | "none";
 
-export function bandState(band: SheetBand, decision: BandDecision | null): BandState {
+/**
+ * `ambiguous`: the pair is not known to be the two zones of one building and level (a zone or a building not read on
+ * either sheet): a registered band is then only proposed.
+ */
+export function bandState(band: SheetBand, decision: BandDecision | null, options: { ambiguous?: boolean } = {}): BandState {
   if (band.status !== "registered" && band.status !== "proposed") return "none";
-  const same = decision !== null && Math.hypot(decision.dx - band.dx, decision.dy - band.dy) <= SHEET_BAND.confirmTolerance_m;
+  const same = decision !== null && decision.exact
+    && Math.hypot(decision.dx - band.dx, decision.dy - band.dy) <= SHEET_BAND.confirmTolerance_m;
   if (same && decision.decision === "rejected") return "rejected";
   if (same && decision.decision === "confirmed") return "confirmed";
-  if (band.status === "registered") return "automatic";
+  if (decision?.decision === "rejected") return "to_confirm_again";
+  if (band.status === "registered" && !options.ambiguous) return "automatic";
   return decision ? "to_confirm_again" : "to_confirm";
 }
 
 export const bandCounts = (state: BandState) => state === "automatic" || state === "confirmed";
 
-/** « Z1/Z2 »: the two sheets by their zone when both read one, else by their names. */
-export function bandSheetsLabel(reference: { zone: string | null; name: string }, other: { zone: string | null; name: string }) {
-  if (reference.zone && other.zone && reference.zone !== other.zone) return [reference.zone, other.zone].sort().join("/");
-  return `${reference.name} / ${other.name}`;
+/** « Z1/Z2 »: the sheets by their zones (in order) when each reads its own, else by their names. */
+export function bandSheetsLabel(...sheets: ReadonlyArray<{ zone: string | null; name: string }>) {
+  const zones = sheets.map((sheet) => sheet.zone);
+  if (zones.every((zone): zone is string => Boolean(zone)) && new Set(zones).size === zones.length) return [...zones].sort().join("/");
+  return sheets.map((sheet) => sheet.name).join(" / ");
 }
 
-/** « dont 2 comptés une fois sur la bande commune Z1/Z2 », or null when no doublon is counted once. */
+/**
+ * « dont 2 à compter une fois sur la bande commune Z1/Z2 : 2 à déduire », or null without a doublon to count once. The
+ * poste's quantity and its send still add the sheets (the deduction is not carried there yet): the words never say a
+ * total is already deducted.
+ */
 export function bandDuplicatesSentence(duplicates: number, sheets: string) {
   if (duplicates <= 0) return null;
-  return `dont ${duplicates} compté${duplicates > 1 ? "s" : ""} une fois sur la bande commune ${sheets}`;
+  return `dont ${duplicates} à compter une fois sur la bande commune ${sheets} : ${duplicates} à déduire`;
+}
+
+/**
+ * The doublons of a level counted once across all its bands: each mark at most once whatever the number of sheets (three
+ * sheets drawing one object give two doublons, never more), nearest first. `pairs` are the counting pairs of every band;
+ * returns the keys (bandPairKey) of those counted.
+ */
+export function levelDuplicates(pairs: ReadonlyArray<{ reference: string; other: string; distance_m: number }>): Set<string> {
+  const ordered = [...pairs].sort((left, right) => left.distance_m - right.distance_m
+    || bandPairKey(left.reference, left.other).localeCompare(bandPairKey(right.reference, right.other)));
+  const counted = new Set<string>();
+  // Marks joined into one object: a union of marks, each object deducted (size - 1) times at most.
+  const object = new Map<string, string>();
+  const root = (mark: string): string => {
+    const parent = object.get(mark);
+    if (!parent || parent === mark) return mark;
+    const top = root(parent);
+    object.set(mark, top);
+    return top;
+  };
+  for (const pair of ordered) {
+    const [left, right] = [root(pair.reference), root(pair.other)];
+    if (left === right) continue;
+    object.set(left, right);
+    counted.add(bandPairKey(pair.reference, pair.other));
+  }
+  return counted;
 }

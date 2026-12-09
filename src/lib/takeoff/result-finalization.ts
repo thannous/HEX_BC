@@ -16,6 +16,7 @@ import {
 } from "@/lib/takeoff/processing-job-state";
 import type { TakeoffExchange } from "@/lib/takeoff/types";
 import { buildTakeoffVectorPersistence, vectorRenderWarnings } from "@/lib/takeoff/vectors/worker-persistence-server";
+import { sheetBandAnchorRows, writeSheetBandAnchorsQuietly } from "@/lib/takeoff/sheet-band-anchors-server";
 import { writableRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { ruleInputsFromDesignation } from "@/lib/takeoff/rules/inputs";
 import { hypothesisPreselection } from "@/lib/takeoff/hypothesis";
@@ -99,6 +100,7 @@ export async function finalizeTakeoffResult(input: {
     });
   }
 
+  if (vector) await writeSheetBandAnchorsQuietly(input.supabase as never, input.job.tenant_id, sheetBandAnchorRows(input.vector ?? [], vector.pages));
   if (input.level !== TAKEOFF_LEVEL_A) {
     const selected = new Set(vector?.choices.filter(choice => choice.origin === "vector" && !choice.excluded).map(choice => choice.id));
     if (withRules && vector?.items.some(item => selected.has(item.id) && "arrival_evidence" in item.metadata && item.metadata.arrival_evidence === true)) {

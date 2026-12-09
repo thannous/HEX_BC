@@ -14,11 +14,17 @@
 --   - public.decide_takeoff_sheet_band and public.separate_takeoff_band_marks: the two writers (the member's session, the
 --     operator rule of the marks and tracés: private.can_access_takeoff_scope with write). Tenant and actor come from the
 --     session, never from the client.
--- Readers: the affaire's readers, by row level security (the read rule of the marks).
+--   - public.takeoff_sheet_band_anchors: the registration anchors of a vector page that the band alone reads (a page laid
+--     on a background image with a text layer, whose reading keeps no rule_anchors; or one recomputed later from its
+--     attested PDF, for free). The vector rules never read them: their results are unchanged. Written by
+--     public.write_takeoff_sheet_band_anchors, for the service role only (the worker; or the server after it checked the
+--     member, whose operator right the writer checks again).
+-- Readers: the affaire's readers, by row level security (the read rule of the marks; of the vector page for its anchors).
 --
 -- What the previous application version sees while this is applied and after: nothing changes in its writes or answers.
 -- Every new relation is written only by the writers above (as their owner); no column, constraint, policy or function of
--- an existing relation changes. The new foreign keys reference estimate_projects and takeoff_count_marks: their internal
+-- an existing relation changes. The new foreign keys reference estimate_projects, takeoff_count_marks and
+-- takeoff_vector_pages: their internal
 -- triggers there fire when a row is deleted or rekeyed (empty for every row a released writer deletes).
 --
 -- Locks of the writers: the affaire's row for share, then one transaction advisory key per pair of sheets (or of marks),
@@ -32,7 +38,7 @@ set local lock_timeout = '5s';
 -- The bodies are validated when they first run (the database tests run every one), as #447 and #461 do.
 set local check_function_bodies = off;
 
-lock table public.estimate_projects, public.takeoff_count_marks in share row exclusive mode nowait;
+lock table public.estimate_projects, public.takeoff_count_marks, public.takeoff_vector_pages in share row exclusive mode nowait;
 
 -- 1. Direct writes. Only the writers (as the owner) write these relations; the service role keeps its table rights, as on
 --    every public table, but its direct write is refused; a cascade runs as the owner.
@@ -110,6 +116,31 @@ begin
   end loop;
 end;
 $$;
+
+-- 3b. The anchors of a vector page that only the band reads: the registration anchors (rules/registration.ts PageAnchors)
+--     within the size of takeoff_vector_pages.rule_anchors.
+create table public.takeoff_sheet_band_anchors (
+  vector_page_id uuid primary key references public.takeoff_vector_pages (id) on delete cascade,
+  tenant_id uuid not null,
+  anchors jsonb not null,
+  source text not null check (source in ('worker', 'recompute')),
+  computed_by uuid,
+  computed_at timestamptz not null default pg_catalog.clock_timestamp(),
+  constraint takeoff_sheet_band_anchors_shape_check check (pg_catalog.jsonb_typeof(anchors) = 'object'
+    and pg_catalog.jsonb_typeof(anchors -> 'texts') = 'array' and pg_catalog.jsonb_typeof(anchors -> 'lines') = 'array'
+    and pg_catalog.octet_length(anchors::text) <= 262144),
+  constraint takeoff_sheet_band_anchors_source_actor_check check ((source = 'recompute') = (computed_by is not null))
+);
+alter table public.takeoff_sheet_band_anchors enable row level security;
+revoke all on public.takeoff_sheet_band_anchors from public, anon, authenticated, service_role;
+grant select, insert, update, delete on public.takeoff_sheet_band_anchors to service_role;
+create trigger takeoff_sheet_band_anchors_writer before insert or update or delete on public.takeoff_sheet_band_anchors
+  for each row execute function private.refuse_takeoff_sheet_band_direct_write();
+-- Readable where the vector page is (its own read rule, as the member sees it).
+create policy takeoff_sheet_band_anchors_reader_select on public.takeoff_sheet_band_anchors for select to authenticated
+  using (exists (select 1 from public.takeoff_vector_pages v where v.id = takeoff_sheet_band_anchors.vector_page_id
+    and v.tenant_id = takeoff_sheet_band_anchors.tenant_id));
+grant select on public.takeoff_sheet_band_anchors to authenticated;
 
 -- 4. Whether a page of a copy is one a reading of this affaire sealed (an answer names its copy, digest and pages).
 create function private.takeoff_sheet_band_sheet_sealed(p_tenant_id uuid, p_project_id uuid, p_plan_logical_id uuid,
@@ -256,10 +287,49 @@ begin
 end;
 $$;
 
+-- 7. The anchors only the band reads, for one vector page of the tenant: from the worker (no actor) or recomputed for a
+--    member (the actor: an operator of the page's affaire, never on an archived affaire). Replaced when written again.
+create function public.write_takeoff_sheet_band_anchors(p_tenant_id uuid, p_vector_page_id uuid, p_anchors jsonb, p_actor_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  this_project uuid;
+begin
+  if p_tenant_id is null or p_vector_page_id is null or p_anchors is null
+    or pg_catalog.jsonb_typeof(p_anchors) is distinct from 'object'
+    or pg_catalog.jsonb_typeof(p_anchors -> 'texts') is distinct from 'array'
+    or pg_catalog.jsonb_typeof(p_anchors -> 'lines') is distinct from 'array'
+    or pg_catalog.octet_length(p_anchors::text) > 262144 then
+    raise exception 'TAKEOFF_SHEET_BAND_INVALID' using errcode = '22023';
+  end if;
+  select j.project_id into this_project from public.takeoff_vector_pages v
+  join public.takeoff_jobs j on j.id = v.job_id and j.tenant_id = v.tenant_id
+  where v.id = p_vector_page_id and v.tenant_id = p_tenant_id;
+  if not found then
+    raise exception 'TAKEOFF_SHEET_BAND_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  if p_actor_id is not null then
+    perform 1 from public.estimate_projects p where p.id = this_project and p.tenant_id = p_tenant_id for share;
+    if not exists (select 1 from public.estimate_projects p
+      join public.tenant_memberships m on m.tenant_id = p.tenant_id and m.user_id = p_actor_id
+      where p.id = this_project and p.tenant_id = p_tenant_id and not p.is_archived
+        and (m.role = 'admin' or (m.role = 'engineer' and p.user_id = p_actor_id))) then
+      raise exception 'TAKEOFF_SHEET_BAND_FORBIDDEN' using errcode = '42501';
+    end if;
+  end if;
+  insert into public.takeoff_sheet_band_anchors as a (vector_page_id, tenant_id, anchors, source, computed_by)
+  values (p_vector_page_id, p_tenant_id, p_anchors, case when p_actor_id is null then 'worker' else 'recompute' end, p_actor_id)
+  on conflict (vector_page_id) do update set anchors = excluded.anchors, source = excluded.source,
+    computed_by = excluded.computed_by, computed_at = pg_catalog.clock_timestamp();
+  return pg_catalog.jsonb_build_object('vector_page_id', p_vector_page_id);
+end;
+$$;
+
 do $$
 declare
   routine text;
 begin
+  execute 'revoke all on function public.write_takeoff_sheet_band_anchors(uuid, uuid, jsonb, uuid) from public, anon, authenticated';
+  execute 'grant execute on function public.write_takeoff_sheet_band_anchors(uuid, uuid, jsonb, uuid) to service_role';
   foreach routine in array array['private.takeoff_sheet_band_sheet_sealed(uuid, uuid, uuid, text, integer)']
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', routine);

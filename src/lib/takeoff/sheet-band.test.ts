@@ -9,6 +9,7 @@ import {
   bandPairKey,
   bandSheetsLabel,
   bandState,
+  levelDuplicates,
   sheetBand,
   SHEET_BAND,
 } from "@/lib/takeoff/sheet-band";
@@ -95,30 +96,61 @@ describe("bandOnSheets", () => {
 describe("bandState", () => {
   const registered = { status: "registered" as const, dx: 28, dy: -1, residual_m: 0.002, lines: 40, band: [33, 3, 43, 31] as [number, number, number, number] };
   const proposed = { ...registered, status: "proposed" as const };
+  const word = (decision: "confirmed" | "rejected", dx = 28, exact = true) => ({ decision, dx, dy: -1, exact });
 
   it("counts an unambiguous band once at once, and a proposed one only once confirmed", () => {
     expect(bandState(registered, null)).toBe("automatic");
     expect(bandState(proposed, null)).toBe("to_confirm");
-    expect(bandState(proposed, { decision: "confirmed", dx: 28.01, dy: -1 })).toBe("confirmed");
+    expect(bandState(proposed, word("confirmed", 28.01))).toBe("confirmed");
     expect(bandCounts("automatic") && bandCounts("confirmed")).toBe(true);
     expect(bandCounts("to_confirm")).toBe(false);
   });
 
-  it("never counts a refused band once, and asks again when the sheets moved since the confirmation", () => {
-    expect(bandState(registered, { decision: "rejected", dx: 28, dy: -1 })).toBe("rejected");
+  it("only proposes a registered band whose sheets are not known to be two zones of one building", () => {
+    expect(bandState(registered, null, { ambiguous: true })).toBe("to_confirm");
+    expect(bandState(registered, word("confirmed"), { ambiguous: true })).toBe("confirmed");
+  });
+
+  it("never counts a refused band once, whatever translation or copy the refusal was given for", () => {
+    expect(bandState(registered, word("rejected"))).toBe("rejected");
     expect(bandCounts("rejected")).toBe(false);
-    expect(bandState(proposed, { decision: "confirmed", dx: 30, dy: -1 })).toBe("to_confirm_again");
+    // The sheets were read again (another translation) or replaced (another digest): the refusal still holds the count.
+    expect(bandState(registered, word("rejected", 30))).toBe("to_confirm_again");
+    expect(bandState(registered, word("rejected", 28, false))).toBe("to_confirm_again");
+    expect(bandCounts("to_confirm_again")).toBe(false);
+  });
+
+  it("asks again when the sheets changed since the confirmation", () => {
+    expect(bandState(proposed, word("confirmed", 30))).toBe("to_confirm_again");
+    expect(bandState(proposed, word("confirmed", 28, false))).toBe("to_confirm_again");
     expect(bandState({ status: "unregistered", reason: "no_candidate" }, null)).toBe("none");
   });
 });
 
+describe("levelDuplicates", () => {
+  it("deducts an object drawn on three sheets twice, never three times, nearest pairs first", () => {
+    const counted = levelDuplicates([
+      { reference: "z1", other: "z2", distance_m: 0.05 },
+      { reference: "z2", other: "z3", distance_m: 0.1 },
+      { reference: "z1", other: "z3", distance_m: 0.12 },
+    ]);
+    expect([...counted].sort()).toEqual([bandPairKey("z1", "z2"), bandPairKey("z2", "z3")].sort());
+  });
+
+  it("deducts a mark at most once across two bands", () => {
+    const counted = levelDuplicates([{ reference: "z1", other: "z2", distance_m: 0.05 }, { reference: "z1", other: "z2-bis", distance_m: 0.2 }]);
+    // z1 is one object with z2; z2-bis is another mark of the same object only through z1: still one more sheet drawing it.
+    expect(counted.size).toBe(2);
+  });
+});
+
 describe("words", () => {
-  it("names the sheets by their zones and says what is counted once", () => {
-    const label = bandSheetsLabel({ zone: "Z1", name: "R+1 Z1" }, { zone: "Z2", name: "R+1 Z2" });
+  it("names the sheets by their zones and says what is to count once, never a total already deducted", () => {
+    const label = bandSheetsLabel({ zone: "Z2", name: "R+1 Z2" }, { zone: "Z1", name: "R+1 Z1" });
     expect(label).toBe("Z1/Z2");
-    expect(bandDuplicatesSentence(2, label)).toBe("dont 2 comptés une fois sur la bande commune Z1/Z2");
-    expect(bandDuplicatesSentence(1, label)).toBe("dont 1 compté une fois sur la bande commune Z1/Z2");
+    expect(bandDuplicatesSentence(2, label)).toBe("dont 2 à compter une fois sur la bande commune Z1/Z2 : 2 à déduire");
     expect(bandDuplicatesSentence(0, label)).toBeNull();
+    expect(bandSheetsLabel({ zone: "Z1", name: "A" }, { zone: "Z1", name: "B" })).toBe("A / B");
   });
 });
 

@@ -932,8 +932,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // with the plan's layers (a save of the marks).
   const sheetBands = useSheetBands({ projectId, itemId, jobId: reading?.answer && !blocked ? reading.answer.jobId : null,
     refresh: layersRefresh });
-  const sheetBand = shownBand(sheetBands.view, reading?.answer && address.marksRevision === undefined
-    ? { answerId: reading.answer.answerId, jobId: reading.answer.jobId, page: opening.page } : null);
+  const sheetBandSheet = reading?.answer && address.marksRevision === undefined
+    ? { answerId: reading.answer.answerId, jobId: reading.answer.jobId, page: opening.page } : null;
+  const sheetBand = shownBand(sheetBands.view, sheetBandSheet);
   const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
@@ -1303,7 +1304,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
-                      {sheetBand && frame.page === opening.page ? <SheetBandLayer frame={frame} shown={sheetBand} /> : null}
+                      {sheetBand && sheetBandSheet && frame.page === opening.page
+                        ? <SheetBandLayer frame={frame} shown={sheetBand} sheet={sheetBandSheet} /> : null}
                       <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
                     </Fragment>
                   </>
@@ -1316,8 +1318,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
                   {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
-                  {showItem && sheetBand ? <SheetBandNote key={`${itemId}:bande`} shown={sheetBand} canEdit={Boolean(sheetBands.view?.canEdit)}
-                    pending={sheetBands.pending} failed={sheetBands.failed} onDecide={(command) => void sheetBands.decide(command)} /> : null}
+                  {showItem && sheetBand ? <SheetBandNote key={`${itemId}:bande`} shown={sheetBand} itemId={itemId} canEdit={Boolean(sheetBands.view?.canEdit)}
+                    pending={sheetBands.pending} failed={sheetBands.failed} notice={sheetBands.notice}
+                    onDecide={(command) => void sheetBands.decide(command)} /> : null}
                   {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
                   {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
                     <Spinner aria-label="Chargement" />Chargement du plan…

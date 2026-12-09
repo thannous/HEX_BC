@@ -8,6 +8,8 @@
 -- 3. Two marks kept apart: recorded once in one order whatever the order given, joined again; a mark of another affaire,
 --    or two marks of one page, are refused; a mark's deletion forgets the pair.
 -- 4. The test-data purge deletes an affaire with its decisions.
+-- 5. The anchors only the band reads: written by the service role alone (the worker, or for an operator of the page's
+--    affaire), read where the vector page is read, gone with the page.
 -- Isolation justified: the rights under RLS and every refusal of the writers are not observable from a journey. Seeds are
 -- written in replica mode (the readings and marks the writers only read). All values are fictional.
 begin;
@@ -52,6 +54,13 @@ select is(has_function_privilege(role_name, fn, 'EXECUTE'), false, fn || ': ' ||
 from unnest(array['public.decide_takeoff_sheet_band(uuid, jsonb, jsonb, text, numeric, numeric, numeric[])',
   'public.separate_takeoff_band_marks(uuid, uuid, uuid, boolean)']) as fn
 cross join unnest(array['service_role', 'anon']) as role_name;
+select table_privs_are('public', 'takeoff_sheet_band_anchors', 'authenticated', array['SELECT'], 'members only read the band''s anchors');
+select ok((select relrowsecurity from pg_class where oid = 'public.takeoff_sheet_band_anchors'::regclass), 'the anchors: row level security');
+select is(has_function_privilege('service_role', 'public.write_takeoff_sheet_band_anchors(uuid, uuid, jsonb, uuid)', 'EXECUTE'), true,
+  'the service role writes the band''s anchors');
+select is(has_function_privilege(role_name, 'public.write_takeoff_sheet_band_anchors(uuid, uuid, jsonb, uuid)', 'EXECUTE'), false,
+  'write_takeoff_sheet_band_anchors: ' || role_name || ' cannot call it')
+from unnest(array['authenticated', 'anon']) as role_name;
 select is(has_function_privilege(role_name, 'private.takeoff_sheet_band_sheet_sealed(uuid, uuid, uuid, text, integer)', 'EXECUTE'),
   false, 'private.takeoff_sheet_band_sheet_sealed: ' || role_name || ' cannot call it')
 from unnest(array['authenticated', 'service_role', 'anon']) as role_name;
@@ -93,6 +102,16 @@ from (values (100, 20), (101, 20), (102, 22)) p(plan, project);
 insert into public.takeoff_count_marks (id, tenant_id, project_id, page_id, origin, x, y, position_revision, created_by)
 select pg_temp.f(m.mark), pg_temp.f(10), pg_temp.f(m.project), pg_temp.f(500 + m.plan), 'manual', m.x, 0.5, 1, pg_temp.f(1)
 from (values (700, 100, 20, 0.66), (701, 100, 20, 0.67), (710, 101, 20, 0.1), (720, 102, 22, 0.2)) m(mark, plan, project, x);
+-- A reading of sheet 100 (job 1100, result 1200) and its vector page 1300; job 1121 reads a page of the archived affaire.
+insert into public.takeoff_jobs (id, tenant_id, project_id, level, status, source_file_name, created_by)
+values (pg_temp.f(1100), pg_temp.f(10), pg_temp.f(20), 'C', 'completed', 'feuille-z1.pdf', pg_temp.f(1)),
+  (pg_temp.f(1121), pg_temp.f(10), pg_temp.f(21), 'C', 'completed', 'feuille-archivee.pdf', pg_temp.f(1));
+insert into public.takeoff_results (id, tenant_id, job_id) values (pg_temp.f(1200), pg_temp.f(10), pg_temp.f(1100)),
+  (pg_temp.f(1221), pg_temp.f(10), pg_temp.f(1121));
+insert into public.takeoff_vector_pages (id, tenant_id, job_id, result_id, plan_file_id, source_file_name, source_page, reading,
+  schema_version)
+values (pg_temp.f(1300), pg_temp.f(10), pg_temp.f(1100), pg_temp.f(1200), pg_temp.f(100), 'feuille-z1.pdf', 1, '{}'::jsonb, 1),
+  (pg_temp.f(1321), pg_temp.f(10), pg_temp.f(1121), pg_temp.f(1221), null, 'feuille-archivee.pdf', 1, '{}'::jsonb, 1);
 set local session_replication_role = origin;
 update public.estimate_projects set is_archived = true where id = pg_temp.f(21);
 
@@ -197,6 +216,43 @@ select is(pg_temp.decide(20, 'confirmed') ->> 'decision', 'confirmed', 'and the 
 reset role;
 delete from public.takeoff_count_marks where id = pg_temp.f(710);
 select is((select count(*)::integer from public.takeoff_sheet_band_distinct_marks), 0, 'a mark gone takes its pairs');
+
+-- 5. The anchors only the band reads.
+create function pg_temp.anchors(texts integer default 1) returns jsonb language sql immutable as $$
+  select jsonb_build_object('version', 1, 'texts', (select coalesce(jsonb_agg(jsonb_build_array('Bureau ' || i, i, i)), '[]'::jsonb)
+    from generate_series(1, texts) i), 'lines', jsonb_build_array(jsonb_build_array(0, 0, 10, 0)))
+$$;
+set local role service_role;
+select is(public.write_takeoff_sheet_band_anchors(pg_temp.f(10), pg_temp.f(1300), pg_temp.anchors(), null),
+  jsonb_build_object('vector_page_id', pg_temp.f(1300)), 'the worker writes a page''s band anchors');
+select is(public.write_takeoff_sheet_band_anchors(pg_temp.f(10), pg_temp.f(1300), pg_temp.anchors(2), pg_temp.f(4)) ->> 'vector_page_id',
+  pg_temp.f(1300)::text, 'an admin of the affaire has them recomputed, replacing them');
+select throws_ok($$select public.write_takeoff_sheet_band_anchors(pg_temp.f(10), pg_temp.f(1300), pg_temp.anchors(), pg_temp.f(3))$$,
+  '42501', 'TAKEOFF_SHEET_BAND_FORBIDDEN', 'never for a director');
+select throws_ok($$select public.write_takeoff_sheet_band_anchors(pg_temp.f(10), pg_temp.f(1321), pg_temp.anchors(), pg_temp.f(1))$$,
+  '42501', 'TAKEOFF_SHEET_BAND_FORBIDDEN', 'nor on an archived affaire');
+select throws_ok($$select public.write_takeoff_sheet_band_anchors(pg_temp.f(11), pg_temp.f(1300), pg_temp.anchors(), null)$$,
+  'P0002', 'TAKEOFF_SHEET_BAND_NOT_FOUND', 'nor for another tenant''s page');
+select throws_ok($$select public.write_takeoff_sheet_band_anchors(pg_temp.f(10), pg_temp.f(1300), '{"texts": []}'::jsonb, null)$$,
+  '22023', 'TAKEOFF_SHEET_BAND_INVALID', 'anchors have texts and lines');
+select throws_ok($$select public.write_takeoff_sheet_band_anchors(pg_temp.f(10), pg_temp.f(1300), pg_temp.anchors(12000), null)$$,
+  '22023', 'TAKEOFF_SHEET_BAND_INVALID', 'within the size of a page''s rule anchors');
+select throws_ok($$insert into public.takeoff_sheet_band_anchors (vector_page_id, tenant_id, anchors, source)
+  values (pg_temp.f(1321), pg_temp.f(10), pg_temp.anchors(), 'worker')$$, '42501', 'TAKEOFF_SHEET_BAND_WRITER_REQUIRED',
+  'nor written directly');
+reset role;
+select results_eq($$select source, computed_by, jsonb_array_length(anchors -> 'texts') from public.takeoff_sheet_band_anchors$$,
+  $$values ('recompute'::text, pg_temp.f(4), 2)$$, 'one row per page, the last write''s');
+select pg_temp.sign_in(3);
+set local role authenticated;
+select is((select count(*)::integer from public.takeoff_sheet_band_anchors), 1, 'a reader of the affaire reads them');
+reset role;
+select pg_temp.sign_in(5);
+set local role authenticated;
+select is((select count(*)::integer from public.takeoff_sheet_band_anchors), 0, 'another tenant does not');
+reset role;
+delete from public.takeoff_vector_pages where id = pg_temp.f(1300);
+select is((select count(*)::integer from public.takeoff_sheet_band_anchors), 0, 'they go with their vector page');
 
 -- 4. The test-data purge deletes an affaire with its decisions.
 insert into private.test_data_tenants (tenant_id, label, retention_days) values (pg_temp.f(10), 'Bande commune (fictif)', 1);
