@@ -1,0 +1,276 @@
+-- The common band of two sheets of one level (journal D90): a level drawn on two sheets, Z1 and Z2, two rectangular views
+-- of one drawing that overlap by a band of the building; what lies in the band is drawn on both, and summing the sheets
+-- counts it twice. The server finds the band from the registration of the two sheets (src/lib/takeoff/sheet-band.ts) at
+-- each read: nothing of it is stored here but the member's word.
+--
+-- Objects:
+--   - public.takeoff_sheet_band_decisions: per affaire and pair of sheets (a page of one exact copy of a plan: its logical
+--     identity, the digest of its bytes, the page), the member's decision on the band the server proposed: confirmed or
+--     refused, with the translation (dx, dy: metres that bring the second sheet onto the first) and the band (box in the
+--     first sheet's metres) it was taken for. A later registration that finds another translation is not covered by it.
+--     One current decision per pair; the member may change or clear it.
+--   - public.takeoff_sheet_band_distinct_marks: two count marks on two sheets the member called « deux éléments
+--     différents »: never counted once as a doublon de bande. Cleared when either mark goes (cascade).
+--   - public.decide_takeoff_sheet_band and public.separate_takeoff_band_marks: the two writers (the member's session, the
+--     operator rule of the marks and tracés: private.can_access_takeoff_scope with write). Tenant and actor come from the
+--     session, never from the client.
+-- Readers: the affaire's readers, by row level security (the read rule of the marks).
+--
+-- What the previous application version sees while this is applied and after: nothing changes in its writes or answers.
+-- Every new relation is written only by the writers above (as their owner); no column, constraint, policy or function of
+-- an existing relation changes. The new foreign keys reference estimate_projects and takeoff_count_marks: their internal
+-- triggers there fire when a row is deleted or rekeyed (empty for every row a released writer deletes).
+--
+-- Locks of the writers: the affaire's row for share, then one transaction advisory key per pair of sheets (or of marks),
+-- then the rows they write; the right is checked again after the last wait.
+--
+-- Locks of this migration: taken first, in one statement, without waiting (nowait); held for the DDL only. Nothing is
+-- copied or backfilled.
+begin;
+
+set local lock_timeout = '5s';
+-- The bodies are validated when they first run (the database tests run every one), as #447 and #461 do.
+set local check_function_bodies = off;
+
+lock table public.estimate_projects, public.takeoff_count_marks in share row exclusive mode nowait;
+
+-- 1. Direct writes. Only the writers (as the owner) write these relations; the service role keeps its table rights, as on
+--    every public table, but its direct write is refused; a cascade runs as the owner.
+create function private.refuse_takeoff_sheet_band_direct_write()
+returns trigger language plpgsql set search_path = pg_catalog as $$
+begin
+  if current_user = 'service_role' then
+    raise exception 'TAKEOFF_SHEET_BAND_WRITER_REQUIRED' using errcode = '42501';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end;
+$$;
+revoke all on function private.refuse_takeoff_sheet_band_direct_write() from public, anon, authenticated, service_role;
+
+-- 2. The member's decision on the band of two sheets, the first sheet before the second (logical identity, digest in byte
+--    order, page).
+create table public.takeoff_sheet_band_decisions (
+  tenant_id uuid not null,
+  project_id uuid not null,
+  first_plan_logical_id uuid not null,
+  first_plan_content_sha256 text not null check (first_plan_content_sha256 ~ '^[0-9a-f]{64}$'),
+  first_page integer not null check (first_page between 1 and 100000),
+  second_plan_logical_id uuid not null,
+  second_plan_content_sha256 text not null check (second_plan_content_sha256 ~ '^[0-9a-f]{64}$'),
+  second_page integer not null check (second_page between 1 and 100000),
+  decision text not null check (decision in ('confirmed', 'rejected')),
+  dx numeric not null check (dx between -100000 and 100000),
+  dy numeric not null check (dy between -100000 and 100000),
+  band numeric[] not null,
+  decided_by uuid not null,
+  decided_at timestamptz not null default pg_catalog.clock_timestamp(),
+  primary key (tenant_id, project_id, first_plan_logical_id, first_plan_content_sha256, first_page, second_plan_logical_id,
+    second_plan_content_sha256, second_page),
+  constraint takeoff_sheet_band_decisions_sheets_order_check check ((first_plan_logical_id, first_plan_content_sha256 collate "C", first_page)
+    < (second_plan_logical_id, second_plan_content_sha256 collate "C", second_page)),
+  constraint takeoff_sheet_band_decisions_band_shape_check check (pg_catalog.cardinality(band) = 4
+    and pg_catalog.array_position(band, null) is null
+    and band[1] >= -100000 and band[2] >= -100000 and band[3] <= 100000 and band[4] <= 100000
+    and band[3] > band[1] and band[4] > band[2]),
+  constraint takeoff_sheet_band_decisions_project_fkey foreign key (project_id, tenant_id)
+    references public.estimate_projects (id, tenant_id) on delete cascade
+);
+
+-- 3. Two marks of two sheets the member keeps apart, the smaller identifier first.
+create table public.takeoff_sheet_band_distinct_marks (
+  tenant_id uuid not null,
+  project_id uuid not null,
+  mark_id uuid not null references public.takeoff_count_marks (id) on delete cascade,
+  other_mark_id uuid not null references public.takeoff_count_marks (id) on delete cascade,
+  recorded_by uuid not null,
+  recorded_at timestamptz not null default pg_catalog.clock_timestamp(),
+  primary key (mark_id, other_mark_id),
+  constraint takeoff_sheet_band_distinct_marks_pair_order_check check (mark_id < other_mark_id),
+  constraint takeoff_sheet_band_distinct_marks_project_fkey foreign key (project_id, tenant_id)
+    references public.estimate_projects (id, tenant_id) on delete cascade
+);
+create index takeoff_sheet_band_distinct_marks_other_idx on public.takeoff_sheet_band_distinct_marks (other_mark_id);
+create index takeoff_sheet_band_distinct_marks_project_idx on public.takeoff_sheet_band_distinct_marks (project_id, tenant_id);
+
+do $$
+declare
+  relation text;
+begin
+  foreach relation in array array['takeoff_sheet_band_decisions', 'takeoff_sheet_band_distinct_marks']
+  loop
+    execute format('alter table public.%I enable row level security', relation);
+    execute format('revoke all on public.%I from public, anon, authenticated, service_role', relation);
+    execute format('grant select, insert, update, delete on public.%I to service_role', relation);
+    execute format('create trigger %I before insert or update or delete on public.%I for each row execute function '
+      || 'private.refuse_takeoff_sheet_band_direct_write()', relation || '_writer', relation);
+    -- The readers of the affaire, in the tenant the member works in now (the read rule of the marks).
+    execute format('create policy %I on public.%I for select to authenticated using '
+      || '((select private.can_access_takeoff_scope(tenant_id, project_id, null, false)))', relation || '_reader_select', relation);
+    execute format('grant select on public.%I to authenticated', relation);
+  end loop;
+end;
+$$;
+
+-- 4. Whether a page of a copy is one a reading of this affaire sealed (an answer names its copy, digest and pages).
+create function private.takeoff_sheet_band_sheet_sealed(p_tenant_id uuid, p_project_id uuid, p_plan_logical_id uuid,
+  p_plan_content_sha256 text, p_page integer)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.takeoff_item_answers a
+    where a.tenant_id = p_tenant_id and a.project_id = p_project_id and a.plan_logical_id = p_plan_logical_id
+      and a.plan_content_sha256 = p_plan_content_sha256
+      and (p_page = any (a.searched_pages) or p_page = any (a.unreadable_pages)))
+$$;
+
+-- 5. The member's decision on a band: confirmed, refused (with the translation and the band it was taken for) or cleared.
+create function public.decide_takeoff_sheet_band(p_project_id uuid, p_first jsonb, p_second jsonb, p_decision text,
+  p_dx numeric, p_dy numeric, p_band numeric[])
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := (select auth.uid());
+  tenant uuid := public.current_tenant_id();
+  first_plan uuid;
+  first_sha text;
+  first_number integer;
+  second_plan uuid;
+  second_sha text;
+  second_number integer;
+  decided public.takeoff_sheet_band_decisions%rowtype;
+begin
+  if actor is null or p_project_id is null or p_first is null or p_second is null
+    or pg_catalog.jsonb_typeof(p_first) is distinct from 'object' or pg_catalog.jsonb_typeof(p_second) is distinct from 'object'
+    or p_decision is null or p_decision not in ('confirmed', 'rejected', 'cleared') then
+    raise exception 'TAKEOFF_SHEET_BAND_INVALID' using errcode = '22023';
+  end if;
+  begin
+    first_plan := (p_first ->> 'plan_logical_id')::uuid;
+    first_sha := p_first ->> 'plan_content_sha256';
+    first_number := (p_first ->> 'page')::integer;
+    second_plan := (p_second ->> 'plan_logical_id')::uuid;
+    second_sha := p_second ->> 'plan_content_sha256';
+    second_number := (p_second ->> 'page')::integer;
+  exception when others then
+    raise exception 'TAKEOFF_SHEET_BAND_INVALID' using errcode = '22023';
+  end;
+  if first_plan is null or second_plan is null or first_number is null or second_number is null
+    or first_sha is null or first_sha !~ '^[0-9a-f]{64}$' or second_sha is null or second_sha !~ '^[0-9a-f]{64}$'
+    or first_number not between 1 and 100000 or second_number not between 1 and 100000
+    or (first_plan, first_sha collate "C", first_number) >= (second_plan, second_sha collate "C", second_number) then
+    raise exception 'TAKEOFF_SHEET_BAND_INVALID' using errcode = '22023';
+  end if;
+  if p_decision <> 'cleared' and (p_dx is null or p_dy is null or p_dx not between -100000 and 100000
+    or p_dy not between -100000 and 100000 or p_band is null or pg_catalog.cardinality(p_band) <> 4
+    or pg_catalog.array_position(p_band, null) is not null
+    or p_band[1] < -100000 or p_band[2] < -100000 or p_band[3] > 100000 or p_band[4] > 100000
+    or p_band[3] <= p_band[1] or p_band[4] <= p_band[2]) then
+    raise exception 'TAKEOFF_SHEET_BAND_INVALID' using errcode = '22023';
+  end if;
+  -- The right proceeds only when it is true: an operator without an active tenant (suspended) gets a null predicate.
+  if tenant is null or private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
+    raise exception 'TAKEOFF_SHEET_BAND_FORBIDDEN' using errcode = '42501';
+  end if;
+
+  perform 1 from public.estimate_projects p where p.id = p_project_id and p.tenant_id = tenant for share;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(pg_catalog.concat_ws(':', 'takeoff-sheet-band', tenant,
+    p_project_id, first_plan, first_sha, first_number, second_plan, second_sha, second_number), 0));
+  -- The right once more, after these waits and before anything is written.
+  if private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
+    raise exception 'TAKEOFF_SHEET_BAND_FORBIDDEN' using errcode = '42501';
+  end if;
+
+  if p_decision = 'cleared' then
+    delete from public.takeoff_sheet_band_decisions d
+    where d.tenant_id = tenant and d.project_id = p_project_id
+      and d.first_plan_logical_id = first_plan and d.first_plan_content_sha256 = first_sha and d.first_page = first_number
+      and d.second_plan_logical_id = second_plan and d.second_plan_content_sha256 = second_sha and d.second_page = second_number;
+    return pg_catalog.jsonb_build_object('decision', null);
+  end if;
+
+  -- Two sheets the affaire's readings sealed, never what the client says.
+  if not private.takeoff_sheet_band_sheet_sealed(tenant, p_project_id, first_plan, first_sha, first_number)
+    or not private.takeoff_sheet_band_sheet_sealed(tenant, p_project_id, second_plan, second_sha, second_number) then
+    raise exception 'TAKEOFF_SHEET_BAND_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  insert into public.takeoff_sheet_band_decisions as d (tenant_id, project_id, first_plan_logical_id, first_plan_content_sha256,
+    first_page, second_plan_logical_id, second_plan_content_sha256, second_page, decision, dx, dy, band, decided_by)
+  values (tenant, p_project_id, first_plan, first_sha, first_number, second_plan, second_sha, second_number, p_decision, p_dx, p_dy,
+    p_band, actor)
+  on conflict (tenant_id, project_id, first_plan_logical_id, first_plan_content_sha256, first_page, second_plan_logical_id,
+    second_plan_content_sha256, second_page)
+  do update set decision = excluded.decision, dx = excluded.dx, dy = excluded.dy, band = excluded.band,
+    decided_by = excluded.decided_by, decided_at = pg_catalog.clock_timestamp()
+  returning d.* into decided;
+  return pg_catalog.jsonb_build_object('decision', decided.decision, 'dx', decided.dx, 'dy', decided.dy,
+    'decided_by', decided.decided_by, 'decided_at', decided.decided_at);
+end;
+$$;
+
+-- 6. « Ce sont deux éléments différents »: two count marks of this affaire on two pages, kept apart (p_distinct) or joined
+--    again (the pair is forgotten).
+create function public.separate_takeoff_band_marks(p_project_id uuid, p_mark_id uuid, p_other_mark_id uuid, p_distinct boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := (select auth.uid());
+  tenant uuid := public.current_tenant_id();
+  low uuid;
+  high uuid;
+  pages integer;
+begin
+  if actor is null or p_project_id is null or p_mark_id is null or p_other_mark_id is null or p_distinct is null
+    or p_mark_id = p_other_mark_id then
+    raise exception 'TAKEOFF_SHEET_BAND_INVALID' using errcode = '22023';
+  end if;
+  if tenant is null or private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
+    raise exception 'TAKEOFF_SHEET_BAND_FORBIDDEN' using errcode = '42501';
+  end if;
+  low := least(p_mark_id, p_other_mark_id);
+  high := greatest(p_mark_id, p_other_mark_id);
+
+  perform 1 from public.estimate_projects p where p.id = p_project_id and p.tenant_id = tenant for share;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(pg_catalog.concat_ws(':', 'takeoff-band-marks', tenant,
+    low, high), 0));
+  if private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
+    raise exception 'TAKEOFF_SHEET_BAND_FORBIDDEN' using errcode = '42501';
+  end if;
+
+  if not p_distinct then
+    delete from public.takeoff_sheet_band_distinct_marks s
+    where s.mark_id = low and s.other_mark_id = high and s.tenant_id = tenant and s.project_id = p_project_id;
+    return pg_catalog.jsonb_build_object('distinct', false);
+  end if;
+
+  -- Two marks of this affaire, on two pages of evidence (one page has its own « same object » rule).
+  select count(distinct k.page_id)::integer into pages from public.takeoff_count_marks k
+  where k.id in (low, high) and k.tenant_id = tenant and k.project_id = p_project_id
+  having count(*) = 2;
+  if pages is null then
+    raise exception 'TAKEOFF_SHEET_BAND_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  if pages <> 2 then
+    raise exception 'TAKEOFF_SHEET_BAND_INVALID' using errcode = '22023';
+  end if;
+  insert into public.takeoff_sheet_band_distinct_marks (tenant_id, project_id, mark_id, other_mark_id, recorded_by)
+  values (tenant, p_project_id, low, high, actor)
+  on conflict do nothing;
+  return pg_catalog.jsonb_build_object('distinct', true);
+end;
+$$;
+
+do $$
+declare
+  routine text;
+begin
+  foreach routine in array array['private.takeoff_sheet_band_sheet_sealed(uuid, uuid, uuid, text, integer)']
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated, service_role', routine);
+  end loop;
+  foreach routine in array array['public.decide_takeoff_sheet_band(uuid, jsonb, jsonb, text, numeric, numeric, numeric[])',
+    'public.separate_takeoff_band_marks(uuid, uuid, uuid, boolean)']
+  loop
+    execute format('revoke all on function %s from public, anon, service_role', routine);
+    execute format('grant execute on function %s to authenticated', routine);
+  end loop;
+end;
+$$;
+
+commit;

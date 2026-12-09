@@ -30,6 +30,7 @@ import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
+import { SheetBandLayer, SheetBandNote, shownBand, useSheetBands } from "@/components/takeoff/sheet-band/SheetBands";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
@@ -927,6 +928,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
   const blocked = Boolean(unconfirmed[itemId]) || load.state === "missing" || gone || load.state === "error" || choice.kind === "mismatch";
+  // « Bande commune Z1/Z2 »: the band the sheet shown shares with the other sheet of its level in this analysis, read again
+  // with the plan's layers (a save of the marks).
+  const sheetBands = useSheetBands({ projectId, itemId, jobId: reading?.answer && !blocked ? reading.answer.jobId : null,
+    refresh: layersRefresh });
+  const sheetBand = shownBand(sheetBands.view, reading?.answer && address.marksRevision === undefined
+    ? { answerId: reading.answer.answerId, jobId: reading.answer.jobId, page: opening.page } : null);
   const plan = useItemDetailPlan({ toolQuery: blocked ? undefined : tableQuery, toolIdentity: toolPlanIdentity,
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
@@ -1296,6 +1303,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />
+                      {sheetBand && frame.page === opening.page ? <SheetBandLayer frame={frame} shown={sheetBand} /> : null}
                       <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
                     </Fragment>
                   </>
@@ -1308,6 +1316,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
                   {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
+                  {showItem && sheetBand ? <SheetBandNote key={`${itemId}:bande`} shown={sheetBand} canEdit={Boolean(sheetBands.view?.canEdit)}
+                    pending={sheetBands.pending} failed={sheetBands.failed} onDecide={(command) => void sheetBands.decide(command)} /> : null}
                   {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
                   {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
                     <Spinner aria-label="Chargement" />Chargement du plan…

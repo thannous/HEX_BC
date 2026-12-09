@@ -187,6 +187,15 @@ export function pageAnchors(extraction: Pick<VectorPageExtraction, "texts" | "pa
   return boundPageAnchors({ version: REGISTRATION_VERSION, texts, lines: lines.slice(0, REGISTRATION.maxLines).map(({ line }) => line) });
 }
 
+/**
+ * Whether a page gives registration anchors: a drawn page, or a page laid on a background image that still carries a text
+ * layer (a plan exported over a full-page image: its drawing and texts are there, under the image's « raster » reading).
+ * Only a page without any text (a scan) gives none.
+ */
+export function anchorsReadable(mode: "layers" | "colours" | "raster", extraction: Pick<VectorPageExtraction, "texts">) {
+  return mode !== "raster" || extraction.texts.some((text) => text.str.trim().length > 0);
+}
+
 export type Registration =
   | { status: "registered"; dx: number; dy: number; residual_m: number; texts: number; lines: number; runner_up_lines: number;
     matched_bounds: Perimeter | null }
@@ -314,6 +323,35 @@ export function registerPages(reference: PageAnchors, other: PageAnchors): Regis
     .filter(({ proposal, landing }) => textsOnBuilding(proposal, landing) >= REGISTRATION.minTexts)
     .sort((left, right) => right.landing.lines - left.landing.lines || right.proposal.texts - left.proposal.texts);
   if (scored.length === 0) return { status: "unregistered", reason: "no_building_text" };
+  const [best, next] = scored;
+  const runnerUp = next?.landing.lines ?? 0;
+  if (best.landing.lines < REGISTRATION.minLines) {
+    return { status: "unregistered", reason: "too_few_lines", lines: best.landing.lines, runner_up_lines: runnerUp };
+  }
+  if (best.landing.lines < REGISTRATION.dominance * runnerUp) {
+    return { status: "unregistered", reason: "ambiguous", lines: best.landing.lines, runner_up_lines: runnerUp };
+  }
+  return refine(reference, other, index, best.landing, best.proposal.texts, runnerUp);
+}
+
+/**
+ * A translation for the member to confirm, where registerPages finds none because no text of its candidates lies on the
+ * building it lands (two zone sheets whose common texts are grid bubbles and level marks along the edge of the shared
+ * band: sheet-band.ts). The same lines decide, as strictly (REGISTRATION.minLines, dominance, residual); the title
+ * block's own translation (null: the texts printed at one place of both sheets) is never proposed. Never a frame of the
+ * vector rule: only a proposal shown to the member, who confirms it or not.
+ */
+export function proposeTranslation(reference: PageAnchors, other: PageAnchors): Registration {
+  if (reference.lines.length === 0 || other.lines.length === 0 || reference.texts.length === 0 || other.texts.length === 0) {
+    return { status: "unregistered", reason: "no_anchor" };
+  }
+  const proposals = candidates(reference, other).filter(({ dx, dy }) => Math.hypot(dx, dy) > REGISTRATION.textCluster_m);
+  if (proposals.length === 0) return { status: "unregistered", reason: "no_candidate" };
+  const ends = reference.lines.flatMap(([x0, y0, x1, y1]) => [[x0, y0], [x1, y1]] as Array<readonly [number, number]>);
+  const index = new EndIndex(ends, Math.max(REGISTRATION.lineTolerance_m * 4, 0.2));
+  const scored = proposals
+    .map((proposal) => ({ proposal, landing: land(reference, other, index, proposal.dx, proposal.dy) }))
+    .sort((left, right) => right.landing.lines - left.landing.lines || right.proposal.texts - left.proposal.texts);
   const [best, next] = scored;
   const runnerUp = next?.landing.lines ?? 0;
   if (best.landing.lines < REGISTRATION.minLines) {
