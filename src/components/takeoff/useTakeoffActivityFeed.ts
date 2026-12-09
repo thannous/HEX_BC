@@ -9,7 +9,9 @@ import {
   type TakeoffActivityState,
 } from "@/components/takeoff/takeoff-activity-feed";
 import { nextTakeoffResumeDeadline } from "@/components/takeoff/takeoff-resume-view";
-import { TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS, TAKEOFF_ACTIVITY_UNVOUCHED_READ_GAP_MS } from "@/lib/takeoff/activity-marker";
+import {
+  TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS, TAKEOFF_ACTIVITY_WAITING_MS, TAKEOFF_ACTIVITY_WATCHING_MS,
+} from "@/lib/takeoff/activity-marker";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffResumeDecision } from "@/lib/takeoff/operator-state";
 import { TAKEOFF_REQUEST_WAITING_REFRESH_MS } from "@/lib/takeoff/request-activity";
@@ -74,8 +76,10 @@ export function useTakeoffActivityFeed(input: { tenantId: string | null; userId:
 /**
  * Reads a screen's own answer again when the affaire's takeoff moved: once per check whose marker differs from the
  * marker that answer was read under, or that failed, could not vouch for the affaire or was refused. A check that could
- * not vouch (an affaire too busy for the marker) is read at most once per 30 s for the key: one that comes sooner is read
- * when the 30 s end, unless the key was read meanwhile. A check that comes
+ * not vouch (the server cannot tell whether anything moved) is read at each check while a plan is read (every 8 s, the
+ * 10 s promise); otherwise at most once per the pace's cadence for the key (15 s while the zone's result is awaited, 30 s
+ * for anything else), one that comes sooner being read when the cadence ends, unless the key was read meanwhile. A check
+ * that comes
  * while the screen reads waits for that read: its answer may already carry the new marker. A screen that is not shown
  * reads nothing; when the member comes back to it after 5 minutes, it reads once whatever the marker (what the marker
  * does not cover). `hold`: the screen does not follow this check yet (it is checked again when `hold` ends). `failed`:
@@ -106,8 +110,8 @@ export function useFollowTakeoffActivity(input: {
   useEffect(() => {
     latestRefresh.current = refresh;
   }, [refresh]);
-  // The read of an unvouched check put off until the key's last read is 30 s old; dropped while the screen holds, follows
-  // nothing or its own retry reads it (a failed read).
+  // The read of an unvouched check put off until the pace's cadence since the key's last read ends; dropped while the
+  // screen holds, follows nothing or its own retry reads it (a failed read).
   const unvouched = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hold = input.hold === true;
   const failing = input.failed === true;
@@ -153,10 +157,11 @@ export function useFollowTakeoffActivity(input: {
     } else if (!state.failed && !state.refused) {
       if (state.marker !== null && state.marker === marker) return;
       const readAt = follow.readAt;
-      const wait = readAt + TAKEOFF_ACTIVITY_UNVOUCHED_READ_GAP_MS - Date.now();
+      const wait = readAt + unvouchedReadGap(state.pace) - Date.now();
       if (state.marker === null && wait > 0) {
-        // A marker that cannot vouch comes at each check (every 8 s while a plan is read): the key is read at most once
-        // per 30 s, the check put off being read when they end unless the key was read since (a check, a return, a delay).
+        // A marker that cannot vouch comes at each check, and checks also come with the member's returns and the screens
+        // that join: the key is read at most once per the pace's cadence, the check put off being read when it ends unless
+        // the key was read since (a check, a return, a delay).
         if (unvouched.current === undefined) {
           unvouched.current = setTimeout(() => {
             unvouched.current = undefined;
@@ -226,6 +231,15 @@ export function useFollowTakeoffActivity(input: {
       window.removeEventListener("focus", onReturn);
     };
   }, [enabled, hold]);
+}
+
+/**
+ * How often a key is read for checks whose marker cannot vouch: at each check while a plan is read (its 10 s promise) or
+ * when nothing runs (a check then comes from a wake: a return after 30 s, or the member's own gesture); otherwise once per
+ * the pace's own cadence.
+ */
+function unvouchedReadGap(pace: TakeoffActivityState["pace"]) {
+  return pace === "watching" ? TAKEOFF_ACTIVITY_WATCHING_MS : pace === "waiting" ? TAKEOFF_ACTIVITY_WAITING_MS : 0;
 }
 
 /** setTimeout keeps at most a signed 32-bit delay. */

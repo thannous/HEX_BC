@@ -36,9 +36,36 @@ type OpenPlan = Pick<Plan, "planKey" | "jobId" | "answerId">;
 const EMPTY: Selection = { example: null, exclusions: [] };
 /**
  * A return to the window reads the search outside the scope, or the page's marks, again at most once per 30 s: a member
- * who keeps switching windows does not read them at each switch (another session's change shows within 30 s of a return).
+ * who keeps switching windows does not read them at each switch. A return within the 30 s is read once when they end (if
+ * the page is shown then), so that another session's change never waits for a later return.
  */
 const FOCUS_READ_GAP_MS = 30_000;
+
+/**
+ * Calls `read` when the window comes back, at most once per FOCUS_READ_GAP_MS after `readAt()`; a return sooner is read once
+ * when that time comes. The cleanup it returns drops that read (the page, the poste or the scope changed).
+ */
+function readOnReturn(read: () => void, readAt: () => number) {
+  let trailing: ReturnType<typeof setTimeout> | undefined;
+  const onReturn = () => {
+    const wait = readAt() + FOCUS_READ_GAP_MS - Date.now();
+    if (wait > 0) {
+      trailing ??= setTimeout(() => {
+        trailing = undefined;
+        if (document.visibilityState === "visible") read();
+      }, wait);
+      return;
+    }
+    clearTimeout(trailing);
+    trailing = undefined;
+    read();
+  };
+  window.addEventListener("focus", onReturn);
+  return () => {
+    clearTimeout(trailing);
+    window.removeEventListener("focus", onReturn);
+  };
+}
 
 type SearchContext = {
   source: Place | null;
@@ -159,22 +186,16 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
           }
         }, (caught: unknown) => { if (!signal.aborted && isRightRefusal(caught)) onRefused?.(caught); });
     };
-    const onReturn = () => {
-      if (Date.now() - readAt >= FOCUS_READ_GAP_MS) refresh();
-    };
     refresh();
-    window.addEventListener("focus", onReturn);
-    return () => { window.removeEventListener("focus", onReturn); controller?.abort(); };
+    const stop = readOnReturn(refresh, () => readAt);
+    return () => { stop(); controller?.abort(); };
   }, [path, itemId, hasReadings, outside, answerId, page, onRefused]);
   useEffect(() => {
     if (!hasReadings || outside || !refreshPage) return;
-    const onReturn = () => {
-      if (Date.now() - pageFocusReadAt.current < FOCUS_READ_GAP_MS) return;
+    return readOnReturn(() => {
       pageFocusReadAt.current = Date.now();
       refreshPage();
-    };
-    window.addEventListener("focus", onReturn);
-    return () => window.removeEventListener("focus", onReturn);
+    }, () => pageFocusReadAt.current);
   }, [hasReadings, outside, refreshPage]);
 
   function start(kind: AreaKind) {

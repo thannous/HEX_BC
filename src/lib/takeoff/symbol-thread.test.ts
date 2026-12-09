@@ -9,7 +9,8 @@ import { identicalSymbolPages } from "./identical-symbols-pages";
 import { denseFictionalSheet } from "./identical-symbols-dense.test-utils";
 import { sharedBytes, toInstant } from "./symbol-thread-protocol";
 import {
-  MAX_SYMBOL_SEARCHES, openSymbolReader, setSymbolThreadFactory, symbolSearchBusy, SymbolThread, takeSymbolSearchThread,
+  MAX_SYMBOL_SEARCHES, openSymbolReader, SEARCH_ABORT_GRACE_MS, setSymbolThreadFactory, symbolSearchBusy, SymbolThread,
+  takeSymbolSearchThread,
 } from "./symbol-thread-server";
 import { inProcessSymbolThread, sourceWorkerThread } from "./symbol-thread.test-utils";
 
@@ -135,5 +136,51 @@ describe("a search refused, a thread lost", () => {
     expect(await lost.call("frames", { bytes, pages: [1] })).toHaveLength(1);
     expect(exits).toHaveLength(2);
     lost.terminate();
+  });
+});
+
+// Review of the thread (2026-12-09): reading a plan's structure cannot be interrupted, so an abandoned search held its
+// slot until the read ended. A search's call that runs on after its abort stops the search's thread.
+describe("a search's call that runs on after its abort", () => {
+  /** Threads busy with a plan's structure: they never answer. */
+  function silentThreads() {
+    const stopped: boolean[] = [];
+    setSymbolThreadFactory(() => {
+      const index = stopped.push(false) - 1;
+      return { postMessage: () => undefined, on: () => undefined, onExit: () => undefined, terminate: () => { stopped[index] = true; } };
+    });
+    return stopped;
+  }
+  const bytes = () => sharedBytes(new Uint8Array([37, 80, 68, 70]));
+
+  it("stops the search's thread once its grace ends, failing the call, and starts another for the next call", async () => {
+    const stopped = silentThreads();
+    const search = new SymbolThread(LONG, { abortGraceMs: 50 });
+    const controller = new AbortController();
+    const call = search.call("frames", { bytes: bytes(), pages: [1] }, { signal: controller.signal });
+    controller.abort();
+    expect(stopped).toEqual([false]);
+    await expect(call).rejects.toThrow("Le fil de calcul des symboles a été arrêté.");
+    expect(stopped).toEqual([true]);
+    // A call already aborted when it is made is bounded the same way, in a thread of its own.
+    await expect(search.call("frames", { bytes: bytes(), pages: [1] }, { signal: AbortSignal.abort() }))
+      .rejects.toThrow("Le fil de calcul des symboles a été arrêté.");
+    expect(stopped).toEqual([true, true]);
+  });
+
+  it("leaves running a shared thread, which answers its other calls", async () => {
+    const stopped = silentThreads();
+    const shared = new SymbolThread(LONG);
+    const controller = new AbortController();
+    const call = shared.call("frames", { bytes: bytes(), pages: [1] }, { signal: controller.signal });
+    controller.abort();
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_ABORT_GRACE_MS + 100));
+    expect(stopped).toEqual([false]);
+    shared.terminate();
+    await expect(call).rejects.toThrow();
+  });
+
+  it("gives the searches' threads that grace", () => {
+    expect(SEARCH_ABORT_GRACE_MS).toBeLessThanOrEqual(1_000);
   });
 });

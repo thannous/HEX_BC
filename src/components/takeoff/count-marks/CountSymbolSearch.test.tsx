@@ -283,27 +283,38 @@ describe("the search by example's rectangle", () => {
 });
 
 // Server load (2026-12-09): each return to the window read the page's marks again, so a member switching windows read
-// them at each switch. A return reads them at most once per 30 s.
+// them at each switch. A return reads them at most once per 30 s, and a return within the 30 s is read once when they end:
+// a single return is never lost.
 describe("a return to the window", () => {
-  it("reads the page's marks again at most once per 30 s", async () => {
-    render(<Screen pageFrame={frame()} />);
+  afterEach(() => vi.useRealTimers());
+
+  it("reads the page's marks at once, then a return within 30 s once when they end", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true });
+    const { unmount } = render(<Screen pageFrame={frame()} />);
     await screen.findByRole("button", { name: "Encadrer le symbole" });
     await vi.waitFor(() => expect(reader.readPage).toHaveBeenCalled());
     await act(async () => {});
     const before = vi.mocked(reader.readPage).mock.calls.length;
-    const start = Date.now();
-    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    const reads = () => vi.mocked(reader.readPage).mock.calls.length - before;
 
     act(() => window.dispatchEvent(new Event("focus")));
-    await vi.waitFor(() => expect(reader.readPage).toHaveBeenCalledTimes(before + 1));
-    await act(async () => {});
-    now.mockReturnValue(start + 29_000);
+    await vi.waitFor(() => expect(reads()).toBe(1));
+    // One return 12 s later: nothing now, one read when the 30 s end, none after.
+    await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
     act(() => window.dispatchEvent(new Event("focus")));
-    await act(async () => {});
-    expect(reader.readPage).toHaveBeenCalledTimes(before + 1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(reads()).toBe(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(17_500); });
+    expect(reads()).toBe(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(reads()).toBe(2);
 
-    now.mockReturnValue(start + 30_000);
+    // A return within the 30 s, then the poste left: the read put off is dropped with it.
     act(() => window.dispatchEvent(new Event("focus")));
-    await vi.waitFor(() => expect(reader.readPage).toHaveBeenCalledTimes(before + 2));
+    expect(reads()).toBe(3);
+    act(() => window.dispatchEvent(new Event("focus")));
+    unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(reads()).toBe(3);
   });
 });

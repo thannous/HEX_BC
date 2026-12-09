@@ -523,34 +523,52 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
-  // Beyond what the marker can vouch for, its answer and the zone's are both null: each check counts as a change, read at
-  // most once per 30 s (server load, 2026-12-09: an affaire that busy was read every 8 s by each of its screens).
-  it("reads the zone at most once per 30 s at the checks that could not vouch for the affaire", async () => {
+  // Beyond what the marker can vouch for, its answer and the zone's are both null: each check counts as a change. While a
+  // plan is read, each one is read (every 8 s, the 10 s promise).
+  it("reads the zone at each check that could not vouch for the affaire while a plan is read", async () => {
     marker.value = null;
     read.mockImplementation(async () => ({ ok: true, data: running() }));
     showAs(OPERATOR, running(), new Map());
-    // The checks at 0, 8, 16 and 24 s come within 30 s of the answer shown: the first read is put off until then.
-    await advance(25_000);
-    expect(read).not.toHaveBeenCalled();
-    await advance(6_000);
+    await advance(1_000);
     expect(read).toHaveBeenCalledTimes(1);
-    await advance(25_000);
-    expect(read).toHaveBeenCalledTimes(1);
-    await advance(10_000);
+    await advance(8_000);
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  // A check that moves to a marker that vouches again is read at once, the read put off dropped with it.
+  // Server load (2026-12-09): checks also come with each return to the window. Beyond a plan read, the unvouched ones are
+  // read at most once per the pace's cadence, the last one when it ends.
+  it("reads the zone at most once per 15 s for unvouched checks while the zone's result is awaited", async () => {
+    Object.assign(marker, { value: null, pace: "watching" });
+    read.mockImplementation(async () => ({ ok: true, data: running() }));
+    showAs(OPERATOR, running(), new Map());
+    await advance(5_000);
+    const before = checks.length;
+    window.dispatchEvent(new Event("focus"));
+    await advance(1_000);
+    expect(checks.length).toBe(before + 1);
+    expect(read).not.toHaveBeenCalled();
+    await advance(8_000);
+    expect(read).not.toHaveBeenCalled();
+    await advance(2_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    // The check at 20 s comes 5 s after that read: it is read at 30 s.
+    await advance(13_000);
+    expect(read).toHaveBeenCalledTimes(1);
+    await advance(2_000);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("reads at once a marker that vouches again, without the read put off for an unvouched one", async () => {
-    marker.value = null;
+    Object.assign(marker, { value: null, pace: "waiting" });
     read.mockImplementation(async () => ({ ok: true, data: running() }));
     showAs(OPERATOR, running(), new Map());
     await advance(9_000);
     expect(read).not.toHaveBeenCalled();
     marker.value = "m2";
-    await advance(8_000);
+    window.dispatchEvent(new Event("focus"));
+    await advance(1_000);
     expect(read).toHaveBeenCalledTimes(1);
-    await advance(20_000);
+    await advance(25_000);
     expect(read).toHaveBeenCalledTimes(1);
   });
 

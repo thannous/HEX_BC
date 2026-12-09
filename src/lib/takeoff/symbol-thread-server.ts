@@ -23,6 +23,11 @@ import type { Box } from "./vectors/geometry";
 
 export const MAX_SYMBOL_SEARCHES = 2;
 const SEARCH_IDLE_MS = 60_000;
+/**
+ * A search's call that still runs this long after its abort (the member left, or its deadline): reading a plan's structure
+ * cannot be interrupted, so the search's thread is stopped, and the slot is free for the next search, which starts another.
+ */
+export const SEARCH_ABORT_GRACE_MS = 500;
 /** « Symboles identiques » keeps its pages while its thread lives: as long as a failure is remembered (identical-symbols-pages.ts). */
 const IDENTICAL_IDLE_MS = 5 * 60_000;
 const BUSY = "Le serveur termine une autre recherche de symboles. Relancez la recherche dans quelques secondes.";
@@ -63,9 +68,19 @@ export class SymbolThread {
   private readonly pending = new Map<number, Pending>();
   private calls = 0;
   private idle: ReturnType<typeof setTimeout> | null = null;
+  private started = 0;
 
-  constructor(private readonly idleMs: number) {
+  /**
+   * `abortGraceMs`: a call still running this long after its abort stops the thread (its calls fail; the next one starts
+   * another). Only for a thread one request owns: « Symboles identiques » shares its thread between members.
+   */
+  constructor(private readonly idleMs: number, private readonly options: { abortGraceMs?: number } = {}) {
     threads.add(this);
+  }
+
+  /** Which run of the thread is current: a reader opened in an earlier run is gone with it. */
+  get run() {
+    return this.port ? this.started : null;
   }
 
   /**
@@ -81,12 +96,22 @@ export class SymbolThread {
     this.idle = null;
     return new Promise((resolve, reject) => {
       const { signal } = options;
+      const stopLater = () => {
+        const grace = this.options.abortGraceMs;
+        if (grace === undefined) return;
+        setTimeout(() => {
+          if (this.port === port && this.pending.has(id)) this.terminate();
+        }, grace).unref?.();
+      };
       const onAbort = () => {
         Atomics.store(abort, 0, 1);
         if (this.port === port) port.postMessage({ kind: "abort", id } satisfies ParentMessage);
+        stopLater();
       };
-      if (signal?.aborted) Atomics.store(abort, 0, 1);
-      else signal?.addEventListener("abort", onAbort, { once: true });
+      if (signal?.aborted) {
+        Atomics.store(abort, 0, 1);
+        stopLater();
+      } else signal?.addEventListener("abort", onAbort, { once: true });
       this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, callbacks: options.callbacks ?? {},
         unlisten: () => signal?.removeEventListener("abort", onAbort) });
       port.postMessage({ kind: "call", id, op, args, abort } satisfies ParentMessage);
@@ -106,6 +131,7 @@ export class SymbolThread {
   private open() {
     if (this.port) return this.port;
     const port = makeThread();
+    this.started++;
     port.on("message", (message) => this.receive(port, message as ThreadMessage));
     port.onExit((error) => {
       if (this.port !== port) return;
@@ -159,7 +185,7 @@ const searchSlots: Array<{ thread: SymbolThread; taken: boolean }> = [];
 export function takeSymbolSearchThread() {
   let slot = searchSlots.find(({ taken }) => !taken);
   if (!slot && searchSlots.length < MAX_SYMBOL_SEARCHES) {
-    slot = { thread: new SymbolThread(SEARCH_IDLE_MS), taken: false };
+    slot = { thread: new SymbolThread(SEARCH_IDLE_MS, { abortGraceMs: SEARCH_ABORT_GRACE_MS }), taken: false };
     searchSlots.push(slot);
   }
   if (!slot) return null;
@@ -180,16 +206,19 @@ export const identicalSymbolsThread = new SymbolThread(IDENTICAL_IDLE_MS);
 
 /**
  * The search across sheets' reader of one example, in `thread` (count-marks-symbol-reader-server.ts's makeSymbolReader):
- * null when the example is no symbol it can read. Close it when the search ends.
+ * null when the example is no symbol it can read. Close it when the search ends, before its thread is another search's:
+ * the thread then lets go of the example's bytes. A reader whose thread stopped since is gone with it.
  */
 export async function openSymbolReader(thread: SymbolThread, source: SymbolThreadArguments["reader.open"]["source"], example: Box,
   deadline: number, signal?: AbortSignal) {
   const session = randomUUID();
   if (!await thread.call("reader.open", { session, source, example, deadline: toInstant(deadline) }, { signal })) return null;
+  const run = thread.run;
   return {
     search: (target: SymbolThreadArguments["reader.search"]["target"], exclusions: Box[]): Promise<SearchPageResult> =>
       thread.call("reader.search", { session, target, exclusions }, { signal }),
-    close: () => thread.call("reader.close", { session }).then(() => undefined, () => undefined),
+    close: () => thread.run !== null && thread.run === run
+      ? thread.call("reader.close", { session }).then(() => undefined, () => undefined) : Promise.resolve(),
   };
 }
 

@@ -1786,11 +1786,19 @@ const apiSourceReferenceReadErrorSchemaDefinition = schemaDefinition(
   sourceReferenceReadErrorResponseSchema,
   "output"
 );
+const takeoffVectorPlanETagSchema = z.string().regex(/^"[0-9a-f]{64}-[0-9a-f]{32}"$/u);
 const takeoffVectorPlanCacheHeaders = [
-  responseHeader({ name: "ETag", description: "SHA-256 attesté du plan, entre guillemets.", schemaName: "TakeoffVectorPlanETagHeader",
-    schema: z.string().regex(/^"[0-9a-f]{64}"$/u), required: true }),
+  responseHeader({ name: "ETag", description: "SHA-256 attesté du plan et empreinte de la version de l'objet lu, entre guillemets ; "
+    + "absent quand rien ne garantit la copie (repli sur la pièce du dossier, objet sans version).",
+    schemaName: "TakeoffVectorPlanETagHeader", schema: takeoffVectorPlanETagSchema, required: false }),
+  responseHeader({ name: "Cache-Control", description: "Copie privée du navigateur, revalidée à chaque usage ; sans étiquette, rien n'est gardé.",
+    schemaName: "TakeoffVectorPlanCacheControlHeader", schema: z.enum(["private, no-cache", "private, no-store"]), required: true }),
+];
+const takeoffVectorPlanNotModifiedHeaders = [
+  responseHeader({ name: "ETag", description: "Étiquette de la copie que le navigateur détient, toujours actuelle.",
+    schemaName: "TakeoffVectorPlanNotModifiedETagHeader", schema: takeoffVectorPlanETagSchema, required: true }),
   responseHeader({ name: "Cache-Control", description: "Copie privée du navigateur, revalidée à chaque usage.",
-    schemaName: "TakeoffVectorPlanCacheControlHeader", schema: z.literal("private, no-cache"), required: true }),
+    schemaName: "TakeoffVectorPlanNotModifiedCacheControlHeader", schema: z.literal("private, no-cache"), required: true }),
 ];
 const sourceReferenceCacheControlHeader = responseHeader({
   name: "Cache-Control",
@@ -3505,15 +3513,16 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "get",
     path: "/api/takeoff/jobs/{jobId}/vector-plans/{fileId}",
     summary: "Lire le PDF attesté par un métré sans devis",
-    description: "Renvoie le PDF complet si le métré est lisible, si sa préparation atteste le plan et si les octets actuels correspondent au SHA-256 attesté. Le SHA-256 attesté sert d'ETag : le navigateur garde le PDF et le redemande à chaque usage ; une copie à jour reçoit 304 sans relire le stockage, une fois les droits recontrôlés. Un membre sans accès reçoit le même refus qu'en l'absence d'en-tête conditionnel. Pas de réponse partielle : Accept-Ranges: none.",
+    description: "Renvoie le PDF complet si le métré est lisible, si sa préparation atteste le plan et si les octets actuels correspondent au SHA-256 attesté. L'ETag joint le SHA-256 attesté à la version de l'objet stocké : le navigateur garde le PDF et le redemande à chaque usage ; une copie à jour reçoit 304 sans nouveau téléchargement, une fois les droits recontrôlés et l'objet trouvé inchangé. Un objet remplacé ou supprimé répond comme une première lecture ; un membre sans accès reçoit le même refus qu'en l'absence d'en-tête conditionnel. Le repli sur la pièce du dossier (projectId, decisionId) ne garde rien : ni ETag ni 304. Pas de réponse partielle : Accept-Ranges: none.",
     tags: ["Takeoff"],
     parameters: [takeoffJobIdPathParameter, takeoffPlanFileIdPathParameter, headerParameter({
-      name: "If-None-Match", description: "ETag d'une copie déjà reçue (forme faible et liste acceptées, « * » compris).",
+      name: "If-None-Match", description: "ETag d'une copie déjà reçue (forme faible et liste acceptées ; « * » ne vaut pas copie).",
       schemaName: "TakeoffVectorPlanIfNoneMatchHeader", schema: z.string(),
     })],
     responses: {
       "200": { description: "Octets PDF vérifiés.", contents: [{ contentType: "application/pdf" }], headers: takeoffVectorPlanCacheHeaders },
-      "304": { description: "La copie du navigateur porte le SHA-256 attesté : rien n'est renvoyé.", headers: takeoffVectorPlanCacheHeaders },
+      "304": { description: "La copie du navigateur porte le SHA-256 attesté et la version actuelle de l'objet, vérifiée par la lecture qui l'a envoyée : rien n'est renvoyé.",
+        headers: takeoffVectorPlanNotModifiedHeaders },
       ...takeoffJobsErrorResponses,
     },
   },

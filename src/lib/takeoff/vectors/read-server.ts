@@ -3,7 +3,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { mapSupabaseError } from "@/lib/http/api-response";
-import { digestEntityTag, ifNoneMatchHits } from "@/lib/http/entity-tag";
+import { ifNoneMatchHits, storedDigestEntityTag } from "@/lib/http/entity-tag";
 import { PLAN_FILES_BUCKET, TAKEOFF_FILES_BUCKET } from "@/lib/storage/buckets";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { matchesAttestedPlanFile, sealedTakeoffPlanSources } from "@/lib/takeoff/attested-plan-source";
@@ -158,14 +158,28 @@ export async function checkAttestedTakeoffPlan(supabase: AuthenticatedTakeoffCon
     generation: typeof generation === "string" || typeof generation === "number" ? String(generation) : null };
 }
 
-/** A plan the byte route serves: the attested digest, and its bytes unless the member's copy is already these. */
-export type AttestedPlanOpening = { contentHash: string } & ({ notModified: true } | { notModified: false; bytes: Blob });
+/**
+ * A plan the byte route serves: the attested digest, the entity tag that vouches for the member's copy (none when nothing
+ * but reading the bytes can: then nothing is kept), and the bytes unless the member's copy is already these.
+ */
+export type AttestedPlanOpening = { contentHash: string; entityTag: string | null }
+  & ({ notModified: true } | { notModified: false; bytes: Blob });
+
+/**
+ * The identity of a stored object as Storage describes it: its version, a new one at each upload (an upsert to the same
+ * path included), with its etag, date and size. None without a version: the object's bytes then vouch for themselves only.
+ */
+function storedObjectIdentity(stored: { version?: string | null; etag?: string | null; lastModified?: string | null; size?: number | null }) {
+  if (typeof stored.version !== "string" || !stored.version) return null;
+  return JSON.stringify([stored.version, stored.etag ?? null, stored.lastModified ?? null, stored.size ?? null]);
+}
 
 /**
  * The attested bytes of a plan, as the byte route serves them. The member's rights are checked first, as for every read
- * (checkAttestedTakeoffPlan); then, when `ifNoneMatch` names the attested digest (digestEntityTag), nothing is read from
- * Storage: the member already holds these very bytes. Otherwise the object is read with `signal`, its digest checked as
- * it streams, and the bytes kept as one Blob, never copied whole.
+ * (checkAttestedTakeoffPlan); then the stored object's description is read (a deleted object fails here, as a cold read).
+ * Its entity tag joins the attested digest to the object's own identity (storedDigestEntityTag): when `ifNoneMatch` names
+ * it, the member's copy is the one a 200 sent after checking these very bytes, and nothing is downloaded. Otherwise the
+ * object is read with `signal`, its digest checked as it streams, and the bytes kept as one Blob, never copied whole.
  */
 export async function openAttestedTakeoffPlan(jobId: string, fileId: string,
   options: { ifNoneMatch?: string | null; signal?: AbortSignal } = {}): Promise<AttestedPlanOpening> {
@@ -177,26 +191,31 @@ export async function openAttestedTakeoffPlan(jobId: string, fileId: string,
   const attested = await checkAttestedTakeoffPlan(supabase, tenantId, jobId, fileId);
   if (!attested.ok) throw missing();
   const { contentHash } = attested;
-  if (ifNoneMatchHits(options.ifNoneMatch ?? null, digestEntityTag(contentHash))) return { contentHash, notModified: true };
 
   // Return the very bytes we verified. A URL for this key could serve a replacement after the check. The stored size is
   // read first, so that an object larger than a plan may be is never downloaded into memory.
   const storage = createServiceRoleClient().storage.from(PLAN_FILES_BUCKET);
   const { data: stored, error: infoError } = await storage.info(attested.filePath);
   const storedSize = stored?.size ?? 0;
-  if (infoError || !(storedSize > 0) || storedSize > PLAN_FILE_MAX_SIZE_BYTES) throw missing();
+  if (infoError || !stored || !(storedSize > 0) || storedSize > PLAN_FILE_MAX_SIZE_BYTES) throw missing();
+  const identity = storedObjectIdentity(stored);
+  const entityTag = identity ? storedDigestEntityTag(contentHash, identity) : null;
+  if (entityTag && ifNoneMatchHits(options.ifNoneMatch ?? null, entityTag)) return { contentHash, entityTag, notModified: true };
   const { data: blob, error: storageError } = await storage.download(attested.filePath, undefined, { signal: options.signal });
   if (storageError || !blob || blob.size !== storedSize) throw missing();
   // Hashed as it streams, a slice at a time: the bytes stay in the one Blob the response then streams.
   const digest = createHash("sha256");
   for await (const chunk of blob.stream()) digest.update(chunk);
   if (digest.digest("hex") !== contentHash) throw missing();
-  return { contentHash, notModified: false, bytes: blob };
+  return { contentHash, entityTag, notModified: false, bytes: blob };
 }
 
-/** The attested bytes of a plan, for the server's own readers (searches, outlines, traces): always read and verified. */
-export async function readAttestedTakeoffPlan(jobId: string, fileId: string): Promise<ArrayBuffer> {
-  const opened = await openAttestedTakeoffPlan(jobId, fileId);
+/**
+ * The attested bytes of a plan, for the server's own readers (searches, outlines, traces): always read and verified.
+ * `signal` (the member left) stops the download.
+ */
+export async function readAttestedTakeoffPlan(jobId: string, fileId: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const opened = await openAttestedTakeoffPlan(jobId, fileId, { signal });
   if (opened.notModified) throw new Error("Lecture du plan attendue.");
   return opened.bytes.arrayBuffer();
 }

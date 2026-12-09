@@ -6981,7 +6981,7 @@
             }
           },
           "409": {
-            "description": "Le poste, ses feuilles ou ses révisions ont changé.",
+            "description": "Le poste, ses feuilles ou ses révisions ont changé, ou la recherche a été interrompue.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7006,6 +7006,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Le serveur mène déjà autant de recherches qu’il en accepte à la fois (SYMBOL_SEARCH_BUSY) : relancer dans quelques secondes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
                 }
               }
             }
@@ -8370,6 +8380,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "« lecture » ou « plan » n’est pas un identifiant, ou l’un est donné sans l’autre.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
                 }
               }
             }
@@ -36796,7 +36816,7 @@
           "Takeoff"
         ],
         "summary": "Lire le PDF attesté par un métré sans devis",
-        "description": "Renvoie le PDF complet si le métré est lisible, si sa préparation atteste le plan et si les octets actuels correspondent au SHA-256 attesté. Le SHA-256 attesté sert d'ETag : le navigateur garde le PDF et le redemande à chaque usage ; une copie à jour reçoit 304 sans relire le stockage, une fois les droits recontrôlés. Un membre sans accès reçoit le même refus qu'en l'absence d'en-tête conditionnel. Pas de réponse partielle : Accept-Ranges: none.",
+        "description": "Renvoie le PDF complet si le métré est lisible, si sa préparation atteste le plan et si les octets actuels correspondent au SHA-256 attesté. L'ETag joint le SHA-256 attesté à la version de l'objet stocké : le navigateur garde le PDF et le redemande à chaque usage ; une copie à jour reçoit 304 sans nouveau téléchargement, une fois les droits recontrôlés et l'objet trouvé inchangé. Un objet remplacé ou supprimé répond comme une première lecture ; un membre sans accès reçoit le même refus qu'en l'absence d'en-tête conditionnel. Le repli sur la pièce du dossier (projectId, decisionId) ne garde rien : ni ETag ni 304. Pas de réponse partielle : Accept-Ranges: none.",
         "parameters": [
           {
             "name": "jobId",
@@ -36819,7 +36839,7 @@
           {
             "name": "If-None-Match",
             "in": "header",
-            "description": "ETag d'une copie déjà reçue (forme faible et liste acceptées, « * » compris).",
+            "description": "ETag d'une copie déjà reçue (forme faible et liste acceptées ; « * » ne vaut pas copie).",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/TakeoffVectorPlanIfNoneMatchHeader"
@@ -36831,14 +36851,14 @@
             "description": "Octets PDF vérifiés.",
             "headers": {
               "ETag": {
-                "description": "SHA-256 attesté du plan, entre guillemets.",
-                "required": true,
+                "description": "SHA-256 attesté du plan et empreinte de la version de l'objet lu, entre guillemets ; absent quand rien ne garantit la copie (repli sur la pièce du dossier, objet sans version).",
+                "required": false,
                 "schema": {
                   "$ref": "#/components/schemas/TakeoffVectorPlanETagHeader"
                 }
               },
               "Cache-Control": {
-                "description": "Copie privée du navigateur, revalidée à chaque usage.",
+                "description": "Copie privée du navigateur, revalidée à chaque usage ; sans étiquette, rien n'est gardé.",
                 "required": true,
                 "schema": {
                   "$ref": "#/components/schemas/TakeoffVectorPlanCacheControlHeader"
@@ -36855,20 +36875,20 @@
             }
           },
           "304": {
-            "description": "La copie du navigateur porte le SHA-256 attesté : rien n'est renvoyé.",
+            "description": "La copie du navigateur porte le SHA-256 attesté et la version actuelle de l'objet, vérifiée par la lecture qui l'a envoyée : rien n'est renvoyé.",
             "headers": {
               "ETag": {
-                "description": "SHA-256 attesté du plan, entre guillemets.",
+                "description": "Étiquette de la copie que le navigateur détient, toujours actuelle.",
                 "required": true,
                 "schema": {
-                  "$ref": "#/components/schemas/TakeoffVectorPlanETagHeader"
+                  "$ref": "#/components/schemas/TakeoffVectorPlanNotModifiedETagHeader"
                 }
               },
               "Cache-Control": {
                 "description": "Copie privée du navigateur, revalidée à chaque usage.",
                 "required": true,
                 "schema": {
-                  "$ref": "#/components/schemas/TakeoffVectorPlanCacheControlHeader"
+                  "$ref": "#/components/schemas/TakeoffVectorPlanNotModifiedCacheControlHeader"
                 }
               }
             }
@@ -153983,9 +154003,20 @@
       },
       "TakeoffVectorPlanETagHeader": {
         "type": "string",
-        "pattern": "^\"[0-9a-f]{64}\"$"
+        "pattern": "^\"[0-9a-f]{64}-[0-9a-f]{32}\"$"
       },
       "TakeoffVectorPlanCacheControlHeader": {
+        "type": "string",
+        "enum": [
+          "private, no-cache",
+          "private, no-store"
+        ]
+      },
+      "TakeoffVectorPlanNotModifiedETagHeader": {
+        "type": "string",
+        "pattern": "^\"[0-9a-f]{64}-[0-9a-f]{32}\"$"
+      },
+      "TakeoffVectorPlanNotModifiedCacheControlHeader": {
         "type": "string",
         "const": "private, no-cache"
       },

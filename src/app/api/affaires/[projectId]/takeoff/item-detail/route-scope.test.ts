@@ -39,15 +39,17 @@ const twice = vi.hoisted(() => async () => {
 vi.mock("@/lib/takeoff/item-detail-plan-server", () => ({ resolveItemDetailPlan: twice }));
 vi.mock("@/lib/takeoff/item-table-server", () => ({ readAffaireItemTable: twice }));
 vi.mock("@/lib/takeoff/vectors/read-server", () => ({ getTakeoffVectorReading: twice,
-  openAttestedTakeoffPlan: async () => ({ ...await twice(), contentHash: "a".repeat(64), notModified: true }) }));
+  openAttestedTakeoffPlan: async () => ({ ...await twice(), contentHash: "a".repeat(64),
+    entityTag: `"${"a".repeat(64)}-${"b".repeat(32)}"`, notModified: true }) }));
 vi.mock("@/lib/takeoff/count-marks-server", () => ({ readCountMarksView: async () => ({ ...await twice(),
   summary: { counted: false }, edit: { reason: null } }), editCountMarksAsMember: vi.fn() }));
-vi.mock("@/lib/takeoff/count-marks-symbol-server", () => ({ readSymbolSearch: vi.fn() }));
+vi.mock("@/lib/takeoff/count-marks-symbol-server", () => ({ readSymbolSearch: twice, searchCountSymbols: vi.fn() }));
 vi.mock("@/lib/takeoff/unlisted-finds-server", () => ({ readUnlistedFinds: twice, decideUnlistedFinds: vi.fn() }));
 vi.mock("@/lib/takeoff/unlisted-find-source-server", () => ({ openDismissedFindDossierPlan: vi.fn() }));
 vi.mock("@/lib/takeoff/plan-layers/server", () => ({ readPlanLayers: twice }));
 
 import { GET as countMarks } from "@/app/api/affaires/[projectId]/takeoff/count-marks/route";
+import { GET as symbolSearch } from "@/app/api/affaires/[projectId]/takeoff/count-marks/symbol-search/route";
 import { GET as itemDetailPlan } from "@/app/api/affaires/[projectId]/takeoff/item-detail/plan/route";
 import { GET as finds } from "@/app/api/affaires/[projectId]/takeoff/items/finds/route";
 import { GET as items } from "@/app/api/affaires/[projectId]/takeoff/items/route";
@@ -68,6 +70,7 @@ const routes: Array<[string, () => Promise<Response>]> = [
   ["the plan of the detail", () => itemDetailPlan(new Request(`${base}/item-detail/plan?plan=${PLAN}&lecture=${JOB}&poste=${ITEM}`), project)],
   ["the table's page or line", () => items(new Request(`${base}/items?detail=1`), project)],
   ["the count marks", () => countMarks(new Request(`${base}/count-marks?reponse=${ANSWER}&page=1`), project)],
+  ["the symbol search kept", () => symbolSearch(new Request(`${base}/count-marks/symbol-search?poste=${ITEM}`), project)],
   ["the findings", () => finds(new Request(`${base}/items/finds`), project)],
   ["the plan's layers", () => planLayers(new Request(`${base}/plan-layers?plan=${PLAN}&empreinte=${"b".repeat(64)}&page=1`), project)],
   ["the vector reading", () => vectorPages(new Request(`http://localhost/api/takeoff/jobs/${JOB}/vector-pages`),

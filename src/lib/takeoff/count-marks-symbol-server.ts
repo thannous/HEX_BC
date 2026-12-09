@@ -170,8 +170,12 @@ export async function readSymbolSearch(projectId: string, itemId: string) {
 }
 
 /** The pages' frames read in the search's thread: a plan's structure is parsed there, not in the server's process. */
-function pageFrames(thread: SymbolThread, bytes: Uint8Array, pages: number[], signal: AbortSignal, omitUnreadable?: boolean) {
-  return thread.call("frames", { bytes, pages, omitUnreadable }, { signal });
+function pageFrames(thread: SymbolThread, bytes: Uint8Array, pages: number[], signal: AbortSignal, deadline: number,
+  omitUnreadable?: boolean) {
+  // A plan's structure is parsed at once: the read is aborted at the search's deadline as when the member leaves, and the
+  // search's thread is stopped if it goes on (SEARCH_ABORT_GRACE_MS).
+  const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
+  return thread.call("frames", { bytes, pages, omitUnreadable }, { signal: AbortSignal.any([signal, AbortSignal.timeout(remaining)]) });
 }
 
 /**
@@ -244,10 +248,11 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
   const { thread } = taken;
   let reader: Awaited<ReturnType<typeof openSymbolReader>> = null;
   try {
-    const sourceBytes = await readAttestedTakeoffPlan(first.plan.jobId, first.plan.fileId).then(sharedBytes, () => null);
-    if (!sourceBytes) throw conflict("Le plan de l’exemple est indisponible.");
+    const sourceBytes = await readAttestedTakeoffPlan(first.plan.jobId, first.plan.fileId, signal).then(sharedBytes, () => null);
     if (signal.aborted) throw conflict(INTERRUPTED);
-    const sourceFrame = (await pageFrames(thread, sourceBytes, [command.example.page], signal).catch(() => []))[0];
+    if (!sourceBytes) throw conflict("Le plan de l’exemple est indisponible.");
+    const sourceFrame = (await pageFrames(thread, sourceBytes, [command.example.page], signal, deadline).catch(() => []))[0];
+    if (signal.aborted) throw conflict(INTERRUPTED);
     if (!sourceFrame) throw badRequest("La page de l’exemple n’est pas lisible.");
     reader = await openSymbolReader(thread, { bytes: sourceBytes, key: first.plan.answerId, ...sourceFrame }, command.example.box,
       deadline, signal).catch(() => { if (signal.aborted) return null; throw internalError(UNFINISHED); });
@@ -296,6 +301,7 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
     const writes: Array<{ answerId: string; page: number; geometry: Geometry; marks: SearchResult["marks"] }> = [];
     let pagesStarted = 0;
     for (const { plan, pages, scope, source, prepared, kept, sent } of entries) {
+      if (signal.aborted) throw conflict(INTERRUPTED);
       const selected = kept ? new Set(kept) : null;
       const issues = source ? retainedRevision(source) : [];
       if (prepared?.active === false || issues.some(({ issue }) => issue === "replaced")) {
@@ -338,15 +344,21 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
         if (signal.aborted) throw conflict(INTERRUPTED);
         pagesStarted++;
         if (!frames) {
-          bytes ??= await readAttestedTakeoffPlan(plan.jobId, plan.fileId).then(sharedBytes, () => undefined);
+          bytes ??= await readAttestedTakeoffPlan(plan.jobId, plan.fileId, signal).then(sharedBytes, () => undefined);
+          if (signal.aborted) throw conflict(INTERRUPTED);
           const wanted = pages.slice(pages.indexOf(page)).filter((number) =>
             withinSeal(number) && (!selected || selected.has(number)) && !seen.has(plan.sha256 + ":" + number))
             .slice(0, SYMBOL_SEARCH_LIMITS.pages - pagesStarted + 1);
-          const found = bytes ? await pageFrames(thread, bytes, wanted, signal, true).catch(() => []) : [];
+          const found = bytes ? await pageFrames(thread, bytes, wanted, signal, deadline, true).catch(() => []) : [];
+          if (signal.aborted) throw conflict(INTERRUPTED);
           frames = new Map(found.map((frame) => [frame.page, frame.geometry]));
         }
         const geometry = frames.get(page);
-        if (!bytes || !geometry) continue;
+        if (!bytes || !geometry) {
+          // The frames cut short by the deadline: the page is past the search's time, as the pages after it.
+          if (bytes && performance.now() >= deadline) row.status = "limit";
+          continue;
+        }
         const exclusions = excludedAreas.filter((exclusion) => {
           const excludedPlan = entries.find(({ plan: target }) => target.answerId === exclusion.answerId)?.plan;
           return excludedPlan?.sha256 === plan.sha256 && exclusion.page === page;
@@ -365,10 +377,16 @@ export async function searchCountSymbols(projectId: string, command: SymbolSearc
         }
       }
     }
-    // The pages are searched: the thread is another search's while this one is saved.
+    // The pages are searched: the reader lets go of the example's bytes, then the thread is another search's while this
+    // one is saved.
+    if (signal.aborted) throw conflict(INTERRUPTED);
+    await reader.close();
+    reader = null;
     taken.release();
 
     report.elapsedMs = Math.round(performance.now() - started);
+    // A member who left meanwhile (the last plan's copy checked, the reader closed) saves nothing.
+    if (signal.aborted) throw conflict(INTERRUPTED);
     const { data, error } = await createServiceRoleClient().rpc("save_takeoff_symbol_search", {
       p_tenant_id: tenantId, p_project_id: projectId, p_actor_id: userId, p_item_id: command.itemId,
       p_intent_key: command.intentKey, p_preparation_revision: preparation?.revision ?? 0,

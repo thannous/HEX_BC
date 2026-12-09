@@ -41,7 +41,9 @@ export type SymbolThreadResults = {
 export type SymbolThreadOperation = keyof SymbolThreadArguments;
 
 function symbolOperations() {
-  const readers = new Map<string, { search: Reader; bytes: Map<string, Uint8Array> }>();
+  // A reader keeps the example's bytes only, by their key: every other plan's bytes are the shared buffer its call brings,
+  // let go once its page is read (twelve plans of 50 MiB were kept until the search ended).
+  const readers = new Map<string, { search: Reader; key: string; bytes: Uint8Array }>();
   const identical = identicalSymbolPages();
   const operations: { [Op in SymbolThreadOperation]: (args: SymbolThreadArguments[Op], stop: Stop) => Promise<SymbolThreadResults[Op]> } = {
     frames: ({ bytes, pages, omitUnreadable }) => countMarkPageFrames(bytes, pages, { omitUnreadable }),
@@ -49,17 +51,15 @@ function symbolOperations() {
       const { bytes, key, page, geometry } = source;
       const search = await makeSymbolReader({ bytes, page, geometry }, example, fromInstant(deadline), stop);
       if (!search) return false;
-      readers.set(session, { search, bytes: new Map([[key, bytes]]) });
+      readers.set(session, { search, key, bytes });
       return true;
     },
     async "reader.search"({ session, target, exclusions }, stop) {
       const reader = readers.get(session);
       if (!reader) throw new Error("Recherche de symboles inconnue du fil de calcul.");
-      // The reader knows a page of the example's own bytes by their identity: one key is one array.
+      // The reader knows a page of the example's own bytes by their identity: the example's key is its one array.
       const { key, ...page } = target;
-      const bytes = reader.bytes.get(key) ?? target.bytes;
-      reader.bytes.set(key, bytes);
-      return reader.search({ ...page, bytes }, exclusions, stop);
+      return reader.search({ ...page, bytes: key === reader.key ? reader.bytes : target.bytes }, exclusions, stop);
     },
     async "reader.close"({ session }) {
       readers.delete(session);

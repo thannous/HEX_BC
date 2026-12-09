@@ -773,8 +773,9 @@ const takeoffOperationsContracts: RouteContract[] = [
     body: { schema: symbolSearchRequestSchema, description: "Poste, clé d’intention, exemple encadré et zones de légende à écarter." },
     success: [{ status: "200", description: "Couverture, révisions et nombre de nouvelles propositions à relire.",
       schema: { schemaName: "ApiTakeoffSymbolSearchResponse", schema: z.object({ ok: z.literal(true), data: symbolSearchResponseSchema }), io: "output" } }],
-    extraErrors: [{ status: "409", description: "Le poste, ses feuilles ou ses révisions ont changé." },
-      { status: "422", description: "La commande ou ses rectangles sont invalides." }],
+    extraErrors: [{ status: "409", description: "Le poste, ses feuilles ou ses révisions ont changé, ou la recherche a été interrompue." },
+      { status: "422", description: "La commande ou ses rectangles sont invalides." },
+      { status: "503", description: "Le serveur mène déjà autant de recherches qu’il en accepte à la fois (SYMBOL_SEARCH_BUSY) : relancer dans quelques secondes." }],
   },
   {
     id: "find-affaire-takeoff-identical-symbols",

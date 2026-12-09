@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { readAffaireDocumentPreview } from "@/lib/affaires/intake-document-preview";
-import { digestEntityTag, ifNoneMatchHits } from "@/lib/http/entity-tag";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { asRecord } from "@/lib/value-guards";
@@ -19,12 +18,13 @@ const creationMetadata = z.object({
 const missing = () => notFound("Le plan d’origine n’est plus disponible.");
 
 /**
- * Fallback for the attested-plan route after its normal read returns 404: the same rights checked first, then nothing read
- * when `ifNoneMatch` names the digest the launch recorded (the member already holds these bytes).
+ * Fallback for the attested-plan route after its normal read returns 404. Nothing here vouches for a copy a browser holds:
+ * the decision and the launch's manifest stay readable while the dossier piece is being deleted or its Drive file is gone,
+ * so the current document is read with the member's rights and checked each time, and the bytes are never kept
+ * (no entity tag, no 304).
  */
 export async function openDismissedFindDossierPlan(
-  projectId: string, decisionId: string, jobId: string, fileId: string,
-  options: { ifNoneMatch?: string | null; signal: AbortSignal },
+  projectId: string, decisionId: string, jobId: string, fileId: string, signal: AbortSignal,
 ): Promise<AttestedPlanOpening> {
   const { context, project } = await requireAffaireAccess(projectId, "read");
   const { data: decision, error } = await context.supabase.from("takeoff_find_decisions")
@@ -52,9 +52,8 @@ export async function openDismissedFindDossierPlan(
     || plan.documentId !== decision.intake_document_id) throw missing();
 
   const contentHash = plan.contentSha256;
-  if (ifNoneMatchHits(options.ifNoneMatch ?? null, digestEntityTag(contentHash))) return { contentHash, notModified: true };
-  const document = await readAffaireDocumentPreview(project.id, decision.intake_document_id, false, options.signal);
+  const document = await readAffaireDocumentPreview(project.id, decision.intake_document_id, false, signal);
   if (document.mimeType !== "application/pdf"
     || createHash("sha256").update(document.bytes).digest("hex") !== contentHash) throw missing();
-  return { contentHash, notModified: false, bytes: new Blob([document.bytes as BlobPart]) };
+  return { contentHash, entityTag: null, notModified: false, bytes: new Blob([document.bytes as BlobPart]) };
 }

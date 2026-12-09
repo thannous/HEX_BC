@@ -619,6 +619,7 @@ const administrationContracts: RouteContract[] = [
     ],
     success: [{ status: "200", description: "Ouvrages et décisions visibles.",
       schema: { schemaName: "TakeoffUnlistedFinds", schema: z.object({ ok: z.literal(true), data: findsViewSchema }), io: "output" } }],
+    extraErrors: [{ status: "422", description: "« lecture » ou « plan » n’est pas un identifiant, ou l’un est donné sans l’autre." }],
   },
   {
     id: "decide-takeoff-unlisted-finds", method: "post", path: "/api/affaires/{projectId}/takeoff/items/finds",
