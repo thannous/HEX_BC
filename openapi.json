@@ -135859,6 +135859,10 @@
           "data": {
             "type": "object",
             "properties": {
+              "contract_version": {
+                "type": "number",
+                "const": 2
+              },
               "receipt_id": {
                 "type": "string",
                 "format": "uuid",
@@ -136904,6 +136908,8 @@
                         "not_found",
                         "uncertain",
                         "empty",
+                        "vertical_reattach",
+                        "vertical_history_ambiguous",
                         "vertical_target_unavailable",
                         "unit_incompatible",
                         "hypothesis_not_included",
@@ -136978,6 +136984,8 @@
                         "not_found",
                         "uncertain",
                         "empty",
+                        "vertical_reattach",
+                        "vertical_history_ambiguous",
                         "vertical_target_unavailable",
                         "unit_incompatible",
                         "hypothesis_not_included",
@@ -141310,6 +141318,8 @@
                                     "not_found",
                                     "uncertain",
                                     "empty",
+                                    "vertical_reattach",
+                                    "vertical_history_ambiguous",
                                     "vertical_target_unavailable",
                                     "unit_incompatible",
                                     "hypothesis_not_included",
@@ -141384,6 +141394,8 @@
                                     "not_found",
                                     "uncertain",
                                     "empty",
+                                    "vertical_reattach",
+                                    "vertical_history_ambiguous",
                                     "vertical_target_unavailable",
                                     "unit_incompatible",
                                     "hypothesis_not_included",

@@ -28,7 +28,7 @@ const PVC = "Canalisation PVC DN 40";
 const ROBINET = "Robinet de puisage";
 const PVC_CODE = "C6.1";
 const options = { session: "army" as const, trace: "off" as const, tags: ["critical", "takeoff-worker", "local"], timeout: 300_000 };
-const COLUMNS = ["Mesuré sur plan", "Prévu à la DPGF", "Écart", "Retenu au devis"] as const;
+const COLUMNS = ["Mesuré sur plan", "Prévu à la DPGF", "Écart", "Quantité retenue"] as const;
 
 /** A fictional DPGF of the affaire, imported as the import screen records it: the network and the tap, two quantity columns. */
 async function importDpgf(ui: WorkerUi, projectId: string) {
@@ -225,7 +225,7 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       for (const required of await dialog.getByRole("checkbox").all()) await required.check();
       await dialog.getByRole("button", "Retenir cette mesure", { exact: true }).click();
       await expect(dialog).toHaveCount(0);
-      await expect(posteFigure(ui.browser, "Retenu au devis")).toHaveText("27,4 ml");
+      await expect(posteFigure(ui.browser, "Quantité retenue")).toHaveText("27,4 ml");
       await expect(posteFigure(ui.browser, "Mesuré sur plan")).toHaveText("27,4 ml");
       await expect(posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus (+79,08 %)");
       await ui.app.open(address);

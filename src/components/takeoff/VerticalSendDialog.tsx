@@ -26,7 +26,7 @@ function send<T>(project: string, action: string, body: unknown, schema: z.ZodTy
   }, schema, "La réponse de l’envoi n’a pas été reçue.", TAKEOFF_WRITE_REQUEST_TIMEOUT_MS);
 }
 
-export function VerticalSendDialog({ projectId, disabled }: { projectId: string; disabled: boolean }) {
+export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectId: string; disabled: boolean; readOnly: boolean }) {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState<string>();
   const [choices, setChoices] = useState<VerticalSendChoice[]>([]);
@@ -38,16 +38,18 @@ export function VerticalSendDialog({ projectId, disabled }: { projectId: string;
   const [pending, setPending] = useState<VerticalConfirmRequest | null>(null);
   const submitting = useRef(false);
   const key = `takeoff-vertical-confirmation:${projectId}`;
-  const currency = preview?.versions.find(v => v.id === preview.version_id)?.currency ?? "EUR";
+  const [receiptCurrency,setReceiptCurrency] = useState<string>();
+  const [copyReceipt,setCopyReceipt] = useState<{id:string;copied_from_receipt_id:string} | null>(null);
+  const currency = receiptCurrency ?? preview?.versions.find(v => v.id === preview.version_id)?.currency ?? "EUR";
 
   useEffect(() => {
-    if (!open || receipt || pending) return;
+    if (!open || readOnly || receipt || copyReceipt || pending) return;
     const controller = new AbortController();
     void send(projectId,"preview",{ version_id:version, choices },verticalPreviewResponse,controller.signal)
       .then(result => { if (!controller.signal.aborted) setPreview(result); })
       .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
-  }, [open, receipt, pending, projectId, choices, version, revision]);
+  }, [open, readOnly, receipt, copyReceipt, pending, projectId, choices, version, revision]);
 
   const requestedReceipt = useSearchParams()?.get("recu");
   useEffect(() => {
@@ -56,7 +58,8 @@ export function VerticalSendDialog({ projectId, disabled }: { projectId: string;
     void readVerticalReceiptAction(projectId,requestedReceipt).then(unwrapTakeoffActionResult).then(found => {
       if (!active) return;
       setOpen(true);
-      if (found) setReceipt(found);
+      if (found?.kind === "send") { setCopyReceipt(null); setReceiptCurrency(found.currency); setReceipt(found.receipt); }
+      else if (found?.kind === "copy") { setReceipt(null); setCopyReceipt(found); }
       else setError("Ce reçu d’envoi est indisponible dans cette affaire.");
     }).catch(() => { if (active) { setOpen(true); setError("Impossible de lire le reçu."); } });
     return () => { active = false; };
@@ -69,6 +72,7 @@ export function VerticalSendDialog({ projectId, disabled }: { projectId: string;
   }
 
   function openDialog() {
+    setCopyReceipt(null); setReceiptCurrency(undefined);
     setReceipt(null);
     setPreview(null);
     setError("");
@@ -122,13 +126,17 @@ export function VerticalSendDialog({ projectId, disabled }: { projectId: string;
   }
 
   return <>
-    <Button size="sm" variant="outline" disabled={disabled} onClick={openDialog}>Envoyer les liaisons verticales au devis</Button>
+    {!readOnly && <Button size="sm" variant="outline" disabled={disabled} onClick={openDialog}>Envoyer les liaisons verticales au devis</Button>}
     <Dialog open={open} onOpenChange={next => { if (!submitting.current) setOpen(next); }}>
       <DialogContent size="xl">
         <DialogTitle>Envoyer les liaisons verticales au devis</DialogTitle>
         {error && <p role="alert">{error}</p>}
         {pending && <Button disabled={busy} onClick={() => void confirm()}>Retrouver le reçu</Button>}
-        {receipt ? <section role="status">
+        {copyReceipt ? <section role="status">
+          <h3>Reçu de duplication</h3>
+          <p>La version a repris la part verticale envoyée. Reçu {copyReceipt.id}.</p>
+          <Link className="underline" href={`?recu=${copyReceipt.copied_from_receipt_id}`}>Consulter le reçu d’origine</Link>
+        </section> : receipt ? <section role="status">
           <h3>Envoi confirmé</h3>
           <p>Reçu {receipt.receipt_id}</p>
           {receipt.lines.map(line => <p key={line.item_id}>

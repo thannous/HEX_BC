@@ -176,6 +176,7 @@ export function mapItemSendRpcError(error: ApplyTakeoffRpcError, jobId: string):
 
 function responseOf(answer: unknown, jobId: string): ItemSendConfirmResponse {
   const parsed = itemSendConfirmResponseSchema.safeParse(answer && typeof answer === "object" ? {
+    ...((answer as Record<string, unknown>).format_version === 2 ? { contract_version: 2 } : {}),
     receipt_id: (answer as Record<string, unknown>).receipt_id, replayed: (answer as Record<string, unknown>).replayed,
     job_id: (answer as Record<string, unknown>).job_id, version_id: (answer as Record<string, unknown>).version_id,
     version_created: (answer as Record<string, unknown>).version_created, lines_written: (answer as Record<string, unknown>).lines_written,
@@ -214,7 +215,7 @@ async function replayOf(ctx: Context, receipt: Receipt, jobId: string, request: 
       + `et l’affaire ne doit pas être archivée. ${NOTHING}`, 403);
   }
   const plan = receipt.write_plan as ItemSendWritePlan;
-  if ((plan.measure_confirmations?.length && !request.measure_reviews_checked) || receipt.actor_id.toLowerCase() !== ctx.userId.toLowerCase() || receipt.job_id.toLowerCase() !== jobId.toLowerCase()
+  if ((plan.version === 2 && request.contract_version !== 2) || (plan.measure_confirmations?.length && !request.measure_reviews_checked) || receipt.actor_id.toLowerCase() !== ctx.userId.toLowerCase() || receipt.job_id.toLowerCase() !== jobId.toLowerCase()
     || plan.choices_sha256 !== itemSendChoicesDigest(request) || itemSendPlanDigest(plan) !== request.plan_digest) {
     throw conflict(jobId, "item_send_request_conflict", `Cette confirmation a déjà servi à un autre envoi. ${AGAIN}`);
   }

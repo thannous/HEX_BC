@@ -128,7 +128,7 @@ export type ItemSendInput = {
   /** Quantities entered for an item on the whole affaire: never added to one plan's measure. */
   affaireEntries: ReadonlyArray<{ itemId: string; revision: number }>;
   destination: ItemSendDestinationState;
-  earlier: { sentVerticals?: readonly ItemSendVerticalWitness[]; targets: readonly ItemSendEarlierTarget[]; sections: readonly ItemSendEarlierSection[];
+  earlier: { retainedVerticalItems?: readonly string[]; sentVerticals?: readonly ItemSendVerticalWitness[]; targets: readonly ItemSendEarlierTarget[]; sections: readonly ItemSendEarlierSection[];
     displaced?: readonly ItemSendDisplacedTarget[] };
   pagesInEstimate: readonly ItemSendPageInEstimate[];
   rules: ReadonlyMap<string, ItemSendRuleEffect>;
@@ -213,7 +213,7 @@ export type ItemSendTarget = {
   replaces: Array<{ correctedProof?: CorrectedCountProof; jobId: string; answerId: string | null; observationIds: string[]; quantity: number }>;
 };
 
-export type ItemSendNotSentReason = "set_aside" | "not_accepted" | "not_found" | "uncertain" | "empty" | "vertical_target_unavailable" | "unit_incompatible"
+export type ItemSendNotSentReason = "set_aside" | "not_accepted" | "not_found" | "uncertain" | "empty" | "vertical_reattach" | "vertical_history_ambiguous" | "vertical_target_unavailable" | "unit_incompatible"
   | "hypothesis_not_included" | "rule_skip" | "affaire_entry" | "no_answer" | "left_out" | "entry_suspended" | "superseded";
 export type ItemSendNotSent = { itemId: string; label: string; reason: ItemSendNotSentReason; ruleName: string | null };
 
@@ -292,6 +292,7 @@ export type SnakeIdentity = { unit: string; basis: string | null; network: strin
 /** The plan the writer of migration C stores and executes, versioned; built only when nothing is left to resolve. */
 export type ItemSendVerticalWitness = {
   id: string; item_id: string; estimate_item_id: string | null; quantity: number; unit_code: string;
+  native_sources: Array<{job_id:string;ids:string[]}>;
 };
 export type ItemSendWritePlan = {
   sent_verticals?: readonly ItemSendVerticalWitness[];

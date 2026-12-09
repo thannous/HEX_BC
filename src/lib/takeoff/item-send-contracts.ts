@@ -72,7 +72,7 @@ export type ItemSendConfirmRequest = z.infer<typeof itemSendConfirmRequestSchema
 
 export const ITEM_SEND_BLOCKERS = ["not_completed", "already_sent", "read_only", "choose_destination", "issued_only", "engine_not_v3",
   "dpgf_import_required", "no_line"] as const;
-export const ITEM_SEND_NOT_SENT_REASONS = ["set_aside", "not_accepted", "not_found", "uncertain", "empty", "vertical_target_unavailable", "unit_incompatible",
+export const ITEM_SEND_NOT_SENT_REASONS = ["set_aside", "not_accepted", "not_found", "uncertain", "empty", "vertical_reattach", "vertical_history_ambiguous", "vertical_target_unavailable", "unit_incompatible",
   "hypothesis_not_included", "rule_skip", "affaire_entry", "no_answer", "left_out", "entry_suspended", "superseded"] as const;
 export const ITEM_SEND_TO_RESOLVE_KINDS = ["target_missing", "target_multiple", "identity_conflict", "entered_quantity",
   "breakdown_mixed", "page_decision", "section_depth", "quantity_unwritable", "compartment_changed", "verified_total_indivisible"] as const;
@@ -199,6 +199,7 @@ export type ItemSendPreviewResponse = z.infer<typeof itemSendPreviewResponseSche
 
 /** What the confirmation wrote, from its receipt: the same answer for the same intention key, replayed. */
 export const itemSendConfirmResponseSchema = z.object({
+  contract_version: z.literal(2).optional(),
   receipt_id: uuid,
   replayed: z.boolean(),
   job_id: uuid,

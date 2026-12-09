@@ -13,7 +13,7 @@ alter table public.takeoff_item_send_receipts
     (command_kind='send')=(job_id is not null) and (command_kind='copy')=(request_id is null)
     and (command_kind<>'verticals' or not version_created)),
   add constraint takeoff_item_send_receipts_format_version_check check (
-    case when command_kind='verticals' then format_version=2 else format_version=1 end);
+    case when command_kind='verticals' then format_version=2 when command_kind='send' then format_version in (1,2) else format_version=1 end);
 
 create table public.takeoff_item_vertical_send_parts (
   id uuid primary key default gen_random_uuid(),
@@ -59,11 +59,30 @@ create policy takeoff_vertical_send_reader on public.takeoff_item_vertical_send_
 create trigger takeoff_vertical_send_writer before insert or update or delete on public.takeoff_item_vertical_send_parts
   for each row execute function private.refuse_takeoff_item_vertical_part_direct_write();
 
+-- Quantitative identity of native contributions, including a source whose plan part has since been replaced.
+create function private.vertical_native_sources(p_target uuid) returns jsonb language sql stable set search_path='' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('job_id',p.job_id,'ids',to_jsonb(p.observation_ids||p.takeoff_item_ids)) order by p.id),'[]')
+    from public.takeoff_item_send_parts p where p.target_id=p_target
+$$;
+revoke all on function private.vertical_native_sources(uuid) from public,anon,authenticated,service_role;
+
+-- A manual line is free of the active target. Remember its address solely to require explicit reattachment.
+create table private.takeoff_vertical_retained_lines (
+  tenant_id uuid not null, project_id uuid not null, version_id uuid not null references public.estimate_versions(id) on delete cascade,
+  item_id uuid not null, line_id uuid not null references public.estimate_items(id) on delete cascade,
+  receipt_id uuid not null,
+  primary key(version_id,item_id),
+  foreign key(receipt_id,tenant_id,project_id,version_id)
+    references public.takeoff_item_send_receipts(id,tenant_id,project_id,version_id) deferrable initially deferred
+);
+revoke all on private.takeoff_vertical_retained_lines from public,anon,authenticated,service_role;
+
 -- Both contracts use the same eligible DB answers and the frozen journal, including displaced lines.
 create function private.vertical_plan_facts(p_tenant uuid,p_version uuid,p_parts jsonb)
 returns jsonb language sql stable set search_path='' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id',v.id,'item_id',v.item_id,'estimate_item_id',t.estimate_item_id,
-    'quantity',v.quantity,'unit_code',v.unit_code) order by v.item_id),'[]')
+    'quantity',v.quantity,'unit_code',v.unit_code,'native_sources',
+    case when t.breakdown='dpgf' then private.vertical_native_sources(t.id) else '[]'::jsonb end) order by v.item_id),'[]')
   from public.takeoff_item_vertical_send_parts v join public.takeoff_item_send_targets t on t.id=v.target_id
   where v.tenant_id=p_tenant and v.version_id=p_version and v.state='live'
     and exists(select from jsonb_array_elements(p_parts) j where (j->>'item_id')::uuid=v.item_id)
@@ -79,12 +98,20 @@ declare patch record; body text;
   redistribute regprocedure:='public.preview_takeoff_item_redistribution(uuid,uuid,uuid,uuid,uuid,text,boolean,jsonb)'::regprocedure;
 begin
   for patch in select * from (values
+    (carry,'    and not exists(select 1 from public.takeoff_item_send_receipts r where r.version_id=p_source_version_id',
+      $s$    and not exists(select from private.takeoff_vertical_retained_lines k where k.version_id=p_source_version_id)
+    and not exists(select 1 from public.takeoff_item_send_receipts r where r.version_id=p_source_version_id$s$),
     (carry,'      or exists (select 1 from public.takeoff_item_send_sections as section',
-      $s$      or exists (select from public.takeoff_item_vertical_send_parts v where v.receipt_id=receipt.id
+      $s$      or exists (select from private.takeoff_vertical_retained_lines k where k.version_id=p_source_version_id
+        and k.receipt_id=receipt.id and line_map ? k.line_id::text)
+      or exists (select from public.takeoff_item_vertical_send_parts v where v.receipt_id=receipt.id
         and v.state='live' and target_map ? v.target_id::text)
       or exists (select 1 from public.takeoff_item_send_sections as section$s$),
     (carry,'  insert into public.takeoff_item_send_sections (tenant_id',
-      $s$  insert into public.takeoff_item_vertical_send_parts(tenant_id,project_id,version_id,item_id,target_id,receipt_id,
+      $s$  insert into private.takeoff_vertical_retained_lines(tenant_id,project_id,version_id,item_id,line_id,receipt_id)
+    select k.tenant_id,k.project_id,p_copy_version_id,k.item_id,(line_map->>k.line_id::text)::uuid,(receipt_map->>k.receipt_id::text)::uuid
+    from private.takeoff_vertical_retained_lines k where k.version_id=p_source_version_id and line_map ? k.line_id::text;
+  insert into public.takeoff_item_vertical_send_parts(tenant_id,project_id,version_id,item_id,target_id,receipt_id,
         source_part_id,source_revision,measure,quantity,unit,unit_code,selection,copied_from_part_id)
       select v.tenant_id,v.project_id,p_copy_version_id,v.item_id,(target_map->>v.target_id::text)::uuid,
         (receipt_map->>v.receipt_id::text)::uuid,v.source_part_id,v.source_revision,v.measure,v.quantity,
@@ -114,6 +141,8 @@ begin
       'or exists (select 1 from public.takeoff_item_send_parts as part where part.target_id = target.id and part.state = ''live'')',
       $s$or exists (select from public.takeoff_item_vertical_send_parts v where v.target_id=target.id and v.state='live')
           or exists (select 1 from public.takeoff_item_send_parts as part where part.target_id = target.id and part.state = 'live')$s$),
+    (writer,$s$'format_version', 1, 'job_id'$s$,$s$'format_version', (plan->>'version')::integer, 'job_id'$s$),
+    (writer,'target_version, request, 1, actor',$s$target_version, request, (plan->>'version')::integer, actor$s$),
     (writer,'  -- The whole list:',$s$  -- An old contract cannot silently drop a vertical, even by omitting its target.
   if exists(select from public.takeoff_item_vertical_send_parts v
     join jsonb_array_elements(job_parts) j on (j->>'item_id')::uuid=v.item_id
@@ -121,6 +150,8 @@ begin
     and plan->'version' is distinct from '2'::jsonb then
     raise exception 'TAKEOFF_VERTICAL_CONTRACT_REQUIRED' using errcode='40001';
   end if;
+  if exists(select from private.takeoff_vertical_retained_lines k join jsonb_array_elements(plan->'targets') j on (j->>'item_id')::uuid=k.item_id
+    where k.version_id=target_version and k.tenant_id=tenant) then raise exception 'TAKEOFF_VERTICAL_REATTACH' using errcode='40001'; end if;
   if plan->>'version'='2' and private.vertical_plan_facts(tenant,target_version,job_parts) is distinct from plan->'sent_verticals' then
     raise exception 'TAKEOFF_VERTICAL_CHANGED' using errcode='40001';
   end if;
@@ -135,7 +166,9 @@ begin
   -- The whole list:$s$),
     ('public.read_takeoff_item_send_draft(uuid,uuid,uuid,uuid)'::regprocedure,
       $s$    'earlier_targets', private.takeoff_item_send_earlier_targets(p_tenant_id, p_version_id),$s$,
-      $s$    'sent_verticals', private.vertical_plan_facts(p_tenant_id,p_version_id,
+      $s$    'retained_vertical_items', (select coalesce(jsonb_agg(k.item_id order by k.item_id),'[]') from private.takeoff_vertical_retained_lines k
+        where k.version_id=p_version_id and k.tenant_id=p_tenant_id),
+    'sent_verticals', private.vertical_plan_facts(p_tenant_id,p_version_id,
         (select coalesce(jsonb_agg(j),'[]') from private.takeoff_item_send_resolved_parts(p_tenant_id,p_project_id,p_job_id,unit_pages) j)),
     'earlier_targets', private.takeoff_item_send_earlier_targets(p_tenant_id, p_version_id),$s$),
     ('private.takeoff_item_send_plan_valid(jsonb)'::regprocedure,'private.takeoff_item_send_keys(p_plan,',
@@ -254,8 +287,8 @@ revoke all on function private.vertical_send_path(jsonb,boolean,text) from publi
 
 -- Resolve each indivisible historic block against native history, including replaced contributions.
 -- An old block acknowledged by the native journal stays replaced. Keep unmatched blocks, and flag partial matches.
-create function private.vertical_send_history(p_target uuid,p_metadata jsonb)
-returns table(metadata jsonb, ambiguous boolean) language sql stable set search_path='' as $$
+create function private.vertical_source_history(p_metadata jsonb,p_incoming uuid,p_native jsonb)
+returns table(metadata jsonb, ambiguous boolean) language sql immutable set search_path='' as $$
   with policy as (select p_metadata->'takeoff_quantity_policy' as value), blocks as (
     select b,ord from policy cross join lateral jsonb_array_elements(case
       when value->'version'='2' and jsonb_typeof(value->'contributions')='array' then value->'contributions'
@@ -263,16 +296,30 @@ returns table(metadata jsonb, ambiguous boolean) language sql stable set search_
       else '[]'::jsonb end) with ordinality x(b,ord)
   ), coverage as (
     select b,ord,(select count(*) from jsonb_array_elements_text(b->'item_ids') as ids(source_id) where exists(
-      select from public.takeoff_item_send_parts n where n.target_id=p_target and n.job_id::text=b->>'job_id'
-      and (ids.source_id=any(n.observation_ids::text[]) or ids.source_id=any(n.takeoff_item_ids::text[])))) matches
-    from blocks where jsonb_typeof(b->'item_ids')='array'
+      select from jsonb_array_elements(p_native) n where n->>'job_id'=b->>'job_id' and (n->'ids') ? ids.source_id)) matches
+    from blocks where jsonb_typeof(b->'item_ids')='array' and b->>'job_id' is distinct from p_incoming::text
   )
   select case when (select value->'version' from policy)='2' then jsonb_set(p_metadata,'{takeoff_quantity_policy,contributions}',
     coalesce(jsonb_agg(b order by ord) filter(where matches=0),'[]'))
-    when coalesce(max(matches),0)>0 then p_metadata-'takeoff_quantity_policy' else p_metadata end,
+    when coalesce(max(matches),0)>0 or p_metadata#>>'{takeoff_quantity_policy,job_id}'=p_incoming::text then p_metadata-'takeoff_quantity_policy' else p_metadata end,
     coalesce(bool_or(matches>0 and matches<jsonb_array_length(b->'item_ids')),false) from coverage
 $$;
-revoke all on function private.vertical_send_history(uuid,jsonb) from public,anon,authenticated,service_role;
+revoke all on function private.vertical_source_history(jsonb,uuid,jsonb) from public,anon,authenticated,service_role;
+
+do $$ declare proc regprocedure:='private.apply_takeoff_item_send_plan(uuid,uuid,boolean,jsonb,uuid,jsonb,boolean)'::regprocedure;
+  body text:=pg_get_functiondef(proc);
+  anchor text:='      reference := null;';
+begin
+  if strpos(body,anchor)=0 then raise exception 'Missing plan DPGF composition'; end if;
+  execute replace(body,anchor,$s$      if plan->>'version'='2' and line.source_provider='dpgf'
+        and exists(select from public.takeoff_item_vertical_send_parts v where v.target_id=live_target_id and v.state='live') then
+        if (select h.ambiguous from private.vertical_source_history(line.source_metadata,target_job_id,private.vertical_native_sources(live_target_id)) h) then
+          raise exception 'TAKEOFF_VERTICAL_HISTORY_AMBIGUOUS' using errcode='40001';
+        end if;
+        line.source_metadata := (select h.metadata from private.vertical_source_history(line.source_metadata,target_job_id,private.vertical_native_sources(live_target_id)) h);
+      end if;
+$s$||anchor);
+end; $$;
 
 create function private.vertical_send_line(p_tenant uuid,p_project uuid,p_version uuid,p_item uuid,p_choice jsonb,
   p_revision public.takeoff_list_revisions,p_register integer,p_stack integer,p_depth integer,p_with_dpgf boolean,
@@ -319,35 +366,44 @@ begin
     order by (v.state='live') desc,v.created_at desc,v.id limit 1;
   if prior.state='live' then sent:=prior; end if;
   last_receipt:=coalesce(prior.replaced_by_receipt_id,prior.receipt_id);
-  if sent.id is null and last_receipt is not null then
-    status_:='withdrawn';
-    select (l->>'estimate_item_id')::uuid into kept_line
-    from public.takeoff_item_send_receipts r cross join lateral jsonb_array_elements(r.result->'lines') l
-    where r.id=last_receipt and r.version_id=p_version and l->>'item_id'=p_item::text and l->>'action'='keep';
+  if sent.id is null then
+    select k.line_id,k.receipt_id into kept_line,last_receipt from private.takeoff_vertical_retained_lines k
+      where (k.version_id,k.item_id,k.tenant_id)=(p_version,p_item,p_tenant);
+    last_receipt:=coalesce(last_receipt,prior.replaced_by_receipt_id,prior.receipt_id);
+    if last_receipt is not null then status_:='withdrawn'; end if;
   end if;
   if sent.id is not null then
     select * into strict target from public.takeoff_item_send_targets t where t.id=sent.target_id;
     mode_:=target.breakdown;
     line_id:=target.estimate_item_id;
-
+    if decision is distinct from 'withdraw' and exists(select from public.takeoff_item_send_targets t
+      join public.takeoff_item_send_parts p on p.target_id=t.id and p.state='live'
+      where t.version_id=p_version and t.item_id=p_item and t.id<>target.id and t.estimate_item_id is not null) then
+      reason:='Deux cibles du devis reçoivent déjà les apports de ce poste.';
+    end if;
   end if;
   if sent.id is null then
     select count(distinct t.breakdown),min(t.breakdown) into plan_count,mode_ from public.takeoff_item_send_targets t
       where t.version_id=p_version and t.item_id=p_item and t.estimate_item_id is not null;
+    if plan_count=0 and entry.origin_kind<>'dpgf' then
+      select count(distinct t.breakdown),min(t.breakdown) into plan_count,mode_ from public.takeoff_item_send_targets t
+      where t.version_id=p_version and t.breakdown<>'dpgf' and t.estimate_item_id is not null;
+    end if;
     if plan_count>1 then reason:='Plusieurs découpages alimentent ce poste.'; end if;
     mode_:=coalesce(mode_,case when entry.origin_kind='dpgf' then 'dpgf' else 'together' end);
     compartment:=case when mode_ in ('dpgf','together') then mode_ else 'unallocated' end;
     select * into target from public.takeoff_item_send_targets t where t.version_id=p_version and t.item_id=p_item
       and t.breakdown=mode_ and t.compartment_key=compartment and t.estimate_item_id is not null;
     line_id:=target.estimate_item_id;
-    if line_id is null and mode_='dpgf' then
+    if kept_line is not null then
+      if line_id is not null and line_id<>kept_line then reason:='Deux lignes du devis correspondent au poste.'; end if;
+      line_id:=kept_line;
+      if not coalesce((p_choice->>'reattach')::boolean,false) then reason:='Confirmez le rattachement à la ligne conservée.'; end if;
+    elsif line_id is null and mode_='dpgf' then
       select array_agg(r.estimate_item_id) into candidate_ids from public.read_estimate_dpgf_raw_rows(p_tenant,p_version) r
         where r.import_id::text=lower(entry.origin->>'importId') and r.raw_row_id::text=lower(entry.origin->>'rawRowId');
       if cardinality(candidate_ids)=1 then line_id:=candidate_ids[1];
       else reason:='La filiation avec une ligne unique de la DPGF doit être prouvée.'; end if;
-    elsif line_id is null and kept_line is not null then
-      line_id:=kept_line;
-      if not coalesce((p_choice->>'reattach')::boolean,false) then reason:='Confirmez le rattachement à la ligne conservée.'; end if;
     end if;
   end if;
   compartment:=case when mode_ in ('dpgf','together') then mode_ else 'unallocated' end;
@@ -355,7 +411,7 @@ begin
   select * into line from public.estimate_items i where i.id=line_id and i.tenant_id=p_tenant and i.version_id=p_version;
   unit_:=private.takeoff_item_send_unit(coalesce(source.unit,sent.unit));
   factor:=private.takeoff_item_send_length_factor(unit_);
-  select * into historical from private.vertical_send_history(target.id,line.source_metadata);
+  select * into historical from private.vertical_source_history(line.source_metadata,null,private.vertical_native_sources(target.id));
   select coalesce(sum(p.quantity),0),count(*) into held,plan_count from public.takeoff_item_send_parts p where p.target_id=target.id and p.state='live';
   if line.source_provider='dpgf' then
     reference:=private.takeoff_item_send_dpgf_reference(p_tenant,line.source_metadata);
@@ -484,6 +540,7 @@ begin
   select exists(select from public.estimate_items i where i.version_id=p_version and i.item_type='line' and i.source_provider='dpgf') into with_dpgf;
   with candidates as (
     select v.item_id from public.takeoff_item_vertical_parts v where v.project_id=p_project and v.tenant_id=p_tenant and v.active
+    union select k.item_id from private.takeoff_vertical_retained_lines k where k.version_id=p_version and k.tenant_id=p_tenant
     union select v.item_id from public.takeoff_item_vertical_send_parts v where v.version_id=p_version and v.tenant_id=p_tenant
   ), decisions as (
     select item_id from private.vertical_hidden_items(p_tenant,p_project)
@@ -529,6 +586,7 @@ begin
     if not found then raise exception 'VERTICAL_SEND_STALE' using errcode='40001'; end if;
   end if;
   if action_='set' then
+    delete from private.takeoff_vertical_retained_lines k where k.version_id=p_version and k.item_id=item_ and k.line_id=line_;
     if line_ is null then
       for section_ in select value from jsonb_array_elements(l->'sections') loop
         select s.estimate_item_id into section_id from public.takeoff_item_send_sections s
@@ -566,13 +624,17 @@ begin
   elsif action_='withdraw' then
     update public.estimate_items i set quantity=(l->>'quantity_after')::numeric where i.id=line_ and i.version_id=p_version;
   elsif action_='keep' then
+    insert into private.takeoff_vertical_retained_lines(tenant_id,project_id,version_id,item_id,line_id,receipt_id)
+      values(p_tenant,p_project,p_version,item_,line_,p_receipt);
     update public.estimate_items i set source_metadata=i.source_metadata-'takeoff_item_send' where i.id=line_ and i.version_id=p_version;
+  elsif action_='delete' then
+    delete from public.estimate_items i where i.id=line_ and i.version_id=p_version;
+  end if;
+  if action_ in ('keep','delete','detach') and not exists(select from public.takeoff_item_send_parts p where p.target_id=target_ and p.state='live') then
     perform set_config('mergeone.vertical_withdrawal',target_::text,true);
     update public.takeoff_item_send_targets t set estimate_item_id=null,vacated_compartment_key=t.compartment_key,
       compartment_key='vacated:'||t.id where t.id=target_ and t.version_id=p_version;
     perform set_config('mergeone.vertical_withdrawal','',true);
-  elsif action_='delete' then
-    delete from public.estimate_items i where i.id=line_ and i.version_id=p_version;
   end if;
   return jsonb_build_object('item_id',item_,'target_id',target_,'estimate_item_id',line_,'action',action_,'usage',l->'usage',
     'old_part_id',previous_,'new_part_id',part_,'quantity_before',l->'quantity_before','quantity_after',l->'quantity_after','ht_before',l->'ht_before');
@@ -692,7 +754,8 @@ returns jsonb language sql stable security definer set search_path='' as $$
       coalesce((select s.revision from public.takeoff_level_stacks s where s.tenant_id=p_tenant and s.project_id=p_project),0),
       v.max_section_depth,false,h.item_id is not null) l
     where exists(select from public.takeoff_item_vertical_parts p where p.project_id=p_project and p.tenant_id=p_tenant and p.active and p.item_id=i.item_id)
-      or exists(select from public.takeoff_item_vertical_send_parts j where j.version_id=v.id and j.item_id=i.item_id))
+      or exists(select from public.takeoff_item_vertical_send_parts j where j.version_id=v.id and j.item_id=i.item_id)
+      or exists(select from private.takeoff_vertical_retained_lines k where k.version_id=v.id and k.item_id=i.item_id))
   select coalesce(jsonb_agg(jsonb_build_object('version_id',id,'version_number',version_number,'item_id',l->'item_id','status',l->'status',
     'sent_quantity',l#>'{previous,quantity}','quantity',l->'quantity_before','unit',l->'unit','receipt_id',l->'receipt_id',
     'line_id',l->'estimate_item_id','reason',case when l->>'status'='stale' then coalesce(l->>'reason',

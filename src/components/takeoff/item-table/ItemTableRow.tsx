@@ -322,9 +322,6 @@ export function ItemTableRow({ line, verticalStatuses, verticalStatusError, proj
           <>{formatItemQuantity(line.retained.quantity, line.retained.unit)}
             {line.retained.source !== "measured" || line.retained.partial || line.verticalPart?.status === "counted" ? (
               <span className="text-muted-foreground">
-                {/* The poste's vertical part counted in the total (affaire's scope only): the sum is said, not its sources, and
-                    the part is said not yet at the estimate (its send comes with lot 2d) though the column says « au devis ». */}
-                {/* On its own line, free to wrap like the sent quantities below: the suffix is longer than the column. */}
                 {line.verticalPart?.status === "counted" ? <>{line.retained.partial ? " partiel" : ""}
                     <span className="block whitespace-normal font-sans">{` ${ITEM_VERTICAL_PART_SUFFIX}`}</span></>
                   : <>{line.retained.source === "entered" ? " saisi" : line.retained.source === "verified_count" ? " comptage vérifié" : line.retained.source === "mixed"

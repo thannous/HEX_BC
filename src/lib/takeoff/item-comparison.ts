@@ -20,10 +20,7 @@ export function itemListOriginOf(sources: unknown): ItemListOrigin {
   return kind === "dpgf" || kind === "template" || kind === "dossier" ? kind : "other";
 }
 
-/**
- * What a retained figure that holds the poste's vertical part says after it, under « Retenu au devis »: the part is not
- * sent with the plans yet (lot 2d), so it is said not yet at the estimate.
- */
+/** The retained quantity includes this poste’s vertical part, independently of its status in each draft. */
 export const ITEM_VERTICAL_PART_SUFFIX = "dont liaisons verticales";
 
 export const ITEM_COMPARISON_LABELS = {

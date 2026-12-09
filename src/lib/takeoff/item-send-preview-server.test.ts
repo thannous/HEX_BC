@@ -293,7 +293,7 @@ describe("previewTakeoffItemSend", () => {
     expect(readTables()).not.toContain("member:takeoff_item_vertical_parts");
     const preview = itemSendPreviewResponseSchema.parse(await previewTakeoffItemSend(JOB, { vertical_parts: true }));
     expect(preview.vertical_parts).toEqual([{ item_id: LAVABO, label: lavabo.label, quantity: 6, unit: "u",
-      message: "Liaisons verticales · 6 u : cette part ne part avec aucun plan." }]);
+      message: "Liaisons verticales · 6 u · envoi séparé depuis la rubrique." }]);
     // Informative only: the line, its quantity and the digest of what would be written stay the plan's own.
     expect(preview.lines).toEqual([expect.objectContaining({ item_id: LAVABO, quantity_after: 3 })]);
     expect(preview.plan_digest).toBe(released.plan_digest);

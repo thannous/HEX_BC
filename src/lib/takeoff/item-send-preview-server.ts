@@ -93,6 +93,8 @@ const NOT_SENT_MESSAGES: Record<ItemSendNotSentReason, string> = {
   not_found: "Non trouvé sur ce plan : rien n’est envoyé, jamais zéro.",
   uncertain: "Incertain : à compléter par une saisie ou à remesurer.",
   empty: "Aucune quantité mesurée à envoyer.",
+  vertical_history_ambiguous: "Un bloc historique recouvre partiellement un apport de plan.",
+  vertical_reattach: "Ligne conservée comme saisie. Confirmez le rattachement dans la rubrique.",
   vertical_target_unavailable: "La cible de la part verticale a changé ou plusieurs lignes sont alimentées. Vérifiez le poste dans la rubrique.",
   unit_incompatible: "Unité ou base de mesure incompatible avec le poste.",
   hypothesis_not_included: "Hypothèse saisie, pas encore retenue par sa propre décision.",
@@ -532,7 +534,7 @@ export async function computeItemSendState(ctx: Context, jobId: string, request:
       if (state.sentVerticals?.length && request.contract_version !== 2) {
         throw conflict(jobId, "vertical_contract_required", "Rouvrez l’envoi pour tenir compte des liaisons verticales déjà au devis.");
       }
-      earlier = { sentVerticals: state.sentVerticals, targets: state.targets, sections: state.sections, displaced: state.displaced };
+      earlier = { retainedVerticalItems: state.retainedVerticalItems, sentVerticals: state.sentVerticals, targets: state.targets, sections: state.sections, displaced: state.displaced };
       pagesInEstimate = state.pagesInEstimate;
     }
   }

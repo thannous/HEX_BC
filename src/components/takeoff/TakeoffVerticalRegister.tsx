@@ -254,7 +254,7 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
         {!readOnly && <Button size="sm" disabled={busy !== null || !dirty} onClick={() => void save()}>
           {busy === "save" ? "Enregistrement…" : "Enregistrer les liaisons verticales"}
         </Button>}
-        {!readOnly && <VerticalSendDialog projectId={projectId} disabled={dirty || busy !== null} />}
+        <VerticalSendDialog projectId={projectId} readOnly={readOnly} disabled={dirty || busy !== null} />
         {register.verticals.length > 0 && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void copyTable()}>
           <ClipboardCopy aria-hidden="true" /> Copier le tableau
         </Button>}

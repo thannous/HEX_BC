@@ -3,7 +3,7 @@ import {
   composeDpgfTarget,
   type DpgfContribution,
 } from "@/lib/takeoff/dpgf-composition";
-import { afterGeometryDeductions, storedParts } from "./item-send-contributions";
+import { afterGeometryDeductions, designateHistoricalParts } from "./item-send-contributions";
 import { round4 } from "@/lib/takeoff/dpgf-quantity-policy";
 import { itemSendDiameter, itemSendFolded } from "@/lib/takeoff/item-send-fold";
 import type {
@@ -439,6 +439,9 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
       ...(part.kind === "verified_count" && proof ? { marksRevision: proof.marksRevision } : {}) }));
     const leaveOut = () => notSent(item, "left_out", sendable);
     const position = positions.get(item.id)!;
+    if (input.earlier.retainedVerticalItems?.includes(item.id)) {
+      notSent(item,"vertical_reattach",sendable); continue;
+    }
     const vertical = sentVertical.get(item.id);
     if (vertical && (!vertical.estimate_item_id || vertical.unit_code !== unit
       || input.earlier.targets.some(target => target.itemId === item.id && target.breakdown === "dpgf"
@@ -674,8 +677,9 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
       }
       const targetLine = line;
       // Only this item's earlier parts accumulate (the claims already keep a line of another item out of reach).
-      const own = earlierOf(input.earlier.targets.filter((target) => target.estimateItemId === targetLine.id && target.itemId === item.id),
-        storedParts(targetLine.dpgf!.composition, input.job.id));
+      const history = designateHistoricalParts(targetLine.dpgf!.composition,input.job.id,vertical?.native_sources ?? []);
+      if (history.ambiguous) { notSent(item,"vertical_history_ambiguous",sendable); continue; }
+      const own = earlierOf(input.earlier.targets.filter((target) => target.estimateItemId === targetLine.id && target.itemId === item.id), history.parts);
       // The DPGF line an earlier send fed for this item was deleted (its raw row now on this line): the parts left live on
       // that target leave with this send, as the writer retires them, never live beside the new ones.
       const displacedDpgf = (input.earlier.displaced ?? []).filter((target) => lower(target.itemId) === lower(item.id)

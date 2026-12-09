@@ -41,5 +41,79 @@ select throws_ok($q$select public.preview_takeoff_vertical_send(pg_temp.f(10),pg
   '42501','REDISTRIBUTION_FORBIDDEN','viewer cannot prepare a write');
 select is((select count(*) from pg_constraint where conrelid='public.takeoff_item_vertical_send_parts'::regclass
   and confrelid='public.takeoff_item_send_receipts'::regclass),1::bigint,'one unambiguous relationship to receipts');
+\ir ../fixtures/vertical-quote-vectors.sql
+select is(private.takeoff_item_send_composed((row_->>0)::numeric,(row_->>1)::numeric+(row_->>2)::numeric,0,1),
+  (row_->>3)::numeric,'same reference, raw plan quantity and vertical as the planner')
+from vertical_vectors, lateral jsonb_array_elements(doc->'quantity') row_;
+select is(jsonb_build_array(jsonb_array_length(coalesce(h.metadata#>'{takeoff_quantity_policy,contributions}','[]')),h.ambiguous),
+  jsonb_build_array(test->'kept',test->'ambiguous'),'same historical sources and overlap decision as the planner')
+from vertical_vectors,lateral jsonb_array_elements(doc#>'{history,cases}') test cross join lateral private.vertical_source_history(
+  jsonb_build_object('takeoff_quantity_policy',jsonb_build_object('version',2,'contributions',jsonb_build_array(doc#>'{history,block}'))),
+  (test->>'incoming')::uuid,test->'native') h;
+with inputs as (select doc#>'{pricing,input}' input,doc->'pricing' v from vertical_vectors),
+  runs as (select private.estimate_v3_compute_items(input->'items',input->'params') actual,v->'before' expected from inputs
+    union all select private.estimate_v3_compute_items(jsonb_set(input->'items','{0,quantity}',v->'quantity'),input->'params'),v->'after' from inputs)
+select is(jsonb_build_array(actual#>'{totals,total_ht_cents}',actual#>'{lines,0,line_total_ht_cents}',actual#>'{lines,1,line_total_ht_cents}'),
+  expected,'v3 imposed PU, fixed discount and commercial rounding include the cent on the other line') from runs;
+
+-- A copy carries what was actually sent, even after the source poste has changed. A second copy proves local receipt mapping.
+select pg_temp.write(1,pg_temp.cmd('set',911,302,1,pg_temp.part(27.3)));
+select pg_temp.sign_in(1);
+set local role authenticated;
+create temp table copy_of_vertical as select public.duplicate_estimate_version(pg_temp.f(900),false) version_id;
+create temp table copy_twice as select public.duplicate_estimate_version(version_id,false) version_id from copy_of_vertical;
+reset role;
+select is((select jsonb_agg(jsonb_build_array(v.source_revision,v.quantity,r.command_kind) order by v.source_revision)
+  from public.takeoff_item_vertical_send_parts v join public.takeoff_item_send_receipts r on r.id=v.receipt_id
+  where v.version_id in(select version_id from copy_of_vertical union all select version_id from copy_twice)),
+  '[[1,25.3,"copy"],[1,25.3,"copy"]]'::jsonb,'both copies carry the sent revision with independent local receipts');
+
+create temp table first_vertical as select t.estimate_item_id line_id,t.id target_id from public.takeoff_item_send_targets t where t.version_id=pg_temp.f(900);
+select set_config('miaouffrage.estimate_v3_writer',pg_temp.f(900)::text,true);
+update public.estimate_items set imposed_pu_ht_cents=123 where id=(select line_id from first_vertical);
+select public.estimate_v3_complete_entry_for_writer(pg_temp.f(900),array[(select line_id from first_vertical)]);
+insert into public.draft_locks(version_id,user_id,tenant_id,expires_at,session_id)
+  values(pg_temp.f(900),pg_temp.f(1),pg_temp.f(10),now()+interval '5 minutes',pg_temp.f(903));
+
+create function pg_temp.quote_op(version_ uuid,action_ text,options_ jsonb default '{}') returns jsonb language sql as $$
+  select public.preview_takeoff_vertical_send(pg_temp.f(10),pg_temp.f(1),pg_temp.f(20),version_,true,
+    jsonb_build_array(jsonb_build_object('item_id',pg_temp.f(302),'action',action_)||options_))
+$$;
+create function pg_temp.confirm_op(version_ uuid,action_ text,options_ jsonb,key_ integer,old_cents integer,new_cents integer)
+returns jsonb language sql as $$
+  select public.confirm_takeoff_vertical_send(pg_temp.f(10),pg_temp.f(1),pg_temp.f(20),version_,true,
+    p#>'{plan,choices}',pg_temp.f(key_),p->>'digest',jsonb_build_object('before',old_cents,'after',new_cents,
+      'lines',jsonb_build_object(pg_temp.f(302)::text,jsonb_build_array(old_cents,new_cents))))
+    from pg_temp.quote_op(version_,action_,options_) p
+$$;
+select is(pg_temp.quote_op(pg_temp.f(900),'set')#>>'{plan,lines,0,status}','stale','the newer 2c revision waits for a send');
+select is((pg_temp.confirm_op(pg_temp.f(900),'set','{}',912,3198,3444)#>>'{lines,0,quantity_after}')::numeric,28::numeric,'27.30 replaces the 25.30 on the same priced line');
+select is(pg_temp.quote_op(pg_temp.f(900),'withdraw')#>>'{plan,lines,0,action}','keep','withdrawal alone cannot delete a priced line');
+select throws_ok($q$select pg_temp.confirm_op(pg_temp.f(900),'withdraw','{}',913,3444,3444)$q$,'40001','VERTICAL_SEND_STALE','keeping the priced line requires an explicit choice');
+select is(pg_temp.confirm_op(pg_temp.f(900),'withdraw','{"keep":true}',913,3444,3444)#>>'{lines,0,action}','keep',
+  'last protected line becomes manual');
+select is((select jsonb_build_array(i.quantity,i.imposed_pu_ht_cents,i.line_total_ht_cents,i.source_metadata ? 'takeoff_item_send')
+  from public.estimate_items i where i.id=(select line_id from first_vertical)),'[28,123,3444,false]'::jsonb,'manual line retains ID, price and quantity');
+select ok((select t.estimate_item_id is null and t.compartment_key='vacated:'||t.id from public.takeoff_item_send_targets t
+  where t.id=(select target_id from first_vertical)),'retired target no longer reserves the line');
+select ok((pg_temp.quote_op(pg_temp.f(900),'set')#>>'{plan,lines,0,reason}') like '%rattachement%','subsequent send asks for reattachment');
+set local role authenticated;
+create temp table copy_manual as select public.duplicate_estimate_version(pg_temp.f(900),false) version_id;
+reset role;
+select ok((select pg_temp.quote_op(version_id,'set')#>>'{plan,lines,0,reason}' from copy_manual) like '%rattachement%','the copy remembers which manual line needs explicit reattachment');
+select is(pg_temp.confirm_op(pg_temp.f(900),'set','{"reattach":true,"recompose":true}',914,3444,3444)#>>'{lines,0,estimate_item_id}',
+  (select line_id::text from first_vertical),'explicit reattachment uses the same ID');
+select is((select count(*) from public.estimate_items where version_id=pg_temp.f(900) and item_type='line'),1::bigint,'no second priced line');
+grant select on first_vertical to authenticated;
+select pg_temp.sign_in(3);
+set local role authenticated;
+select ok((select public.read_takeoff_vertical_line_sources(pg_temp.f(10),pg_temp.f(20),pg_temp.f(900),array[line_id]) ? line_id::text from first_vertical),
+  'a reader sees the sent proof without a job');
+select is(public.read_takeoff_vertical_line_sources(pg_temp.f(11),pg_temp.f(21),pg_temp.f(900),array[pg_temp.f(914)]),'{}'::jsonb,'foreign line sources are invisible');
+reset role;
+
+delete from public.estimate_versions where id=(select version_id from copy_twice);
+set constraints all immediate;
+select is((select count(*) from public.takeoff_item_vertical_send_parts where version_id=(select version_id from copy_twice)),0::bigint,'version removal cascades to its own vertical journal');
 select * from finish();
 rollback;
