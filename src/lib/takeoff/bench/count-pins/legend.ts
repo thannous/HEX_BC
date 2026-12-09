@@ -22,13 +22,17 @@ const boxOf = ([x0, y0, x1, y1]: [number, number, number, number]): Box => ({ x0
 
 /** Only a visible, unambiguous drawing fully inside the example can seed the matcher. */
 export function legendSymbolPaths(page: VectorPageExtraction, index: ReturnType<typeof indexSymbolPage>, box: Box) {
-  return symbolSeedPaths(page, index.inside(box));
+  return symbolSeedPaths(page, index.inside(box), index.paintedWith);
 }
 
-/** The subpaths given, when they can seed the matcher: at most 256, none over an ambiguous fill, not all paper-coloured. */
-export function symbolSeedPaths(page: VectorPageExtraction, paths: number[]) {
+/**
+ * The subpaths given, when they can seed the matcher: at most 256, none over an ambiguous fill, not all paper-coloured.
+ * `paintedWith` adds the fills their outlines stand for (indexSymbolPage): an ambiguous fill under its outline refuses too.
+ */
+export function symbolSeedPaths(page: VectorPageExtraction, paths: number[],
+  paintedWith: (ids: readonly number[]) => number[] = (ids) => [...ids]) {
   if (!paths.length || paths.length > 256) return null;
-  const groups = paths.map((id) => page.groups[page.paths[id].group]);
+  const groups = paintedWith(paths).map((id) => page.groups[page.paths[id].group]);
   if (groups.some((group) => group.ambiguousFill) || groups.every((group) => group.knockout || isNearWhite(group.color))) return null;
   return paths;
 }

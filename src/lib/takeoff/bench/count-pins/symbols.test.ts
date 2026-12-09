@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { symbolSeedPaths } from "./legend";
 import { indexSymbolPage } from "./symbols";
 import type { VectorPageExtraction } from "../../vectors/extraction";
 
@@ -121,6 +122,35 @@ it("reads lettering written upright in a tall outline, and sets aside a copy let
   const found = index.matchPattern(index.pattern([0]), { onePerPathSet: true });
   expect(found.pins.map(({ x, doubts }) => [x, doubts])).toEqual([[5, []], [85, []]]);
   expect(found.setAside.map(({ x }) => x)).toEqual([45]);
+});
+
+it("reads lettering split into several items along its baseline, as the same lettering in one item", () => {
+  const black = { layer: null, color: "#000000" };
+  // A corner cut: one pose only, so the copy's lettering is read in the model's direction, not turned round.
+  const rectangle = (x: number) => [x, 0, x + 10, 0, x + 10, 40, x + 2, 40, x, 38];
+  // Read upwards (−90°): « ABC » in one item on the model, « A », « B », « C » one after the other upwards on the copy.
+  const upright = (str: string, x: number, y: number, width: number) => ({ str, x: x + 7, y, width, height: 6, angle: -Math.PI / 2 });
+  const page = { ...drawnPage([{ xy: rectangle(0), closed: true }, { xy: rectangle(40), closed: true }], [black]),
+    texts: [upright("ABC", 0, 30, 18), upright("A", 40, 30, 6), upright("B", 40, 24, 6), upright("C", 40, 18, 6)] } as unknown as VectorPageExtraction;
+  const index = indexSymbolPage(page);
+  const found = index.matchPattern(index.pattern([0]), { onePerPathSet: true });
+  expect(found.pins.map(({ x, doubts }) => [x, doubts])).toEqual([[5, []], [45, []]]);
+  expect(found.setAside).toEqual([]);
+});
+
+it("keeps an ambiguous fill drawn under its outline in the copy's subpaths, and refuses it as a seed", () => {
+  const black = { layer: null, color: "#000000" }, fill = { layer: null, color: "#000000", fill: true },
+    ambiguous = { layer: null, color: "#000000", fill: true, ambiguousFill: true };
+  const page = drawnPage([
+    { xy: square(0, 0), closed: true, group: 1 }, { xy: square(0, 0), closed: true },
+    { xy: square(40, 0), closed: true, group: 2 }, { xy: square(40, 0), closed: true },
+  ], [black, fill, ambiguous]);
+  const index = indexSymbolPage(page);
+  const pins = index.match(index.inside({ x0: -1, y0: -1, x1: 11, y1: 11 }), { onePerPathSet: true });
+  // Each copy is its outline and the fill it stands for: the ambiguous fill (subpath 2) reaches who reads its group.
+  expect(pins.map(({ x, pathIds }) => [x, pathIds])).toEqual([[5, [0, 1]], [45, [2, 3]]]);
+  expect(symbolSeedPaths(page, index.inside({ x0: 39, y0: -1, x1: 51, y1: 11 }), index.paintedWith)).toBeNull();
+  expect(symbolSeedPaths(page, index.inside({ x0: -1, y0: -1, x1: 11, y1: 11 }), index.paintedWith)).toEqual([1]);
 });
 
 it("asks of a copy drawn at another size than the model and the copies sharing its size", () => {

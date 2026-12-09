@@ -50,6 +50,8 @@ export function indexSymbolPage(page: VectorPageExtraction) {
   const filledOutline = new Uint8Array(paths.length);
   /** The group of the fill an outline stands for (-1: none): its colour is compared as the outline's is. */
   const outlineFill = new Int32Array(paths.length).fill(-1);
+  /** The fill subpath an outline stands for (its vertices dropped), -1 for none. */
+  const absorbedFill = new Int32Array(paths.length).fill(-1);
   const buckets = new Map<string, number[]>();
   const cells = new Map<string, number[]>();
   const holesByFill = new Map<number, number[]>();
@@ -136,8 +138,15 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     if (outline === undefined) return;
     filledOutline[outline] = 1;
     outlineFill[outline] = p.group;
+    absorbedFill[outline] = id;
     vertices[id] = 0;
   });
+  /**
+   * These subpaths and the fills their outlines stand for, ascending: what a copy or a seed is drawn with, so that a fill's
+   * own marks (an ambiguous fill, extraction.ts) still reach those who read them by subpath.
+   */
+  const paintedWith = (ids: readonly number[]) => [...ids, ...ids.flatMap((id) => absorbedFill[id] >= 0 ? [absorbedFill[id]] : [])]
+    .sort((left, right) => left - right);
   const filled = (id: number) => fill[paths[id].group] || filledOutline[id] === 1;
   /** The colour a subpath is filled with: its own fill, or the fill its outline stands for; null when hollow. */
   const fillColorOf = (id: number) => fill[paths[id].group] ? page.groups[paths[id].group].color
@@ -288,9 +297,14 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       const c = Math.abs(Math.cos(rel)), sn = Math.abs(Math.sin(rel)), { width, height } = p.regionSize;
       const along = width * c + height * sn, across = width * sn + height * c;
       return text.height / scale <= across && text.width / scale <= 1.2 * along
-        && pointInRing(at, p.region, 0, p.region.length / 2) ? [{ ...at, h: text.height / scale, str: text.str }] : [];
+        && pointInRing(at, p.region, 0, p.region.length / 2) ? [{ ...at, h: text.height / scale, str: text.str, rel }] : [];
     });
-    found.sort((a, b) => Math.abs(a.y - b.y) > 0.5 * Math.min(a.h, b.h) ? a.y - b.y : a.x - b.x);
+    // Fragments are read along their baseline in the model's frame, line after line: lettering read upwards and split
+    // into several items (« A », « B », « C ») reads as one item « ABC » does, however the PDF groups its characters.
+    const rel = found.length ? Math.atan2(found.reduce((sum, f) => sum + Math.sin(f.rel), 0), found.reduce((sum, f) => sum + Math.cos(f.rel), 0)) : 0;
+    const ux = Math.cos(rel), uy = Math.sin(rel);
+    const along = (f: { x: number; y: number }) => f.x * ux + f.y * uy, across = (f: { x: number; y: number }) => f.y * ux - f.x * uy;
+    found.sort((a, b) => Math.abs(across(a) - across(b)) > 0.5 * Math.min(a.h, b.h) ? across(a) - across(b) : along(a) - along(b));
     return normalizedLettering(found.map(({ str }) => str));
   }
 
@@ -475,7 +489,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
           }
           const model = options.modelPage !== false && key === p.ids.join(",");
           const pin = { x, y, scale, angle: Math.atan2(b, a), mirrored: parity < 0, doubts: verdict.doubts,
-            ...(model ? { model } : {}), ...(options.onePerPathSet ? { pathIds: matched, box } : {}) };
+            ...(model ? { model } : {}), ...(options.onePerPathSet ? { pathIds: paintedWith(matched), box } : {}) };
           if (known !== undefined) pins[known] = pin;
           else if (options.onePerPathSet) pathSetPins.set(key, pins.push(pin) - 1);
           else if (!pins.some((other) => Math.abs(other.x - x) <= EPS && Math.abs(other.y - y) <= EPS)) pins.push(pin);
@@ -491,5 +505,5 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     return withSizeDoubt(pins, referenceScale(pins));
   }
 
-  return { inside, pattern, matchPattern, match };
+  return { inside, paintedWith, pattern, matchPattern, match };
 }

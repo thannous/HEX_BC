@@ -325,7 +325,7 @@ export async function identicalSymbolsAtPoint(reading: VectorReading, at: { x: n
   // Only what the matcher sees as printed can seed it.
   const seen = new Set(index.inside({ x0: symbol.box.x0 - JOIN_PT, y0: symbol.box.y0 - JOIN_PT,
     x1: symbol.box.x1 + JOIN_PT, y1: symbol.box.y1 + JOIN_PT }));
-  const seed = symbolSeedPaths(page, symbol.paths.filter((id) => seen.has(id)));
+  const seed = symbolSeedPaths(page, symbol.paths.filter((id) => seen.has(id)), index.paintedWith);
   return await vectorReading(reading, seed, deadline, symbol.box, budget) ?? { status: "no_symbol", example: null, occurrences: [] };
 }
 
@@ -341,7 +341,7 @@ export async function identicalSymbolsInBox(reading: VectorReading, box: Box, de
     const { start, count } = page.paths[id];
     for (let i = start; i < start + count; i++) extendBox(example, page.points[2 * i], page.points[2 * i + 1]);
   }
-  return vectorReading(reading, symbolSeedPaths(page, seed), deadline, example, budget);
+  return vectorReading(reading, symbolSeedPaths(page, seed, index.paintedWith), deadline, example, budget);
 }
 
 /**
