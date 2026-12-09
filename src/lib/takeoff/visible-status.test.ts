@@ -76,16 +76,16 @@ describe("failure texts", () => {
       .toBe("Le service d’analyse n’a pas pu terminer le métré.");
   });
 
-  // One dense sheet of 2000 × 850 mm read by a personal key, stopped after 3 min with
-  // AI_KEY_RESPONSE_LOST (sent, no readable answer, cost unknown); the activity said only the code's general fact.
-  it("says that OpenAI's answer was lost, that it may be billed and what to do, for the text a key's worker stores", () => {
+  // AI_KEY_RESPONSE_LOST (no exploitable result recorded, cost unknown): the activity said only the code's general fact.
+  // The code also covers a reply « completed » without usage, so the text claims no cause and advises no split.
+  it("says that no exploitable result was recorded and that the call may be billed, for the text a key's worker stores", () => {
     const stored = apiKeyErrorMessage("AI_KEY_RESPONSE_LOST");
     expect(stored).toBe("La réponse n’a pas été reçue. Cet appel a pu être facturé : consommation à confirmer. MergeOne ne l’a pas renvoyé.");
     const shown = getTakeoffFailureReasonLabel({ errorCode: "AI_PROVIDER", fallbackMessage: stored });
     expect(shown).toBe(TAKEOFF_API_RESPONSE_LOST_MESSAGE);
-    expect(shown).toMatch(/^L’appel a bien été envoyé à OpenAI, mais sa réponse n’est pas arrivée ou n’était pas lisible : ce plan n’a pas été lu\./u);
-    expect(shown).toMatch(/Cet appel a pu être facturé : vérifiez la consommation de votre projet OpenAI\./u);
-    expect(shown).toMatch(/métrez-le à la main avec les outils de mesure, ou découpez-le en plans plus petits avant de les relancer\.$/u);
+    expect(shown).toBe("L’analyse n’a pas pu enregistrer un résultat exploitable pour ce plan. "
+      + "L’appel a pu être facturé : vérifiez la consommation de votre projet OpenAI.");
+    expect(shown).not.toMatch(/découpez|n’est pas arrivée|relancé tel quel/u);
     // Under another code, the stored text stays unread.
     expect(getTakeoffFailureReasonLabel({ errorCode: "INTERNAL_ERROR", fallbackMessage: stored })).toBe("Une erreur interne a interrompu l’analyse.");
     // The row, read by its code alone, keeps the code's fact.

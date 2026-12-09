@@ -89,14 +89,13 @@ export const TAKEOFF_API_KEY_LOST_MESSAGE = "La clé API OpenAI du payeur a ét�
   + "enregistrez-la de nouveau si besoin, puis relancez ce plan.";
 
 /**
- * Recorded under AI_PROVIDER by a request paid by a personal key when its call reached OpenAI and no readable answer came
- * back (AI_KEY_RESPONSE_LOST: the connection ended, the wait ran out or the reply could not be read). A plan read in one
- * call, such as a single dense sheet of large format, fails this way again when relaunched as is.
+ * Recorded under AI_PROVIDER by a request paid by a personal key when no exploitable result could be recorded for its
+ * call (AI_KEY_RESPONSE_LOST: the connection ended, the wait ran out, the reply could not be read, or a reply « completed »
+ * carried no usage). The code names no cause of size or limit (AI_KEY_OUTPUT_LIMIT is its own code), so the text states
+ * only what is established and advises no split.
  */
-export const TAKEOFF_API_RESPONSE_LOST_MESSAGE = "L’appel a bien été envoyé à OpenAI, mais sa réponse n’est pas arrivée ou "
-  + "n’était pas lisible : ce plan n’a pas été lu. Cet appel a pu être facturé : vérifiez la consommation de votre projet OpenAI. "
-  + "Un plan très chargé (grand format sur une seule page dense) échouera sans doute de la même façon s’il est relancé tel quel : "
-  + "métrez-le à la main avec les outils de mesure, ou découpez-le en plans plus petits avant de les relancer.";
+export const TAKEOFF_API_RESPONSE_LOST_MESSAGE = "L’analyse n’a pas pu enregistrer un résultat exploitable pour ce plan. "
+  + "L’appel a pu être facturé : vérifiez la consommation de votre projet OpenAI.";
 
 /** One of the three stops of TAKEOFF_KEY_STOP_MESSAGES, compared as written: no other text, stored or not, passes. */
 export function isTakeoffKeyStopMessage(message: string | null | undefined): message is string {

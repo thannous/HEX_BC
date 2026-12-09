@@ -56,7 +56,7 @@ const jobSchema = z.object({
   failureMessage: z.string().optional().describe(
     "Motif public fixe : réponse du fournisseur inexploitable, ou arrêt d’une demande payée avec la clé API OpenAI "
     + "(plafond en dollars atteint, appels payants confirmés tous utilisés, appel plus coûteux que le montant réservé, "
-    + "clé du payeur remplacée, retirée ou introuvable sur ce Mac, réponse d’OpenAI non reçue ou illisible).",
+    + "clé du payeur remplacée, retirée ou introuvable sur ce Mac, aucun résultat exploitable enregistré pour l’appel).",
   ),
   retryCount: count,
   resume: takeoffActivityResumeSchema.nullable().describe("Décision de reprise d’une analyse arrêtée, la même que son détail."),
