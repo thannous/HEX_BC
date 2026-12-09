@@ -826,6 +826,7 @@ export function useEstimateEditorState({
     qualityCounts,
     isLaborSplitEnabled,
     isV3,
+    flushBeforeClientExport: flushBeforeExternalAction,
     reportError: setActionError,
     resolveErrorMessage: resolveEstimateActionError,
   });
@@ -837,6 +838,7 @@ export function useEstimateEditorState({
     exportExcel: handleExportExcel,
     exportCsv: handleExportCSV,
     exportDpgf: handleExportDpgf,
+    exportDpgfClient: handleExportDpgfClient,
     exportBdc: handleExportBdc,
   } = exportController.actions;
   const {
@@ -1841,6 +1843,7 @@ export function useEstimateEditorState({
             onExportExcel: () => void handleExportExcel(),
             onExportCSV: () => void handleExportCSV(),
             onExportDpgf: () => void handleExportDpgf(),
+            onExportDpgfClient: () => void handleExportDpgfClient(),
             onExportBdc: () => void handleExportBdc(),
             onImportDpgfSource: () => void handleImportDpgfSource(),
             showImportDpgfSource: hasLinkedDpgfSource || isLoadingLinkedDpgfSource,
@@ -1851,6 +1854,7 @@ export function useEstimateEditorState({
             // ouverts par 2.7b (D-a ; v3-csv-export.ts, branche v3 de bdc-export.ts) ; le drapeau CSV suit alors le streaming.
             isExcelExportDisabled: isStreamingExportDisabled,
             isDpgfExportDisabled: isStreamingExportDisabled,
+            isDpgfClientExportDisabled: isStreamingExportDisabled,
             isCsvExportDisabled,
             isBdcExportDisabled: isStreamingExportDisabled,
             isExporting,
@@ -1874,6 +1878,7 @@ export function useEstimateEditorState({
       handleExportBdc,
       handleExportCSV,
       handleExportDpgf,
+      handleExportDpgfClient,
       handleExportExcel,
       handleImportDpgfSource,
       handleOpenSettingsDrawer,

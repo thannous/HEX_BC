@@ -88,6 +88,7 @@ type MoreActionsDropdownProps = {
   onExportCSV: () => void;
   onOpenExclusions: () => void;
   onExportDpgf: () => void;
+  onExportDpgfClient: () => void;
   onExportBdc: () => void;
   onImportDpgfSource: () => void;
   showImportDpgfSource: boolean;
@@ -100,6 +101,7 @@ type MoreActionsDropdownProps = {
   isExcelExportDisabled: boolean;
   isCsvExportDisabled: boolean;
   isDpgfExportDisabled: boolean;
+  isDpgfClientExportDisabled: boolean;
   isBdcExportDisabled: boolean;
   activeExportMode: EstimateExportMode | "csv" | null;
   versionId: string;
@@ -152,6 +154,7 @@ function MoreActionsDropdown({
   onExportCSV,
   onOpenExclusions,
   onExportDpgf,
+  onExportDpgfClient,
   onExportBdc,
   onImportDpgfSource,
   showImportDpgfSource,
@@ -164,6 +167,7 @@ function MoreActionsDropdown({
   isExcelExportDisabled,
   isCsvExportDisabled,
   isDpgfExportDisabled,
+  isDpgfClientExportDisabled,
   isBdcExportDisabled,
   activeExportMode,
   versionId,
@@ -472,6 +476,21 @@ function MoreActionsDropdown({
               ? "Export DPGF…"
               : "Exporter DPGF"}
           </button>
+          <Button
+            variant="ghost"
+            role="menuitem"
+            className={`${menuItemClass} h-auto justify-start`}
+            onClick={() => {
+              close();
+              onExportDpgfClient();
+            }}
+            disabled={isDpgfClientExportDisabled}
+            data-testid="estimate-page-toolbar-export-dpgf-client-button"
+          >
+            {isExporting && activeExportMode === "dpgf_client"
+              ? "Export DPGF client…"
+              : "DPGF client (Excel)"}
+          </Button>
           <button
             type="button"
             role="menuitem"
@@ -557,6 +576,7 @@ export function EstimateEditorToolbar({
   onExportExcel,
   onExportCSV,
   onExportDpgf,
+  onExportDpgfClient,
   onExportBdc,
   onImportDpgfSource,
   showImportDpgfSource,
@@ -566,6 +586,7 @@ export function EstimateEditorToolbar({
   isExcelExportDisabled,
   isCsvExportDisabled,
   isDpgfExportDisabled,
+  isDpgfClientExportDisabled,
   isBdcExportDisabled,
   isExporting,
   exportLoadingLabel,
@@ -661,6 +682,7 @@ export function EstimateEditorToolbar({
             onExportCSV={onExportCSV}
             onOpenExclusions={onOpenExclusions}
             onExportDpgf={onExportDpgf}
+            onExportDpgfClient={onExportDpgfClient}
             onExportBdc={onExportBdc}
             onImportDpgfSource={onImportDpgfSource}
             showImportDpgfSource={showImportDpgfSource}
@@ -673,6 +695,7 @@ export function EstimateEditorToolbar({
             isExcelExportDisabled={isExcelExportDisabled}
             isCsvExportDisabled={isCsvExportDisabled}
             isDpgfExportDisabled={isDpgfExportDisabled}
+            isDpgfClientExportDisabled={isDpgfClientExportDisabled}
             isBdcExportDisabled={isBdcExportDisabled}
             activeExportMode={activeExportMode}
             versionId={versionId}

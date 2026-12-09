@@ -34,6 +34,7 @@ export type EstimateEditorExportController = {
     exportExcel: () => Promise<void>;
     exportCsv: () => Promise<void>;
     exportDpgf: () => Promise<void>;
+    exportDpgfClient: () => Promise<void>;
     exportBdc: () => Promise<void>;
   };
   meta: {
@@ -62,6 +63,11 @@ export function useEstimateEditorExportController(input: {
   isLaborSplitEnabled: boolean;
   /** Moteur 3 : CSV écrit par le serveur depuis le document v3, jamais recalculé dans le navigateur. */
   isV3?: boolean;
+  /**
+   * Enregistre les modifications en attente ; faux si elles n'ont pas pu l'être. Le DPGF client relit la version
+   * enregistrée : sans elle, il pourrait remettre au client un montant que l'éditeur n'affiche plus.
+   */
+  flushBeforeClientExport?: () => Promise<boolean>;
   reportError: (message: string) => void;
   resolveErrorMessage: (message: string) => string;
 }): EstimateEditorExportController {
@@ -78,6 +84,7 @@ export function useEstimateEditorExportController(input: {
     qualityCounts,
     isLaborSplitEnabled,
     isV3 = false,
+    flushBeforeClientExport,
     reportError,
     resolveErrorMessage,
   } = input;
@@ -224,6 +231,20 @@ export function useEstimateEditorExportController(input: {
     });
   }, [runStreamingExport]);
 
+  const exportDpgfClient = useCallback(async () => {
+    if (isExporting) return;
+    if (flushBeforeClientExport && !(await flushBeforeClientExport())) {
+      reportError("Enregistrez les modifications du devis avant d'exporter le DPGF client.");
+      return;
+    }
+    await runStreamingExport({
+      mode: "dpgf_client",
+      includeModeQueryParam: true,
+      logMessage: "Erreur lors de l'export DPGF client.",
+      fallbackMessage: "Impossible d'exporter le DPGF client.",
+    });
+  }, [flushBeforeClientExport, isExporting, reportError, runStreamingExport]);
+
   const exportBdc = useCallback(async () => {
     await runStreamingExport({
       mode: "bdc",
@@ -307,13 +328,15 @@ export function useEstimateEditorExportController(input: {
     [activeMode, isExporting]
   );
   const actions = useMemo(
-    () => ({ exportExcel, exportCsv, exportDpgf, exportBdc }),
-    [exportBdc, exportCsv, exportDpgf, exportExcel]
+    () => ({ exportExcel, exportCsv, exportDpgf, exportDpgfClient, exportBdc }),
+    [exportBdc, exportCsv, exportDpgf, exportDpgfClient, exportExcel]
   );
 
   let loadingLabel = "Export XLSX...";
   if (activeMode === "dpgf") {
     loadingLabel = "Export DPGF...";
+  } else if (activeMode === "dpgf_client") {
+    loadingLabel = "Export DPGF client...";
   } else if (activeMode === "bdc") {
     loadingLabel = "Export BDC V1.1...";
   } else if (activeMode === "csv") {

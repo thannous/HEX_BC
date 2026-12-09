@@ -18,7 +18,13 @@ vi.mock("@/lib/estimates/bdc-export", () => ({
   streamEstimateVersionBdcV11Xlsx: vi.fn(),
 }));
 
+vi.mock("@/lib/estimates/dpgf-client-export", () => ({
+  streamEstimateVersionDpgfClientXlsx: vi.fn(),
+}));
+
 import { GET } from "@/app/api/estimates/[versionId]/export/route";
+import { streamEstimateVersionDpgfClientXlsx } from "@/lib/estimates/dpgf-client-export";
+import { streamEstimateVersionDpgfXlsx } from "@/lib/estimates/dpgf-export";
 import { streamEstimateVersionXlsx } from "@/lib/estimates/export-stream";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -107,5 +113,49 @@ describe("estimate export route", () => {
       })
     );
     expect(vi.mocked(streamEstimateVersionXlsx)).not.toHaveBeenCalled();
+  });
+
+  function exportRequest(query: string) {
+    return GET(
+      new Request(`http://localhost/api/estimates/${VERSION_ID}/export?${query}`, { method: "GET" }),
+      { params: Promise.resolve({ versionId: VERSION_ID }) }
+    );
+  }
+
+  it("keeps the role check on the client DPGF", async () => {
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(
+      createSupabaseAuthMock({ userId: USER_ID, role: "viewer" }) as never
+    );
+
+    const response = await exportRequest("mode=dpgf_client");
+
+    expect(response.status).toBe(403);
+    expect(vi.mocked(streamEstimateVersionDpgfClientXlsx)).not.toHaveBeenCalled();
+  });
+
+  it("streams the client DPGF from its own exporter, never the costing DPGF", async () => {
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(
+      createSupabaseAuthMock({ userId: USER_ID, role: "engineer" }) as never
+    );
+    vi.mocked(streamEstimateVersionDpgfClientXlsx).mockResolvedValue({
+      filename: "DPGF_Residence_v2.xlsx",
+      contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      progress: "100",
+      stream: new Response("xlsx").body!,
+    });
+
+    const response = await exportRequest("format=xlsx&mode=dpgf_client");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="DPGF_Residence_v2.xlsx"');
+    expect(vi.mocked(streamEstimateVersionDpgfClientXlsx)).toHaveBeenCalledWith(VERSION_ID);
+    expect(vi.mocked(streamEstimateVersionDpgfXlsx)).not.toHaveBeenCalled();
+  });
+
+  it("refuses the client DPGF as CSV", async () => {
+    const response = await exportRequest("format=csv&mode=dpgf_client");
+
+    expect(response.status).toBe(400);
+    expect(vi.mocked(streamEstimateVersionDpgfClientXlsx)).not.toHaveBeenCalled();
   });
 });

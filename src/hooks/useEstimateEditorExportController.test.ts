@@ -288,3 +288,29 @@ describe("useEstimateEditorExportController CSV export", () => {
     });
   });
 });
+
+describe("useEstimateEditorExportController client DPGF export", () => {
+  it("saves pending changes, then requests the client DPGF", async () => {
+    const order: string[] = [];
+    const flushBeforeClientExport = vi.fn(async () => { order.push("flush"); return true; });
+    mocks.exportEstimate.mockImplementation(async () => { order.push("export"); return { filename: "DPGF.xlsx", size: 1 }; });
+    const { result } = renderHook(() => useEstimateEditorExportController(createInput({ isV3: true, flushBeforeClientExport })));
+
+    await act(async () => { await result.current.actions.exportDpgfClient(); });
+
+    expect(order).toEqual(["flush", "export"]);
+    expect(mocks.exportEstimate).toHaveBeenCalledWith("version-1", "xlsx", { mode: "dpgf_client" });
+  });
+
+  it("does not export when the pending changes could not be saved", async () => {
+    const reportError = vi.fn();
+    const { result } = renderHook(() => useEstimateEditorExportController(createInput({
+      isV3: true, reportError, flushBeforeClientExport: async () => false,
+    })));
+
+    await act(async () => { await result.current.actions.exportDpgfClient(); });
+
+    expect(mocks.exportEstimate).not.toHaveBeenCalled();
+    expect(reportError).toHaveBeenCalledWith("Enregistrez les modifications du devis avant d'exporter le DPGF client.");
+  });
+});

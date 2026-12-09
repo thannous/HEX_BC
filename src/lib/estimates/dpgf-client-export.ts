@@ -1,0 +1,244 @@
+import { PassThrough, Readable } from "node:stream";
+
+import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
+import { usesSaleCoefficients } from "@/lib/estimates/engine/capabilities";
+import {
+  createWorkbookWriterFactory,
+  ESTIMATE_EXPORT_PROGRESS_COMPLETE,
+  ESTIMATE_EXPORT_XLSX_CONTENT_TYPE,
+  type EstimateExportStreamResult,
+  type WorkbookWriterFactory,
+} from "@/lib/estimates/export-stream";
+import { sanitizeFilenameSegment } from "@/lib/estimates/legacy-export-projection";
+import { readOfferReserve } from "@/lib/estimates/offer-choice";
+import type { EstimateItem } from "@/lib/estimates/prepare-estimate-document-data";
+import {
+  buildEstimateV3FooterRows,
+  ESTIMATE_V3_STATUS_DOCUMENT_LABELS,
+  footerFromStoredV3Document,
+} from "@/lib/estimates/v3-document-presentation";
+import {
+  currencyOf,
+  ESTIMATE_V3_CURRENCY_FORMATS,
+  euros,
+  loadEstimateV3ExportDocument,
+  type EstimateV3ExportDocument,
+} from "@/lib/estimates/v3-export";
+import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
+import { ESTIMATE_SERVICE_LIMITS_TITLE } from "@/lib/estimates/document-copy";
+import { conflict } from "@/lib/http/api-response";
+
+/**
+ * DPGF à remettre au client (GET …/export?mode=dpgf_client) : six colonnes (N°, Désignation, Quantité, Unité, PU HT,
+ * Montant HT), les sections du devis en rubriques, un sous-total HT par section et le total HT. Aucune colonne ni
+ * feuille interne (famille, coefficients, heures, rôles, déboursés), aucun commentaire, auteur du classeur vide.
+ *
+ * Les montants sont ceux du document v3 (`loadEstimateV3ExportDocument` : gel d'une version émise, ou aperçu d'un
+ * brouillon calculé par le moteur), en centimes convertis en euros, écrits en valeurs : aucun montant n'est calculé
+ * ici, aucune formule ne peut s'en écarter. Une ligne sans prix reste visible, montant vide, et le total la compte
+ * (« Total partiel : n postes à préciser ») : jamais un zéro silencieux. Le motif, la base et la note d'une réserve
+ * restent internes (offer-choice.ts) : le client lit seulement qu'elle n'est pas chiffrée dans l'offre.
+ */
+
+export const ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY = "ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY";
+
+export const DPGF_CLIENT_COLUMNS = ["N°", "Désignation", "Quantité", "Unité", "PU HT", "Montant HT"] as const;
+export const DPGF_CLIENT_SHEET_NAME = "DPGF";
+export const DPGF_CLIENT_TO_SPECIFY = "À préciser";
+export const DPGF_CLIENT_RESERVE = "Réserve : non chiffrée dans la présente offre";
+
+const WIDTHS = [10, 60, 12, 10, 16, 18] as const;
+const FILENAME_SEGMENT_MAX = 80;
+
+type Cell = string | number | null;
+type Style = "section" | "line" | "subtotal" | "total" | "detail" | "note";
+/** Une ligne du classeur ; `depth` donne le retrait de la désignation (sections imbriquées). */
+export type DpgfClientRow = { cells: [Cell, Cell, Cell, Cell, Cell, Cell]; style: Style; amounts: boolean; depth?: number };
+
+type WorkbookCell = { numFmt?: string; font?: { bold?: boolean; italic?: boolean };
+  alignment?: { horizontal?: "left" | "center" | "right"; indent?: number } };
+type WorkbookRow = { commit: () => void; font?: { bold?: boolean; italic?: boolean }; getCell?: (index: number) => WorkbookCell;
+  eachCell?: (callback: (cell: WorkbookCell) => void) => void };
+type Worksheet = { columns?: Array<{ header: string; key: string; width?: number }>; addRow: (value: unknown[]) => WorkbookRow;
+  getRow?: (index: number) => WorkbookRow; commit: () => void };
+type WorkbookWriter = { addWorksheet: (name: string, options?: unknown) => Worksheet; commit: () => Promise<void>;
+  creator?: string; lastModifiedBy?: string };
+
+function postes(count: number): string {
+  return `${count} ${count > 1 ? "postes" : "poste"} à préciser`;
+}
+
+/** Libellé d'un total qui ne compte pas tous les postes. */
+function partial(label: string, toSpecify: number): string {
+  return toSpecify > 0 ? `${label} — Total partiel : ${postes(toSpecify)}` : label;
+}
+
+type LineCell = { pu: Cell; amount: number | null; toSpecify: boolean };
+
+/**
+ * Prix d'une ligne pour le client : PU et montant publiés d'une ligne chiffrée de montant non nul ; sinon la mention
+ * que lit le client et un montant vide. Une ligne chiffrée à 0 (quantité ou prix nul) est à préciser, comme une ligne
+ * « Non chiffrée » sans réserve.
+ */
+function lineCell(document: EstimateV3ExportDocument, item: EstimateItem): LineCell {
+  const line = document.prepared.v3.linesById[item.id];
+  if (line.pricingStatus === "priced") {
+    if (line.saleHtCents !== 0 && line.unitSaleHtCents !== null) {
+      return { pu: euros(line.unitSaleHtCents), amount: euros(line.saleHtCents), toSpecify: false };
+    }
+    return { pu: DPGF_CLIENT_TO_SPECIFY, amount: null, toSpecify: true };
+  }
+  if (line.pricingStatus === "not_priced") {
+    return { pu: readOfferReserve(item) ? DPGF_CLIENT_RESERVE : DPGF_CLIENT_TO_SPECIFY, amount: null, toSpecify: true };
+  }
+  return { pu: ESTIMATE_V3_STATUS_DOCUMENT_LABELS[line.pricingStatus], amount: null, toSpecify: false };
+}
+
+/** Lignes du DPGF client, dans l'ordre du document (arbre par position), sous-totaux après chaque section. */
+export function buildDpgfClientRows(document: EstimateV3ExportDocument): DpgfClientRow[] {
+  const { prepared } = document;
+  const children = new Map<string | null, EstimateItem[]>();
+  for (const item of document.items) {
+    const siblings = children.get(item.parent_id) ?? [];
+    siblings.push(item);
+    children.set(item.parent_id, siblings);
+  }
+  for (const siblings of children.values()) siblings.sort((left, right) => left.position - right.position);
+
+  const rows: DpgfClientRow[] = [];
+  const visit = (parentId: string | null, depth: number): number => {
+    let toSpecify = 0;
+    for (const item of children.get(parentId) ?? []) {
+      const numero = prepared.numberingById[item.id] ?? "";
+      if (item.item_type === "section") {
+        rows.push({ cells: [numero, item.title, null, null, null, null], style: "section", amounts: false, depth });
+        const inner = visit(item.id, depth + 1);
+        const subtotal = euros(prepared.sectionTotalsById[item.id]?.totalHtCents ?? 0);
+        rows.push({ cells: [null, partial(`Sous-total HT ${item.title}`, inner), null, null, null, subtotal],
+          style: "subtotal", amounts: true, depth });
+        toSpecify += inner;
+        continue;
+      }
+      const priced = lineCell(document, item);
+      if (priced.toSpecify) toSpecify += 1;
+      const unit = prepared.v3.linesById[item.id]?.unitLabel ?? "";
+      rows.push({ cells: [numero, item.title, item.quantity ?? null, unit, priced.pu, priced.amount],
+        style: "line", amounts: typeof priced.pu === "number", depth });
+    }
+    return toSpecify;
+  };
+  const toSpecify = visit(null, 0);
+
+  // Pied HT du document (brut, remise, arrondi commercial, HT net) : la TVA et le TTC restent au PDF.
+  const footer = buildEstimateV3FooterRows(footerFromStoredV3Document(prepared.v3.totals), currencyOf(document));
+  const netIndex = footer.findIndex((row) => row.key === "net");
+  const ht = footer.slice(0, netIndex + 1);
+  rows.push({ cells: [null, null, null, null, null, null], style: "note", amounts: false });
+  if (ht.length === 2) {
+    rows.push({ cells: [null, partial("Total HT", toSpecify), null, null, null, euros(ht[1].cents)], style: "total", amounts: true });
+  } else {
+    for (const row of ht) {
+      const label = row.key === "net" ? partial(row.label, toSpecify) : row.label;
+      const amount = euros(row.deduction ? -row.cents : row.cents);
+      rows.push({ cells: [null, label, null, null, null, amount], style: row.key === "net" ? "total" : "detail", amounts: true });
+    }
+  }
+  if (toSpecify > 0) {
+    rows.push({ cells: [null, `Total partiel : ${postes(toSpecify)}, non compris dans le montant ci-dessus.`, null, null, null, null],
+      style: "note", amounts: false });
+  }
+
+  const limits = (document.version as { exclusions?: string | null }).exclusions?.trim() ?? "";
+  if (limits.length > 0) {
+    rows.push({ cells: [null, null, null, null, null, null], style: "note", amounts: false });
+    rows.push({ cells: [null, ESTIMATE_SERVICE_LIMITS_TITLE, null, null, null, null], style: "section", amounts: false });
+    for (const text of limits.split(/\r?\n/)) {
+      rows.push({ cells: [null, text, null, null, null, null], style: "note", amounts: false });
+    }
+  }
+  return rows;
+}
+
+export async function writeDpgfClientWorkbook(input: {
+  document: EstimateV3ExportDocument;
+  stream: NodeJS.WritableStream;
+  workbookWriterFactory: WorkbookWriterFactory;
+}) {
+  const workbook = (await input.workbookWriterFactory(input.stream)) as unknown as WorkbookWriter;
+  // Propriétés du classeur : ni auteur ni dernier modificateur (ExcelJS écrirait « ExcelJS »), aucun titre ni note.
+  workbook.creator = "";
+  workbook.lastModifiedBy = "";
+  const currencyFormat = ESTIMATE_V3_CURRENCY_FORMATS[currencyOf(input.document)];
+  const sheet = workbook.addWorksheet(DPGF_CLIENT_SHEET_NAME, { views: [{ state: "frozen", ySplit: 1 }] });
+  sheet.columns = DPGF_CLIENT_COLUMNS.map((header, index) => ({ header, key: `c${index + 1}`, width: WIDTHS[index] }));
+  const header = sheet.getRow?.(1);
+  header?.eachCell?.((cell) => { cell.font = { bold: true }; });
+  header?.commit();
+
+  for (const row of buildDpgfClientRows(input.document)) {
+    const written = sheet.addRow(row.cells);
+    if (row.style === "section" || row.style === "total") written.font = { bold: true };
+    if (row.style === "subtotal") written.font = { bold: true, italic: true };
+    if (row.depth) {
+      const designation = written.getCell?.(2);
+      if (designation) designation.alignment = { indent: row.depth };
+    }
+    const format = (index: number) => {
+      const cell = written.getCell?.(index);
+      if (cell) cell.numFmt = currencyFormat;
+    };
+    if (row.amounts) {
+      if (typeof row.cells[4] === "number") format(5);
+      if (typeof row.cells[5] === "number") format(6);
+    }
+    if (row.style === "line" && typeof row.cells[4] === "string") {
+      const cell = written.getCell?.(5);
+      if (cell) cell.alignment = { horizontal: "right" };
+    }
+    written.commit();
+  }
+  sheet.commit();
+  await workbook.commit();
+}
+
+/** `DPGF_<affaire>_v<n>.xlsx`, ASCII sans caractère interdit (il voyage dans Content-Disposition). */
+export function buildDpgfClientFilename(input: { projectName: string | null; projectReference: string | null; versionNumber: number }) {
+  const source = input.projectName?.trim() ? input.projectName : input.projectReference;
+  const affaire = sanitizeFilenameSegment(source, "affaire").slice(0, FILENAME_SEGMENT_MAX).replaceAll(/[_.-]+$/g, "");
+  return `DPGF_${affaire || "affaire"}_v${input.versionNumber}.xlsx`;
+}
+
+export async function streamEstimateVersionDpgfClientXlsx(
+  versionId: string,
+  options?: { workbookWriterFactory?: WorkbookWriterFactory }
+): Promise<EstimateExportStreamResult> {
+  // Contrôle d'accès à la version (propriétaire ou administrateur, entreprise active) avant de lire son document.
+  const details = await getEstimateVersionDetails(versionId, { includeItems: false });
+  if (!usesSaleCoefficients(resolveEstimateEngineVersion(details.version))) {
+    throw conflict(
+      "Le DPGF client est réservé aux devis du moteur de calcul 3. Utilisez l'export Excel standard pour cette version.",
+      undefined,
+      ESTIMATE_DPGF_CLIENT_EXPORT_V3_ONLY,
+    );
+  }
+  const document = await loadEstimateV3ExportDocument(versionId);
+  const filename = buildDpgfClientFilename({
+    projectName: details.version.estimate_projects.name,
+    projectReference: details.version.estimate_projects.reference,
+    versionNumber: details.version.version_number,
+  });
+  const output = new PassThrough();
+  writeDpgfClientWorkbook({
+    document,
+    stream: output,
+    workbookWriterFactory: options?.workbookWriterFactory ?? createWorkbookWriterFactory(),
+  }).catch((error) => {
+    output.destroy(error as Error);
+  });
+  return {
+    filename,
+    contentType: ESTIMATE_EXPORT_XLSX_CONTENT_TYPE,
+    progress: ESTIMATE_EXPORT_PROGRESS_COMPLETE,
+    stream: Readable.toWeb(output) as unknown as ReadableStream<Uint8Array>,
+  };
+}

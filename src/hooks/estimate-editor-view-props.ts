@@ -93,6 +93,7 @@ export type EstimateEditorToolbarProps = {
   onExportExcel: () => void;
   onExportCSV: () => void;
   onExportDpgf: () => void;
+  onExportDpgfClient: () => void;
   onExportBdc: () => void;
   onImportDpgfSource: () => void;
   showImportDpgfSource: boolean;
@@ -102,6 +103,7 @@ export type EstimateEditorToolbarProps = {
   isExcelExportDisabled: boolean;
   isCsvExportDisabled: boolean;
   isDpgfExportDisabled: boolean;
+  isDpgfClientExportDisabled: boolean;
   isBdcExportDisabled: boolean;
   isExporting: boolean;
   exportLoadingLabel: string;

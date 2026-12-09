@@ -6,6 +6,7 @@ import {
 } from "@/lib/http/api-response";
 import { streamEstimateVersionBdcV11Xlsx } from "@/lib/estimates/bdc-export";
 import { streamEstimateVersionDpgfXlsx } from "@/lib/estimates/dpgf-export";
+import { streamEstimateVersionDpgfClientXlsx } from "@/lib/estimates/dpgf-client-export";
 import { streamEstimateVersionXlsx } from "@/lib/estimates/export-stream";
 import { exportEstimateVersionV3Csv } from "@/lib/estimates/v3-csv-export";
 import type { Database } from "@/types/database";
@@ -19,7 +20,8 @@ function isExportAllowedRole(role: TenantRole) {
   return role === "admin" || role === "engineer";
 }
 
-type ExportMode = "standard" | "dpgf" | "bdc";
+// dpgf_client : DPGF à remettre au client, six colonnes sans donnée interne (dpgf-client-export.ts).
+type ExportMode = "standard" | "dpgf" | "dpgf_client" | "bdc";
 type ExportFormat = "xlsx" | "csv";
 
 function parseFormat(request: Request): ExportFormat {
@@ -41,9 +43,10 @@ function parseMode(request: Request): ExportMode {
   const normalized = rawMode.trim().toLowerCase();
   if (normalized.length === 0 || normalized === "standard") return "standard";
   if (normalized === "dpgf") return "dpgf";
+  if (normalized === "dpgf_client") return "dpgf_client";
   if (normalized === "bdc") return "bdc";
 
-  throw badRequest("Mode d'export invalide. Valeurs supportees: standard, dpgf, bdc.");
+  throw badRequest("Mode d'export invalide. Valeurs supportees: standard, dpgf, dpgf_client, bdc.");
 }
 
 async function assertExportAccess() {
@@ -90,9 +93,11 @@ export async function GET(
     const exported =
       mode === "dpgf"
         ? await streamEstimateVersionDpgfXlsx(versionId, exportOptions)
-        : mode === "bdc"
-          ? await streamEstimateVersionBdcV11Xlsx(versionId, exportOptions)
-          : await streamEstimateVersionXlsx(versionId, exportOptions);
+        : mode === "dpgf_client"
+          ? await streamEstimateVersionDpgfClientXlsx(versionId)
+          : mode === "bdc"
+            ? await streamEstimateVersionBdcV11Xlsx(versionId, exportOptions)
+            : await streamEstimateVersionXlsx(versionId, exportOptions);
 
     return new Response(exported.stream, {
       status: 200,
