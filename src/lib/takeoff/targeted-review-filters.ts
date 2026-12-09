@@ -6,6 +6,7 @@ import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { takeoffItemLocation } from "@/lib/takeoff/scope-location";
 import type { TargetedReviewLine } from "@/lib/takeoff/targeted-review";
 import type { ApplyGuardItem } from "@/lib/takeoff/guards";
+import { foldSubNetwork, preferredSpelling } from "@/lib/takeoff/vectors/vocabulary";
 import { asRecord } from "@/lib/value-guards";
 
 // TI-701 (D13): the targeted review is read affaire by affaire with these filters, each with its count, kept in the
@@ -21,7 +22,9 @@ import { asRecord } from "@/lib/value-guards";
 // - Réseau ou lot, Niveau ou zone, Plan et indice: values the lines hold (network class, else the lot of the priced
 //   line; the page's level and zone from the triage, else the line's own location; the source plan and its revision),
 //   never free text. Several values of one kind widen the list (OR), the kinds narrow it (AND). Each line holds at most
-//   one value of a kind, so a value is a set of lines and the choices of a kind add up.
+//   one value of a kind, so a value is a set of lines and the choices of a kind add up; but for a vector line whose plan
+//   labels print a sub-network: its value « EF|EFNORD » (the sub-network folded, one value however printed) is also
+//   chosen by its network « EF », which then lists every line of EF and is offered as soon as one line holds EF.
 // A filter whose data the job lacks (no priced line, no line with a network or a lot…) is not offered, and one the
 // address still holds is ignored, which the screen says. A value of a kind the lines hold stays a choice even once its
 // own lines are gone (decided): the list then says it has no line for these filters. The line being edited is never hidden: dropped by a filter,
@@ -179,13 +182,37 @@ export function locationValue(level: string | null, zone: string | null) {
 }
 export const LOT_VALUE_PREFIX = "lot:";
 
+/** The network value of a line: its network class, « class|sub-network folded » when its plan labels print one (« EF|EFNORD »). */
+export function networkFacetValue(inputs: { network: string | null; sub_network?: string } | null) {
+  if (!inputs?.network) return null;
+  return inputs.sub_network ? `${inputs.network}|${foldSubNetwork(inputs.sub_network)}` : inputs.network;
+}
+
+/** Whether a line's value is chosen by a value of its kind: the same one, or its network for a sub-network's line. */
+function chooses(facet: TargetedReviewFacet, chosen: string, value: string | null) {
+  return value !== null && (value === chosen || (facet === "network" && !chosen.includes("|") && value.startsWith(`${chosen}|`)));
+}
+
+/** The sub-networks' values of these lines with how the reviewer reads them: « EF · EF-Nord », as most lines print it. */
+export function targetedReviewSubNetworkNames(lines: ReadonlyArray<{ item: { metadata?: unknown } }>) {
+  const spellings = new Map<string, Map<string, number>>();
+  for (const { item } of lines) {
+    const inputs = readRuleInputs(item.metadata);
+    const value = networkFacetValue(inputs);
+    if (!inputs?.sub_network || value === null) continue;
+    const counts = spellings.get(value) ?? new Map<string, number>();
+    spellings.set(value, counts.set(inputs.sub_network, (counts.get(inputs.sub_network) ?? 0) + 1));
+  }
+  return new Map([...spellings].map(([value, counts]) => [value, `${value.slice(0, value.indexOf("|"))} · ${preferredSpelling(counts)}`]));
+}
+
 /**
  * The network, location and plan of a line: its network class (rule inputs), else the lot of its priced estimate line;
  * its page's level and zone in the triage, else the line's own location (takeoffItemLocation: its rule inputs, its
  * vector page, its designation or file name); its source plan, with the revision its preparation gives.
  */
 export function targetedReviewLineValues(item: ValuedLine, context: { sources: readonly TargetedReviewSource[]; lot: { id: string } | null }) {
-  const network = readRuleInputs(item.metadata)?.network ?? (context.lot ? `${LOT_VALUE_PREFIX}${context.lot.id}` : null);
+  const network = networkFacetValue(readRuleInputs(item.metadata)) ?? (context.lot ? `${LOT_VALUE_PREFIX}${context.lot.id}` : null);
   const file = item.source_file_name?.trim() || null;
   const source = file ? context.sources.find((entry) => entry.document_name === file) ?? null : null;
   const page = source && item.source_page !== null ? source.page_triage?.pages.find((entry) => entry.page === item.source_page) ?? null : null;
@@ -232,7 +259,7 @@ function matches(line: TargetedReviewFacts, filters: TargetedReviewFilters, exce
   for (const flag of TARGETED_REVIEW_FLAGS) if (except !== flag && filters[flag] && !line[flag]) return false;
   for (const facet of TARGETED_REVIEW_FACETS) {
     const chosen = filters[facet];
-    if (except !== facet && chosen.length > 0 && (line[facet] === null || !chosen.includes(line[facet] as string))) return false;
+    if (except !== facet && chosen.length > 0 && !chosen.some((value) => chooses(facet, value, line[facet]))) return false;
   }
   return true;
 }
@@ -275,8 +302,11 @@ export function filterTargetedReview(lines: readonly TargetedReviewFacts[], requ
       hypotheses: count("hypotheses", (line) => line.hypotheses),
       unpriced: count("unpriced", (line) => line.unpriced),
       facets: Object.fromEntries(TARGETED_REVIEW_FACETS.map((facet) => {
-        const values = new Set([...lines.flatMap((line) => (line[facet] === null ? [] : [line[facet] as string])), ...filters[facet]]);
-        return [facet, [...values].sort(compare).map((value) => ({ value, count: count(facet, (line) => line[facet] === value) }))];
+        // A sub-network's line also offers its network (« EF|EFNORD » offers « EF »).
+        const held = lines.flatMap((line) => (line[facet] === null ? [] : [line[facet] as string]))
+          .flatMap((value) => (facet === "network" && value.includes("|") ? [value, value.slice(0, value.indexOf("|"))] : [value]));
+        const values = new Set([...held, ...filters[facet]]);
+        return [facet, [...values].sort(compare).map((value) => ({ value, count: count(facet, (line) => chooses(facet, value, line[facet])) }))];
       })) as Record<TargetedReviewFacet, Array<{ value: string; count: number }>>,
     },
   };

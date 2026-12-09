@@ -10,13 +10,15 @@ import { LazyTakeoffPreparationPanel } from "@/components/takeoff/LazyTakeoffPre
 import { uiTakeoffReason } from "@/components/takeoff/TakeoffReasonText";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { briefLaunchNotice, waitingPiecesNotice, type BriefLaunchHold } from "@/components/affaires/brief-launch-notice";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { BRIEF_REVIEW_SECTIONS, type AffaireIntakeBriefDraft, type BriefReviewSection } from "@/lib/affaires/intake";
 import { TakeoffActionError } from "@/lib/takeoff/action-result";
 import { takeoffRequestHold } from "@/lib/takeoff/operator-state";
 
 export function BriefTakeoffPreparation({
-  projectId, profileId, brief, reviewedSections, planSetId, analysisAvailable, pageNavigating, onRegisterSave, onBusyChange, onReviewBrief, onConfirmed,
+  projectId, profileId, brief, reviewedSections, planSetId, analysisAvailable, launchHold = null, waitingPieces, pageNavigating, onRegisterSave,
+  onBusyChange, onReviewBrief, onOpenDocuments, onConfirmed,
 }: {
   projectId: string;
   profileId?: string | null;
@@ -24,10 +26,15 @@ export function BriefTakeoffPreparation({
   reviewedSections: BriefReviewSection[];
   planSetId: string | null;
   analysisAvailable: boolean;
+  /** Why the zone opens no launch, when `analysisAvailable` is false. */
+  launchHold?: BriefLaunchHold | null;
+  /** Names of the dossier's pieces still « En attente de lancement »: the confirmation is refused while one waits. */
+  waitingPieces?: readonly string[];
   pageNavigating: boolean;
   onRegisterSave: (save: (() => Promise<number | null>) | null) => void;
   onBusyChange: (busy: boolean) => void;
   onReviewBrief: () => void;
+  onOpenDocuments?: () => void;
   onConfirmed: (withAnalysis: boolean) => void;
 }) {
   const toast = useToast();
@@ -90,10 +97,13 @@ export function BriefTakeoffPreparation({
   const busy = pageNavigating || confirming || preparing;
   const launchable = analysisAvailable && Boolean(eligiblePlans) && !choicesError;
   const linkClass = "h-auto! min-h-11 sm:min-h-0";
+  const waiting = waitingPiecesNotice(waitingPieces ?? []);
   return <div className="space-y-6">
     {/* The brief's own state, one quiet band above the preparation: what its confirmation waits for, and its links. */}
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-card border border-border bg-surface px-6 py-4 text-sm text-muted-foreground max-sm:px-4">
       <p className="min-w-0 flex-1 basis-56">{!canConfirm ? "Validez les quatre rubriques du brief avant de lancer le métré."
+        // Not said as confirmable while the documents hold a piece that refuses it (named just below).
+        : waiting ? "Le brief se confirme une fois les pièces du dossier classées ou retirées."
         : launchable ? "Le brief sera confirmé au lancement." : "Le brief peut être confirmé sans lancer le métré."}</p>
       {canConfirm && <Button type="button" variant="link" className={linkClass} loading={confirming && !preparing} disabled={busy} onClick={confirmOnly}>Confirmer le brief sans lancer</Button>}
       <Button type="button" variant="link" className={linkClass} disabled={busy} onClick={onReviewBrief}>{canConfirm ? "Retour au brief" : "Revoir le brief"}</Button>
@@ -103,6 +113,12 @@ export function BriefTakeoffPreparation({
         <p>Ces points restent à traiter après confirmation.</p>
       </details>
     </div>
+    {waiting && <Alert variant="warning"><AlertDescription>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="min-w-0 flex-1 basis-64">{waiting}</p>
+        {onOpenDocuments && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onOpenDocuments}>Ouvrir les documents</Button>}
+      </div>
+    </AlertDescription></Alert>}
     {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
     {choicesError && <Alert variant="warning"><AlertDescription>
       Impossible de relire les plans et la mention de paiement.
@@ -120,9 +136,8 @@ export function BriefTakeoffPreparation({
       disabled={pageNavigating || confirming}
       launchDisabled={!canConfirm || !eligiblePlans || Boolean(choicesError)}
       // Said above the preparation's steps, from every step: what holds the launch is no field of theirs.
-      launchNotice={!canConfirm ? "Le métré se lance une fois les quatre rubriques du brief validées."
-        : choicesError ? "Les plans et la mention de paiement doivent être relus avant le lancement."
-        : !eligiblePlans ? "Aucun plan n’est actuellement disponible pour un lancement avec le brief." : null}
+      launchNotice={briefLaunchNotice({ canConfirm, choicesError: Boolean(choicesError),
+        hold: analysisAvailable ? null : launchHold ?? "unread", unavailable: choices?.unavailable ?? null, plans: choices?.plans })}
       onBusyChange={setPreparing}
       onRegisterSave={registerSave}
       briefConfirmation={{

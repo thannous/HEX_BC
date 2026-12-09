@@ -134,6 +134,15 @@ div.topStart > * {
   container-type: inline-size;
 }
 
+/* Under 64rem the start column is a bottom sheet capped at a share of the height (workspace.module.css). On a short
+   window (a browser zoomed to 200 %) its headings can run past the cap: they then scroll inside the sheet from its top,
+   never rising over the plan fitted above it. */
+.viewer [data-workspace-narrow] [data-workspace-slot="start"] {
+  justify-content: safe end;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 /* The plan lies on the whole canvas; the frame around it is transparent so the dotted ground shows. */
 .plan {
   position: absolute;

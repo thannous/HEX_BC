@@ -549,13 +549,79 @@ export function retainBlocked(sum: { leftOut: number }, quantity: number | null)
 
 /**
  * Whether the detail of a poste offers the hand measures: a poste in a metric length or in m², on the exact copy a
- * reading sealed (its digest and copy known, its bytes served), from the métré table as in the review of an analysis
+ * reading sealed or, on a plan no reading answered, the dossier's copy the affaire's confirmed preparation names (its
+ * digest and copy known, its bytes served), from the métré table as in the review of an analysis
  * (the same plan, the same right, checked again by the database's command), never on an earlier reading, on a sent
  * revision's proof, nor while the poste is withdrawn or hidden.
  */
 export function handMeasuresOffered(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
   hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
-  planFileId: string | null | undefined }) {
+  planFileId: string | null | undefined; dossier?: boolean; pageCount?: number | null }) {
   return !input.earlierReading && !input.sentRevision && !input.blocked && !input.hidden
-    && isHandMeasureUnit(input.unit) && !input.documentUnavailable && Boolean(input.contentSha256 && input.planFileId);
+    && isHandMeasureUnit(input.unit) && !input.documentUnavailable && Boolean(input.contentSha256 && input.planFileId)
+    && !dossierWithoutBound(input);
 }
+
+/**
+ * A dossier's copy whose last page no source records (the confirmed source carries the dossier's count, which a launch
+ * requires, and no launch's manifest counted it): the database writer refuses a tracé on it at every page. A launch of
+ * its analysis records its count.
+ */
+function dossierWithoutBound(input: { dossier?: boolean; pageCount?: number | null }) {
+  return input.dossier === true && !input.pageCount;
+}
+
+/**
+ * Why the detail of a poste cannot offer hand measures on the plan right now, in priority order; returns `null` when
+ * `handMeasuresOffered(input)` is true. `dossier`: the plan shown is the dossier's current copy (no reading of the poste
+ * on it), whose digest is known only when the affaire's confirmed preparation names that copy, and whose `pageCount` is its
+ * last page as the database writer resolves it (none: no source counted it, until a launch of its analysis does).
+ */
+export function handMeasuresUnavailableReason(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
+  hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
+  planFileId: string | null | undefined; dossier?: boolean; pageCount?: number | null;
+  /** The poste has no reading on the plan shown (« plan »), or on any plan (« any »): no copy is sealed to trace on. */
+  unread?: "plan" | "any" | null }): string | null {
+  if (input.sentRevision) {
+    return "Ce métré a été envoyé en devis : le tracé sur le plan est verrouillé.";
+  }
+  if (input.earlierReading) {
+    return "Une lecture plus récente remplace celle-ci : le tracé est désactivé sur une lecture antérieure.";
+  }
+  if (input.hidden) {
+    return "Ce poste est masqué : affichez-le pour tracer sur le plan.";
+  }
+  if (input.blocked) {
+    // Blocked covers a poste whose state is unknown, gone from the list, a list not read, or an address that names no
+    // reading of the poste: none of them says the poste was withdrawn.
+    return "Ce poste ne peut pas être lu sur ce plan pour le moment : le tracé est désactivé.";
+  }
+  // A poste nobody read has no sealed copy: saying its plan « is not available » would blame the plan. On a plan no reading
+  // of the poste answered, the dossier's copy is traced on once the confirmed preparation names it (its digest known). A
+  // poste the tracé never serves keeps its unit as the reason: neither a reading nor a confirmation would bring it the tool.
+  const handUnit = isHandMeasureUnit(input.unit);
+  if (input.unread === "any" && handUnit) return HAND_MEASURES_NEVER_READ_REASON;
+  const copyless = input.documentUnavailable || !input.contentSha256 || !input.planFileId;
+  if (copyless && handUnit && (input.unread === "plan" || input.dossier) && !input.documentUnavailable) {
+    return HAND_MEASURES_PLAN_UNREAD_REASON;
+  }
+  if (copyless && (handUnit || !input.unread)) {
+    return "Le plan source de ce poste n’est pas disponible pour le tracé.";
+  }
+  if (dossierWithoutBound(input)) {
+    return "Le nombre de pages de ce plan n’est pas connu : lancez son analyse depuis « Préparer le métré », puis tracez dessus.";
+  }
+  if (!isHandMeasureUnit(input.unit)) {
+    const unit = input.unit?.trim();
+    return unit
+      ? `Unité « ${unit} » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).`
+      : "Le tracé s’applique aux postes mesurés en longueur (m, cm, mm) ou en surface (m²).";
+  }
+  return null;
+}
+
+/** Why no hand tool serves a poste that no reading of the métré has covered yet: the tracé is laid on a reading's plan. */
+export const HAND_MEASURES_NEVER_READ_REASON =
+  "Ce poste n’a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d’une lecture du métré.";
+export const HAND_MEASURES_PLAN_UNREAD_REASON =
+  "Ce poste n’a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.";

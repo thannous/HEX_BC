@@ -144,6 +144,7 @@ export type RouteContract = {
   tags: string[];
   pathParameters?: ParameterContract[];
   queryParameters?: ParameterContract[];
+  headerParameters?: ParameterContract[];
   body?: BodyContract;
   success?: SuccessContract[];
   rawErrors?: boolean;
@@ -160,7 +161,7 @@ function contractName(id: string, suffix: string): string {
 
 function toParameter(
   id: string,
-  location: "path" | "query",
+  location: "path" | "query" | "header",
   input: ParameterContract
 ): OpenApiParameterDefinition {
   return {
@@ -253,6 +254,9 @@ export function buildOpenApiRouteOperation(
       ...(input.queryParameters ?? []).map((parameter) =>
         toParameter(input.id, "query", parameter)
       ),
+      ...(input.headerParameters ?? []).map((parameter) =>
+        toParameter(input.id, "header", parameter)
+      ),
     ],
     requestBody: input.body ? toRequestBody(input.id, input.body) : undefined,
     responses,
@@ -263,6 +267,20 @@ const projectIdParameter: ParameterContract = {
   name: "projectId",
   schema: uuidSchema,
   description: "Identifiant UUID de l'affaire.",
+};
+/** Jeton de concurrence exact de la version (updated_at), obligatoire pour une écriture. */
+export const ifMatchRequiredHeaderParameter: ParameterContract = {
+  name: "if-match",
+  schema: z.string().trim().min(1, "Jeton de concurrence invalide."),
+  description: "Jeton de concurrence obligatoire (updated_at).",
+  required: true,
+};
+/** Page d'édition qui tient le bail du brouillon. */
+export const draftLockSessionHeaderParameter: ParameterContract = {
+  name: "x-estimate-draft-lock-session-id",
+  schema: uuidSchema,
+  description: "Identifiant UUID stable de la page d'edition qui tient le verrou du brouillon.",
+  required: true,
 };
 export const versionIdParameter: ParameterContract = {
   name: "versionId",
@@ -611,10 +629,15 @@ const administrationContracts: RouteContract[] = [
   },
   {
     id: "get-takeoff-unlisted-finds", method: "get", path: "/api/affaires/{projectId}/takeoff/items/finds",
-    summary: "Consulter les ouvrages vus hors liste", description: "Sources lisibles par le membre, décisions et faits de la lecture.",
+    summary: "Consulter les ouvrages vus hors liste", description: "Sources lisibles par le membre, décisions et faits de la lecture. Avec « lecture » et « plan » (les deux ensemble), ceux de cette lecture de ce plan seulement : ses ouvrages et ses décisions, les avis du plan.",
     tags: ["Takeoff"], pathParameters: [projectIdParameter],
+    queryParameters: [
+      { name: "lecture", schema: z.string().uuid(), description: "Lecture (métré) dont lire les ouvrages ; avec « plan »." },
+      { name: "plan", schema: z.string().uuid(), description: "Identité logique du plan de cette lecture ; avec « lecture »." },
+    ],
     success: [{ status: "200", description: "Ouvrages et décisions visibles.",
       schema: { schemaName: "TakeoffUnlistedFinds", schema: z.object({ ok: z.literal(true), data: findsViewSchema }), io: "output" } }],
+    extraErrors: [{ status: "422", description: "« lecture » ou « plan » n’est pas un identifiant, ou l’un est donné sans l’autre." }],
   },
   {
     id: "decide-takeoff-unlisted-finds", method: "post", path: "/api/affaires/{projectId}/takeoff/items/finds",

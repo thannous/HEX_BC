@@ -3,10 +3,12 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { ifNoneMatchHits, storedDigestEntityTag } from "@/lib/http/entity-tag";
 import { PLAN_FILES_BUCKET, TAKEOFF_FILES_BUCKET } from "@/lib/storage/buckets";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { matchesAttestedPlanFile, sealedTakeoffPlanSources } from "@/lib/takeoff/attested-plan-source";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
+import { readConfidenceDoubts, RULE_NOT_APPLIED } from "@/lib/takeoff/confidence-doubts";
 import {
   getAuthenticatedTakeoffContext,
   getTakeoffJobDetailByIdOrThrow,
@@ -50,8 +52,29 @@ type GeometryRow = {
     is_excluded: boolean;
     metadata?: unknown;
     updated_at?: string | null;
+    quantity?: number | string | null;
+    unit?: string | null;
   } | null;
 };
+
+/**
+ * The doubts an included vector line records (every code it knows), RULE_NOT_APPLIED for a network or insulation line
+ * read before the rule; none for another line, or one the member cannot read.
+ */
+function lineDoubts(item: GeometryRow["item"], geometry: unknown) {
+  if (!item || item.is_excluded) return null;
+  const read = readConfidenceDoubts(item.metadata);
+  if (read) return read.doubts;
+  const kind = (geometry as { kind?: unknown } | null)?.kind;
+  return kind === "network" || kind === "insulation" ? [RULE_NOT_APPLIED] as const : null;
+}
+
+/** An included item's quantity and unit as they now are, when both are readable. */
+function currentQuantity(item: GeometryRow["item"]) {
+  const quantity = item?.quantity === null || item?.quantity === undefined ? Number.NaN : Number(item.quantity);
+  return item && !item.is_excluded && Number.isFinite(quantity) && typeof item.unit === "string" && item.unit
+    ? { quantity, unit: item.unit } : null;
+}
 
 function readMetadataText(metadata: unknown, key: string): string | undefined {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
@@ -97,19 +120,28 @@ async function hasAttestedPlanScope(supabase: AuthenticatedTakeoffContext["supab
   return Boolean(byItem.data);
 }
 
+/** The job's row the attested plan's check reads: its plan set, its whole preparation (validated whole) and its version. */
+export type AttestedPlanJob = { plan_set_id: string | null; preparation_snapshot: unknown; estimate_version_id: string | null } | null;
+
+async function readAttestedPlanJob(supabase: AuthenticatedTakeoffContext["supabase"], tenantId: string, jobId: string) {
+  const { data: job, error } = await supabase.from("takeoff_jobs").select("plan_set_id,preparation_snapshot,estimate_version_id")
+    .eq("id", jobId).eq("tenant_id", tenantId).maybeSingle();
+  if (error) readError(jobId, "Impossible de lire le métré du plan.", error);
+  return job;
+}
+
 /**
  * Whether the attested bytes of a plan a takeoff sealed can be served to this member, and what they must be: the one rule
  * of the byte route below and of the detail of an item (item-detail-plan-server.ts), checked with the member's session up
  * to the object itself. `copy_unreadable`: the sealed copy's row is not readable by this member (gone, or hidden by the
  * plan centre's rule); `not_attested`: the takeoff never attested its plans (launched on a version and never sent), or its
- * plan is not one of its sealed, confirmed plans.
+ * plan is not one of its sealed, confirmed plans. `read`: the job's row as the caller just read it with this member's
+ * session in this tenant (`null` for none), instead of reading it again.
  */
 export async function checkAttestedTakeoffPlan(supabase: AuthenticatedTakeoffContext["supabase"], tenantId: string, jobId: string,
-  fileId: string): Promise<{ ok: true; filePath: string; contentHash: string; generation: string | null }
+  fileId: string, read?: AttestedPlanJob): Promise<{ ok: true; filePath: string; contentHash: string; generation: string | null }
   | { ok: false; reason: "not_attested" | "copy_unreadable" }> {
-  const { data: job, error } = await supabase.from("takeoff_jobs").select("plan_set_id,preparation_snapshot,estimate_version_id")
-    .eq("id", jobId).eq("tenant_id", tenantId).maybeSingle();
-  if (error) readError(jobId, "Impossible de lire le métré du plan.", error);
+  const job = read ?? await readAttestedPlanJob(supabase, tenantId, jobId);
   if (!job?.plan_set_id || !job.preparation_snapshot || !await hasAttestedPlanScope(supabase, tenantId, jobId, job)) {
     return { ok: false, reason: "not_attested" };
   }
@@ -126,7 +158,31 @@ export async function checkAttestedTakeoffPlan(supabase: AuthenticatedTakeoffCon
     generation: typeof generation === "string" || typeof generation === "number" ? String(generation) : null };
 }
 
-export async function readAttestedTakeoffPlan(jobId: string, fileId: string): Promise<ArrayBuffer> {
+/**
+ * A plan the byte route serves: the attested digest, the entity tag that vouches for the member's copy (none when nothing
+ * but reading the bytes can: then nothing is kept), and the bytes unless the member's copy is already these.
+ */
+export type AttestedPlanOpening = { contentHash: string; entityTag: string | null }
+  & ({ notModified: true } | { notModified: false; bytes: Blob });
+
+/**
+ * The identity of a stored object as Storage describes it: its version, a new one at each upload (an upsert to the same
+ * path included), with its etag, date and size. None without a version: the object's bytes then vouch for themselves only.
+ */
+function storedObjectIdentity(stored: { version?: string | null; etag?: string | null; lastModified?: string | null; size?: number | null }) {
+  if (typeof stored.version !== "string" || !stored.version) return null;
+  return JSON.stringify([stored.version, stored.etag ?? null, stored.lastModified ?? null, stored.size ?? null]);
+}
+
+/**
+ * The attested bytes of a plan, as the byte route serves them. The member's rights are checked first, as for every read
+ * (checkAttestedTakeoffPlan); then the stored object's description is read (a deleted object fails here, as a cold read).
+ * Its entity tag joins the attested digest to the object's own identity (storedDigestEntityTag): when `ifNoneMatch` names
+ * it, the member's copy is the one a 200 sent after checking these very bytes, and nothing is downloaded. Otherwise the
+ * object is read with `signal`, its digest checked as it streams, and the bytes kept as one Blob, never copied whole.
+ */
+export async function openAttestedTakeoffPlan(jobId: string, fileId: string,
+  options: { ifNoneMatch?: string | null; signal?: AbortSignal } = {}): Promise<AttestedPlanOpening> {
   jobId = parseWithSchema(takeoffJobIdSchema, jobId, "Identifiant du métré invalide.").toLowerCase();
   fileId = parseWithSchema(takeoffJobIdSchema, fileId, "Identifiant du plan invalide.").toLowerCase();
   const { supabase, tenantId } = await getAuthenticatedTakeoffContext();
@@ -134,20 +190,34 @@ export async function readAttestedTakeoffPlan(jobId: string, fileId: string): Pr
     message: "Le plan d’origine n’est plus disponible.", retryable: false, jobId });
   const attested = await checkAttestedTakeoffPlan(supabase, tenantId, jobId, fileId);
   if (!attested.ok) throw missing();
-  const file = { file_path: attested.filePath };
-  const source = { content_hash: attested.contentHash };
+  const { contentHash } = attested;
 
   // Return the very bytes we verified. A URL for this key could serve a replacement after the check. The stored size is
   // read first, so that an object larger than a plan may be is never downloaded into memory.
   const storage = createServiceRoleClient().storage.from(PLAN_FILES_BUCKET);
-  const { data: stored, error: infoError } = await storage.info(file.file_path);
+  const { data: stored, error: infoError } = await storage.info(attested.filePath);
   const storedSize = stored?.size ?? 0;
-  if (infoError || !(storedSize > 0) || storedSize > PLAN_FILE_MAX_SIZE_BYTES) throw missing();
-  const { data: blob, error: storageError } = await storage.download(file.file_path);
+  if (infoError || !stored || !(storedSize > 0) || storedSize > PLAN_FILE_MAX_SIZE_BYTES) throw missing();
+  const identity = storedObjectIdentity(stored);
+  const entityTag = identity ? storedDigestEntityTag(contentHash, identity) : null;
+  if (entityTag && ifNoneMatchHits(options.ifNoneMatch ?? null, entityTag)) return { contentHash, entityTag, notModified: true };
+  const { data: blob, error: storageError } = await storage.download(attested.filePath, undefined, { signal: options.signal });
   if (storageError || !blob || blob.size !== storedSize) throw missing();
-  const bytes = await blob.arrayBuffer();
-  if (createHash("sha256").update(Buffer.from(bytes)).digest("hex") !== source.content_hash) throw missing();
-  return bytes;
+  // Hashed as it streams, a slice at a time: the bytes stay in the one Blob the response then streams.
+  const digest = createHash("sha256");
+  for await (const chunk of blob.stream()) digest.update(chunk);
+  if (digest.digest("hex") !== contentHash) throw missing();
+  return { contentHash, entityTag, notModified: false, bytes: blob };
+}
+
+/**
+ * The attested bytes of a plan, for the server's own readers (searches, outlines, traces): always read and verified.
+ * `signal` (the member left) stops the download.
+ */
+export async function readAttestedTakeoffPlan(jobId: string, fileId: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const opened = await openAttestedTakeoffPlan(jobId, fileId, { signal });
+  if (opened.notModified) throw new Error("Lecture du plan attendue.");
+  return opened.bytes.arrayBuffer();
 }
 
 function tooLarge(jobId: string): never {
@@ -193,7 +263,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   const networkPages = new Set<string>();
   for (let start = 0; ; start += GEOMETRY_PAGE_ROWS) {
     const { data, error, count } = await context.supabase.from("takeoff_item_geometries" as never)
-      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded,metadata,updated_at)" as never, { count: "exact" })
+      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded,metadata,updated_at,quantity,unit)" as never, { count: "exact" })
       .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
       .order("takeoff_item_id" as never).range(start, start + GEOMETRY_PAGE_ROWS - 1);
     if (error) readError(jobId, "Impossible de charger la géométrie du métré.", error);
@@ -279,8 +349,13 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
           const usable = geometry && scale ? surfaceDeductionScaleUsable(scale, geometry, saved?.zones ?? []) : false;
           const finishTag = row.item?.is_excluded === false ? readMetadataText(row.item.metadata, "finish_tag") : undefined;
           const roomOutline = readRoomOutlineMeta(row.item, stored);
+          const current = currentQuantity(row.item);
+          const doubts = lineDoubts(row.item, stored);
           return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
             ...(row.item?.is_excluded === false && { dxf_label: row.item.designation }),
+            ...(row.item && typeof row.item.is_excluded === "boolean" && { is_excluded: row.item.is_excluded }),
+            ...(current && { current_quantity: current }),
+            ...(doubts && { confidence_doubts: [...doubts] }),
             ...(usable && boundLabels.has(row.takeoff_item_id) && { bound_surface_label: boundLabels.get(row.takeoff_item_id) }),
             ...(finishTag && { finish_tag: finishTag }),
             ...(roomOutline && { room_outline: roomOutline }),

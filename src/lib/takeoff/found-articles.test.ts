@@ -121,3 +121,15 @@ describe("proposeFoundPostes, the companion postes of a find", () => {
     }
   });
 });
+
+describe("foundArticleQualifiers, the network of a find", () => {
+  it("keeps the sub-network a label prints, as printed, else the network's code", () => {
+    expect(foundArticleQualifiers("EF-Nord - Inox 316L DN 42")).toEqual({ network: "EF-Nord", material: "Inox 316L", diameter: "DN 42" });
+    expect(foundArticleQualifiers("ECS-Lot2 - cuivre DN 20")).toMatchObject({ network: "ECS-Lot2" });
+    expect(foundArticleQualifiers("EF - Inox 316L DN 42")).toMatchObject({ network: "EF" });
+    expect(foundArticleQualifiers("EU/EV - PVC DN 100")).toMatchObject({ network: "EUV" });
+    // No « - » between the head and the material: the head stops before the material.
+    expect(foundArticleQualifiers("CS-ESC B2 Acier Galva DN 65")).toMatchObject({ network: "CS-ESC B2", diameter: "DN 65" });
+    expect(foundArticleQualifiers("EP ext - PVC DN 100")).toMatchObject({ network: "EP" });
+  });
+});

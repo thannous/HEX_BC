@@ -1,5 +1,6 @@
 import { parseAmountCents } from "@/lib/numeric-input/parsers";
 import { foldText, foldWords } from "@/lib/text/fold";
+import { unitFromDesignationEnd } from "@/lib/units/stated-unit";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 /**
@@ -93,9 +94,22 @@ export type CostingWorkbookArticle = {
   supplier_references: CostingWorkbookSupplierReference[];
   /** The sheet gives no unit for this article: « u » is a default the office checks. */
   unit_defaulted: boolean;
+  /**
+   * The sheet gives no unit for this article but its designation ends with one (« Tube cuivre 14/16 (ml) »,
+   * unitFromDesignationEnd): that unit is read, for the office to check. Never set with `unit_defaulted`.
+   */
+  unit_from_designation: boolean;
   /** Neither its family, its wording nor its material classify the article: « divers » is a default. */
   supply_type_defaulted: boolean;
 };
+
+/**
+ * Whether the article's unit is not the row's own (a default « u », or read in the designation): such a unit is for
+ * the office to check and never stands against the unit of an article the catalogue holds.
+ */
+export function costingWorkbookUnitDeduced(article: Pick<CostingWorkbookArticle, "unit_defaulted" | "unit_from_designation">): boolean {
+  return article.unit_defaulted || article.unit_from_designation;
+}
 
 export type CostingWorkbookIssue = { row: number; reference: string | null; message: string };
 
@@ -1055,8 +1069,13 @@ function readRow(values: readonly Cell[], sheetRow: number, { columns, layout }:
     issues.push({ row: sheetRow, reference, message: `Fiabilité « ${text(cell("Fiabilité (/10)"))} » hors de 0 à 10 : ignorée.` });
   }
   const rawUnit = secondary.get("Unité") ?? "";
-  if (!rawUnit) issues.push({ row: sheetRow, reference, message: "Unité absente : « u » retenue." });
-  const unit = rawUnit ? (normalizeMeasurementUnit(rawUnit).unitCode ?? rawUnit).slice(0, 50) : "u";
+  // Without a unit cell, the wording as the sheet writes it may end with its unit; the designation stays the source's.
+  const statedUnit = rawUnit ? null : unitFromDesignationEnd(wording);
+  if (!rawUnit) {
+    issues.push({ row: sheetRow, reference, message: statedUnit
+      ? `Unité absente : « ${statedUnit} » lue dans la désignation.` : "Unité absente : « u » retenue." });
+  }
+  const unit = rawUnit ? (normalizeMeasurementUnit(rawUnit).unitCode ?? rawUnit).slice(0, 50) : statedUnit ?? "u";
   const dimensions = [dimension, precision].filter(Boolean).join(" — ").slice(0, 255) || null;
 
   return {
@@ -1080,7 +1099,8 @@ function readRow(values: readonly Cell[], sheetRow: number, { columns, layout }:
         supply_type_code: supplyKind,
         family_code: family || null,
         supplier_references: supplierReferencesOf(cell),
-        unit_defaulted: !rawUnit,
+        unit_defaulted: !rawUnit && !statedUnit,
+        unit_from_designation: Boolean(statedUnit),
         supply_type_defaulted: supplyTypeDefaulted,
       },
     },

@@ -4,7 +4,7 @@ import { networksJoin, PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import { passesProfile, recordFirstBores, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
-import type { SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
+import { foldSubNetwork, subNetworkOfLabel, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 
 // How a labelled size reaches the runs joined to its run (measure.ts, rules 21 and 22). A size follows its pipe: from
 // its labels' stations on the labelled run (every label of the run printing the size it keeps) it goes to the joined
@@ -60,6 +60,11 @@ type Junction = { point: Point; turn: number; directions: number };
  * by stroke order.
  */
 type State = { id: number; carried: CarriedSize; along: number; order: number; pass: 1 | 2; stations?: readonly Point[] };
+
+const foldedSubNetwork = (label: string | null | undefined, network: NetworkCode | null) => {
+  const subNetwork = subNetworkOfLabel(label, network);
+  return subNetwork === null ? null : foldSubNetwork(subNetwork);
+};
 
 const ends = (segment: Segment): [Point, Point] => [{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }];
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -269,7 +274,12 @@ export function spreadSizes(input: {
           if (!known) settled.set(key, state);
         }
         expanded.add(key);
-        const { carried } = state;
+        // A run that holds its own label without DN (measure.ts) passes on its sub-network, not the one of the label the
+        // size came from: the size and the sub-network each follow their nearest label.
+        const own = result[state.id].label;
+        const carried = own && own !== state.carried.label
+          && foldedSubNetwork(own, result[state.id].network) !== foldedSubNetwork(state.carried.label, state.carried.network)
+          ? { ...state.carried, label: own } : state.carried;
         for (const next of neighbours[state.id]) {
           const nextKey = stateKey(next, carried.network);
           if (labelled.has(nextKey) || settled.has(nextKey)) continue;
@@ -319,7 +329,8 @@ export function spreadSizes(input: {
     run.notation = carried.notation;
     run.material = carried.material;
     run.insulated = carried.insulated;
-    run.label = carried.label;
+    // A run that holds its own label (without DN: measure.ts) keeps it, and the sub-network it names.
+    run.label ??= carried.label;
     run.attached = pass === 2 && severalSizes(run.network ?? carried.network) ? "inherited" : "propagated";
     if (carried.mappedBand) mappedBands.set(id, carried.mappedBand);
   }

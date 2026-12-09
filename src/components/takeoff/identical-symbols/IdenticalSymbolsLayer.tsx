@@ -21,16 +21,16 @@ import { identicalSymbolAt, identicalSymbolsOffscreen, identicalSymbolsShown } f
 import { IdenticalSymbolsDisplayPicker, useIdenticalSymbolsDisplay } from "./IdenticalSymbolsDisplayPicker";
 import { highlightedPage, IdenticalSymbolsHighlight } from "./IdenticalSymbolsHighlight";
 import {
-  identicalSymbolsEdgeLabel, identicalSymbolsLabels, identicalSymbolsNotice, identicalSymbolsPosition, identicalSymbolsSentence,
-  identicalSymbolsWaiting,
+  identicalSymbolsDoubtPosition, identicalSymbolsEdgeLabel, identicalSymbolsLabels, identicalSymbolsNotice, identicalSymbolsPosition,
+  identicalSymbolsSentence, identicalSymbolsWaiting,
 } from "./identicalSymbolsWords";
 import styles from "./IdenticalSymbols.module.css";
 
 /**
  * « Symboles identiques » on the plan shown (poste detail, Atelier): the tool of the plan's toolbar (or its key, S) arms
  * it, the bar asking to touch a symbol; a tap on a symbol then highlights every identical symbol of the sheet, the tapped
- * one first; the bar counts them (a legend's copies apart, never counted) and visits them one by one. With no tool busy,
- * a tap on the plan does the same without arming it first. A viewing aid: it writes nothing, changes no quantity, places
+ * one first; the bar counts them (a legend’s copies and the doubtful ones apart, never counted) and visits them one by
+ * one, the doubtful last. With no tool busy, a tap on the plan does the same without arming it first. A viewing aid: it writes nothing, changes no quantity, places
  * no mark. Esc, « Fermer », the tool pressed again, another page or another plan leaves it; a tap beside the copies
  * clears them (the armed tool waits for the next symbol). Where nothing is recognised, or on a scan, the member frames the
  * symbol with the plan's rectangle. Only a plan whose attested copy is shown can be asked (frame.attested). The bar takes
@@ -186,12 +186,17 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   }, [path, settle]);
 
   const shownAnswer = state.kind === "shown" ? state : null;
-  const counted = shownAnswer ? identicalSymbolsShown(shownAnswer.answer).counted : [];
-  /** Makes a copy the current one; from the bar or an edge, brings it into view, zoomed in if it is small. */
+  const shownCopies = shownAnswer ? identicalSymbolsShown(shownAnswer.answer) : null;
+  const counted = shownCopies?.counted ?? [];
+  const visited = shownCopies?.visited ?? [];
+  /**
+   * Makes a copy the current one (the counted, then the doubtful); from the bar or an edge, brings it into view, zoomed
+   * in if it is small.
+   */
   const visit = useCallback((index: number, move = true) => {
     const { state: now } = latest.current;
     if (now.kind !== "shown") return;
-    const { counted: copies } = identicalSymbolsShown(now.answer);
+    const { visited: copies } = identicalSymbolsShown(now.answer);
     if (!copies.length) return;
     const next = (index + copies.length) % copies.length;
     setState({ ...now, current: next, visited: true });
@@ -206,7 +211,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
       tap: ({ point, tolerance }: PlanTap) => {
         const { state: now } = latest.current;
         const onPage = point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
-        const copies = now.kind === "shown" ? identicalSymbolsShown(now.answer).counted : [];
+        const copies = now.kind === "shown" ? identicalSymbolsShown(now.answer).visited : [];
         if (copies.length) {
           const hit = identicalSymbolAt(copies, point, ON_A_COPY + tolerance / 2);
           if (hit >= 0) { visit(hit, false); return; }
@@ -285,7 +290,7 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   // The live region first, at the same place whatever is shown, so it is never mounted again.
   if (!attested || state.kind === "idle") return <>{announced("")}</>;
   // What the frame shows of the page, in its pixels; what the panels leave free of it, normalised, for the edge markers.
-  const { page: { width, height }, visible } = highlightedPage(frame);
+  const { page: { width, height }, visible, around } = highlightedPage(frame);
   const free = frame.free;
   const region = { x0: (free.x - frame.offset.x) / width, y0: (free.y - frame.offset.y) / height,
     x1: (free.x + free.width - frame.offset.x) / width, y1: (free.y + free.height - frame.offset.y) / height };
@@ -299,14 +304,17 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
       : state.kind === "framing" ? identicalSymbolsWaiting.framing()
         : state.kind === "failed" ? state.message
           : notice ? notice.text : identicalSymbolsSentence(shownAnswer!.answer);
-  const announcement = shownAnswer?.visited && counted.length ? identicalSymbolsPosition(shownAnswer.current + 1, counted.length) : status;
+  const doubtVisited = shownAnswer && shownCopies ? shownCopies.doubtful[shownAnswer.current - counted.length] : undefined;
+  const announcement = !shownAnswer?.visited || !visited.length ? status
+    : doubtVisited?.doubts ? identicalSymbolsDoubtPosition(shownAnswer.current - counted.length + 1, shownCopies!.doubtful.length, doubtVisited.doubts)
+      : identicalSymbolsPosition(shownAnswer.current + 1, counted.length);
   const bar = (
     <WorkspaceCanvasBar label={identicalSymbolsLabels.tool()} status={status} area={slot ? undefined : free} announce={false}>
-      {shownAnswer && !notice && counted.length > 1 ? <>
+      {shownAnswer && !notice && visited.length > 1 ? <>
         <WorkspaceCanvasBarButton label={identicalSymbolsLabels.previous()} onClick={() => visit(shownAnswer.current - 1)}>
           <ChevronLeft className="size-4" aria-hidden="true" />
         </WorkspaceCanvasBarButton>
-        <WorkspaceToolbarText>{`${shownAnswer.current + 1} / ${counted.length}`}</WorkspaceToolbarText>
+        <WorkspaceToolbarText>{`${shownAnswer.current + 1} / ${visited.length}`}</WorkspaceToolbarText>
         <WorkspaceCanvasBarButton label={identicalSymbolsLabels.next()} onClick={() => visit(shownAnswer.current + 1)}>
           <ChevronRight className="size-4" aria-hidden="true" />
         </WorkspaceCanvasBarButton>
@@ -340,9 +348,9 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
       {state.kind === "pending" && state.asked.at ? <span aria-hidden="true" data-testid="symboles-identiques-attente"
         className={styles.pulse} style={{ left: `${state.asked.at.x * 100}%`, top: `${state.asked.at.y * 100}%`,
           ["--identical-symbols-color" as string]: IDENTICAL_SYMBOLS_COLOR_TOKENS[shownDisplay.display.color] }} /> : null}
-      {shownAnswer && view && view.counted.length + view.legend.length > 0 ? <IdenticalSymbolsHighlight counted={view.counted}
-        legend={view.legend} current={shownAnswer.current} page={{ width, height }} visible={visible}
-        appearKey={String(shownAnswer.serial)} display={shownDisplay.display} /> : null}
+      {shownAnswer && view && view.visited.length + view.legend.length > 0 ? <IdenticalSymbolsHighlight counted={view.counted}
+        legend={view.legend} doubtful={view.doubtful} current={shownAnswer.current} page={{ width, height }} visible={visible}
+        around={around} appearKey={String(shownAnswer.serial)} display={shownDisplay.display} /> : null}
       {state.kind === "framing" ? <PlanRectangle frame={frame} label={identicalSymbolsLabels.rectangle()} testId="symboles-identiques-rectangle"
         onCancel={close} onAdd={(box) => {
           const side = Math.max(box.x1 - box.x0, box.y1 - box.y0);

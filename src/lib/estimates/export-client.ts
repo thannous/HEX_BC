@@ -7,7 +7,8 @@ export type EstimateExportResult = {
   size: number;
 };
 
-export type EstimateExportMode = "standard" | "dpgf" | "bdc";
+/** dpgf_client : DPGF à remettre au client (six colonnes, sous-totaux, total HT), sans donnée interne. */
+export type EstimateExportMode = "standard" | "dpgf" | "dpgf_client" | "bdc";
 
 export async function exportEstimate(
   versionId: string,

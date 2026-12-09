@@ -215,6 +215,13 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       const currentPieceHref = `/api/affaires/${pieceProject}/intake/files/${piece.id}/preview`;
       expect(await readPdf(currentPieceHref)).toEqual({ status: 200, hash: piecePlan.hash });
       expect(await readPdf(retainedHref)).toEqual({ status: 200, hash: piecePlan.hash });
+      // The piece's proof is read and checked each time: the browser keeps nothing, and a tag naming the recorded digest
+      // gets the checked bytes, never a 304.
+      const readProofHeaders = (url: string, tag: string) => ui.browser.evaluate(async ({ url, tag }) => {
+        const response = await fetch(url, { cache: "no-store", headers: { "If-None-Match": tag } });
+        return { status: response.status, cache: response.headers.get("cache-control"), etag: response.headers.get("etag") };
+      }, { url, tag });
+      expect(await readProofHeaders(retainedHref, `"${piecePlan.hash}"`)).toEqual({ status: 200, cache: "private, no-store", etag: null });
       const replacement = await fictionalPlanPdf("Pièce du dossier modifiée", 2);
       const replacementHash = createHash("sha256").update(replacement).digest("hex");
       expect(replacementHash).not.toBe(piecePlan.hash);
@@ -223,6 +230,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       expect(updated.error).toBeNull();
       expect(await readPdf(currentPieceHref)).toEqual({ status: 200, hash: replacementHash });
       expect((await readPdf(retainedHref)).status).toBe(404);
+      expect((await readProofHeaders(retainedHref, `"${piecePlan.hash}"`)).status).toBe(404);
 
       await recordEvidence(ui.army,"unlisted-finds",{ project, plan: plan.id, initial: initial.id, targeted: measured.id,
         reread: next.id, widths: [1440,390], observedQuantity: 4, added: 2, availableAfterUndo: 2,

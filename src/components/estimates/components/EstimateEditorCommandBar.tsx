@@ -57,6 +57,7 @@ type EstimateEditorCommandBarProps = {
   onOpenAssemblyPicker: () => void;
   onOpenImportFromEstimateDialog?: () => void;
   onOpenPriceReuseDialog?: () => void;
+  onOpenPriceProposalDialog?: () => void;
   onOpenEstimateStructureDraftDialog?: () => void;
   onOpenGeneratedOuvrageDialog?: () => void;
   onExpandAllSections?: () => void;
@@ -182,6 +183,7 @@ export function EstimateEditorCommandBar({
   onOpenAssemblyPicker,
   onOpenImportFromEstimateDialog,
   onOpenPriceReuseDialog,
+  onOpenPriceProposalDialog,
   onOpenEstimateStructureDraftDialog,
   onOpenGeneratedOuvrageDialog,
   onExpandAllSections,
@@ -233,7 +235,8 @@ export function EstimateEditorCommandBar({
     setContainerRef: controlsContainerRef,
   } = usePopover();
   const hasControlsPanel =
-    Boolean(onOpenPriceGaps) || Boolean(onToggleFinalizationPanel) || Boolean(kfoRefresh) || !isSimplifiedMode;
+    Boolean(onOpenPriceGaps) || Boolean(onOpenPriceProposalDialog) || Boolean(onToggleFinalizationPanel) || Boolean(kfoRefresh) ||
+    !isSimplifiedMode;
 
   const commandButton = (
     <Button
@@ -468,6 +471,8 @@ export function EstimateEditorCommandBar({
                 aria-label="Contrôles du chiffrage"
                 className={cn(RIGHT_PANEL_CLASS, SECTION_STACK_CLASS)}
               >
+                {onOpenPriceProposalDialog && <PanelAction label="Proposer les prix" testId="estimate-editor-price-proposal-button"
+                  disabled={meta.isReadOnly} onSelect={() => { controlsClose(); onOpenPriceProposalDialog(); }} />}
                 {onOpenPriceGaps && <PanelAction label="Écarts de prix" testId="estimate-price-gap-control" disabled={false}
                   onSelect={() => { controlsClose(); onOpenPriceGaps(); }} />}
                 {onToggleFinalizationPanel ? (
@@ -697,6 +702,7 @@ export function EstimateEditorCommandBar({
                           Reprendre les prix d’un devis
                         </Button>
                       ) : null}
+
                     </div>
                   </section>
                 ) : null}

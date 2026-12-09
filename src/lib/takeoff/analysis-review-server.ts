@@ -4,6 +4,7 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 import { assertTakeoffEnabled } from "./feature-flags";
+import { readAnalysisJobRow, readAnalysisLaunchRequestRow } from "./analysis-job-rows-server";
 import { readOrdered } from "./item-list-server";
 import { loadAnalysisReviewLines } from "./item-table-server";
 import { TAKEOFF_ITEM_ANSWER_OUTCOMES } from "./item-answers";
@@ -25,15 +26,16 @@ async function reviewScope(projectId: string, jobId: string) {
   const access = await requireAffaireAccess(projectId, "read");
   const { project, context: { supabase, tenantId } } = access;
   await assertTakeoffEnabled(tenantId, { supabase });
-  const { data: job, error } = await supabase.from("takeoff_jobs")
-    .select("id,source_file_name,created_at,completed_at,launch_request_id,preparation_snapshot")
-    .eq("tenant_id", tenantId).eq("project_id", project.id).eq("id", jobId).maybeSingle();
+  // The rows the review's scope and its link's facts read too, shared within the request (analysis-job-rows-server.ts);
+  // this affaire's only, as when they were read here.
+  const { data: row, error } = await readAnalysisJobRow(supabase, tenantId, jobId.toLowerCase());
   if (error) throw mapSupabaseError(error, READ_FAILURE);
+  const job = row?.project_id === project.id ? row : null;
   if (!job?.launch_request_id) throw notFound("Analyse introuvable.");
-  const { data: request, error: requestError } = await supabase.from("takeoff_launch_requests").select("item_list_revision_id")
-    .eq("tenant_id", tenantId).eq("project_id", project.id).eq("id", job.launch_request_id).maybeSingle();
+  const { data: request, error: requestError } = await readAnalysisLaunchRequestRow(supabase, tenantId,
+    job.launch_request_id.toLowerCase());
   if (requestError) throw mapSupabaseError(requestError, READ_FAILURE);
-  if (!request?.item_list_revision_id) throw notFound("Liste de cette analyse introuvable.");
+  if (request?.project_id !== project.id || !request.item_list_revision_id) throw notFound("Liste de cette analyse introuvable.");
   return { access, job, sealedListId: request.item_list_revision_id };
 }
 
@@ -128,12 +130,18 @@ export async function readAnalysisReviewPage(
   return readPage(await reviewScope(projectId, jobId), planKey, selection, expectedRevision);
 }
 
+/**
+ * The analysis opened on its page holding `itemId` (on its first page without one). `keepFocus`, given with an item,
+ * decides on the analysis so opened whether that page stays: when it answers no, the analysis opens on its first page
+ * instead, the rest of what was read kept.
+ */
 export async function openAnalysisReview(
   projectId: string, jobId: string, planKey: string, versionId: string | null, itemId: string | null,
+  keepFocus?: (opened: AnalysisReview) => boolean,
 ): Promise<AnalysisReview> {
   const scope = await reviewScope(projectId, jobId);
   const { job, access: { project, context: { tenantId, supabase } } } = scope;
-  const [initial, list] = await Promise.all([
+  const [focused, list] = await Promise.all([
     readPage(scope, planKey, itemId ? { kind: "focus", itemId } : { kind: "page", offset: 0 }),
     supabase.from("takeoff_list_revisions").select("revision,sources").eq("tenant_id", tenantId).eq("project_id", project.id)
       .eq("id", scope.sealedListId).maybeSingle(),
@@ -145,8 +153,11 @@ export async function openAnalysisReview(
   const listSource = source?.kind === "template" && title
     ? `Gabarit ${title}${typeof source.version === "number" ? ` · version ${source.version}` : ""}`
     : source?.kind === "dpgf" ? filename ? `DPGF · ${filename}` : "DPGF du dossier" : null;
-  const prep = asRecord(asRecord(job.preparation_snapshot)?.preparation);
-  const basis = toNonEmptyString(asRecord(prep?.conventions)?.measurement_basis);
-  return { jobId: job.id, requestId: job.launch_request_id ?? undefined, planKey, planName: job.source_file_name, at: job.completed_at ?? job.created_at, versionId,
-    method: basis ? bases[basis] ?? null : null, listSource, listRevision: list.data?.revision ?? null, initial };
+  const basis = toNonEmptyString(job.measurement_basis);
+  const review = (initial: AnalysisReviewPage): AnalysisReview => ({ jobId: job.id, requestId: job.launch_request_id ?? undefined, planKey,
+    planName: job.source_file_name, at: job.completed_at ?? job.created_at, versionId,
+    method: basis ? bases[basis] ?? null : null, listSource, listRevision: list.data?.revision ?? null, initial });
+  const opened = review(focused);
+  if (!itemId || !keepFocus || keepFocus(opened)) return opened;
+  return review(await readPage(scope, planKey, { kind: "page", offset: 0 }));
 }

@@ -82,8 +82,11 @@ type Pending = {
   reason: ItemSetAsideReason | null;
   /** The quantity « Saisir une quantité » starts with, given by a browser agent: said in the dialog, never its category. */
   agent?: number;
-  /** The member's own hand measures retained: the entry starts with their unit, plan, « Calcul documenté » and note. */
-  measure?: { unit: string; note: string; planKey: string };
+  /**
+   * The member's own hand measures retained: the entry starts with their unit, plan, « Calcul documenté » and note. The
+   * rubric's « Liaisons verticales » names no plan: the entry's scope is then chosen as for any entry.
+   */
+  measure?: { unit: string; note: string; planKey?: string; origin?: string };
   surveyNote?: string;
   surveyOnly?: boolean;
   /**
@@ -370,6 +373,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   }, [analysis, initialItemId, resumedItem, searchParams]);
   const detail = readItemDetailAddress(new URLSearchParams(query));
   const tableAddress = useMemo(() => readItemTableAddress(new URLSearchParams(query), ITEM_TABLE_PARAM_PREFIX), [query]);
+  const [listReload, setListReload] = useState(0);
   // One reader per member, affaire and table view. Moving between postes doesn't remount the plan.
   const tableView = JSON.stringify([tableAddress.scope, tableAddress.filter, tableAddress.limit]);
   const reader = useMemo(() => {
@@ -391,7 +395,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       },
     } });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the table view and viewer identify the reader
-  }, [analysis, projectId, viewerKey, tableView]);
+  }, [analysis, projectId, viewerKey, tableView, listReload]);
   // A review's « Changer de plan »: the item read over the whole affaire (its every plan).
   const otherPlans = useMemo(() => analysis ? {
     read: itemTableDetailSource(projectId, readItemTableAddress(new URLSearchParams(), ITEM_TABLE_PARAM_PREFIX)).readLine,
@@ -529,11 +533,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
 
   const base = (line: ItemDetailLine, intentKey: string) => ({ command_version: ITEM_REVIEW_COMMAND_VERSION, intent_key: intentKey,
     scope: tableAddress.scope, targets: [line.targets] });
-  const onGesture = (request: ItemDetailGestureRequest) => {
+  // False when the request is refused (what is shown changed since it was asked), for the caller to say so.
+  const onGesture = (request: ItemDetailGestureRequest): boolean | void => {
     setNotice(null);
     // Asked on what is shown now, and offered on it: otherwise nothing is opened nor sent.
     if (!shown || request.key !== shown.key
-      || !(request.surveyOnly ? request.gesture === "enter_quantity" && shown.unmeasuredSurvey : shown.offered.includes(request.gesture))) return;
+      || !(request.surveyOnly ? request.gesture === "enter_quantity" && shown.unmeasuredSurvey : shown.offered.includes(request.gesture))) return false;
     if (request.gesture === "accept_measured" && request.quantityChoice && shown.line.quantityOptions) {
       void runCommand({ ...base(shown.line, newIntent()), gesture: "accept_measured", quantity_choice: request.quantityChoice }, "accepté", null);
       return;
@@ -544,7 +549,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       return;
     }
     const dpgf = request.gesture === "enter_quantity" ? request.prefill?.dpgf : undefined;
-    if (dpgf && !sameItemDpgfProposal(dpgf, itemDpgfProposal(shown.line))) return;
+    if (dpgf && !sameItemDpgfProposal(dpgf, itemDpgfProposal(shown.line))) return false;
     // A poste whose quantity retained is its whole-affaire entry: a new entry starts on replacing it, at the affaire.
     const wholeEntry = shown.line.wholeEntry ?? (shown.line.entry?.scope === "affaire" ? shown.line.entry : null);
     const replacesWhole = request.gesture === "enter_quantity" && shown.line.retained?.source === "entered" && wholeEntry?.included === true;
@@ -558,8 +563,10 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       ...(replacesWhole ? { preferWholeEntry: true } : {}),
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
       ...(agentQuantity === null ? {} : { agent: agentQuantity }),
-      ...(measure ? { measure: { unit: measure.unit, note: measure.note, planKey: measure.planKey } } : {}),
+      ...(measure ? { measure: { unit: measure.unit, note: measure.note, ...(measure.planKey && { planKey: measure.planKey }),
+        ...(measure.origin && { origin: measure.origin }) } } : {}),
       byTools: request.prefill !== undefined, surveyOnly: request.surveyOnly });
+    return true;
   };
 
   if (refusal) {
@@ -636,7 +643,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         }} />
     ) : (
       <EntryValueDialog key={entry.intentKey} projectId={projectId} line={entry.line} initial={entry.initial} dpgf={entry.dpgf} focusTitle={entry.byTools}
-        initialUnit={entry.measure?.unit} origin={entry.measure ? "Total des tracés à la main de ce poste sur ce plan." : undefined}
+        initialUnit={entry.measure?.unit} origin={entry.measure ? entry.measure.origin ?? "Total des tracés à la main de ce poste sur ce plan." : undefined}
         surveyOnly={entry.surveyOnly} onClose={closeEntry} proposedBy={agentQuantityMention(entry.line, entry.agent, entry.dpgf)}
         onConfirm={(value) => setPending(current => current?.intentKey === entry.intentKey ? { ...current, value,
           dpgf: entry.dpgf?.quantity === value.quantity && entry.dpgf.unit === value.unit ? entry.dpgf : undefined } : current)}
@@ -659,6 +666,24 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
         analysis={analysis} reviewFindings={reviewFindings} reviewFindingsCount={reviewFindingsCount}
         openNonFound={openNonFound} otherPlans={otherPlans} openAddress={openAddress} openingNotice={openingNotice}
+        onPosteAdded={(added) => {
+          const text = added.openFailed
+            ? `Poste « ${added.label} » ajouté au métré ; impossible de l’ouvrir automatiquement.`
+            : `Poste « ${added.label} » ajouté au métré.`;
+          if (added.opened) {
+            if (!analysis && tableAddress.scope.kind === "affaire") {
+              setNotice({ tone: "success", text });
+              setListReload((count) => count + 1);
+            }
+            return;
+          }
+          setNotice({ tone: "success", text });
+          if (analysis && detail.kind === "detail") {
+            void reopenAnalysis(analysis, detail.address.itemId);
+          } else {
+            setListReload((count) => count + 1);
+          }
+        }}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (

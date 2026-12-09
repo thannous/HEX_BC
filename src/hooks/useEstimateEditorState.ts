@@ -36,6 +36,7 @@ import type {
   EstimateStructureDraftDialogProps,
   GeneratedOuvrageDialogProps,
   ImportFromEstimateDialogProps,
+  PriceProposalDialogProps,
   PriceReuseDialogProps,
   SupplierPreselectionDialogProps,
   VersionZeroDraftDialogProps,
@@ -198,6 +199,7 @@ export type EstimateEditorStateModel = {
         supplierPreselectionDialogProps: SupplierPreselectionDialogProps;
         importFromEstimateDialogProps: ImportFromEstimateDialogProps | null;
         priceReuseDialogProps: PriceReuseDialogProps | null;
+        priceProposalDialogProps: PriceProposalDialogProps | null;
         estimateStructureDraftDialogProps: EstimateStructureDraftDialogProps | null;
         generatedOuvrageDialogProps: GeneratedOuvrageDialogProps | null;
         versionZeroDraftDialogProps: VersionZeroDraftDialogProps | null;
@@ -826,6 +828,7 @@ export function useEstimateEditorState({
     qualityCounts,
     isLaborSplitEnabled,
     isV3,
+    flushBeforeClientExport: flushBeforeExternalAction,
     reportError: setActionError,
     resolveErrorMessage: resolveEstimateActionError,
   });
@@ -837,11 +840,14 @@ export function useEstimateEditorState({
     exportExcel: handleExportExcel,
     exportCsv: handleExportCSV,
     exportDpgf: handleExportDpgf,
+    exportDpgfClient: handleExportDpgfClient,
     exportBdc: handleExportBdc,
   } = exportController.actions;
   const {
     isStreamingDisabled: isStreamingExportDisabled,
     isCsvDisabled: isCsvExportDisabled,
+    isDpgfClientDisabled: isDpgfClientExportDisabled,
+    dpgfClientUnavailableReason: dpgfClientExportHint,
     loadingLabel: exportLoadingLabel,
   } = exportController.meta;
 
@@ -1076,6 +1082,7 @@ export function useEstimateEditorState({
     isImportFromEstimateDialogOpen,
     isEstimateStructureDraftDialogOpen,
     isPriceReuseDialogOpen,
+    isPriceProposalDialogOpen,
     importSummaryMessage,
   } = importController.state;
   const {
@@ -1091,12 +1098,19 @@ export function useEstimateEditorState({
     openPriceReuseDialog: openPriceReuseDialogAction,
     closePriceReuseDialog,
     confirmPriceReuse: handleConfirmPriceReuse,
+    openPriceProposalDialog,
+    closePriceProposalDialog,
+    confirmPriceProposal,
     clearImportSummary,
   } = importController.actions;
   const handleOpenPriceReuseDialog = useCallback(() => {
     clearImportSummary();
     openPriceReuseDialogAction();
   }, [clearImportSummary, openPriceReuseDialogAction]);
+  const handleOpenPriceProposalDialog = useCallback(() => {
+    clearImportSummary();
+    openPriceProposalDialog();
+  }, [clearImportSummary, openPriceProposalDialog]);
   const {
     hasLinkedDpgfSource,
     isImportDpgfSourceDisabled: isImportControllerDpgfSourceDisabled,
@@ -1601,6 +1615,8 @@ export function useEstimateEditorState({
       onOpenImportFromEstimateDialog: handleOpenImportFromEstimateDialog,
       // Reprise des prix d'un devis de référence : écrivain de lot v3 seulement (docs/metier/reprise-des-prix.md).
       onOpenPriceReuseDialog: isV3 ? handleOpenPriceReuseDialog : undefined,
+      // « Proposer les prix » (TI-808) : même écrivain de lot v3.
+      onOpenPriceProposalDialog: isV3 ? handleOpenPriceProposalDialog : undefined,
       onOpenEstimateStructureDraftDialog: handleOpenEstimateStructureDraftDialog,
       onOpenGeneratedOuvrageDialog: handleOpenGeneratedOuvrageDialog,
       onDeleteItem: handleDeleteItem,
@@ -1654,6 +1670,7 @@ export function useEstimateEditorState({
       handleConvertItems,
       handleOpenImportFromEstimateDialog,
       handleOpenPriceReuseDialog,
+      handleOpenPriceProposalDialog,
       handleOpenEstimateStructureDraftDialog,
       handleOpenGeneratedOuvrageDialog,
       handleApplyCellPatches,
@@ -1725,6 +1742,8 @@ export function useEstimateEditorState({
             isCollapsed: isChecklistCollapsed,
             anomalyCount: qualityCounts.totalFlagsCount,
             affectedLineCount: qualityCounts.linesWithAnomaliesCount,
+            // The alert's own condition and count (EstimateEditorAlerts): the panel never says otherwise.
+            sendBlockerCount: canSend && isSendBlockedForCurrentUser ? sendBlockingFlags.length : 0,
             onToggleCollapsed: handleToggleChecklistCollapsed,
             onCriterionClick: handleChecklistCriterionClick,
             onShowAnomalies: handleShowChecklistAnomalies,
@@ -1739,6 +1758,9 @@ export function useEstimateEditorState({
       isFinalizationPanelOpen,
       qualityCounts.linesWithAnomaliesCount,
       qualityCounts.totalFlagsCount,
+      canSend,
+      isSendBlockedForCurrentUser,
+      sendBlockingFlags.length,
     ]
   );
 
@@ -1841,6 +1863,7 @@ export function useEstimateEditorState({
             onExportExcel: () => void handleExportExcel(),
             onExportCSV: () => void handleExportCSV(),
             onExportDpgf: () => void handleExportDpgf(),
+            onExportDpgfClient: () => void handleExportDpgfClient(),
             onExportBdc: () => void handleExportBdc(),
             onImportDpgfSource: () => void handleImportDpgfSource(),
             showImportDpgfSource: hasLinkedDpgfSource || isLoadingLinkedDpgfSource,
@@ -1851,6 +1874,8 @@ export function useEstimateEditorState({
             // ouverts par 2.7b (D-a ; v3-csv-export.ts, branche v3 de bdc-export.ts) ; le drapeau CSV suit alors le streaming.
             isExcelExportDisabled: isStreamingExportDisabled,
             isDpgfExportDisabled: isStreamingExportDisabled,
+            isDpgfClientExportDisabled,
+            dpgfClientExportHint,
             isCsvExportDisabled,
             isBdcExportDisabled: isStreamingExportDisabled,
             isExporting,
@@ -1870,10 +1895,12 @@ export function useEstimateEditorState({
       canArchive,
       canSend,
       exportLoadingLabel,
+      dpgfClientExportHint,
       flushBeforeExternalAction,
       handleExportBdc,
       handleExportCSV,
       handleExportDpgf,
+      handleExportDpgfClient,
       handleExportExcel,
       handleImportDpgfSource,
       handleOpenSettingsDrawer,
@@ -1886,6 +1913,7 @@ export function useEstimateEditorState({
       isAutoSaveEnabled,
       isAutoSaveSaving,
       isCsvExportDisabled,
+      isDpgfClientExportDisabled,
       isDraftLockAcquiring,
       isDraftLockedByOther,
       isExporting,
@@ -2203,6 +2231,14 @@ export function useEstimateEditorState({
     [closePriceReuseDialog, ensureGroupedActionCanProceed, handleConfirmPriceReuse, isPriceReuseDialogOpen, version]
   );
 
+  const priceProposalDialogProps = useMemo<PriceProposalDialogProps | null>(
+    () => isPriceProposalDialogOpen && version
+      ? { isOpen: true, targetVersionId: version.id, onClose: closePriceProposalDialog, onConfirm: confirmPriceProposal,
+          prepareSearch: () => ensureGroupedActionCanProceed("proposer les prix") }
+      : null,
+    [closePriceProposalDialog, confirmPriceProposal, ensureGroupedActionCanProceed, isPriceProposalDialogOpen, version]
+  );
+
   const estimateStructureDraftDialogProps = useMemo<EstimateStructureDraftDialogProps | null>(
     () => {
       if (!isEstimateStructureDraftDialogOpen || !version) {
@@ -2361,6 +2397,7 @@ export function useEstimateEditorState({
       supplierPreselectionDialogProps,
       importFromEstimateDialogProps,
       priceReuseDialogProps,
+      priceProposalDialogProps,
       estimateStructureDraftDialogProps,
       generatedOuvrageDialogProps,
       versionZeroDraftDialogProps,

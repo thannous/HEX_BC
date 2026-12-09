@@ -301,12 +301,22 @@ export function ConfirmationStep({
                   {selectedSectionCount}
                 </p>
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Lignes à 0 €</p>
-                <p className="mt-1 text-lg font-semibold text-foreground">
-                  {structurePreview.summary.zero_price_rows}
-                </p>
-              </div>
+              {structurePreview.summary.not_priced_rows > 0 ? (
+                <div>
+                  <p className="text-xs text-muted-foreground">Lignes « Non chiffrée »</p>
+                  <p className="mt-1 text-lg font-semibold text-foreground">
+                    {structurePreview.summary.not_priced_rows}
+                  </p>
+                </div>
+              ) : null}
+              {structurePreview.summary.zero_price_rows > 0 || !structurePreview.summary.not_priced_rows ? (
+                <div>
+                  <p className="text-xs text-muted-foreground">Lignes à 0 €</p>
+                  <p className="mt-1 text-lg font-semibold text-foreground">
+                    {structurePreview.summary.zero_price_rows}
+                  </p>
+                </div>
+              ) : null}
               <div>
                 <p className="text-xs text-muted-foreground">Pied de tableau ignoré</p>
                 <p className="mt-1 text-lg font-semibold text-foreground">

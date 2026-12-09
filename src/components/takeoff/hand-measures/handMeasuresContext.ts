@@ -16,6 +16,7 @@ import type { HandFillTaken, HandGesture, HandMeasure, HandMeasurePointer, HandS
 import type { FollowShown } from "./useHandFollow";
 import type { HandOverlapShown } from "./useHandOverlap";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
+import type { SharedBandExclusion } from "@/lib/takeoff/shared-bands/bands";
 import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
 
 /**
@@ -35,7 +36,11 @@ export type HandMeasuresTarget = {
  * note the tool writes; the screen adds this plan as the scope and « Calcul documenté » as what it rests on. All stays
  * the member's to change or cancel; nothing is sent before the entry's own confirmation.
  */
-export type HandMeasurePrefill = { quantity: string; unit: string; note: string };
+export type HandMeasurePrefill = {
+  quantity: string; unit: string; note: string;
+  /** What the entry says its quantity is, when not the hand tracés' total (« Retenir cette longueur »: a vector length). */
+  origin?: string;
+};
 
 /** Whether the entry gesture is offered for the poste on this plan, and the entry it already carries there. */
 export type HandMeasuresRetain = {
@@ -212,8 +217,10 @@ export type HandMeasuresContextValue = {
    */
   scaleEntryInCard: boolean;
   hostScaleEntry: () => () => void;
-  /** The sum of the poste's tracés of its measure on this plan. */
+  /** The sum of the poste's tracés of its measure on this plan, less what the shared bands of its sheets leave out. */
   total: PlanTraceSum | null;
+  /** What the shared bands left out of that sum (« 12,40 m exclus : bande commune comptée sur Z1 »), or null. */
+  excluded: SharedBandExclusion | null;
   /** The pages of this plan that carry a tracé of the poste's measure. */
   measuredPages: number[];
   /** The poste's tracés of the other measure on this plan: shown, never counted. */

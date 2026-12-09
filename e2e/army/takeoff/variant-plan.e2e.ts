@@ -156,7 +156,7 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
     await expect(detail.getByTestId("reperes-calque")).toHaveAttribute("data-drawn", "1");
     const position = await browser.evaluate(() => {
       const reader = document.querySelector("[data-testid='poste-detail']")!;
-      const sheet = reader.querySelector("canvas[role='img']")!.getBoundingClientRect();
+      const sheet = reader.querySelector("canvas[role='img']:not([hidden])")!.getBoundingClientRect();
       const marker = reader.querySelector("[data-testid='reperes-calque'] [data-testid='repere']")!.getBoundingClientRect();
       return {
         x: (marker.left + marker.width / 2 - sheet.left) / sheet.width,

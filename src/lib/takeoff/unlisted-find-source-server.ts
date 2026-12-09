@@ -8,6 +8,7 @@ import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { asRecord } from "@/lib/value-guards";
 import { parseTakeoffRequestManifest } from "./request-activity";
+import type { AttestedPlanOpening } from "./vectors/read-server";
 
 const creationMetadata = z.object({
   project_id: z.string().uuid(),
@@ -16,10 +17,15 @@ const creationMetadata = z.object({
 });
 const missing = () => notFound("Le plan d’origine n’est plus disponible.");
 
-/** Fallback for the attested-plan route after its normal read returns 404. */
-export async function readDismissedFindDossierPlan(
+/**
+ * Fallback for the attested-plan route after its normal read returns 404. Nothing here vouches for a copy a browser holds:
+ * the decision and the launch's manifest stay readable while the dossier piece is being deleted or its Drive file is gone,
+ * so the current document is read with the member's rights and checked each time, and the bytes are never kept
+ * (no entity tag, no 304).
+ */
+export async function openDismissedFindDossierPlan(
   projectId: string, decisionId: string, jobId: string, fileId: string, signal: AbortSignal,
-): Promise<ArrayBuffer> {
+): Promise<AttestedPlanOpening> {
   const { context, project } = await requireAffaireAccess(projectId, "read");
   const { data: decision, error } = await context.supabase.from("takeoff_find_decisions")
     .select("intake_document_id").eq("tenant_id", context.tenantId).eq("project_id", project.id)
@@ -45,8 +51,9 @@ export async function readDismissedFindDossierPlan(
   if (!plan?.contentSha256 || plan.planFileId !== fileId || plan.logicalId !== decision.intake_document_id
     || plan.documentId !== decision.intake_document_id) throw missing();
 
+  const contentHash = plan.contentSha256;
   const document = await readAffaireDocumentPreview(project.id, decision.intake_document_id, false, signal);
   if (document.mimeType !== "application/pdf"
-    || createHash("sha256").update(document.bytes).digest("hex") !== plan.contentSha256) throw missing();
-  return new Uint8Array(document.bytes).buffer;
+    || createHash("sha256").update(document.bytes).digest("hex") !== contentHash) throw missing();
+  return { contentHash, entityTag: null, notModified: false, bytes: new Blob([document.bytes as BlobPart]) };
 }

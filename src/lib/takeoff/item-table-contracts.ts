@@ -79,6 +79,7 @@ const observationSchema = z.object({
   takeoffItemId: uuid.nullable().describe("La ligne de l’analyse qu’une contribution est : ce que la revue ciblée corrige."),
   vectorItemId: uuid.optional().describe("La géométrie attestée qui étaye cette lecture vectorielle."),
   measurementBasis: z.string().optional(),
+  lowConfidence: z.literal(true).optional().describe("Sa confiance est sous le seuil de l’entreprise."),
   row: z.object({ quantity, unit, isVerified: z.boolean(), isExcluded: z.boolean() }).strict().nullable()
     .describe("Cette ligne telle qu’elle est revue : ce qu’une acceptation vérifie et ce que le tableau retient."),
 }).strict();
@@ -100,11 +101,12 @@ const answerSchema = z.object({
   uncertainty: z.object({
     partial: z.boolean(),
     planUnavailable: z.literal(true).optional(),
-    reasons: z.array(z.object({ code: z.string().max(64), by: z.enum(["model", "worker"]), text: z.string().nullable(),
+    reasons: z.array(z.object({ code: z.string().max(64), by: z.enum(["model", "worker", "member"]), text: z.string().nullable(),
       page: page.nullable() }).strict()),
   }).strict().optional().describe("Couverture du candidat et motifs de l’incertitude, avec leur page quand elle est connue."),
   anomalies: z.array(z.enum(ITEM_ANSWER_ANOMALIES)),
   readAt: timestamp,
+  replacesManualAt: timestamp.optional().describe("Lecture qui a remplacé un comptage à la main du poste sur ce plan : sa date."),
 }).strict();
 
 const decisionSchema = z.discriminatedUnion("kind", [

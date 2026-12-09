@@ -954,6 +954,27 @@ describe("the sealing of a member's confirmation", () => {
     expect(f.getRecord()?.confirmed_snapshot).toBeNull();
   });
 
+  // A plan confirmed without any count in the dossier: its confirmed source keeps the dossier's count, none, even though
+  // the sealing counted its bytes. A launch refuses a confirmed plan whose count is not the dossier's
+  // (private.enforce_takeoff_job_preparation, TAKEOFF_PREPARATION_SOURCE_STALE, read as « Accès refusé. »).
+  it("keeps the dossier's count, none, in the confirmed source of a plan the dossier counts no pages for", async () => {
+    const f = fixture();
+    f.file.page_count = null;
+    f.contents.set(f.file.file_path, await pdfOfPages(2));
+    f.file.file_size_bytes = f.contents.get(f.file.file_path)!.byteLength;
+    await confirmPlanSet(M3_PLAN_SET_ID);
+    const snapshot = f.getRecord()?.confirmed_snapshot as { preparation: { sources: Array<{ document_id: string; page_count: number | null }> } };
+    expect(snapshot.preparation.sources.find((source) => source.document_id === f.file.id)?.page_count).toBeNull();
+  });
+
+  // A count the dossier already records is the one kept.
+  it("keeps the count the dossier records for a plan in the confirmed source", async () => {
+    const f = fixture();
+    await confirmPlanSet(M3_PLAN_SET_ID);
+    const snapshot = f.getRecord()?.confirmed_snapshot as { preparation: { sources: Array<{ document_id: string; page_count: number | null }> } };
+    expect(snapshot.preparation.sources.find((source) => source.document_id === f.file.id)?.page_count).toBe(f.file.page_count);
+  });
+
   // A page count the dossier does not know leaves the readiness unable to see it; the worker refuses the page.
   it("tells the member a plan page selection the file does not have, and confirms nothing", async () => {
     const f = fixture();

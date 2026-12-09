@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TakeoffCountMark } from "./count-marks";
 import {
+  shownSearchProposal,
   countSymbolSimilarity,
   countMarkEventLabel,
   countMarkOriginLabel,
@@ -347,5 +348,19 @@ describe("the similarity of a symbol search's proposal", () => {
     expect(countSymbolSimilarity({ confidence: 0.8923, method: "symbol_raster" })).toBe("89 %");
     expect(countSymbolSimilarity({ confidence: 1, method: "symbol_vector" })).toBeNull();
     expect(countSymbolSimilarity({ confidence: null, method: "symbol_raster" })).toBeNull();
+  });
+});
+
+describe("the proposals of the symbol search shown", () => {
+  const example = { answerId: "a", page: 7, box: { x0: 0.1, y0: 0.4, x1: 0.2, y1: 0.5 } };
+  const of = (ref: string, publishedAt: string, proofExample: typeof example | null) => ({ mark: { proposals: [{
+    method: "symbol_vector", sourceRef: ref, publishedAt, ...(proofExample ? { symbolProof: { example: proofExample } } : {}),
+  }] } as unknown as TakeoffCountMark });
+  it("keeps the latest search of its example, never another example's nor a copy without proof", () => {
+    const marks = [of("example:1", "2026-11-20T10:00:00Z", example), of("example:2", "2026-11-22T10:00:00Z", example),
+      of("example:3", "2026-11-23T10:00:00Z", { ...example, box: { ...example.box, x0: 0.11 } }), of("example:4", "2026-11-24T10:00:00Z", null)];
+    const ofSearch = shownSearchProposal(marks, example);
+    expect(marks.map(({ mark }) => ofSearch(mark)?.sourceRef ?? null)).toEqual([null, "example:2", null, null]);
+    expect(shownSearchProposal(marks.slice(2), example)(marks[2]!.mark)).toBeUndefined();
   });
 });

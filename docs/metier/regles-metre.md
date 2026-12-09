@@ -30,6 +30,8 @@ Un repère désigne un objet physique, compté une seule fois pour un seul poste
 
 Le chiffreur choisit la quantité à vendre si la mesure et le décompte vérifié divergent. Pour une longueur ou une surface, les repères vérifiés servent à localiser les objets. Un total indivisible demande une lecture qui en couvre tout le périmètre pour justifier son remplacement.
 
+« Symboles identiques » et la recherche par exemple ne comptent une copie que si elle reprend le symbole entier : même tracé, même couleur de trait, même taille à 15 % près, même remplissage et même texte intérieur, sans tenir compte de la casse ni des espaces. Une copie au texte ou aux traits intérieurs différents est écartée et seulement dénombrée, par exemple une bulle « 2 » pour une bulle « 1 » ou un « 4 » qui reprend le jambage du « 1 ». Une copie d’une autre couleur ou d’un autre gris, d’une autre taille, pleine au lieu de creuse ou l’inverse, ou sans le texte du modèle devient une question. Elle n’est jamais comptée d’office. La taille se juge sur celle que partagent la plupart des copies de la feuille. Elle se juge sur celle du modèle quand une autre copie la partage. La revue présente au plus 40 questions par feuille, les plus probables d’abord, et annonce les autres. « Écarter tous les douteux » et « Ne garder que ce repère » retirent d’un geste les repères concernés avec le motif « Pas ce poste ». Ils ne touchent que les repères de la recherche affichée, jamais ceux d’une recherche précédente du même poste sur la feuille. Le geste demande confirmation quand il efface des réponses déjà données et dit combien.
+
 ### Tableau des postes
 
 Les motifs de revue expliquent pourquoi la mesure est retenue ou écartée. Une saisie complémentaire garde ce qui la fonde et sa portée, plan ou affaire. Inclure une hypothèse engage le chiffreur sur une quantité qui reste à confirmer.
@@ -131,6 +133,17 @@ La présence d’un diamètre et d’un matériau lus a déjà laissé passer de
 ### Passe vision ciblée
 
 Le recadrage entoure les tronçons pour rendre les libellés lisibles. Un total trop étalé ferait revoir presque toute la feuille et risquerait de faire réécrire tous ses tronçons à partir d’une seule réponse. Une correction par le modèle reste incertaine.
+
+## Liaisons verticales
+
+La rubrique « Liaisons verticales » des métrés de l’affaire déclare à la main les chutes, colonnes montantes et colonnes sèches (`EU.1`, `CS.B1`), rangées par gaine (« GT n ») ou hors gaine. Une liaison se découpe en tronçons entre deux niveaux du bâtiment validés au cadrage.
+
+- Hauteur : la différence des deux altitudes, dans le même bâtiment et le même référentiel ; sinon « à compléter », ou la hauteur saisie. Des natures différentes (fini, brut) sont signalées.
+- Longueur : hauteur plus complément, arrondie une fois au centimètre (demi vers le haut) ; les totaux additionnent ces longueurs arrondies. Dalles traversées : écart des rangs, une de moins quand le tronçon s’arrête sous la dalle haute.
+- Un niveau retiré de la pile garde son nom sur le tronçon, qui sort des totaux. Un tracé que la pile rend descendant ou chevauchant sort ses tronçons des totaux et s’enregistre tel quel ; un tracé nouveau ou modifié invalide est signalé sur sa liaison et bloque l’enregistrement.
+- Totaux par nature, matériau et diamètre, pour l’affaire et sous chaque gaine. La casse et les espaces ne séparent pas une ligne. Un diamètre garde sa famille : « Ø », « ⌀ », « diam. » ou « diamètre » d’un côté, « DN » de l’autre, un nombre seul à part ; « mm » final ignoré. Chaque ligne dit ses tronçons à compléter.
+- L’enregistrement vérifie la révision de la rubrique et celle de la pile.
+- Reprise dans un poste, depuis son détail (« Liaisons verticales » dans « Obtenir la quantité ») : une ligne est cochée seulement si le poste donne matériau et diamètre, tous deux les siens (diamètre dans sa famille : « DN 100 » ne coche ni « Ø100 » ni « 100 »), et sa nature : le réseau que nomme le poste, sinon celui en tête de son libellé ; sans réseau lu, ou avec plusieurs, rien. Un poste en longueur reprend leur longueur, au centimètre comme la rubrique l’affiche ; un poste compté à la pièce, leurs dalles traversées (jamais un forfait, un ensemble ou un lot). Les tronçons à compléter n’y sont pas et sont signalés. Le total passe par la saisie confirmée, en calcul documenté, sa note nommant lignes, gaine (numéro et libellé) et révisions. Ensuite le poste dit si la rubrique donne la même quantité, sinon propose de remplacer la saisie, par le dialogue quand des tronçons sont à compléter ; une ligne disparue ou une gaine qui n’est plus la même est nommée, sans chiffre. Rien n’atteint le devis sans cette saisie.
 
 ## Règles à couvrir par des tests
 

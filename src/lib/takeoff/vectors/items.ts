@@ -14,7 +14,8 @@ import { supportsPrintedAreaComparison, surfaceBasis } from "@/lib/takeoff/quant
 // whose closed polygon was found or whose floor was filled between walls
 // (« m2 », protective quantity only for an explicitly comparable net-floor label;
 // geometry and rule inputs retain the independent measured area). The designation prints the network's code as plans and devis do
-// (EU/EV for EUV), the material and « DN n », so that the bench reads the same
+// (EU/EV for EUV), the sub-network its labels print after it (« EF · EF-Nord », measure.ts rule 23), the material and
+// « DN n », so that the bench reads the same
 // key as from a level C answer. A run whose label says it is insulated adds
 // an insulation item of the same length (« HW calorifuge DN 35 »). Confidence (TI-749): a length carries the doubts
 // of its total (vectors/doubts.ts), its insulation the same ones; 0.9 when none of them is retained by the confidence
@@ -67,9 +68,17 @@ export function inheritedBranchEvidence(runs: readonly NetworkRun[], denominator
   const shown = metres.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return ` Dont ${shown} m de dérivations au diamètre de la conduite qu’elles quittent, à vérifier.`;
 }
-export function vectorNetworkDesignation(network: keyof typeof NETWORKS, material: string | null, size: string | null) {
+/**
+ * The network of a vector line as its designation prints it: its code (« EU/EV » for EUV), then the sub-network its
+ * labels print, as printed (« EF · EF-Nord »), so that every reader of a designation still reads the network first.
+ */
+export function vectorNetworkName(network: keyof typeof NETWORKS, subNetwork?: string | null) {
+  const code = NETWORKS[network].aliases[0];
+  return subNetwork ? `${code} · ${subNetwork}` : code;
+}
+export function vectorNetworkDesignation(network: keyof typeof NETWORKS, material: string | null, size: string | null, subNetwork?: string | null) {
   const label = material ? MATERIAL_LABELS[material] ?? material : null;
-  return [NETWORKS[network].aliases[0], label, size].filter(Boolean).join(" ");
+  return [vectorNetworkName(network, subNetwork), label, size].filter(Boolean).join(" ");
 }
 
 function round(value: number, digits: number) {
@@ -93,9 +102,10 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     if (total.length_m === null || total.length_m < 0.01) continue;
     const zone = total.scale_zone === undefined ? undefined : reading.scale.zones?.[total.scale_zone];
     const scale = zone ? `1/${zone.denominator} · ${zone.title}` : pageScale;
-    const code = NETWORKS[total.network].aliases[0];
+    const code = vectorNetworkName(total.network, total.subNetwork);
     const size = total.dn === null ? null : printedSize(total.dn, total.notation);
-    const designation = total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT : vectorNetworkDesignation(total.network, total.material, size);
+    const designation = total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT
+      : vectorNetworkDesignation(total.network, total.material, size, total.subNetwork);
     const totalDoubts = vectorTotalDoubts(reading, total);
     const confidence = vectorLineConfidence(totalDoubts);
     // The denominator the measure read this total at (pipeline.ts): its zone's, else the page's.

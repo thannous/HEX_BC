@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { bareKeyMayDecide, WorkspaceRailWindow, WorkspaceToolbarSeparator, WorkspaceToolButton, WorkspaceToolSet } from "@/components/workspace";
 import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
-import { HAND_FILL_TAKEN_SENTENCES, HAND_MEASURE_MIN_POINTS, HAND_MEASURE_SENTENCES as SAY, HAND_MEASURE_WORDS, type HandGesture,
-  type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
+import { HAND_FILL_TAKEN_SENTENCES, HAND_MEASURE_GESTURES, HAND_MEASURE_MIN_POINTS, HAND_MEASURE_SENTENCES as SAY, HAND_MEASURE_WORDS,
+  type HandGesture, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import { formatPlanTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
@@ -40,17 +40,56 @@ export const HAND_GESTURE_TOOLS: Record<HandGesture, { label: (measure: HandMeas
 type Translate = (value: string) => string;
 const valueWords = (value: PlanTraceValue | null, uiText: Translate) => (value ? "refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value) : null);
 
+export type HandMeasuresUnavailable = {
+  /** Known measure of the poste when it is a metric length or m²; null when the unit does not support hand tracing. */
+  measure: HandMeasure | null;
+  /** Short French sentence explaining why tracing cannot currently be used. */
+  reason: string;
+};
+
+/**
+ * Why a member inside HandMeasuresScope cannot trace right now; returns `null` when tracing tools are available.
+ */
+export function handEditUnavailableReason(hand: Pick<HandMeasuresContextValue, "status" | "canEdit" | "readOnly" | "frozen" | "pointingBlocked">): string | null {
+  if (hand.status === "refused") {
+    return hand.readOnly ?? "Droits insuffisants : le tracé sur ce plan n’est pas autorisé.";
+  }
+  if (hand.status === "loading") {
+    return "Chargement des tracés du plan…";
+  }
+  if (hand.status === "error") {
+    return "Les tracés n’ont pas pu être lus : ouvrez « Mesures à la main » pour réessayer.";
+  }
+  if (hand.pointingBlocked) {
+    return hand.pointingBlocked;
+  }
+  if (hand.frozen) {
+    return "Ce métré a été envoyé en devis : les tracés sur le plan sont verrouillés.";
+  }
+  if (hand.readOnly) {
+    return hand.readOnly;
+  }
+  if (!hand.canEdit) {
+    return "Le tracé n’est pas disponible en modification.";
+  }
+  return null;
+}
+
 /**
  * The hand measures' commands in the plan's toolbar, one set read apart from the zoom, worded where the frame is wide
- * enough: the gestures of the poste's measure for a member who may draw (« Tracer une longueur » and « Suivre un trait du
- * plan », or « Tracer une surface » and « Remplir une zone » on a poste in m²; pressed while on; L, U and Z from the work,
- * as bareKeyMayDecide allows), and « Mesures à la main », the disclosure of the panel. « Remplir une zone » is dimmed on
- * a page whose strokes cannot be read, the reason in its name and tooltip; pressed anyway, the card says it. From the work, Escape
- * cancels the stroke in progress, then leaves the tool; Ctrl/⌘ + Z takes the last point back while one is laid.
+ * enough: the gestures of the poste's measure (« Tracer une longueur » and « Suivre un trait du plan », or
+ * « Tracer une surface » and « Remplir une zone » on a poste in m²; pressed while on; L, U and Z from the work,
+ * as bareKeyMayDecide allows), and « Mesures à la main », the disclosure of the panel. When tracing is unavailable or
+ * read-only, the buttons stay rendered and dimmed (`aria-disabled="true"`) with the reason in their accessible name,
+ * tooltip, and tap/press feedback (`onDisabledPress` or `hand.inform`).
  * `rail`: in the detail's start rail (from 64rem), the gestures' tools alone, as icons; the panel's disclosure is then
  * HandMeasuresWindowButton, in the end rail. The keys are bound by whichever of the two is shown.
  */
-export function HandMeasuresToolbarTools({ rail = false }: { rail?: boolean } = {}) {
+export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onDisabledPress }: {
+  rail?: boolean;
+  unavailable?: HandMeasuresUnavailable | null;
+  onDisabledPress?: (reason: string) => void;
+} = {}) {
   const hand = useHandMeasures();
   // Names and words of the tools are props of the kit's parts: translated here, where the catalogue reads them.
   const { text: uiText } = useUiLanguage();
@@ -84,18 +123,46 @@ export function HandMeasuresToolbarTools({ rail = false }: { rail?: boolean } = 
     document.addEventListener("keydown", listener);
     return () => document.removeEventListener("keydown", listener);
   }, []);
-  if (!hand || hand.status === "refused") return <span ref={anchor} hidden />;
+  if (!hand) {
+    if (!unavailable) return <span ref={anchor} hidden />;
+    const reason = uiText(unavailable.reason);
+    const notify = () => onDisabledPress?.(reason);
+    const measure = unavailable.measure;
+    const fallbackTools = measure ? HAND_MEASURE_GESTURES[measure].map((gesture) => {
+      const { label, text, icon } = HAND_GESTURE_TOOLS[gesture];
+      return <WorkspaceToolButton key={gesture} label={`${uiText(label(measure))} · ${reason}`}
+        text={rail ? undefined : uiText(text)} disabled onDisabledPress={notify}
+        icon={icon} onClick={() => {}} />;
+    }) : (
+      <WorkspaceToolButton label={`${uiText("Tracer sur le plan")} · ${reason}`}
+        text={rail ? undefined : uiText("Tracer")} disabled onDisabledPress={notify}
+        icon={<PenLine aria-hidden="true" />} onClick={() => {}} />
+    );
+    if (rail) return <><span ref={anchor} hidden />{fallbackTools}</>;
+    return (
+      <>
+        <span ref={anchor} hidden />
+        <WorkspaceToolbarSeparator />
+        <WorkspaceToolSet label={uiText("Mesure à la main")}>
+          {fallbackTools}
+        </WorkspaceToolSet>
+      </>
+    );
+  }
   const { tool, scaleFirst } = hand;
-  const tools = hand.canEdit ? hand.gestures.map((gesture) => {
+  const editReason = handEditUnavailableReason(hand);
+  const tools = hand.gestures.map((gesture) => {
     const { label, text, icon } = HAND_GESTURE_TOOLS[gesture];
-    const on = tool === gesture || scaleFirst === gesture;
-    // Dimmed, it stays focusable (the toolbar's aria-disabled) with its tooltip: why is read in its name, and said on the
-    // card when Z asks for it (a press of a dimmed button does nothing).
-    const refusal = gesture === "fill" && !on ? hand.fill.refusal : null;
-    const name = refusal ? `${uiText(label(hand.measure))} · ${uiText(refusal)}` : uiText(label(hand.measure));
-    return <WorkspaceToolButton key={gesture} label={name} text={rail ? undefined : uiText(text)} disabled={Boolean(refusal)}
-      shortcut={HAND_MEASURES_KEYS[gesture]} icon={icon} pressed={on} onClick={() => hand.setTool(on ? null : gesture)} />;
-  }) : null;
+    const on = !editReason && (tool === gesture || scaleFirst === gesture);
+    // Dimmed, it stays focusable (the toolbar's aria-disabled) with its tooltip: why is read in its name, and surfaced on tap/press.
+    const refusal = editReason ?? (gesture === "fill" && !on ? hand.fill.refusal : null);
+    const reason = refusal ? uiText(refusal) : null;
+    const name = reason ? `${uiText(label(hand.measure))} · ${reason}` : uiText(label(hand.measure));
+    return <WorkspaceToolButton key={gesture} label={name} text={rail ? undefined : uiText(text)} disabled={Boolean(reason)}
+      onDisabledPress={reason ? () => (onDisabledPress ? onDisabledPress(reason) : hand.inform(reason)) : undefined}
+      shortcut={reason ? undefined : HAND_MEASURES_KEYS[gesture]} icon={icon} pressed={on}
+      onClick={reason ? () => {} : () => hand.setTool(on ? null : gesture)} />;
+  });
   if (rail) return <><span ref={anchor} hidden />{tools}</>;
   return (
     <>
@@ -103,8 +170,10 @@ export function HandMeasuresToolbarTools({ rail = false }: { rail?: boolean } = 
       <WorkspaceToolbarSeparator />
       <WorkspaceToolSet label={uiText("Mesure à la main")}>
         {tools}
-        <WorkspaceToolButton label={uiText("Mesures à la main")} text={uiText("Mesures")} icon={<Ruler />} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
-          onClick={() => hand.panel.set(!hand.panel.open)} />
+        {hand.status !== "refused" ? (
+          <WorkspaceToolButton label={uiText("Mesures à la main")} text={uiText("Mesures")} icon={<Ruler />} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
+            onClick={() => hand.panel.set(!hand.panel.open)} />
+        ) : null}
       </WorkspaceToolSet>
     </>
   );

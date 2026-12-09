@@ -73,6 +73,12 @@ export const symbolSearchReportSchema = z.strictObject({
       page,
       status: symbolSearchPageStatusSchema,
       matches: z.number().int().nonnegative(),
+      doubtful: z.number().int().nonnegative().optional()
+        .describe("Parmi les repères proposés, les copies douteuses : autre plume, autre taille, rempli ou texte à vérifier."),
+      unpresented: z.number().int().nonnegative().optional()
+        .describe("Copies douteuses au-delà des 40 proposées, les moins probables : annoncées, jamais proposées."),
+      setAside: z.number().int().nonnegative().optional()
+        .describe("Copies de même contour écartées, leur texte intérieur différant de celui de l’exemple."),
     })),
     omitted: z.number().int().nonnegative().optional(),
   })),

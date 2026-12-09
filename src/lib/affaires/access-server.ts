@@ -114,3 +114,20 @@ export async function requireAffaireAccess(
 
   return { context, project };
 }
+
+/**
+ * Whether the signed-in member may write this affaire's item list (admin or owner engineer on an active affaire),
+ * sharing the request-memoized project lookup with other checks in the same render.
+ */
+export async function canWriteAffaireItemList(projectId: string): Promise<boolean> {
+  try {
+    const { context, project } = await checkRequestAffaireAccess(projectId, "write");
+    return Boolean(
+      project
+        && !project.is_archived
+        && (context.tenantRole === "admin" || (context.tenantRole === "engineer" && project.user_id === context.userId)),
+    );
+  } catch {
+    return false;
+  }
+}

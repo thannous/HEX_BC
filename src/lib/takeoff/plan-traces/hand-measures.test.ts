@@ -21,6 +21,7 @@ import {
   HAND_MEASURE_SENTENCES,
   HAND_MEASURE_WORDS,
   handMeasuresOffered,
+  handMeasuresUnavailableReason,
   isHandMeasureUnit,
   offMeasureSentence,
   pageScaleFrozen,
@@ -609,5 +610,59 @@ describe("where the detail of a poste offers the hand measures", () => {
       { unit: "u" }, { unit: "Ft" }, { unit: "cm2" }, { unit: "ha" }, { unit: null }, { documentUnavailable: true }, { contentSha256: null }, { planFileId: null }]) {
       expect(handMeasuresOffered({ ...offered, ...change })).toBe(false);
     }
+  });
+
+  it("explains why tracing is unavailable in priority order, or returns null when offered", () => {
+    expect(handMeasuresUnavailableReason(offered)).toBeNull();
+    expect(handMeasuresUnavailableReason({ ...offered, unit: "m²" })).toBeNull();
+    expect(handMeasuresUnavailableReason({
+      ...offered, sentRevision: true, earlierReading: true, hidden: true, blocked: true, unit: "u",
+    })).toBe("Ce métré a été envoyé en devis : le tracé sur le plan est verrouillé.");
+    expect(handMeasuresUnavailableReason({ ...offered, earlierReading: true, hidden: true })).toBe(
+      "Une lecture plus récente remplace celle-ci : le tracé est désactivé sur une lecture antérieure.");
+    expect(handMeasuresUnavailableReason({ ...offered, hidden: true, blocked: true })).toBe(
+      "Ce poste est masqué : affichez-le pour tracer sur le plan.");
+    expect(handMeasuresUnavailableReason({ ...offered, blocked: true })).toBe(
+      "Ce poste ne peut pas être lu sur ce plan pour le moment : le tracé est désactivé.");
+    expect(handMeasuresUnavailableReason({ ...offered, documentUnavailable: true, unit: "u" })).toBe(
+      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+    expect(handMeasuresUnavailableReason({ ...offered, contentSha256: null })).toBe(
+      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+    expect(handMeasuresUnavailableReason({ ...offered, planFileId: null })).toBe(
+      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+    // The dossier's copy (no reading of the poste on it): its digest is the confirmed preparation's, or it is not confirmed.
+    expect(handMeasuresUnavailableReason({ ...offered, dossier: true, pageCount: 2 })).toBeNull();
+    expect(handMeasuresOffered({ ...offered, dossier: true, pageCount: 2 })).toBe(true);
+    // Its last page unknown (no source counted it): the writer would refuse page 1, so no
+    // tracé is offered, and the member is told to launch its analysis, which records its count.
+    for (const pageCount of [null, undefined, 0]) {
+      expect(handMeasuresOffered({ ...offered, dossier: true, pageCount }), String(pageCount)).toBe(false);
+      expect(handMeasuresUnavailableReason({ ...offered, dossier: true, pageCount }), String(pageCount)).toBe(
+        "Le nombre de pages de ce plan n’est pas connu : lancez son analyse depuis « Préparer le métré », puis tracez dessus.");
+    }
+    // A reading's sealed copy keeps its own bound, checked by the writer: no page count is asked of it here.
+    expect(handMeasuresOffered({ ...offered, pageCount: null })).toBe(true);
+    expect(handMeasuresUnavailableReason({ ...offered, dossier: true, contentSha256: null })).toBe(
+      "Ce poste n’a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.");
+    expect(handMeasuresUnavailableReason({ ...offered, dossier: true, contentSha256: null, documentUnavailable: true })).toBe(
+      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+    expect(handMeasuresUnavailableReason({ ...offered, unit: "u" })).toBe(
+      "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).");
+    expect(handMeasuresUnavailableReason({ ...offered, unit: null })).toBe(
+      "Le tracé s’applique aux postes mesurés en longueur (m, cm, mm) ou en surface (m²).");
+    // A poste no reading covered has no sealed copy: the reason names the reading it lacks, never the plan.
+    const unsealed = { ...offered, contentSha256: null, planFileId: null };
+    expect(handMeasuresUnavailableReason({ ...unsealed, unread: "any" })).toBe(
+      "Ce poste n’a encore été lu sur aucun plan : le tracé à la main se fait sur le plan d’une lecture du métré.");
+    expect(handMeasuresUnavailableReason({ ...unsealed, unread: "plan" })).toBe(
+      "Ce poste n’a pas encore été lu sur ce plan : confirmez le plan dans « Paramètres du métré » pour tracer dessus.");
+    // On a plan no reading answered, the dossier's copy the confirmed preparation names is traced on.
+    expect(handMeasuresUnavailableReason({ ...offered, unread: "plan", dossier: true, pageCount: 2 })).toBeNull();
+    // A reading would not bring the tracé to a counted poste: its unit stays the reason.
+    expect(handMeasuresUnavailableReason({ ...unsealed, unread: "any", unit: "u" })).toBe(
+      "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).");
+    // What stops the tracé on any poste still comes first.
+    expect(handMeasuresUnavailableReason({ ...unsealed, unread: "plan", hidden: true })).toBe(
+      "Ce poste est masqué : affichez-le pour tracer sur le plan.");
   });
 });

@@ -9,7 +9,8 @@ import { stripAccents } from "@/lib/text/fold";
 // worker and never by the user:
 // - a vector line (TI-662) gives its geometry's network, material and size, the
 //   size with the notation its plan label prints (« DN 100 », « Ø 110 »:
-//   TI-683, D7), never rewritten into one another;
+//   TI-683, D7), never rewritten into one another, and the sub-network its
+//   labels print when they print one (optional: inputs of before stay valid);
 // - any other line (levels B and C, the model's answer) is read in its
 //   designation, category and evidence by the bench's deterministic reader
 //   (item-keys.ts, the DN through price-reuse-matching.ts and the diameter
@@ -167,6 +168,8 @@ function severalSizes(designation: string, network: NetworkCode | null, material
 export type VectorLine = {
   kind: "network" | "insulation" | "surface";
   network: NetworkCode | null;
+  /** The sub-network the plan labels print (vectors/measure.ts rule 23); absent or null without one. */
+  subNetwork?: string | null;
   material: MaterialCode | null;
   dn: number | null;
   /** The notation the plan label prints the size in; absent or null when it is not known (a reading of before TI-683). */
@@ -185,7 +188,7 @@ export function ruleInputsFromVector(line: VectorLine): TakeoffRuleInputs {
   const withoutNotation = line.dn !== null && (line.notation ?? null) === null;
   return {
     version: withoutNotation ? VECTOR_SIZE_WITHOUT_NOTATION_VERSION : TAKEOFF_RULE_INPUTS_VERSION,
-    source: "vector", kind: line.kind, network: line.network, material: line.material,
+    source: "vector", kind: line.kind, network: line.network, ...(line.subNetwork && { sub_network: line.subNetwork }), material: line.material,
     dn: line.dn === null ? null : printedVectorSize(line.dn, line.notation), non_observable: null, model_quantity: line.quantity,
     ...(line.kind === "surface" ? { room: line.room ?? null, printed_m2: line.printed_m2 ?? null } : {}),
   };
@@ -197,14 +200,15 @@ export function ruleInputsFromVector(line: VectorLine): TakeoffRuleInputs {
  */
 export function ruleInputsFromVectorRecord(record: {
   item: { quantity: number };
-  geometry: { kind: VectorLine["kind"]; network: NetworkCode | null; material: MaterialCode | null; dn: number | null; area_m2?: number | null };
+  geometry: { kind: VectorLine["kind"]; network: NetworkCode | null; sub_network?: string; material: MaterialCode | null; dn: number | null;
+    area_m2?: number | null };
   room?: { label: string; printed_m2: number };
   notation?: SizeNotation | null;
 }): TakeoffRuleInputs {
   const { item, geometry } = record;
   if (geometry.kind !== "surface") {
-    return ruleInputsFromVector({ kind: geometry.kind, network: geometry.network, material: geometry.material, dn: geometry.dn,
-      notation: record.notation, quantity: item.quantity });
+    return ruleInputsFromVector({ kind: geometry.kind, network: geometry.network, subNetwork: geometry.sub_network, material: geometry.material,
+      dn: geometry.dn, notation: record.notation, quantity: item.quantity });
   }
   return ruleInputsFromVector({ kind: "surface", network: null, material: null, dn: null,
     quantity: record.geometry.area_m2 ?? item.quantity,

@@ -249,6 +249,17 @@ export function EstimateEditorTableChrome({
     onColumnResizeKeyDown,
     onColumnResizeReset,
   };
+  // The supplier is a supply column: its header sits where the grid's tracks and every row's cells put it, after « K FO »
+  // and before the labour columns. The header's cells are only reordered for an order the member chose
+  // (EstimateOrderedCells), so their order here is the default order's.
+  const supplierHeader = visibleColumns.has("supplier") ? (
+    <ResizableColumnHeader
+      columnId="supplier"
+      label="Fournisseur"
+      className="estimate-col--fo"
+      {...columnResizeHandlers}
+    />
+  ) : null;
   const priceBreakdownSpan =
     (visibleColumns.has("ds") ? 1 : 0) +
     (visibleColumns.has("marge") ? 1 : 0) +
@@ -454,6 +465,7 @@ export function EstimateEditorTableChrome({
                     className="estimate-col--fo"
                     {...columnResizeHandlers}
                   />
+                  {supplierHeader}
                   <ResizableColumnHeader
                     columnId="h_mo_majoration"
                     label="Majoration MO (%)"
@@ -529,6 +541,7 @@ export function EstimateEditorTableChrome({
                       {...columnResizeHandlers}
                     />
                   ) : null}
+                  {supplierHeader}
                   <ResizableColumnHeader
                     columnId="labor_hours"
                     label={`h MO${hoursSuffix}`}
@@ -562,14 +575,6 @@ export function EstimateEditorTableChrome({
                   ) : null}
                 </>
               )}
-              {visibleColumns.has("supplier") ? (
-                <ResizableColumnHeader
-                  columnId="supplier"
-                  label="Fournisseur"
-                  className="estimate-col--fo"
-                  {...columnResizeHandlers}
-                />
-              ) : null}
               {/* EST-E15 increment 1 — sous-detail de prix, en lecture seule. */}
               {visibleColumns.has("ds") ? (
                 <ResizableColumnHeader

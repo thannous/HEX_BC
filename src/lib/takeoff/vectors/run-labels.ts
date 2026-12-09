@@ -9,6 +9,7 @@ import { runLabelTargets } from "@/lib/takeoff/vectors/pipe-callouts";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
 import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
+import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 export const fitsNetwork = (run: Pick<Run, "network" | "candidates">, network: NetworkCode | null) => network === null || run.network === network
   || run.candidates.includes(network) || (run.network !== null && commonNetwork([run.network, network]) === run.network);
@@ -90,12 +91,39 @@ function places(values: readonly number[]) {
   return groups.map((group) => group.reduce((sum, value) => sum + value, 0) / group.length);
 }
 
-const valueOf = (block: LabelBlock) => (block.label.dn === null ? null
-  : JSON.stringify([block.label.dn, block.label.notation, block.label.material, block.label.insulated]));
+// The sub-network a label prints (vocabulary.ts subNetworkOfLabel), folded: two sub-networks of one network on one run
+// cut it as two sizes would, or make it a conflict where they are printed at one place.
+const valueOf = (block: LabelBlock) => {
+  if (block.label.dn === null) return null;
+  const subNetwork = subNetworkOfLabel(block.text, block.label.network);
+  return JSON.stringify([block.label.dn, block.label.notation, block.label.material, block.label.insulated,
+    subNetwork === null ? null : foldSubNetwork(subNetwork)]);
+};
 
-/** Whether the DN-bearing labels of a piece disagree (DN, its notation, material or insulation). */
+/** The sub-network a label prints, folded, whether or not it gives a DN; null without one. */
+const subNetworkOf = (block: LabelBlock) => {
+  const subNetwork = subNetworkOfLabel(block.text, block.label.network);
+  return subNetwork === null ? null : foldSubNetwork(subNetwork);
+};
+
+/**
+ * Whether the labels of a piece disagree: its DN-bearing labels (DN, its notation, material, insulation or sub-network),
+ * or two sub-networks printed on it, with or without a DN.
+ */
 function disagree(labels: readonly Attachment[]) {
-  return new Set(labels.map((entry) => valueOf(entry.block)).filter((value) => value !== null)).size > 1;
+  return new Set(labels.map((entry) => valueOf(entry.block)).filter((value) => value !== null)).size > 1
+    || new Set(labels.flatMap((entry) => subNetworkOf(entry.block) ?? [])).size > 1;
+}
+
+/**
+ * Whether two consecutive groups of labels part the run: their DN-bearing labels differ, or the sub-networks they print
+ * differ (a label without DN cuts by its sub-network alone; the size then reaches its part from the other: size-spread.ts).
+ */
+function parts(left: readonly Attachment[], right: readonly Attachment[]) {
+  const sized = (group: readonly Attachment[]) => group.filter((entry) => valueOf(entry.block) !== null);
+  const subNetworks = (group: readonly Attachment[]) => [...new Set(group.map((entry) => subNetworkOf(entry.block) ?? ""))].sort().join("|");
+  return (sized(left).length > 0 && sized(right).length > 0 && valuesOf(sized(left)) !== valuesOf(sized(right)))
+    || subNetworks(left) !== subNetworks(right);
 }
 
 /** Whether labels held at a detached tint disagree: they give a DN and its notation, nothing else. */
@@ -106,9 +134,10 @@ const heldDisagree = (labels: readonly Attachment[]) =>
 const valuesOf = (cluster: readonly Attachment[]) => [...new Set(cluster.map((entry) => valueOf(entry.block)))].sort().join("|");
 
 /**
- * Runs cut where their labels change DN, material or insulation. A label held at a detached tint (`heldTint`) is fallback
+ * Runs cut where their labels change DN, material, insulation or sub-network. A label held at a detached tint (`heldTint`) is fallback
  * evidence: it never cuts a run, and a piece holding a label attached directly drops it; a piece with held labels alone
- * takes them, « conflict » when their DN differ. The DN-bearing labels are grouped by place: each
+ * takes them, « conflict » when their DN differ. The DN-bearing labels, and those printing a sub-network without a DN,
+ * are grouped by place (consecutive groups part the run as `parts` says): each
  * within LABEL_CUT_MIN_PT of the previous one along the run (printed at the same place, above and below) is in its
  * group. Between two consecutive groups of different values, the run is cut at the stroke end nearest the middle of
  * their facing labels, or at that middle when no stroke ends between them (no cut when it falls off the run). A
@@ -129,14 +158,14 @@ export function splitAtLabelChanges(runs: readonly Run[], labels: ReadonlyArray<
     }
     const groups: Attachment[][] = [];
     for (const entry of own) {
-      if (valueOf(entry.block) === null) continue;
+      if (valueOf(entry.block) === null && subNetworkOf(entry.block) === null) continue;
       const last = groups[groups.length - 1];
       if (last && entry.t - last[last.length - 1].t <= LABEL_CUT_MIN_PT) last.push(entry);
       else groups.push([entry]);
     }
     const cuts: number[] = [];
     for (let index = 1; index < groups.length; index += 1) {
-      if (valuesOf(groups[index - 1]) === valuesOf(groups[index])) continue;
+      if (!parts(groups[index - 1], groups[index])) continue;
       const left = groups[index - 1][groups[index - 1].length - 1], right = groups[index][0];
       const low = Math.max(left.t, run.a + RUN_GAP_PT), high = Math.min(right.t, run.b - RUN_GAP_PT);
       const middle = (left.t + right.t) / 2;

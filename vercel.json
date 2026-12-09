@@ -1,6 +1,14 @@
 {
   "buildCommand": "MERGEONE_SKIP_BUILD_TYPECHECK=1 npm run build:compile",
   "regions": ["fra1"],
+  "functions": {
+    "src/app/api/affaires/*/takeoff/count-marks/symbol-search/route.ts": {
+      "supportsCancellation": true
+    },
+    "src/app/api/affaires/*/takeoff/count-marks/identical-symbols/route.ts": {
+      "supportsCancellation": true
+    }
+  },
   "git": {
     "deploymentEnabled": false
   }

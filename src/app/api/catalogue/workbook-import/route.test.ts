@@ -44,7 +44,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  * 13. (TI-711) A supply type chosen in the screen is ignored, replaces the type of another code, is accepted
  *     although it belongs to another company, or the preview does not list the company's types to choose from.
  * 14. (TI-711) An article the catalogue already holds with another reference price or unit is modified, or the
- *     preview does not say the gap; an empty workbook price or a defaulted unit is reported as a gap.
+ *     preview does not say the gap; an empty workbook price, a defaulted unit or a unit read in the designation is
+ *     reported as a gap.
  * 15. (TI-711) The drafts do not carry the import they come from (nothing to validate together or to undo), an
  *     import is opened for a preview or for nothing to create, or a refused opening still writes drafts.
  * 16. (TI-711) The supply type the office gave to the articles of given rows is ignored, or does not come before
@@ -472,8 +473,8 @@ describe("POST /api/catalogue/workbook-import", () => {
       article({ "ID": "Tub.X4so.20", "Caractéristique": "Tube", "Matériau": "Inox 304L soudé", "Type FO": "I4L", "PR. FO": 8.4 }),
       // The same price in another unit; the archived twin is named as archived.
       article({ "ID": "Bri.X.50", "Caractéristique": "Bride plate", "Matériau": "Inox 304L soudé", "Unité": "ml", "PR. FO": 7 }),
-      // No price and no unit in the workbook: nothing to compare.
-      article({ "ID": "Cou.X4so.20", "Caractéristique": "Coude 90°", "Matériau": "Inox 304L soudé", "Unité": "" }),
+      // No price and no unit in the workbook, only one read at the end of its designation: nothing to compare.
+      article({ "ID": "Cou.X4so.20", "Caractéristique": "Coude 90° (ml)", "Matériau": "Inox 304L soudé", "Unité": "" }),
     ];
 
     const preview = await importSheet(sheet, false);

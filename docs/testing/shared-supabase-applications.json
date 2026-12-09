@@ -1800,6 +1800,83 @@
         "Après application, les trois fonctions ont le corps du SQL fusionné (md5 8aa9491b3370288c94de8dc9fdd57d86, cfca305844b69a56c71b53244596cc91 et bb2351d9a72c09c90bb3e7c59e612f25) et search_path vide. public.publish_takeoff_item_answers et public.locate_takeoff_answer_count_marks restent SECURITY DEFINER, exécutables par service_role seulement ; private.takeoff_count_mark_labels_only reste une fonction immuable sans SECURITY DEFINER, exécutable par son seul propriétaire, comme le prévoit le SQL.",
         "Les conseillers de sécurité sont inchangés : les mêmes 188 avis dans les mêmes 4 catégories (48 INFO, 140 WARN). La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · annuler un lancement qui n’a pas démarré",
+      "migrations": [
+        "20261208222200_takeoff_launch_request_cancel"
+      ],
+      "checks": [
+        "La PR #1130 a été fusionnée dans main au commit 62d45771a avant l’application. https://github.com/thannous/HEX_BC/pull/1130",
+        "Le registre partagé est passé de 534 à 535 entrées ; l’empreinte des entrées antérieures est restée 862d11b39901942ac30630d58812ac89a16d27106565eb816c381b21a357d433.",
+        "La version 20261209010219 contient un seul bloc SQL de 8 322 octets dont le SHA-256 égale le fichier fusionné et son entrée du manifeste : a5adc947334913d9a7133c51afc866561a669d8cd94ebed3f9e0598078552244.",
+        "Le prévol a vérifié que 20261208201633_takeoff_count_mark_label_ocr était la dernière migration appliquée et 20261208222200_takeoff_launch_request_cancel absente, que public.cancel_takeoff_launch_request et public.takeoff_launch_request_can_cancel n’existaient pas, et que private.takeoff_launch_payer_eligible, private.lock_takeoff_launch_commands, private.takeoff_launch_request_open et private.record_takeoff_launch_audit existaient. Les trois contraintes remplacées (takeoff_launch_requests_reason_check, takeoff_launch_requests_superseded_check, audit_logs_action_check) admettaient chacune un sous-ensemble strict de leur nouvelle définition : le SQL ne fait que les élargir. Les 5 demandes de lancement étaient toutes closes. Aucune donnée supprimée ni réécrite, aucune colonne ni table retirée.",
+        "Après application, les deux contraintes de takeoff_launch_requests sont validées et admettent CANCELED_BY_MEMBER ; audit_logs_action_check admet takeoff.request.canceled et reste NOT VALID comme avant. Les deux fonctions sont SECURITY DEFINER, avec un search_path vide, exécutables par service_role seulement.",
+        "Les conseillers de sécurité sont inchangés : les mêmes 188 avis dans les mêmes 4 catégories (48 INFO, 140 WARN). La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Cadrage · niveaux du bâtiment",
+      "migrations": [
+        "20261208225734_takeoff_level_stacks"
+      ],
+      "checks": [
+        "La PR #1141 a été fusionnée dans main au commit 68cb00b7f avant l’application. https://github.com/thannous/HEX_BC/pull/1141",
+        "Le connecteur a confirmé le projet partagé, sain avant et après. Le registre est passé de 535 à 536 entrées. Avant application, la dernière entrée était 20261209010219 (20261208222200_takeoff_launch_request_cancel) et takeoff_level_stacks était absente. Pour les 535 entrées antérieures, les paires version et nom et les empreintes des tableaux SQL sont identiques avant et après. Le SHA-256 du tableau JSON compact de ces triplets, triés par version, est 07f23cf0a67026f814c632e5acb2a81fbbb5ba189cc484c1dafe7cc97d1304b9 dans les deux relevés.",
+        "La version distante 20261209014948, nommée takeoff_level_stacks, contient un seul bloc SQL de 42 507 octets, identique au fichier fusionné jusque dans le saut de ligne final. Le SHA-256 correspond au manifeste (211304f761ec5574fa00a4a1a9bed71f3a03e9a53a43663c377640c3a6e6b26c).",
+        "Le prévol a constaté l’absence des quatre tables et des onze fonctions créées, la présence de private.can_access_takeoff_scope(uuid, uuid, uuid, boolean) et l’index unique valide estimate_projects_id_tenant_key sur (id, tenant_id). Le SQL ne réécrit aucune donnée et ne change aucun droit sur les objets existants. Il crée les tables, les fonctions et leurs règles d’accès dans une transaction qui prend le verrou NOWAIT sur estimate_projects avec un délai de verrouillage de 5 s.",
+        "Après application, public.takeoff_level_stacks, public.takeoff_building_levels et public.takeoff_level_plans ont RLS actif et chacune une politique SELECT pour authenticated qui passe par private.can_access_takeoff_scope. Sur private.takeoff_level_reading_proposals, SELECT est refusé à PUBLIC, anon, authenticated et service_role. Les quatre tables contiennent chacune 0 ligne.",
+        "Les deux fonctions publiques sont SECURITY DEFINER avec un search_path vide. EXECUTE sur public.save_takeoff_level_stack est accordé à authenticated et refusé à PUBLIC, anon et service_role. Pour public.record_takeoff_level_reading_proposal, EXECUTE est accordé à service_role et refusé à PUBLIC, anon et authenticated. Les neuf fonctions privées sont inaccessibles en exécution à ces quatre rôles. Les contrôles après application ont été menés en lecture seule.",
+        "Les conseillers de sécurité sont passés de 188 à 189 avis dans les mêmes quatre catégories (48 INFO, 141 WARN après application). Seul authenticated_security_definer_function_executable augmente, de 138 à 139, avec un avis pour public.save_takeoff_level_stack. Les 188 avis précédents sont toujours présents. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · poste créé depuis le plan",
+      "migrations": [
+        "20261208234912_takeoff_manual_poste_on_plan"
+      ],
+      "checks": [
+        "La PR #1145 a été fusionnée dans main au commit a4298a6ed avant l’application. https://github.com/thannous/HEX_BC/pull/1145",
+        "Avant application, le registre comptait 536 entrées, la dernière était 20261209014948 (takeoff_level_stacks) et takeoff_manual_poste_on_plan était absente, comme la colonne takeoff_item_answers.origin et la fonction create_takeoff_manual_poste. Les prérequis private.takeoff_item_list_writer et private.apply_takeoff_item_send_plan étaient présents.",
+        "Application par apply_migration sous le nom 20261208234912_takeoff_manual_poste_on_plan : version distante 20261209023253, un seul bloc SQL de 31 213 octets dont le SHA-256 (95caabe93c6216c7673dadb39377733b27de563679ea5e2b028ab3b50648fe1c) est celui du fichier fusionné et du manifeste. Le fichier ne contient ni tabulation, ni retour chariot, ni barre oblique inverse.",
+        "Le registre est passé à 537 entrées. L’empreinte SHA-256 de l’historique sans la nouvelle entrée (version, nom et SQL concaténés par version) est ce15d838810f1f4f2bd9caadc8cc2d669c0144f0795263e671673c6723d2bc9f avant et après.",
+        "Après application : colonne origin présente, aucune ligne réécrite (0 réponse d’origine autre que reading), clé étrangère takeoff_item_answers_publication_fkey recréée sur (job_id, tenant_id, project_id) avec suppression en cascade, déclencheur takeoff_item_answers_revision présent, RLS toujours active, l’écrivain d’envoi patché. create_takeoff_manual_poste est exécutable par service_role seulement ; read_takeoff_manual_poste_allowed par authenticated, pas par anon.",
+        "Conseiller de sécurité : seule nouveauté, l’avertissement attendu sur read_takeoff_manual_poste_allowed, fonction SECURITY DEFINER exécutable par authenticated, de la même famille que les lecteurs existants (read_takeoff_item_table) ; elle vérifie elle-même la session, le tenant et le droit d’écriture de la liste."
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · liaisons verticales",
+      "migrations": [
+        "20261209015642_takeoff_vertical_registers"
+      ],
+      "checks": [
+        "La PR #1153 a été fusionnée dans main au commit 4772049 avant l’application. https://github.com/thannous/HEX_BC/pull/1153",
+        "Le connecteur a confirmé que le projet partagé correspond à la configuration de production et qu’il était sain avant l’application. Le registre est passé de 537 à 538 entrées. Avant application, la dernière version était 20261209023253 (20261208234912_takeoff_manual_poste_on_plan) et takeoff_vertical_registers était absente. Pour les 537 entrées antérieures, le SHA-256 des empreintes SHA-256 du JSONB de chaque ligne, concaténées dans l’ordre des versions, est resté 3943120510444c0b7fbc5f08acdfde1ae25cbf18d01881964b210fbe0f62cebe. L’empreinte du registre complet après application est 3c342ad0fe07d681f08bb3d1bbd6170f69b01ffd32e2bd0f773b975a3c2a10a0.",
+        "La version distante 20261209040241, appliquée sous le nom takeoff_vertical_registers, contient un seul bloc SQL de 40 648 octets. La comparaison du texte confirme son identité avec le fichier fusionné, saut de ligne final compris. Le SHA-256 correspond au manifeste (87ca3d56db92ba1b0c052ac1fc8c8c81ff935c3d77aae7d95b076d9237661efa).",
+        "Le prévol a constaté l’absence des quatre tables, des trois index nommés et des sept fonctions créées. Les index uniques valides estimate_projects_id_tenant_key sur (id, tenant_id) et takeoff_building_levels_scope_key sur (id, tenant_id, project_id) étaient présents, ainsi que takeoff_level_stacks, private.can_access_takeoff_scope(uuid, uuid, uuid, boolean) et les quatre aides de la pile des niveaux (takeoff_level_json_keys_ok, takeoff_level_json_uuid, takeoff_level_json_integer et takeoff_level_json_text). Le SQL crée les objets de la rubrique sans réécriture de données ni élargissement des droits sur les objets existants. Il prend un verrou NOWAIT sur estimate_projects et takeoff_building_levels, avec un délai de verrouillage de 5 s, pour y référencer leurs clés.",
+        "Après application, takeoff_vertical_registers, takeoff_vertical_shafts, takeoff_verticals et takeoff_vertical_runs contiennent chacune 0 ligne. Chacune a RLS actif et une seule politique SELECT pour authenticated, filtrée par private.can_access_takeoff_scope. Pour chacune, authenticated a SELECT, service_role a SELECT, INSERT, UPDATE et DELETE, et anon et PUBLIC n’ont aucun droit. Les quatre déclencheurs de refus d’écriture directe sont actifs avant INSERT, UPDATE et DELETE et appellent private.refuse_takeoff_vertical_direct_write.",
+        "public.save_takeoff_vertical_register est SECURITY DEFINER et public.read_takeoff_vertical_register est SECURITY INVOKER. Les deux ont un search_path vide et, parmi les quatre rôles contrôlés, seul authenticated a EXECUTE. Les cinq fonctions privées ne sont exécutables par aucun de ces rôles. Les contrôles après application ont été menés en lecture seule.",
+        "Les conseillers de sécurité sont passés de 190 avis (48 INFO, 142 WARN) à 191 (48 INFO, 143 WARN) dans les mêmes quatre catégories. Seul authenticated_security_definer_function_executable passe de 140 à 141, avec un avis pour public.save_takeoff_vertical_register. Les trois autres catégories restent à 48 avis pour rls_enabled_no_policy, 1 pour function_search_path_mutable et 1 pour auth_leaked_password_protection. Les 190 avis précédents sont toujours présents. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Import DPGF · PU de vente imposé HT",
+      "migrations": [
+        "20261209042524_dpgf_import_imposed_pu"
+      ],
+      "checks": [
+        "La PR #1159 a été fusionnée dans main au commit b5e24670a. https://github.com/thannous/HEX_BC/pull/1159",
+        "Le précontrôle a confirmé l’absence de la migration cible et la présence des deux fonctions attendues. Aucune autre session cliente active ou inactive en transaction et aucun verrou en attente n’ont été observés. Le SQL remplace la définition de la fonction de création sans modifier les lignes existantes ni les droits.",
+        "Supabase a enregistré la migration le 9 décembre 2026 à 11 h 38 min 22 s UTC, sous la version distante 20261209113822 et le nom 20261209042524_dpgf_import_imposed_pu. Son bloc SQL de 2 937 octets correspond exactement au fichier fusionné, avec le SHA-256 4572e94ef3298fb3f3803164f5e8f4c8a04698482fd9e8540ffe7aac19aaa4e1.",
+        "Après application, public.persist_estimate_creation_atomic lit imposed_pu_ht_cents dans le JSON et l’écrit dans les nouvelles lignes. L’empreinte MD5 de son corps est 9c1ed05619d237b4336256deca06b476. La fonction et public.persist_dpgf_import_estimate_atomic sont SECURITY INVOKER avec search_path vide et EXECUTE limité à postgres et service_role.",
+        "Les conseillers Supabase ont retourné les mêmes 191 avis de sécurité et 732 avis de performance, comparés par catégorie, détail et objet.",
+        "Écart d’historique constaté. Les versions 20261012030743 et 20261014114943 sont absentes de supabase_migrations.schema_migrations. Le catalogue confirme les fonctions et droits du lot atomique, la table privée de reçus et ses déclencheurs, les deux colonnes de remise fixe, leurs contraintes validées et la clé parent composite différée des gabarits. Les fonctions de remise et de gabarit encore attendues sont présentes. La fonction de gel v2 a été supprimée par 20261201121435. Le registre historique a été laissé en l’état."
+      ]
     }
   ]
 }

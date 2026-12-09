@@ -168,6 +168,7 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
     takeoffItemId: observation.takeoffItemId,
     ...(observation.vectorItemId && { vectorItemId: observation.vectorItemId }),
     ...(observation.measurementBasis && { measurementBasis: observation.measurementBasis }),
+    ...(observation.confidence !== null && observation.confidence < context.lowConfidenceThreshold && { lowConfidence: true as const }),
     row: (() => {
       const reviewed = observation.role === "contribution" && observation.takeoffItemId ? rows.get(observation.takeoffItemId) : undefined;
       return reviewed ? { quantity: reviewed.quantity, unit: reviewed.unit, isVerified: reviewed.isVerified,
@@ -188,6 +189,7 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
     candidate: answer.candidate ? { quantity: answer.candidate.value, unit: answer.candidate.unit } : null,
     ...(answer.outcome === "uncertain" ? { uncertainty: uncertaintyOf(answer, context.planReadable) } : {}),
     readAt: answer.publishedAt,
+    ...(answer.replacesManualAt ? { replacesManualAt: answer.replacesManualAt } : {}),
   };
   return { ...view, anomalies: itemAnswerAnomalies({ ...view, observations }, rows, context) };
 }

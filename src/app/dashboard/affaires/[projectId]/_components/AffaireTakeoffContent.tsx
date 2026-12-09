@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { JourneySectionHeader } from "@/components/journey/JourneyPage";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
+import { AffaireAddManualPosteButton } from "@/components/takeoff/AddManualPosteDialog";
+import { ModelCheckButton } from "@/components/takeoff/model-check/ModelCheckButton";
 import TakeoffActivityCenter from "@/components/takeoff/TakeoffActivityCenter";
 import { TakeoffEarlierAnalysesPanel } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { TakeoffFlowHierarchyPanel } from "@/components/takeoff/TakeoffFlowHierarchyPanel";
@@ -36,10 +38,11 @@ type Props = {
   launchRequestsActive?: boolean;
   embedded?: boolean;
   canPrepareTakeoff?: boolean;
+  canAddPoste?: boolean;
 };
 
 export async function AffaireTakeoffContent({ projectId, tenantId, profileId, viewerRole, query,
-  launchRequestsActive: knownLaunchActivation, embedded = false, canPrepareTakeoff = false }: Props) {
+  launchRequestsActive: knownLaunchActivation, embedded = false, canPrepareTakeoff = false, canAddPoste }: Props) {
   const details = embedded && query.metreDetails === "1";
   const overviewOnly = embedded && !details;
   const launchRequestsActive = knownLaunchActivation ?? await isTakeoffLaunchActive().catch(() => true);
@@ -100,6 +103,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const detailsAddress = new URLSearchParams(search);
   detailsAddress.set("metreDetails", "1");
   const canOpenOptions = embedded ? canPrepareTakeoff : viewerRole !== "director";
+  const canAddManualPoste = canAddPoste ?? (embedded ? canPrepareTakeoff : viewerRole === "admin");
   // Once the affaire has an estimate, the whole list shows only when asked for: the way to it stays on the section
   // whatever the table of items says (loading, failed, refused).
   const listAsked = query.postes === "liste";
@@ -121,7 +125,11 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   // The header lays its actions out itself (a row that wraps, under the title on a narrow page): no row of our own.
   const actions = (
     <>
+      {canAddManualPoste ? <AffaireAddManualPosteButton projectId={projectId} size="sm" /> : null}
       <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
+      {/* After measuring: the BIM model's quantities, read in the browser only, beside what the list retains. */}
+      <ModelCheckButton projectId={projectId} />
+      <Link href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales`} className={buttonVariants({ variant: "outline", size: "sm" })}>Liaisons verticales</Link>
       {embedded && <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
         className={buttonVariants({ variant: "link", size: "sm" })}>
         {details ? "Retour aux métrés" : "Suivi par plan"}

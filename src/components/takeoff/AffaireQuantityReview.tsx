@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type SetStateAction } from "react";
 import useSWR from "swr";
 
 import { uiString } from "@/components/i18n/ui-copy";
+import { AddManualPosteButton } from "@/components/takeoff/AddManualPosteDialog";
 import { OneLine } from "@/components/ui/one-line";
 import { Workspace, workspaceContent, WorkspaceNote } from "@/components/workspace";
 import { IdenticalSymbolsLayer } from "./identical-symbols/IdenticalSymbolsLayer";
@@ -82,6 +83,7 @@ function WorkshopSourcePdf({ projectId, resolution, page, evidence, vectorState,
 export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerKey, openerViewerKey, analysisProof, sdkPilot, sdkTestTransport }: {
   projectId: string; name: string; acceptedAmount: string | null; viewerKey: string; openerViewerKey: string; sdkPilot: boolean; sdkTestTransport: boolean; analysisProof?: TakeoffAnalysisPointProof | null;
 }) {
+  const router = useRouter();
   const params = useSearchParams();
   const fromAnalysis = analysisProof !== undefined;
   const proofPage = analysisProof?.page;
@@ -354,6 +356,18 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     const planView = countTargets.find(({ answerId, page: targetPage }) => answerId === countProof?.answerId && targetPage === page)
       ?? countTargets.find(({ answerId }) => answerId === countProof?.answerId);
     const topEnd = <AtelierStrip name={name}
+      extraAction={!fromAnalysis && data?.canReview ? (
+        <AddManualPosteButton
+          projectId={projectId}
+          compact
+          size="sm"
+          variant="ghost"
+          onAdded={() => { void mutate(); }}
+          onOpenPoste={(itemId) => {
+            if (allowLeave()) router.push(takeoffItemDetailHref({ projectId, itemId }));
+          }}
+        />
+      ) : undefined}
       count={countProof && workshopPlan?.planFileId && navigation && (!countMode || planView) ? { pressed: countMode, toggle: () => {
         if (!allowLeave()) return;
         if (!countMode) navigation.openCount(countProof);
@@ -534,5 +548,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   }
 
   return <AffaireReviewList projectId={projectId} name={name} acceptedAmount={acceptedAmount} data={data} error={error} address={address}
-    navigation={navigation} opener={{ itemId: selectedId ?? null, ref: opener }} sheetName={proofChoice} pilot={pilot} />;
+    navigation={navigation} opener={{ itemId: selectedId ?? null, ref: opener }} sheetName={proofChoice} pilot={pilot}
+    canAddPoste={Boolean(data?.canReview)}
+    onPosteAdded={() => { void mutate(); }}
+    onOpenPoste={(itemId) => router.push(takeoffItemDetailHref({ projectId, itemId }))} />;
 }

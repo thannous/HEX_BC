@@ -23,7 +23,7 @@ const ANSWERS: SeededAnswer[] = ["measured", "uncertain", "not_found", "measured
  *  its contribution in the end column, every other panel in the start one, in this order. From 64rem every panel is a
  *  window of the end column. */
 const NARROW_END = ["poste-detail-fenetre-poste", "poste-detail-fenetre-apport"];
-const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "poste-detail-reperes", "poste-detail-mesures-main",
+const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "poste-detail-fenetre-recherche", "poste-detail-reperes", "poste-detail-mesures-main",
   "poste-detail-fenetre-calques", "poste-detail-fenetre-cadre"];
 
 /** A fictional plan of nine pages, each saying its number. */
@@ -140,7 +140,7 @@ describe("Détail du poste", () => {
       /** The plan's sheet against the region « Plan du poste »: drawn on, within the region, and where (rounded). */
       const sheetInRegion = () => ui.browser.evaluate(() => {
         const region = document.querySelector('[role="region"][aria-label="Plan du poste"]')!.getBoundingClientRect();
-        const canvas = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]')!;
+        const canvas = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]:not([hidden])')!;
         const sheet = canvas.getBoundingClientRect();
         const pixels = canvas.width > 0 ? canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data : [];
         const round = (value: number) => Math.round(value);
@@ -179,7 +179,7 @@ describe("Détail du poste", () => {
       const keptSheet = ui.locator('[aria-label="Plan du poste"] canvas[role="img"][data-army-kept="1"]');
       await expect(perimeter("Toute l’affaire")).toBeVisible();
       await ui.browser.evaluate(() => {
-        document.querySelector('[aria-label="Plan du poste"] canvas[role="img"]')!.setAttribute("data-army-kept", "1");
+        document.querySelector('[aria-label="Plan du poste"] canvas[role="img"]:not([hidden])')!.setAttribute("data-army-kept", "1");
         return true;
       });
       await perimeter("Toute l’affaire").click();

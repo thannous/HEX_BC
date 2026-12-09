@@ -12,11 +12,13 @@ const deps = vi.hoisted(() => ({
   getAuthenticatedTakeoffContext: vi.fn(),
   readTakeoffReviewLinkFacts: vi.fn(),
   openAnalysisReview: vi.fn(),
+  requireAffaireAccess: vi.fn(),
 }));
 vi.mock("@/lib/takeoff/version-access-server", () => ({ resolveTakeoffReviewScope: deps.resolveTakeoffReviewScope }));
 vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: deps.getAuthenticatedTakeoffContext }));
 vi.mock("@/lib/takeoff/review-link-server", () => ({ readTakeoffReviewLinkFacts: deps.readTakeoffReviewLinkFacts }));
 vi.mock("@/lib/takeoff/analysis-review-server", () => ({ openAnalysisReview: deps.openAnalysisReview }));
+vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: deps.requireAffaireAccess }));
 
 import { analysisPerimeterPlan, openAnalysisPerimeter, readTakeoffReviewAccess } from "@/lib/takeoff/analysis-perimeter-server";
 
@@ -44,6 +46,7 @@ beforeEach(() => {
   deps.resolveTakeoffReviewScope.mockResolvedValue({ versionId: VERSION, canEdit: true });
   deps.getAuthenticatedTakeoffContext.mockResolvedValue({ supabase: {}, tenantId: "tenant" });
   deps.readTakeoffReviewLinkFacts.mockResolvedValue({ readsList: true, planKey: PLAN, line: null });
+  deps.requireAffaireAccess.mockResolvedValue({});
   deps.openAnalysisReview.mockImplementation(async (_p: string, _j: string, _plan: string, _v: string, itemId: string | null) =>
     opened(itemId));
 });
@@ -53,8 +56,10 @@ describe("openAnalysisPerimeter", () => {
     const result = await open(`poste=${ITEM.toUpperCase()}`);
     expect(deps.resolveTakeoffReviewScope).toHaveBeenCalledWith({ projectId: PROJECT, jobId: JOB, versionId: VERSION });
     expect(deps.readTakeoffReviewLinkFacts).toHaveBeenCalledWith(expect.objectContaining({ projectId: PROJECT, jobId: JOB, versionId: VERSION }));
-    expect(deps.openAnalysisReview).toHaveBeenCalledWith(PROJECT, JOB, PLAN, VERSION, ITEM);
+    expect(deps.openAnalysisReview).toHaveBeenCalledWith(PROJECT, JOB, PLAN, VERSION, ITEM, undefined);
     expect(result).toEqual({ analysis: opened(ITEM), navigation: null });
+    // The affaire's access check the opening makes, started with the review's own.
+    expect(deps.requireAffaireAccess).toHaveBeenCalledWith(PROJECT, "read");
   });
 
   it.each([
@@ -80,18 +85,35 @@ describe("openAnalysisPerimeter", () => {
 
   it("resumes the suivi's poste and keeps its way back for the suivi's own selection only", async () => {
     const suivi = (selection: string) => `suiviLecture=${selection}&suiviFiltres=${encodeURIComponent("tab=jobs")}&posteRepris=${ITEM}`;
+    // The opening keeps the resumed poste's page when the analysis says so, else reads its first page (analysis-review-server).
+    deps.openAnalysisReview.mockImplementation(async (_p: string, _j: string, _plan: string, _v: string, itemId: string | null,
+      keepFocus?: (analysis: ReturnType<typeof opened>) => boolean) => {
+      const focused = opened(itemId, itemId !== null, itemId ? 25 : 0);
+      return !itemId || !keepFocus || keepFocus(focused) ? focused : opened(null);
+    });
     const own = await open(suivi(`request:${REQUEST}`));
-    expect(deps.openAnalysisReview).toHaveBeenLastCalledWith(PROJECT, JOB, PLAN, VERSION, ITEM);
+    expect(deps.openAnalysisReview).toHaveBeenLastCalledWith(PROJECT, JOB, PLAN, VERSION, ITEM, expect.any(Function));
+    expect(own?.analysis.initial.page).toMatchObject({ offset: 25, focusFound: true });
     expect(own?.navigation).toMatchObject({ selectionKey: `request:${REQUEST}`, resumeItemId: ITEM });
     expect(own?.navigation?.returnHref).toContain(`lectureAnalyse=request%3A${REQUEST}`);
 
-    // Another selection: no way back to it, and the analysis opens at its start when the resumed poste moved its page.
+    // Another selection: no way back to it, and the analysis opens at its start when the resumed poste moved its page;
+    // one opening, its first page read again.
     deps.openAnalysisReview.mockClear();
-    deps.openAnalysisReview.mockImplementation(async (_p: string, _j: string, _plan: string, _v: string, itemId: string | null) =>
-      opened(itemId, itemId !== null, itemId ? 25 : 0));
     const other = await open(suivi(`request:${OTHER_ITEM}`));
-    expect(deps.openAnalysisReview.mock.calls.map((call) => call[4])).toEqual([ITEM, null]);
+    expect(deps.openAnalysisReview).toHaveBeenCalledTimes(1);
+    expect(other?.analysis.initial.page).toMatchObject({ offset: 0, focusFound: false });
     expect(other?.navigation).toBeNull();
+
+    // The resumed poste not found by the suivi's own selection: at its start too, no poste to resume.
+    deps.openAnalysisReview.mockImplementation(async (_p: string, _j: string, _plan: string, _v: string, itemId: string | null,
+      keepFocus?: (analysis: ReturnType<typeof opened>) => boolean) => {
+      const focused = opened(itemId, false, itemId ? 25 : 0);
+      return !itemId || !keepFocus || keepFocus(focused) ? focused : opened(null);
+    });
+    const lost = await open(suivi(`request:${REQUEST}`));
+    expect(lost?.analysis.initial.page).toMatchObject({ offset: 0, focusFound: false });
+    expect(lost?.navigation).toMatchObject({ selectionKey: `request:${REQUEST}`, resumeItemId: null });
   });
 
   it("decides, for the review's page, which addresses this screen lists: none naming a view of the review", async () => {

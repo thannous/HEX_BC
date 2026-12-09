@@ -123,8 +123,11 @@ const pieces = [
 type Answer = { job: string; item: string; plan: string };
 const ANSWERED: Answer[] = [JOB, VERSION_JOB].flatMap((job) => [PIECE, COPY_A].map((plan) => ({ job, item: ITEM, plan })));
 
+/** The affaire's takeoff preparation as the service reads it: its confirmed snapshot (null once changed), by affaire. */
+type Preparation = { project?: string; confirmed: unknown };
+
 function stage(input: { copies: Copy[]; sent?: boolean; itemSend?: boolean; signing?: "ok" | "missing" | "denied" | "transport"; stored?: boolean;
-  answers?: Answer[] }) {
+  answers?: Answer[]; preparations?: Preparation[]; launches?: unknown[]; filePageCount?: number | null }) {
   const jobs = [
     { id: JOB, tenant_id: TENANT, project_id: PROJECT, plan_set_id: SET, estimate_version_id: null, status: "succeeded",
       completed_at: "2026-11-20T11:00:00.000Z", preparation_snapshot: snapshot([{ id: COPY_A, name: "Plan RDC indice A.pdf", pages: [7, 2] }]) },
@@ -169,10 +172,15 @@ function stage(input: { copies: Copy[]; sent?: boolean; itemSend?: boolean; sign
   });
   const sources = createInMemoryRestApi({
     plan_sets: [set],
-    plan_files: present.map(planFileRow),
+    plan_files: present.map((copy) => ({ ...planFileRow(copy),
+      ...(input.filePageCount !== undefined ? { page_count: input.filePageCount } : {}) })),
     takeoff_plan_location_sources: input.copies.filter((copy) => !copy.foreignPiece).map((copy) => ({ plan_file_id: copy.id,
       tenant_id: TENANT, plan_set_id: SET, project_id: PROJECT, source_kind: copy.piece ? "intake_document" : "plan_file",
       source_id: copy.piece ?? copy.id, recorded_at: STAMP })),
+    takeoff_launch_requests: (input.launches ?? []).map((manifest, index) => ({ id: `launch-${index}`, tenant_id: TENANT,
+      project_id: PROJECT, manifest })),
+    takeoff_preparations: (input.preparations ?? []).map((preparation) => ({ tenant_id: TENANT,
+      project_id: preparation.project ?? PROJECT, confirmed_snapshot: preparation.confirmed })),
   }, {}, (url) => (input.stored === false
     ? new Response(JSON.stringify({ statusCode: "404", error: "not_found", message: "Object not found" }), { status: 400 })
     : new Response(JSON.stringify({ id: "o", name: url.pathname, size: 1000 }), { status: 200 })));
@@ -256,7 +264,8 @@ describe("resolveItemDetailPlan, a reading", () => {
   // Follow-ups of lot 5: the reading proved the job answered the item on that plan, and names that answer, with the pages
   // it covered (its marks' scope): an earlier reading shows its own marks, read only.
   it("shows the copy the reading sealed, by its piece or its copy, with its digest, pages, attested bytes and answer", async () => {
-    stage({ copies: [{ id: COPY_A, current: false, generation: "1", piece: PIECE }, { id: COPY_B, current: true, generation: "2", piece: PIECE }] });
+    const member = stage({ copies: [{ id: COPY_A, current: false, generation: "1", piece: PIECE },
+      { id: COPY_B, current: true, generation: "2", piece: PIECE }] });
     const expected = {
       plan: { key: PIECE, name: "Plan RDC indice A.pdf", planFileId: COPY_A, generation: "1", contentSha256: DIGEST, pageCount: 9,
         pagesRead: [2, 7] },
@@ -266,6 +275,8 @@ describe("resolveItemDetailPlan, a reading", () => {
     };
     // Superseded since (copy B is the dossier's now): the reading still shows what it read.
     expect(await reading(JOB, PIECE)).toEqual(expected);
+    // The job and its preparation are read once: the attested bytes' rule checks the row just read.
+    expect(member.requests.filter((request) => request.table === "takeoff_jobs")).toHaveLength(1);
     expect(await reading(JOB, COPY_A.toUpperCase())).toEqual(expected);
   });
 
@@ -340,6 +351,65 @@ describe("resolveItemDetailPlan, a plan of the dossier", () => {
     expect(await dossier(UPLOAD)).toMatchObject({ plan: { key: UPLOAD, planFileId: UPLOAD },
       document: { kind: "dossier", planSetId: SET, planFileId: UPLOAD } });
     expect(await failure(piece(UPLOAD))).toEqual({ status: 404, code: "TAKEOFF_ITEM_DETAIL_PLAN_NOT_FOUND" });
+  });
+
+  // A plan whose every analysis failed has no reading: its hand measures are laid on the copy the affaire's confirmed
+  // preparation names, with its digest (private.takeoff_plan_trace_confirmed_copy decides again when a tracé is written).
+  it("gives the digest the affaire's confirmed preparation gives the very copy shown, without any reading", async () => {
+    const copies = [{ id: COPY_A, current: false, generation: "1", piece: PIECE }, { id: COPY_B, current: true, generation: "2", piece: PIECE }];
+    stage({ copies, answers: [], preparations: [{ confirmed: snapshot([{ id: COPY_B.toUpperCase(), name: "Plan RDC indice B.pdf" }]) }] });
+    expect((await dossier(PIECE)).plan).toEqual({ key: PIECE, name: "Plan RDC.pdf", planFileId: COPY_B, generation: "2",
+      contentSha256: DIGEST, pageCount: 9, pagesRead: [] });
+    stage({ copies: [{ id: UPLOAD, current: true }], answers: [], preparations: [{ confirmed: snapshot([{ id: UPLOAD, name: "Plan déposé.pdf" }]) }] });
+    expect((await dossier(UPLOAD)).plan).toMatchObject({ key: UPLOAD, planFileId: UPLOAD, generation: null, contentSha256: DIGEST });
+  });
+
+  // The last page of that copy, in the database writer's order: the confirmed source's count, else the largest a launch of
+  // the affaire sealed for these bytes, else the copy's row's; none when no source counted it.
+  it("gives the confirmed copy's last page as the writer resolves it, or none", async () => {
+    const copies = [{ id: COPY_B, current: true, generation: "2", piece: PIECE }];
+    const confirmed = snapshot([{ id: COPY_B, name: "Plan RDC indice B.pdf" }]);
+    const source = (confirmed.preparation.sources as Array<Record<string, unknown>>)[0]!;
+    const counted = (pageCount: number | null) => ({ ...confirmed, preparation: { ...confirmed.preparation,
+      sources: [{ ...source, page_count: pageCount }] } });
+    const launch = (pageCount: number, digest = DIGEST, planFileId = COPY_B.toUpperCase()) =>
+      ({ plans: [{ plan_file_id: planFileId, content_sha256: digest, page_count: pageCount }] });
+    stage({ copies, answers: [], filePageCount: null, preparations: [{ confirmed: counted(2) }], launches: [launch(5)] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 2 });
+    stage({ copies, answers: [], filePageCount: 9, preparations: [{ confirmed: counted(null) }],
+      launches: [launch(3), launch(4), launch(7, "d".repeat(64)), launch(8, DIGEST, COPY_A), { plans: "none" }] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 4 });
+    stage({ copies, answers: [], filePageCount: 9, preparations: [{ confirmed: counted(null) }] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: 9 });
+    stage({ copies, answers: [], filePageCount: null, preparations: [{ confirmed: counted(null) }] });
+    expect((await dossier(PIECE)).plan).toMatchObject({ contentSha256: DIGEST, pageCount: null });
+  });
+
+  it("gives no digest for a copy the preparation does not confirm, or names in another plan set or another affaire", async () => {
+    const copies = [{ id: COPY_A, current: false, piece: PIECE }, { id: COPY_B, current: true, piece: PIECE }];
+    const confirmed = snapshot([{ id: COPY_B, name: "Plan RDC indice B.pdf" }]);
+    const source = (confirmed.preparation.sources as Array<Record<string, unknown>>)[0]!;
+    const withSource = (change: Record<string, unknown>) => ({ ...confirmed, preparation: { ...confirmed.preparation,
+      sources: [{ ...source, ...change }] } });
+    for (const [label, preparations] of [
+      ["no preparation", []],
+      ["a preparation no longer confirmed", [{ confirmed: null }]],
+      ["another copy of the piece (an older one)", [{ confirmed: snapshot([{ id: COPY_A, name: "Plan RDC indice A.pdf" }]) }]],
+      ["the copy unconfirmed", [{ confirmed: withSource({ confirmed: false }) }]],
+      ["the copy inactive", [{ confirmed: withSource({ active: false }) }]],
+      ["the copy without its digest", [{ confirmed: withSource({ content_hash: null }) }]],
+      ["the copy in another plan set", [{ confirmed: withSource({ plan_set_id: "30000000-0000-4000-8000-0000000000ff" }) }]],
+      ["another affaire's preparation", [{ project: OTHER_PROJECT, confirmed }]],
+    ] as Array<[string, Preparation[]]>) {
+      stage({ copies, answers: [], preparations });
+      expect((await dossier(PIECE)).plan, label).toMatchObject({ planFileId: COPY_B, contentSha256: null });
+    }
+  });
+
+  it("keeps a reading's sealed copy and digest when the preparation confirms another copy", async () => {
+    stage({ copies: [{ id: COPY_A, current: false, generation: "1", piece: PIECE }, { id: COPY_B, current: true, generation: "2", piece: PIECE }],
+      preparations: [{ confirmed: snapshot([{ id: COPY_B, name: "Plan RDC indice B.pdf" }]) }] });
+    expect((await reading(JOB, PIECE)).plan).toMatchObject({ planFileId: COPY_A, generation: "1", contentSha256: DIGEST });
   });
 
   it("refuses a request that names a piece beside a plan or a reading, or a reading without its plan", async () => {

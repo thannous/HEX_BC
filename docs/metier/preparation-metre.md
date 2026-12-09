@@ -24,7 +24,8 @@ mène à son réglage par **Modifier**. Une seule case, **Je confirme ce
 récapitulatif**, donne les cinq confirmations que le serveur exige : documents
 et pages, objectifs, périmètre, conventions de mesure, destination et revue.
 Toute modification décoche la case. Le serveur vérifie la préparation avant le
-lancement. Le pointage de l’échelle ouvre le plan en plein écran.
+lancement. Le pointage de l’échelle ouvre le plan en plein écran. Une cote
+concordante peut retenir l’échelle de sa feuille.
 **Confirmer le brief sans lancer** n’analyse rien.
 
 Un lien peut ouvrir la page sur une étape : `metreEtape=plans`, `quantities`,
@@ -61,6 +62,26 @@ brouillons et leurs instantanés.
 
 Le bâtiment suggéré par le brief ou le périmètre reste une aide à la saisie.
 La localisation corrigée reste une donnée descriptive du plan.
+
+## Niveaux du bâtiment
+
+La section « Niveaux du bâtiment » du cadrage établit, par bâtiment, la pile des
+niveaux et leur altitude. Elle ne change pas ce que le lancement du métré attend.
+
+- **Lecture.** Une altitude n’est lue que sur une ligne qui porte le niveau, la
+  valeur et sa qualité d’altitude (fini, brut, un référentiel, « altitude » ou
+  « cote »), comme « Niveau fini NGF R+1 : 34,35 ». Le reste se saisit.
+- **Preuve.** Une altitude « lue » est une altitude que le serveur a lui-même
+  relevée sur une feuille, depuis moins de deux heures quand elle est
+  enregistrée. Corrigée, renommée ou changée de bâtiment, elle devient une
+  valeur saisie. Une ligne lue ne justifie qu’un seul niveau.
+- **Conflit.** Deux altitudes différentes pour un même niveau restent à
+  arbitrer par le membre dès que leurs natures et leurs référentiels peuvent
+  être les mêmes.
+- **Limites.** La lecture propose un seul bâtiment, sans nom, et ne complète pas
+  un niveau présent dans plusieurs bâtiments. Une altitude sans décimale n’est
+  pas lue. La hauteur entre deux niveaux est affichée, jamais enregistrée, et
+  seulement dans un même référentiel.
 
 ## Reprise après duplication
 

@@ -35,7 +35,7 @@ export const PLAN_TRACE_EDIT_REFUSALS = {
   TAKEOFF_TRACES_INVALID: "Les tracés envoyés sont illisibles.",
   TAKEOFF_TRACES_FORBIDDEN: "Vous ne pouvez pas modifier les tracés de cette affaire.",
   TAKEOFF_TRACES_INTENT_CONFLICT: "Cette modification a déjà été envoyée avec un autre contenu.",
-  TAKEOFF_TRACES_PLAN_NOT_FOUND: "Ce plan n’a pas été lu dans cette affaire : ses tracés ne peuvent pas être gardés.",
+  TAKEOFF_TRACES_PLAN_NOT_FOUND: "Ce plan n’a été ni lu ni confirmé dans la préparation du métré de cette affaire, ou sa copie a été remplacée : ses tracés ne peuvent pas être gardés.",
   TAKEOFF_TRACES_PAGE_GEOMETRY_CONFLICT: "Ce plan ne correspond plus à la page affichée : rechargez-la.",
   TAKEOFF_TRACES_ITEM_NOT_FOUND: "Ce poste n’existe pas dans cette affaire.",
   TAKEOFF_TRACES_TRACE_CONFLICT: "Ce tracé a déjà été enregistré avec un autre contenu ou supprimé : rechargez la page.",

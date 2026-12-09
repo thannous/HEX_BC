@@ -80,19 +80,24 @@ export function countMarkBox(mark: { x: number; y: number; box?: readonly number
   return { x0: mark.x - half.x, y0: mark.y - half.y, x1: mark.x + half.x, y1: mark.y + half.y };
 }
 
+/** Page metres per sheet point where a geometry was measured: its scale zone's, else its page's; null when none places it. */
+function geometryMetresPerPoint(geometry: PlacedGeometry, page: GeometryPage) {
+  const { scale } = page;
+  const zone = geometry.scale_zone === undefined ? undefined : scale.zones?.[geometry.scale_zone];
+  const pageDenominator = scale.status === "zoned" || scale.reason === "ambiguous_scale" ? null
+    : scale.denominator ?? scale.calibration?.denominator ?? null;
+  const denominator = zone ? zone.denominator : pageDenominator;
+  return denominator ? pointsToMetres(1, denominator) : null;
+}
+
 /**
  * The box of a measured item's geometry on its page: its centreline segments, its room's outline or its stored extent,
  * read in page metres at the page's scale (or the scale zone the geometry was measured in) and normalised by the page's
  * size. Null when the page's scale cannot place it (zoned or ambiguous without a zone, no scale) or it has no extent.
  */
 export function vectorGeometryBox(geometry: PlacedGeometry, page: GeometryPage): PlanBox | null {
-  const { scale } = page;
-  const zone = geometry.scale_zone === undefined ? undefined : scale.zones?.[geometry.scale_zone];
-  const pageDenominator = scale.status === "zoned" || scale.reason === "ambiguous_scale" ? null
-    : scale.denominator ?? scale.calibration?.denominator ?? null;
-  const denominator = zone ? zone.denominator : pageDenominator;
-  if (!denominator) return null;
-  const metresPerPoint = pointsToMetres(1, denominator);
+  const metresPerPoint = geometryMetresPerPoint(geometry, page);
+  if (metresPerPoint === null) return null;
   const [width, height] = page.size_pt;
   const xs: number[] = [], ys: number[] = [];
   for (const [x0, y0, x1, y1] of geometry.segments_m) {
@@ -112,4 +117,17 @@ export function vectorGeometryBox(geometry: PlacedGeometry, page: GeometryPage):
   const box = { x0: Math.min(...xs) / metresPerPoint / width, y0: Math.min(...ys) / metresPerPoint / height,
     x1: Math.max(...xs) / metresPerPoint / width, y1: Math.max(...ys) / metresPerPoint / height };
   return [box.x0, box.y0, box.x1, box.y1].every(Number.isFinite) ? box : null;
+}
+
+/**
+ * A measured run's centreline segments on its page, each normalised by the page's size as `vectorGeometryBox` places its
+ * box (from x0, y0 to x1, y1); null when the page's scale cannot place them or the run has none.
+ */
+export function vectorGeometrySegments(geometry: PlacedGeometry, page: GeometryPage): PlanBox[] | null {
+  const metresPerPoint = geometryMetresPerPoint(geometry, page);
+  const [width, height] = page.size_pt;
+  if (metresPerPoint === null || !geometry.segments_m.length || !(width > 0) || !(height > 0)) return null;
+  const segments = geometry.segments_m.map(([x0, y0, x1, y1]) => ({ x0: x0 / metresPerPoint / width, y0: y0 / metresPerPoint / height,
+    x1: x1 / metresPerPoint / width, y1: y1 / metresPerPoint / height }));
+  return segments.every((segment) => [segment.x0, segment.y0, segment.x1, segment.y1].every(Number.isFinite)) ? segments : null;
 }

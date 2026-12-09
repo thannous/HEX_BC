@@ -17,12 +17,15 @@ export function takeoffItemLocation(item: LocatedItem) {
   const location = record(record(item.metadata.quantity_source).location);
   const result: { level: string | null; zone: string | null; building: string | null; ambiguous: boolean } =
     { level: null, zone: null, building: null, ambiguous: false };
+  // The sub-network a vector line's labels print (« EF-N2 », « EF Bat B ») names a network, never where the line is.
+  const subNetwork = typeof inputs.sub_network === "string" && inputs.sub_network ? inputs.sub_network : null;
+  const designation = subNetwork ? item.designation.replace(subNetwork, " ") : item.designation;
   for (const key of ["level", "zone", "building"] as const) {
     const fromAmbiguousFile = location.source === "file_name" && matches(item.source_file_name ?? "", patterns[key]).length > 1;
     if (fromAmbiguousFile && inputs.source === "vector") { result.ambiguous = true; continue; }
     const explicit = text(inputs[key]) ?? (location.source === "file_name" ? null : text(location[key]));
     if (explicit) { result[key] = explicit; continue; }
-    const inDesignation = matches(item.designation, patterns[key]);
+    const inDesignation = matches(designation, patterns[key]);
     if (inDesignation.length === 1) { result[key] = inDesignation[0]; continue; }
     const inName = matches(item.source_file_name ?? "", patterns[key]);
     if (inDesignation.length > 1 || inName.length > 1) result.ambiguous = true;

@@ -220,6 +220,8 @@ export const countMarksViewSchema = z.object({
   edit: z.object({ allowed: z.boolean(), reason: z.enum(TAKEOFF_COUNT_MARKS_READ_ONLY_REASONS).nullable() }).strict(),
   viewerId: uuid,
   names: z.record(uuid, z.string()),
+  newPoste: z.literal(true).optional()
+    .describe("« Nouveau poste » est proposé : cette analyse est la lecture courante du plan, publiée et non envoyée."),
 }).strict();
 export type CountMarksView = z.infer<typeof countMarksViewSchema>;
 

@@ -77,11 +77,13 @@ describe("Symboles identiques sur le plan", () => {
 
       /** Where a point of the sheet is on screen, once the sheet stops moving. */
       const onScreen = (point: { x: number; y: number }) => browser.evaluate(async ({ label, point, size }) => {
-        const canvas = [...document.querySelectorAll<HTMLCanvasElement>('canvas[role="img"]')].find((item) => item.getAttribute("aria-label") === label)!;
         let previous: DOMRect | null = null;
         for (let frame = 0; frame < 600; frame++) {
           await new Promise(requestAnimationFrame);
-          const box = canvas.getBoundingClientRect();
+          // Looked up each frame: a sharper page is drawn on the spare canvas, which then takes the shown one's place.
+          const canvas = [...document.querySelectorAll<HTMLCanvasElement>('canvas[role="img"]:not([hidden])')]
+            .find((item) => item.getAttribute("aria-label") === label);
+          const box = canvas?.getBoundingClientRect() ?? new DOMRect();
           if (previous && box.left === previous.left && box.top === previous.top && box.width === previous.width && box.width > 0) {
             return { x: box.left + box.width * point.x / size.width, y: box.top + box.height * point.y / size.height };
           }

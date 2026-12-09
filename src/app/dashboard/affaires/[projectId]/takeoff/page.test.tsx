@@ -13,6 +13,7 @@ const navigation = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => navigation);
 vi.mock("@/lib/auth/server", () => ({ getUserContext: vi.fn() }));
+vi.mock("@/lib/affaires/access-server", () => ({ canWriteAffaireItemList: vi.fn(async () => true) }));
 vi.mock("@/lib/takeoff/feature-flags", () => ({ isTakeoffEnabled: vi.fn() }));
 vi.mock("@/lib/takeoff/launch-request-server", () => ({ isTakeoffLaunchActive: vi.fn(async () => true) }));
 vi.mock("@/lib/affaires/server", () => ({ fetchAffaireProjectBasic: vi.fn(async () => ({ id: "p", name: "Affaire fictive" })),
@@ -27,9 +28,11 @@ vi.mock("@/components/takeoff/TakeoffEarlierAnalysis", () => ({ TakeoffEarlierAn
 vi.mock("../_components/AffaireTakeoffContent", () => ({ AffaireTakeoffContent: () => null }));
 
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
+import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { getUserContext } from "@/lib/auth/server";
 import { openAnalysisPerimeter } from "@/lib/takeoff/analysis-perimeter-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 
 import AffaireTakeoffPage from "./page";
 
@@ -97,5 +100,36 @@ describe("the takeoff page's poste detail", () => {
     if (opens) vi.mocked(openAnalysisPerimeter).mockResolvedValue(null);
     expect(await visit(query)).toEqual({ notFound: true });
     if (!opens) expect(openAnalysisPerimeter).not.toHaveBeenCalled();
+  });
+});
+
+describe("the takeoff page's reads", () => {
+  it("reads the automatic start's activation only for a former launch link and for the zone", async () => {
+    await visit({ postePlan: PLAN, posteAnalyse: JOB, poste: ITEM });
+    await visit({ poste: ITEM });
+    expect(isTakeoffLaunchActive).not.toHaveBeenCalled();
+
+    await expect(visit({ launch: "1", launchPlanSet: PLAN })).rejects.toThrow(/^REDIRECT /u);
+    expect(isTakeoffLaunchActive).toHaveBeenCalledTimes(1);
+
+    // Off: the former link opens the zone, which is told so from the same read.
+    vi.mocked(isTakeoffLaunchActive).mockClear().mockResolvedValueOnce(false);
+    const zone = (await visit({ launch: "1" })).element as ReactElement<{ launchRequestsActive: boolean }>;
+    expect(zone.props.launchRequestsActive).toBe(false);
+    expect(isTakeoffLaunchActive).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the affaire's name alongside the perimeter's opening, and still answers « not found » for a refused perimeter", async () => {
+    let opened!: (value: Awaited<ReturnType<typeof openAnalysisPerimeter>>) => void;
+    vi.mocked(openAnalysisPerimeter).mockReturnValueOnce(new Promise((resolve) => { opened = resolve; }));
+    const page = visit({ postePlan: PLAN, posteAnalyse: JOB, poste: ITEM });
+    await vi.waitFor(() => expect(openAnalysisPerimeter).toHaveBeenCalled());
+    expect(fetchAffaireProjectBasic).toHaveBeenCalledWith(PROJECT);
+    opened({ analysis: ANALYSIS, navigation: null });
+    expect(screenOf((await page).element)?.props.analysis).toBe(ANALYSIS);
+
+    vi.mocked(openAnalysisPerimeter).mockResolvedValueOnce(null);
+    vi.mocked(fetchAffaireProjectBasic).mockRejectedValueOnce(new Error("lecture refusée"));
+    expect(await visit({ postePlan: PLAN, posteAnalyse: JOB, poste: ITEM })).toEqual({ notFound: true });
   });
 });

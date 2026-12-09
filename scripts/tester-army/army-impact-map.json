@@ -834,6 +834,7 @@
         "e2e/army/critical/preparation-support.ts"
       ],
       "journeys": [
+        "e2e/army/critical/cadrage-building-levels.e2e.ts",
         "e2e/army/critical/hub-launch-metre.e2e.ts",
         "e2e/army/critical/hub-plans-card.e2e.ts",
         "e2e/army/critical/hub-takeoff-auto-propose.e2e.ts",
@@ -841,6 +842,37 @@
         "e2e/army/local/chatgpt-local-takeoff.e2e.ts",
         "e2e/army/takeoff/contracts.e2e.ts",
         "e2e/army/takeoff/worker-lifecycle.e2e.ts"
+      ]
+    },
+    {
+      "id": "takeoff-building-levels",
+      "note": "Niveaux du bâtiment au cadrage : lecture des altitudes sur les plans, pile validée et enregistrée.",
+      "paths": [
+        "src/lib/takeoff/level-*",
+        "src/components/takeoff/TakeoffBuildingLevels.tsx",
+        "src/app/dashboard/affaires/_actions/takeoff-level-stack.ts",
+        "supabase/migrations/*_takeoff_level_stacks.sql",
+        "e2e/fixtures/sample-plan.pdf"
+      ],
+      "journeys": [
+        "e2e/army/critical/cadrage-building-levels.e2e.ts"
+      ]
+    },
+    {
+      "id": "takeoff-vertical-links",
+      "note": "Liaisons verticales de l'affaire : gaines, liaisons en série, tronçons calculés sur les niveaux du bâtiment, sous-totaux et enregistrement ; reprise de leurs totaux dans un poste depuis son détail.",
+      "paths": [
+        "src/lib/takeoff/vertical-register*",
+        "src/components/takeoff/TakeoffVerticalRegister.tsx",
+        "src/app/dashboard/affaires/_actions/takeoff-vertical-register.ts",
+        "src/app/dashboard/affaires/[projectId]/takeoff/liaisons-verticales/**",
+        "supabase/migrations/*_takeoff_vertical_registers.sql",
+        "src/app/dashboard/affaires/_actions/takeoff-vertical-register-poste.ts",
+        "src/components/takeoff/item-detail/PosteVerticalLinks.tsx"
+      ],
+      "journeys": [
+        "e2e/army/critical/metre-vertical-links.e2e.ts",
+        "e2e/army/takeoff/poste-vertical-links.e2e.ts"
       ]
     },
     {
@@ -1278,6 +1310,7 @@
         "src/app/api/affaires/[projectId]/takeoff/count-marks/**",
         "src/lib/takeoff/count-marks*.ts",
         "src/lib/takeoff/count-mark-reading.ts",
+        "src/lib/takeoff/symbol-doubt-words.ts",
         "src/lib/takeoff/bench/count-pins/**",
         "supabase/migrations/*_takeoff_symbol_example_search.sql",
         "supabase/migrations/*_takeoff_count_marks.sql",
@@ -1304,6 +1337,7 @@
         "src/lib/takeoff/count-marks-symbol-raster.ts",
         "src/components/takeoff/item-detail/ItemDetailWorkspaceParts.tsx",
         "src/components/takeoff/count-marks/CountSymbolSearch.tsx",
+        "src/lib/takeoff/symbol-doubt-words.ts",
         "src/lib/takeoff/bench/count-pins/**",
         "e2e/army/takeoff/symbol-search-support.ts",
         "e2e/army/takeoff/poste-send-support.ts"

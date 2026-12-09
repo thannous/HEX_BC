@@ -170,7 +170,7 @@ export function PlanLayersScope({
   // focus (another member, another tab, a reading that ended); a recent one is kept, so a walk through postes stays cheap.
   const readAt = useRef(0);
   const readAgainIfStale = useCallback(() => {
-    if (readAt.current > 0 && Date.now() - readAt.current > PLAN_LAYERS_STALE_MS) setManualTick((value) => value + 1);
+    if (readAt.current > 0 && Date.now() - readAt.current >= PLAN_LAYERS_STALE_MS) setManualTick((value) => value + 1);
   }, []);
   const chosenItem = useRef(activeItemId);
   useEffect(() => {
@@ -200,6 +200,7 @@ export function PlanLayersScope({
         ? handMeasures.pageView.revision
         : 0
       : null;
+
   const seenHandRevisionRef = useRef<{ sheetKey: string; revision: number } | null>(null);
   useEffect(() => {
     if (!sheetKey || handPageRevision === null) return;

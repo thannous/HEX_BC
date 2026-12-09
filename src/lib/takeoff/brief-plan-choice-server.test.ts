@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
-import { attestBriefPlanChoice, readBriefPlanOptions } from "./brief-plan-choice-server";
+import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
+import { attestBriefPlanChoice, readBriefPlanLaunchUnavailable, readBriefPlanOptions } from "./brief-plan-choice-server";
 import { createSupabaseFake } from "./metre-m3.test-utils";
 
-vi.mock("@/lib/takeoff/feature-flags", () => ({ isTakeoffEnabled: () => true }));
-vi.mock("@/lib/takeoff/local-dispatcher", () => ({ isTakeoffPlanDispatchActive: () => true }));
+vi.mock("@/lib/takeoff/feature-flags", () => ({ isTakeoffEnabled: vi.fn(() => true) }));
+vi.mock("@/lib/takeoff/local-dispatcher", () => ({ isTakeoffPlanDispatchActive: vi.fn(() => true) }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 
 const tenant = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -65,4 +67,17 @@ it("leaves the twin selectable after cancellation and sends every accepted copy 
 
 it("reports a changed generation when a replacement made the two downloads identical", async () => {
   expect(await setup("canceled", { changed: true }).confirm(selected)).toMatchObject({ code: "TAKEOFF_BRIEF_PLAN_CHANGED" });
+});
+
+// Dogfood N32: a launch that is off answered an empty list, which the page said as « Aucun plan n’est actuellement disponible ».
+it("says which cut-off holds the launch with the brief, and offers no plan while one does", async () => {
+  const fixture = setup("canceled");
+  const context = { tenantId: tenant, supabase: {} } as never;
+  expect(await readBriefPlanLaunchUnavailable(context)).toBeNull();
+  vi.mocked(isTakeoffPlanDispatchActive).mockResolvedValueOnce(false as never).mockResolvedValueOnce(false as never);
+  expect(await readBriefPlanLaunchUnavailable(context)).toBe("plan_launch_inactive");
+  expect(await fixture.list()).toEqual([]);
+  vi.mocked(isTakeoffEnabled).mockResolvedValueOnce(false as never);
+  expect(await readBriefPlanLaunchUnavailable(context)).toBe("takeoff_disabled");
+  expect(await readBriefPlanLaunchUnavailable(context)).toBeNull();
 });

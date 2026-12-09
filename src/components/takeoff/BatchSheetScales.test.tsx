@@ -213,4 +213,109 @@ describe("BatchSheetScales", () => {
     expect(await screen.findByRole("textbox", { name: `Dénominateur ${NAME} page 2` })).toHaveValue("75");
     expect(within(row(2)).getByText("Retenue")).toBeVisible();
   });
+  it("takes the ratio a sheet is given outside the list, and keeps it when the list is retained", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const { rerender } = render(<BatchSheetScales projectId={PROJECT_ID} sources={[plan({ pages: [1, 3] })]} onApply={onApply} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    expect(await screen.findByRole("textbox", { name: `Dénominateur ${NAME} page 3` })).toHaveValue("");
+
+    // The scale check of the preparation retains 1/100 for page 3 of the same file.
+    const hash = await sha256(BYTES);
+    rerender(<BatchSheetScales projectId={PROJECT_ID} onApply={onApply}
+      sources={[plan({ pages: [1, 3], sheet_scales: { sha256: hash, pages: [{ page: 3, denominator: 100, basis: "confirmed" }] } })]} />);
+    expect(field(3)).toHaveValue("100");
+    expect(within(row(3)).getByText("Retenue")).toBeVisible();
+    // The sheet read by the list keeps what it showed.
+    expect(field(1)).toHaveValue("50");
+
+    await user.click(screen.getByRole("button", { name: "Retenir les échelles" }));
+    expect((onApply.mock.calls[0][0] as Map<string, unknown>).get("plan-1")).toEqual({ sha256: hash, pages: [
+      { page: 1, denominator: 50, basis: "cartouche_format" },
+      { page: 3, denominator: 100, basis: "confirmed" },
+    ] });
+  });
+  it("keeps a ratio retained by a cote on a sheet with several local scales, and shows it", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const hash = await sha256(BYTES);
+    render(<BatchSheetScales projectId={PROJECT_ID} onApply={onApply}
+      sources={[plan({ pages: [1, 4], sheet_scales: { sha256: hash, pages: [{ page: 4, denominator: 50, basis: "confirmed" }] } })]} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    await screen.findByRole("table", { name: "Échelles des feuilles" });
+    expect(within(row(4)).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(row(4)).getByText("1/50")).toBeVisible();
+    expect(within(row(4)).getByText("Retenue · plusieurs échelles")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Retenir les échelles" }));
+    expect((onApply.mock.calls[0][0] as Map<string, unknown>).get("plan-1")).toEqual({ sha256: hash, pages: [
+      { page: 1, denominator: 50, basis: "cartouche_format" },
+      { page: 4, denominator: 50, basis: "confirmed" },
+    ] });
+    expect(screen.getByRole("status")).toHaveTextContent(/^2 feuilles retenues avec leur rapport d’échelle, intégrées à la préparation\.$/);
+  });
+
+  it("keeps the ratio retained for a page the list has not read", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const hash = await sha256(BYTES);
+    const { rerender } = render(<BatchSheetScales projectId={PROJECT_ID} sources={[plan({ pages: [1] })]} onApply={onApply} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    await screen.findByRole("textbox", { name: `Dénominateur ${NAME} page 1` });
+
+    // Page 3 joins the plans to read, and a cote retains its ratio; the list still shows page 1 alone.
+    rerender(<BatchSheetScales projectId={PROJECT_ID} onApply={onApply}
+      sources={[plan({ pages: [1, 3], sheet_scales: { sha256: hash, pages: [{ page: 3, denominator: 100, basis: "confirmed" }] } })]} />);
+    await user.click(screen.getByRole("button", { name: "Retenir les échelles" }));
+    expect((onApply.mock.calls[0][0] as Map<string, unknown>).get("plan-1")).toEqual({ sha256: hash, pages: [
+      { page: 1, denominator: 50, basis: "cartouche_format" },
+      { page: 3, denominator: 100, basis: "confirmed" },
+    ] });
+  });
+
+  it("takes a ratio retained while the sheets were being read", async () => {
+    const user = userEvent.setup();
+    const hash = await sha256(BYTES);
+    let finish!: () => void;
+    const reading3 = new Promise<void>((resolve) => { finish = resolve; });
+    inspect.mockImplementation(async (page: number) => { if (page === 3) await reading3; return READINGS[page]; });
+    const { rerender } = render(<BatchSheetScales projectId={PROJECT_ID} sources={[plan({ pages: [3] })]} onApply={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    expect(await screen.findByRole("button", { name: "Lecture des feuilles…" })).toBeDisabled();
+
+    rerender(<BatchSheetScales projectId={PROJECT_ID} onApply={vi.fn()}
+      sources={[plan({ pages: [3], sheet_scales: { sha256: hash, pages: [{ page: 3, denominator: 100, basis: "confirmed" }] } })]} />);
+    finish();
+    expect(await screen.findByRole("textbox", { name: `Dénominateur ${NAME} page 3` })).toHaveValue("100");
+    expect(within(row(3)).getByText("Retenue")).toBeVisible();
+  });
+
+  it("keeps a ratio confirmed when the reading agrees with it", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const hash = await sha256(BYTES);
+    render(<BatchSheetScales projectId={PROJECT_ID} onApply={onApply}
+      sources={[plan({ pages: [1], sheet_scales: { sha256: hash, pages: [{ page: 1, denominator: 50, basis: "confirmed" }] } })]} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    await screen.findByRole("textbox", { name: `Dénominateur ${NAME} page 1` });
+    await user.click(screen.getByRole("button", { name: "Retenir les échelles" }));
+    expect((onApply.mock.calls[0][0] as Map<string, unknown>).get("plan-1")).toEqual({ sha256: hash,
+      pages: [{ page: 1, denominator: 50, basis: "confirmed" }] });
+  });
+
+  it("withdraws the refusal of a text that a ratio retained outside the list replaces", async () => {
+    const user = userEvent.setup();
+    const hash = await sha256(BYTES);
+    const { rerender } = render(<BatchSheetScales projectId={PROJECT_ID} sources={[plan({ pages: [3] })]} onApply={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Lire les échelles" }));
+    await user.type(await screen.findByRole("textbox", { name: `Dénominateur ${NAME} page 3` }), "cent");
+    await user.click(screen.getByRole("button", { name: "Retenir les échelles" }));
+    expect(field(3)).toBeInvalid();
+
+    rerender(<BatchSheetScales projectId={PROJECT_ID} onApply={vi.fn()}
+      sources={[plan({ pages: [3], sheet_scales: { sha256: hash, pages: [{ page: 3, denominator: 100, basis: "confirmed" }] } })]} />);
+    expect(field(3)).toHaveValue("100");
+    expect(field(3)).toBeValid();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

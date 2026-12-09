@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { IdenticalSymbolsResponse } from "@/lib/takeoff/identical-symbols-contracts";
 
-import { identicalSymbolsEdgeLabel, identicalSymbolsNotice, identicalSymbolsPosition, identicalSymbolsSentence } from "./identicalSymbolsWords";
+import {
+  identicalSymbolsDoubtPosition, identicalSymbolsEdgeLabel, identicalSymbolsNotice, identicalSymbolsPosition, identicalSymbolsSentence,
+} from "./identicalSymbolsWords";
 
 const copy = (x: number, y: number, legend = false) => ({ box: { x0: x - 0.01, y0: y - 0.01, x1: x + 0.01, y1: y + 0.01 }, legend });
 const answer = (occurrences: IdenticalSymbolsResponse["occurrences"], status: IdenticalSymbolsResponse["status"] = "vector") =>
@@ -15,6 +17,17 @@ describe("what the bar says", () => {
       .toBe("2 symboles identiques sur cette feuille · 1 dans la légende, non compté");
     expect(identicalSymbolsSentence(answer([copy(0.5, 0.5), copy(0.2, 0.2), copy(0.9, 0.1, true), copy(0.9, 0.2, true)], "limited")))
       .toBe("2 symboles identiques sur cette feuille · 2 dans la légende, non comptés · résultat partiel");
+  });
+
+  it("puts the doubtful copies apart, then those not shown and those set aside, only when there are some", () => {
+    const doubtful = { ...copy(0.7, 0.7), doubts: ["pen" as const] };
+    expect(identicalSymbolsSentence({ ...answer([copy(0.5, 0.5), copy(0.2, 0.2), doubtful, copy(0.9, 0.1, true)]),
+      setAside: 3, unpresented: 1 })).toBe("2 symboles identiques sur cette feuille · 1 copie douteuse, non comptée · "
+      + "1 autre douteuse non présentée · 3 écartées : texte différent · 1 dans la légende, non compté");
+    expect(identicalSymbolsSentence({ ...answer([copy(0.5, 0.5), doubtful, doubtful]), setAside: 1, unpresented: 4 }))
+      .toBe("Ce symbole n’apparaît qu’une fois sur cette feuille · 2 copies douteuses, non comptées · 4 autres douteuses non présentées · "
+        + "1 écartée : texte différent");
+    expect(identicalSymbolsSentence({ ...answer([copy(0.5, 0.5), copy(0.2, 0.2)]), setAside: 0 })).toBe("2 symboles identiques sur cette feuille");
   });
 
   it("says the tapped symbol appears only once when it is the only copy found", () => {
@@ -34,6 +47,7 @@ describe("what the bar says", () => {
 
   it("names the copy visited and the copies beyond an edge, numbers in place", () => {
     expect(identicalSymbolsPosition(2, 9)).toBe("Symbole 2 sur 9");
+    expect(identicalSymbolsDoubtPosition(1, 3, ["pen", "size"])).toBe("Copie douteuse 1 sur 3 : trait d’une autre couleur, autre taille");
     expect(identicalSymbolsEdgeLabel("right", 1)).toBe("1 symbole identique à droite : montrer le plus proche");
     expect(identicalSymbolsEdgeLabel("top", 3)).toBe("3 symboles identiques plus haut : montrer le plus proche");
   });

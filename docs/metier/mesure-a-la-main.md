@@ -2,11 +2,13 @@
 
 Le métré automatique peut laisser un poste sans quantité (« Incertain », « Non
 trouvé »). Le chiffreur mesure alors lui-même, sur la copie exacte du plan que la
-lecture a scellée, ce qui manque. L'outil sert les postes dont l'unité attendue
-est une longueur métrique (m, ml, cm, mm ou km), mesurés en longueurs, et les
-postes en m², mesurés en surfaces (« Un poste en m² », plus bas). Un poste en
-« Ft » est un forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent
-déjà par les repères (« Ajouter un repère »).
+lecture a scellée, ce qui manque. Sans lecture du poste sur le plan (analyses en
+échec), il mesure sur la copie du dossier que la préparation confirmée du métré
+nomme, avec son empreinte. L'outil sert les postes dont l'unité attendue est une
+longueur métrique (m, ml, cm, mm ou km), mesurés en longueurs, et les postes en
+m², mesurés en surfaces (« Un poste en m² », plus bas). Un poste en « Ft » est un
+forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent déjà par les
+repères (« Ajouter un repère »).
 
 ## Les outils
 
@@ -19,6 +21,8 @@ On les trouve à trois endroits, chacun nommé en toutes lettres :
   (l'icône seule sur un téléphone) ;
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
   mêmes deux gestes.
+
+Lorsque le tracé ou un autre outil du plan n'est pas utilisable sur le poste ou la copie affichée (unité incompatible, poste pas encore lu sur ce plan et plan non confirmé dans la préparation, lecture antérieure, métré envoyé en devis, rôle en lecture seule, plan indisponible ou page illisible), l'icône reste visible et grisée dans la colonne de gauche ou la barre d'outils : sa raison apparaît dans son infobulle au survol ou au focus clavier, et s'affiche à l'écran au clic ou au toucher sur bureau comme sur tablette.
 
 Les gestes :
 
@@ -207,6 +211,41 @@ saisie » repasse par la même saisie, qui annonce le remplacement. Une saisie d
 plan ne se retire pas depuis le détail. Seule une saisie de toute l'affaire se
 rattache à un plan ou se retire.
 
+« Retenir cette longueur » passe par la même saisie pour une longueur de la
+lecture vectorielle. Le bouton n'apparaît que si la réponse du plan, incertaine
+et complète, ne porte qu'une longueur : une seule conduite assortie au réseau
+(ou sous-réseau), à la matière et au diamètre du poste, sur une page, et
+qu'aucun autre poste du plan ne réclame. Sa conduite est surlignée sur le plan
+avant tout geste ; le bouton l'amène en vue puis ouvre la saisie avec la
+longueur, « Calcul documenté » et une note qui cite son étiquette et sa page.
+Deux longueurs ou plus, un tracé partagé, une ligne exclue ou corrigée depuis,
+ou des tracés à la main du poste sur ce plan : rien en un geste. Une longueur
+sous le seuil de confiance ou dont la ligne porte un doute est montrée avec ses
+doutes, sans le bouton.
+
+## Bande commune entre deux feuilles
+
+Un niveau dessiné sur deux feuilles qui se recouvrent (Z1, Z2) compterait deux
+fois leur partie commune. « Déclarer une bande commune » la fait tracer
+(rectangle ou polygone), nommer les deux feuilles et dire laquelle la compte ;
+l'autre feuille la place à son tour, avec son propre contour.
+
+Sur la feuille qui ne la compte pas :
+
+- la part d'une longueur dans la bande, ou d'une surface dans une bande
+  convexe, sort du total, une seule fois si des bandes se chevauchent ; le tracé
+  reste entier ;
+- une surface touchée par une bande à angle rentrant bloque « Retenir » ;
+- la note de « Retenir » garde toujours le montant exclu (« 12,40 m exclus :
+  bande commune comptée sur Z1 ») ;
+- « Retirer ces repères » retire comme doublons les repères du poste dans la
+  bande ;
+- une longueur de la lecture automatique qui la traverse est signalée ;
+  « Retenir cette longueur » s'ouvre sur la longueur hors bande.
+
+Les bandes restent dans ce navigateur, pour l'affaire : rien en base ni au devis
+hors de la saisie confirmée et de sa note.
+
 ## Droits et figement
 
 Tout lecteur de l'affaire voit les tracés. Seul un opérateur du métré de
@@ -265,6 +304,9 @@ comparaison quand il reçoit le tracé : c'est elle qui décide.
 
 ## Limites connues
 
+- Sans lecture, une préparation modifiée non reconfirmée ou une nouvelle copie du
+  plan suspend les nouveaux tracés ; ceux posés restent. L'échelle s'y pose à la
+  main.
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
   Deux surfaces retenues « quand même » l'une sur l'autre sont comptées deux fois.
 - Le recouvrement de deux longueurs n'est pas vu sous 10 mm de papier commun, ni

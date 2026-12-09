@@ -134,7 +134,7 @@ function bringMark(frame: CountMarksPlanFrame | null,
 }
 
 export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion, sentRevision,
-  onRefused, showPage, symbolSearchItemId, defaultPanelOpen = true, children }: {
+  onRefused, showPage, symbolSearchItemId, defaultPanelOpen = true, armAddFor = null, onArmed, children }: {
   projectId: string;
   answer: CountMarksAnswer | null;
   page: number;
@@ -162,6 +162,13 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   symbolSearchItemId?: string;
   /** Whether the marks' panel starts open (a workspace folds it); a guided symbol review in progress, whose keys live there, opens it. */
   defaultPanelOpen?: boolean;
+  /**
+   * « Nouveau poste »: the answer just created by hand. Once it is the one shown, its marks read and its page drawn, the
+   * window opens and the pointing starts, as « Ajouter un repère » starts it: the next touch on the plan places its first
+   * mark. Told once it started (`onArmed`); an answer that cannot be pointed (no right, another page drawn) waits.
+   */
+  armAddFor?: string | null;
+  onArmed?: () => void;
   children: ReactNode;
 }) {
   const reader = useMemo(() => given ?? createCountMarksReader(projectId), [given, projectId]);
@@ -586,7 +593,9 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     setAnnouncement(`Repère retiré page ${page}, non enregistré.`);
   }, [markOf, page, refuseGesture, touchesInFlight, updateDraft]);
 
-  const removeLegendMarks = useCallback((markIds: readonly string[]) => {
+  // Several marks removed at once (the legend's, a shared band's duplicates, a symbol search's doubtful copies): one batch,
+  // refused whole when the draft it makes would pass one save's limit, so no mark disappears that could not be saved.
+  const removeLegendMarks = useCallback((markIds: readonly string[], removal?: { reason: TakeoffCountMarkRemovalReason; note: string | null }) => {
     if (!markIds.length || refuseGesture() || pointingBlocked || savingRef.current) return false;
     const selected = new Set(markIds);
     const targets = listed.filter(({ markId, mark, state }) => mark && canRemoveRecordedCountMark(state) && selected.has(markId));
@@ -594,17 +603,24 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     if (!session || session.draft.answerId !== answerId || targets.length !== selected.size) return false;
     const intent = newKey();
     const removeAll = (draft: CountMarkDraft) => targets.reduce((next, mark) => draftRemove(next, {
-      id: newKey(), markId: mark.markId, page, state: mark.state, reason: "legend_or_detail", note: null,
+      id: newKey(), markId: mark.markId, page, state: mark.state, reason: removal?.reason ?? "legend_or_detail",
+      note: removal?.note ?? null,
     }, intent), draft);
     const next = removeAll(session.draft);
     if (!countMarksEditRequestSchema.safeParse(draftCommand(next)).success) {
-      setNotice("Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours ou encadrez une zone plus petite.");
+      setNotice(removal ? "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours, puis retirez ces repères."
+        : "Ce retrait dépasse la taille d’un enregistrement. Enregistrez les modifications en cours ou encadrez une zone plus petite.");
       return false;
     }
     if (!updateDraft((current) => ({ ...next, revision: current.revision }))) return false;
-    setAnnouncement(`${targets.length} repère${targets.length > 1 ? "s retirés" : " retiré"} dans la légende, à enregistrer.`);
+    const removed = `${targets.length} repère${targets.length > 1 ? "s" : ""}`;
+    setAnnouncement(removal?.reason === "not_this_item"
+      ? `${removed} ${targets.length > 1 ? "écartés" : "écarté"} avec le motif Pas ce poste, à enregistrer.`
+      : `${removed} ${targets.length > 1 ? "retirés" : "retiré"}${removal ? "" : " dans la légende"}, à enregistrer.`);
     return true;
   }, [answerId, listed, page, pointingBlocked, refuseGesture, updateDraft]);
+  const removeMarks = useCallback((markIds: readonly string[], reason: "legend_or_detail" | "not_this_item") =>
+    removeLegendMarks(markIds, reason === "legend_or_detail" ? undefined : { reason, note: null }), [removeLegendMarks]);
 
   const removedMarks = removed?.marks;
   const decide = useCallback((op: "retain" | "restore", markId?: string | null) => {
@@ -911,6 +927,16 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const status: CountMarksStatus = !answer ? "none" : refused ? "refused" : !inScope ? "outside" : sentRevisionChanged ? "sent-changed"
     : current ? "ready" : failure === "error" ? "error" : failure === "changing" ? "changing" : "loading";
 
+  // « Nouveau poste »: the poste just created is pointed as soon as it can be, once.
+  const armable = Boolean(armAddFor) && armAddFor === answerId && status === "ready" && canEdit && Boolean(drawn) && !pointingBlocked;
+  const setPanelOpen = panel.set;
+  useEffect(() => {
+    if (!armable) return;
+    onArmed?.();
+    setPanelOpen(true);
+    startAdd();
+  }, [armable, onArmed, setPanelOpen, startAdd]);
+
   const value: CountMarksContextValue = {
     status, answer, page, loaded: current, reloading, readFailed: failure !== null, shown, removed, draft, staleEntries, askWords, activeId, mode, question,
     notice, announcement, saving, canEdit, pointingBlocked, planFrame: drawn, itemLabels, targets: shownTargets, historyVersion, pageSize,
@@ -920,7 +946,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setAttempt((value) => value + 1);
     },
     dialog, panel, proofAsked, openDialog, closeDialog: () => setDialog(null),
-    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, decide, reattribute,
+    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, decide, reattribute,
     verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, giveDistinct, save, discard, loadMore, showRemoved,
     dismissNotice: () => setNotice(""),
     start, screen, readAgain,

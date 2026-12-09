@@ -36,6 +36,7 @@ let summaries: number[] = [];
 let rows: unknown[] = [];
 let visiblePlans = false;
 let editError: { message: string; details?: string } | null = null;
+let manualPosteAllowed = false;
 const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
 
 function client() {
@@ -57,6 +58,10 @@ function client() {
       expect(args).toEqual({ p_project_id: PROJECT, p_tenant_id: TENANT });
       return Promise.resolve({ data: visiblePlans, error: null });
     }
+    if (name === "read_takeoff_manual_poste_allowed") {
+      expect(args).toEqual({ p_tenant_id: TENANT, p_project_id: PROJECT, p_job_id: JOB });
+      return Promise.resolve({ data: manualPosteAllowed, error: null });
+    }
     if (name === "edit_takeoff_count_marks") {
       return Promise.resolve(editError ? { data: null, error: { code: "P0001", ...editError } }
         : { data: { replayed: true, command_id: MARK, revisions: { [ANSWER]: 3 }, added: [], summaries: {} }, error: null });
@@ -74,6 +79,7 @@ beforeEach(() => {
   rows = [];
   visiblePlans = false;
   editError = null;
+  manualPosteAllowed = false;
   vi.mocked(requireAffaireAccess).mockResolvedValue({
     context: { supabase: client(), tenantId: TENANT, userId: MEMBER, tenantRole: "admin" },
     project: { id: PROJECT, tenant_id: TENANT, user_id: MEMBER, name: "Affaire", reference: null, client_name: null, is_archived: false },
@@ -88,6 +94,12 @@ describe("a page of marks and its count", () => {
     expect(view.revision).toBe(3);
     expect(view.summary.revision).toBe(3);
     expect(calls.filter(({ name }) => name === "read_takeoff_count_marks")).toHaveLength(2);
+  });
+
+  it("offer « Nouveau poste » only where the database says the answer's analysis takes one", async () => {
+    expect((await readCountMarksView(PROJECT, { answerId: ANSWER, page: 2 })).newPoste).toBeUndefined();
+    manualPosteAllowed = true;
+    expect((await readCountMarksView(PROJECT, { answerId: ANSWER, page: 2 })).newPoste).toBe(true);
   });
 
   it("are not answered while every read crosses a revision: the member is told they are changing", async () => {

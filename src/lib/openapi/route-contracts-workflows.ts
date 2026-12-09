@@ -43,6 +43,7 @@ import {
 } from "@/lib/takeoff/count-marks-contracts";
 import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { countMarksLocateRequestSchema, countMarksLocateResultSchema } from "@/lib/takeoff/count-mark-locate-contracts";
+import { manualPosteAllowedSchema, manualPosteRequestSchema, manualPosteResultSchema } from "@/lib/takeoff/manual-poste-contracts";
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
@@ -56,6 +57,9 @@ import {
   priceReuseApplyInputSchema, priceReuseApplySchema, priceReuseArbitrationInputSchema, priceReuseArbitrationSchema,
   priceReusePreviewInputSchema, priceReusePreviewSchema,
 } from "@/lib/estimates/price-reuse-contracts";
+import {
+  priceProposalApplyInputSchema, priceProposalApplySchema, priceProposalPreviewSchema,
+} from "@/lib/estimates/price-proposal-contracts";
 import { z } from "zod";
 
 import { purchaseOrderItemHistorySchema } from "@/lib/purchase-orders/schemas";
@@ -89,6 +93,8 @@ import {
   purchaseOrderUpdateSchema,
   routeContractUuidSchema as uuidSchema,
   takeoffPlanSetUpdateSchema,
+  draftLockSessionHeaderParameter,
+  ifMatchRequiredHeaderParameter,
   versionIdParameter,
   type RouteContract,
 } from "@/lib/openapi/route-contracts";
@@ -460,6 +466,31 @@ const estimateWorkflowContracts: RouteContract[] = [
       schema: { schemaName: "ApplyEstimatePriceReuseResponse", schema: z.object({ ok: z.literal(true), data: priceReuseApplySchema }), io: "output" } }],
   },
   {
+    id: "preview-estimate-price-proposals",
+    method: "post",
+    path: "/api/estimates/{versionId}/price-proposals/preview",
+    summary: "Proposer les prix des lignes sans prix",
+    description: "Sans ecriture (TI-808, docs/metier/reprise-des-prix.md). Avant toute recherche : droit d'ecrire les devis (403 ESTIMATE_WRITE_ROLE_REQUIRED) et bail de page actif du brouillon (409 LOCK_REQUIRED). Brouillon moteur 3 seulement (409 PRICE_PROPOSAL_ENGINE_UNSUPPORTED ; version non brouillon 403 READ_ONLY). Pour chaque ligne chiffrable (priced, not_priced) sans PR FO, heures, PU impose, offre retenue ni origine FO, cherche un prix dans l'entreprise active : offres fournisseurs eligibles et prix de reference des articles trouves par la recherche du menu de la ligne, et lignes chiffrees des devis envoyes ou acceptes moteur 3 que le membre peut ouvrir, dans la devise du brouillon (les 10 plus recents admissibles, liste parcourue jusqu'au bout au besoin ; sources.unreadable_previous_estimates compte les devis illisibles hors refus d'acces : recherche partielle). Toujours dans l'unite de la ligne (conversion d'achat 2.9 seulement) ; une cote contraire exclut un article ; une pose seule ne prend que le prix d'une pose seule. Chaque proposition donne sa source, ce qu'elle comprend (fourniture seule, fourni pose, pose seule), une confiance (high, medium, low), le PR FO ecrit, le PU que l'ecrivain de lot v3 ecrirait (sa simulation dry_run au jeton de la version : K FO automatique, provision et regles d'offre comprises) et le brut HT de la ligne a ce PU. Une proposition que la simulation refuse n'est pas proposee. explicit_choice_required signale une fourniture seule sur une ligne qui ne se dit pas fourniture seule : aucune pose comptee, jamais cochee d'office. Aucune ecriture.",
+    tags: ["Estimates"],
+    pathParameters: [versionIdParameter],
+    headerParameters: [draftLockSessionHeaderParameter],
+    success: [{ status: "200", description: "Propositions par ligne, a confirmer.",
+      schema: { schemaName: "PreviewEstimatePriceProposalsResponse", schema: z.object({ ok: z.literal(true), data: priceProposalPreviewSchema }), io: "output" } }],
+  },
+  {
+    id: "apply-estimate-price-proposals",
+    method: "post",
+    path: "/api/estimates/{versionId}/price-proposals",
+    summary: "Appliquer les prix proposes confirmes",
+    description: "Ecriture atomique du brouillon moteur 3 par l'ecrivain de lot v3, au jeton If-Match exact, avec un bail de page actif et la cle operation_key. Les propositions des lignes choisies sont recalculees et simulees par l'ecrivain : seule une proposition courante, au PR FO et au PU montres (expected_supply_cost_cents, expected_pu_ht_cents), est ecrite. La designation, l'unite, la quantite et la TVA de la ligne ne changent pas. Refus nommes, rien n'est ecrit : brouillon modifie depuis la recherche 409 PRICE_PROPOSAL_TARGET_CHANGED, ligne qui a pris un prix 409 PRICE_PROPOSAL_LINE_ALREADY_PRICED, proposition disparue 409 PRICE_PROPOSAL_STALE, prix change 409 PRICE_PROPOSAL_PRICE_CHANGED, recu de plus de 2 Mio 413 PRICE_PROPOSAL_TOO_LARGE ; version non brouillon 403 READ_ONLY. Rejeu : If-Match doit etre present, puis le recu est lu avant la comparaison du jeton. La cle d'ecriture derive de operation_key et de l'empreinte canonique de la demande (route, version, target_updated_at a la microseconde, puis pour chaque ligne proposal_id, PR FO et PU confirmes) : seule la meme demande retrouve son recu et renvoie son succes d'origine, meme avec un jeton devenu ancien. Une autre demande sous la meme operation_key n'est jamais rejouee : elle repasse toutes les verifications. Deux envois simultanes de la meme demande n'ecrivent qu'une fois (sinon 409 PRICE_PROPOSAL_IDEMPOTENCY_CONFLICT).",
+    tags: ["Estimates"],
+    pathParameters: [versionIdParameter],
+    headerParameters: [ifMatchRequiredHeaderParameter, draftLockSessionHeaderParameter],
+    body: { schema: priceProposalApplyInputSchema, description: "Jeton de recherche, cle et propositions retenues." },
+    success: [{ status: "200", description: "Prix appliques et PU de vente obtenus.",
+      schema: { schemaName: "ApplyEstimatePriceProposalsResponse", schema: z.object({ ok: z.literal(true), data: priceProposalApplySchema }), io: "output" } }],
+  },
+  {
     id: "duplicate-estimate-section",
     method: "post",
     path: "/api/estimates/{versionId}/sections/{sectionId}/duplicate",
@@ -647,7 +678,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     method: "get",
     path: "/api/affaires/{projectId}/takeoff/item-detail/plan",
     summary: "Résoudre le plan affiché par le détail d’un poste",
-    description: "Lecteurs de l’affaire. Une résolution par plan et par lecture, jamais par poste ni par repère. Avec une lecture (une analyse de cette affaire que le membre lit), la copie que cette analyse a scellée pour ce plan, son empreinte et ses pages, même remplacée depuis : ses octets sont ceux qu’elle a attestés (vérifiés à chaque demande), sinon l’original est dit indisponible, jamais remplacé par une copie plus récente. Sans lecture, le plan retenu au dossier : l’unique copie actuelle de sa pièce, telle que le lecteur de localisation la décide pour le membre, signée pour lui par la lecture du centre de plans au moment de la demande ; une génération nommée doit l’être encore. Mêmes droits que les routes qui servent les octets : module Métré actif pour le tenant, et une copie que ces routes ne serviraient pas à ce membre (sa ligne, sa signature) est dite « non accessible », à part de « aucune copie » ; des octets absents du stockage sont dits absents. Les copies du dossier sont celles que les sources enregistrées pour l’affaire désignent : une copie d’une pièce d’une autre affaire est introuvable, par la copie comme par la pièce. source ne nomme qu’une pièce du dossier. Une analyse d’une autre affaire, un plan que cette lecture n’a pas lu, une lecture qui n’a pas répondu pour le poste demandé, un plan étranger au dossier ou une pièce supprimée est introuvable. Rien n’est gardé : chaque ouverture d’un plan le résout de nouveau. N’écrit rien, ne lance rien.",
+    description: "Lecteurs de l’affaire. Une résolution par plan et par lecture, jamais par poste ni par repère. Avec une lecture (une analyse de cette affaire que le membre lit), la copie que cette analyse a scellée pour ce plan, son empreinte et ses pages, même remplacée depuis : ses octets sont ceux qu’elle a attestés (vérifiés à chaque demande), sinon l’original est dit indisponible, jamais remplacé par une copie plus récente. Sans lecture, le plan retenu au dossier : l’unique copie actuelle de sa pièce, telle que le lecteur de localisation la décide pour le membre, signée pour lui par la lecture du centre de plans au moment de la demande ; une génération nommée doit l’être encore ; son empreinte est celle que la préparation confirmée du métré de l’affaire donne à cette copie (active et confirmée, dans son jeu de plans), sinon null. Mêmes droits que les routes qui servent les octets : module Métré actif pour le tenant, et une copie que ces routes ne serviraient pas à ce membre (sa ligne, sa signature) est dite « non accessible », à part de « aucune copie » ; des octets absents du stockage sont dits absents. Les copies du dossier sont celles que les sources enregistrées pour l’affaire désignent : une copie d’une pièce d’une autre affaire est introuvable, par la copie comme par la pièce. source ne nomme qu’une pièce du dossier. Une analyse d’une autre affaire, un plan que cette lecture n’a pas lu, une lecture qui n’a pas répondu pour le poste demandé, un plan étranger au dossier ou une pièce supprimée est introuvable. Rien n’est gardé : chaque ouverture d’un plan le résout de nouveau. N’écrit rien, ne lance rien.",
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
     queryParameters: [
@@ -701,6 +732,37 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
   },
   {
+    id: "read-affaire-takeoff-manual-poste-allowed",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/manual-postes",
+    summary: "Savoir si l’analyse d’un plan accepte un poste pointé dessus",
+    description: "Lecteurs de l’affaire. Vrai quand le membre est opérateur du métré de l’affaire et que l’analyse nommée est la lecture courante de son plan (publiée, non envoyée, copie du plan courante, aucune analyse plus récente publiée) : l’écran propose alors « Créer et pointer ». Sinon l’ajout se fait à la liste seule. La commande vérifie de nouveau. N’écrit rien.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [{ name: "analyse", schema: uuidSchema, description: "Analyse (job) du plan affiché.", required: true }],
+    success: [{ status: "200", description: "Si « Créer et pointer » est possible sur ce plan.", schema: {
+      schemaName: "ApiTakeoffManualPosteAllowedResponse", schema: z.object({ ok: z.literal(true), data: manualPosteAllowedSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "create-affaire-takeoff-manual-poste",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/manual-postes",
+    summary: "Ajouter un poste depuis le plan d’une analyse",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient). En une commande : le poste ajouté à la liste de l’affaire (désignation, unité comptée à la pièce, base de mesure, précisions techniques et section facultatives ; ni quantité ni prix) et sa réponse manuelle dans l’analyse nommée, sur son plan, sur les pages que l’analyse a lues. Sa quantité est celle de ses repères retenus une fois ses pages vérifiées ; rien n’est envoyé au devis sans la décision du membre dans la revue. Aucun appel d’IA, rien n’est facturé. Refusé tant que l’analyse n’a pas publié ses postes, sur une analyse qui n’est plus la dernière de son plan (copie du plan remplacée ou analyse plus récente) et sur un plan déjà envoyé au devis. La même clé d’intention rend le même poste, même si la liste a changé depuis ; une autre demande sous la même clé est refusée (409).",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: manualPosteRequestSchema, description: "Clé d’intention, analyse, désignation, unité comptée, base de mesure, précisions et section facultatives." },
+    success: [{ status: "200", description: "Le poste, sa réponse manuelle, la révision de la liste et si la demande est rejouée.", schema: {
+      schemaName: "ApiTakeoffManualPosteResponse", schema: z.object({ ok: z.literal(true), data: manualPosteResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "404", description: "Analyse introuvable dans l’affaire." },
+      { status: "409", description: "Analyse pas encore publiée ou qui n’est plus la dernière du plan, plan déjà envoyé, liste modifiée entre-temps, section disparue ou clé d’intention déjà employée pour un autre contenu : rien n’est écrit." },
+      { status: "422", description: "Désignation vide ou trop longue, unité non comptée à la pièce." },
+    ],
+  },
+  {
     id: "locate-affaire-takeoff-count-marks",
     method: "post",
     path: "/api/affaires/{projectId}/takeoff/count-marks/locate",
@@ -742,8 +804,9 @@ const takeoffOperationsContracts: RouteContract[] = [
     body: { schema: symbolSearchRequestSchema, description: "Poste, clé d’intention, exemple encadré et zones de légende à écarter." },
     success: [{ status: "200", description: "Couverture, révisions et nombre de nouvelles propositions à relire.",
       schema: { schemaName: "ApiTakeoffSymbolSearchResponse", schema: z.object({ ok: z.literal(true), data: symbolSearchResponseSchema }), io: "output" } }],
-    extraErrors: [{ status: "409", description: "Le poste, ses feuilles ou ses révisions ont changé." },
-      { status: "422", description: "La commande ou ses rectangles sont invalides." }],
+    extraErrors: [{ status: "409", description: "Le poste, ses feuilles ou ses révisions ont changé, ou la recherche a été interrompue." },
+      { status: "422", description: "La commande ou ses rectangles sont invalides." },
+      { status: "503", description: "Le serveur mène déjà autant de recherches qu’il en accepte à la fois (SYMBOL_SEARCH_BUSY) : relancer dans quelques secondes." }],
   },
   {
     id: "find-affaire-takeoff-identical-symbols",
@@ -814,7 +877,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     method: "post",
     path: "/api/affaires/{projectId}/takeoff/plan-traces",
     summary: "Tracer à la main sur une page de plan",
-    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Ajouter un tracé ou enregistrer une nouvelle page demande une copie qu’une lecture de l’affaire a scellée (la page enregistrée garde la copie et la génération de cette lecture) et une page que le plan possède (son nombre de pages scellé, sinon celui de sa copie, sinon les pages que ses lectures ont couvertes : au-delà, refus 400) ; supprimer un tracé ou retirer l’échelle d’une page déjà enregistrée restent possibles sans elle. Une coordonnée garde au plus 30 décimales. Au plus 300 tracés vivants et 20 000 points par page. Chaque ajout est d’abord comparé aux tracés vivants de sa page, de tous les postes, et aux ajouts qui le précèdent : deux longueurs se recouvrent sur au moins 10 mm de papier à moins de 0,5 mm l’une de l’autre, deux surfaces selon la règle de « Remplir une zone ». Un recouvrement que le membre n’a pas accepté dans overlaps_accepted (avec sa raison quand un autre poste est concerné) répond « overlap » sans rien écrire ; une surface, prise au dessin ou tracée à la main, sur une surface de son propre poste est refusée (409).",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Ajouter un tracé ou enregistrer une nouvelle page demande une copie qu’une lecture de l’affaire a scellée (la page enregistrée garde la copie et la génération de cette lecture) et une page que le plan possède (son nombre de pages scellé, sinon celui de sa copie, sinon les pages que ses lectures ont couvertes : au-delà, refus 400). Sans réponse d’une lecture sur cette copie, la copie que la préparation confirmée du métré de l’affaire nomme (active, confirmée, dans le jeu de plans de l’affaire, avec cette empreinte, la pièce et la génération de la copie, et toujours la copie actuelle de sa pièce) en tient lieu, la préparation tenue jusqu’à la fin de la commande ; sa dernière page est celle de la préparation, sinon celle qu’un lancement de l’affaire a scellée pour ces octets, sinon celle de sa copie  ; supprimer un tracé ou retirer l’échelle d’une page déjà enregistrée restent possibles sans elle. Une coordonnée garde au plus 30 décimales. Au plus 300 tracés vivants et 20 000 points par page. Chaque ajout est d’abord comparé aux tracés vivants de sa page, de tous les postes, et aux ajouts qui le précèdent : deux longueurs se recouvrent sur au moins 10 mm de papier à moins de 0,5 mm l’une de l’autre, deux surfaces selon la règle de « Remplir une zone ». Un recouvrement que le membre n’a pas accepté dans overlaps_accepted (avec sa raison quand un autre poste est concerné) répond « overlap » sans rien écrire ; une surface, prise au dessin ou tracée à la main, sur une surface de son propre poste est refusée (409).",
     tags: ["Takeoff"],
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
     body: { schema: planTraceCommandSchema, description: "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre, recouvrements acceptés." },
@@ -823,7 +886,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     } }],
     extraErrors: [
       { status: "400", description: "Page au-delà de la dernière page connue du plan, ou trop de tracés ou de points sur la page : rien n’est écrit." },
-      { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée, poste ou tracé introuvable." },
+      { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée et que sa préparation confirmée ne nomme pas (ou copie remplacée depuis dans le dossier), poste ou tracé introuvable." },
       { status: "409", description: "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu, surface (prise au dessin ou tracée à la main) sur une surface déjà mesurée pour son poste : rien n’est écrit." },
       { status: "422", description: "Commande illisible, forme refusée ou échelle à la main non plausible, avec sa phrase." },
     ],

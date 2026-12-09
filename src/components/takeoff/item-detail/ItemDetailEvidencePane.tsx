@@ -29,6 +29,7 @@ import {
   type ItemDetailGestureOffer,
   type ItemDetailLine,
   type ItemDetailObservation,
+  ITEM_NEVER_READ_MESSAGE,
   type ItemDetailOfferedGesture,
   type ItemDetailPlanChoice,
 } from "@/lib/takeoff/item-detail";
@@ -96,6 +97,15 @@ type Props = {
   measureRetention?: ReactNode;
   /** « Mesurer ce poste », under the quantities. */
   measure?: ReactNode;
+  /**
+   * « Retenir cette longueur » (VectorLengthRetain), offered at the foot where the poste has nothing to retain or accept
+   * yet and no hand tracés of its own here.
+   */
+  vectorLength?: ReactNode;
+  /** « Liaisons verticales » in « Obtenir la quantité », beside « Saisir » and on the same rule (PosteVerticalLinks). */
+  verticalLinks?: (() => void) | null;
+  /** What the entry the rubric gave says now, beside the entry (PosteVerticalLinksCheck). */
+  verticalCheck?: ReactNode;
   showPosteDecision: boolean;
   /** Accepting is the screen's next step (the ink button); a review has its own, the send. */
   primaryAccept: boolean;
@@ -285,7 +295,7 @@ function firstSentence(text: string | null | undefined) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, measure, vectorLength = null, verticalLinks = null, verticalCheck = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -403,7 +413,12 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           Ce plan est envoyé au devis : sa lecture se consulte ici, aucune décision ne s’y prend plus.
         </p>
       ) : null}
-      {showTools ? <PosteObtainTools obtain={obtain} onEnter={enterHere} /> : null}
+      {answer?.replacesManualAt && !earlier ? (
+        <p role="note" className="rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="poste-detail-comptage-remplace">
+          Comptage à la main du {formatItemDetailDate(answer.replacesManualAt)} remplacé par la lecture du {formatItemDetailDate(answer.readAt)}.
+        </p>
+      ) : null}
+      {showTools ? <PosteObtainTools obtain={obtain} onEnter={enterHere} onVerticalLinks={verticalLinks} /> : null}
       {traced ? <PosteTraces obtain={obtain} /> : null}
 
       <div className="space-y-2">
@@ -437,10 +452,11 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       </div>
 
       {/* What was entered, and what the member may do with it or with the measure, stays in view. */}
-      {!earlier && (reading?.entry || line.entry || entryScopeActions || measureRetention) ? (
+      {!earlier && (reading?.entry || line.entry || entryScopeActions || measureRetention || verticalCheck) ? (
         <div className="space-y-2 text-sm">
           {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} projectId={projectId} /></p> : null}
           {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} projectId={projectId} /></p> : null}
+          {verticalCheck}
           {entryScopeActions}
           {measureRetention}
         </div>
@@ -469,7 +485,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
               depuis les autres plans du poste.</p>
           ) : choice.kind === "dossier" || choice.kind === "source" ? (
             <p>À mesurer : aucune analyse n’a encore lu ce poste sur ce plan. Le plan affiché est celui du dossier.</p>
-          ) : choice.kind === "none" || choice.kind === "mismatch" ? (
+          ) : choice.kind === "none" ? (
+            <p>{ITEM_NEVER_READ_MESSAGE}</p>
+          ) : choice.kind === "mismatch" ? (
             <p>Aucun plan n’est associé à ce poste pour le moment.</p>
           ) : unavailable ? (
             <p>{UNAVAILABLE_ITEM_REASON}</p>
@@ -562,7 +580,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         <div className="flex shrink-0 flex-col gap-2 border-t border-border-subtle px-4 py-2">
           <ItemDetailDecisionGroup line={line} decide={decide} countScope={countScope} primaryAccept={primaryAccept}
             accepted={acceptedText}
-            lead={retainHere ? <PosteRetainAction obtain={obtain} primary={primaryAccept} /> : null}
+            lead={retainHere ? <PosteRetainAction obtain={obtain} primary={primaryAccept} />
+              : toObtain && !obtain.traces.length ? vectorLength : null}
             enterAbove={Boolean(enterHere && showTools)} />
         </div>
       ) : null}

@@ -10,8 +10,10 @@ import {
   type TakeoffCountPageGeometry,
 } from "@/lib/takeoff/count-marks";
 import type { CountMarkHistoryEvent } from "@/lib/takeoff/count-marks-contracts";
+import type { SymbolProof } from "@/lib/takeoff/count-marks-symbol-contracts";
 import { plural } from "@/lib/text/plural";
 
+import { symbolDoubtsOf } from "./bench/count-pins/symbol-doubts";
 import { countMarkBox } from "./plan-bring";
 
 /**
@@ -398,6 +400,44 @@ const who = (actorId: string | null, names: Names, viewerId: string | null) =>
 
 export const symbolSearchProposal = (mark: Pick<TakeoffCountMark, "proposals"> | null | undefined) =>
   mark?.proposals.find(({ method }) => method.startsWith("symbol_"));
+
+/** Why a symbol search doubted the copy it proposed (symbol-doubts.ts), none for a copy without doubt or another mark. */
+export const symbolSearchDoubts = (mark: Pick<TakeoffCountMark, "proposals"> | null | undefined) =>
+  symbolDoubtsOf(symbolSearchProposal(mark)?.methodVersion);
+
+type Example = SymbolProof["example"];
+const sameExample = (a: Example, b: Example) => a.answerId === b.answerId && a.page === b.page && !a.isEquipment === !b.isEquipment
+  && a.box.x0 === b.box.x0 && a.box.y0 === b.box.y0 && a.box.x1 === b.box.x1 && a.box.y1 === b.box.y1;
+
+/**
+ * The proposals of the symbol search shown among marks: a poste's sheet can hold the copies of an earlier search by
+ * another example. Each search is its command (`example:<command>`); the client knows it by its proof's example, the
+ * latest search of that example when one was run again. A copy without proof belongs to no search shown.
+ */
+export function shownSearchProposal(marks: readonly Pick<CountMarkShown, "mark">[], example: Example) {
+  let ref: string | null = null;
+  let at = "";
+  for (const { mark } of marks) {
+    for (const proposal of mark?.proposals ?? []) {
+      if (!proposal.method.startsWith("symbol_") || !proposal.sourceRef?.startsWith("example:") || !proposal.symbolProof
+        || !sameExample(proposal.symbolProof.example, example) || (ref !== null && !(proposal.publishedAt > at))) continue;
+      ref = proposal.sourceRef;
+      at = proposal.publishedAt;
+    }
+  }
+  return (mark: Pick<TakeoffCountMark, "proposals"> | null | undefined) =>
+    ref === null ? undefined : mark?.proposals.find(({ method, sourceRef }) => method.startsWith("symbol_") && sourceRef === ref);
+}
+
+/**
+ * The order a symbol search's candidates are reviewed in: the copies without doubt first, then the questions, the most
+ * probable first (their likelihood is their confidence), the page's order otherwise.
+ */
+export function symbolReviewOrder<T extends Pick<CountMarkShown, "mark">>(candidates: readonly T[]) {
+  const rank = ({ mark }: T) => symbolSearchDoubts(mark).length ? 2 - (symbolSearchProposal(mark)?.confidence ?? 0) : 0;
+  return candidates.map((candidate, index) => ({ candidate, index, rank: rank(candidate) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index).map(({ candidate }) => candidate);
+}
 
 /**
  * How close a symbol search's proposal is to its example, as a whole percent: « 89 % ». None when not measured: a copy

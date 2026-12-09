@@ -256,6 +256,22 @@ describe("« Symboles identiques » on the plan", () => {
     expect(said()).toHaveTextContent("Symbole 2 sur 9");
   });
 
+  it("shows the doubtful copies apart, never counted, visited after the copies with why they are asked", async () => {
+    fetchMock.mockImplementation(async () => answer({ status: "vector", example: copy(0.5, 0.4).box, elapsedMs: 9, setAside: 2,
+      occurrences: [copy(0.5, 0.4), copy(0.2, 0.2), { ...copy(0.8, 0.6), doubts: ["size"] }] }));
+    render(<Plan />);
+    await settle();
+    await tap(500, 300);
+    expect(said()).toHaveTextContent("2 symboles identiques sur cette feuille · 1 copie douteuse, non comptée · 2 écartées : texte différent");
+    expect(screen.getAllByTestId("symbole-identique").filter((ring) => ring.hasAttribute("data-doubtful"))).toHaveLength(1);
+    expect(within(bar()!).getByText("1 / 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Symbole précédent" }));
+    expect(said()).toHaveTextContent("Copie douteuse 1 sur 1 : autre taille");
+    expect(current()[0]).toHaveAttribute("data-doubtful");
+    fireEvent.click(screen.getByRole("button", { name: "Symbole suivant" }));
+    expect(said()).toHaveTextContent("Symbole 1 sur 2");
+  });
+
   it("says a partial result is partial", async () => {
     fetchMock.mockImplementation(async () => answer({ ...NINE, status: "limited" }));
     render(<Plan />);

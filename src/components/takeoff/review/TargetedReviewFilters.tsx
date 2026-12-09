@@ -36,10 +36,13 @@ export const TARGETED_REVIEW_FACET_LABELS: Record<TargetedReviewFacet, string> =
 const FLAG_LABELS = Object.fromEntries(FLAGS) as Record<TargetedReviewFlag, string>;
 
 /** A value of a kind as the reviewer reads it. */
-export function targetedReviewValueLabel(facet: TargetedReviewFacet, value: string, lots: ReadonlyMap<string, string>) {
+export function targetedReviewValueLabel(facet: TargetedReviewFacet, value: string, lots: ReadonlyMap<string, string>,
+  subNetworks: ReadonlyMap<string, string> = new Map()) {
   if (facet === "network") {
     if (value.startsWith(LOT_VALUE_PREFIX)) return `Lot · ${lots.get(value.slice(LOT_VALUE_PREFIX.length)) ?? "inconnu"}`;
-    return (NETWORK_CODES as readonly string[]).includes(value) ? `${value} · ${NETWORKS[value as NetworkCode].label}` : value;
+    if ((NETWORK_CODES as readonly string[]).includes(value)) return `${value} · ${NETWORKS[value as NetworkCode].label}`;
+    // A sub-network as its plan labels print it (targetedReviewSubNetworkNames): « EF · EF-Nord ».
+    return subNetworks.get(value) ?? value;
   }
   if (facet === "category") return TARGETED_REVIEW_CATEGORY_LABELS[value as keyof typeof TARGETED_REVIEW_CATEGORY_LABELS] ?? value;
   const [first, second] = value.split("|");
@@ -60,10 +63,12 @@ export type TargetedReviewFiltersProps = {
   /** The large lines among the lines to review. */
   largeToReview: number;
   lots: ReadonlyMap<string, string>;
+  /** The sub-networks' values as the reviewer reads them (targetedReviewSubNetworkNames). */
+  subNetworks?: ReadonlyMap<string, string>;
   onChange: (filters: TargetedReviewFilters) => void;
 };
 
-export function TargetedReviewFilterBar({ filters, result, available, pricingPending, large, largeToReview, lots, onChange }: Readonly<TargetedReviewFiltersProps>) {
+export function TargetedReviewFilterBar({ filters, result, available, pricingPending, large, largeToReview, lots, subNetworks, onChange }: Readonly<TargetedReviewFiltersProps>) {
   const ignoredFlags = result.ignored.filter((kind): kind is TargetedReviewFlag => kind in FLAG_LABELS);
   const ignoredFacets = result.ignored.filter((kind): kind is TargetedReviewFacet => kind in TARGETED_REVIEW_FACET_LABELS);
   const facets = TARGETED_REVIEW_FACETS.filter((facet) => result.counts.facets[facet].length > 0);
@@ -123,7 +128,7 @@ export function TargetedReviewFilterBar({ filters, result, available, pricingPen
               <span className="shrink-0">{label}</span>{" "}
               {chosen.length > 0 ? (
                 <span className="min-w-0 truncate font-normal text-primary">
-                  {chosen.map((value) => targetedReviewValueLabel(facet, value, lots)).join(", ")}
+                  {chosen.map((value) => targetedReviewValueLabel(facet, value, lots, subNetworks)).join(", ")}
                 </span>
               ) : null}
             </button>
@@ -137,7 +142,7 @@ export function TargetedReviewFilterBar({ filters, result, available, pricingPen
                       lines === 0 && !checked ? "text-muted-foreground" : "text-foreground")}>
                       <input type="checkbox" className="size-3.5 shrink-0 accent-primary" checked={checked}
                         onChange={(event) => toggle(facet, value, event.currentTarget.checked)} />
-                      <span className="min-w-0 flex-1 truncate">{targetedReviewValueLabel(facet, value, lots)}</span>{" "}
+                      <span className="min-w-0 flex-1 truncate">{targetedReviewValueLabel(facet, value, lots, subNetworks)}</span>{" "}
                       {count(lines)}
                     </label>
                   );

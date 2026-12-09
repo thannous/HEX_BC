@@ -4,14 +4,15 @@ import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
 import {
-  ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Hand, Layers, ListFilter, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus,
+  ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Hand, Highlighter, Layers, ListFilter, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus,
 } from "lucide-react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchTools, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
-import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton } from "@/components/takeoff/hand-measures/HandMeasuresTools";
+import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable }
+  from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { usePlanLayers } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { AlreadyTakenToggle } from "@/components/takeoff/item-detail/AlreadyTakenLayer";
@@ -31,6 +32,7 @@ import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-de
 import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
 import { ITEM_DETAIL_OUTCOME_LABELS } from "@/lib/takeoff/item-detail-labels";
 import { ITEM_UNIT_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { POSTE_HIGHLIGHT_WORDS } from "@/lib/takeoff/poste-highlight";
 import { cn } from "@/lib/utils";
 
 import styles from "./item-detail.module.css";
@@ -238,7 +240,7 @@ function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPerimeter
  * read from 64rem, where the trail before the tabs names the page. From 64rem the item's place stands between « Poste précédent » and « Poste suivant » (`steps`): the list is a window closed at
  * first there, and these move as its keys do.
  */
-export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, steps, reading, action, perimeter }: {
+export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, steps, reading, action, extraAction, perimeter }: {
   title: string;
   onBack: () => void;
   backLabel?: string;
@@ -248,6 +250,7 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
   /** The reading under review (its plan's location, its date). */
   reading?: string | null;
   action?: ReactNode;
+  extraAction?: ReactNode;
   perimeter?: ItemDetailPerimeterChoice | null;
 }) {
   const stepped = !useWorkspaceNarrow() && position && steps ? steps : null;
@@ -270,6 +273,7 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
             onClick={() => stepped.onStep(1)}><ChevronRight aria-hidden="true" /></Button>
         </span>
       ) : place}
+      {extraAction ? <span className="shrink-0">{extraAction}</span> : null}
       {action ? <span className="shrink-0">{action}</span> : null}
     </WorkspaceStrip>
   );
@@ -283,12 +287,29 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
  * search's own commands and messages, the stroke in progress's controls, « Symboles identiques »'s bar (kept in « Plan
  * seul »).
  */
-export function ItemDetailPlanToolbar({ plan, surfaceHref, posteHighlight = false, alreadyTaken = false }: { plan: ItemDetailPlan;
+export function ItemDetailPlanToolbar({
+  plan,
+  surfaceHref,
+  posteHighlight = false,
+  alreadyTaken = false,
+  handUnavailable = null,
+  countMarksUnavailableReason = null,
+  symbolUnavailableReason = null,
+  posteHighlightReason = null,
+  onDisabledTool,
+}: {
+  plan: ItemDetailPlan;
   surfaceHref: string | null;
   /** « Surbrillance du poste » is offered for the poste shown: its toggle stands beside « Symboles identiques ». */
   posteHighlight?: boolean;
   /** « Déjà pris » is offered on the copy shown: its toggle follows « Surbrillance du poste ». */
-  alreadyTaken?: boolean }) {
+  alreadyTaken?: boolean;
+  handUnavailable?: HandMeasuresUnavailable | null;
+  countMarksUnavailableReason?: string | null;
+  symbolUnavailableReason?: string | null;
+  posteHighlightReason?: string | null;
+  onDisabledTool?: (reason: string) => void;
+}) {
   const narrow = useWorkspaceNarrow();
   return (
     <div className={styles.stack}>
@@ -304,13 +325,29 @@ export function ItemDetailPlanToolbar({ plan, surfaceHref, posteHighlight = fals
             <ToolbarButton className={styles.zoomReset} onClick={plan.zoomReset}>100 %</ToolbarButton>
             <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
             <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
-            {plan.symbolTool.available ? <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
-              pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction> : null}
-            {posteHighlight ? <PosteHighlightToggle /> : null}
-            {alreadyTaken ? <AlreadyTakenToggle /> : null}
           </ToolbarGroup>
-          <HandMeasuresToolbarTools />
-          <CountMarksToolbarTools />
+          {(plan.symbolTool.available || symbolUnavailableReason || posteHighlight || posteHighlightReason || alreadyTaken) ? (
+            <ToolbarGroup aria-label="Analyse et affichage" className="flex items-center gap-1">
+              {plan.symbolTool.available ? (
+                <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
+                  pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction>
+              ) : symbolUnavailableReason ? (
+                <WorkspaceToolButton label={`Symboles identiques · ${symbolUnavailableReason}`} text="Symboles"
+                  icon={<Shapes />} disabled
+                  onDisabledPress={() => onDisabledTool?.(symbolUnavailableReason)} onClick={() => {}} />
+              ) : null}
+              {posteHighlight ? (
+                <PosteHighlightToggle />
+              ) : posteHighlightReason ? (
+                <WorkspaceToolButton label={`${POSTE_HIGHLIGHT_WORDS.tool} · ${posteHighlightReason}`} text="Surbrillance"
+                  icon={<Highlighter />} disabled
+                  onDisabledPress={() => onDisabledTool?.(posteHighlightReason)} onClick={() => {}} />
+              ) : null}
+              {alreadyTaken ? <AlreadyTakenToggle /> : null}
+            </ToolbarGroup>
+          ) : null}
+          <HandMeasuresToolbarTools unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
+          <CountMarksToolbarTools unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
           {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
           <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
         </WorkspaceToolbar>
@@ -416,7 +453,19 @@ export const PLAN_REGION = "[data-workspace] > [data-workspace-pane]";
  * and « Ajuster », then « Plan seul » (M), which the frame adds. Same names, keys and conditions as the toolbar under
  * 64rem. To add a tool, add it to the group: the rail lays it out.
  */
-export function ItemDetailPlanRail({ plan, surfaceHref, roomHref = null, shown, posteHighlight = false, alreadyTaken = false }: {
+export function ItemDetailPlanRail({
+  plan,
+  surfaceHref,
+  roomHref = null,
+  shown,
+  posteHighlight = false,
+  alreadyTaken = false,
+  handUnavailable = null,
+  countMarksUnavailableReason = null,
+  symbolUnavailableReason = null,
+  posteHighlightReason = null,
+  onDisabledTool,
+}: {
   plan: ItemDetailPlan;
   surfaceHref: string | null;
   /** The workshop on the reading and the page shown, its room tool asked for; null where it is not offered there. */
@@ -427,6 +476,11 @@ export function ItemDetailPlanRail({ plan, surfaceHref, roomHref = null, shown, 
   posteHighlight?: boolean;
   /** « Déjà pris » is offered on the copy shown: its toggle follows « Surbrillance du poste ». */
   alreadyTaken?: boolean;
+  handUnavailable?: HandMeasuresUnavailable | null;
+  countMarksUnavailableReason?: string | null;
+  symbolUnavailableReason?: string | null;
+  posteHighlightReason?: string | null;
+  onDisabledTool?: (reason: string) => void;
 }) {
   return (
     <WorkspaceRail label="Outils du plan" foot={shown ? (
@@ -443,15 +497,25 @@ export function ItemDetailPlanRail({ plan, surfaceHref, roomHref = null, shown, 
       {shown ? (
         <WorkspaceRailGroup label="Outils">
           <PlanMoveTool plan={plan} />
-          <HandMeasuresToolbarTools rail />
+          <HandMeasuresToolbarTools rail unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
           {/* A way to the workshop, where the room tool is: a link, never a pressed tool. */}
           {roomHref ? <WorkspaceToolLink label="Mesurer une pièce dans l’atelier" icon={<SquareDashed />} href={roomHref}
             render={<Link href={roomHref} />} /> : null}
-          {plan.symbolTool.available ? <WorkspaceToolButton label="Symboles identiques" shortcut={SYMBOL_TOOL_KEY.toLowerCase()} icon={<Shapes />}
-            pressed={plan.symbolTool.engaged} onClick={plan.symbolTool.toggle} /> : null}
-          {posteHighlight ? <PosteHighlightToggle rail /> : null}
+          {plan.symbolTool.available ? (
+            <WorkspaceToolButton label="Symboles identiques" shortcut={SYMBOL_TOOL_KEY.toLowerCase()} icon={<Shapes />}
+              pressed={plan.symbolTool.engaged} onClick={plan.symbolTool.toggle} />
+          ) : symbolUnavailableReason ? (
+            <WorkspaceToolButton label={`Symboles identiques · ${symbolUnavailableReason}`}
+              icon={<Shapes />} disabled onDisabledPress={() => onDisabledTool?.(symbolUnavailableReason)} onClick={() => {}} />
+          ) : null}
+          {posteHighlight ? (
+            <PosteHighlightToggle rail />
+          ) : posteHighlightReason ? (
+            <WorkspaceToolButton label={`${POSTE_HIGHLIGHT_WORDS.tool} · ${posteHighlightReason}`}
+              icon={<Highlighter />} disabled onDisabledPress={() => onDisabledTool?.(posteHighlightReason)} onClick={() => {}} />
+          ) : null}
           {alreadyTaken ? <AlreadyTakenToggle rail /> : null}
-          <CountMarksToolbarTools rail />
+          <CountMarksToolbarTools rail unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
           {surfaceHref ? <WorkspaceToolLink label="Déductions de surface" icon={<SquareMinus />} href={surfaceHref}
             render={<Link href={surfaceHref} />} /> : null}
         </WorkspaceRailGroup>

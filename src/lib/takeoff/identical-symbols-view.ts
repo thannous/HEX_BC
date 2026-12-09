@@ -9,11 +9,29 @@ import type { IdenticalSymbolOccurrence, IdenticalSymbolsResponse } from "./iden
 type Box = IdenticalSymbolOccurrence["box"];
 export type IdenticalSymbolsRegion = { x0: number; y0: number; x1: number; y1: number };
 
-/** The copies visited (the tapped one first, then in reading order) and those of a legend, shown apart, never counted. */
-export function identicalSymbolsShown(answer: IdenticalSymbolsResponse) {
-  const counted = answer.occurrences.filter(({ legend }) => !legend);
+type IdenticalSymbolsShown = {
+  counted: IdenticalSymbolOccurrence[]; doubtful: IdenticalSymbolOccurrence[]; visited: IdenticalSymbolOccurrence[];
+  legend: IdenticalSymbolOccurrence[]; partial: boolean; setAside: number; unpresented: number;
+};
+const shownOf = new WeakMap<IdenticalSymbolsResponse, IdenticalSymbolsShown>();
+
+/**
+ * The copies counted (the tapped one first, then in reading order), the doubtful ones (symbol-doubts.ts: shown apart,
+ * never counted, the most probable first), those of a legend (shown apart, never counted), and what is only announced:
+ * the copies set aside (their lettering differs) and the doubtful ones not shown. `visited`: the copies the bar visits,
+ * the counted then the doubtful. The same arrays for the same answer: what is drawn from them (the rings) is not
+ * computed again at each render.
+ */
+export function identicalSymbolsShown(answer: IdenticalSymbolsResponse): IdenticalSymbolsShown {
+  const kept = shownOf.get(answer);
+  if (kept) return kept;
+  const counted = answer.occurrences.filter(({ legend, doubts }) => !legend && !doubts);
+  const doubtful = answer.occurrences.filter(({ legend, doubts }) => !legend && doubts);
   const legend = answer.occurrences.filter(({ legend }) => legend);
-  return { counted, legend, partial: answer.status === "limited" };
+  const shown = { counted, doubtful, visited: [...counted, ...doubtful], legend, partial: answer.status === "limited",
+    setAside: answer.setAside ?? 0, unpresented: answer.unpresented ?? 0 };
+  shownOf.set(answer, shown);
+  return shown;
 }
 
 /** The box around a copy, in pixels of the page drawn: a quarter of the symbol's size around it, never less than `min`. */

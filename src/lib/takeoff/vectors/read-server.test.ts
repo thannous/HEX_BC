@@ -231,9 +231,45 @@ it("exposes trimmed finish_tag from item metadata only for included room outline
 
   const { pages } = await getTakeoffVectorReading(JOB_ID);
   expect(pages[0].items).toEqual([
-    { takeoff_item_id: M3_ITEM_ID, geometry: surfaceGeometry, dxf_label: "Bureau 101", finish_tag: "LVT-1" },
-    { takeoff_item_id: excludedItem, geometry: surfaceGeometry },
+    { takeoff_item_id: M3_ITEM_ID, geometry: surfaceGeometry, dxf_label: "Bureau 101", is_excluded: false, finish_tag: "LVT-1" },
+    { takeoff_item_id: excludedItem, geometry: surfaceGeometry, is_excluded: true },
   ]);
+});
+
+it("says of a network line whether it is excluded, its quantity as reviewed and its doubts, for the included one only", async () => {
+  const pageId = "cccccccc-3333-4333-8333-cccccccccccc";
+  const excludedItem = "ffffffff-6666-4666-8666-ffffffffffff";
+  const olderItem = "eeeeeeee-5555-4555-8555-eeeeeeeeeeee";
+  const scope = { tenant_id: M3_TENANT_ID, job_id: JOB_ID };
+  const reading = {
+    schema_version: 1, reading_version: 19, mode: "layers", size_pt: [1190, 842], rotate: 0,
+    location: { zone: null, level: null, source: null },
+    scale: { status: "format", reason: null, denominator: 50, cartouche: null, format: { cartouche: "Format A3", page_mm: [420, 297], matches: true }, cotes: [], calibration: null },
+    legend: [], detection: 1, groups: [], groups_total: 0, labels: null, surfaces: [],
+  };
+  const geometry = { schema_version: 1, kind: "network", network: "EF", sub_network: "EF-Nord", material: "cuivre", dn: 22,
+    zone: null, level: null, groups: [], segments_m: [[0, 0, 5, 0]], polygon_m: null, length_m: 5, area_m2: null, transform: null };
+  const row = (takeoff_item_id: string, item: Record<string, unknown>) => ({ ...scope, vector_page_id: pageId, takeoff_item_id, geometry,
+    item: { designation: "EF · EF-Nord cuivre DN 22", exclusion_reason: null, is_excluded: false, ...item } });
+  const session = createSupabaseFake({ tables: {
+    takeoff_vector_pages: query => servedRows([{ ...scope, id: pageId, plan_file_id: null, source_page: 1, source_file_name: "plan-fictif.pdf",
+      reading }], query),
+    takeoff_item_geometries: query => servedRows([
+      row(M3_ITEM_ID, { quantity: 4.8, unit: "ml", metadata: { confidence: { rule_version: 3, doubts: ["SCALE_NOT_CHECKED"] } } }),
+      row(excludedItem, { is_excluded: true, exclusion_reason: "Doublon", quantity: 5, unit: "ml", metadata: {} }),
+      row(olderItem, { quantity: "5", unit: "ml", metadata: { vector: { kind: "network" } } }),
+    ], query),
+  } });
+  vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue({ supabase: session.client, tenantId: M3_TENANT_ID } as never);
+  vi.mocked(getTakeoffJobDetailByIdOrThrow).mockResolvedValue({ id: JOB_ID, plan_set_id: null, estimate_version_id: null } as never);
+
+  const { pages } = await getTakeoffVectorReading(JOB_ID);
+  const byId = new Map(pages[0].items.map((item) => [item.takeoff_item_id, item]));
+  expect(byId.get(M3_ITEM_ID)).toMatchObject({ is_excluded: false, current_quantity: { quantity: 4.8, unit: "ml" },
+    confidence_doubts: ["SCALE_NOT_CHECKED"] });
+  expect(byId.get(excludedItem)).toEqual({ takeoff_item_id: excludedItem, geometry, is_excluded: true });
+  // A line read before the confidence rule says so.
+  expect(byId.get(olderItem)).toMatchObject({ current_quantity: { quantity: 5, unit: "ml" }, confidence_doubts: ["RULE_NOT_APPLIED"] });
 });
 
 it("exposes room_outline updated_at and note only for included room_outline_proposal surfaces", async () => {
@@ -310,10 +346,11 @@ it("exposes room_outline updated_at and note only for included room_outline_prop
       takeoff_item_id: M3_ITEM_ID,
       geometry: roomGeometry,
       dxf_label: "Bureau 101",
+      is_excluded: false,
       finish_tag: "LVT-1",
       room_outline: { updated_at: updatedAt, note: "Seuil alu" },
     },
-    { takeoff_item_id: detectedSurface, geometry: plainGeometry, dxf_label: "Local technique" },
-    { takeoff_item_id: excludedRoom, geometry: roomGeometry },
+    { takeoff_item_id: detectedSurface, geometry: plainGeometry, dxf_label: "Local technique", is_excluded: false },
+    { takeoff_item_id: excludedRoom, geometry: roomGeometry, is_excluded: true },
   ]);
 });
