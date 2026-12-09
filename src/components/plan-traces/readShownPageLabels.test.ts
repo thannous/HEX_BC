@@ -2,8 +2,8 @@ import type { PDFPageProxy } from "pdfjs-dist";
 import { describe, expect, it } from "vitest";
 
 import { shownPageLabelsReader } from "@/components/plan-traces/readShownPageLabels";
-import { agreedClue, annotationClue, clueFromLabel, rankPostesForClue, type PlanClue, type PreselectionPoste } from "@/lib/takeoff/poste-preselection";
-import { annotationsOf, labelAt, labelsAlong } from "@/lib/takeoff/poste-preselection-labels";
+import { agreedClue, clueFromLabel, rankPostesForClue, type PreselectionPoste } from "@/lib/takeoff/poste-preselection";
+import { labelAt, labelsAlong } from "@/lib/takeoff/poste-preselection-labels";
 
 // A fictional plumbing sheet: each line of text at its top-left corner in page points (y down), 8 pt high.
 const HEIGHT = 842;
@@ -41,14 +41,28 @@ describe("shownPageLabelsReader", () => {
     expect(ranked).toEqual([{ itemId: "ef", score: 11, reasons: "EF 20/22 · Cuivre · ml" }]);
   });
 
-  it("reads « 20/22 » printed over its network, and a run beside both proposes the postes of that network and size", async () => {
-    // « EF » on its own line starts another label: two labels, the size and the network.
-    const labels = await labelsOf([{ str: "20/22", x: 100, y: 100 }, { str: "EF", x: 100, y: 110 }]);
-    expect(labels.map(({ text }) => text)).toEqual(["20/22", "EF"]);
-    const run = [{ x: 50, y: 116 }, { x: 300, y: 116 }];
-    const along = annotationsOf(labelsAlong(labels, [run]))
-      .map((annotation) => annotationClue(annotation.map(({ text }) => clueFromLabel(text, { measure: "length", places: [] })) as [PlanClue, ...PlanClue[]]));
-    expect(rankPostesForClue(agreedClue(along), postes)).toEqual([{ itemId: "ef", score: 9, reasons: "EF 20/22 · ml" }]);
+  it("never gives « 20/22 » the network of a label printed near it: over it, or on a pipe running beside", async () => {
+    const rank = (texts: readonly string[]) => rankPostesForClue(agreedClue(texts.map((text) => clueFromLabel(text, { measure: "length", places: [] }))),
+      postes).map(({ itemId }) => itemId);
+    for (const network of [{ str: "EF", x: 100, y: 110 }, { str: "EF", x: 110, y: 115 }]) {
+      // « EF » on its own line starts another label: two labels, the size and the network.
+      const labels = await labelsOf([{ str: "20/22", x: 100, y: 100 }, network]);
+      expect(labels.map(({ text }) => text)).toEqual(["20/22", "EF"]);
+      // A tap on the size: the postes of that size, whatever their network.
+      expect(rank([labelAt(labels, { x: 105, y: 97 })!.text])).toEqual(["ecs", "ef"]);
+      // A run beside both: they do not agree on anything, nothing ranks.
+      expect(rank(labelsAlong(labels, [[{ x: 50, y: 118 }, { x: 300, y: 118 }]]).map(({ text }) => text))).toEqual([]);
+    }
+  });
+
+  it("reads a size in millimetres or with its slope as a pipe annotation", async () => {
+    const labels = await labelsOf([
+      { str: "Cuivre 20/22 mm", x: 100, y: 100 }, { str: "EF 20/22 pente 1 %", x: 100, y: 300 }, { str: "Feuille 20/22", x: 400, y: 100 },
+    ]);
+    expect(labels.map(({ text }) => text).toSorted()).toEqual(["Cuivre 20/22 mm", "EF 20/22 pente 1 %"]);
+    const clueAt = (point: { x: number; y: number }) => agreedClue([clueFromLabel(labelAt(labels, point)!.text, { measure: "length", places: [] })]);
+    expect(rankPostesForClue(clueAt({ x: 110, y: 96 }), postes).map(({ itemId }) => itemId)).toEqual(["ecs", "ef"]);
+    expect(rankPostesForClue(clueAt({ x: 110, y: 296 }), postes).map(({ itemId }) => itemId)).toEqual(["ef"]);
   });
 
   it("keeps no sheet title, sheet number or dimension printing other words beside a size or a network", async () => {

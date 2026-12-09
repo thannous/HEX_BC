@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  agreedClue, annotationClue, clueFromLabel, labelNamesPipe, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
+  agreedClue, clueFromLabel, labelNamesPipe, placesOf, preselectionMeasureOf, rankPostesForClue, readPosteKey, sheetPlaces, type PlanClue,
   type PreselectionPoste,
 } from "@/lib/takeoff/poste-preselection";
 import { createDrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import { RED, p, strokesOf } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
-import {
-  annotationAround, annotationsOf, interiorAwayFrom, labelAt, labelsAlong, nearestOnPolylines,
-} from "@/lib/takeoff/poste-preselection-labels";
+import { interiorAwayFrom, labelAt, labelsAlong, nearestOnPolylines } from "@/lib/takeoff/poste-preselection-labels";
 
 // A fictional plumbing bordereau: one zone of a plan, its sections and its look-alike lines (diameter, material, service).
 let next = 0;
@@ -108,14 +106,14 @@ describe("rankPostesForClue", () => {
     const inox = poste("Tube EU inox DN100", "ml", EVACUATION);
     const ranked = rankPostesForClue(clueFromLabel("EU inox DN100", { measure: "length", places: [] }), [inox, list.euPvc40]);
     expect(ranked.map(({ itemId }) => itemId)).toEqual([inox.itemId]);
-    expect(readPosteKey(inox).size?.outer).toEqual([110]);
+    expect(readPosteKey(inox).sizes.map(({ outer }) => outer)).toEqual([[110]]);
   });
 
   it("reads a stainless drainage outer diameter the generic reader leaves out: Ø110 before Ø125, whatever their order", () => {
     const inox125 = poste("Tube EU inox Ø125", "ml", EVACUATION);
     const inox110 = poste("Tube EU inox Ø110", "ml", EVACUATION);
-    expect(readPosteKey(inox125).size).toEqual({ printed: "Ø 125", outer: [125] });
-    expect(readPosteKey(inox110).size).toEqual({ printed: "Ø 110", outer: [110] });
+    expect(readPosteKey(inox125).sizes).toEqual([{ printed: "Ø 125", outer: [125] }]);
+    expect(readPosteKey(inox110).sizes).toEqual([{ printed: "Ø 110", outer: [110] }]);
     const label = clueFromLabel("EU inox Ø110", { measure: "length", places: [] });
     for (const order of [[inox125, inox110], [inox110, inox125]]) {
       expect(rankPostesForClue(label, order)).toEqual([{ itemId: inox110.itemId, score: 11, reasons: "EU Ø110 · Inox · ml" }]);
@@ -125,17 +123,30 @@ describe("rankPostesForClue", () => {
     const bare125 = poste("Tube inox Ø125", "ml", ["LOT 12 PLOMBERIE"]);
     const bare110 = poste("Tube inox Ø110", "ml", ["LOT 12 PLOMBERIE"]);
     const outOfSeries = poste("Tube EU inox Ø37", "ml", EVACUATION);
-    expect(readPosteKey(outOfSeries).size).toEqual({ printed: "Ø 37", outer: [] });
+    expect(readPosteKey(outOfSeries).sizes).toEqual([{ printed: "Ø 37", outer: [] }]);
     expect(rankPostesForClue(label, [bare125, outOfSeries, bare110]).map(({ itemId }) => itemId)).toEqual([bare110.itemId]);
   });
 
-  it("leaves the size of a poste printing two (a reducer) unread: it goes with either", () => {
-    const reducer = poste("Réduction PVC EU Ø100 Ø50", "ml", [...EVACUATION, "EU Ø100"]);
-    expect(readPosteKey(reducer).size).toBeNull();
-    for (const printed of ["EU - PVC Ø50", "EU - PVC Ø100"]) {
-      expect(rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), [reducer]).map(({ itemId }) => itemId))
-        .toEqual([reducer.itemId]);
-    }
+  it("reads both sizes of a poste printing two (a reducer): it goes with either, never with a third", () => {
+    const reducer = poste("Réduction PVC EU Ø100 Ø50", "ml", [...EVACUATION, "EU Ø125"]);
+    const ranked = (printed: string) => rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), [reducer]);
+    expect(ranked("EU - PVC Ø125")).toEqual([]);
+    expect(ranked("EU - PVC Ø50")).toEqual([{ itemId: reducer.itemId, score: 11, reasons: "EU Ø50 · PVC · ml" }]);
+    expect(ranked("EU - PVC Ø100").map(({ itemId }) => itemId)).toEqual([reducer.itemId]);
+    expect(readPosteKey(reducer).sizes.map(({ printed }) => printed)).toEqual(["Ø 100", "Ø 50"]);
+  });
+
+  it("keeps the size the generic reader resolves when a poste prints one tube twice (« 20/22 Ø22 », « DN100 Ø100 »)", () => {
+    const copper = poste("Tube cuivre EF 20/22 Ø22", "ml", ALIMENTATION);
+    const ranked = (printed: string, postes: PreselectionPoste[]) => rankPostesForClue(clueFromLabel(printed, { measure: "length", places: [] }), postes)
+      .map(({ itemId }) => itemId);
+    expect(ranked("EF - Cuivre Ø28", [copper])).toEqual([]);
+    expect(ranked("EF - Cuivre 20/22", [copper])).toEqual([copper.itemId]);
+    expect(ranked("EF - Cuivre Ø22", [copper])).toEqual([copper.itemId]);
+    const pvc = poste("Tube PVC EU DN100 Ø100", "ml", EVACUATION);
+    expect(ranked("EU - PVC Ø125", [pvc])).toEqual([]);
+    expect(ranked("EU - PVC Ø100", [pvc])).toEqual([pvc.itemId]);
+    expect(readPosteKey(copper).sizes).toHaveLength(1);
   });
 
   it("keeps the list's order between equal scores", () => {
@@ -186,21 +197,19 @@ describe("readers", () => {
     expect(agreedClue(apart)).toBeNull();
   });
 
-  it("completes the blocks of one annotation with each other (a size printed over its network), never two annotations", () => {
+  it("never completes a label with another along a run: a size and a network printed apart give no clue", () => {
     const size = clueFromLabel("20/22", { measure: "length", places: [] });
     const network = clueFromLabel("EF", { measure: "length", places: [] });
-    expect(annotationClue([size, network])).toMatchObject({ network: "EF", size: "20/22", material: null, printed: "20/22 EF" });
-    expect(rankPostesForClue(agreedClue([annotationClue([size, network])]), all).map(({ itemId }) => itemId)).toEqual([list.efCuivre22.itemId]);
-    // Two blocks naming two networks leave the network unread.
-    expect(annotationClue([size, network, clueFromLabel("ECS", { measure: "length", places: [] })])).toMatchObject({ network: null, size: "20/22" });
-    // Two annotations along a run: each attribute only when both name it alike.
-    expect(agreedClue([annotationClue([size]), annotationClue([network])])).toBeNull();
+    expect(agreedClue([size, network])).toBeNull();
+    // The size alone proposes the postes of that size, whatever their network.
+    expect(rankPostesForClue(agreedClue([size]), all).map(({ itemId }) => itemId)).toEqual([list.efCuivre22.itemId, list.ecsCuivre22.itemId]);
   });
 
-  it("keeps as a pipe annotation a text of nothing but a network, a material and a size naming a network or a size", () => {
-    expect(["Cuivre 20/22 EF", "20/22", "EF - Cuivre 20/22", "Cuivre", "Voir détail 3", "LOT 12 PLOMBERIE", "Échelle 1/50", "Feuille 20/22",
-      "Lot 20/22", "Cote 20/22", "Cartouche – Plan du réseau EF"].map(labelNamesPipe))
-      .toEqual([true, true, true, false, false, false, false, false, false, false, false]);
+  it("keeps as a pipe annotation a text of nothing but a network, a material, a size and a slope naming a network or a size", () => {
+    expect(["Cuivre 20/22 EF", "20/22", "EF - Cuivre 20/22", "Cuivre 20/22 mm", "20/22 pente 1 %", "EF 20/22 pente 1 %", "Ø110 mm EU 2 %"]
+      .map(labelNamesPipe)).toEqual([true, true, true, true, true, true, true]);
+    expect(["Cuivre", "Voir détail 3", "LOT 12 PLOMBERIE", "Échelle 1/50", "Feuille 20/22", "Lot 20/22", "Cote 20/22",
+      "Cartouche – Plan du réseau EF", "Pente 1 %", "Feuille 20/22 mm"].map(labelNamesPipe)).toEqual(Array(10).fill(false));
   });
 });
 
@@ -233,17 +242,6 @@ describe("labels near what was pointed", () => {
       expect(Math.hypot(anchor.x - tap.x, anchor.y - tap.y)).toBeGreaterThan(50);
       expect(index.candidates(anchor, 6)[0]?.points).toEqual(chosen.points);
     }
-  });
-
-  it("groups the blocks of one annotation: stacked or side by side within one line height, of one line height", () => {
-    const size = label("20/22", 100, 95);
-    const network = label("EF", 100, 98.5);
-    const apart = label("EF", 100, 102.5);
-    const larger = { ...label("EF", 100, 98.5), height: 5 };
-    expect(annotationsOf([size, network, far]).map((group) => group.map(({ text }) => text))).toEqual([["20/22", "EF"], ["EF - Cuivre 20/22"]]);
-    expect(annotationsOf([size, apart])).toHaveLength(2);
-    expect(annotationsOf([size, larger])).toHaveLength(2);
-    expect(annotationAround([far, network], size)).toEqual([size, network]);
   });
 
   it("finds the point of a run nearest a tap, to select that run again", () => {

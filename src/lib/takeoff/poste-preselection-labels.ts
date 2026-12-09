@@ -9,9 +9,6 @@ import type { Box, Point } from "@/lib/takeoff/vectors/geometry";
  * - Along a run: every label whose glyphs come within three of its line heights (and 6 pt) of the run. A label carried
  *   by a long leader line, away from its run, is not read here (the vector reading's callouts are not).
  * - At a tap: the label under it, or the nearest within one and a half line heights.
- * - One annotation printed in several blocks (« 20/22 » over « EF », the pipe label's reader starting a block at each
- *   network): blocks of one line height within one line height of each other (annotationsOf). Its blocks complete each
- *   other (poste-preselection.ts annotationClue); labels of two annotations must agree.
  */
 
 type Labelled = Pick<LabelBlock, "box" | "height" | "text">;
@@ -54,39 +51,6 @@ export function segmentToBox(from: Point, to: Point, box: Box) {
 }
 
 const reachOf = (label: Labelled) => 3 * label.height + 6;
-
-/** Two blocks of one annotation: line heights within 30 %, their glyphs within one line height (stacked or side by side). */
-function oneAnnotation(left: Labelled, right: Labelled) {
-  const height = Math.min(left.height, right.height);
-  if (Math.max(left.height, right.height) > 1.3 * height) return false;
-  const dx = Math.max(left.box.x0 - right.box.x1, right.box.x0 - left.box.x1, 0);
-  const dy = Math.max(left.box.y0 - right.box.y1, right.box.y0 - left.box.y1, 0);
-  return Math.hypot(dx, dy) <= height;
-}
-
-/**
- * The annotations of labels: those printed as one (oneAnnotation), joined transitively, each in the labels' order, in
- * the order of their first label.
- */
-export function annotationsOf<T extends Labelled>(labels: readonly T[]): Array<[T, ...T[]]> {
-  const parent = labels.map((_, index) => index);
-  const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index]!)));
-  for (let a = 0; a < labels.length; a += 1) {
-    for (let b = a + 1; b < labels.length; b += 1) if (oneAnnotation(labels[a]!, labels[b]!)) parent[find(b)] = find(a);
-  }
-  const groups = new Map<number, T[]>();
-  labels.forEach((label, index) => groups.set(find(index), [...(groups.get(find(index)) ?? []), label]));
-  return [...groups.values()] as Array<[T, ...T[]]>;
-}
-
-/** The annotation a label is part of, among labels (it among them or not): it first. */
-export function annotationAround<T extends Labelled>(labels: readonly T[], label: T): [T, ...T[]] {
-  const found: [T, ...T[]] = [label];
-  for (let index = 0; index < found.length; index += 1) {
-    for (const other of labels) if (!found.includes(other) && oneAnnotation(found[index]!, other)) found.push(other);
-  }
-  return found;
-}
 
 /** The labels printed along polylines (page points), nearest first. */
 export function labelsAlong<T extends Labelled>(labels: readonly T[], polylines: ReadonlyArray<readonly Point[]>): T[] {

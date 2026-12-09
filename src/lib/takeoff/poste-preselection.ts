@@ -54,7 +54,8 @@ export type PosteMatch = {
 type PosteKey = {
   networks: readonly NetworkCode[];
   material: MaterialCode | null;
-  size: { printed: string; outer: readonly number[] } | null;
+  /** The sizes it prints: one for a tube, two for a reducer (« Ø100 Ø50 »); none when it prints none or none is readable. */
+  sizes: ReadonlyArray<{ printed: string; outer: readonly number[] }>;
   measure: PreselectionMeasure | null;
   places: readonly string[];
 };
@@ -117,36 +118,55 @@ function readKey(poste: PreselectionPoste): PosteKey {
   // nearest section's that names it, never a further one's (« EU » under « EU/EV » is EU alone). A section naming two
   // networks gives them as an ambiguity, and none further up is read for the network.
   // The size the generic reader leaves out (stainless drainage Ø110, Ø125) is kept as printed (parsePipeLabel), each text on
-  // its own, to be read below in the series of the poste's network. A text printing two sizes (a reducer, « Ø100 Ø50 »)
-  // gives none, and none further up is read for the size.
+  // its own, to be read below in the series of the poste's network. A size the generic reader resolves is the one kept
+  // (« 20/22 Ø22 », « DN100 Ø100 » print one tube twice); a text printing two it does not resolve (a reducer,
+  // « Ø100 Ø50 ») gives each, and none further up is read for the size.
   const read = (category: string | null) => {
     const reading = readItemKey({ designation: poste.label, category, unit: "ml" }, { rooms: [] });
     const key = reading.status === "out_of_score" ? null : reading.key;
     const networks = key?.network ? [key.network]
       : reading.status === "unreadable" && reading.reason === "network_ambiguous" ? reading.among as NetworkCode[] : [];
     const text = category ?? poste.label;
-    const ambiguous = reading.status === "unreadable" && reading.reason === "dn_ambiguous"
-      || new Set(fold(text).match(PRINTED_SIZE)?.map((size) => size.replace(/\s+/g, ""))).size > 1;
+    const printed = printedSizes(text);
     const pipe = parsePipeLabel(text);
-    return { networks, material: key?.material ?? null, dn: ambiguous ? null : key?.dn ?? null,
-      printed: !ambiguous && pipe.dn !== null ? printedSize(pipe.dn, pipe.notation) : null, ambiguous };
+    const dnAmbiguous = reading.status === "unreadable" && reading.reason === "dn_ambiguous";
+    const sizes: PrintedSize[] = key?.dn ? [{ printed: key.dn.printed, generic: key.dn.entries.map((entry) => entry.od_mm) }]
+      : printed.length > 1 ? printed.map((size) => ({ printed: size, generic: [] }))
+        : dnAmbiguous ? [] : pipe.dn !== null ? [{ printed: printedSize(pipe.dn, pipe.notation), generic: [] }] : [];
+    // A text naming a size it cannot read (two sizes the generic reader hesitates between) still names it.
+    const namesSize = sizes.length > 0 || dnAmbiguous;
+    return { networks, material: key?.material ?? null, sizes, namesSize };
   };
-  let { networks, material, dn, printed, ambiguous } = read(null);
+  let { networks, material, sizes, namesSize } = read(null);
   for (const section of [...poste.sectionPath].reverse()) {
-    if (networks.length && material && (dn || printed || ambiguous)) break;
+    if (networks.length && material && namesSize) break;
     const found = read(section);
     if (!networks.length) networks = found.networks;
     material ??= found.material;
-    if (!dn && !printed && !ambiguous) ({ dn, printed, ambiguous } = found);
+    if (!namesSize) ({ sizes, namesSize } = found);
   }
-  // The size read in the series of the poste's network and material, as the label's is (sizeFacet): the generic reader
+  // Each size read in the series of the poste's network and material, as the label's is (sizeFacet): the generic reader
   // leaves out some series (stainless drainage), which would make an identical label and poste disagree. A size it does
   // not read at all is kept as printed, with no outer diameter when no series of the poste has it (sizeFacet reads it
   // in the label's network, else compares the numbers printed).
-  const sizeText = dn?.printed ?? printed;
-  const series = sizeText && networks.length === 1 ? outerDiameters(sizeText, networks[0]!, material) : [];
-  const size = sizeText ? { printed: sizeText, outer: series.length ? series : [...new Set((dn?.entries ?? []).map((entry) => entry.od_mm))] } : null;
-  return { networks, material, size, measure: preselectionMeasureOf(poste.expectedUnit), places: placesOf([poste.label, ...poste.sectionPath]) };
+  const resolved = sizes.map(({ printed, generic }) => {
+    const series = networks.length === 1 ? outerDiameters(printed, networks[0]!, material) : [];
+    return { printed, outer: series.length ? series : [...new Set(generic)] };
+  });
+  return { networks, material, sizes: resolved, measure: preselectionMeasureOf(poste.expectedUnit),
+    places: placesOf([poste.label, ...poste.sectionPath]) };
+}
+
+type PrintedSize = { printed: string; generic: readonly number[] };
+
+/** The sizes a text prints, each once, as a label prints them (« Ø 100 », « DN 100 », « 20/22 »). */
+function printedSizes(text: string) {
+  const found = (fold(text).match(PRINTED_SIZE) ?? []).map((size) => {
+    const compacted = size.replace(/\s+/g, "");
+    const value = /\d+(?:[.,]\d+)?$/.exec(compacted)?.[0] ?? compacted;
+    return compacted.startsWith("dn") ? `DN ${value}` : /^[øφ⌀]/u.test(compacted) ? `Ø ${value}` : compacted;
+  });
+  return [...new Set(found)];
 }
 
 /**
@@ -182,15 +202,19 @@ function networkFacet(clue: PlanClue, poste: PosteKey): Facet {
 }
 
 function sizeFacet(clue: PlanClue, poste: PosteKey): Facet {
-  if (!clue.size || !poste.size) return null;
+  if (!clue.size || !poste.sizes.length) return null;
   const words = compact(clue.size);
   const network = clue.network ?? poste.networks[0] ?? null;
   const material = clue.material ?? poste.material;
   const outer = outerDiameters(clue.size, network, material);
-  // A poste naming no network, or a size no series of its own has, read in the label's (« Tube inox Ø125 » under EU).
-  const theirs = poste.size.outer.length ? poste.size.outer : outerDiameters(poste.size.printed, network, material);
-  if (outer.length && theirs.length) return outer.some((value) => theirs.includes(value)) ? { score: 4, words } : "conflict";
-  return number(clue.size) === number(poste.size.printed) ? { score: 3, words } : "conflict";
+  // Each size of the poste on its own (a reducer agrees with either end); a poste naming no network, or a size no series
+  // of its own has, read in the label's (« Tube inox Ø125 » under EU).
+  const score = Math.max(...poste.sizes.map((size) => {
+    const theirs = size.outer.length ? size.outer : outerDiameters(size.printed, network, material);
+    if (outer.length && theirs.length) return outer.some((value) => theirs.includes(value)) ? 4 : 0;
+    return number(clue.size!) === number(size.printed) ? 3 : 0;
+  }));
+  return score ? { score, words } : "conflict";
 }
 
 function materialFacet(clue: PlanClue, poste: PosteKey): Facet {
@@ -272,33 +296,23 @@ const PIPE_WORDS = [...new Set([...Object.values(NETWORKS), ...Object.values(MAT
   .sort((left, right) => right.length - left.length)
   .map((word) => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"));
 
+/** A slope as a pipe annotation prints it: « pente 1 % », « 2 % ». */
+const PRINTED_SLOPE = /(?:\bpente\s*:?\s*)?\d+(?:[.,]\d+)?\s*%/gu;
+/** A size followed by its unit: « 20/22 mm », « Ø110mm ». */
+const PRINTED_SIZE_UNIT = new RegExp(`(?:${PRINTED_SIZE.source})(?:\\s*mm(?![\\p{L}\\p{N}]))?`, "gu");
+
 /**
  * A printed text that is a pipe annotation as « Postes compatibles » reads it (clueFromLabel), the pipe label's reader
- * leaving it out: nothing but a network, a material and a size, in any order (« Cuivre 20/22 EF », « 20/22 »), naming
- * a network or a size. A title, a sheet number or a dimension printing other words (« Feuille 20/22 ») is none.
+ * leaving it out: nothing but a network, a material, a size (in mm or not) and a slope, in any order (« Cuivre 20/22 EF »,
+ * « 20/22 », « 20/22 pente 1 % »), naming a network or a size. A title, a sheet number or a dimension printing other
+ * words (« Feuille 20/22 ») is none.
  */
 export function labelNamesPipe(text: string) {
-  let rest = fold(text).replace(PRINTED_SIZE, " ");
+  let rest = fold(text).replace(PRINTED_SLOPE, " ").replace(PRINTED_SIZE_UNIT, " ");
   for (const word of PIPE_WORDS) rest = rest.replace(word, " ");
   if (/[\p{L}\p{N}]/u.test(rest)) return false;
   const clue = clueFromLabel(text, { measure: null, places: [] });
   return clue.network !== null || clue.size !== null;
-}
-
-/**
- * The clue of one annotation printed in several blocks (« 20/22 » over « EF », poste-preselection-labels.ts
- * annotationsOf): each attribute its blocks name and agree on. One block's clue is its own.
- */
-export function annotationClue(clues: readonly [PlanClue, ...PlanClue[]]): PlanClue {
-  const [first] = clues;
-  const named = <K extends "network" | "material" | "size">(key: K): PlanClue[K] => {
-    const values = [...new Set(clues.map((clue) => clue[key]).filter((value) => value !== null))];
-    return values.length === 1 ? values[0]! : null;
-  };
-  const material = named("material");
-  return { ...first, network: named("network"), material, size: named("size"),
-    materialLabel: material ? clues.find((clue) => clue.material === material)!.materialLabel : null,
-    printed: clues.map((clue) => clue.printed).filter(Boolean).join(" ") || null };
 }
 
 /**

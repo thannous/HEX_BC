@@ -37,13 +37,13 @@ function hand(follow: { polylines: Array<Array<{ x: number; y: number }>>; ancho
   } as unknown as HandMeasuresContextValue;
 }
 
-function show(value: HandMeasuresContextValue, decision: PreselectionDecision | null = null) {
+function show(value: HandMeasuresContextValue, decision: PreselectionDecision | null = null, list: readonly ItemDetailLine[] = lines) {
   const onChoose = vi.fn();
   const onReveal = vi.fn();
   const onClear = vi.fn();
   render(
     <HandMeasuresContext.Provider value={value}>
-      <PostePreselection lines={lines} itemId="p-ef" planName="Plomberie" decision={decision} onChoose={onChoose} onClear={onClear}
+      <PostePreselection lines={list} itemId="p-ef" planName="Plomberie" decision={decision} onChoose={onChoose} onClear={onClear}
         onReveal={onReveal} />
     </HandMeasuresContext.Provider>,
   );
@@ -124,29 +124,37 @@ describe("PostePreselection", () => {
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ itemId: "p-eu100" }));
   });
 
-  it("completes a size printed over its network, never with a network printed elsewhere along the run", async () => {
+  it("never gives a size the network of another label: printed over it, on a pipe beside, or at the run's other end", async () => {
     const reading = (printed: typeof texts) => vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(printed, labelNamesPipe),
       lines: printed.map(({ str }) => str) }));
     const run = { kind: "run", polylines: [[at(50, 100), at(300, 100)]], anchor: at(120, 100), candidates: 1, candidate: 0, axis: null, paths: 0,
       path: 0, reading: false };
-    const stacked = reading([{ str: "20/22", x: 100, y: 94, width: 25, height: 3, angle: 0 }, { str: "EF", x: 100, y: 97.6, width: 10, height: 3, angle: 0 }]);
-    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels: stacked },
-      follow: { shown: run, tappedAt: null } } as unknown as HandMeasuresContextValue);
-    expect(await screen.findByTestId("poste-preselectionne")).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "Postes compatibles" })).getAllByRole("button")[0]).toHaveTextContent("Tube cuivre EF 20/22");
-    cleanup();
-    // A tap on the size reads its annotation too.
-    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels: stacked },
-      follow: { shown: null, tappedAt: at(105, 93) } } as unknown as HandMeasuresContextValue);
-    expect(await screen.findByTestId("poste-preselectionne")).toBeTruthy();
+    const size = { str: "20/22", x: 100, y: 94, width: 25, height: 3, angle: 0 };
+    // « EF » stacked under the size, then on a pipe running beside it, then at the run's other end.
+    for (const network of [{ str: "EF", x: 100, y: 97.6 }, { str: "EF", x: 103.75, y: 99.6 }, { str: "EF", x: 270, y: 96 }]) {
+      const printedLabels = reading([size, { ...network, width: 10, height: 3, angle: 0 }]);
+      show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels },
+        follow: { shown: run, tappedAt: null } } as unknown as HandMeasuresContextValue);
+      expect(await screen.findByRole("status")).toHaveTextContent("Aucun libellé de réseau ou de diamètre lisible près du trait sélectionné");
+      expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
+      cleanup();
+      // A tap on the size: the postes of that size, its network unread.
+      show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels },
+        follow: { shown: null, tappedAt: at(105, 93) } } as unknown as HandMeasuresContextValue);
+      expect(await screen.findByTestId("poste-preselectionne")).toHaveTextContent("Tube cuivre EF 20/2220/22 · ml");
+      cleanup();
+    }
+  });
+
+  it("reads two complete labels of pipes running side by side each on its own: a tap on EF preselects EF alone", async () => {
+    const side = [{ str: "EF - Cuivre Ø22", x: 100, y: 94, width: 60, height: 3, angle: 0 },
+      { str: "ECS - Cuivre Ø22", x: 100, y: 98.5, width: 60, height: 3, angle: 0 }];
+    const printedLabels = vi.fn(async () => ({ status: "read" as const, labels: readLabelBlocks(side, labelNamesPipe), lines: side.map(({ str }) => str) }));
+    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels },
+      follow: { shown: null, tappedAt: at(110, 93) } } as unknown as HandMeasuresContextValue, null,
+    [line("p-ecs22", "Tube cuivre ECS Ø22", "ml"), line("p-ef22", "Tube cuivre EF Ø22", "ml")]);
+    expect(await screen.findByTestId("poste-preselectionne")).toHaveTextContent("Tube cuivre EF Ø22");
     expect(within(screen.getByRole("region", { name: "Postes compatibles" })).getAllByRole("button")).toHaveLength(1);
-    cleanup();
-    // The network at one end of the run, the size by a branch at the other: nothing proves one pipe, nothing ranks.
-    const apart = reading([{ str: "EF", x: 60, y: 96, width: 10, height: 3, angle: 0 }, { str: "20/22", x: 270, y: 96, width: 25, height: 3, angle: 0 }]);
-    show({ tool: "follow", page: 2, measure: "length", laid: 0, draft: [], frame: { page: 2, size: SIZE, printedLabels: apart },
-      follow: { shown: run, tappedAt: null } } as unknown as HandMeasuresContextValue);
-    expect(await screen.findByRole("status")).toHaveTextContent("Aucun libellé de réseau ou de diamètre lisible près du trait sélectionné");
-    expect(screen.queryByTestId("poste-preselectionne")).toBeNull();
   });
 
   it("leaves the list as it is, and says so, when no label is printed beside the run", async () => {
