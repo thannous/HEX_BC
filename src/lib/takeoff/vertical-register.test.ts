@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addRun, addVertical, duplicateVertical, editableRegister, nextVerticalNumber, nextVerticalNumbers, proposedRun, registerTableText, runCalculation,
   seriesLabel, spellingKey, usedSpellings, verticalSeriesNames, normalizeVerticalNature, normalizeVerticalNumber, parseVerticalMetres,
-  registerPayloadBytes, registerQuantities, removeShaft, VERTICAL_PAYLOAD_MAX_BYTES, runQuantities, setRunEnd, toRegisterPayload, verticalGroups, verticalNatureLabel, verticalRegisterIssues,
+  refusedRoutes, registerPayloadBytes, registerQuantities, removeShaft, storedRoutes, VERTICAL_PAYLOAD_MAX_BYTES, runQuantities, setRunEnd, toRegisterPayload, verticalGroups, verticalNatureLabel, verticalRegisterIssues,
   verticalRouteIssue, type EditableRegister, type EditableRun, type StoredVerticalRegister, type VerticalLevel,
 } from "@/lib/takeoff/vertical-register";
 
@@ -32,11 +32,11 @@ function run(bottom: EditableRun["bottom"], top: EditableRun["top"], extra: Part
 describe("runQuantities", () => {
   it("takes the height from the two altitudes and adds the complement", () => {
     expect(runQuantities(run(end("RDC"), end("R+2"), { extra_length_m: 0.5 }), byId)).toEqual({
-      height: { value: 6.3, typed: false, hint: null }, length: 6.8, slabs: 2, missing: [] });
+      height: { value: 6.3, mm: 6300, typed: false, hint: null }, length_cm: 680, length: 6.8, slabs: 2, missing: [] });
   });
 
   it("computes across finished and raw levels, with a hint", () => {
-    expect(runQuantities(run(end("SS1"), end("RDC")), byId).height).toEqual({ value: 2.8, typed: false,
+    expect(runQuantities(run(end("SS1"), end("RDC")), byId).height).toEqual({ value: 2.8, mm: 2800, typed: false,
       hint: "natures différentes (fini au-dessus, brut au-dessous)" });
   });
 
@@ -48,12 +48,12 @@ describe("runQuantities", () => {
 
   it("counts a typed height at once when the ends were never chosen, as typed", () => {
     expect(runQuantities(run(none, none, { typed_height_m: 2.8, extra_length_m: 1.2 }), byId)).toEqual({
-      height: { value: 2.8, typed: true, hint: null }, length: 4, slabs: null, missing: [] });
+      height: { value: 2.8, mm: 2800, typed: true, hint: null }, length_cm: 400, length: 4, slabs: null, missing: [] });
   });
 
   it("keeps a typed height but leaves the length to complete once a linked end is removed", () => {
     const quantities = runQuantities(run(removed("R+1"), end("R+2"), { typed_height_m: 3.15 }), byId);
-    expect(quantities).toEqual({ height: null, length: null, slabs: null, missing: ["niveau retiré : R+1"] });
+    expect(quantities).toEqual({ height: null, length_cm: null, length: null, slabs: null, missing: ["niveau retiré : R+1"] });
   });
 
   it("says a removed level by its label", () => {
@@ -68,6 +68,61 @@ describe("runQuantities", () => {
   it("counts no slab between two buildings", () => {
     expect(runQuantities(run({ level_id: id(7), label: "RDC" }, end("R+1")), byId)).toMatchObject({ height: null, slabs: null,
       missing: ["niveaux de deux bâtiments"] });
+  });
+});
+
+describe("lengths to the centimetre", () => {
+  // Altitudes whose half-centimetre falls on a binary-float edge: 2.005 − 1 is 1.00499… in floating point.
+  const edges: VerticalLevel[] = [
+    { id: id(81), building: "", level: "N0", rank: 0, altitude_m: 1, altitude_nature: "fini", altitude_datum: "NGF" },
+    { id: id(82), building: "", level: "N1", rank: 1, altitude_m: 2.005, altitude_nature: "fini", altitude_datum: "NGF" },
+    { id: id(83), building: "", level: "N2", rank: 2, altitude_m: 10.075, altitude_nature: "fini", altitude_datum: "NGF" },
+  ];
+  const edgeById = new Map(edges.map((entry) => [entry.id, entry]));
+  const at = (name: string) => { const found = edges.find((entry) => entry.level === name)!; return { level_id: found.id, label: name }; };
+
+  it("rounds each tronçon once, half up, from whole millimetres", () => {
+    expect(runQuantities(run(at("N0"), at("N1")), edgeById)).toMatchObject({ height: { mm: 1005 }, length_cm: 101, length: 1.01 });
+    expect(runQuantities(run(at("N1"), at("N2")), edgeById)).toMatchObject({ height: { mm: 8070 }, length_cm: 807 });
+    expect(runQuantities(run(at("N0"), at("N2")), edgeById)).toMatchObject({ height: { mm: 9075 }, length_cm: 908 });
+    expect(runQuantities(run(at("N0"), at("N1"), { extra_length_m: 0.29 }), edgeById)).toMatchObject({ length_cm: 130 });
+    expect(runQuantities(run(none, none, { typed_height_m: 1.15, extra_length_m: 0.29 }), edgeById)).toMatchObject({ length_cm: 144, length: 1.44 });
+  });
+
+  it("shows the millimetre of the height, and the rounded length the totals add", () => {
+    const entry = run(at("N0"), at("N1"));
+    expect(runCalculation(entry, edgeById, runQuantities(entry, edgeById))).toBe("N1 (2,005) − N0 (1,00) = 1,005, soit 1,01 m");
+  });
+
+  it("adds the rounded lengths: three tronçons of 1,01 make 3,03, never 3,02", () => {
+    const register: EditableRegister = { shafts: [], verticals: [1, 2, 3].map((number) => ({ key: `v${number}`, id: null, nature: "EU", number: String(number),
+      shaft: null, note: "", runs: [run(at("N0"), at("N1"))] })) };
+    const totals = registerQuantities(register, edges);
+    expect(totals.lines).toMatchObject([{ verticals: 3, length_m: 3.03 }]);
+    expect(registerTableText(register, edges).split("\n")[2]).toBe("EU\tPVC\t100\t3\t3,03\t3\t0\t0");
+  });
+});
+
+describe("refusedRoutes", () => {
+  const stored = (runs: EditableRun[]) => ({ key: id(90), id: id(90), nature: "EU", number: "1", shaft: null, note: "", runs });
+
+  it("names a new or changed invalid route, and lets an unchanged one the stack made invalid save back", () => {
+    const before: EditableRegister = { shafts: [], verticals: [stored([run(end("R+1"), end("RDC"))])] };
+    const routes = storedRoutes(before);
+    expect(refusedRoutes(before, levels, routes)).toEqual(new Map());
+    const changed = { shafts: [], verticals: [stored([run(end("R+2"), end("RDC"))])] };
+    expect(refusedRoutes(changed, levels, routes)).toEqual(new Map([[id(90), "tronçon descendant"]]));
+    const added: EditableRegister = { shafts: [], verticals: [...before.verticals,
+      { key: "new", id: null, nature: "EU", number: "2", shaft: null, note: "", runs: [run(end("RDC"), end("R+2")), run(end("R+1"), end("R+3"))] },
+      { key: "two", id: null, nature: "EU", number: "3", shaft: null, note: "", runs: [run(end("RDC"), none), run({ level_id: id(7), label: "RDC" }, none)] },
+      { key: "fine", id: null, nature: "EU", number: "4", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"))] }] };
+    expect(refusedRoutes(added, levels, routes)).toEqual(new Map([["new", "tronçons qui se chevauchent"], ["two", "tracé sur deux bâtiments"]]));
+  });
+
+  it("compares the levels only: a note, a height or a material changed keeps a stored route saved back", () => {
+    const before: EditableRegister = { shafts: [], verticals: [stored([run(end("R+1"), end("RDC"))])] };
+    const edited = { shafts: [], verticals: [stored([run(end("R+1"), end("RDC"), { material: "Fonte", typed_height_m: 3, extra_length_m: 0.4 })])] };
+    expect(refusedRoutes(edited, levels, storedRoutes(before))).toEqual(new Map());
   });
 });
 
@@ -113,19 +168,26 @@ describe("registerQuantities", () => {
       .toEqual([[1, [["100", 1, 2.8], ["125", 1, 6.3]]], [2, [["100", 1, 3.15]]], [null, [["100", 1, 0]]]]);
   });
 
-  it("never splits a total on spelling: case, spaces, « Ø », « DN » or « diam. », shown as first entered", () => {
+  it("groups spellings within a diameter family only: « Ø », « DN » and a bare number stay apart, shown as first entered", () => {
     const spelled = { shafts: [], verticals: [
       { key: "a", id: null, nature: "EU", number: "1", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "PVC", diameter: "Ø100" })] },
-      { key: "b", id: null, nature: "EU", number: "2", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "pvc ", diameter: "DN 100" })] },
-      { key: "c", id: null, nature: "EU", number: "3", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "P V C", diameter: "diam.100" })] },
-      { key: "d", id: null, nature: "EU", number: "4", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "Fonte", diameter: "100" })] },
+      { key: "b", id: null, nature: "EU", number: "2", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "pvc ", diameter: "diam. 100 mm" })] },
+      { key: "c", id: null, nature: "EU", number: "3", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "P V C", diameter: "DN 100" })] },
+      { key: "d", id: null, nature: "EU", number: "4", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "PVC", diameter: "dn100" })] },
+      { key: "e", id: null, nature: "EU", number: "5", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "PVC", diameter: "100 mm" })] },
+      { key: "f", id: null, nature: "EU", number: "6", shaft: null, note: "", runs: [run(end("RDC"), end("R+1"), { material: "Fonte", diameter: "100" })] },
     ] };
-    expect(registerQuantities(spelled, levels).lines.map((line) => [line.material, line.diameter, line.verticals, line.length_m]))
-      .toEqual([["Fonte", "Ø100", 1, 3.15], ["PVC", "Ø100", 3, 9.45]]);
-    expect(usedSpellings(spelled, "diameter")).toEqual(["Ø100"]);
+    expect(registerQuantities(spelled, levels).lines.map((line) => [line.material, line.diameter, line.verticals, line.length_m])).toEqual([
+      ["Fonte", "100 mm", 1, 3.15], ["PVC", "100 mm", 1, 3.15], ["PVC", "DN 100", 2, 6.3], ["PVC", "Ø100", 2, 6.3]]);
+    expect(usedSpellings(spelled, "diameter")).toEqual(["Ø100", "DN 100", "100 mm"]);
     expect(usedSpellings(spelled, "material")).toEqual(["PVC", "Fonte"]);
-    expect(spellingKey(" DN 125 ", "diameter")).toBe(spellingKey("ø125", "diameter"));
+    const key = (text: string) => spellingKey(text, "diameter");
+    expect(new Set(["Ø125", "ø 125", "⌀125", "∅ 125 mm", "diam.125", "Diam 125", "diamètre 125", "DIAMÈTRE 125MM"].map(key))).toEqual(new Set(["ø:125"]));
+    expect(new Set(["DN125", " dn 125 ", "DN 125 mm"].map(key))).toEqual(new Set(["dn:125"]));
+    expect(new Set(["125", "125 mm", "125MM"].map(key))).toEqual(new Set(["125"]));
     expect(spellingKey("DN", "material")).toBe("dn");
+    expect(spellingKey("Fonte SMU", "material")).toBe(spellingKey(" fonte  smu", "material"));
+    expect(spellingKey("PVC mm", "material")).not.toBe(spellingKey("PVC", "material"));
   });
 
   it("leaves a route the stack made invalid out of every total, even with a typed height", () => {

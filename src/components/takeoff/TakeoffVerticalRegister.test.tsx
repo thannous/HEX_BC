@@ -81,6 +81,38 @@ describe("Liaisons verticales", () => {
     expect(screen.getAllByRole("article").map((article) => article.getAttribute("aria-label"))).toEqual(["Liaison EU.2"]);
   });
 
+  it("forgets an invalid height typed in a tronçon removed since, and saves", async () => {
+    const user = userEvent.setup();
+    actions.save.mockResolvedValue({ ok: true, data: { ...stored, revision: 4, verticals: [stored.verticals[1]] } });
+    render(<TakeoffVerticalRegister projectId={PROJECT} initial={stored} />);
+    await user.type(screen.getByRole("textbox", { name: "Hauteur saisie du tronçon 1 de EU.1" }), "2,805");
+    await user.type(screen.getByRole("textbox", { name: "Complément du tronçon 1 de EU.1" }), "x");
+    await user.click(screen.getByRole("button", { name: "Supprimer la liaison EU.1" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Supprimer la liaison" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer les liaisons verticales" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(actions.save).toHaveBeenCalledTimes(1);
+    expect(actions.save.mock.calls[0][0].verticals.map((vertical: { number: string }) => vertical.number)).toEqual(["2"]);
+  });
+
+  it("names a changed invalid route next to its vertical before sending, and saves an unchanged one back", async () => {
+    const user = userEvent.setup();
+    const moved = { ...stored, verticals: [...stored.verticals,
+      { id: id(22), nature: "EU", number: "3", shaft_id: id(10), rank: 2, note: null, set_by: id(9), set_at: "2026-12-01T00:00:00Z", runs: [storedRun(32, 3, 1)] }] };
+    actions.save.mockResolvedValue({ ok: true, data: { ...moved, revision: 4 } });
+    render(<TakeoffVerticalRegister projectId={PROJECT} initial={moved} />);
+    expect(within(screen.getByRole("article", { name: "Liaison EU.3" })).getByText(/^Tracé invalide \(tronçon descendant\)/)).toBeTruthy();
+    await user.type(screen.getByRole("textbox", { name: "Note de EU.3" }), "Inversée au cadrage");
+    await user.click(screen.getByRole("button", { name: "Enregistrer les liaisons verticales" }));
+    expect(actions.save).toHaveBeenCalledTimes(1);
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Niveau bas du tronçon 1 de EU.2" }), id(3));
+    expect(within(screen.getByRole("article", { name: "Liaison EU.2" })).getByText(/^Tracé à corriger avant d’enregistrer \(tronçon descendant\)/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Enregistrer les liaisons verticales" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Tracé à corriger : EU.2 (tronçon descendant).");
+    expect(actions.save).toHaveBeenCalledTimes(1);
+  });
+
   it("duplicates a vertical with the next free number and offers to reload on a conflict", async () => {
     const user = userEvent.setup();
     actions.save.mockResolvedValue({ ok: false, error: { status: 409, code: "CONFLICT", retryable: false,

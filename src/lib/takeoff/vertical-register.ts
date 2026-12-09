@@ -308,9 +308,12 @@ export function verticalRegisterIssues(register: EditableRegister): string[] {
 }
 
 export type RunQuantities = {
-  /** The height counted: typed by the member, or the difference of the two altitudes. Null: « à compléter ». */
-  height: { value: number; typed: boolean; hint: string | null } | null;
-  /** Height plus complement; null when the height is to complete or the route is flagged. */
+  /** The height counted (in metres, and in whole millimetres): typed by the member, or the difference of the two
+   *  altitudes. Null: « à compléter ». */
+  height: { value: number; mm: number; typed: boolean; hint: string | null } | null;
+  /** Height plus complement, rounded once to the centimetre (half up): in centimetres, and in metres. Null while the
+   *  height is to complete. Every total is the sum of these centimetres, so the lengths shown add up to the total. */
+  length_cm: number | null;
   length: number | null;
   /** Slabs crossed; null when it cannot be counted. */
   slabs: number | null;
@@ -342,9 +345,19 @@ export type RegisterQuantities = {
   left_out_of_slabs: number;
 };
 
-/** Metres in whole millimetres: sums never drift. */
+/** Metres given to the millimetre (an altitude) in whole millimetres. */
 function millimetres(value: number) {
   return Math.round(value * 1000);
+}
+
+/** Metres given to the centimetre (a typed height, a complement) in whole millimetres. */
+function centimetresAsMillimetres(value: number) {
+  return Math.round(value * 100) * 10;
+}
+
+/** Whole millimetres rounded to the centimetre, half up, in integers. */
+function roundToCentimetre(mm: number) {
+  return Math.floor((mm + 5) / 10);
 }
 
 /**
@@ -379,7 +392,10 @@ export function runQuantities(run: EditableRun, levels: ReadonlyMap<string, Vert
   for (const end of removed) missing.push(`niveau retiré : ${end.label ?? "?"}`);
   let height: RunQuantities["height"] = null;
   if (run.typed_height_m !== null) {
-    if (!removed.length) height = { value: run.typed_height_m, typed: true, hint: null };
+    if (!removed.length) {
+      const mm = centimetresAsMillimetres(run.typed_height_m);
+      height = { value: mm / 1000, mm, typed: true, hint: null };
+    }
   } else if (!bottom || !top) {
     if (!removed.length) missing.push(!bottom && !top ? "niveaux à choisir" : !bottom ? "niveau bas à choisir" : "niveau haut à choisir");
   } else if (bottom.building !== top.building) {
@@ -387,24 +403,37 @@ export function runQuantities(run: EditableRun, levels: ReadonlyMap<string, Vert
   } else {
     const computed = levelHeight(top, bottom);
     if (!computed) missing.push(top.altitude_m === null || bottom.altitude_m === null ? "altitude inconnue" : "référentiels différents");
-    else if (computed.value <= 0) missing.push("hauteur nulle ou négative");
-    else height = { value: computed.value, typed: false, hint: computed.note };
+    else {
+      // From the altitudes in whole millimetres: no binary-float residue in the difference.
+      const mm = millimetres(top.altitude_m!) - millimetres(bottom.altitude_m!);
+      if (mm <= 0) missing.push("hauteur nulle ou négative");
+      else height = { value: mm / 1000, mm, typed: false, hint: computed.note };
+    }
   }
-  const length = height === null ? null : (millimetres(height.value) + millimetres(run.extra_length_m)) / 1000;
+  const length_cm = height === null ? null : roundToCentimetre(height.mm + centimetresAsMillimetres(run.extra_length_m));
+  const length = length_cm === null ? null : length_cm / 100;
   const slabs = bottom && top && bottom.building === top.building && bottom.rank < top.rank
     ? top.rank - bottom.rank - (run.crosses_top_slab ? 0 : 1) : null;
-  return { height, length, slabs, missing };
+  return { height, length_cm, length, slabs, missing };
 }
 
 export const NOT_GIVEN = "non précisé";
 
 /**
- * What groups two spellings of a material or a diameter in the totals: case, spaces and, for a diameter, the « Ø », « DN »
- * or « diam. » before it do not split a total. Empty: not given.
+ * What groups two spellings of a material or a diameter in the totals: case and spaces do not split a total; a diameter
+ * keeps its family (outside diameter, nominal size, bare number). Empty: not given.
  */
 export function spellingKey(text: string, kind: "material" | "diameter"): string {
   const key = text.normalize("NFKC").toLocaleLowerCase("fr").replace(/\s+/gu, "");
-  return kind === "diameter" ? key.replace(/^(?:ø|⌀|dn|diamètre|diam\.?)/u, "") : key;
+  if (kind === "material") return key;
+  // Three families never grouped together: an outside diameter (« Ø », « ⌀ », « ∅ », « diam. », « diamètre »), a
+  // nominal size (« DN »), a bare number. Within a family, case, spaces and a trailing « mm » do not split a total.
+  const size = key.replace(/mm$/u, "");
+  const outside = /^(?:ø|⌀|∅|diamètre|diam\.?)(.*)$/u.exec(size);
+  if (outside) return `ø:${outside[1]}`;
+  const nominal = /^dn(.*)$/u.exec(size);
+  if (nominal) return `dn:${nominal[1]}`;
+  return size;
 }
 
 /** The spellings the rubric already uses, the first entered of each group: what the screen offers to type. */
@@ -423,6 +452,30 @@ function natureOrder(nature: string) {
   return index < 0 ? VERTICAL_NATURES.length : index;
 }
 
+function routeKey(runs: readonly Pick<EditableRun, "bottom" | "top">[]) {
+  return JSON.stringify(runs.map((run) => [run.bottom.level_id, run.top.level_id]));
+}
+
+/** The route of each stored vertical, by its id, as the writer compares it: its tronçons' levels in order. */
+export function storedRoutes(register: EditableRegister): Map<string, string> {
+  return new Map(register.verticals.filter((vertical) => vertical.id).map((vertical) => [vertical.id!, routeKey(vertical.runs)]));
+}
+
+/**
+ * The routes the writer would refuse, by vertical key, with the reason: new or changed, and invalid against the levels
+ * (two buildings, a tronçon going down, an overlap). A stored route the stack made invalid is saved back unchanged.
+ */
+export function refusedRoutes(register: EditableRegister, levelList: readonly VerticalLevel[], stored: ReadonlyMap<string, string>): Map<string, string> {
+  const levels = new Map(levelList.map((level) => [level.id, level]));
+  const refused = new Map<string, string>();
+  for (const vertical of register.verticals) {
+    if (vertical.id && stored.get(vertical.id) === routeKey(vertical.runs)) continue;
+    const issue = verticalRouteIssue(vertical.runs, levels);
+    if (issue) refused.set(vertical.key, issue);
+  }
+  return refused;
+}
+
 /**
  * Every vertical's quantities and the rubric's totals: one line per nature, material and diameter (spellings grouped,
  * shown as first entered) with its verticals, length and slabs crossed, for the affaire and under each gaine, and on
@@ -437,7 +490,7 @@ export function registerQuantities(register: EditableRegister, levelList: readon
     if (!spelling[kind].has(key)) spelling[kind].set(key, cleanLevelText(text, Infinity));
     return { key, text: spelling[kind].get(key)! };
   };
-  type Line = QuantityLine & { mm: number; keys: Set<string> };
+  type Line = QuantityLine & { cm: number; keys: Set<string> };
   const affaire = new Map<string, Line>();
   const groups = verticalGroups(register).map((group) => ({ ...group, lines: new Map<string, Line>() }));
   const groupOf = new Map(groups.flatMap((group) => group.verticals.map((vertical) => [vertical.key, group.lines] as const)));
@@ -457,16 +510,16 @@ export function registerQuantities(register: EditableRegister, levelList: readon
       for (const lines of [affaire, groupOf.get(vertical.key)]) {
         if (!lines) continue;
         const line = lines.get(key) ?? { nature: vertical.nature, material: material.text, diameter: diameter.text, verticals: 0, length_m: 0, slabs: 0,
-          left_out_of_length: 0, left_out_of_slabs: 0, mm: 0, keys: new Set<string>() };
+          left_out_of_length: 0, left_out_of_slabs: 0, cm: 0, keys: new Set<string>() };
         line.keys.add(vertical.key);
-        if (counted.length) line.mm += millimetres(quantities.length!); else line.left_out_of_length += 1;
+        if (counted.length) line.cm += quantities.length_cm!; else line.left_out_of_length += 1;
         if (counted.slabs) line.slabs += quantities.slabs!; else line.left_out_of_slabs += 1;
         lines.set(key, line);
       }
     });
   }
   const finish = (lines: Map<string, Line>): QuantityLine[] => [...lines.values()]
-    .map(({ mm, keys, ...line }) => ({ ...line, verticals: keys.size, length_m: mm / 1000 }))
+    .map(({ cm, keys, ...line }) => ({ ...line, verticals: keys.size, length_m: cm / 100 }))
     .sort((left, right) => natureOrder(left.nature) - natureOrder(right.nature) || left.nature.localeCompare(right.nature)
       || left.material.localeCompare(right.material, "fr") || left.diameter.localeCompare(right.diameter, "fr", { numeric: true }));
   return {
@@ -478,9 +531,20 @@ export function registerQuantities(register: EditableRegister, levelList: readon
   };
 }
 
-/** Metres with a French comma and two decimals, no thousands separator: what a spreadsheet reads as a number. */
+/**
+ * Metres given to the centimetre, with a French comma and two decimals, no thousands separator: what a spreadsheet
+ * reads as a number. Formatted from whole centimetres, never rounded from a binary float.
+ */
 export function frenchMetres(value: number) {
-  return value.toFixed(2).replace(".", ",");
+  const cm = Math.round(value * 100);
+  const sign = cm < 0 ? "-" : "";
+  return `${sign}${Math.trunc(Math.abs(cm) / 100)},${String(Math.abs(cm) % 100).padStart(2, "0")}`;
+}
+
+/** A height in whole millimetres, as metres with two decimals, or three when the millimetre counts. */
+export function frenchHeight(mm: number) {
+  const metres = `${Math.trunc(mm / 1000)},${String(mm % 1000).padStart(3, "0")}`;
+  return metres.endsWith("0") ? metres.slice(0, -1) : metres;
 }
 
 function altitude(value: number) {
@@ -496,12 +560,13 @@ export function runCalculation(run: EditableRun, levels: ReadonlyMap<string, Ver
   const name = (level: VerticalLevel) => verticalLevelName(level);
   let text: string;
   if (quantities.height.typed) {
-    text = `${frenchMetres(quantities.height.value)} saisie`;
+    text = `${frenchHeight(quantities.height.mm)} saisie`;
   } else {
     const top = levels.get(run.top.level_id!)!, bottom = levels.get(run.bottom.level_id!)!;
-    text = `${name(top)} (${altitude(top.altitude_m!)}) − ${name(bottom)} (${altitude(bottom.altitude_m!)}) = ${frenchMetres(quantities.height.value)}`;
+    text = `${name(top)} (${altitude(top.altitude_m!)}) − ${name(bottom)} (${altitude(bottom.altitude_m!)}) = ${frenchHeight(quantities.height.mm)}`;
   }
-  if (!run.extra_length_m) return `${text} m`;
+  const rounded = quantities.length_cm !== quantities.height.mm / 10;
+  if (!run.extra_length_m) return rounded ? `${text}, soit ${frenchMetres(quantities.length)} m` : `${text} m`;
   const note = cleanLevelText(run.extra_note, Infinity);
   return `${text} + ${frenchMetres(run.extra_length_m)}${note ? ` (${note})` : ""} = ${frenchMetres(quantities.length)} m`;
 }
@@ -543,7 +608,7 @@ export function registerTableText(register: EditableRegister, levelList: readonl
       const counted = quantities.runs[index];
       const missing = [...(quantities.route ? [`tracé invalide : ${quantities.route}`] : []), ...counted.missing].join(", ");
       rows.push([shaft ? shaftName(shaft.number) : "Hors gaine", verticalName(vertical), index + 1, end(run.bottom), end(run.top),
-        counted.height ? frenchMetres(counted.height.value) : "", counted.height ? (counted.height.typed ? "saisie" : "calculée") : "",
+        counted.height ? frenchHeight(counted.height.mm) : "", counted.height ? (counted.height.typed ? "saisie" : "calculée") : "",
         frenchMetres(run.extra_length_m), run.extra_note, run.material, run.diameter,
         counted.length !== null && !quantities.route ? frenchMetres(counted.length) : "", counted.slabs ?? "", missing]);
     });

@@ -18,8 +18,8 @@ import { RegisterTableScroll } from "@/components/ui/register-card";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import {
-  addRun, addVertical, duplicateVertical, editableRegister, frenchMetres, nextVerticalNumber, normalizeVerticalNature, parseVerticalMetres,
-  registerPayloadBytes, registerQuantities, registerTableText, removeShaft, runCalculation, seriesLabel, setRunEnd, shaftName, toRegisterPayload, updateRun, updateVertical,
+  addRun, addVertical, duplicateVertical, editableRegister, frenchHeight, frenchMetres, nextVerticalNumber, normalizeVerticalNature, parseVerticalMetres,
+  refusedRoutes, registerPayloadBytes, registerQuantities, registerTableText, removeShaft, runCalculation, seriesLabel, setRunEnd, shaftName, storedRoutes, toRegisterPayload, updateRun, updateVertical,
   usedSpellings, VERTICAL_LIMITS, VERTICAL_NATURES, VERTICAL_PAYLOAD_MAX_BYTES, VERTICAL_SERIES_MAX, VERTICAL_TEXT_MAX, verticalBuildings, verticalGroups, verticalLevelName,
   verticalLevelOptions, verticalName, verticalNatureLabel, verticalRegisterIssues, verticalSeriesNames,
   type EditableRegister, type EditableRun, type EditableVertical, type QuantityLine, type RunEnd, type RunQuantities, type StoredVerticalRegister,
@@ -27,7 +27,8 @@ import {
 } from "@/lib/takeoff/vertical-register";
 import { cn } from "@/lib/utils";
 
-type Loaded = { revision: number; stackRevision: number; canWrite: boolean; saved: string };
+/** What the last load or save left: its revisions, the payload to compare, and each stored vertical's route. */
+type Loaded = { revision: number; stackRevision: number; canWrite: boolean; saved: string; routes: ReadonlyMap<string, string> };
 type Notice = { tone: "status" | "alert"; text: string; reload?: boolean };
 type Field = "height" | "extra";
 /** A removal waiting for the member's confirmation, with what goes with it. */
@@ -40,6 +41,11 @@ const EXTRA = { min: 0, max: VERTICAL_LIMITS.metres } as const;
 /** The select's value for an end: a level's id, « removed » for a level the stack no longer has, or none. */
 function endValue(end: RunEnd) {
   return end.level_id ?? (end.label !== null ? "removed" : "");
+}
+
+function loadedFrom(stored: StoredVerticalRegister, canWrite: boolean, register: EditableRegister): Loaded {
+  return { revision: stored.revision, stackRevision: stored.stack_revision, canWrite, saved: JSON.stringify(toRegisterPayload(register)),
+    routes: storedRoutes(register) };
 }
 
 function plural(count: number, one: string, many: string) {
@@ -57,8 +63,7 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
   const id = useId();
   const [levels, setLevels] = useState<VerticalLevel[]>(initial.levels);
   const [register, setRegister] = useState<EditableRegister>(() => editableRegister(initial));
-  const [loaded, setLoaded] = useState<Loaded>(() => ({ revision: initial.revision, stackRevision: initial.stack_revision, canWrite: initial.can_write,
-    saved: JSON.stringify(toRegisterPayload(editableRegister(initial))) }));
+  const [loaded, setLoaded] = useState<Loaded>(() => loadedFrom(initial, initial.can_write, editableRegister(initial)));
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<"load" | "save" | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -98,7 +103,7 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
     setLevels(stored.levels);
     setRegister(next);
     setTexts({});
-    setLoaded({ revision: stored.revision, stackRevision: stored.stack_revision, canWrite, saved: JSON.stringify(toRegisterPayload(next)) });
+    setLoaded(loadedFrom(stored, canWrite, next));
   }
 
   async function load() {
@@ -114,11 +119,16 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
     }
   }
 
-  const invalidTexts = Object.entries(texts).filter(([key, text]) => text.trim()
+  // Only the texts of tronçons still in the rubric count: one removed with its vertical no longer blocks a save.
+  const runKeys = new Set(register.verticals.flatMap((vertical) => vertical.runs.map((run) => run.key)));
+  const invalidTexts = Object.entries(texts).filter(([key, text]) => runKeys.has(key.slice(0, key.lastIndexOf(":"))) && text.trim()
     && parseVerticalMetres(text, key.endsWith(":height") ? HEIGHT : EXTRA) === null);
+  const refused = useMemo(() => refusedRoutes(register, levels, loaded.routes), [register, levels, loaded.routes]);
   const issues = [
     ...verticalRegisterIssues(register),
     ...(invalidTexts.length ? ["Une hauteur ou un complément est invalide : saisissez des mètres, deux décimales au plus, par exemple 2,80."] : []),
+    ...(refused.size ? [`Tracé à corriger : ${register.verticals.filter((vertical) => refused.has(vertical.key))
+      .map((vertical) => `${verticalName(vertical)} (${refused.get(vertical.key)})`).join(", ")}.`] : []),
   ];
 
   async function save() {
@@ -277,6 +287,7 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
           {!verticals.length && <p className="text-muted-foreground">Aucune liaison dans cette gaine.</p>}
           {verticals.map((vertical) => <VerticalBlock key={vertical.key} id={id} vertical={vertical} register={register} options={options} byId={byId}
             manyBuildings={manyBuildings} readOnly={readOnly} locked={locked} texts={texts} route={quantities.verticals.get(vertical.key)?.route ?? null}
+            refused={refused.has(vertical.key)}
             runs={quantities.verticals.get(vertical.key)?.runs ?? []}
             onVertical={(change) => changeVertical(vertical.key, change)}
             onDuplicate={() => duplicate(vertical)}
@@ -363,7 +374,7 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
   );
 }
 
-function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, readOnly, locked, texts, route, runs, onVertical, onDuplicate, onRemove, onRun, onMetres }: Readonly<{
+function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, readOnly, locked, texts, route, refused, runs, onVertical, onDuplicate, onRemove, onRun, onMetres }: Readonly<{
   id: string;
   vertical: EditableVertical;
   register: EditableRegister;
@@ -374,6 +385,8 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
   locked: boolean;
   texts: Record<string, string>;
   route: string | null;
+  /** The route is new or changed: the writer refuses it as it is. */
+  refused: boolean;
   runs: RunQuantities[];
   onVertical: (change: (vertical: EditableVertical) => EditableVertical) => void;
   onDuplicate: () => void;
@@ -412,7 +425,9 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
       {!readOnly && <Button size="sm" variant="ghost" disabled={locked} onClick={onDuplicate}><CopyPlus aria-hidden="true" /> Dupliquer</Button>}
       {!readOnly && <IconButton label={`Supprimer la liaison ${name}`} icon={<Trash2 aria-hidden="true" />} disabled={locked} onClick={onRemove} />}
     </div>
-    {route && <p className="text-warning">Tracé invalide ({route}) : les tronçons de {name} sont hors des totaux. Corrigez leurs niveaux.</p>}
+    {route && <p className="text-warning">{refused
+      ? `Tracé à corriger avant d’enregistrer (${route}) : ${name} ne peut pas être enregistrée ainsi. Corrigez les niveaux de ses tronçons.`
+      : `Tracé invalide (${route}) : les tronçons de ${name} sont hors des totaux. Corrigez leurs niveaux.`}</p>}
     {vertical.runs.length > 0 && <RegisterTableScroll label={`Tronçons de ${name}`}>
       <table className="register-table min-w-[76rem]" data-register="synthese">
         <thead>
@@ -449,7 +464,7 @@ function VerticalBlock({ id, vertical, register, options, byId, manyBuildings, r
               <td className="whitespace-normal">
                 <CellInput aria-label={`Hauteur saisie ${of}`} inputMode="decimal" value={heightText} disabled={locked}
                   aria-invalid={Boolean(heightText.trim()) && parseVerticalMetres(heightText, HEIGHT) === null || undefined}
-                  placeholder={computed ? frenchMetres(computed.value) : "À saisir"} onChange={(event) => onMetres(run, "height", event.target.value)} />
+                  placeholder={computed ? frenchHeight(computed.mm) : "À saisir"} onChange={(event) => onMetres(run, "height", event.target.value)} />
                 <span className="block text-xs text-muted-foreground">
                   {counted?.height?.typed ? "saisie" : computed ? `calculée${computed.hint ? ` — ${computed.hint}` : ""}` : "à compléter"}
                 </span>
