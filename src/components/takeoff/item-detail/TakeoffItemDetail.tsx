@@ -292,7 +292,7 @@ function analysisQueue(analysis: AnalysisReview | undefined) {
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
+  refresh = null, onShown, confirming = false, analysis, hrefForAddress: givenHrefForAddress, reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
   onScopeApplied, otherPlans, openAddress, openingNotice = null, onPosteAdded }: Props) {
   const version = refresh?.version ?? 0;
   // The list of the perimeter's reader: another reader (another perimeter, analysis or member) starts its list afresh,
@@ -607,6 +607,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
 
   // The address the detail shows now: a move still waiting for a page does not act once another address arrived (the
   // member's, the router's or the page's).
+  // The same function from one render to the next: the moves built on it (and the page turner the findings hear) stay.
+  const tableHref = useCallback((next: ItemDetailAddress) => itemDetailHref(projectId, next, tableQuery), [projectId, tableQuery]);
+  const hrefForAddress = givenHrefForAddress ?? tableHref;
   const shownAddress = hrefForAddress(address);
   const latestAddress = useRef(shownAddress);
   latestAddress.current = shownAddress;
@@ -1217,9 +1220,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       steps={analysis ? { hidden: hideItem, previous: Boolean(position && position.index > 0),
         next: Boolean(position && position.index + 1 < navigationTotal), onStep: (step) => void move(step) } : null} />
   );
+  // The findings' window as its context gives it: the same object while its open state is the same (a new one at each
+  // render drew the findings again at each step of the plan).
+  const findingsControl = panels.control("findings");
+  const { choice: findingsChoice, frameFolded: findingsFolded } = findingsControl;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the control's functions act on the same panel whatever the render.
+  const findingsWindow = useMemo(() => ({ id: WINDOW_IDS.findings, control: findingsControl }), [findingsChoice, findingsFolded]);
   // An ouvrage repéré of the plan shown turns its page in place.
   const findingsPanel = blocked || !reviewFindings ? null : (
-    <ReviewFindingsWindowContext.Provider key="findings" value={{ id: WINDOW_IDS.findings, control: panels.control("findings") }}>
+    <ReviewFindingsWindowContext.Provider key="findings" value={findingsWindow}>
       <PlanPageTurnerContext.Provider value={turnPlanPage}>{reviewFindings}</PlanPageTurnerContext.Provider>
     </ReviewFindingsWindowContext.Provider>
   );

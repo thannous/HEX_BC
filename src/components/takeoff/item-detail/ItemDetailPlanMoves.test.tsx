@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // an effect: a second update per step, of a lower priority than the pointer's. On a plan slower to draw than the pointer
 // moves, an update was always left waiting at each commit, and React counted them as nested updates until it threw.
 // Written with the fix: the plan and its layers, on fictional marks and tracés, moved by bursts of events, each one handled
-// on its own as a browser dispatches them; a step of a gesture is drawn once per animation frame, and nothing it draws
-// asks for another update (one would be a commit of its own in the same frame).
+// on its own as a browser dispatches them; a step of a gesture is laid on the sheet once per animation frame, outside
+// React, the screen drawn once when the gesture ends, and nothing it draws asks for another update.
 
 const { getDocument } = vi.hoisted(() => ({ getDocument: vi.fn() }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
@@ -27,6 +27,7 @@ import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/Id
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPageFrame, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
 import { PlanLayersScope } from "@/components/takeoff/plan-layers/PlanLayersScope";
+import { WHEEL_REST_MS } from "@/components/takeoff/item-detail/usePlanLiveView";
 import type { TakeoffCountMark } from "@/lib/takeoff/count-marks";
 import type { ItemDetailReading } from "@/lib/takeoff/item-detail";
 
@@ -94,12 +95,6 @@ async function nextFrame() {
 async function settle() {
   for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
-/** How many commits each frame since `from` had, frames without any left out. */
-function commitsPerFrame(from: number) {
-  const counts = new Map<number, number>();
-  for (const at of commits.slice(from)) counts.set(at, (counts.get(at) ?? 0) + 1);
-  return [...counts.values()];
-}
 
 async function mount() {
   render(<Profiler id="plan" onRender={() => { commits.push(frame); }}><Detail /></Profiler>);
@@ -144,10 +139,13 @@ afterEach(() => {
 });
 
 describe("the plan moved by bursts of events", () => {
-  it("draws a drag once per frame, its last position at the end, and nothing asks for another update", async () => {
+  // Measured on a fictional A0 with a thousand marks (pdf-bench, 2026-12-09): drawn once per frame, a drag still redrew
+  // every layer at each frame, and the plan lagged the finger. The view now follows the pointer on the sheet's transform
+  // alone, and the screen is drawn once, when the gesture ends.
+  it("follows a drag at every frame without drawing the screen again, and draws its last position once at the end", async () => {
     const plan = await mount();
     const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
-    const before = sheetTransform();
+    const [, x0, y0] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(sheetTransform())!.map(Number);
     fireEvent.pointerDown(plan, { ...mouse, clientX: 500, clientY: 300 });
     const from = commits.length;
     // Sixty frames, four moves in each: a fast mouse on a plan slower to draw than its events.
@@ -155,19 +153,23 @@ describe("the plan moved by bursts of events", () => {
     for (let step = 0; step < 60; step += 1) {
       for (let move = 0; move < 4; move += 1) await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: (x += 3), clientY: 300 + step }); });
       await nextFrame();
+      // The sheet is where the pointer is at each frame.
+      const [, xs, ys] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(sheetTransform())!.map(Number);
+      expect(xs! - x0!).toBeCloseTo(x - 500, 3);
+      expect(ys! - y0!).toBeCloseTo(step, 3);
     }
-    const perFrame = commitsPerFrame(from);
-    expect(perFrame.length).toBeGreaterThanOrEqual(59);
-    expect(Math.max(...perFrame)).toBe(1);
+    // One commit at most during the drag: the grabbing hand shown once the pointer passed its slop.
+    expect(commits.length - from).toBeLessThanOrEqual(1);
     fireEvent.pointerUp(plan, { ...mouse, clientX: x, clientY: 359 });
-    // The plan went where the pointer went: 720 pixels across, 59 down.
-    const [, x0, y0] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(before)!.map(Number);
+    expect(commits.length - from).toBeLessThanOrEqual(2);
+    // The plan went where the pointer went: 720 pixels across, 59 down, drawn there with nothing left of the gesture.
+    expect(sheetTransform()).not.toContain("scale");
     const [, x1, y1] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(sheetTransform())!.map(Number);
     expect(x1! - x0!).toBeCloseTo(720);
     expect(y1! - y0!).toBeCloseTo(59);
   });
 
-  it("draws a two-finger pinch once per frame, both fingers' last places at the end, and nothing asks for another update", async () => {
+  it("follows a two-finger pinch at every frame without drawing the screen again, and draws the fingers' last places at the end", async () => {
     const plan = await mount();
     const first = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };
     const second = { pointerId: 3, pointerType: "touch", isPrimary: false, button: 0 };
@@ -184,31 +186,36 @@ describe("the plan moved by bursts of events", () => {
         await act(async () => { fireEvent.pointerMove(plan, { ...second, clientX: 500 + spread / 2, clientY: 300 }); });
       }
       await nextFrame();
+      // The page drawn is scaled as the fingers spread, about its corner; it is not drawn again meanwhile.
+      const scaled = Number(/scale\(([^)]+)\)/.exec(sheetTransform())![1]);
+      expect(scaled).toBeCloseTo(spread / 200, 2);
+      expect(sheetWidth()).toBe(width);
     }
-    const perFrame = commitsPerFrame(from);
-    // The first step also starts drawing the sheet at its new scale: its frame says so (the sheet is drawn again, no
-    // longer painted at this scale), once for the gesture. Every other frame draws the view once.
-    expect(perFrame.length).toBeGreaterThanOrEqual(39);
-    expect(perFrame[0]).toBeLessThanOrEqual(3);
-    expect(Math.max(...perFrame.slice(1))).toBe(1);
+    expect(commits.length - from).toBe(0);
     fireEvent.pointerUp(plan, { ...second, clientX: 500 + spread / 2, clientY: 300 });
     fireEvent.pointerUp(plan, { ...first, clientX: 500 - spread / 2, clientY: 300 });
-    // The sheet grew as the fingers spread, to the last step.
+    // The sheet drawn at the last step's scale, in one view; the page then drawn sharper at it.
     expect(sheetWidth() / width).toBeCloseTo(spread / 200, 2);
+    expect(sheetTransform()).not.toContain("scale");
+    await settle();
+    expect(commits.length - from).toBeLessThanOrEqual(3);
   });
 
-  it("draws Ctrl + wheel zooms once per frame, the last one included", async () => {
+  it("follows Ctrl + wheel zooms at every frame, and draws the last one once the wheel rests", async () => {
     const plan = await mount();
     const width = sheetWidth();
     const from = commits.length;
     for (let step = 0; step < 8; step += 1) {
       for (let notch = 0; notch < 3; notch += 1) await act(async () => { fireEvent.wheel(plan, { ctrlKey: true, deltaY: -10, clientX: 500, clientY: 300 }); });
       await nextFrame();
+      expect(Number(/scale\(([^)]+)\)/.exec(sheetTransform())![1])).toBeCloseTo(1.15 ** (3 * (step + 1)), 4);
     }
-    const perFrame = commitsPerFrame(from);
-    expect(perFrame[0]).toBeLessThanOrEqual(3);
-    expect(Math.max(...perFrame.slice(1))).toBe(1);
+    expect(commits.length - from).toBe(0);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, WHEEL_REST_MS + 20)); });
+    await settle();
     expect(sheetWidth() / width).toBeCloseTo(1.15 ** 24, 1);
+    expect(sheetTransform()).not.toContain("scale");
+    expect(commits.length - from).toBeLessThanOrEqual(3);
   });
 
   it("centres a point at the zoom given last, when a step of the wheel still waits for its frame", async () => {

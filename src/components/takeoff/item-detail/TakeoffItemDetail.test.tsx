@@ -28,6 +28,7 @@ vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
 import { itemDetailMeta } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailOpenAddress } from "@/components/takeoff/item-detail/TakeoffItemDetail";
+import { WHEEL_REST_MS } from "@/components/takeoff/item-detail/usePlanLiveView";
 import { Button } from "@/components/ui/button";
 import { useReviewFindingsWindow } from "@/components/takeoff/item-detail/reviewFindingsWindow";
 import { WorkspacePanel } from "@/components/workspace";
@@ -2123,6 +2124,8 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
 
       // Ctrl + wheel over the frame zooms, « Ajuster » fits again, a smaller frame refits the sheet.
       fireEvent.wheel(frame, { ctrlKey: true, deltaY: -100 });
+      // The wheel's zoom is drawn once it rests.
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, WHEEL_REST_MS + 20)); });
       await settle();
       expect(drawnWidth()).toBeGreaterThan(fitted);
       fireEvent.click(screen.getByRole("button", { name: "Ajuster" }));
