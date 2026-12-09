@@ -346,29 +346,14 @@
 }
 
 /* ---------- the assistant's places (only when the dashboard has an assistant) ----------
-   Its entry beside the toolbar, from 64rem: under it the header's button opens the assistant, and the toolbar keeps
-   the room. In « Plan seul » the header leaves, so the entry shows. */
+   Its entry beside the toolbar, only in « Plan seul » (Workspace renders it then), at every width: the shell's status
+   bar, which holds it otherwise, and the header's button leave with the shell. */
 .bottom > .assistantEntry {
-  display: none;
   grid-column: 3;
 }
 
-.root[data-plan-only] .bottom > .assistantEntry {
-  display: flex;
-}
-
-.root[data-plan-only] .bottom:has(> .assistantEntry) {
+.bottom:has(> .assistantEntry) {
   --workspace-entry-room: var(--workspace-corner-min-size);
-}
-
-@media (width >= 64rem) {
-  .bottom > .assistantEntry {
-    display: flex;
-  }
-
-  .bottom:has(> .assistantEntry) {
-    --workspace-entry-room: var(--workspace-corner-min-size);
-  }
 }
 
 /* The assistant's place over the canvas: under the notes, above the toolbar (or the sheets), between the panels. It

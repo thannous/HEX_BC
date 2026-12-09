@@ -517,6 +517,10 @@
   gap: var(--space-4);
 }
 
+/* The folded assistant's entry (DashboardAssistantWorkspace) stands among the actions from 64rem; under 64rem the bottom
+   bar's button opens the assistant. */
+.statusAssistant { display: none; }
+
 .statusBar .statusAction {
   block-size: 1.5rem;
   color: var(--muted-foreground);
@@ -757,6 +761,7 @@
   }
 
   .statusWordmark { display: block; }
+  .statusAssistant { display: contents; }
 
   /* A tool screen is the one card of the page: the drawing, the grid. */
   .tool {

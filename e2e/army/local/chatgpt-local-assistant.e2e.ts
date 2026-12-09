@@ -2203,9 +2203,9 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
   }
 });
 
-// The assistant's body (AS2): folded over a page, a pill at the bottom of the page opens it and Escape folds it back to
-// the pill; under 64rem there is no pill, the header's button opens the sheet. Nothing is asked of a model.
-if (!existsSync(liveProbePath)) test("ASSIST15 la pilule ouvre l’assistant et Échap le replie sur elle ; sous 64rem le bouton de l’en-tête ouvre la feuille", {
+// The assistant's body (AS2): folded, its entry in the status bar opens it and Escape folds it back to the entry; under
+// 64rem the bar holds none, the header's button opens the sheet. Nothing is asked of a model.
+if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état ouvre l’assistant et Échap le replie sur elle ; sous 64rem le bouton de l’en-tête ouvre la feuille", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 120_000,
 }, async ({ app, screen, browser }) => {
   await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
@@ -2213,17 +2213,18 @@ if (!existsSync(liveProbePath)) test("ASSIST15 la pilule ouvre l’assistant et 
   await ui.browser.setViewport({ width: 1280, height: 800 });
   await ui.app.open("/dashboard/affaires");
   const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
-  const pill = screen.getByRole("button", "Demander à l’assistant", { exact: true });
-  await expect(pill).toBeVisible(DEV_SERVER_WORK);
-  await pill.click();
+  const entry = screen.getByRole("contentinfo").getByRole("button", "Message à l’assistant", { exact: true });
+  await expect(entry).toBeVisible(DEV_SERVER_WORK);
+  await expect(screen.getByTestId("assistant-pill")).toHaveCount(0);
+  await entry.click();
   await expect(assistant.getByTestId("assistant-input")).toBeFocused(DEV_SERVER_WORK);
-  await expect(pill).toBeHidden();
+  await expect(entry).toHaveAttribute("aria-expanded", "true");
   await ui.browser.keyboard.press("Escape");
   await expect(assistant).toBeHidden();
-  await expect(pill).toBeFocused();
+  await expect(entry).toBeFocused();
 
   await ui.browser.setViewport({ width: 390, height: 844 });
-  await expect(pill).toBeHidden();
+  await expect(entry).toBeHidden();
   // On a phone the assistant's entry is in the bottom bar, and the open sheet stands above the bar, which stays in reach.
   const toggle = screen.getByRole("banner", "MergeOne", { exact: true }).getByTestId("assistant-toggle");
   await toggle.click();

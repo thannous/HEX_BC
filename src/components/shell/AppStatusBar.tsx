@@ -21,16 +21,18 @@ function DesktopAgentButton({ scope }: { scope: string }) {
   return origin ? <Suspense fallback={button}><AgentConnection scope={scope} initialPage={origin} /></Suspense> : button;
 }
 
-/** The status bar: the product's name and the facts of the document on screen on the left; the desktop agent, the
- *  shortcuts and the version on the right. The page's trail is the page head's, at the top of the page, at every width.
- *  The organisation is in the account's menu. */
-export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcuts, status = null, className }: {
+/** The status bar: the product's name and the facts of the document on screen on the left; the folded assistant's
+ *  entry, the desktop agent, the shortcuts and the version on the right. The page's trail is the page head's, at the top
+ *  of the page, at every width. The organisation is in the account's menu. */
+export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcuts, status = null, assistantTarget = null, className }: {
   agentScope?: string | null;
   appVersion: string;
   appBuildId: string | null;
   onShowShortcuts: () => void;
   /** What the page on screen handed over (page-status.tsx). */
   status?: PageStatus | null;
+  /** Where the dashboard's assistant lays its entry (DashboardAssistantWorkspace); none on a site without it. */
+  assistantTarget?: ((element: HTMLDivElement | null) => void) | null;
   className?: string;
 }) {
   const pathname = usePathname();
@@ -41,6 +43,7 @@ export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcu
       <p className={styles.statusWordmark}>MergeOne</p>
       {status ? <StatusFacts status={status} /> : null}
       <div className={styles.statusEnd}>
+        {assistantTarget ? <div ref={assistantTarget} className={styles.statusAssistant} /> : null}
         {agentScope && <DesktopAgentButton key={agentScope + ":" + pathname} scope={agentScope}/>}
         <Button
           variant="ghost"

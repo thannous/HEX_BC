@@ -30,6 +30,8 @@ function WorkbookPage({ loaded }: { loaded: boolean }) {
   const dock = useDashboardAssistant();
   return <>
     <div ref={dock?.setShellTarget} />
+    {/* The shell's status bar, where the folded assistant's entry stands. */}
+    <footer ref={dock?.setStatusTarget} />
     {/* The page's own way into the analysis (lot 4b). */}
     <button type="button" onClick={() => dock?.openWorkbook()}>Écarter des lignes avec l’IA</button>
     {loaded ? <RowExclusions rows={rows} originalRows={rows} inspection={inspection} disabled={false} onApply={vi.fn()} /> : null}
@@ -143,7 +145,7 @@ it("answers Ctrl+J beside an open sheet that leaves the page usable, and leaves 
   unmount();
 });
 
-it("floats folded as a pill on a page without a tool frame, and says on it, in words, that an answer waits", async () => {
+it("stands folded as the status bar's entry on a page without a tool frame, and says on it, in words, that an answer waits", async () => {
   const user = userEvent.setup();
   const preferences = { model: "fixture-model", reasoningEffort: null };
   vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: { defaultSource: "personal_api_key", keyConnectionId: "fixture-key",
@@ -153,32 +155,33 @@ it("floats folded as a pill on a page without a tool frame, and says on it, in w
   vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((done) => { answer = done; })));
   // A member of its own: the AI options the other tests read stay theirs.
   render(<DashboardAssistantWorkspace userId="fixture-member" tenantId="fixture-tenant"><WorkbookPage loaded={false} /></DashboardAssistantWorkspace>);
-  const pill = screen.getByRole("button", { name: "Demander à l’assistant" });
-  expect(pill).toHaveAttribute("aria-expanded", "false");
+  const entry = screen.getByRole("button", { name: "Message à l’assistant" });
+  expect(entry).toHaveAttribute("aria-expanded", "false");
 
-  await user.click(pill);
+  await user.click(entry);
   const chatbox = screen.getByRole("region", { name: "Assistant MergeOne" });
   expect(chatbox).toBeVisible();
-  expect(pill).not.toBeVisible();
+  // Unlike the pill it replaces, the entry stays, and says the assistant is open.
+  expect(entry).toHaveAttribute("aria-expanded", "true");
   const field = within(chatbox).getByRole("textbox", { name: "Votre message à l’assistant" });
   await user.type(field, "Quels articles sont en double ?");
   await waitFor(() => expect(within(chatbox).getByRole("button", { name: "Envoyer" })).toBeEnabled());
   await user.type(field, "{Enter}");
   expect(await within(chatbox).findByText("L’assistant répond…")).toBeVisible();
   await user.keyboard("{Escape}");
-  await waitFor(() => expect(pill).toHaveFocus());
+  await waitFor(() => expect(entry).toHaveFocus());
 
-  // The answer ends while the assistant is folded: its pill and the header's button say so, until it opens.
+  // The answer ends while the assistant is folded: its entry and the header's button say so, until it opens.
   await act(async () => answer(new Response(`data: ${JSON.stringify({ type: "done", error: null, message: {
     id: "r1", role: "assistant", status: "complete", content: "Deux articles.", activity: [], errorCode: null, createdAt: "2026-12-01T10:00:00.000Z",
   } })}\n\n`)));
-  await waitFor(() => expect(pill).toHaveAccessibleDescription("Une réponse attend"));
+  await waitFor(() => expect(entry).toHaveAccessibleDescription("Une réponse attend"));
   expect(screen.getByTestId("assistant-toggle")).toHaveAccessibleDescription("Une réponse attend");
-  await user.click(pill);
+  await user.click(entry);
   expect(within(within(chatbox).getByRole("log", { name: "Conversation" })).getByText("Deux articles.")).toBeVisible();
   await user.keyboard("{Escape}");
-  await waitFor(() => expect(pill).toHaveFocus());
-  expect(pill).not.toHaveAccessibleDescription();
+  await waitFor(() => expect(entry).toHaveFocus());
+  expect(entry).not.toHaveAccessibleDescription();
   vi.unstubAllGlobals();
 });
 

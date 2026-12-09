@@ -344,7 +344,9 @@ export function Workspace({
     <WorkspaceKeptPanels hosts={keptHosts} start={workspaceKeptParts(start, "start")} end={workspaceKeptParts(end, "end")}
       startShown={Boolean(start)} endShown={Boolean(end)} slots={{ start: startSlotRef, end: endSlotRef }} rootRef={rootRef} />
   ) : null;
-  const bottomSlot = bottom || assistant || (offersPlanOnly && !railPlanOnly) ? (
+  // The assistant's entry beside the toolbar only in « Plan seul »: elsewhere it is in the shell's status bar.
+  const assistantEntry = assistant && planOnly;
+  const bottomSlot = bottom || assistantEntry || (offersPlanOnly && !railPlanOnly) ? (
     <div key="bottom" className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">
       {offersPlanOnly && !railPlanOnly ? (
         <div className={cn(styles.corner, styles.planOnlyRoom)} data-workspace-corner="">
@@ -352,7 +354,7 @@ export function Workspace({
         </div>
       ) : null}
       {bottom}
-      {assistant ? (
+      {assistantEntry ? (
         <div ref={assistant.entry} className={cn(styles.corner, styles.assistantEntry)} data-workspace-corner=""
           data-workspace-assistant-entry="" />
       ) : null}
@@ -431,8 +433,8 @@ function useFocusLeavesHiddenParts(planOnly: boolean, toggleRef: React.RefObject
 }
 
 /**
- * Where the assistant goes on a tool screen, when the dashboard has one: its entry beside the toolbar (from 64rem), and
- * its panel's place over the canvas, above the toolbar and between the panels (a sheet under 64rem). The panel lays
+ * Where the assistant goes on a tool screen, when the dashboard has one: its entry beside the toolbar (in « Plan seul »,
+ * where the shell's status bar that holds it steps aside), and its panel's place over the canvas, above the toolbar and between the panels (a sheet under 64rem). The panel lays
  * itself over that place without entering it: the frame's zones never overlap and the canvas never moves. Without an assistant
  * (the hosted site) neither exists and nothing shifts.
  */

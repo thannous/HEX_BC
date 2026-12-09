@@ -28,11 +28,12 @@ export function bottomBandTop(bands: readonly HTMLElement[]): number {
   return top;
 }
 
-/** What the assistant covers at the page's bottom, as the page keeps room for it: never more than `cap`. */
-export function assistantRoom({ open, wide, panel, pill, cap }: {
-  open: boolean; wide: boolean; panel: number; pill: number; cap: number;
-}): number {
-  const covered = open ? panel : wide ? pill : 0;
+/**
+ * What the assistant covers at the page's bottom, as the page keeps room for it: the open panel, never more than `cap`;
+ * nothing while it is folded (its entry is in the status bar).
+ */
+export function assistantRoom({ open, panel, cap }: { open: boolean; panel: number; cap: number }): number {
+  const covered = open ? panel : 0;
   return covered > 0 ? Math.min(Math.ceil(covered) + GAP, cap) : 0;
 }
 
@@ -44,18 +45,18 @@ function pixels(element: Element, property: string) {
 }
 
 /**
- * Where the assistant floats over a page, the page keeps room for it under its last line (assistant.css): what it
- * covers now, the pill folded or the panel open, never more than the panel opened on one question, so an unfolded
- * conversation covers the page and pushes nothing. That one length, `--assistant-room` on the root, is the page end's
- * padding (or the room before its bottom band) and the scroll padding's share of the assistant. It is written only when
- * it changes. From 64rem the pill and the panel also float above a band stuck to the page's bottom: only while the page
- * holds one is the scroll followed, and the band's top is written on the floating parts (`anchors`) alone.
+ * Where the assistant floats over a page, the page keeps room for it under its last line (assistant.css): what the open
+ * panel covers, never more than the panel opened on one question, so an unfolded conversation covers the page and
+ * pushes nothing. That one length, `--assistant-room` on the root, is the page end's padding (or the room before its
+ * bottom band) and the scroll padding's share of the assistant. It is written only when it changes. From 64rem the
+ * panel also floats above a band stuck to the page's bottom: only while the page holds one is the scroll followed, and
+ * the band's top is written on the floating parts (`anchors`) alone.
  */
-export function usePageBottomRoom({ enabled, open, wide, pill, panel, anchors, pathname }: {
+export function usePageBottomRoom({ enabled, open, wide, panel, anchors, pathname }: {
   enabled: boolean; open: boolean;
-  /** From 64rem: the pill shows, and a band can be floated above. */
+  /** From 64rem: a band can be floated above. */
   wide: boolean;
-  pill: RefObject<HTMLElement | null>; panel: RefObject<HTMLElement | null>;
+  panel: RefObject<HTMLElement | null>;
   anchors: readonly RefObject<HTMLElement | null>[];
   pathname: string;
 }) {
@@ -65,19 +66,19 @@ export function usePageBottomRoom({ enabled, open, wide, pill, panel, anchors, p
     let written = "";
     const measure = () => {
       const height = (element: HTMLElement | null) => element && !element.closest("[hidden]") ? element.getBoundingClientRect().height : 0;
-      const room = `${assistantRoom({ open, wide, panel: height(panel.current), pill: height(pill.current), cap: pixels(root, "--assistant-room-max") })}px`;
+      const room = `${assistantRoom({ open, panel: height(panel.current), cap: pixels(root, "--assistant-room-max") })}px`;
       if (room === written) return;
       written = room;
       root.style.setProperty("--assistant-room", room);
     };
     measure();
     const sizes = new ResizeObserver(measure);
-    for (const element of [pill.current, panel.current]) if (element) sizes.observe(element);
+    if (panel.current) sizes.observe(panel.current);
     return () => {
       sizes.disconnect();
       root.style.removeProperty("--assistant-room");
     };
-  }, [enabled, open, wide, pill, panel]);
+  }, [enabled, open, panel]);
 
   useEffect(() => {
     const main = document.getElementById("dashboard-main-content");
