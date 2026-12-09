@@ -1,7 +1,7 @@
 import { resolveNetworkSize } from "@/lib/takeoff/rules/network-diameters";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { networkOfLegendText, networkOfSegments, normalizeToken, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
+import { networkOfLegendText, networkOfSegments, networksNamedAnywhere, normalizeToken, parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 /**
  * What a row of the BIM model and a poste of the list name, read the same way so that they can be compared (« Comparer à la
@@ -40,6 +40,8 @@ export type PosteIdentity = {
   /** Metres per unit of the poste for a length (1 for m and ml), null otherwise. */
   metres: number | null;
   words: Set<string>;
+  /** The designation names a fitting, a valve or an insulation of its own: never a model's tube, whatever its size. */
+  notATube: boolean;
 };
 
 const TUBE_WORDS = new Set(["TUBE", "TUBES", "TUYAU", "TUYAUX", "TUYAUTERIE", "TUYAUTERIES", "CANALISATION", "CANALISATIONS",
@@ -50,6 +52,9 @@ const NOT_A_TUBE = new Set([...INSULATION_WORDS, "RACCORD", "RACCORDS", "COUDE",
   "REDUCTION", "REDUCTIONS", "VANNE", "VANNES", "ROBINET", "ROBINETS", "CLAPET", "CLAPETS", "COLLIER", "COLLIERS", "SUPPORT",
   "SUPPORTS", "FOURREAU", "FOURREAUX", "SIPHON", "SIPHONS", "REGARD", "REGARDS", "TAMPON", "TAMPONS", "BOUCHON", "BOUCHONS",
   "TRAVERSEE", "TRAVERSEES", "CALFEUTREMENT", "ESSAI", "ESSAIS", "DESINFECTION"]);
+
+/** How a run's designation says it is insulated (« + calo », « + C13 », « calorifugé »), as the vocabulary reads it. */
+const QUALIFYING_INSULATION = /\+\s*c(?:alo\b|\s*\d{2}\b)|calorifugée?s?(?![\p{L}])/iu;
 
 /** Words of a text, in capitals without accents, apostrophes and punctuation. */
 export function modelWords(text: string) {
@@ -162,10 +167,15 @@ export function posteIdentityOf(label: string, unit: string, modelNetworks: read
   const words = modelWords(text);
   const pipe = parsePipeLabel(text);
   let { known, networks } = networksNamedBy(text, modelNetworks);
+  // Two networks named in full (« Tube cuivre eau froide et ECS ») are an ambiguity, as two codes are.
+  const anywhere = networksNamedAnywhere(text);
+  if (anywhere.length > 1 && networks.size < 2) for (const code of anywhere) networks.set(code, vocabularyNetwork(code));
   let networkSource: PosteIdentity["networkSource"] = networks.size ? "label" : null;
-  // The closest section that names a network gives it, when it names one only: « EF / ECS » gives none.
+  // The closest section that names a network gives it, when it names one only: « EF / ECS » gives none, and so does
+  // « Eau froide et eau chaude sanitaire », written in full; neither lets a further section give one.
   for (const title of networks.size ? [] : [...sections].reverse()) {
     const named = networkOfLegendText(title);
+    if (!named && networksNamedAnywhere(title).length > 1) break;
     const found = named ? { known: named, networks: new Map([[named, vocabularyNetwork(named)]]) } : networksNamedBy(title, modelNetworks);
     if (!found.networks.size) continue;
     if (found.networks.size === 1) {
@@ -186,8 +196,14 @@ export function posteIdentityOf(label: string, unit: string, modelNetworks: read
   }
   const token = toUnitToken(unit);
   const metres = LENGTH_METRES[token] ?? null;
+  // An insulation a run's designation qualifies it with (« Tube ECS cuivre Ø20 + calo », « calorifugé », « Tube cuivre
+  // CALORIFUGE ») is the run's: only an insulation named first, or alone (« Calorifuge de tube cuivre »), is not a tube.
+  const firstTube = words.findIndex((word) => TUBE_WORDS.has(word));
+  const firstInsulation = words.findIndex((word) => INSULATION_WORDS.has(word));
+  const qualifiedRun = firstInsulation > 0 && ((firstTube >= 0 && firstTube < firstInsulation) || QUALIFYING_INSULATION.test(text));
+  const notATube = words.some((word) => NOT_A_TUBE.has(word) && !(qualifiedRun && INSULATION_WORDS.has(word)));
   return { networks: [...networks.values()], networkSource, printed, equivalents: [...equivalents], words: new Set(words.map(singular)),
-    measure: metres !== null ? "length" : isTakeoffCountUnit(unit) ? "count" : "other", metres };
+    notATube, measure: metres !== null ? "length" : isTakeoffCountUnit(unit) ? "count" : "other", metres };
 }
 
 export type MatchVerdict =
@@ -200,7 +216,7 @@ export type MatchVerdict =
   | { status: "unread" };
 
 function kindFits(key: ModelKey, poste: PosteIdentity) {
-  if (key.kind === "tube") return poste.measure === "length" && ![...poste.words].some((word) => NOT_A_TUBE.has(word));
+  if (key.kind === "tube") return poste.measure === "length" && !poste.notATube;
   // An insulation's size is its thickness: the designation's pipe size says nothing of it. Matched by hand only.
   if (key.kind === "insulation") return false;
   const category = modelWords(key.category).map(singular);

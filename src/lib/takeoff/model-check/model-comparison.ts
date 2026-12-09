@@ -102,11 +102,17 @@ export type ModelCheck = {
 };
 
 const fold = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9+-]+/g, " ").trim();
-const levelCode = (text: string) => normalizeTakeoffLevel(text) ?? fold(text);
+/**
+ * The identity of a free level or tranche label: case, accents and spaces aside, every sign kept. Two free labels that
+ * differ by a sign (« L01.A », « L01/A ») are two levels, as two pages share a free level only on the same label
+ * (freeTakeoffLevelLabel): never merged, neither in the model's levels nor in the automatic link.
+ */
+const labelIdentity = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim().replace(/\s+/g, " ");
+const levelCode = (text: string) => normalizeTakeoffLevel(text) ?? labelIdentity(text);
 
 export function modelLevelOf(row: Pick<ModelRow, "level" | "tranche">): ModelLevel {
   const tranche = row.tranche?.trim() || null;
-  return { key: `${fold(tranche ?? "")}|${fold(row.level)}`, level: row.level.trim(), tranche,
+  return { key: `${labelIdentity(tranche ?? "")}|${labelIdentity(row.level)}`, level: row.level.trim(), tranche,
     label: tranche ? `${tranche} · ${row.level.trim()}` : row.level.trim(), code: levelCode(row.level) };
 }
 

@@ -216,6 +216,30 @@ export function mentionsNetwork(text: string) {
 }
 
 /**
+ * The networks a text names anywhere in it, by codes or names in full (« Eau froide sous dalle », « Eau froide et eau
+ * chaude sanitaire »), combined as a legend's are (EU with EV is EUV, a directed code refines its family): one, several
+ * when it names two networks, none. Directions written as words are not read.
+ */
+export function networksNamedAnywhere(text: string): NetworkCode[] {
+  const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+  const found = new Set<NetworkCode>();
+  for (let index = 0; index < words.length;) {
+    const name = NETWORK_NAMES.find(([parts]) => parts.every((part, offset) => words[index + offset] === part));
+    if (name) {
+      found.add(name[1]);
+      index += name[0].length;
+      continue;
+    }
+    const code = NETWORK_TOKENS[words[index]];
+    if (code) found.add(code);
+    index += 1;
+  }
+  if (!found.size) return [];
+  const combined = combinedNetwork(found);
+  return combined === "two" ? [...found] : [combined];
+}
+
+/**
  * The network the text of a legend row names (TI-755): a code alone (networkOfLegendCode), a network named in full
  * (« Eau froide », « Retour eau glacée »), or a description followed by its code in brackets (« Eau froide (EF) »,
  * « Alimentation (EF) »), whose words, when they name a network, must name the code's (or combine with it as segments

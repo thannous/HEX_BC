@@ -108,6 +108,21 @@ describe("model identity", () => {
     // A thickness is never the network EP.
     expect(posteIdentityOf("Calorifuge EF ép. 19 Ø20", "ml", networks).networks.map(({ key }) => key)).toEqual(["EF"]);
   });
+
+  it("compares an insulated run as its run, never an insulation named first or alone", () => {
+    const keys = [modelKeyOf({ label: "Tube ECS", category: null, network: null, diameter: 20 })];
+    const match = (label: string) => matchPoste(posteIdentityOf(label, "ml", []), keys).status;
+    for (const label of ["Tube ECS cuivre Ø20", "Tube ECS cuivre Ø20 + calo", "Tube ECS cuivre Ø20 calorifugé",
+      "TUBE ECS CUIVRE Ø20 CALORIFUGE", "Réseau ECS cuivre calorifugé Ø20"]) expect(match(label), label).toBe("matched");
+    for (const label of ["Calorifuge ECS Ø20", "Calorifuge de tube ECS cuivre Ø20", "Fourniture et pose de calorifuge sur réseaux ECS Ø20",
+      "Tube ECS cuivre Ø20 + calo avec coudes"]) expect(match(label), label).toBe("absent");
+  });
+
+  it("never gives one network to a designation that names two in full", () => {
+    const keys = [modelKeyOf({ label: "Tube EF", category: null, network: null, diameter: 20 })];
+    expect(matchPoste(posteIdentityOf("Tube cuivre EF eau chaude sanitaire Ø20", "ml", []), keys)).toEqual({ status: "ambiguous",
+      keys: [], reason: "networks" });
+  });
 });
 
 describe("model identity of a poste under its sections", () => {
@@ -121,6 +136,10 @@ describe("model identity of a poste under its sections", () => {
     expect(match("Chute EV PVC Ø100", ["Eaux usées"]).status).toBe("absent");
     // A section naming two networks gives none; nothing is read further up.
     expect(match("Chute PVC Ø100", ["Eaux usées", "EU / EV / EP"]).status).toBe("absent");
+    // Written in full, two networks are as ambiguous: « Eaux usées » further up gives nothing. One network named among
+    // other words is no ambiguity: the section further up still gives its own.
+    expect(match("Chute PVC Ø100", ["Eaux usées", "Eaux usées et eaux pluviales"]).status).toBe("absent");
+    expect(match("Chute PVC Ø100", ["Eaux usées", "Eaux usées sous dallage"]).status).toBe("matched");
     expect(match("Robinet d’arrêt", ["Eau froide"], "u").status).toBe("unread");
   });
 });
@@ -190,6 +209,19 @@ describe("buildModelCheck", () => {
       ["A · SS4", "Tube EUH · Ø 100", 12, 10, 2, 20, "gap"],
       ["B · SS4", "Tube EUH · Ø 100", null, 30, null, null, "absent_takeoff"],
       ["SS4", "Tube EUH · Ø 100", 3, null, null, null, "absent_model"],
+    ]);
+  });
+
+  it("keeps two free levels that differ by a sign apart, each location linked to its own label", () => {
+    const model = readModelCsv("niveau;tranche;categorie;reseau;diametre_mm;nombre;longueur_etage_m\nL01.A;;Tube;EUH;100;1;10\n"
+      + "L01/A;;Tube;EUH;100;1;20\n").rows;
+    const check = buildModelCheck(model, [retained("Chute EUH PVC Ø100", "ml", 30, at("L01.A"))], settings({ excludedNetworks: new Set() }));
+
+    expect(check.levels.map(({ level }) => level).sort()).toEqual(["L01.A", "L01/A"]);
+    expect(check.locations.map(({ chosen }) => chosen)).toEqual(["|L01.A"]);
+    expect(view(check)).toEqual([
+      ["L01.A", "Tube EUH · Ø 100", 30, 10, 20, 200, "gap"],
+      ["L01/A", "Tube EUH · Ø 100", null, 20, null, null, "absent_takeoff"],
     ]);
   });
 
