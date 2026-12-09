@@ -8,7 +8,7 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { PLAN_TRACE_EDIT_REFUSALS, planTracesViewSchema, type PlanTraceCommand } from "./api-contracts";
 import { PLAN_TRACE_SCALE_REFUSALS } from "./scale";
-import { editPlanTraces, readPlanTraces } from "./server";
+import { EMPTY_SCALE_READINGS_SHA256, editPlanTraces, readPlanTraces, scaleReadingsSha256 } from "./server";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
@@ -100,7 +100,7 @@ beforeEach(() => {
   calls.length = 0;
   stored = { hand_scale: null, traces: [run, room] };
   sentItemIds = [];
-  vectorRows = [{ id: "v1", job_id: JOB, plan_file_id: FILE, source_page: 2, rotate: 0, size: [1190, 842], scale: verified }];
+  vectorRows = [{ id: "f1000000-0000-4000-8000-000000000001", job_id: JOB, plan_file_id: FILE, source_page: 2, rotate: 0, size: [1190, 842], scale: verified }];
   jobs = [sealedBy(DIGEST)];
   editAnswer = { data: { outcome: "applied", revision: 5 }, error: null };
   member("engineer");
@@ -144,14 +144,54 @@ describe("the tracés of a copy of a plan", () => {
     expect((posed.pages[0].traces[0].value as { metres: number }).metres).toBeCloseTo(25, 6);
   });
 
+  it("give a page with no tracé yet, asked as the screen shows it, its size and own scale, the same rules applied", async () => {
+    stored = { hand_scale: null, traces: [] };
+    vectorRows = [...vectorRows, { id: "f1000000-0000-4000-8000-000000000003", job_id: JOB, plan_file_id: FILE, source_page: 3, rotate: 0, size: [1190, 842], scale: verified }];
+    const probed = (page: number, sheet: Omit<typeof geometry, "rotation"> & { rotation: 0 | 90 | 180 | 270 } = geometry) => readPlanTraces(PROJECT, { planLogicalId: PLAN, planContentSha256: DIGEST, itemId: ITEM,
+      probe: { page, planFileId: FILE, geometry: sheet } });
+    const view = await probed(3);
+    expect(planTracesViewSchema.parse(view)).toEqual(view);
+    expect(view.probe).toEqual({ page: 3, size: { width: 1190, height: 842 }, scale: verified });
+    expect(view.pages.map((page) => page.page)).toEqual([2]);
+    // Another sheet than the reading's: no scale; a page that has tracés is read as one (no probe).
+    expect((await probed(3, { ...geometry, rotation: 90 })).probe).toEqual({ page: 3, size: { width: 1190, height: 842 }, scale: null });
+    expect((await probed(2)).probe).toBeNull();
+    expect((await read()).probe).toBeUndefined();
+  });
+
   it("trust no scale of a reading of another sheet, another page size or another takeoff's row", async () => {
+    const candidate = scaleReadingsSha256([{ id: "f1000000-0000-4000-8000-000000000001", head: null }]);
+    expect((await read()).pages[0].readingsSha256).toBe(candidate);
     vectorRows = [{ ...vectorRows[0], size: [842, 1190] }];
-    expect((await read()).pages[0].scale).toBeNull();
-    vectorRows = [{ ...vectorRows[0], size: [1190, 842], rotate: 90 }];
-    expect((await read()).pages[0].scale).toBeNull();
+    // Not kept, still a candidate of the page's copy: the identity an entry computed under it sends (its fingerprint).
+    expect(await read()).toMatchObject({ pages: [{ scale: null, readingsSha256: candidate }] });
+    vectorRows = [{ ...vectorRows[0], size: [1190, 842], rotate: 90, calibration_check_head: "d".repeat(64) }];
+    expect(await read()).toMatchObject({ pages: [{ scale: null,
+      readingsSha256: scaleReadingsSha256([{ id: "f1000000-0000-4000-8000-000000000001", head: "d".repeat(64) }]) }] });
     vectorRows = [{ ...vectorRows[0], rotate: 0 }];
     jobs = [];
-    expect((await read()).pages[0].scale).toBeNull();
+    // A reading of no finished analysis of the affaire is none.
+    expect(await read()).toMatchObject({ pages: [{ scale: null, readingsSha256: EMPTY_SCALE_READINGS_SHA256 }] });
+  });
+
+  it("fingerprint a page's candidate readings whatever their number, as the database does", async () => {
+    // The literals pgTAP checks its own computation against (takeoff-manual-poste.test.sql, section 8): none, and one
+    // reading with its calibration head; ids in lower case, order of no account.
+    expect(EMPTY_SCALE_READINGS_SHA256).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    expect(scaleReadingsSha256([{ id: "D5F00000-0000-4000-8000-000000000830", head: "c".repeat(64) }]))
+      .toBe("ba68180ae4668db7262efe7affc0428d84f5c603dbf718d56b28676e68e816e4");
+    const two = [{ id: "f1000000-0000-4000-8000-000000000002", head: null }, { id: "f1000000-0000-4000-8000-000000000001", head: "e".repeat(64) }];
+    expect(scaleReadingsSha256(two)).toBe(scaleReadingsSha256([...two].reverse()));
+    // 60 readings of the page: the view stays valid, one fingerprint of 64 characters; one more reading changes it.
+    const many = Array.from({ length: 60 }, (_, index) => ({ ...vectorRows[0],
+      id: `f2000000-0000-4000-8000-${String(index).padStart(12, "0")}`, calibration_check_head: index % 2 ? "a".repeat(64) : null }));
+    vectorRows = many;
+    const view = await read();
+    expect(planTracesViewSchema.parse(view)).toEqual(view);
+    expect(view.pages[0].readingsSha256).toBe(scaleReadingsSha256(many.map(({ id, calibration_check_head }) => ({ id,
+      head: calibration_check_head ?? null }))));
+    vectorRows = [...many, { ...many[0], id: "f2000000-0000-4000-8000-000000000999" }];
+    expect((await read()).pages[0].readingsSha256).not.toBe(view.pages[0].readingsSha256);
   });
 
   it("trust only a source the takeoff sealed: active, confirmed, a plan of its own set", async () => {

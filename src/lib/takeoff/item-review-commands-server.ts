@@ -30,6 +30,7 @@ import {
   type ItemRemeasureSeen,
   type ItemReviewCommand,
   type ItemReviewResult,
+  type ItemTracesSeen,
 } from "./item-table-contracts";
 import { itemReviewerRight, loadItemLines } from "./item-table-server";
 import { describePosteReadingBounds } from "./poste-reading-bounds-text";
@@ -41,6 +42,9 @@ import {
   type TakeoffItemRemeasureTargets,
 } from "./item-remeasure-server";
 import { readAffaireTakeoffLaunchState } from "./launch-request-server";
+import { handMeasureOf, quantityInUnit } from "./plan-traces/hand-measures";
+import { EMPTY_SCALE_READINGS_SHA256 as EMPTY_READINGS_SHA256, readPlanTraces } from "./plan-traces/server";
+import { tracePickNet, tracesSeenZones } from "./plan-traces/trace-pick";
 import type { TakeoffExecutionSelection } from "./preparation";
 
 /**
@@ -61,6 +65,10 @@ import type { TakeoffExecutionSelection } from "./preparation";
 type Client = SupabaseClient<Database>;
 
 export const ITEM_REVIEW_STALE = "TAKEOFF_ITEM_REVIEW_STALE";
+export const ITEM_REVIEW_TRACES_CHANGED = "TAKEOFF_ITEM_REVIEW_TRACES_CHANGED";
+/** An entry naming the tracés it was computed from whose value is not their net (readTracesSeen). */
+export const ITEM_REVIEW_TRACES_QUANTITY = "TAKEOFF_ITEM_REVIEW_TRACES_QUANTITY";
+const TRACES_CHANGED = "Les tracés de ce plan ont changé depuis le calcul : rien n’est retenu. Relisez le total avant de recommencer.";
 
 const FORBIDDEN = "Seul un opérateur du métré de l’affaire peut revoir les postes.";
 
@@ -103,7 +111,53 @@ function assertCommandShape(command: ItemReviewCommand) {
     if (bimSurveyDocumentId(command.entry.note?.trim()) && (ids.length !== 1 || command.entry.category !== "documented_calculation")) {
       invalid("Confirmez un seul poste avec son relevé BIM en justificatif.");
     }
+    // Every poste of the selection with its net, once: a value no net is compared with is never written as from the tracés.
+    const seen = command.traces_seen;
+    const netted = seen ? seen.totals.map(({ item_id }) => item_id.toLowerCase()) : [];
+    if (seen && (command.scope.kind !== "plan" || new Set(netted).size !== netted.length || netted.length !== ids.length
+      || netted.some((id) => !ids.includes(id)) || new Set(seen.pages.map(({ page }) => page)).size !== seen.pages.length)) {
+      invalid("Les tracés vus se rapportent au plan de la saisie et donnent le net de chacun de ses postes, chaque page une fois.");
+    }
   }
+}
+
+/**
+ * The tracés an entry was computed from, read again with the member's session: the same pages at the same revisions and
+ * the same fingerprint of the vector readings to choose their scales among, and, for each poste named, the same net: its
+ * tracés of the measure valued now (the scales the server chooses now) less what the zones named leave out (tracePickNet,
+ * the window's own). The database compares the pages and their readings' fingerprints again under the affaire's lock, in
+ * the entry's transaction (public.review_takeoff_items), with the fingerprints read here; told the net changed, it refuses
+ * the entry there too, after answering the receipt of the same command sent before.
+ * The net unchanged, each poste's value must be that net in its unit, rounded as the window rounds it (quantityInUnit,
+ * the rule of tracePickRetain): an entry that names the tracés and writes another quantity is refused, nothing written.
+ */
+async function readTracesSeen(projectId: string, planKey: string, seen: ItemTracesSeen,
+  values: ReadonlyArray<{ item_id: string; quantity: number; unit: string }>) {
+  const view = await readPlanTraces(projectId, { planLogicalId: planKey, planContentSha256: seen.plan_content_sha256 });
+  const byPage = new Map(view.pages.map((page) => [page.page, page]));
+  const samePages = byPage.size === seen.pages.length && seen.pages.every(({ page, revision, readings_sha256 }) => {
+    const now = byPage.get(page);
+    return now?.revision === revision && (readings_sha256 === undefined || readings_sha256 === now.readingsSha256);
+  });
+  const zonesOf = tracesSeenZones(seen);
+  const nets = seen.totals.map(({ item_id, measure, total }) => {
+    const net = tracePickNet(view, item_id.toLowerCase(), measure, zonesOf);
+    return { item_id: item_id.toLowerCase(), measure, net, same: net !== null && Math.abs(net - total) <= 1e-9 * Math.max(1, total) };
+  });
+  const same = samePages && nets.every((entry) => entry.same);
+  if (same) {
+    for (const { item_id, measure, net } of nets) {
+      const value = values.find((entry) => entry.item_id.toLowerCase() === item_id);
+      const written = value && handMeasureOf(value.unit) === measure ? quantityInUnit(net!, value.unit) : null;
+      if (written === null || written !== value!.quantity) {
+        throw unprocessableEntity("La quantité saisie n’est pas le net des tracés vus, dans l’unité du poste : rien n’a été écrit.",
+          undefined, ITEM_REVIEW_TRACES_QUANTITY);
+      }
+    }
+  }
+  return { same,
+    pages: seen.pages.map(({ page, revision }) => ({ page, revision,
+      readings_sha256: byPage.get(page)?.readingsSha256 ?? EMPTY_READINGS_SHA256 })) };
 }
 
 function staleRefusal(stale: Array<{ itemId: string; label: string | null }>): never {
@@ -169,6 +223,8 @@ export async function runItemReviewCommand(projectId: string, received: ItemRevi
   const labels = new Map(lines.map((line) => [line.itemId, line.label]));
   const survey = command.gesture === "enter_quantity" && command.scope.kind === "affaire"
     && Boolean(bimSurveyDocumentId(command.entry.note?.trim()));
+  const tracesSeen = command.gesture === "enter_quantity" && command.traces_seen && command.scope.kind === "plan"
+    ? await readTracesSeen(projectId, command.scope.planKey, command.traces_seen, command.values) : null;
   const plan = planItemReviewCommand(lines, command, survey);
   // A stale selection still goes to the database, the same command already recorded answering what it answered; it goes
   // with every item to apply, never with none, so that the database records no command that applied nothing on a stale
@@ -193,13 +249,18 @@ export async function runItemReviewCommand(projectId: string, received: ItemRevi
       ...(command.gesture === "accept_measured" && command.quantity_choice ? { quantity_choice: command.quantity_choice } : {}),
       ...(command.gesture === "set_aside" ? { reason: command.reason, ...(command.note?.trim() ? { note: command.note.trim() } : {}) } : {}),
       ...(command.gesture === "enter_quantity" ? { values: command.values, entry: command.entry,
-        ...(command.dpgf_proposal ? { dpgf_proposal: command.dpgf_proposal } : {}) } : {}),
+        ...(command.dpgf_proposal ? { dpgf_proposal: command.dpgf_proposal } : {}),
+        // The pages and their readings' fingerprints read above: the database compares them under the affaire's lock; the
+        // nets were compared above (`changed`).
+        ...(command.traces_seen && tracesSeen ? { traces_seen: { plan_content_sha256: command.traces_seen.plan_content_sha256,
+          pages: tracesSeen.pages, ...(tracesSeen.same ? {} : { changed: true }) } } : {}) } : {}),
     },
   });
   if (error?.message?.trim() === "TAKEOFF_DPGF_REFERENCE_CHANGED") {
     throw conflict("La référence DPGF a changé ou le poste a reçu une quantité. Relisez le poste avant de confirmer.",
       { stale: itemIds.map((itemId) => ({ itemId, label: labels.get(itemId) ?? null })) }, "TAKEOFF_DPGF_REFERENCE_CHANGED");
   }
+  if (error?.message?.trim() === ITEM_REVIEW_TRACES_CHANGED) throw conflict(TRACES_CHANGED, undefined, ITEM_REVIEW_TRACES_CHANGED);
   if (error) reviewFailure(error);
   const answer = asRecord(data) ?? {};
   if (answer.outcome === "stale") {

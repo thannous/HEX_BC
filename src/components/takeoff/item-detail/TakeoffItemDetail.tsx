@@ -35,6 +35,7 @@ import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
+import { TracePickWindow } from "@/components/takeoff/trace-pick/TracePickWindow";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
@@ -47,6 +48,7 @@ import { noteWithBandSentence } from "@/lib/takeoff/shared-bands/bands";
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
+import { tracePickDoneSentence } from "@/lib/takeoff/plan-traces/trace-pick";
 import { vectorLengthNote, vectorLengthOffer, type VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
 import { useVectorRun, VectorLengthRetainAction, VectorRunLayer } from "@/components/takeoff/item-detail/VectorLengthRetain";
 import {
@@ -1004,13 +1006,16 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
   const handUnit = line?.expectedUnit ?? null;
-  const handOn = handMeasuresOffered({ earlierReading: olderReading,
-    sentRevision: address.marksRevision !== undefined, blocked, hidden: hideItem, unit: handUnit,
+  const handPlace = () => ({ earlierReading: olderReading, sentRevision: address.marksRevision !== undefined, blocked, hidden: hideItem,
     documentUnavailable: view?.document.kind === "unavailable", contentSha256: handPlan?.contentSha256, planFileId: handPlan?.planFileId,
     dossier: view?.document.kind === "dossier", pageCount: handPlan?.pageCount });
-  const handTarget = useMemo<HandMeasuresTarget | null>(() => (handOn && handPlan && handUnit ? { itemId, unit: handUnit,
+  const handOn = handMeasuresOffered({ ...handPlace(), unit: handUnit });
+  // « Tracer puis choisir » on the same copy whatever the poste's unit (a served unit stands for it): the scope is mounted
+  // for it alone (pickOnly) where the poste's own tools are not offered for its unit.
+  const pickOn = handMeasuresOffered({ ...handPlace(), unit: "m" });
+  const handTarget = useMemo<HandMeasuresTarget | null>(() => ((handOn || pickOn) && handPlan ? { itemId, unit: handUnit ?? "",
     plan: { logicalId: handPlan.key, planFileId: handPlan.planFileId!, generation: handPlan.generation, contentSha256: handPlan.contentSha256! } }
-    : null), [handOn, handPlan, handUnit, itemId]);
+    : null), [handOn, handPlan, handUnit, itemId, pickOn]);
   // « Postes compatibles »: a poste chosen opens on this page of this copy with what the plan pointed (PostePreselection).
   const preselection = usePreselectionChoice(itemId);
   const choosePoste = (choice: PreselectionChoice) => {
@@ -1032,10 +1037,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     }
     onGesture({ gesture: "enter_quantity", line, initial: prefill.quantity, key, measure: { ...prefill, planKey: handPlan.key } });
   };
-  const handRetain = useMemo<HandMeasuresRetain | null>(() => (handTarget && line && handPlan ? {
+  const handRetain = useMemo<HandMeasuresRetain | null>(() => (handOn && handTarget && line && handPlan ? {
     ...handMeasureRetain({ line, planKey: handPlan.key, canReview: canReview && Boolean(onGesture), offered: entryOffered }),
     onRetain: (prefill) => retainLatest.current(prefill),
-  } : null), [canReview, entryOffered, handPlan, handTarget, line, onGesture]);
+  } : null), [canReview, entryOffered, handOn, handPlan, handTarget, line, onGesture]);
   // « Retenir cette longueur »: the one vector length of this plan the poste may retain in one tap (vector-length-offer.ts),
   // where the hand measures may retain here, on the current reading shown, not yet decided nor sent. Its run is drawn on
   // the plan while it is offered; the tap brings it into view and opens the same entry as the hand measures' « Retenir ».
@@ -1218,22 +1223,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const [measureAsk, setMeasureAsk] = useState<number | null>(null);
   const highlightLocate = useMemo(() => answer && line ? { projectId, locatable: locatableObservations(answer, line.expectedUnit).length > 0 }
     : undefined, [answer, line, projectId]);
-  const handReason = showItem && line && !handOn ? handMeasuresUnavailableReason({
-    earlierReading: olderReading,
-    sentRevision: address.marksRevision !== undefined,
-    blocked,
-    hidden: hideItem,
-    unit: handUnit,
-    documentUnavailable: view?.document.kind === "unavailable",
-    contentSha256: handPlan?.contentSha256,
-    planFileId: handPlan?.planFileId,
-    dossier: view?.document.kind === "dossier",
-    pageCount: handPlan?.pageCount,
-    unread: choice.kind === "none" ? "any" : choice.kind === "dossier" || choice.kind === "source" ? "plan" : null,
-  }) : null;
-  const handUnavailable: HandMeasuresUnavailable | null = handReason
-    ? { measure: handMeasureOf(handUnit), reason: handReason }
-    : null;
+  const handUnread = choice.kind === "none" ? "any" : choice.kind === "dossier" || choice.kind === "source" ? "plan" : null;
+  const handReason = showItem && line && !handOn ? handMeasuresUnavailableReason({ ...handPlace(), unit: handUnit, unread: handUnread }) : null;
+  const handUnavailable: HandMeasuresUnavailable | null = handReason ? { measure: handMeasureOf(handUnit), reason: handReason,
+    pick: (!pickOn ? handMeasuresUnavailableReason({ ...handPlace(), unit: "m", unread: handUnread }) : null) ?? undefined } : null;
   const countUnitItem = Boolean(line && (isTakeoffCountUnit(line.expectedUnit) || isTakeoffCountUnit(marksMeasure?.unit)));
   const countMarksUnavailableReason = !showItem || !line ? null
     : address.marksRevision !== undefined
@@ -1582,6 +1575,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} /> : null} />
           </CountSymbolReviewReader>
             </PlanLayersScope>
+            {showItem ? <TracePickWindow projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
+              canReview={canReview} createJob={canReview && !olderReading && !sentJob && address.marksRevision === undefined
+                ? view?.reading?.jobId ?? null : null} onDone={(done) => setNotice(tracePickDoneSentence(done))} /> : null}
           </HandMeasuresScope>
           </SharedBandsScope>
         </CountSymbolSearchScope>

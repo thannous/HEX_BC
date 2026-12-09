@@ -14,7 +14,8 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { storedItemListRevision, type StoredItemListEntry } from "./item-list";
 import { readStoredItemList } from "./item-list-server";
-import { manualPosteRequestSchema } from "./manual-poste-contracts";
+import { isManualPosteMeasuredUnit, manualPosteRequestSchema } from "./manual-poste-contracts";
+import { isHandMeasureUnit } from "./plan-traces/hand-measures";
 import { createManualPosteOnPlan } from "./manual-poste-server";
 
 // « Nouveau poste » from the plan over a database double: what the server sends (the session's member and tenant, the
@@ -149,7 +150,7 @@ describe("createManualPosteOnPlan", () => {
     ["TAKEOFF_MANUAL_POSTE_PLAN_SENT", 409, "Ce plan est déjà envoyé au devis : un nouveau poste ne s’y ajoute plus."],
     ["TAKEOFF_MANUAL_POSTE_SUPERSEDED", 409, "Une lecture plus récente de ce plan existe : ajoutez le poste depuis la dernière analyse du plan."],
     ["TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND", 404, "Cette analyse n’est plus disponible sur ce plan : rechargez la page."],
-    ["TAKEOFF_MANUAL_POSTE_UNIT", 422, "Un poste pointé sur le plan se compte à la pièce : choisissez une unité comptée."],
+    ["TAKEOFF_MANUAL_POSTE_UNIT", 422, "Un poste ajouté sur le plan se compte à la pièce ou se mesure en mètres ou en m² : choisissez une de ces unités."],
     ["TAKEOFF_ITEM_LIST_FORBIDDEN", 403, "Seuls un administrateur de l’entreprise ou l’ingénieur propriétaire de l’affaire ajoutent un poste."],
     ["TAKEOFF_ITEM_LIST_INTENT_CONFLICT", 409, "Cet ajout a déjà été enregistré avec un autre contenu : rouvrez le formulaire."],
   ])("says the database's refusal %s in French", async (code, status, message) => {
@@ -166,10 +167,19 @@ describe("createManualPosteOnPlan", () => {
 });
 
 describe("manualPosteRequestSchema", () => {
-  it("asks a designation and a unit counted in pieces", () => {
+  it("asks a designation and a unit counted in pieces, or measured in metres or m² by its tracés", () => {
     expect(manualPosteRequestSchema.safeParse({ intent_key: INTENT, job_id: JOB, label: "   ", unit: "u" }).error?.issues[0]?.message)
       .toBe("Désignation obligatoire.");
-    expect(manualPosteRequestSchema.safeParse({ intent_key: INTENT, job_id: JOB, label: "Siphon", unit: "ml" }).error?.issues[0]?.message)
-      .toBe("Choisissez une unité comptée à la pièce.");
+    expect(manualPosteRequestSchema.safeParse({ intent_key: INTENT, job_id: JOB, label: "Siphon", unit: "Ft" }).error?.issues[0]?.message)
+      .toBe("Choisissez une unité comptée à la pièce, ou mesurée en mètres ou en m².");
+    for (const unit of ["ml", "m", "m²", "M2", "cm"]) {
+      expect(manualPosteRequestSchema.safeParse({ intent_key: INTENT, job_id: JOB, label: "Gaine", unit }).success).toBe(true);
+    }
+  });
+
+  it("measures by tracés exactly the units the hand measures serve", () => {
+    for (const unit of ["m", "ml", "cm", "mm", "km", "m²", "m2", "Ft", "ft", "u", "kg", "cm²", null]) {
+      expect(isManualPosteMeasuredUnit(unit)).toBe(isHandMeasureUnit(unit));
+    }
   });
 });

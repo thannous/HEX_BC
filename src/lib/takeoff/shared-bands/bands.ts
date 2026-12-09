@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 import { planTracePointSchema, type PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import type { PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { formatHandQuantity, HAND_MEASURE_UNIT, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
+import type { PlanTraceSum } from "@/lib/takeoff/plan-traces/values";
 import { plural } from "@/lib/text/plural";
 
 import { outlinesMeet, pointInAnyOutline, polylineInside, surfaceInside, type BandOutline } from "./geometry";
@@ -86,6 +88,9 @@ export type SharedBandExclusionZone = { outline: BandOutline; countedOn: string 
 
 export const exclusionZones = (bands: readonly SharedBand[], key: string): SharedBandExclusionZone[] =>
   sharedBandsHere(bands, key).flatMap((here) => (here.countedHere ? [] : [{ outline: here.outline, countedOn: here.other }]));
+
+/** A zone as an entry computed under it names it (item-table-contracts.ts, itemTracesSeen): its outline and the sheet. */
+export const sharedBandExclusionZoneSchema = z.strictObject({ outline: outlineSchema, countedOn: nameSchema });
 
 /** « Z1 », « Z1 et Z3 », « Z1, Z3 et Z4 »; beyond three, « Z1, Z3 et 2 autres », so a note keeps room for its figure. */
 export function joinNames(names: readonly string[]) {
@@ -175,6 +180,23 @@ function surfaceShare(points: readonly PlanTracePoint[], outlines: readonly Band
   if (!meets) return 0;
   if (!exact) return "flagged";
   return total > 0 ? Math.min(1, inside / total) : 0;
+}
+
+/**
+ * What the bands leave out of a poste's total of one measure on a view of a copy, and the total less it: what the hand
+ * measures' total, « Retenir » and « Tracer puis choisir » show, and what the server reads again under the zones an entry
+ * names (`zonesOf`; null without bands).
+ */
+export function viewBandExclusion(view: PlanTracesView | null, itemId: string, measure: HandMeasure, total: PlanTraceSum | null,
+  zonesOf: ((page: number) => readonly SharedBandExclusionZone[]) | null): { total: PlanTraceSum | null; excluded: SharedBandExclusion | null } {
+  if (!view || !zonesOf || !total || "refused" in total) return { total, excluded: null };
+  const pages = new Map(view.pages.map((page) => [page.page, { zones: zonesOf(page.page), size: page.size }]));
+  const excluded = sharedBandExclusion({ measure, pages, traces: view.pages.flatMap((page) => page.traces
+    .filter((trace) => trace.itemId === itemId)
+    .map((trace) => ({ id: trace.id, page: page.page, kind: trace.kind, points: trace.points,
+      value: "refused" in trace.value ? null : trace.value.measure === "length" ? trace.value.metres : trace.value.squareMetres }))) });
+  if (!excluded) return { total, excluded: null };
+  return { total: { ...total, total: Math.max(0, total.total - excluded.excluded) }, excluded };
 }
 
 /** « 12,40 m exclus : bande commune comptée sur Z1 ». */

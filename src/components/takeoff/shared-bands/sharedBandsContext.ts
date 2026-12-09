@@ -9,12 +9,11 @@ import type { HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { PlanTraceSum } from "@/lib/takeoff/plan-traces/values";
 import {
   exclusionZones,
-  sharedBandExclusion,
   sharedBandSheetKey,
   type SharedBand,
-  type SharedBandExclusion,
   type SharedBandExclusionZone,
   type SharedBandHere,
+  viewBandExclusion,
 } from "@/lib/takeoff/shared-bands/bands";
 
 /**
@@ -86,17 +85,11 @@ export function useSharedBands() {
 export function useHandBandExclusion(view: PlanTracesView | null, itemId: string, measure: HandMeasure, total: PlanTraceSum | null) {
   const bands = useSharedBands();
   const zonesOf = bands?.zonesOf;
-  return useMemo((): { total: PlanTraceSum | null; excluded: SharedBandExclusion | null } => {
-    if (!view || !zonesOf || !total || "refused" in total) return { total, excluded: null };
-    const pages = new Map(view.pages.map((page) => [page.page, { zones: zonesOf(page.page), size: page.size }]));
-    const excluded = sharedBandExclusion({ measure, pages, traces: view.pages.flatMap((page) => page.traces
-      .filter((trace) => trace.itemId === itemId)
-      .map((trace) => ({ id: trace.id, page: page.page, kind: trace.kind, points: trace.points,
-        value: "refused" in trace.value ? null : trace.value.measure === "length" ? trace.value.metres : trace.value.squareMetres }))) });
-    if (!excluded) return { total, excluded: null };
-    return { total: { ...total, total: Math.max(0, total.total - excluded.excluded) }, excluded };
-  }, [itemId, measure, total, view, zonesOf]);
+  return useMemo(() => handBandExclusion(view, itemId, measure, total, zonesOf ?? null), [itemId, measure, total, view, zonesOf]);
 }
+
+/** useHandBandExclusion, read once from the bands as they are (`zonesOf`: the scope's; null without bands). */
+export const handBandExclusion = viewBandExclusion;
 
 /** The outlines a page of a copy leaves out, read from the bands as they are. */
 export const zonesOfPage = (bands: readonly SharedBand[], planContentSha256: string) => (page: number) =>

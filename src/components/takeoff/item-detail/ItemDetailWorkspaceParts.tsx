@@ -10,7 +10,7 @@ import {
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchTools, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
-import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable }
   from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { usePlanLayers } from "@/components/takeoff/plan-layers/PlanLayersScope";
@@ -372,7 +372,8 @@ function PlanMoveTool({ plan }: { plan: ItemDetailPlan }) {
  * way out of whichever is, the same as pressing its own button again. Nothing saved is touched.
  */
 function usePlanTools(plan: ItemDetailPlan) {
-  const hand = useHandMeasures();
+  // « Tracer puis choisir » included, whatever the poste's unit.
+  const hand = useHandMeasuresScope();
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
   const drawing = Boolean(hand?.tool || hand?.scaleFirst);

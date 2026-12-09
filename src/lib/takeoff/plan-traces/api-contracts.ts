@@ -180,6 +180,10 @@ export const planTracesQuerySchema = z.object({
   plan: uuid,
   empreinte: sha256,
   poste: uuid.optional(),
+  // A page of the copy with no tracé yet (« sonde »): its size and its own scale, read before the first tracé.
+  page: z.coerce.number().int().min(1).max(100_000).optional(),
+  fichier: uuid.optional(),
+  geometrie: z.string().max(1000).optional(),
 });
 
 const usableScaleSchema = z.strictObject({
@@ -228,6 +232,9 @@ export const planTracesPageViewSchema = z.strictObject({
   scale: VectorPageRecordSchema.shape.scale.nullable()
     .describe("L’échelle lue de la page sur ces mêmes octets, telle quelle (null sans lecture prouvée sur ces octets)."),
   handScale: planTraceHandScaleSchema.extend({ setBy: uuid, setAt: timestamp }).nullable(),
+  readingsSha256: sha256.optional()
+    .describe("L’empreinte des lectures vectorielles candidates à l’échelle de la page (chacune avec la tête de ses contrôles "
+      + "d’étalonnage), que renvoie une saisie calculée sur ces tracés : les mêmes lectures, la même échelle."),
   traces: z.array(planTraceViewSchema),
 });
 
@@ -244,6 +251,12 @@ export const planTracesViewSchema = z.strictObject({
   names: z.record(uuid, z.string()),
   postes: z.record(uuid, z.string())
     .describe("Désignation, dans la liste courante de l’affaire, de chaque poste qui a un tracé sur cette copie."),
+  probe: z.strictObject({
+    page,
+    size: z.strictObject({ width: z.number().positive(), height: z.number().positive() }),
+    scale: VectorPageRecordSchema.shape.scale.nullable(),
+  }).nullable().optional()
+    .describe("La page demandée (page, fichier, geometrie) quand elle n’a encore aucun tracé : sa taille et son échelle lue, sans rien enregistrer."),
 });
 export type PlanTracesView = z.infer<typeof planTracesViewSchema>;
 export type PlanTracesPageView = z.infer<typeof planTracesPageViewSchema>;

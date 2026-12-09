@@ -66,6 +66,9 @@ export function double(options: { pages?: Page[]; edit?: { allowed: boolean; rea
     holdRead: null as Promise<void> | null,
     /** The commands applied, by intention key: one sent again is replayed (the database's own rule). */
     applied: new Map<string, number>(),
+    /** The own scale of a page with no tracé yet, as a read asked with its probe gives it. */
+    probeScale: verified as Page["scale"],
+    probes: [] as number[],
   };
   const valued = (page: Page) => page.traces.map((trace): Trace => ({ ...trace, value: planTraceValue({ kind: trace.kind, points: trace.points },
     { scale: page.scale, hand: page.hand, size: SIZE }) as PlanTraceValue }));
@@ -117,10 +120,13 @@ export function double(options: { pages?: Page[]; edit?: { allowed: boolean; rea
     return { outcome: "applied", revision: page.revision };
   };
   const client = {
-    read: vi.fn(async () => {
+    read: vi.fn(async (input?: { probe?: { page: number } | null }) => {
       state.reads += 1;
       if (state.holdRead) await state.holdRead;
-      return view();
+      const probe = input?.probe;
+      if (probe) state.probes.push(probe.page);
+      return probe ? { ...view(), probe: state.pages.some((entry) => entry.page === probe.page) ? null
+        : { page: probe.page, size: SIZE, scale: state.probeScale } } : view();
     }),
     edit: vi.fn(async (command: PlanTraceCommand) => {
       state.commands.push(command);
