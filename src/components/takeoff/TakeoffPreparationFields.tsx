@@ -94,11 +94,17 @@ export function PagesField({ name, pages, pageCount = null, entry, onChange, onE
   const errorId = useId();
   const hintId = useId();
   const [text, setText] = useState(entry?.text ?? formatPageSelection(pages));
-  // Pages changed elsewhere (a triage, a deduplication) show here, unless the field holds an entry still to correct.
+  // Pages changed elsewhere (a triage, a deduplication) show here, unless the field holds an entry still to correct. A
+  // held entry that names pages now (the piece's page count known since) is retained as typed, and holds no more.
   useEffect(() => {
     const shown = parsePageSelection(text, pageCount);
-    if ("pages" in shown && shown.pages.join() !== [...pages].sort((a, b) => a - b).join()) setText(formatPageSelection(pages));
-  }, [pages, pageCount, text]);
+    if (!("pages" in shown)) return;
+    const same = shown.pages.join() === [...pages].sort((a, b) => a - b).join();
+    if (entry) {
+      onEntry(null);
+      if (!same) onChange(shown.pages);
+    } else if (!same) setText(formatPageSelection(pages));
+  }, [entry, onChange, onEntry, pages, pageCount, text]);
   const shown = parsePageSelection(text, pageCount);
   const error = "error" in shown ? shown.error : null;
   return <label className="space-y-1 text-sm"><span>Pages</span>
@@ -111,7 +117,7 @@ export function PagesField({ name, pages, pageCount = null, entry, onChange, onE
         onEntry(null);
         if (next.pages.join() !== [...pages].sort((a, b) => a - b).join()) onChange(next.pages);
       }} />
-    {error && <span id={errorId} className="block text-xs text-danger">{error} Ces pages ne sont pas retenues tant que la saisie n’est pas corrigée.</span>}
+    {error && <span id={errorId} className="block text-xs text-danger">{error} Corrigez la saisie pour lancer le métré.</span>}
     <span id={hintId} className="block text-xs text-muted-foreground">Vide : toutes les pages. Exemple : 1-3, 5.</span>
   </label>;
 }

@@ -2,7 +2,7 @@
 
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import Link from "next/link";
 import useSWR from "swr";
@@ -108,6 +108,9 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     else next[documentId] = entry;
     return next;
   }), []);
+  // What a save asked from outside (closing, leaving, resuming) says while a page entry is refused: it saves nothing,
+  // so the entry is corrected before the preparation is left, never lost with its hold.
+  const refusedPagesNotice = useRef<string | null>(null);
   // Each refusal of a launch on the page (a revision conflict, a duplicate) brings the member back to the plans.
   const [refusals, setRefusals] = useState(0);
   const [triaging, setTriaging] = useState(false);
@@ -172,11 +175,16 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     : "Les sources seront vérifiées au lancement. Les résultats resteront à vérifier.";
   const locked = disabled || confirming || renewing || triaging || Boolean(draft?.provenance && draft.provenance.plan_set_id !== planSetId);
   const hasDraft = draft !== null;
+  const saveUnlessPagesRefused = useCallback(async () => {
+    const notice = refusedPagesNotice.current;
+    if (notice) throw new TakeoffActionError({ status: 400, code: "TAKEOFF_PAGES_REFUSED", message: notice, retryable: false });
+    return save();
+  }, [save]);
   useEffect(() => {
     if (!hasDraft || !onRegisterSave) return;
-    onRegisterSave(save);
+    onRegisterSave(saveUnlessPagesRefused);
     return () => onRegisterSave(null);
-  }, [hasDraft, onRegisterSave, save]);
+  }, [hasDraft, onRegisterSave, saveUnlessPagesRefused]);
 
   const choosePlans = planChoice === "required";
   const availablePlans = useMemo(() => effective?.sources.filter((source) => source.active && source.kind === "plan") ?? [], [effective]);
@@ -224,7 +232,13 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
   const needsAnalysisDestination = analysisOnly && (asPage || !preparationConfirmed) && effective?.destination.kind === "estimate_review";
   const needsTargetDestination = !preparationConfirmed && !analysisOnly && effective?.destination.kind === "estimate_review"
     && Boolean(estimateVersionId) && effective.destination.estimate_version_id !== estimateVersionId;
-  const refusedPages = (draft?.sources ?? []).filter((source) => source.active && pageEntries[source.document_id]);
+  // Only a piece this launch reads holds it: a plan left out (another index retained, a plan not chosen) does not.
+  const refusedPages = (launchSources ?? []).filter((source) => source.active && pageEntries[source.document_id]);
+  const refusedPageMessages = refusedPages.map((source) => `Pages de « ${source.document_name} » : ${pageEntries[source.document_id]!.message}`);
+  const refusedPagesKey = refusedPageMessages.join("\n");
+  useEffect(() => {
+    refusedPagesNotice.current = refusedPagesKey ? `${refusedPagesKey.split("\n")[0]} Corrigez ou videz ce champ pour continuer.` : null;
+  }, [refusedPagesKey]);
   const canLaunch = Boolean(readiness?.can_launch && refusedPages.length === 0 && !needsAnalysisDestination && !needsTargetDestination
     && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
     && saveState !== "error" && !stale && paymentReady && !itemListMissing && !itemListUnsettled);
@@ -234,7 +248,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
     if (field === "scope" || field === "objective") return 1;
     return field === "destination" ? 3 : 2;
   }));
-  if (emptyChoice || briefPlanCountInvalid) blockerSteps.add(0);
+  if (emptyChoice || briefPlanCountInvalid || refusedPages.length) blockerSteps.add(0);
   if (needsAnalysisDestination) blockerSteps.add(3);
   if (needsTargetDestination) blockerSteps.add(3);
   const firstIncomplete = STEPS.findIndex((_, index) => blockerSteps.has(index));
@@ -420,6 +434,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       {firstIncomplete >= 0 ? <Alert variant="warning"><AlertDescription>
         <p className="font-medium">Complétez le cadrage avant le lancement</p>
         <ul className="mt-2 list-disc space-y-1 pl-4 text-sm">
+          {refusedPageMessages.map((message) => <li key={message}>{message}</li>)}
           {readiness.blockers.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}
         </ul>
         <Button type="button" variant="outline" size="sm" className="mt-4"
@@ -464,8 +479,7 @@ function TakeoffPreparationPanelContent({ viewerKey, projectId, asPage = false, 
       ...(needsTargetDestination ? [{ key: "target-destination", target: "destination" as const, message: "Associez la destination du métré à la version cible sélectionnée." }] : []),
       ...(itemListMissing ? [{ key: "postes", target: "postes" as const, message: "Choisissez les postes à mesurer." }] : []),
       ...(itemListFailed ? [{ key: "postes-read", target: "launch" as const, message: "Relisez la liste des postes." }] : []),
-      ...refusedPages.map((source) => ({ key: `pages-${source.document_id}`, target: "pages" as const,
-        message: `Pages de « ${source.document_name} » : ${pageEntries[source.document_id]!.message}` })),
+      ...refusedPages.map((source, index) => ({ key: `pages-${source.document_id}`, target: "pages" as const, message: refusedPageMessages[index]! })),
     ];
     const itemListFailure = itemListFailed && <Alert variant="danger"><AlertDescription>
       {itemListError instanceof TakeoffActionError ? itemListError.message : "La liste des postes n’a pas pu être lue."}

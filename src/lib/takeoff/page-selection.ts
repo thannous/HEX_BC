@@ -4,6 +4,8 @@
 
 /** The most pages one piece may retain (the preparation schema's bound). */
 export const MAX_SELECTED_PAGES = 2000;
+/** No piece has more pages: a larger number is a typing slip, and past the safe integers the server refuses it. */
+const MAX_PAGE_NUMBER = 99_999;
 
 export type PageSelection = { pages: number[] } | { error: string };
 
@@ -28,6 +30,7 @@ export function parsePageSelection(text: string, pageCount: number | null = null
       return { error: `« ${token} » dépasse la dernière page de la pièce (${pageCount}).` };
     }
     if (high - low >= MAX_SELECTED_PAGES) return { error: `Au plus ${MAX_SELECTED_PAGES.toLocaleString("fr-FR")} pages par pièce.` };
+    if (high > MAX_PAGE_NUMBER) return { error: `« ${token} » : aucune pièce n’a autant de pages.` };
     for (let page = low; page <= high; page += 1) pages.add(page);
     if (pages.size > MAX_SELECTED_PAGES) return { error: `Au plus ${MAX_SELECTED_PAGES.toLocaleString("fr-FR")} pages par pièce.` };
   }

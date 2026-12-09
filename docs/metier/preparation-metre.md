@@ -52,9 +52,10 @@ le plan pour établir la présence de l’ouvrage.
 
 Le tri retient les pages utiles : vérifier sa sélection avant de l’accepter, la
 compléter à la main si besoin, par pages ou plages (« 1-3, 5 »). Une saisie
-illisible n’est pas retenue et bloque le lancement. Après avoir enregistré des préparations avec le tri, maintenir des
-versions compatibles de l’application et de son worker pour relire les
-brouillons et leurs instantanés.
+sans pages valides n’est pas retenue ; elle bloque le lancement et la sortie de
+la préparation jusqu’à sa correction. Après avoir enregistré des préparations
+avec le tri, maintenir des versions compatibles de l’application et de son
+worker pour relire les brouillons et leurs instantanés.
 
 [Plans CAO et indices](plans-cao-et-indices.md)
 
