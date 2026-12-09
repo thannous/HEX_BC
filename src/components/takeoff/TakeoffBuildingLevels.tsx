@@ -184,7 +184,7 @@ export function TakeoffBuildingLevels({ projectId, disabled = false }: Readonly<
   const columns = manyBuildings ? 8 : 7;
 
   return (
-    <details className="space-y-3 text-sm" onToggle={(event) => { if (event.currentTarget.open && !loaded && busy === null) void load(); }}>
+    <details className="space-y-2 text-sm" onToggle={(event) => { if (event.currentTarget.open && !loaded && busy === null) void load(); }}>
       <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-0">Niveaux du bâtiment</summary>
       <p className="takeoff-prep-note">Les altitudes lues sur les plans, du niveau le plus haut au plus bas. Vérifiez-les, complétez les niveaux sans plan, puis enregistrez : la pile sert aux liaisons verticales, pas au lancement du métré.</p>
       {/* One live region, always present, for what loading, reading and saving say. */}
