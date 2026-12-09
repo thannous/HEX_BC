@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import type { RenderParameters } from "pdfjs-dist/types/src/display/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The page reader extracted from the vector viewer (lot 5): it shows a plan's page whether or not an analysis read
@@ -18,11 +19,16 @@ const { getDocument, documents } = vi.hoisted(() => ({
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { usePdfPage, type PdfPageSource, type PdfPageState } from "@/components/takeoff/review/usePdfPage";
-import { PDF_MAX_CANVAS_PIXELS } from "@/lib/takeoff/pdf-page-geometry";
+import { PDF_MAX_CANVAS_PIXELS, PDF_TOUCH_MAX_CANVAS_PIXELS } from "@/lib/takeoff/pdf-page-geometry";
 
 const A3 = { width: 1190.55, height: 841.89 };
-const renders: Array<{ url: string; page: number; cancelled: boolean; settled: boolean; release: () => void }> = [];
+const renders: Array<{ url: string; page: number; cancelled: boolean; settled: boolean; release: () => void;
+  params: RenderParameters }> = [];
 const destroyed: string[] = [];
+/** The page proxies handed out, one per page of a document as pdf.js keeps them, with the bounds it recorded. */
+const proxies = new Map<string, { recordedBBoxes: unknown }>();
+/** Bounds as pdf.js records them: every operation over the whole page, or `partial` for a render stopped part way. */
+const boundsOf = (partial: boolean) => ({ partial, isEmpty: () => false, minX: () => 0, minY: () => 0, maxX: () => 1, maxY: () => 1 });
 
 function stubPdfjs() {
   getDocument.mockImplementation(({ url }: { url: string }) => {
@@ -31,19 +37,24 @@ function stubPdfjs() {
       promise: Promise.resolve({
         numPages: document.pages,
         getPage: (number: number) => (number > document.pages ? Promise.reject(new Error("Invalid page request."))
-          : Promise.resolve({
+          : Promise.resolve(proxyOf(url, number, () => ({
+            recordedBBoxes: null as unknown,
+            cleanup: () => undefined,
             getViewport: ({ scale }: { scale: number }) => (document.size
               ? { width: document.size.width * scale, height: document.size.height * scale }
               : document.rotated?.has(number)
                 ? { width: A3.height * scale, height: A3.width * scale } : { width: A3.width * scale, height: A3.height * scale }),
-            render: () => {
+            render(params: RenderParameters) {
+              // pdf.js records once per page, and keeps what it recorded even of a render stopped part way.
+              const records = !!params.recordOperations && !this.recordedBBoxes;
               let release: () => void = () => undefined;
               let reject: (error: Error) => void = () => undefined;
-              const entry = { url, page: number, cancelled: false, settled: false, release: () => release() };
+              const entry = { url, page: number, cancelled: false, settled: false, release: () => release(), params };
               renders.push(entry);
               const promise = new Promise<void>((resolve, fail) => {
                 release = () => {
                   entry.settled = true;
+                  if (records) this.recordedBBoxes = boundsOf(false);
                   resolve();
                 };
                 reject = fail;
@@ -51,10 +62,11 @@ function stubPdfjs() {
               if (!document.held) entry.release();
               return { promise, cancel: () => {
                 entry.cancelled = true;
+                if (records) this.recordedBBoxes = boundsOf(true);
                 reject(new Error("Rendering cancelled"));
               } };
             },
-          })),
+          })))),
       }),
       destroy: () => {
         destroyed.push(url);
@@ -62,6 +74,12 @@ function stubPdfjs() {
       },
     };
   });
+}
+
+function proxyOf<T extends { recordedBBoxes: unknown }>(url: string, number: number, make: () => T): T {
+  const id = `${url}#${number}`;
+  if (!proxies.has(id)) proxies.set(id, make());
+  return proxies.get(id) as T;
 }
 
 const sourceOf = (url: string | null, key = url ?? "none"): PdfPageSource => ({ key, url: async () => url });
@@ -89,8 +107,43 @@ afterEach(() => {
   documents.clear();
   renders.length = 0;
   destroyed.length = 0;
+  proxies.clear();
   state = null;
+  vi.unstubAllGlobals();
 });
+
+/**
+ * The plan's sheet as the detail of a poste lays it: a frame of 800 × 600, the page's canvas and its spare, the tile's
+ * canvas and its spare.
+ */
+function Sheet({ source, page, scale, offset }: { source: PdfPageSource | null; page: number | null; scale: number;
+  offset?: { x: number; y: number } }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const spareCanvas = useRef<HTMLCanvasElement>(null);
+  const detailCanvas = useRef<HTMLCanvasElement>(null);
+  const spareDetailCanvas = useRef<HTMLCanvasElement>(null);
+  const frame = useRef<HTMLDivElement | null>(null);
+  const attachFrame = useCallback((element: HTMLDivElement | null) => {
+    if (element) Object.defineProperties(element, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
+    frame.current = element;
+  }, []);
+  const value = usePdfPage({ source, page, scale, offset, canvas, spareCanvas, detailCanvas, spareDetailCanvas, frame });
+  useEffect(() => record(value));
+  return (
+    <div ref={attachFrame}>
+      <canvas ref={canvas} data-testid="page" />
+      <canvas ref={spareCanvas} hidden data-testid="spare" />
+      <canvas ref={detailCanvas} hidden data-testid="tile" />
+      <canvas ref={spareDetailCanvas} hidden data-testid="spare-tile" />
+    </div>
+  );
+}
+
+const byId = (id: string) => screen.getByTestId(id) as HTMLCanvasElement;
+const tileRenders = () => renders.filter(({ params }) => params.transform !== undefined);
+async function wait(ms: number) {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+}
 
 describe("usePdfPage", () => {
   it("draws the asked page of a scanned plan, with no vector reading, at the screen's scale", async () => {
@@ -307,5 +360,120 @@ describe("usePdfPage", () => {
     await settle();
     expect(getDocument).not.toHaveBeenCalled();
     expect(state).toMatchObject({ size: null, pageCount: null, loading: false, failure: null });
+  });
+
+  // A crashed tab on a fictional A0 (pdf-bench, 2026-12-09): a zoom drew the page off-screen, then copied it onto the
+  // canvas shown, three bitmaps of up to 64 MB at once.
+  it("draws a zoom on the spare canvas and swaps it in once complete, emptying the canvas drawn before", async () => {
+    const source = sourceOf("zoom.pdf");
+    const pdf = { pages: 1, held: false };
+    documents.set("zoom.pdf", pdf);
+    stubPdfjs();
+    const { rerender } = render(<Sheet source={source} page={1} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    const [front, spare] = [byId("page"), byId("spare")];
+    expect(state?.drawnCanvas.current).toBe(front);
+    pdf.held = true;
+    rerender(<Sheet source={source} page={1} scale={2} />);
+    await waitFor(() => expect(renders).toHaveLength(2));
+    expect(renders[1]!.params.canvas).toBe(spare);
+    // Until then the page drawn stays, stretched to the new scale.
+    expect([front.hidden, spare.hidden]).toEqual([false, true]);
+    expect(front.width).toBe(Math.floor(A3.width));
+    expect(parseFloat(front.style.width)).toBeCloseTo(A3.width * 2);
+    expect(parseFloat(spare.style.width)).toBeCloseTo(A3.width * 2);
+    expect(state?.painted).toBe(false);
+
+    await act(async () => renders[1]!.release());
+    expect([front.hidden, spare.hidden]).toEqual([true, false]);
+    expect([front.width, front.height]).toEqual([0, 0]);
+    expect(spare.width).toBe(Math.floor(2 * A3.width));
+    expect(state?.drawnCanvas.current).toBe(spare);
+    expect(state?.painted).toBe(true);
+
+    // The next zoom draws on the first canvas again; another page starts on it, the spare emptied.
+    rerender(<Sheet source={source} page={1} scale={3} />);
+    await waitFor(() => expect(renders).toHaveLength(3));
+    expect(renders[2]!.params.canvas).toBe(front);
+    rerender(<Sheet source={null} page={1} scale={3} />);
+    await settle();
+    expect(renders[2]!.cancelled).toBe(true);
+    expect([front.hidden, spare.hidden, front.width, spare.width]).toEqual([false, true, 0, 0]);
+  });
+
+  it("empties its canvases when it leaves the page", async () => {
+    documents.set("https://files.test/a.pdf", { pages: 1 });
+    stubPdfjs();
+    const { unmount } = render(<Sheet source={sourceOf("https://files.test/a.pdf")} page={1} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    const front = byId("page");
+    expect(front.width).toBeGreaterThan(0);
+    unmount();
+    expect([front.width, front.height]).toEqual([0, 0]);
+  });
+
+  it("records the bounds of the page's operations on a zoom, and forgets those of a zoom stopped part way", async () => {
+    const source = sourceOf("bounds.pdf");
+    const pdf = { pages: 1, held: false };
+    documents.set("bounds.pdf", pdf);
+    stubPdfjs();
+    const { rerender } = render(<Sheet source={source} page={1} scale={1} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    // The first page drawn, which the member waits for, records nothing while it fits under the ceiling.
+    expect(renders[0]!.params.recordOperations).toBe(false);
+    const proxy = proxies.get("bounds.pdf#1")!;
+    pdf.held = true;
+    rerender(<Sheet source={source} page={1} scale={2} />);
+    await waitFor(() => expect(renders).toHaveLength(2));
+    expect(renders[1]!.params.recordOperations).toBe(true);
+    rerender(<Sheet source={source} page={1} scale={3} />);
+    expect(renders[1]!.cancelled).toBe(true);
+    expect(proxy.recordedBBoxes).toBeNull();
+    await waitFor(() => expect(renders).toHaveLength(3));
+    await act(async () => renders[2]!.release());
+    expect(proxy.recordedBBoxes).toMatchObject({ partial: false });
+  });
+
+  it("draws the part shown sharp past the ceiling, keeps it for a pan inside its margin, and keeps it shown until the next is drawn", async () => {
+    const source = sourceOf("deep.pdf");
+    const pdf = { pages: 1, held: false };
+    documents.set("deep.pdf", pdf);
+    stubPdfjs();
+    const { rerender } = render(<Sheet source={source} page={1} scale={8} offset={{ x: -2000, y: -1500 }} />);
+    await waitFor(() => expect(state?.painted).toBe(true));
+    await wait(150);
+    const [tile, spareTile] = [byId("tile"), byId("spare-tile")];
+    expect(tileRenders()).toHaveLength(1);
+    // The page past its ceiling recorded its bounds on its first render: the tile runs only what reaches it.
+    const first = tileRenders()[0]!.params;
+    expect(first.canvas).toBe(tile);
+    expect(first.operationsFilter).toEqual(expect.any(Function));
+    expect(tile.hidden).toBe(false);
+    expect(tile.width * tile.height).toBeLessThanOrEqual(4 * 1024 * 1024);
+
+    rerender(<Sheet source={source} page={1} scale={8} offset={{ x: -2030, y: -1480 }} />);
+    await wait(150);
+    expect(tileRenders()).toHaveLength(1);
+
+    pdf.held = true;
+    rerender(<Sheet source={source} page={1} scale={8} offset={{ x: -3500, y: -1500 }} />);
+    await wait(150);
+    expect(tileRenders()).toHaveLength(2);
+    expect(tileRenders()[1]!.params.canvas).toBe(spareTile);
+    expect([tile.hidden, spareTile.hidden]).toEqual([false, true]);
+    expect(tile.width).toBeGreaterThan(0);
+    await act(async () => tileRenders()[1]!.release());
+    expect([tile.hidden, spareTile.hidden]).toEqual([true, false]);
+    expect([tile.width, tile.height]).toEqual([0, 0]);
+  });
+
+  it("keeps the base canvas under the touch device's ceiling", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(any-pointer: coarse)" }));
+    documents.set("https://files.test/a0.pdf", { pages: 1 });
+    stubPdfjs();
+    render(<Reader source={sourceOf("https://files.test/a0.pdf")} page={1} scale={8} />);
+    await settle();
+    expect(canvas().width * canvas().height).toBeLessThanOrEqual(PDF_TOUCH_MAX_CANVAS_PIXELS);
+    expect(canvas().width * canvas().height).toBeGreaterThan(PDF_TOUCH_MAX_CANVAS_PIXELS * 0.99);
   });
 });
