@@ -859,6 +859,20 @@
       ]
     },
     {
+      "id": "takeoff-vertical-links",
+      "note": "Liaisons verticales de l'affaire : gaines, liaisons en série, tronçons calculés sur les niveaux du bâtiment, sous-totaux et enregistrement.",
+      "paths": [
+        "src/lib/takeoff/vertical-register*",
+        "src/components/takeoff/TakeoffVerticalRegister.tsx",
+        "src/app/dashboard/affaires/_actions/takeoff-vertical-register.ts",
+        "src/app/dashboard/affaires/[projectId]/takeoff/liaisons-verticales/**",
+        "supabase/migrations/*_takeoff_vertical_registers.sql"
+      ],
+      "journeys": [
+        "e2e/army/critical/metre-vertical-links.e2e.ts"
+      ]
+    },
+    {
       "id": "worker-lifecycle",
       "note": "Worker du métré possédé (TKW) : cycle de vie d'un métré local réclamé par son hôte, lecture vectorielle et le viewer de la revue (TI-662).",
       "paths": [
