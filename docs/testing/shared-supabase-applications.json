@@ -1892,6 +1892,23 @@
         "Les corps des deux fonctions installées correspondent exactement au SQL fusionné. Les deux fonctions sont SECURITY DEFINER avec search_path vide et appartiennent à postgres. EXECUTE est réservé à postgres pour private.takeoff_plan_trace_confirmed_copy et accordé aussi à authenticated pour public.edit_takeoff_plan_traces, comme avant pour ce RPC.",
         "Les mêmes 191 avis de sécurité et 732 avis de performance ont été relevés avant et après application."
       ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Métré · part verticale d’un poste",
+      "migrations": [
+        "20261209095903_takeoff_item_vertical_parts"
+      ],
+      "checks": [
+        "La PR #1184 a été fusionnée dans main au commit 4189fa9 avant l’application. https://github.com/thannous/HEX_BC/pull/1184",
+        "Le connecteur a confirmé que le projet partagé correspond à la configuration de production et que son état était ACTIVE_HEALTHY avant et après l’application. Le registre est passé de 540 à 541 entrées. Sa dernière version avant application était 20261209131252 (20261209055226_takeoff_plan_trace_confirmed_copy). Pour les 540 entrées antérieures, le SHA-256 des empreintes SHA-256 du JSONB de chaque ligne, concaténées dans l’ordre des versions, est resté 636b339ec272cbd8c7c4143e2eb6ac33c8d3690e6a5f1f3d270cea5257203815. L’empreinte du registre complet après application est 6166894da42c436ec3b76db21cccc44daac8bbdd85061b4e2b6a485c483e6145.",
+        "Sur les 487 migrations de main, le SHA-256 du SQL stocké correspondait au fichier pour 301 migrations, et pour 129 autres après suppression des espaces et sauts de ligne. Le nom ou la version identifiait 53 migrations historiques supplémentaires. Les deux migrations d’octobre 20261012030743 et 20261014114943 correspondaient par empreinte à respectivement deux et neuf fragments réunis dans l’ordre, après retrait des enveloppes de transaction et des blancs. Seules la migration cible et 20261201083015_postgrest_schema_cache_load_timeout restaient à appliquer. Cette dernière demeure écartée conformément à sharedMigrationDecisions.",
+        "Au prévol, takeoff_item_vertical_parts et takeoff_item_vertical_part_events étaient absentes. Les tables takeoff_list_items, takeoff_vertical_registers et takeoff_level_stacks étaient présentes, ainsi que private.lock_takeoff_item_list(uuid), private.takeoff_unit_token(text), private.can_access_takeoff_scope(uuid,uuid,uuid,boolean), private.takeoff_item_list_writer(uuid,uuid,uuid) et les deux fonctions de revue. Chacune des cinq ancres de remplacement apparaissait exactement une fois. Trois blocs DO adaptent les deux fonctions pour le calcul de l’écart DPGF, la comparaison de vertical_revision à l’échelle de l’affaire et le refus de la proposition automatique pour un poste avec une part active.",
+        "La migration a obtenu au premier essai le verrou SHARE ROW EXCLUSIVE NOWAIT sur public.takeoff_list_items avec lock_timeout réglé à 5 s. La version distante 20261209140950 porte le nom 20261209095903_takeoff_item_vertical_parts. Son unique bloc SQL de 32 582 octets est identique au fichier fusionné, saut de ligne final compris. Son SHA-256 correspond au manifeste (c2ee2ab2fd491d612b864de3ee9b50d6cba6e1b39201b640a3f28f7702aec96b).",
+        "Les contrôles après application ont été menés en lecture seule. Chacune des deux nouvelles tables contient 0 ligne, avec RLS actif et une seule politique SELECT pour authenticated, filtrée par private.can_access_takeoff_scope(tenant_id, project_id, NULL, false). Sur chacune, authenticated a uniquement SELECT, service_role a SELECT, INSERT, UPDATE et DELETE, et anon et PUBLIC n’ont aucun droit. Les deux déclencheurs de refus d’écriture directe sont actifs avant chaque INSERT, UPDATE et DELETE et appellent private.refuse_takeoff_item_vertical_part_direct_write.",
+        "Parmi anon, authenticated, PUBLIC et service_role, seul service_role peut exécuter public.set_takeoff_item_vertical_part(uuid,uuid,uuid,jsonb). Aucun de ces rôles ne peut exécuter les cinq nouvelles fonctions privées. Les ACL des deux fonctions de revue sont identiques avant et après. EXECUTE est réservé à postgres sur private.write_takeoff_item_review(uuid,uuid,jsonb) et accordé à postgres et authenticated sur public.review_takeoff_items(uuid,uuid,jsonb). Leurs deux définitions référencent désormais takeoff_item_vertical_parts.",
+        "Les conseillers de sécurité ont retourné les mêmes 191 avis avant et après, comparés par catégorie, sévérité, détail et objet. On compte 48 INFO pour rls_enabled_no_policy et 143 WARN répartis entre authenticated_security_definer_function_executable (141), function_search_path_mutable (1) et auth_leaked_password_protection (1)."
+      ]
     }
   ]
 }
