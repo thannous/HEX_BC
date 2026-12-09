@@ -93,7 +93,7 @@ export function mayOperate(access: AffaireAccess) {
     || (context.tenantRole === "engineer" && project.user_id === context.userId));
 }
 
-type AnswerFacts = { answerId: string; itemId: string; sent: boolean; replaced: boolean; comparison: boolean; coverage?: MarkPageCoverageView[]; setting?: { jobId: string; model: string; effort: string | null } };
+type AnswerFacts = { answerId: string; itemId: string; jobId: string; sent: boolean; replaced: boolean; comparison: boolean; coverage?: MarkPageCoverageView[]; setting?: { jobId: string; model: string; effort: string | null } };
 
 /**
  * What decides whether an answer's marks may still be corrected besides the member's right: its plan sent to an estimate
@@ -126,6 +126,7 @@ async function answerFacts(access: AffaireAccess, answerIds: readonly string[]):
   return new Map(answers.map((answer) => [answer.id, {
     setting: settings.get(answer.job_id),
     answerId: answer.id,
+    jobId: answer.job_id,
     itemId: answer.item_id,
     sent: applied.has(answer.job_id),
     comparison: answer.comparison_only,
@@ -206,6 +207,17 @@ export async function readCountAnswerForAssistant(projectId: string, answerId: s
   };
 }
 
+/**
+ * Whether « Nouveau poste » is offered on this answer's analysis: the database's rule of the command (the plan's current
+ * analysis, published, not sent; the member's operator right). A failed read offers nothing: the command decides anyway.
+ */
+async function manualPosteAllowed(access: AffaireAccess, jobId: string) {
+  const { context, project } = access;
+  const { data, error } = await clientOf(access).rpc("read_takeoff_manual_poste_allowed", {
+    p_tenant_id: context.tenantId, p_project_id: project.id, p_job_id: jobId });
+  return !error && data === true;
+}
+
 export async function readCountMarksView(projectId: string, query: { answerId: string; page: number;
   states?: readonly TakeoffCountMarkState[]; afterMarkId?: string | null; limit?: number }): Promise<CountMarksView> {
   const access = await requireAffaireAccess(projectId, "read");
@@ -239,7 +251,9 @@ export async function readCountMarksView(projectId: string, query: { answerId: s
           proposal.subtype ?? "", setting.model, setting.effort, proposal.methodVersion) === "qualifié",
     }) };
   }) })) : page.marks;
-  return { ...page, marks, summary, coverage: fact.coverage?.find((sheet) => sheet.page === query.page), edit: { allowed: reason === null, reason }, viewerId: access.context.userId, names };
+  const newPoste = reason === null && await manualPosteAllowed(access, fact.jobId);
+  return { ...page, marks, summary, coverage: fact.coverage?.find((sheet) => sheet.page === query.page), edit: { allowed: reason === null, reason }, viewerId: access.context.userId, names,
+    ...(newPoste && { newPoste: true }) };
 }
 
 /** What a refusal for a possible duplicate names, read from the command's detail; null when it names nothing readable. */

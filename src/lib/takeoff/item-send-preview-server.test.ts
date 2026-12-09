@@ -280,6 +280,26 @@ describe("previewTakeoffItemSend", () => {
     expect(written).toEqual([]);
   });
 
+  it("previews a poste added by hand on the plan (« Nouveau poste ») beside the sealed list's postes", async () => {
+    setUp({});
+    const siphon = { ...lavabo, id: "99999999-9999-4999-8999-999999999993", label: "Siphon de sol",
+      sections: [{ id: "postes-ajoutes", title: "Postes ajoutés", order: 1000000 }],
+      origin: { kind: "manual" as const, intentId: "abababab-abab-4bab-8bab-ababababab01", addedBy: MEMBER,
+        addedAt: "2026-12-09T08:00:00.000Z", addedInRevision: 4 } };
+    const sealed = reading();
+    vi.mocked(readItemSendFacts).mockResolvedValue({ state: "stored", reading: { ...sealed, items: [...sealed.items, siphon],
+      scope: [...sealed.scope, siphon.id], answers: [...sealed.answers, { itemId: siphon.id, answerId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+        revision: "r2", outcome: "uncertain", current: true, searchedPages: [1, 2, 3, 4], decision: { kind: "accepted", revision: 1 },
+        entry: null, observations: [], quantitySource: "verified_count",
+        verifiedCount: { quantity: 2, unit: "u", pages: [2], marksRevision: 3 } }] } });
+    const preview = itemSendPreviewResponseSchema.parse(await previewTakeoffItemSend(JOB, {}));
+    expect(preview.blocked).toBeNull();
+    expect(preview.lines).toEqual(expect.arrayContaining([expect.objectContaining({ item_id: siphon.id, change: "created",
+      quantity_after: 2 })]));
+    expect(preview.sections.map((section) => section.title)).toContain("Postes ajoutés");
+    expect(calls.writes).toEqual([]);
+  });
+
   it("puts the first draft's settings in the digest: other settings, another plan (fix 11)", async () => {
     setUp({});
     const first = (await previewTakeoffItemSend(JOB, {})).plan_digest;

@@ -101,11 +101,12 @@ const answerSchema = z.object({
   uncertainty: z.object({
     partial: z.boolean(),
     planUnavailable: z.literal(true).optional(),
-    reasons: z.array(z.object({ code: z.string().max(64), by: z.enum(["model", "worker"]), text: z.string().nullable(),
+    reasons: z.array(z.object({ code: z.string().max(64), by: z.enum(["model", "worker", "member"]), text: z.string().nullable(),
       page: page.nullable() }).strict()),
   }).strict().optional().describe("Couverture du candidat et motifs de l’incertitude, avec leur page quand elle est connue."),
   anomalies: z.array(z.enum(ITEM_ANSWER_ANOMALIES)),
   readAt: timestamp,
+  replacesManualAt: timestamp.optional().describe("Lecture qui a remplacé un comptage à la main du poste sur ce plan : sa date."),
 }).strict();
 
 const decisionSchema = z.discriminatedUnion("kind", [

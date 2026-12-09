@@ -189,6 +189,7 @@ function answerView(answer: TakeoffItemAnswer, rows: ReadonlyMap<string, ItemCon
     candidate: answer.candidate ? { quantity: answer.candidate.value, unit: answer.candidate.unit } : null,
     ...(answer.outcome === "uncertain" ? { uncertainty: uncertaintyOf(answer, context.planReadable) } : {}),
     readAt: answer.publishedAt,
+    ...(answer.replacesManualAt ? { replacesManualAt: answer.replacesManualAt } : {}),
   };
   return { ...view, anomalies: itemAnswerAnomalies({ ...view, observations }, rows, context) };
 }

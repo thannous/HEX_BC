@@ -991,6 +991,61 @@ describe("the counted marks of the item", () => {
     expect(await evidence().findByText("Comptage vérifié · 2 u")).toBeInTheDocument();
   });
 
+  // « Nouveau poste » (2026-12-09): the poste created on the plan is the one the detail shows next, on the same sheet.
+  it("opens one « Ajouter un poste » dialog from the strip and from « Repères du poste », and points the poste created", async () => {
+    const created = "b0000000-0000-4000-8000-0000000000f1";
+    const answerId = basinLine.readings[0]!.answer!.answerId;
+    const posted: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown, init?: RequestInit) => {
+      const read = new URL(String(url), "https://app.test");
+      if (read.pathname.endsWith("/manual-postes")) {
+        if ((init?.method ?? "GET") === "GET") return Response.json({ ok: true, data: { allowed: true } });
+        posted.push(JSON.parse(String(init?.body)));
+        return Response.json({ ok: true, data: { item_id: created, answer_id: "a0000000-0000-4000-8000-0000000000f1", list_revision: 3,
+          replayed: false } });
+      }
+      if (read.pathname.endsWith("/item-list")) {
+        return Response.json({ ok: true, data: { canWrite: true, current: { revision: 2, items: [] } } });
+      }
+      if (!read.pathname.endsWith("/count-marks")) return new Response(null, { status: 404 });
+      return Response.json({ ok: true, data: { answerId: read.searchParams.get("reponse"), page: 2, viewerId: MEMBER, revision: 0,
+        geometry: null, total: 0, loaded: 0, nextAfter: null, marks: [], names: {}, edit: { allowed: true, reason: null }, newPoste: true,
+        summary: { revision: 0, unit: "u", counted: true, proposed: 0, toAttribute: 0, retained: 0, removed: 0, pending: 0, reread: 0,
+          scopePages: 1, verifiedPages: 0, quantity: null, state: "none", pages: [] } } });
+    }));
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2, answerId }));
+    await settle();
+    // The strip's button and the marks' one open the same dialog, on this plan.
+    fireEvent.click(screen.getByRole("button", { name: "Nouveau poste : ajouter un poste manuel" }));
+    expect(await screen.findByRole("button", { name: "Créer et pointer" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    await settle();
+    openMarks();
+    fireEvent.click(await screen.findByRole("button", { name: "Nouveau poste" }));
+    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
+    await act(async () => {
+      fireEvent.click(create);
+    });
+    await settle();
+    expect(posted).toEqual([expect.objectContaining({ job_id: JOB_RDC, label: "Siphon de sol", unit: "u" })]);
+    const shown = readItemDetailAddress(new URL(here(), "https://app.test").searchParams);
+    expect(shown.kind === "detail" ? { itemId: shown.address.itemId, planKey: shown.address.planKey, page: shown.address.page } : null)
+      .toEqual({ itemId: created, planKey: PLAN_RDC, page: 2 });
+  });
+
+  // A later analysis that reads a poste added by hand replaces its hand count (decided 2026-12-09): never silently.
+  it("says when the reading shown replaced a hand count of the poste on this plan", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+    const answerId = basinLine.readings[0]!.answer!.answerId;
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2 }), { readings: DETAIL_READINGS.map((reading) =>
+      reading.answer?.answerId === answerId ? { ...reading, answer: { ...reading.answer, replacesManualAt: "2026-12-01T09:00:00Z" } }
+        : reading) });
+    await settle();
+    expect(evidence().getByTestId("poste-detail-comptage-remplace"))
+      .toHaveTextContent(/^Comptage à la main du .+ remplacé par la lecture du .+\.$/);
+  });
+
   // Follow-ups of lot 5: an earlier reading showed no marks. Once the server proves the answer that job gave for the item
   // on that plan, its own marks are shown on its own copy, read only, with the way to the current reading.
   it("show an earlier reading's own marks, read only, on its own copy, and the way to the current one", async () => {

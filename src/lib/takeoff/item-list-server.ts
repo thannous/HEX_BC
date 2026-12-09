@@ -125,6 +125,45 @@ export async function readSealedItemListItems(client: Client, input: {
   return entries.map(posteFromStoredEntry);
 }
 
+/**
+ * The items of a plan's manual answers (« Nouveau poste »), each read from the list revision its answer names (the
+ * revision that created it, never the one the analysis sealed), in the order given. An answer whose entry cannot be read
+ * is refused: the send never guesses a poste's unit or section.
+ */
+export async function readManualAnswerItems(client: Client, input: {
+  tenantId: string; projectId: string; answerIds: readonly string[];
+}): Promise<Poste[]> {
+  if (input.answerIds.length === 0) return [];
+  const failure = "Impossible de lire les postes ajoutés à la main sur ce plan.";
+  const { data: answers, error } = await client.from("takeoff_item_answers").select("id, item_id, list_revision_id")
+    .eq("tenant_id", input.tenantId).eq("project_id", input.projectId).in("id", [...input.answerIds]);
+  if (error) throw mapSupabaseError(error, failure);
+  // The exact (revision, item) pairs only, read revision by revision: each creation revision holds every poste added
+  // before it, so crossing all revisions with all items would read far more rows than the API answers at once.
+  const byRevision = new Map<string, string[]>();
+  for (const answer of answers ?? []) byRevision.set(answer.list_revision_id, [...(byRevision.get(answer.list_revision_id) ?? []), answer.item_id]);
+  const reads = [...byRevision].flatMap(([revisionId, itemIds]) => {
+    const unique = [...new Set(itemIds)];
+    return Array.from({ length: Math.ceil(unique.length / 500) }, (_, index) => ({ revisionId, itemIds: unique.slice(index * 500, index * 500 + 500) }));
+  });
+  const entries: Array<Record<string, unknown> & { revision_id: string; item_id: string }> = [];
+  for (let start = 0; start < reads.length; start += 8) {
+    const answered = await Promise.all(reads.slice(start, start + 8).map(({ revisionId, itemIds }) => client.from("takeoff_list_revision_entries")
+      .select("revision_id, item_id, source_key, label, expected_unit, measurement_basis, qualifiers, sections, synonyms, origin, reference_quantity")
+      .eq("tenant_id", input.tenantId).eq("project_id", input.projectId).eq("revision_id", revisionId).in("item_id", itemIds)));
+    for (const { data, error: entriesError } of answered) {
+      if (entriesError) throw mapSupabaseError(entriesError, failure);
+      entries.push(...((data ?? []) as typeof entries));
+    }
+  }
+  return input.answerIds.map((answerId) => {
+    const answer = answers?.find(({ id }) => id.toLowerCase() === answerId.toLowerCase());
+    const entry = answer && entries.find((row) => row.revision_id === answer.list_revision_id && row.item_id === answer.item_id);
+    if (!entry) throw internalError(failure);
+    return posteFromStoredEntry(entry as unknown as StoredItemListEntry);
+  });
+}
+
 /** The reasons a row of the DPGF was left out of the list as its structure, never as a reading of its content. */
 const STRUCTURAL_EXCLUSIONS = new Set(["footer", "ignored", "parameters", "header", "empty", "unreadable_designation"]);
 

@@ -15,7 +15,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { MANUAL_POSTE_UNITS } from "@/lib/takeoff/manual-poste-contracts";
+import { createManualPoste, MANUAL_POSTE_UNANSWERED, readManualPosteAllowed } from "@/lib/takeoff/manual-poste-client";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { cn } from "@/lib/utils";
 
 /** Quick-fill units shown beside the unit field so operators can tap common units on tablet as well as desktop. */
@@ -37,6 +41,23 @@ type ItemListSnapshot = {
     items: ItemListSnapshotItem[];
   } | null;
 };
+
+/**
+ * The plan the dialog is opened on (the poste detail): its analysis. Where the server says that analysis is the plan's
+ * current one (public.read_takeoff_manual_poste_allowed), the primary action is « Créer et pointer »: the poste added to
+ * the list and counted by hand in that analysis (its manual answer), then shown and its pointing armed. Elsewhere the
+ * dialog adds to the list only and says why in one line.
+ */
+export type ManualPostePlan = {
+  jobId: string;
+  onCreated: (created: { itemId: string; answerId: string; label: string }) => void;
+};
+
+/** Said when the plan shown cannot take the poste now: it joins the list and is read with the next analysis. */
+export const MANUAL_POSTE_LIST_ONLY_NOTE = "Ce plan n’a pas d’analyse publiée : le poste sera lu au prochain métré.";
+/** Said when the unit typed is not a count: only a poste counted in pieces is pointed on the plan. */
+export const MANUAL_POSTE_COUNT_UNIT_NOTE = `Seul un poste compté à la pièce (${MANUAL_POSTE_UNITS.join(", ")}) se pointe sur le plan : `
+  + "avec une autre unité, il est ajouté à la liste seulement.";
 
 export type AddedManualPoste = {
   itemId: string | null;
@@ -94,12 +115,15 @@ export function AddManualPosteDialog({
   onOpenChange,
   onAdded,
   onOpenPoste,
+  plan = null,
 }: {
   projectId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAdded?: (added: AddedManualPoste) => void;
   onOpenPoste?: (itemId: string) => void;
+  /** Opened on a plan's analysis (the poste detail): « Créer et pointer » where that analysis takes the poste. */
+  plan?: ManualPostePlan | null;
 }) {
   const { mutate } = useSWRConfig();
   const titleId = useId();
@@ -126,10 +150,14 @@ export function AddManualPosteDialog({
   const [diameter, setDiameter] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Whether the plan's analysis takes the poste (« Créer et pointer »): null while it is read, or without a plan.
+  const [planAllowed, setPlanAllowed] = useState<boolean | null>(null);
+  const planJob = plan?.jobId ?? null;
 
   const resetForm = useCallback(() => {
     setLabel("");
-    setUnit("");
+    // On a plan, a poste is pointed by default: counted in units.
+    setUnit(planJob ? "u" : "");
     setSection("");
     setBasis("");
     setNetwork("");
@@ -137,7 +165,7 @@ export function AddManualPosteDialog({
     setDiameter("");
     setSubmitError(null);
     intent.current = crypto.randomUUID();
-  }, []);
+  }, [planJob]);
 
   const loadList = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -165,6 +193,18 @@ export function AddManualPosteDialog({
     void loadList(controller.signal);
     return () => controller.abort();
   }, [loadList, open, resetForm]);
+
+  // The plan's analysis, asked each time the dialog opens: a refused or failed read adds to the list only.
+  useEffect(() => {
+    setPlanAllowed(null);
+    if (!open || !planJob) return;
+    let current = true;
+    readManualPosteAllowed(projectId, planJob).then(({ allowed }) => { if (current) setPlanAllowed(allowed); },
+      () => { if (current) setPlanAllowed(false); });
+    return () => { current = false; };
+  }, [open, planJob, projectId]);
+  const pointing = Boolean(plan && planAllowed);
+  const countedUnit = isTakeoffCountUnit(unit.trim());
 
   const canFormRender = Boolean(!loading && !loadError && snapshot?.canWrite && snapshot.current);
   useEffect(() => {
@@ -259,9 +299,48 @@ export function AddManualPosteDialog({
     }
   };
 
+  /** « Créer et pointer »: the poste and its manual answer in the plan's analysis, then shown with its pointing armed. */
+  const submitPointed = async () => {
+    if (!plan || !snapshot?.canWrite || !snapshot.current || pending) return;
+    const trimmedLabel = label.trim();
+    if (!trimmedLabel) {
+      setSubmitError("La désignation du poste est obligatoire.");
+      labelRef.current?.focus();
+      return;
+    }
+    setPending(true);
+    setSubmitError(null);
+    const qualifiers = Object.fromEntries(([["network", network.trim()], ["material", material.trim()],
+      ["diameter", diameter.trim()]] as const).filter(([, value]) => value.length > 0));
+    try {
+      const created = await createManualPoste(projectId, { intent_key: intent.current, job_id: plan.jobId, label: trimmedLabel,
+        unit: unit.trim(), measurement_basis: basis.trim() || null, qualifiers, section_of_item_id: section || null });
+      await mutate(
+        (key) => Array.isArray(key)
+          && ((key[2] === projectId && (key[0] === "item-table" || key[0] === "unlisted-finds"))
+            || (key[0] === "affaire-quantity-review" && key[1] === projectId)),
+      ).catch(() => undefined);
+      setPending(false);
+      resetForm();
+      onOpenChange(false);
+      plan.onCreated({ itemId: created.item_id, answerId: created.answer_id, label: trimmedLabel });
+    } catch (caught) {
+      // A refusal is decided: the next tap is a new gesture. A lost answer keeps its key, never adding the poste twice.
+      if (isTakeoffApiError(caught) && caught.status >= 400 && caught.status < 500) intent.current = crypto.randomUUID();
+      // A conflict may say the plan no longer takes it (a later analysis, a plan sent): ask again, so that « Créer et
+      // pointer » is offered only while it still holds.
+      if (isTakeoffApiError(caught) && caught.status === 409) {
+        setPlanAllowed(await readManualPosteAllowed(projectId, plan.jobId).then(({ allowed }) => allowed, () => false));
+      }
+      setPending(false);
+      setSubmitError(caught instanceof Error && caught.message ? caught.message : MANUAL_POSTE_UNANSWERED);
+    }
+  };
+
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void submitPoste(false);
+    if (pointing && countedUnit) void submitPointed();
+    else void submitPoste(false);
   };
 
   const sections = snapshot?.current ? sectionOptionsOf(snapshot.current.items) : [];
@@ -434,6 +513,12 @@ export function AddManualPosteDialog({
                 </div>
               </Disclosure>
 
+              {plan && planAllowed === false ? (
+                <p className="text-sm text-muted-foreground" data-testid="poste-manuel-liste-seule">{MANUAL_POSTE_LIST_ONLY_NOTE}</p>
+              ) : null}
+              {pointing && !countedUnit ? (
+                <p className="text-sm text-muted-foreground" data-testid="poste-manuel-unite-comptee">{MANUAL_POSTE_COUNT_UNIT_NOTE}</p>
+              ) : null}
               {submitError ? <Alert variant="danger">{submitError}</Alert> : null}
             </DialogBody>
 
@@ -441,19 +526,53 @@ export function AddManualPosteDialog({
               <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
                 Annuler
               </Button>
-              {onOpenPoste ? (
-                <Button type="button" variant="outline" disabled={pending} onClick={() => void submitPoste(true)}>
-                  {pending ? "Ajout en cours…" : "Ajouter et ouvrir le poste"}
-                </Button>
-              ) : null}
-              <Button type="submit" disabled={pending}>
-                {pending ? "Ajout en cours…" : "Ajouter au métré"}
-              </Button>
+              {pointing ? (
+                <>
+                  <Button type="button" variant="outline" disabled={pending} onClick={() => void submitPoste(false)}>
+                    Ajouter au métré
+                  </Button>
+                  <Button type="submit" disabled={pending || !countedUnit}>
+                    {pending ? "Création en cours…" : "Créer et pointer"}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {onOpenPoste ? (
+                    <Button type="button" variant="outline" disabled={pending} onClick={() => void submitPoste(true)}>
+                      {pending ? "Ajout en cours…" : "Ajouter et ouvrir le poste"}
+                    </Button>
+                  ) : null}
+                  <Button type="submit" disabled={pending || (Boolean(plan) && planAllowed === null)}>
+                    {pending ? "Ajout en cours…" : "Ajouter au métré"}
+                  </Button>
+                </>
+              )}
             </DialogFooter>
           </form>
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The button that opens the dialog, apart from it: a screen with one dialog and several entry points renders its own. */
+export function AddManualPosteTrigger({ compact = false, variant = "outline", size, className, onClick }: {
+  compact?: boolean; variant?: ComponentProps<typeof Button>["variant"]; size?: ComponentProps<typeof Button>["size"];
+  className?: string; onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      size={size}
+      className={cn("shrink-0 whitespace-nowrap pointer-coarse:min-h-11 pointer-coarse:px-4", className)}
+      aria-label={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
+      title={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
+      onClick={onClick}
+    >
+      <Plus className="size-4" aria-hidden="true" />
+      <span className={compact ? "max-2xl:sr-only" : undefined}>{compact ? "Nouveau poste" : "Ajouter un poste manuel"}</span>
+    </Button>
   );
 }
 
@@ -483,18 +602,7 @@ export function AddManualPosteButton({
 
   return (
     <>
-      <Button
-        type="button"
-        variant={variant}
-        size={size}
-        className={cn("shrink-0 whitespace-nowrap pointer-coarse:min-h-11 pointer-coarse:px-4", className)}
-        aria-label={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
-        title={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
-        onClick={() => setOpen(true)}
-      >
-        <Plus className="size-4" aria-hidden="true" />
-        <span className={compact ? "max-2xl:sr-only" : undefined}>{compact ? "Nouveau poste" : "Ajouter un poste manuel"}</span>
-      </Button>
+      <AddManualPosteTrigger compact={compact} variant={variant} size={size} className={className} onClick={() => setOpen(true)} />
       <AddManualPosteDialog
         projectId={projectId}
         open={open}

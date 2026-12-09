@@ -9239,6 +9239,218 @@
         }
       }
     },
+    "/api/affaires/{projectId}/takeoff/manual-postes": {
+      "get": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Savoir si l’analyse d’un plan accepte un poste pointé dessus",
+        "description": "Lecteurs de l’affaire. Vrai quand le membre est opérateur du métré de l’affaire et que l’analyse nommée est la lecture courante de son plan (publiée, non envoyée, copie du plan courante, aucune analyse plus récente publiée) : l’écran propose alors « Créer et pointer ». Sinon l’ajout se fait à la liste seule. La commande vérifie de nouveau. N’écrit rien.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReadAffaireTakeoffManualPosteAllowedProjectIdParameter"
+            }
+          },
+          {
+            "name": "analyse",
+            "in": "query",
+            "description": "Analyse (job) du plan affiché.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReadAffaireTakeoffManualPosteAllowedAnalyseParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Si « Créer et pointer » est possible sur ce plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffManualPosteAllowedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ressource introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Ajouter un poste depuis le plan d’une analyse",
+        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient). En une commande : le poste ajouté à la liste de l’affaire (désignation, unité comptée à la pièce, base de mesure, précisions techniques et section facultatives ; ni quantité ni prix) et sa réponse manuelle dans l’analyse nommée, sur son plan, sur les pages que l’analyse a lues. Sa quantité est celle de ses repères retenus une fois ses pages vérifiées ; rien n’est envoyé au devis sans la décision du membre dans la revue. Aucun appel d’IA, rien n’est facturé. Refusé tant que l’analyse n’a pas publié ses postes, sur une analyse qui n’est plus la dernière de son plan (copie du plan remplacée ou analyse plus récente) et sur un plan déjà envoyé au devis. La même clé d’intention rend le même poste, même si la liste a changé depuis ; une autre demande sous la même clé est refusée (409).",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CreateAffaireTakeoffManualPosteProjectIdParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Clé d’intention, analyse, désignation, unité comptée, base de mesure, précisions et section facultatives.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAffaireTakeoffManualPosteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Le poste, sa réponse manuelle, la révision de la liste et si la demande est rejouée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffManualPosteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Analyse introuvable dans l’affaire.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Analyse pas encore publiée ou qui n’est plus la dernière du plan, plan déjà envoyé, liste modifiée entre-temps, section disparue ou clé d’intention déjà employée pour un autre contenu : rien n’est écrit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Désignation vide ou trop longue, unité non comptée à la pièce.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/affaires/{projectId}/takeoff/plan-layers": {
       "get": {
         "tags": [
@@ -53261,6 +53473,11 @@
                 "additionalProperties": {
                   "type": "string"
                 }
+              },
+              "newPoste": {
+                "description": "« Nouveau poste » est proposé : cette analyse est la lecture courante du plan, publiée et non envoyée.",
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
@@ -57801,7 +58018,8 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "model",
-                                                    "worker"
+                                                    "worker",
+                                                    "member"
                                                   ]
                                                 },
                                                 "text": {
@@ -57855,6 +58073,10 @@
                                         }
                                       },
                                       "readAt": {
+                                        "type": "string"
+                                      },
+                                      "replacesManualAt": {
+                                        "description": "Lecture qui a remplacé un comptage à la main du poste sur ce plan : sa date.",
                                         "type": "string"
                                       }
                                     },
@@ -59494,7 +59716,8 @@
                                             "type": "string",
                                             "enum": [
                                               "model",
-                                              "worker"
+                                              "worker",
+                                              "member"
                                             ]
                                           },
                                           "text": {
@@ -59548,6 +59771,10 @@
                                   }
                                 },
                                 "readAt": {
+                                  "type": "string"
+                                },
+                                "replacesManualAt": {
+                                  "description": "Lecture qui a remplacé un comptage à la main du poste sur ce plan : sa date.",
                                   "type": "string"
                                 }
                               },
@@ -64789,6 +65016,168 @@
               "items",
               "eligible",
               "missing"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ReadAffaireTakeoffManualPosteAllowedProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ReadAffaireTakeoffManualPosteAllowedAnalyseParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "ApiTakeoffManualPosteAllowedResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "allowed"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "CreateAffaireTakeoffManualPosteProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "CreateAffaireTakeoffManualPosteRequest": {
+        "type": "object",
+        "properties": {
+          "intent_key": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "measurement_basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "qualifiers": {
+            "default": {},
+            "type": "object",
+            "properties": {
+              "network": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "material": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "diameter": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            },
+            "additionalProperties": false
+          },
+          "section_of_item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "intent_key",
+          "job_id",
+          "label",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffManualPosteResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "item_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "answer_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "list_revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "replayed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "item_id",
+              "answer_id",
+              "list_revision",
+              "replayed"
             ],
             "additionalProperties": false
           }

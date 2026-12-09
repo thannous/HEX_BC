@@ -18,7 +18,9 @@ import styles from "./item-detail.module.css";
  * is never read as the plan shown's.
  */
 export type ItemDetailPosteRow = { itemId: string; label: string; state: string; sign: StateSignKind | null; quantity: string | null;
-  plans?: number };
+  plans?: number;
+  /** A poste the member added on this plan (« Nouveau poste »): said under its quantity, « à la main ». */
+  manual?: boolean };
 
 /** The sign of an item's state: validated once accepted, entered by hand, to decide, or failed. */
 export function itemDetailPosteSign(line: ItemDetailLine, decided: boolean): StateSignKind | null {
@@ -93,7 +95,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
           aria-activedescendant={selected ? `poste-detail-${itemId}` : undefined} className={styles.postes}>
           {rows.map((row) => (
             <li key={row.itemId} id={`poste-detail-${row.itemId}`} role="option" aria-selected={row.itemId === itemId}
-              title={`${row.label} · ${row.state}${row.plans && row.plans > 1
+              title={`${row.label} · ${row.state}${row.manual ? " · ajouté à la main" : ""}${row.plans && row.plans > 1
                 ? ` · ${uiFill(uiText("total de {count} plans"), { count: row.plans })}` : ""}`}
               onClick={() => { if (row.itemId !== itemId) onOpen(row.itemId); list.current?.focus(); }}
               className={cn(workspaceContent.row, styles.posteRow, styles.twoLines, row.itemId === itemId && workspaceContent.rowSelected)}>
@@ -101,6 +103,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
               <span className="sr-only">{row.state}</span>
               <span className="flex flex-col items-end text-end">
                 <span className="typo-data">{row.quantity ?? "—"}</span>
+                {row.manual ? <span className="typo-meta" data-testid="poste-ajoute-a-la-main">à la main</span> : null}
                 {row.plans && row.plans > 1 ? <span className="typo-meta"><UiText value="{count} plans" values={{ count: row.plans }} /></span> : null}
               </span>
               <span className={styles.sign}>{row.sign ? <StateSign kind={row.sign} /> : null}</span>

@@ -134,7 +134,7 @@ function bringMark(frame: CountMarksPlanFrame | null,
 }
 
 export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion, sentRevision,
-  onRefused, showPage, symbolSearchItemId, defaultPanelOpen = true, children }: {
+  onRefused, showPage, symbolSearchItemId, defaultPanelOpen = true, armAddFor = null, onArmed, children }: {
   projectId: string;
   answer: CountMarksAnswer | null;
   page: number;
@@ -162,6 +162,13 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   symbolSearchItemId?: string;
   /** Whether the marks' panel starts open (a workspace folds it); a guided symbol review in progress, whose keys live there, opens it. */
   defaultPanelOpen?: boolean;
+  /**
+   * « Nouveau poste »: the answer just created by hand. Once it is the one shown, its marks read and its page drawn, the
+   * window opens and the pointing starts, as « Ajouter un repère » starts it: the next touch on the plan places its first
+   * mark. Told once it started (`onArmed`); an answer that cannot be pointed (no right, another page drawn) waits.
+   */
+  armAddFor?: string | null;
+  onArmed?: () => void;
   children: ReactNode;
 }) {
   const reader = useMemo(() => given ?? createCountMarksReader(projectId), [given, projectId]);
@@ -910,6 +917,16 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const sentRevisionChanged = current && sentRevision !== undefined && current.view.revision !== sentRevision;
   const status: CountMarksStatus = !answer ? "none" : refused ? "refused" : !inScope ? "outside" : sentRevisionChanged ? "sent-changed"
     : current ? "ready" : failure === "error" ? "error" : failure === "changing" ? "changing" : "loading";
+
+  // « Nouveau poste »: the poste just created is pointed as soon as it can be, once.
+  const armable = Boolean(armAddFor) && armAddFor === answerId && status === "ready" && canEdit && Boolean(drawn) && !pointingBlocked;
+  const setPanelOpen = panel.set;
+  useEffect(() => {
+    if (!armable) return;
+    onArmed?.();
+    setPanelOpen(true);
+    startAdd();
+  }, [armable, onArmed, setPanelOpen, startAdd]);
 
   const value: CountMarksContextValue = {
     status, answer, page, loaded: current, reloading, readFailed: failure !== null, shown, removed, draft, staleEntries, askWords, activeId, mode, question,
