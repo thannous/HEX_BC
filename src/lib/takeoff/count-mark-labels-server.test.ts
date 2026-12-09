@@ -138,14 +138,15 @@ describe("what a reading's job locates", () => {
   });
 
   it("lets the fallback terms of an answer add no more places over all its pages than its counted quantity", async () => {
-    // Two plain « WC » on each page, an observation quoting nothing on each: a quantity of 3 takes page 1's two, and page 2's
-    // two would pass it.
-    const answers = [{ itemId: "a", label: "WC suspendu (fictif)", quantity: 3, observations: [
+    // Three plain « WC » on each page, an observation quoting nothing on each: a quantity of 2 (with its surplus of 2) takes
+    // page 1's three, and page 2's three would pass it.
+    const answers = [{ itemId: "a", label: "WC suspendu (fictif)", quantity: 2, observations: [
       { ordinal: 1, page: 1, evidence: "Deux appareils fictifs", confidence: 0.9 },
       { ordinal: 2, page: 2, evidence: "Deux autres appareils fictifs", confidence: 0.9 }] }];
     const result = await locateLabelGeneration({ bytes: await pdfOf(2), answers, deadline: 60_000, clock: () => 0,
-      extract: pageWith([run("WC", 100, 100), run("WC", 400, 300)]), readImages: async () => ({ texts: [], complete: true, failure: null }) });
-    expect(result.generation?.marks.map((mark) => mark.page)).toEqual([1, 1]);
+      extract: pageWith([run("WC", 100, 100), run("WC", 400, 300), run("WC", 250, 200)]),
+      readImages: async () => ({ texts: [], complete: true, failure: null }) });
+    expect(result.generation?.marks.map((mark) => mark.page)).toEqual([1, 1, 1]);
     expect(result.located.get("a")).toEqual(new Set([1]));
   });
 

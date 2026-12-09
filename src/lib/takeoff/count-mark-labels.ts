@@ -355,6 +355,13 @@ export type LabelMark = { page: number; x: number; y: number; box?: [number, num
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
 /**
+ * The places an answer's fallback terms may add beyond its counted quantity, once over all its pages (owner decision of
+ * 2026-12-09): a poste of one unit found at two or three places is still proposed there, the member keeping the right
+ * one, so that choosing it lands on the element.
+ */
+export const FALLBACK_SURPLUS = 2;
+
+/**
  * The label proposals of one page of one item: each occurrence a mark, holding one proposal per observation that cites it
  * (at most eight, the publication's bound), in the page's frame (its visible width and height at scale 1). A page that
  * is not readable (labelPageReadable) gives none. `located`: the observations a kept proposal names. An occurrence read in
@@ -362,7 +369,8 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
  * observation's and the word's.
  *
  * An observation that cites no term of its own (its poste's fallback terms: owner decision of 2026-12-09) comes after the
- * others, and proposes only when the places it would add fit in `fallbackAllowance`: what is left of the answer's counted
+ * others, and proposes only when the places it would add fit in `fallbackAllowance` plus FALLBACK_SURPLUS (the allowance
+ * may go below zero, so the surplus is spent once per answer): the allowance is what is left of the answer's counted
  * quantity once its fallback observations of other pages took theirs (locateLabelGeneration). A place another
  * observation already proposes, or a line of a label of several lines already marked, adds none and is joined. Otherwise
  * it proposes nothing (the poste stays to locate by hand); so does it without an allowance. `fallbackAdded`: the places
@@ -388,7 +396,7 @@ export function labelPageMarks(input: { extraction: VectorPageExtraction; frame:
       || (fallback && hit.stack !== undefined && mark.stacks.has(hit.stack)));
     if (fallback) {
       const added = hits.filter((hit) => !markedBy(hit)).length;
-      if (allowance === null || !(added <= allowance)) continue;
+      if (allowance === null || !(added <= allowance + FALLBACK_SURPLUS)) continue;
       allowance -= added;
       fallbackAdded += added;
     }

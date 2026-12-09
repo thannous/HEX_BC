@@ -129,6 +129,13 @@ describe("the label locator on a vector page", () => {
     expect(locate(sheet(plain(2)), [observation("Deux appareils fictifs")]).marks).toEqual([]);
   });
 
+  it("proposes the fallback places of a poste of one unit found at two places, not at four", () => {
+    // Two places for one: both proposed, the member keeps the right one (FALLBACK_SURPLUS). Four: none.
+    const plain = (count: number) => Array.from({ length: count }, (_, index) => text("WC", 100 + 100 * index, 300));
+    expect(locate(sheet(plain(2)), [observation("Un appareil fictif")], undefined, 1).marks).toHaveLength(2);
+    expect(locate(sheet(plain(4)), [observation("Un appareil fictif")], undefined, 1).marks).toEqual([]);
+  });
+
   it("lets the fallback join a label of several lines another observation already marked on another of its lines", () => {
     // One label on two lines: the reading quoted its second line, the poste's own terms find its first.
     const page = sheet([...stacked(["WC", "réf R99"], 100, 100), text("WC", 500, 400)]);
