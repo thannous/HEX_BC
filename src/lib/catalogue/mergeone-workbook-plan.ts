@@ -409,15 +409,19 @@ function planArticles(
     const notes: string[] = [];
     const label = reference ?? designation ?? `Ligne ${line.row}`;
 
+    let existing: PlanProduct | undefined;
+    // Homonymous families: an existing article keeps its own family while the cell still names it.
+    const ownFamily = id ? productsById.get(id)?.supply_type_id ?? null
+      : reference ? productsByReference.get(normalizedReference(reference))?.supply_type_id ?? null : null;
     let familyId: string | null = null;
     if (familyText) {
       const family = familiesByKey.get(workbookKey(familyText));
-      if (family === undefined) errors.push(`Famille inconnue : « ${familyText} ». Choisissez une valeur de l’onglet Listes.`);
+      if (ownFamily && workbookKey(familyName.get(ownFamily) ?? "") === workbookKey(familyText)) familyId = ownFamily;
+      else if (family === undefined) errors.push(`Famille inconnue : « ${familyText} ». Choisissez une valeur de l’onglet Listes.`);
       else if (family === null) errors.push(`Plusieurs familles s’appellent « ${familyText} ».`);
       else familyId = family.id;
     }
 
-    let existing: PlanProduct | undefined;
     if (id) {
       existing = productsById.get(id);
       if (!existing) errors.push(NOT_IN_COMPANY);

@@ -267,6 +267,16 @@ describe("planCatalogueSheets: tariffs", () => {
     expect(created.sheets[0].rows[0].errors).toContain("Plusieurs fournisseurs s’appellent « Comptoir Démo ».");
   });
 
+  it("reimports an article whose family shares its name with another, and refuses that name for a new article", () => {
+    const homonyms = snapshot({ families: [
+      { id: ID.family, name: "Démo Tube" }, { id: "0f000000-0000-4000-8000-000000000009", name: "démo tube" },
+    ] });
+    expect(planCatalogueSheets({ articles: [article(2, TUBE_AS_EXPORTED)] }, homonyms, newId).sheets[0].counts)
+      .toEqual({ created: 0, updated: 0, unchanged: 1, errors: 0 });
+    const other = planCatalogueSheets({ articles: [article(2, { ...TUBE_AS_EXPORTED, id: null, reference: "DEMO-NEUF" })] }, homonyms, newId);
+    expect(other.sheets[0].rows[0].errors).toContain("Plusieurs familles s’appellent « Démo Tube ».");
+  });
+
   it("refuses to price a metre with the saved conversion of a six-metre bar", () => {
     const converted = price({ unit: "barre", unit_price_cents: 6000, estimate_units_per_purchase_unit: 6 });
     const row = { ...PRICE_AS_EXPORTED, unit: "ml", unit_price: 10 };
