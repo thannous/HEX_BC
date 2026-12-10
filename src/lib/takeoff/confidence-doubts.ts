@@ -11,6 +11,8 @@
 // CLASS_FROM_RULE (TI-704, 4/12/2026) is computed and not retained: no key judged on the drawing or on the generator
 // carries it (on the development plans the keys that do are judged on the devis, and each of their lines already has
 // a retained doubt). The retained set is unchanged, and so is the version.
+// CLASS_FROM_MEMBER (TI-662, 10/12/2026) is computed and not retained: a member said the network of the pen on this plan
+// page (« Couleur du réseau »), and the line shows it; the retained set is unchanged, and so is the version.
 
 export const CONFIDENCE_RULE_VERSION = 3;
 
@@ -30,6 +32,7 @@ export const CONFIDENCE_DOUBT_CODES = [
   "LABEL_CROSSING_AMBIGUOUS",
   "CLASS_FROM_MODEL",
   "CLASS_FROM_RULE",
+  "CLASS_FROM_MEMBER",
 ] as const;
 export type ConfidenceDoubtCode = (typeof CONFIDENCE_DOUBT_CODES)[number];
 
@@ -59,6 +62,7 @@ export const CONFIDENCE_DOUBT_LABELS: Record<ConfidenceReasonCode, string> = {
   LABEL_CROSSING_AMBIGUOUS: "Une flèche de diamètre aboutit au croisement de deux conduites. Vérifiez le tronçon qu’elle désigne.",
   CLASS_FROM_MODEL: "Réseau classé par un modèle.",
   CLASS_FROM_RULE: "Réseau classé par une règle de dessin : même couleur qu’un réseau reconnu, ou tracé le long de lui.",
+  CLASS_FROM_MEMBER: "Couleur du réseau associée par un membre sur cette page du plan.",
   RULE_NOT_APPLIED: "Lecture antérieure à la règle de confiance : relisez le plan pour établir son niveau.",
 };
 

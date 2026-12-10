@@ -43,13 +43,11 @@ import { SharedBandsBar } from "@/components/takeoff/shared-bands/SharedBandsBar
 import { SharedBandsLayer } from "@/components/takeoff/shared-bands/SharedBandsLayer";
 import { SharedBandsScope } from "@/components/takeoff/shared-bands/SharedBandsScope";
 import { useReadingBandSignal } from "@/components/takeoff/shared-bands/useReadingBandSignal";
-import { useVectorOfferBand } from "@/components/takeoff/shared-bands/useVectorOfferBand";
-import { noteWithBandSentence } from "@/lib/takeoff/shared-bands/bands";
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
-import { formatHandFigure, handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
-import { vectorLengthNote, vectorLengthOffer, type VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
-import { useVectorRun, VectorLengthRetainAction, VectorRunLayer } from "@/components/takeoff/item-detail/VectorLengthRetain";
+import { handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
+import type { VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
+import { useReadingLength } from "@/components/takeoff/item-detail/ItemDetailReadingLength";
 import {
   PosteVerticalLinksDialog, PosteVerticalPartSection, useVerticalLinksCounts,
 } from "@/components/takeoff/item-detail/PosteVerticalLinks";
@@ -1058,42 +1056,22 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     ...handMeasureRetain({ line, planKey: handPlan.key, canReview: canReview && Boolean(onGesture), offered: entryOffered }),
     onRetain: (prefill) => retainLatest.current(prefill),
   } : null), [canReview, entryOffered, handOn, handPlan, handTarget, line, onGesture]);
-  // « Retenir cette longueur »: the one vector length of this plan the poste may retain in one tap (vector-length-offer.ts),
-  // where the hand measures may retain here, on the current reading shown, not yet decided nor sent. Its run is drawn on
-  // the plan while it is offered; the tap brings it into view and opens the same entry as the hand measures' « Retenir ».
-  const vectorOffer = !hasPlanAreas && handRetain && !handRetain.refusal && line && !itemPlansRetained(line) && choice.kind === "reading" && choice.current
-    && !choice.reading.sent && !choice.reading.decision && answer && view?.reading?.jobId === answer.jobId && view.plan.planFileId
-    ? vectorLengthOffer(answer, line.expectedUnit) : null;
-  const { run: vectorRun, recheck: recheckVectorRun } = useVectorRun(vectorOffer && answer && view?.plan.planFileId
-    ? { viewer: String(readerIdentity(reader)), jobId: answer.jobId, planFileId: view.plan.planFileId, offer: vectorOffer, version } : null);
-  // What the offer shown is of: the poste, its answer (its reading), the plan and the vector observation.
-  const vectorOfferShown = vectorOffer ? `${itemId}|${answer?.answerId ?? ""}|${view?.plan.key ?? ""}|${vectorOffer.observationId}` : null;
-  // A shared band this sheet does not count leaves the part of the run inside it out of the entry it opens.
-  const vectorBand = useVectorOfferBand(projectId, view?.plan.contentSha256 ?? null, vectorOffer, vectorRun);
-  // The other lengths of the reading only say what of them lies in such a band: they are not recalculated.
-  const readingBand = useReadingBandSignal({ projectId, planContentSha256: view?.plan.contentSha256 ?? null, viewer: String(readerIdentity(reader)),
-    jobId: answer?.jobId ?? null, planFileId: view?.plan.planFileId ?? null, observations: answer?.observations ?? null, skip: Boolean(vectorBand) });
-  const latestVectorOffer = useRef<string | null>(null);
-  latestVectorOffer.current = vectorOfferShown;
+  // « Retenir cette longueur » and « Couleur du réseau » (ItemDetailReadingLength): where the hand measures may retain here,
+  // on the current reading shown, not yet decided nor sent. A run offered is drawn on the plan; its tap brings it into view
+  // and opens the same entry as the hand measures' « Retenir ».
   const showVectorLength = (offer: VectorLengthOffer) => {
     go({ page: offer.page, observationId: offer.observationId, answerId: answer?.answerId ?? null });
     aimAt({ itemId, page: offer.page, observationId: offer.observationId, document: planDocument(answer?.jobId, view?.plan.planFileId) });
   };
-  const vectorLength = vectorOffer ? <VectorLengthRetainAction offer={vectorOffer} run={vectorRun} primary={!reviewAction}
-    onShow={() => showVectorLength(vectorOffer)}
-    onRetain={() => {
-      showVectorLength(vectorOffer);
-      // The line read again first: one excluded or corrected in the review meanwhile is never prefilled. The offer is the
-      // one of the poste, reading and plan shown at the tap: once the member turned to another, the read opens nothing.
-      const tapped = vectorOfferShown;
-      void recheckVectorRun().then((still) => {
-        if (!still || latestVectorOffer.current !== tapped) return;
-        const note = vectorLengthNote(vectorOffer, vectorRun?.status === "located" ? vectorRun.label : null);
-        retainLatest.current({ quantity: formatHandFigure(vectorBand?.quantity ?? vectorOffer.quantity), unit: vectorOffer.unit,
-          note: vectorBand ? noteWithBandSentence(note, vectorBand.sentence) : note,
-          origin: "Longueur du tracé vectoriel de ce plan, surlignée sur le plan." });
-      });
-    }} /> : null;
+  const readingLength = useReadingLength({ itemId, projectId, viewer: String(readerIdentity(reader)), version, line,
+    answer: !hasPlanAreas && handRetain && !handRetain.refusal && line && !itemPlansRetained(line) && choice.kind === "reading"
+      && choice.current && !choice.reading.sent && !choice.reading.decision && answer && view?.reading?.jobId === answer.jobId ? answer : null,
+    plan: view ? { key: view.plan.key, planFileId: view.plan.planFileId ?? null, contentSha256: view.plan.contentSha256 ?? null } : null,
+    primary: !reviewAction, show: showVectorLength, retain: (prefill) => retainLatest.current(prefill) });
+  const { vectorLength, vectorBand } = readingLength;
+  // The other lengths of the reading only say what of them lies in such a band: they are not recalculated.
+  const readingBand = useReadingBandSignal({ projectId, planContentSha256: view?.plan.contentSha256 ?? null, viewer: String(readerIdentity(reader)),
+    jobId: answer?.jobId ?? null, planFileId: view?.plan.planFileId ?? null, observations: answer?.observations ?? null, skip: Boolean(vectorBand) });
   // « Liaisons verticales » (PosteVerticalLinks): the tool's own rule, whatever the poste's readings, decisions or sends: a
   // takeoff operator, a poste in a metric length or counted in units, the affaire's rubric holding a vertical. Its dialog
   // opens over this screen, for the poste it was opened on, and writes the part itself; the poste is read again after.
@@ -1370,6 +1348,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             itemId={line.itemId} label={line.label} onRemoved={posteRemoved} /> : null}
           showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
           vectorLength={vectorLength}
+          colorNetwork={readingLength.colorPanel}
           verticalLinks={verticalOffered && tableScope.kind === "affaire" && !line.verticalPart?.active ? () => setVerticalFor(itemId) : null}
           verticalPart={verticalPart}
           measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading ? (
@@ -1523,7 +1502,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                         <HandMeasuresLayer frame={frame} /><PlanShapesLayer frame={frame} />
                         {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
                         <SharedBandsLayer frame={frame} />
-                        {vectorOffer ? <VectorRunLayer frame={frame} page={vectorOffer.page} run={vectorRun} /> : null}
+                        {readingLength.layer(frame)}
                         <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
                       </Fragment>
                     </>
