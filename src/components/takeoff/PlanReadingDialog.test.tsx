@@ -21,6 +21,24 @@ afterEach(() => {
   sessionStorage.clear();
   vi.clearAllMocks();
 });
+
+it("annonce le coût de la relecture des deux plans et scelle les pages de chacun à la confirmation", async () => {
+  launch.mockResolvedValue({ ok: true, data: { outcome: "admitted" } });
+  const second = { ...row, id: "33333333-3333-4333-8333-333333333333", name: "Feuille B", pages: [2] };
+  render(<PlanReadingDialog projectId={plan} rows={[row, second]} sheet={sheet} all
+    title="Tout relire" onClose={vi.fn()} onDone={vi.fn()} />);
+  expect(screen.getByText(/Les 2 plans du dossier seront relus/)).toBeVisible();
+  expect(screen.getByText(/Coût facturé par clé API : 0 €/)).toBeVisible();
+  expect(screen.getByLabelText(/Consigne du chiffreur/)).toHaveValue("");
+  fireEvent.change(screen.getByLabelText(/Feuille A/), { target: { value: "1" } });
+  fireEvent.change(screen.getByLabelText(/Consigne du chiffreur/), { target: { value: "Relever les dalles." } });
+  expect(launch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirmer la lecture" }));
+  await waitFor(() => expect(launch).toHaveBeenCalledWith(expect.objectContaining({
+    planFileIds: [plan, second.id],
+    choices: expect.objectContaining({ instruction: "Relever les dalles.", pages: { [plan]: [1], [second.id]: [2] } }),
+  })));
+});
 const plan = "11111111-1111-4111-8111-111111111111";
 const item = "22222222-2222-4222-8222-222222222222";
 const choices = {
