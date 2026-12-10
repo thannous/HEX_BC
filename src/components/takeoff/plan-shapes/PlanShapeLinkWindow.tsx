@@ -4,7 +4,6 @@ import { useEffect, useId, useMemo, useRef, useState, type ComponentProps } from
 import { useSWRConfig } from "swr";
 
 import { fetchItemListSnapshot } from "@/components/takeoff/AddManualPosteDialog";
-import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { createTracePickPoste } from "@/components/takeoff/trace-pick/createTracePickPoste";
 import { TracePickWindow } from "@/components/takeoff/trace-pick/TracePickWindow";
 import { Alert } from "@/components/ui/alert";
@@ -43,7 +42,6 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
   createJob: string | null;
 }) {
   const shapes = usePlanShapes();
-  const hand = useHandMeasuresScope();
   const { mutate } = useSWRConfig();
   const ids = useId();
   const linkingId = shapes?.linking ?? null;
@@ -108,11 +106,11 @@ export function PlanShapeLinkWindow({ projectId, canReview, createJob }: {
   const planTakes = !createJob ? false : allowed?.job === createJob ? allowed.value : null;
   const createReady = planTakes === true || planTakes === false || Boolean(created) || written !== null;
 
-  // The postes whose plan was sent: the shapes' own (their shapes) and the tracés' (the copy's), when they are read.
-  const sent = useMemo(() => [...(shapes?.view?.sentItemIds ?? []), ...(hand?.view?.sentItemIds ?? [])],
-    [hand?.view?.sentItemIds, shapes?.view?.sentItemIds]);
+  // The postes whose quantity on this plan was sent, every one the shapes' reader names (with or without shapes): no
+  // shape is linked to them.
+  const sent = shapes?.view?.sentItemIds;
   const postes = list.status === "ready" ? list.postes : null;
-  const choices = useMemo(() => (postes ? planShapeLinkPostes(postes, { shown: shapes?.itemId ?? null, sent, query }) : []),
+  const choices = useMemo(() => (postes ? planShapeLinkPostes(postes, { shown: shapes?.itemId ?? null, sent: sent ?? [], query }) : []),
     [postes, query, sent, shapes?.itemId]);
   const current = shape?.itemId?.toLowerCase() ?? null;
   const chosen = choices.find((poste) => poste.itemId === selected)

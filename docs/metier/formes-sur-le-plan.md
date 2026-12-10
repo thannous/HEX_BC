@@ -29,9 +29,12 @@ poste (« Compter une forme »), jamais par elle-même.
 - Une forme posée est « à rattacher » : sans poste, elle se voit en tirets
   depuis tous les postes de ce plan.
 - Une forme rattachée ne se voit que sur son poste, dans le type de trait
-  choisi. Celle d'un poste supprimé de la liste redevient « à rattacher ».
+  choisi. Celle d'un poste supprimé de la liste, ou absent de sa dernière
+  révision (DPGF), redevient « à rattacher » et ne peut plus y être rattachée.
 - Les formes vivent sur la copie exacte du plan des tracés (lecture scellée ou
-  préparation confirmée), page par page, 300 au plus par page.
+  préparation confirmée), page par page, 300 au plus par page. Sur un plan cadré
+  par un périmètre, elles attendent que le PDF affiché soit vérifié, puis se
+  posent sur toute la page : elles repèrent sans mesurer.
 
 ## Choisir une forme
 
@@ -48,8 +51,9 @@ poste (« Compter une forme »), jamais par elle-même.
 ## Rattacher une forme
 
 - « Rattacher la forme » liste les postes de la liste, toutes unités, le poste
-  affiché en tête, sauf ceux dont le plan a été envoyé au devis ; « Rechercher un
-  poste » filtre sur la désignation et les chapitres.
+  affiché en tête, sauf ceux dont la quantité sur ce plan a été envoyée au devis,
+  avec ou sans formes ; « Rechercher un poste » filtre sur la désignation et les
+  chapitres.
 - « Créer un poste… » propose le libellé de la forme, une unité comptée (u, pce,
   ens, lot), m ou m², puis rattache la forme. Le poste est créé comme par
   « [Tracer puis choisir](tracer-puis-choisir.md) » : lu sur ce plan quand son
@@ -65,16 +69,25 @@ poste (« Compter une forme »), jamais par elle-même.
   repères (« Repères du poste »). Près d'un repère retenu, la question « même
   objet ou distinct ? » vient d'abord.
 - « Compter cette forme » fait de même pour une forme déjà rattachée ; une forme
-  dont le cadre contient déjà un repère vivant du poste est dite « Comptée ».
+  dont le cadre contient un repère retenu du poste est dite « Comptée ». Un
+  repère proposé dans le cadre renvoie à « Repères du poste » ; sur une page dont
+  les repères ne sont pas tous lus, la forme ne se compte pas d'ici.
+- Le repère n'est ajouté que si le membre est resté sur le même poste et la même
+  page pendant le rattachement.
 - Retirer ou détacher la forme ne retire pas son repère.
 
 ## Outil grisé
 
 Sa raison s'affiche au survol, au focus et au toucher : celles de « [Tracer puis
 choisir](tracer-puis-choisir.md) », le rôle en lecture seule (opérateur du métré
-de l'affaire requis), l'affaire archivée, une page affichée autre que celle où
-les formes ont été posées, une géométrie de page inconnue. Après une lecture
-échouée, un appui sur « Forme » relit les formes.
+de l'affaire requis), l'affaire archivée, le module Métré désactivé pour
+l'entreprise, le PDF d'un plan cadré non vérifié, une page affichée autre que
+celle où les formes ont été posées, une géométrie de page inconnue. Après une
+lecture échouée, un appui sur « Forme » relit les formes.
 
-Chaque geste est une commande, sous la révision de la page : une page changée
-entre-temps est relue et le geste rejoué une fois.
+Chaque geste est une commande, sous la révision de la page, l'une après l'autre
+dans l'ordre des gestes : une page changée entre-temps par quelqu'un d'autre est
+relue et le geste rejoué une fois, sauf si la forme visée a changé (le geste est
+alors abandonné). Une réponse perdue renvoie la même commande, qui ne pose rien
+deux fois. Changer de page efface la carte : « Annuler » ou « Rétablir » ne
+s'applique qu'à la page où le geste a été fait.

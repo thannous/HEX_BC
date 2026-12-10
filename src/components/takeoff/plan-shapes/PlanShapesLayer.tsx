@@ -65,7 +65,8 @@ function DrawnShape({ kind, box, width, height, stroke, dashed, selected, testId
     <g data-testid={testId} data-shape={shapeId} data-kind={kind} data-dashed={dashed || undefined}>
       {selected ? <Outline {...common} stroke={SELECTION} strokeWidth={stroke.width + 10} strokeDasharray="4 4" strokeOpacity={0.55} /> : null}
       <Outline {...common} stroke={HALO} strokeWidth={stroke.width + 4} strokeOpacity={0.85} />
-      <Outline {...common} stroke={stroke.colour} strokeWidth={stroke.width}
+      {/* Round caps, as the tracés have them: the zero-length dashes of « Pointillés » are their dots. */}
+      <Outline {...common} stroke={stroke.colour} strokeWidth={stroke.width} strokeLinecap="round"
         strokeDasharray={dashed ? UNLINKED_DASH : planTraceDash(stroke.pattern, stroke.width)} />
     </g>
   );
@@ -86,6 +87,7 @@ function ShapeCard({ shape, poste, at }: { shape: PlanShapeView; poste: string |
   if (!shapes) return null;
   const frozen = shapes.frozen(shape);
   const editable = shapes.canEdit && !frozen;
+  const counting = shapes.countState(shape);
   const changed = (draft.trim() || null) !== shape.label;
   const save = () => {
     if (!changed || shapes.busy) return;
@@ -117,8 +119,12 @@ function ShapeCard({ shape, poste, at }: { shape: PlanShapeView; poste: string |
         </form>
       ) : shape.label ? <p className="px-1">« {shape.label} »</p> : null}
       {frozen ? <p className="px-1 text-muted-foreground">{PLAN_SHAPE_SENTENCES.frozen}</p> : null}
-      {shapes.countable(shape) && shapes.counted(shape) ? (
-        <p className="px-1 text-muted-foreground" data-testid="formes-comptee">Comptée : un repère du poste est dans la forme.</p>
+      {counting === "counted" ? (
+        <p className="px-1 text-muted-foreground" data-testid="formes-comptee">Comptée : un repère retenu du poste est dans la forme.</p>
+      ) : counting === "proposed" || counting === "partial" ? (
+        <p className="px-1 text-muted-foreground" data-testid="formes-comptage">
+          {counting === "proposed" ? PLAN_SHAPE_SENTENCES.proposedInside : PLAN_SHAPE_SENTENCES.partial}
+        </p>
       ) : null}
       <div className="flex flex-wrap justify-end gap-1">
         {editable ? (
@@ -132,7 +138,7 @@ function ShapeCard({ shape, poste, at }: { shape: PlanShapeView; poste: string |
                 Détacher
               </Button>
             ) : null}
-            {shapes.countable(shape) && !shapes.counted(shape) ? (
+            {counting === "count" ? (
               <Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => shapes.count(shape.id)}>Compter cette forme</Button>
             ) : null}
             <Button size="xs" variant="outline" className="pointer-coarse:h-11" disabled={shapes.busy} onClick={() => shapes.remove(shape.id)}>

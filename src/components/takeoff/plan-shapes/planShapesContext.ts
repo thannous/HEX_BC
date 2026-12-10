@@ -57,8 +57,13 @@ export type PlanShapesContextValue = {
   setFrame: (frame: PlanShapesFrame | null) => void;
   tool: boolean;
   setTool: (on: boolean) => void;
-  /** Whether another tool has the plan (a hand measure, a mark's placement): the shapes then take no pointer. */
+  /**
+   * Whether another tool has the plan (a hand measure, a mark's placement, the search's rectangle, « Symboles identiques »
+   * armed): the shapes then take no pointer.
+   */
   planTaken: boolean;
+  /** « Symboles identiques » says it is armed (or no longer): a tap goes to the symbol under a shape, never to the shape. */
+  setYielding: (on: boolean) => void;
   kind: PlanShapeKind;
   setKind: (kind: PlanShapeKind) => void;
   /** Poses a shape of the kind chosen, « à rattacher », on the page shown. */
@@ -78,10 +83,13 @@ export type PlanShapesContextValue = {
    * shown counted in pieces, the shape is counted at once (count). The window says a refusal; the card, the outcome.
    */
   attach: (id: string, itemId: string | null, label?: string | null) => Promise<PlanShapesWrite>;
-  /** Whether a shape may be counted here: linked to the poste shown, counted in pieces, its marks open on this page. */
-  countable: (shape: PlanShapeView) => boolean;
-  /** Whether a live mark of the poste lies within the shape on this page: it is counted already (one mark per shape). */
-  counted: (shape: PlanShapeView) => boolean;
+  /**
+   * What counting a shape is here, for a shape linked to the poste shown counted in pieces, its marks open on this page
+   * (null otherwise): `count` it may be counted; `counted` a retained mark of the poste lies within it (one mark per
+   * shape); `proposed` a proposed mark lies within it, to verify rather than add a second one; `partial` the page's marks
+   * are not all read, so a mark within it may be unseen.
+   */
+  countState: (shape: PlanShapeView) => PlanShapeCountState | null;
   /** Adds the poste's mark at the shape's centre, not saved: « 1 par forme » through the marks, never a second count. */
   count: (id: string) => void;
   busy: boolean;
@@ -94,6 +102,8 @@ export type PlanShapesContextValue = {
   /** Reads the shapes again (« Réessayer » after a failed read). */
   retry: () => void;
 };
+
+export type PlanShapeCountState = "count" | "counted" | "proposed" | "partial";
 
 export const PlanShapesContext = createContext<PlanShapesContextValue | null>(null);
 

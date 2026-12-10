@@ -6,10 +6,11 @@
 -- box): [x0, y0, x1, y1], x1 > x0 and y1 > y0. A circle and a diamond are drawn inscribed in their box; the screen gives a
 -- circle a box square on paper. Its label is optional, at most 80 characters, without surrounding blanks. Its poste is
 -- optional: a shape without one is « à rattacher », and linking it to a poste, or to another, or unlinking it, is a
--- gesture of its own, journaled. A poste removed from the list (private.takeoff_list_item_removed) takes no new shape and
--- no new link; its shapes stay linked, as its tracés stay, for the journal (the screen shows them « à rattacher »).
--- Counting a shape linked to a poste counted in pieces goes through a counted mark (a later change), never through this
--- table: nothing here is a quantity.
+-- gesture of its own, journaled. A poste no longer listed (removed from the list, private.takeoff_list_item_removed, or
+-- left out of its latest revision, a revision of the DPGF accepted: private.takeoff_plan_shape_item_listed) takes no new
+-- shape and no new link; its shapes stay linked, as its tracés stay, for the journal (the reader names it among the
+-- removed postes: the screen shows them « à rattacher »). Counting a shape linked to a poste counted in pieces goes
+-- through a counted mark (the screen's), never through this table: nothing here is a quantity.
 --
 -- The page is the counted marks' and the tracés' page of evidence (public.takeoff_count_pages): the same rules as the
 -- tracés' writer decide which copy may receive a shape, in the same order (20261208032108_takeoff_plan_traces.sql,
@@ -27,8 +28,9 @@
 --     shape changes no tracé's value, and a tracé no shape.
 --   - public.takeoff_plan_shape_events: the journal, append-only: added, removed, linked (poste changed, or unlinked),
 --     labelled, before and after, in the command's order.
---   - public.edit_takeoff_plan_shapes: the one writer (the member's session, the operator rule of the tracés).
---   - public.read_takeoff_plan_shapes: the reader of one copy's pages (the affaire's read rule).
+--   - public.edit_takeoff_plan_shapes: the one writer (the member's session, the operator rule of the tracés, the takeoff
+--     module on for the tenant: its flag, or the server's default it is given, as the takeoff's other commands take it).
+--   - public.read_takeoff_plan_shapes: the reader of one copy's pages (the affaire's read rule, the module on).
 --
 -- Frozen: a shape linked to a poste whose quantity on this plan was sent to an estimate
 -- (private.takeoff_plan_trace_item_sent, the tracés' rule) is neither removed, relinked, unlinked nor relabelled, and no
@@ -42,8 +44,11 @@
 --
 -- Locks of the writer, in the takeoff order: the affaire's row for share (a send holds it for no key update: the two
 -- exclude each other, so « sent » is read committed), then, for a copy no answer names, the affaire's preparation for
--- share, then one transaction advisory key per page of evidence (plan, digest, page) for the shapes, then the rows it
--- writes. The right is checked again after the last wait.
+-- share, then, for a command that names a poste, the list's key (private.lock_takeoff_item_list: a revision of the list
+-- and the poste's check exclude each other, as for the retained counts), then one transaction advisory key per page of
+-- evidence (plan, digest, page) for the shapes, then the rows it writes. The right is checked again after the last wait,
+-- with the member's membership then tenant held for share until the commit (private.lock_takeoff_measure_reviewer's
+-- order): a switch of the active tenant, a revocation or a suspension waits for the command, or the command sees it.
 --
 -- Locks of this migration: taken first, in one statement, without waiting (nowait); held for the DDL only. Nothing is
 -- copied or backfilled.
@@ -345,8 +350,20 @@ returns jsonb language sql stable set search_path = '' as $$
     'changed_by', p_shape.changed_by, 'changed_at', p_shape.changed_at)
 $$;
 
--- Whether a poste may receive a shape: listed in this affaire, not removed from the list, its plan not sent. Raises the
--- refusal otherwise.
+-- Whether a poste of the affaire's list is in its latest revision (what every screen reads): a revision of the DPGF
+-- accepted may leave it out, its identity kept. An affaire whose list has no revision recorded keeps its postes.
+create function private.takeoff_plan_shape_item_listed(p_tenant_id uuid, p_project_id uuid, p_item_id uuid)
+returns boolean language sql stable set search_path = '' as $$
+  with latest as (
+    select r.id from public.takeoff_list_revisions r where r.tenant_id = p_tenant_id and r.project_id = p_project_id
+    order by r.revision desc limit 1
+  )
+  select not exists (select 1 from latest) or exists (select 1 from latest l join public.takeoff_list_revision_entries e
+    on e.revision_id = l.id and e.item_id = p_item_id)
+$$;
+
+-- Whether a poste may receive a shape: listed in this affaire, not removed from the list nor left out of its latest
+-- revision (read under the list's key, which the writer holds), its plan not sent. Raises the refusal otherwise.
 create function private.takeoff_plan_shape_check_item(p_tenant_id uuid, p_project_id uuid, p_item_id uuid,
   p_plan_logical_id uuid)
 returns void language plpgsql stable set search_path = '' as $$
@@ -355,7 +372,8 @@ begin
       and i.project_id = p_project_id) then
     raise exception 'TAKEOFF_SHAPES_ITEM_NOT_FOUND' using errcode = 'P0002';
   end if;
-  if private.takeoff_list_item_removed(p_tenant_id, p_project_id, p_item_id) then
+  if private.takeoff_list_item_removed(p_tenant_id, p_project_id, p_item_id)
+      or not private.takeoff_plan_shape_item_listed(p_tenant_id, p_project_id, p_item_id) then
     raise exception 'TAKEOFF_SHAPES_ITEM_REMOVED' using errcode = '55000';
   end if;
   if private.takeoff_plan_trace_item_sent(p_tenant_id, p_project_id, p_item_id, p_plan_logical_id) then
@@ -368,15 +386,17 @@ $$;
 --    revision}: applied (the page's new revision), stale (the revision seen is not the page's: nothing written, its
 --    revision), replayed (the same intention key with the same content: the revision it gave, nothing written).
 --    The right: an operator of the affaire (its admin, or the engineer who owns it; never on an archived affaire), checked
---    again after every wait. Refuses, with nothing written: TAKEOFF_SHAPES_INVALID, _FORBIDDEN, _INTENT_CONFLICT,
---    _PLAN_NOT_FOUND (an add, or a new page, on a copy neither a reading of the affaire sealed nor its confirmed
---    preparation names), _PAGE_GEOMETRY_CONFLICT, _ITEM_NOT_FOUND, _ITEM_REMOVED (a new link to a poste removed from the
---    list), _INVALID also for a new page beyond the plan's last page, _SHAPE_CONFLICT (an identity already used with
+--    again after every wait; the takeoff module on for the tenant (its flag, or p_module_default, the server's own
+--    default). Refuses, with nothing written: TAKEOFF_SHAPES_INVALID, _FORBIDDEN, _DISABLED (the module off),
+--    _INTENT_CONFLICT, _PLAN_NOT_FOUND (an add, or a new page, on a copy neither a reading of the affaire sealed nor its
+--    confirmed preparation names; a gesture on a page registered with another file than the one named, unless that file
+--    is such a copy of the same bytes), _PAGE_GEOMETRY_CONFLICT, _ITEM_NOT_FOUND, _ITEM_REMOVED (a new link to a poste
+--    removed from the list or left out of its latest revision), _INVALID also for a new page beyond the plan's last page, _SHAPE_CONFLICT (an identity already used with
 --    another content, or removed), _SHAPE_NOT_FOUND (on this page; or removed, for a link or a label), _PLAN_SENT (a
 --    shape of a sent poste changed, or a shape linked to one), _LIMIT_EXCEEDED (300 live shapes on the page). A removal of
 --    a shape already removed, an add of a live shape with the same content, a link to its own poste and a label it
 --    already has change nothing (no event) but the revision.
-create function public.edit_takeoff_plan_shapes(p_project_id uuid, p_command jsonb)
+create function public.edit_takeoff_plan_shapes(p_project_id uuid, p_command jsonb, p_module_default boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   actor uuid := (select auth.uid());
@@ -422,6 +442,9 @@ begin
   if tenant is null or private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
     raise exception 'TAKEOFF_SHAPES_FORBIDDEN' using errcode = '42501';
   end if;
+  if coalesce(private.takeoff_module_enabled(tenant, coalesce(p_module_default, false)), false) is not true then
+    raise exception 'TAKEOFF_SHAPES_DISABLED' using errcode = '55000';
+  end if;
   page_value := p_command -> 'page';
   plan_logical := (page_value ->> 'plan_logical_id')::uuid;
   plan_file := (page_value ->> 'plan_file_id')::uuid;
@@ -445,6 +468,12 @@ begin
       and a.plan_logical_id = plan_logical and a.plan_file_id = plan_file and a.plan_content_sha256 = plan_sha) then
     select p.revision into held_revision from public.takeoff_preparations p
     where p.tenant_id = tenant and p.project_id = p_project_id for share;
+  end if;
+  -- A command that names a poste checks it under the list's key: a revision of the list waits for it, or it sees the
+  -- revision (a poste left out of it takes no shape).
+  if exists (select 1 from pg_catalog.jsonb_array_elements(p_command -> 'gestures') g(value)
+      where g.value ->> 'type' in ('add', 'link') and g.value -> 'item_id' <> 'null'::jsonb) then
+    perform private.lock_takeoff_item_list(p_project_id);
   end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(pg_catalog.concat_ws(':', 'takeoff-plan-shapes',
     tenant, p_project_id, plan_logical, plan_sha, page_number), 0));
@@ -497,6 +526,12 @@ begin
       or this_page.height is distinct from given_height) then
     raise exception 'TAKEOFF_SHAPES_PAGE_GEOMETRY_CONFLICT' using errcode = '22023';
   end if;
+  -- A page registered names its copy: the file (and generation) it was registered with, or a copy of the same bytes a
+  -- reading sealed or the preparation names (found above); never another file.
+  if this_page.id is not null and sealed_file is null and (this_page.plan_file_id is distinct from plan_file
+      or (plan_generation is not null and this_page.plan_generation is distinct from plan_generation)) then
+    raise exception 'TAKEOFF_SHAPES_PLAN_NOT_FOUND' using errcode = 'P0002';
+  end if;
   -- The revision seen: a stale one writes nothing (not even the page) and says the page's.
   current_revision := coalesce((select s.revision from public.takeoff_plan_shape_page_states s where s.page_id = this_page.id), 0);
   if current_revision <> seen then
@@ -539,8 +574,12 @@ begin
     raise exception 'TAKEOFF_SHAPES_INTENT_CONFLICT' using errcode = '23505';
   end;
   -- That insert may have waited for another command under the same intention (which then rolled back): the right once
-  -- more, after this last wait.
-  if private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
+  -- more, after this last wait, with the member's membership then tenant held until the commit (a switch of the active
+  -- tenant, a revocation or a suspension waits for this command, or this command sees it).
+  perform 1 from public.tenant_memberships m where m.tenant_id = tenant and m.user_id = actor for share;
+  perform 1 from public.tenants t where t.id = tenant for share;
+  if public.current_tenant_id() is distinct from tenant
+      or private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
     raise exception 'TAKEOFF_SHAPES_FORBIDDEN' using errcode = '42501';
   end if;
 
@@ -656,12 +695,16 @@ $$;
 -- 9. The reader, for the readers of the affaire (null for anyone else): every page of one copy of a plan (its logical
 --    identity and the digest of its bytes) whose shapes have a state, in page order, with its geometry as registered, its
 --    revision and its live shapes (in the order they were posed); the postes among those linked that were removed from
---    the list, and those whose plan was sent (their shapes are frozen).
-create function public.read_takeoff_plan_shapes(p_project_id uuid, p_plan_logical_id uuid, p_plan_content_sha256 text)
+--    the list or left out of its latest revision, and every poste whose quantity on this plan was sent, with or without
+--    shapes (their shapes are frozen, and no shape is linked to them: the window that links a shape leaves them out).
+--    The takeoff module off for the tenant (its flag, or p_module_default), nothing is read.
+create function public.read_takeoff_plan_shapes(p_project_id uuid, p_plan_logical_id uuid, p_plan_content_sha256 text,
+  p_module_default boolean default false)
 returns jsonb language sql stable security definer set search_path = '' as $$
   with reader as (
     select public.current_tenant_id() as tenant_id
     where (select private.can_access_takeoff_scope(public.current_tenant_id(), p_project_id, null, false))
+      and coalesce(private.takeoff_module_enabled(public.current_tenant_id(), coalesce(p_module_default, false)), false)
   ), pages as materialized (
     select g.id, g.page, g.geometry_version, g.view_box, g.rotation, g.user_unit, g.width, g.height, g.plan_file_id,
       g.plan_generation, s.revision
@@ -674,10 +717,16 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     where s.removed_at is null and s.item_id is not null
   )
   select pg_catalog.jsonb_build_object('plan_logical_id', p_plan_logical_id, 'plan_content_sha256', p_plan_content_sha256,
-    'sent_item_ids', coalesce((select pg_catalog.jsonb_agg(i.item_id order by i.item_id) from postes i
-      where private.takeoff_plan_trace_item_sent(r.tenant_id, p_project_id, i.item_id, p_plan_logical_id)), '[]'::jsonb),
+    'sent_item_ids', coalesce((select pg_catalog.jsonb_agg(c.item_id order by c.item_id) from (
+        select p.item_id from public.takeoff_item_send_parts p where p.tenant_id = r.tenant_id and p.project_id = p_project_id
+          and p.plan_logical_id = p_plan_logical_id and p.state = 'live'
+        union
+        select a.item_id from public.takeoff_item_answers a where a.tenant_id = r.tenant_id and a.project_id = p_project_id
+          and a.plan_logical_id = p_plan_logical_id and not a.comparison_only) c
+      where private.takeoff_plan_trace_item_sent(r.tenant_id, p_project_id, c.item_id, p_plan_logical_id)), '[]'::jsonb),
     'removed_item_ids', coalesce((select pg_catalog.jsonb_agg(i.item_id order by i.item_id) from postes i
-      where private.takeoff_list_item_removed(r.tenant_id, p_project_id, i.item_id)), '[]'::jsonb),
+      where private.takeoff_list_item_removed(r.tenant_id, p_project_id, i.item_id)
+        or not private.takeoff_plan_shape_item_listed(r.tenant_id, p_project_id, i.item_id)), '[]'::jsonb),
     'pages', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('page', g.page, 'revision', g.revision,
         'geometry', pg_catalog.jsonb_build_object('version', g.geometry_version, 'view_box', pg_catalog.to_jsonb(g.view_box),
           'rotation', g.rotation, 'user_unit', g.user_unit, 'width', g.width, 'height', g.height),
@@ -695,12 +744,12 @@ begin
   foreach routine in array array['private.takeoff_plan_shape_box(jsonb)', 'private.takeoff_plan_shape_label_ok(jsonb)',
     'private.takeoff_plan_shape_item_ok(jsonb)', 'private.takeoff_plan_shape_command_well_formed(jsonb)',
     'private.takeoff_plan_shape_document(public.takeoff_plan_shapes)',
-    'private.takeoff_plan_shape_check_item(uuid, uuid, uuid, uuid)']
+    'private.takeoff_plan_shape_check_item(uuid, uuid, uuid, uuid)', 'private.takeoff_plan_shape_item_listed(uuid, uuid, uuid)']
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', routine);
   end loop;
-  foreach routine in array array['public.edit_takeoff_plan_shapes(uuid, jsonb)',
-    'public.read_takeoff_plan_shapes(uuid, uuid, text)']
+  foreach routine in array array['public.edit_takeoff_plan_shapes(uuid, jsonb, boolean)',
+    'public.read_takeoff_plan_shapes(uuid, uuid, text, boolean)']
   loop
     execute format('revoke all on function %s from public, anon, service_role', routine);
     execute format('grant execute on function %s to authenticated', routine);

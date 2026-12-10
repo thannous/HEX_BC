@@ -8,7 +8,7 @@ import { useHandMeasuresScope, type HandMeasuresTarget } from "@/components/take
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import { canRemoveRecordedCountMark, sameCountPage } from "@/lib/takeoff/count-marks-view";
+import { sameCountPage } from "@/lib/takeoff/count-marks-view";
 import { createPlanShapesClient, type PlanShapesClient } from "@/lib/takeoff/plan-shapes/client";
 import {
   PLAN_SHAPE_EDIT_REFUSALS, PLAN_SHAPE_READ_ONLY_LABELS, planShapeEditRefusal, visiblePlanShapes, type PlanShapeBox, type PlanShapeCommand,
@@ -19,7 +19,8 @@ import { handMeasureCommandPage } from "@/lib/takeoff/plan-traces/hand-measures"
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 
 import {
-  PlanShapesContext, type PlanShapesContextValue, type PlanShapesFrame, type PlanShapesNotice, type PlanShapesStatus, type PlanShapesWrite,
+  PlanShapesContext, type PlanShapeCountState, type PlanShapesContextValue, type PlanShapesFrame, type PlanShapesNotice, type PlanShapesStatus,
+  type PlanShapesWrite,
 } from "./planShapesContext";
 
 /** The sentences of the shapes' tool, in French as the interface is. */
@@ -28,6 +29,7 @@ export const PLAN_SHAPE_SENTENCES = {
   readFailed: "Les formes du plan n’ont pas pu être lues : touchez « Forme » pour réessayer.",
   refused: "Droits insuffisants : poser des formes sur ce plan n’est pas autorisé.",
   noPlan: "Les formes se posent sur un plan lu ou confirmé dans la préparation du métré de cette affaire.",
+  unverified: "Le PDF affiché n’est pas vérifié contre le périmètre validé de ce plan : aucune forme ne s’y lit ni ne s’y pose.",
   notShown: "Le plan n’est pas encore affiché.",
   pageChanged: "La page affichée n’est pas celle où ces formes ont été posées : elles se consultent seulement.",
   noGeometry: "La géométrie de cette page est inconnue : aucune forme ne peut y être posée.",
@@ -40,9 +42,31 @@ export const PLAN_SHAPE_SENTENCES = {
   linkedElsewhere: "Forme rattachée à « {poste} » : elle se voit désormais sur ce poste.",
   unlinked: "Forme détachée : elle est de nouveau à rattacher.",
   counted: "Repère ajouté au centre de la forme, non enregistré : enregistrez les repères du poste.",
+  countAsked: "Un repère retenu est tout près du centre de la forme : dites s’il s’agit du même objet.",
+  proposedInside: "Un repère proposé est déjà dans la forme : vérifiez-le dans « Repères du poste ».",
+  partial: "Les repères de cette page ne sont pas tous lus : la forme ne peut pas être comptée d’ici.",
 } as const;
 
 const newKey = () => crypto.randomUUID();
+
+type CountMarksNow = ReturnType<typeof useCountMarks>;
+
+/** What counting a shape is for the poste shown and its marks on the page shown (PlanShapesContextValue.countState). */
+function shapeCountState(input: { marks: CountMarksNow; itemId: string | null; unit: string | null; page: number; shape: PlanShapeView })
+  : PlanShapeCountState | null {
+  const { marks, itemId, unit, page, shape } = input;
+  if (!itemId || shape.itemId !== itemId || !isTakeoffCountUnit(unit)) return null;
+  if (!marks || marks.status !== "ready" || !marks.answer || marks.page !== page) return null;
+  const inside = marks.shown.filter((mark) => planShapeBoxContains(shape.box, mark));
+  // Only a retained mark counts in the poste's total; a proposal within the shape is verified, never doubled.
+  if (inside.some((mark) => mark.state === "retained")) return "counted";
+  if (inside.some((mark) => mark.state === "proposed" || mark.state === "to_attribute" || mark.state === "pending")) return "proposed";
+  return marks.loaded?.nextAfter ? "partial" : "count";
+}
+
+/** What a gesture on a shape found it to be, to tell whether someone else changed it before a replay. */
+const shapeSeen = (shape: PlanShapeView | undefined) => (shape
+  ? JSON.stringify([shape.kind, shape.box, shape.label, shape.itemId]) : null);
 
 /**
  * The shapes of the copy of a plan the poste shown is read on, for its layer, its tool and its card: read once per copy
@@ -52,10 +76,16 @@ const newKey = () => crypto.randomUUID();
  * mark's placement or the search's rectangle takes the plan, and takes the plan from them when it turns on (« Symboles
  * identiques » puts it down as it arms, IdenticalSymbolsLayer). Nothing here is a quantity.
  */
-export function PlanShapesScope({ projectId, target, page, unavailable = null, client: given, onRefused, children }: {
+export function PlanShapesScope({ projectId, target: offered, unverified = false, page, unavailable = null, client: given, onRefused,
+  children }: {
   projectId: string;
-  /** The poste shown and the exact copy of its plan, as the hand measures have it; null where none may carry shapes. */
+  /** The poste shown and the exact copy of its plan, whatever the poste's unit; null where none may carry shapes. */
   target: HandMeasuresTarget | null;
+  /**
+   * A plan framed by a perimeter whose PDF shown is not (yet) checked to be the validated copy's bytes: no shape is read
+   * nor posed on it, as no tracé is.
+   */
+  unverified?: boolean;
   page: number;
   /**
    * Why no shape may lie on the plan shown, when there is no target: the hand tools' own reasons, of which the shapes say
@@ -67,6 +97,7 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   children: ReactNode;
 }) {
   const client = useMemo(() => given ?? createPlanShapesClient(projectId), [given, projectId]);
+  const target = unverified ? null : offered;
   const identity = target ? `${target.plan.logicalId.toLowerCase()}|${target.plan.contentSha256}` : null;
   const itemId = target?.itemId.toLowerCase() ?? null;
   const [view, setView] = useState<PlanShapesView | null>(null);
@@ -82,6 +113,12 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   const [linking, setLinking] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const reads = useRef(0);
+  // The latest revision known of each page (read, or given back by a write), and the commands in the order they were made:
+  // one at a time, each under the revision the one before it left, so quick gestures never race one another.
+  const revisions = useRef(new Map<number, number>());
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // The shapes as last read, for the commands (the view state lags a render behind a read).
+  const known = useRef<PlanShapesView | null>(null);
   const identityRef = useRef(identity);
   identityRef.current = identity;
   const refusedRef = useRef(onRefused);
@@ -93,11 +130,15 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   const read = useCallback(async (): Promise<PlanShapesView | null> => {
     const asked = targetRef.current;
     const askedIdentity = identity;
-    if (!asked || !askedIdentity) return null;
+    // A read for a copy no longer shown (asked by a write that ended late) reads nothing: it would set aside the read of
+    // the copy shown, which would then never land.
+    if (!asked || !askedIdentity || identityRef.current !== askedIdentity) return null;
     const seq = ++reads.current;
     try {
       const next = await client.read({ planLogicalId: asked.plan.logicalId, planContentSha256: asked.plan.contentSha256, itemId: asked.itemId });
       if (seq !== reads.current || identityRef.current !== askedIdentity) return null;
+      revisions.current = new Map(next.pages.map((entry) => [entry.page, entry.revision]));
+      known.current = next;
       setView(next);
       setStatus("ready");
       return next;
@@ -116,6 +157,8 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   // Another copy: what was shown of the former is let go, then the new one is read.
   useEffect(() => {
     setView(null);
+    revisions.current = new Map();
+    known.current = null;
     setSelectedId(null);
     setNotice(null);
     setLinking(null);
@@ -125,6 +168,9 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   }, [identity, read, attempt, setSelectedId]);
   // Another page or poste: the selection was of what was shown.
   useEffect(() => setSelectedId(null), [page, itemId, setSelectedId]);
+  // Another page: what the card offers to undo, name or link was done on the former one, whose commands it would send to
+  // this one (a shape restored on the wrong page).
+  useEffect(() => setNotice(null), [page]);
 
   // One tool takes the plan at a time: a hand measure, a mark's placement or the search's rectangle turned on, the shape
   // tool leaves.
@@ -134,7 +180,8 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   const handTool = Boolean(hand?.tool || hand?.scaleFirst);
   const marking = Boolean(marks && marks.mode.kind !== "idle");
   const framing = Boolean(search?.selecting);
-  const planTaken = handTool || marking || framing;
+  const [yielding, setYielding] = useState(false);
+  const planTaken = handTool || marking || framing || yielding;
   useEffect(() => {
     if (planTaken) setToolState(false);
   }, [planTaken]);
@@ -143,7 +190,8 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   const pointingBlocked = !frame ? null : pageView && !sameCountPage(pageView.geometry, frame.size) ? PLAN_SHAPE_SENTENCES.pageChanged
     : !pageView && !frame.geometry ? PLAN_SHAPE_SENTENCES.noGeometry : null;
   const readOnly = !view || view.edit.allowed ? null : view.edit.reason ? PLAN_SHAPE_READ_ONLY_LABELS[view.edit.reason] : PLAN_SHAPE_SENTENCES.refused;
-  const reason = status === "none" ? unavailable?.pick ?? unavailable?.reason ?? PLAN_SHAPE_SENTENCES.noPlan
+  const reason = status === "none" ? (unverified && offered ? PLAN_SHAPE_SENTENCES.unverified : null) ?? unavailable?.pick
+      ?? unavailable?.reason ?? PLAN_SHAPE_SENTENCES.noPlan
     : status === "loading" ? PLAN_SHAPE_SENTENCES.loading
       : status === "error" ? PLAN_SHAPE_SENTENCES.readFailed
         : status === "refused" ? PLAN_SHAPE_SENTENCES.refused
@@ -164,29 +212,42 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   const commandPage = useCallback(() => (target && frame ? handMeasureCommandPage({ plan: target.plan, page,
     registered: pageView?.geometry ?? null, frameGeometry: frame.geometry }) : null), [frame, page, pageView, target]);
 
-  /**
-   * One command on the page shown: the shapes read again once it is written. Not written, its sentence is said on the card,
-   * or only given back (`quiet`) to the window the gesture was made in.
-   */
-  const send = useCallback(async (gestures: PlanShapeGesture[], quiet = false): Promise<PlanShapesWrite> => {
-    const pageNow = commandPage();
-    if (!pageNow) return { ok: false, message: PLAN_SHAPE_SENTENCES.notShown };
+  type CommandPage = NonNullable<ReturnType<typeof commandPage>>;
+  /** One command, under the latest revision known of its page; a stale revision is read again and the gesture replayed once. */
+  const write = useCallback(async (pageNow: CommandPage, gestures: PlanShapeGesture[], quiet: boolean): Promise<PlanShapesWrite> => {
+    const copy = identityRef.current;
     const command: PlanShapeCommand = { command_version: 1, intent_key: newKey(), page: pageNow,
-      seen_revision: pageView?.revision ?? 0, gestures };
-    setPending((count) => count + 1);
+      seen_revision: revisions.current.get(pageNow.page) ?? 0, gestures };
+    // The shapes the gesture changes, as they were last read: a replay on a shape someone else changed would undo their work.
+    const targets = gestures.flatMap((gesture) => (gesture.type === "add" ? [] : [gesture.id]));
+    const shapeIn = (read: PlanShapesView | null, id: string) => read?.pages.find((entry) => entry.page === pageNow.page)
+      ?.shapes.find((shape) => shape.id === id);
+    const seen = targets.map((id) => shapeSeen(shapeIn(known.current, id)));
+    const stale = () => {
+      if (!quiet) setNotice({ text: PLAN_SHAPE_SENTENCES.stale, tone: "danger" });
+      return { ok: false as const, message: PLAN_SHAPE_SENTENCES.stale };
+    };
+    // No answer (the network, a timeout, the server's failure): the same command once more, whose intention key makes it a
+    // replay if it was written. A refusal (4xx) is final.
+    const edit = (sent: PlanShapeCommand) => client.edit(sent).catch((error: unknown) => {
+      if (isTakeoffApiError(error) && error.status >= 400 && error.status < 500) throw error;
+      return client.edit(sent);
+    });
     try {
-      let result = await client.edit(command);
+      let result = await edit(command);
       if (result.outcome === "stale") {
-        // Someone wrote on the page meanwhile: the gesture is replayed once on what it now holds.
+        // Someone else wrote on the page meanwhile: the gesture is replayed once on what it now holds, unless a shape it
+        // changes is no longer as it was.
         const fresh = await read();
-        const revision = fresh?.pages.find((entry) => entry.page === pageNow.page)?.revision ?? 0;
-        result = await client.edit({ ...command, intent_key: newKey(), seen_revision: revision });
+        if (!fresh || targets.some((id, index) => shapeSeen(shapeIn(fresh, id)) !== seen[index])) return stale();
+        const revision = fresh.pages.find((entry) => entry.page === pageNow.page)?.revision ?? 0;
+        result = await edit({ ...command, intent_key: newKey(), seen_revision: revision });
         if (result.outcome === "stale") {
-          if (!quiet) setNotice({ text: PLAN_SHAPE_SENTENCES.stale, tone: "danger" });
           void read();
-          return { ok: false, message: PLAN_SHAPE_SENTENCES.stale };
+          return stale();
         }
       }
+      if (identityRef.current === copy) revisions.current.set(pageNow.page, result.revision);
       await read();
       return { ok: true };
     } catch (error) {
@@ -198,10 +259,23 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
       // What the page holds may have changed: what is shown follows it.
       if (isTakeoffApiError(error) && (error.status === 404 || error.status === 409)) void read();
       return { ok: false, message: text };
-    } finally {
-      setPending((count) => count - 1);
     }
-  }, [client, commandPage, pageView?.revision, read]);
+  }, [client, read]);
+
+  /**
+   * One command on the page shown when the gesture was made, after the commands made before it: the shapes read again once
+   * it is written. Not written, its sentence is said on the card, or only given back (`quiet`) to the window the gesture
+   * was made in.
+   */
+  const send = useCallback((gestures: PlanShapeGesture[], quiet = false): Promise<PlanShapesWrite> => {
+    const pageNow = commandPage();
+    if (!pageNow) return Promise.resolve({ ok: false, message: PLAN_SHAPE_SENTENCES.notShown });
+    setPending((count) => count + 1);
+    const run = () => write(pageNow, gestures, quiet);
+    const done = queue.current.then(run, run);
+    queue.current = done.catch(() => undefined);
+    return done.finally(() => setPending((count) => count - 1));
+  }, [commandPage, write]);
 
   const pose = useCallback((box: PlanShapeBox) => {
     if (!canEdit) return;
@@ -232,36 +306,51 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
   // « 1 par forme » on a poste counted in pieces: a mark of the poste at the shape's centre, through the marks' own session
   // (its word asked beside a retained mark, saved with the poste's marks), never a second count.
   const unit = target?.unit ?? null;
-  const marksOpen = Boolean(marks && marks.status === "ready" && marks.answer && marks.page === page);
-  const countable = useCallback((shape: PlanShapeView) => Boolean(itemId && shape.itemId === itemId && isTakeoffCountUnit(unit) && marksOpen),
-    [itemId, marksOpen, unit]);
-  const liveMarks = marks?.shown;
-  const counted = useCallback((shape: PlanShapeView) => (liveMarks ?? []).some((mark) => canRemoveRecordedCountMark(mark.state)
-    && planShapeBoxContains(shape.box, mark)), [liveMarks]);
-  /** Whether the mark went into the marks' session (or asked its word there). */
-  const countShape = useCallback((shape: PlanShapeView) => Boolean(marks && countable(shape) && !counted(shape)
-    && marks.addAt({ x: (shape.box[0] + shape.box[2]) / 2, y: (shape.box[1] + shape.box[3]) / 2 })), [countable, counted, marks]);
+  const countState = useCallback((shape: PlanShapeView) => shapeCountState({ marks, itemId, unit, page, shape }),
+    [itemId, marks, page, unit]);
+  // What counting reads when it happens, after a write's wait: the poste, the page and the marks shown then.
+  const latest = useRef({ marks, itemId, unit, page });
+  latest.current = { marks, itemId, unit, page };
+  /**
+   * Counts a shape for the poste and the page the gesture was made on (`at`), with the marks shown now: nothing when the
+   * member moved to another poste, page or reading meanwhile. Says what became of it, or why it was not counted.
+   */
+  const countShape = useCallback((shape: PlanShapeView, at: { itemId: string | null; page: number; answerId: string | null }) => {
+    const now = latest.current;
+    if (now.itemId !== at.itemId || now.page !== at.page || (now.marks?.answer?.answerId ?? null) !== at.answerId) return null;
+    const state = shapeCountState({ ...now, shape });
+    if (state === "proposed") return PLAN_SHAPE_SENTENCES.proposedInside;
+    if (state === "partial") return PLAN_SHAPE_SENTENCES.partial;
+    if (state !== "count" || !now.marks?.answer) return null;
+    const outcome = now.marks.addAt({ x: (shape.box[0] + shape.box[2]) / 2, y: (shape.box[1] + shape.box[3]) / 2 },
+      { answerId: now.marks.answer.answerId, page: at.page });
+    return outcome === "added" ? PLAN_SHAPE_SENTENCES.counted : outcome === "asked" ? PLAN_SHAPE_SENTENCES.countAsked : null;
+  }, []);
+  const here = useCallback(() => ({ itemId: latest.current.itemId, page: latest.current.page,
+    answerId: latest.current.marks?.answer?.answerId ?? null }), []);
   const count = useCallback((id: string) => {
     const shape = shapes.find((entry) => entry.id === id);
-    if (shape && countShape(shape)) setNotice({ text: PLAN_SHAPE_SENTENCES.counted, tone: "success" });
-  }, [countShape, shapes]);
+    const said = shape ? countShape(shape, here()) : null;
+    if (said) setNotice({ text: said, tone: said === PLAN_SHAPE_SENTENCES.counted ? "success" : "neutral" });
+  }, [countShape, here, shapes]);
 
   const attach = useCallback(async (id: string, to: string | null, label?: string | null): Promise<PlanShapesWrite> => {
     const shape = shapeById(id);
     if (!shape) return { ok: false, message: PLAN_SHAPE_EDIT_REFUSALS.TAKEOFF_SHAPES_SHAPE_NOT_FOUND };
     const next = to?.toLowerCase() ?? null;
+    const at = here();
     const written = await send([{ type: "link", id, item_id: next }], true);
     if (!written.ok) return written;
-    const here = next !== null && next === itemId;
+    const shown = next !== null && next === at.itemId;
     // Linked elsewhere, the shape leaves this poste's plan: its selection goes with it.
-    if (next && !here) setSelection((current) => (current?.id === id ? null : current));
-    // Linked to the poste shown counted in pieces: counted at once, the mark said with the link.
-    const countedNow = here && countShape({ ...shape, itemId: next });
-    const said = !next ? PLAN_SHAPE_SENTENCES.unlinked : here ? PLAN_SHAPE_SENTENCES.linkedHere
+    if (next && !shown) setSelection((current) => (current?.id === id ? null : current));
+    // Linked to the poste shown counted in pieces: counted at once, if the member is still on it, said with the link.
+    const counting = shown ? countShape({ ...shape, itemId: next }, at) : null;
+    const said = !next ? PLAN_SHAPE_SENTENCES.unlinked : shown ? PLAN_SHAPE_SENTENCES.linkedHere
       : PLAN_SHAPE_SENTENCES.linkedElsewhere.replace("{poste}", label ?? "ce poste");
-    setNotice({ text: countedNow ? `${said} ${PLAN_SHAPE_SENTENCES.counted}` : said, tone: "success", relink: { id, itemId: shape.itemId } });
+    setNotice({ text: counting ? `${said} ${counting}` : said, tone: "success", relink: { id, itemId: shape.itemId } });
     return written;
-  }, [countShape, itemId, send, shapeById]);
+  }, [countShape, here, send, shapeById]);
 
   const undoNotice = useCallback(() => {
     const held = notice;
@@ -291,12 +380,12 @@ export function PlanShapesScope({ projectId, target, page, unavailable = null, c
 
   const value = useMemo<PlanShapesContextValue>(() => ({
     status, itemId, page, view, shapes, unavailable: reason, canEdit, frozen, unlinked, frame, setFrame,
-    tool, setTool, planTaken, kind, setKind, pose, selectedId, naming: Boolean(selection?.naming),
+    tool, setTool, planTaken, setYielding, kind, setKind, pose, selectedId, naming: Boolean(selection?.naming),
     select: (id, options) => setSelection(id ? { id, naming: Boolean(options?.naming) } : null), remove, rename, linking, askLink: setLinking,
-    attach, countable, counted, count, busy: pending > 0, notice,
+    attach, countState, count, busy: pending > 0, notice,
     inform: (text) => setNotice({ text, tone: "neutral" }), dismissNotice: () => setNotice(null), undoNotice,
     retry: () => setAttempt((count) => count + 1),
-  }), [attach, canEdit, count, countable, counted, frame, frozen, itemId, kind, linking, notice, page, pending, planTaken, pose, reason, remove, rename, selectedId, selection?.naming,
+  }), [attach, canEdit, count, countState, frame, frozen, itemId, kind, linking, notice, page, pending, planTaken, pose, reason, remove, rename, selectedId, selection?.naming,
     setTool, shapes, status, tool, undoNotice, unlinked, view]);
 
   return <PlanShapesContext.Provider value={value}>{children}</PlanShapesContext.Provider>;

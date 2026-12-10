@@ -1027,11 +1027,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     dossier: view?.document.kind === "dossier", pageCount: handPlan?.pageCount });
   const handOn = handMeasuresOffered({ ...handPlace(), unit: handUnit });
   // « Tracer puis choisir » on the same copy whatever the poste's unit (a served unit stands for it): the scope is mounted
-  // for it alone (pickOnly) where the poste's own tools are not offered for its unit.
-  const pickOn = !hasPlanAreas && handMeasuresOffered({ ...handPlace(), unit: "m" });
-  const handTarget = useMemo<HandMeasuresTarget | null>(() => ((handOn || pickOn) && handPlan ? { itemId, unit: handUnit ?? "",
+  // for it alone (pickOnly) where the poste's own tools are not offered for its unit. The shapes too, even on a framed plan.
+  const copyOn = handMeasuresOffered({ ...handPlace(), unit: "m" }), pickOn = !hasPlanAreas && copyOn;
+  const shapeTarget = useMemo<HandMeasuresTarget | null>(() => ((handOn || copyOn) && handPlan ? { itemId, unit: handUnit ?? "",
     plan: { logicalId: handPlan.key, planFileId: handPlan.planFileId!, generation: handPlan.generation, contentSha256: handPlan.contentSha256! } }
-    : null), [handOn, handPlan, handUnit, itemId, pickOn]);
+    : null), [copyOn, handOn, handPlan, handUnit, itemId]);
+  const handTarget = handOn || pickOn ? shapeTarget : null;
   // « Postes compatibles »: a poste chosen opens on this page of this copy with what the plan pointed (PostePreselection).
   const preselection = usePreselectionChoice(itemId);
   const choosePoste = (choice: PreselectionChoice) => {
@@ -1485,9 +1486,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               sheet={layersSheet ? { planContentSha256: layersSheet.planContentSha256, page: layersSheet.page } : null}
               suggestedName={`${view?.plan.name ?? "Cette feuille"}${(pageCount ?? 1) > 1 ? ` · p. ${opening.page}` : ""}`}>
             <HandMeasuresScope projectId={projectId} target={scopedHandTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
-              planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried}
-              showPage={(next) => go({ page: next, observationId: null })}>
-              <PlanShapesScope projectId={projectId} target={handTarget} page={opening.page} unavailable={handUnavailable} onRefused={onRefused}>
+              planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried} showPage={(next) => go({ page: next, observationId: null })}>
+              <PlanShapesScope projectId={projectId} target={shapeTarget} unverified={hasPlanAreas && !planAreasVerified} page={opening.page} unavailable={handUnavailable} onRefused={onRefused}>
               <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
                 alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
               <WithItemPlan>{(plan) => <>

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { badRequest, conflict, forbidden, notFound, unprocessableEntity } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { takeoffModuleDefault } from "@/lib/takeoff/feature-flags";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import {
   PLAN_SHAPE_EDIT_REFUSALS,
@@ -103,6 +104,7 @@ export async function readPlanShapes(projectId: string, query: { planLogicalId: 
   const itemId = query.itemId?.toLowerCase() ?? null;
   const { data, error } = await clientOf(access).rpc("read_takeoff_plan_shapes", {
     p_project_id: access.project.id, p_plan_logical_id: planLogicalId, p_plan_content_sha256: digest,
+    p_module_default: takeoffModuleDefault(),
   });
   if (error) throw mapSupabaseError(error, READ_FAILURE);
   if (data === null) throw notFound(NOT_READABLE, undefined, "TAKEOFF_SHAPES_NOT_FOUND");
@@ -150,6 +152,7 @@ function refusalError(code: PlanShapeEditRefusal) {
   const message = PLAN_SHAPE_EDIT_REFUSALS[code];
   switch (code) {
     case "TAKEOFF_SHAPES_FORBIDDEN":
+    case "TAKEOFF_SHAPES_DISABLED":
       return forbidden(message, undefined, code);
     case "TAKEOFF_SHAPES_PLAN_NOT_FOUND":
     case "TAKEOFF_SHAPES_ITEM_NOT_FOUND":
@@ -183,7 +186,7 @@ export async function editPlanShapes(projectId: string, input: unknown): Promise
   // A member who may not operate is refused before the command; the command checks the right again.
   if (readOnlyReason(access) !== null) throw refusalError("TAKEOFF_SHAPES_FORBIDDEN");
   const { data, error } = await clientOf(access).rpc("edit_takeoff_plan_shapes", {
-    p_project_id: access.project.id, p_command: command.data as unknown as Json,
+    p_project_id: access.project.id, p_command: command.data as unknown as Json, p_module_default: takeoffModuleDefault(),
   });
   if (error) {
     const refusal = planShapeEditRefusal(error.message);

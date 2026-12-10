@@ -126,6 +126,13 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   // the plan, it leaves with them. Whatever closes it (another page, plan or tool) disarms it.
   const armed = useRef(false);
   useEffect(() => { if (state.kind === "idle") armed.current = false; }, [state.kind]);
+  // While the tool is in use, a tap on a symbol under a shape's outline goes to the symbol: the shapes take no pointer.
+  const yieldShapes = shapes?.setYielding;
+  useEffect(() => {
+    if (!yieldShapes) return;
+    yieldShapes(state.kind !== "idle");
+    return () => yieldShapes(false);
+  }, [state.kind, yieldShapes]);
   /** Leaves the tool: nothing shown, the toolbar's button released. */
   const close = useCallback(() => {
     sent.current?.abort();

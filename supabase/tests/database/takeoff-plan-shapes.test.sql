@@ -43,15 +43,15 @@ select ok((select relrowsecurity from pg_class where oid = format('public.%I', r
 from unnest(array['takeoff_plan_shapes', 'takeoff_plan_shape_page_states', 'takeoff_plan_shape_events',
   'takeoff_plan_shape_commands']) as relation;
 select is(has_function_privilege('authenticated', fn, 'EXECUTE'), true, fn || ': a member''s session calls it')
-from unnest(array['public.edit_takeoff_plan_shapes(uuid, jsonb)', 'public.read_takeoff_plan_shapes(uuid, uuid, text)']) as fn;
+from unnest(array['public.edit_takeoff_plan_shapes(uuid, jsonb, boolean)', 'public.read_takeoff_plan_shapes(uuid, uuid, text, boolean)']) as fn;
 select is(has_function_privilege(role_name, fn, 'EXECUTE'), false, fn || ': ' || role_name || ' cannot call it')
-from unnest(array['public.edit_takeoff_plan_shapes(uuid, jsonb)', 'public.read_takeoff_plan_shapes(uuid, uuid, text)']) as fn
+from unnest(array['public.edit_takeoff_plan_shapes(uuid, jsonb, boolean)', 'public.read_takeoff_plan_shapes(uuid, uuid, text, boolean)']) as fn
 cross join unnest(array['service_role', 'anon']) as role_name;
 select is(has_function_privilege(role_name, fn, 'EXECUTE'), false, fn || ': ' || role_name || ' cannot call it')
 from unnest(array['private.takeoff_plan_shape_box(jsonb)', 'private.takeoff_plan_shape_label_ok(jsonb)',
   'private.takeoff_plan_shape_item_ok(jsonb)', 'private.takeoff_plan_shape_command_well_formed(jsonb)',
   'private.takeoff_plan_shape_document(public.takeoff_plan_shapes)',
-  'private.takeoff_plan_shape_check_item(uuid, uuid, uuid, uuid)']) as fn
+  'private.takeoff_plan_shape_check_item(uuid, uuid, uuid, uuid)', 'private.takeoff_plan_shape_item_listed(uuid, uuid, uuid)']) as fn
 cross join unnest(array['authenticated', 'service_role', 'anon']) as role_name;
 
 -- One tenant: the engineer who owns the affaires (1), an engineer who does not (2), a director (3), an admin (4); another
@@ -67,6 +67,9 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default, cre
   (pg_temp.f(10), pg_temp.f(3), 'director', true, '2020-01-01'),
   (pg_temp.f(10), pg_temp.f(4), 'admin', true, '2020-01-01'),
   (pg_temp.f(11), pg_temp.f(5), 'admin', true, '2020-01-01');
+-- The takeoff module is on for the tenant by its flag (the server's default, false here, is not needed).
+insert into public.feature_flags (tenant_id, flag_key, enabled) values (pg_temp.f(10), 'TAKEOFF_MODULE_ENABLED', true)
+on conflict (tenant_id, flag_key) do update set enabled = true;
 -- Affaire 20 is marked up; 21 is archived below; 22 is another affaire of the same owner.
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 select pg_temp.f(20 + n), pg_temp.f(10), pg_temp.f(1), 'Affaire de formes ' || n || ' (fictive)' from generate_series(0, 2) as n;
@@ -235,8 +238,9 @@ select is((select jsonb_agg(s ->> 'id' order by s ->> 'id') from jsonb_array_ele
   jsonb_build_array(pg_temp.f(5000), pg_temp.f(5001), pg_temp.f(5002)), 'and its live shapes');
 select is(public.read_takeoff_plan_shapes(pg_temp.f(20), pg_temp.f(100), pg_temp.digest(100)) -> 'removed_item_ids',
   jsonb_build_array(pg_temp.f(301)), 'with the linked postes removed from the list');
-select is(public.read_takeoff_plan_shapes(pg_temp.f(20), pg_temp.f(100), pg_temp.digest(100)) -> 'sent_item_ids', '[]'::jsonb,
-  'and none sent yet');
+select is(public.read_takeoff_plan_shapes(pg_temp.f(20), pg_temp.f(100), pg_temp.digest(100)) -> 'sent_item_ids',
+  jsonb_build_array(pg_temp.f(302), pg_temp.f(303)),
+  'and every poste whose quantity on this plan was sent, though none carries a shape (no shape is linked to them)');
 select is((select count(*)::integer from public.takeoff_plan_shapes where project_id = pg_temp.f(20)), 3,
   'the readers of the affaire read the table');
 reset role;
@@ -380,7 +384,7 @@ select throws_ok($$select pg_temp.edit(20, pg_temp.command(610, 9, jsonb_build_a
 select is(pg_temp.edit(20, pg_temp.command(610, 9, jsonb_build_array(pg_temp.label(5001, 'Regard à créer')))) ->> 'revision', '10',
   'a shape « à rattacher » on the same page still changes');
 select is(public.read_takeoff_plan_shapes(pg_temp.f(20), pg_temp.f(100), pg_temp.digest(100)) -> 'sent_item_ids',
-  jsonb_build_array(pg_temp.f(300)), 'the reader names the sent poste');
+  jsonb_build_array(pg_temp.f(300), pg_temp.f(302), pg_temp.f(303)), 'the reader names the sent poste with the others');
 reset role;
 -- The part is replaced by a later send: no longer live, the poste's shapes change again.
 set local session_replication_role = replica;
@@ -409,6 +413,62 @@ select throws_ok($$select pg_temp.edit(20, pg_temp.command(612, 11, jsonb_build_
   'P0002', 'TAKEOFF_SHAPES_SHAPE_NOT_FOUND', 'a shape of another page is not removed from this one');
 reset role;
 select is(pg_temp.state(2), 11, 'the pages'' revisions are their own');
+
+-- 5b. The module, the active tenant and the list, decided by the database itself.
+-- The module off for the tenant: nothing is written nor read, unless the server's default turns it on.
+update public.feature_flags set enabled = false where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
+select pg_temp.sign_in(1);
+set local role authenticated;
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(620, 11, jsonb_build_array(pg_temp.add(5200))))$$, '55000',
+  'TAKEOFF_SHAPES_DISABLED', 'the module off, the owner poses no shape');
+select is(public.read_takeoff_plan_shapes(pg_temp.f(20), pg_temp.f(100), pg_temp.digest(100)), null, 'nor reads any');
+select is(public.edit_takeoff_plan_shapes(pg_temp.f(20), pg_temp.command(620, 11, jsonb_build_array(pg_temp.add(5200))), true)
+  ->> 'revision', '12', 'the server''s default turns it on');
+reset role;
+update public.feature_flags set enabled = true where tenant_id = pg_temp.f(10) and flag_key = 'TAKEOFF_MODULE_ENABLED';
+-- A member of two tenants (the admin 4, also an admin of tenant 11) working in the other one: the shapes of tenant 10
+-- are neither read nor written, by the reader, the writer or the table.
+insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at)
+values (pg_temp.f(11), pg_temp.f(4), 'admin', false, '2021-01-01');
+update public.tenant_memberships set is_default = false where user_id = pg_temp.f(4);
+update public.tenant_memberships set is_default = true where user_id = pg_temp.f(4) and tenant_id = pg_temp.f(11);
+select pg_temp.sign_in(4);
+set local role authenticated;
+select is(public.current_tenant_id(), pg_temp.f(11), 'the admin works in tenant 11');
+select is(public.read_takeoff_plan_shapes(pg_temp.f(20), pg_temp.f(100), pg_temp.digest(100)), null,
+  'tenant 10''s shapes are not read from tenant 11');
+select is((select count(*)::integer from public.takeoff_plan_shapes where project_id = pg_temp.f(20)), 0, 'nor seen in the table');
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(621, 12, jsonb_build_array(pg_temp.add(5201))))$$, '42501',
+  'TAKEOFF_SHAPES_FORBIDDEN', 'nor written');
+reset role;
+update public.tenant_memberships set is_default = false where user_id = pg_temp.f(4);
+update public.tenant_memberships set is_default = true where user_id = pg_temp.f(4) and tenant_id = pg_temp.f(10);
+-- A gesture on a page registered names its copy: another file than the page's is refused, whatever the gesture.
+select pg_temp.sign_in(1);
+set local role authenticated;
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(622, 12, jsonb_build_array(pg_temp.label(5200, 'Regard')),
+  pg_temp.page(2, file => 102)))$$, 'P0002', 'TAKEOFF_SHAPES_PLAN_NOT_FOUND', 'a label sent with another file than the page''s');
+reset role;
+-- A revision of the list accepted that leaves poste 300 out (its identity kept): it takes no new shape, and its shapes
+-- are named among the removed postes.
+set local session_replication_role = replica;
+insert into public.takeoff_list_revisions (id, tenant_id, project_id, revision, cause, sources, item_count, content_sha256,
+  gesture_sha256, intent_key, created_by)
+values (pg_temp.f(3100), pg_temp.f(10), pg_temp.f(20), 2, 'proposal', '{}', 2, repeat('a', 64), repeat('b', 64), pg_temp.f(3101),
+  pg_temp.f(1));
+insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label,
+  origin_kind, origin)
+select pg_temp.f(3100), pg_temp.f(10), pg_temp.f(20), pg_temp.f(i), i - 302, 'poste-' || i, 'Poste fictif ' || i, 'manual',
+  '{"kind": "manual"}'::jsonb
+from unnest(array[302, 303]) i;
+set local session_replication_role = origin;
+select pg_temp.sign_in(1);
+set local role authenticated;
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(623, 12, jsonb_build_array(pg_temp.link(5200, 300))))$$, '55000',
+  'TAKEOFF_SHAPES_ITEM_REMOVED', 'a poste left out of the latest revision takes no shape');
+select is(public.read_takeoff_plan_shapes(pg_temp.f(20), pg_temp.f(100), pg_temp.digest(100)) -> 'removed_item_ids',
+  jsonb_build_array(pg_temp.f(300)), 'and its shape is named among the removed postes (5001 was detached from 301)');
+reset role;
 
 -- 6. Direct writes are refused, to members and to the service role; what is written does not change.
 select pg_temp.sign_in(1);

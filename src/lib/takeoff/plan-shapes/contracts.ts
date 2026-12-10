@@ -94,11 +94,12 @@ export type PlanShapeEditResult = z.infer<typeof planShapeEditResultSchema>;
 export const PLAN_SHAPE_EDIT_REFUSALS = {
   TAKEOFF_SHAPES_INVALID: "Les formes envoyées sont illisibles.",
   TAKEOFF_SHAPES_FORBIDDEN: "Vous ne pouvez pas modifier les formes de ce plan dans cette affaire.",
+  TAKEOFF_SHAPES_DISABLED: "Le module Métré est désactivé pour cette entreprise : les formes ne peuvent pas être modifiées.",
   TAKEOFF_SHAPES_INTENT_CONFLICT: "Cette modification a déjà été envoyée avec un autre contenu.",
   TAKEOFF_SHAPES_PLAN_NOT_FOUND: "Ce plan n’a été ni lu ni confirmé dans la préparation du métré de cette affaire, ou sa copie a été remplacée : ses formes ne peuvent pas être gardées.",
   TAKEOFF_SHAPES_PAGE_GEOMETRY_CONFLICT: "Ce plan ne correspond plus à la page affichée : rechargez-la.",
   TAKEOFF_SHAPES_ITEM_NOT_FOUND: "Ce poste n’existe pas dans cette affaire.",
-  TAKEOFF_SHAPES_ITEM_REMOVED: "Ce poste a été supprimé de la liste : aucune forme ne peut plus lui être rattachée.",
+  TAKEOFF_SHAPES_ITEM_REMOVED: "Ce poste n’est plus dans la liste : aucune forme ne peut plus lui être rattachée.",
   TAKEOFF_SHAPES_SHAPE_CONFLICT: "Cette forme a déjà été enregistrée avec un autre contenu ou supprimée : rechargez la page.",
   TAKEOFF_SHAPES_SHAPE_NOT_FOUND: "Cette forme n’existe plus sur cette page : rechargez-la.",
   /** Raised for a shape linked to a poste whose plan was sent, and for any change of a shape of such a poste. */
@@ -159,7 +160,9 @@ export const planShapesViewSchema = z.strictObject({
   planContentSha256: sha256,
   itemId: uuid.nullable(),
   pages: z.array(planShapesPageViewSchema),
-  sentItemIds: z.array(uuid).describe("Postes rattachés dont le plan a été envoyé au devis : leurs formes ne changent plus."),
+  sentItemIds: z.array(uuid).describe(
+    "Postes dont la quantité sur ce plan a été envoyée au devis, avec ou sans formes : leurs formes ne changent plus et aucune forme ne s’y rattache.",
+  ),
   removedItemIds: z.array(uuid).describe("Postes rattachés supprimés de la liste : leurs formes se montrent « à rattacher »."),
   edit: z.strictObject({ allowed: z.boolean(), reason: z.enum(PLAN_SHAPE_READ_ONLY_REASONS).nullable() }),
   viewerId: uuid,

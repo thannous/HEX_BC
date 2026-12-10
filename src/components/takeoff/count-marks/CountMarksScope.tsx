@@ -540,9 +540,10 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     const neighbours = retainedNeighbours(shown, point, pageSize, mark?.markId ?? null);
     if (neighbours.length) {
       setQuestion({ kind, mark, point, neighbours });
-      return;
+      return "asked" as const;
     }
     commit(kind, mark, point, null);
+    return "added" as const;
   }, [commit, pageSize, shown]);
 
   const place = useCallback((point?: CountMarkPoint) => {
@@ -558,16 +559,17 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     setMode({ kind: "idle" });
   }, [markOf, mode, propose, touchesInFlight]);
 
-  const addAt = useCallback((point: CountMarkPoint) => {
-    if (refuseGesture()) return false;
+  const addAt = useCallback((point: CountMarkPoint, expected?: { answerId: string; page: number }) => {
+    // Asked for another reading or page than the one shown now (a shape linked while the member moved on): nothing added.
+    if (expected && (answer?.answerId !== expected.answerId || page !== expected.page)) return null;
+    if (refuseGesture()) return null;
     if (pointingBlocked || !drawn) {
       setNotice(pointingBlocked ?? "Le plan n’est pas affiché : un repère se pose sur la page dessinée.");
-      return false;
+      return null;
     }
     setMode({ kind: "idle" });
-    propose("add", null, point);
-    return true;
-  }, [drawn, pointingBlocked, propose, refuseGesture]);
+    return propose("add", null, point);
+  }, [answer?.answerId, drawn, page, pointingBlocked, propose, refuseGesture]);
 
   const answerQuestion = useCallback((word: CountMarkObjectAnswer | "cancel") => {
     const asked = question;

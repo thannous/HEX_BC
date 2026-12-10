@@ -68342,7 +68342,7 @@
                   "format": "uuid",
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                 },
-                "description": "Postes rattachés dont le plan a été envoyé au devis : leurs formes ne changent plus."
+                "description": "Postes dont la quantité sur ce plan a été envoyée au devis, avec ou sans formes : leurs formes ne changent plus et aucune forme ne s’y rattache."
               },
               "removedItemIds": {
                 "type": "array",
