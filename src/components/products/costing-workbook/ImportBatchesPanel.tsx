@@ -13,9 +13,11 @@ import { fetchCatalogueImportBatches, undoCatalogueImport, validateDraftProducts
 import type { CatalogueImportBatch, CatalogueImportBatchPage } from "@/lib/catalogue/import-review-contract";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
+import { importedArticlesHref } from "@/lib/catalogue/imported-articles";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 
 import { formatCount, plural } from "./shared";
+import { mergeOneUndoSummary, templateUndoSummary } from "./undo-summary";
 
 /**
  * The imports of the costing workbook and what is left to do on each (TI-711): validate the complete
@@ -131,6 +133,8 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
   }, "Ces brouillons n’ont pas pu être validés.");
 
   async function undo(batch: CatalogueImportBatch) {
+    if (batch.kind === "product_price_template") return undoTemplate(batch);
+    if (batch.kind === "mergeone_workbook") return undoMergeOne(batch);
     const articles = batch.kind === "workbook_articles";
     const confirmed = await confirm({
       title: articles ? "Annuler cet import d’articles ?" : "Annuler cet import de références ?",
@@ -150,6 +154,32 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
     }, "Cet import n’a pas pu être annulé.");
   }
 
+  /** A template import is undone as a whole: the server refuses, naming the articles, when that would undo later work. */
+  async function undoTemplate(batch: CatalogueImportBatch) {
+    const confirmed = await confirm({
+      title: "Annuler cet import de produits et tarifs ?",
+      description: "Les articles, références fournisseur et tarifs créés par cet import sont supprimés, et les articles qu’il a mis à jour retrouvent leurs valeurs précédentes. Si un article a été modifié ou utilisé depuis, rien n’est annulé et ces articles vous sont indiqués.",
+      confirmLabel: "Annuler l’import",
+      cancelLabel: "Garder l’import",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    await run(batch, async () => templateUndoSummary(await undoCatalogueImport(batch.id)), "Cet import n’a pas pu être annulé.");
+  }
+
+  /** A MergeOne workbook import is undone as a whole too, giving back the values it overwrote. */
+  async function undoMergeOne(batch: CatalogueImportBatch) {
+    const confirmed = await confirm({
+      title: "Annuler cet import du classeur MergeOne ?",
+      description: "Les articles, tarifs et ouvrages créés par cet import sont supprimés, et ceux qu’il a modifiés retrouvent leurs valeurs précédentes. Si l’un d’eux a été modifié ou utilisé depuis, rien n’est annulé et ces lignes vous sont indiquées.",
+      confirmLabel: "Annuler l’import",
+      cancelLabel: "Garder l’import",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+    await run(batch, async () => mergeOneUndoSummary(await undoCatalogueImport(batch.id)), "Cet import n’a pas pu être annulé.");
+  }
+
   return {
     page, expanded, setExpanded, loadingOlder, olderError, working, message, loadError, loadOlder, validate, undo,
     retry: () => setReload((value) => value + 1),
@@ -157,6 +187,65 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
 }
 
 export type ImportBatches = ReturnType<typeof useImportBatches>;
+
+function MergeOneBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueImportBatch; busy: boolean; onUndo: () => void }>) {
+  const counts = batch.mergeone;
+  const summary = counts ? [
+    `${formatCount(counts.created_products)} ${plural(counts.created_products, "article créé", "articles créés")}, ${formatCount(counts.updated_products)} modifié${counts.updated_products > 1 ? "s" : ""}`,
+    `${formatCount(counts.created_prices)} ${plural(counts.created_prices, "tarif créé", "tarifs créés")}, ${formatCount(counts.updated_prices)} modifié${counts.updated_prices > 1 ? "s" : ""}`,
+    `${formatCount(counts.created_kits)} ${plural(counts.created_kits, "ouvrage créé", "ouvrages créés")}, ${formatCount(counts.updated_kits)} modifié${counts.updated_kits > 1 ? "s" : ""}`,
+  ].join(" · ") : null;
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
+      <div className="min-w-0 space-y-1">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          <span>Classeur MergeOne</span>
+          <span className="font-normal text-muted-foreground">{MOMENT.format(new Date(batch.created_at))}</span>
+          {batch.undone_at ? <Badge variant="neutral" size="sm">annulé</Badge> : null}
+        </p>
+        {summary ? (
+          <p className="text-xs text-muted-foreground wrap-anywhere">{batch.source_name ? `${batch.source_name} · ` : ""}{summary}</p>
+        ) : null}
+      </div>
+      {batch.undone_at || !batch.can_undo ? null : (
+        <Button variant="danger" size="sm" disabled={busy} onClick={onUndo}>Annuler cet import</Button>
+      )}
+    </li>
+  );
+}
+
+function TemplateBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueImportBatch; busy: boolean; onUndo: () => void }>) {
+  const counts = batch.template;
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
+      <div className="min-w-0 space-y-1">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          <span>Produits et tarifs</span>
+          <span className="font-normal text-muted-foreground">{MOMENT.format(new Date(batch.created_at))}</span>
+          {batch.undone_at ? <Badge variant="neutral" size="sm">annulé</Badge> : null}
+        </p>
+        {counts ? (
+          <p className="text-xs text-muted-foreground wrap-anywhere">
+            {batch.source_name ? `${batch.source_name} · ` : ""}
+            {`${formatCount(counts.created_products)} ${plural(counts.created_products, "article créé", "articles créés")}, `}
+            {`${formatCount(counts.updated_products)} mis à jour · `}
+            {`${formatCount(counts.created_prices)} ${plural(counts.created_prices, "tarif ajouté", "tarifs ajoutés")}`}
+          </p>
+        ) : null}
+      </div>
+      {batch.undone_at ? null : (
+        <div className="flex flex-wrap items-center gap-2">
+          {batch.total > 0 ? (
+            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={importedArticlesHref(batch.id)}>Voir ces articles</Link>
+          ) : null}
+          {batch.can_undo ? (
+            <Button variant="danger" size="sm" disabled={busy} onClick={onUndo}>Annuler cet import</Button>
+          ) : null}
+        </div>
+      )}
+    </li>
+  );
+}
 
 export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
   batches: ImportBatches;
@@ -187,6 +276,12 @@ export function ImportBatchesPanel({ batches, draftsHref, shown }: Readonly<{
         {(shown === undefined || expanded ? page.items : page.items.slice(0, shown)).map((batch) => {
           const articles = batch.kind === "workbook_articles";
           const busy = working !== null || loadingOlder;
+          if (batch.kind === "product_price_template") {
+            return <TemplateBatchRow key={batch.id} batch={batch} busy={busy} onUndo={() => void undo(batch)} />;
+          }
+          if (batch.kind === "mergeone_workbook") {
+            return <MergeOneBatchRow key={batch.id} batch={batch} busy={busy} onUndo={() => void undo(batch)} />;
+          }
           const undoInProgress = Boolean(batch.undo_started_at && !batch.undone_at);
           const kept = articles ? plural(batch.total, "article gardé", "articles gardés")
             : plural(batch.total, "référence gardée", "références gardées");

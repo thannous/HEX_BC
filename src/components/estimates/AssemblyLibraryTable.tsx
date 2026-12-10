@@ -6,6 +6,7 @@ import {
   ChevronRightIcon,
   CopyIcon,
   EllipsisIcon,
+  LayersIcon,
   PencilIcon,
   Trash2Icon,
   TypeIcon,
@@ -30,6 +31,7 @@ import type {
   EstimateAssemblyLaborRole,
   EstimateAssemblySummary,
 } from "@/lib/estimates/assemblies-client";
+import { isArticleToChooseLine } from "@/lib/estimates/assembly-article-link";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
 import { formatEUR } from "@/lib/money";
 
@@ -41,6 +43,8 @@ type AssemblyLibraryTableProps = {
   onEdit: (assembly: EstimateAssemblySummary) => void;
   onRename: (assembly: EstimateAssemblySummary) => void;
   onDuplicate: (assembly: EstimateAssemblySummary) => void;
+  /** « Décliner sur d'autres dimensions »: the kits of the model's family in other sizes. */
+  onDecline?: (assembly: EstimateAssemblySummary) => void;
   onDelete: (assembly: EstimateAssemblySummary) => void;
   loadAssembly: (assemblyId: string) => Promise<EstimateAssemblyDetail>;
 };
@@ -129,6 +133,17 @@ function formatContentCount(lineCount: number, memberCount: number) {
     " " +
     (memberCount === 1 ? "sous-ouvrage" : "sous-ouvrages");
   return `${formatLineCount(lineCount)} · ${members}`;
+}
+
+/** The ouvrage's direct cost for one unit, « 47,14 € / ml ». */
+function formatDirectCost(assembly: EstimateAssemblySummary) {
+  if (assembly.directCostCents === undefined) return "-";
+  const unit = assembly.unit?.trim();
+  return unit ? `${formatCurrency(assembly.directCostCents)} / ${unit}` : formatCurrency(assembly.directCostCents);
+}
+
+function formatLinesWithoutReferencePrice(count: number) {
+  return `${count} sans prix de référence`;
 }
 
 function formatLegacyGeneratedText(value: string) {
@@ -293,6 +308,22 @@ function AssemblyContentPreview({
                   <tr className={`${reading.libraryRow} ${reading.previewRow}`} key={item.id} role="row">
                     <td role="cell" className="font-medium text-foreground">
                       {formatLegacyGeneratedText(item.title)}
+                      {item.product_id ? (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          <span className="font-mono">{item.linked_article?.reference ?? "Article lié"}</span>
+                          {" · "}
+                          {item.linked_article && !item.linked_article.has_reference_price ? (
+                            <span className="font-medium text-warning">Sans prix de référence</span>
+                          ) : (
+                            "Prix de référence"
+                          )}
+                        </span>
+                      ) : isArticleToChooseLine(item) ? (
+                        <span className="block text-xs font-normal">
+                          <span className="font-medium text-warning">Article à choisir</span>
+                          {" · Sans prix de référence"}
+                        </span>
+                      ) : null}
                     </td>
                     <td role="cell" data-label="Type">
                       {formatCostType(item.cost_type)}
@@ -311,7 +342,9 @@ function AssemblyContentPreview({
                       )} h`}
                     </td>
                     <td role="cell" data-label="Coût unitaire" className="font-mono">
-                      {formatCurrency(item.unit_cost_ht_cents)}
+                      {(item.linked_article && !item.linked_article.has_reference_price) || isArticleToChooseLine(item)
+                        ? "Sans prix"
+                        : formatCurrency(item.unit_cost_ht_cents)}
                     </td>
                     <td role="cell" data-label="Rôle MO">
                       {laborRoles.find((role) => role.id === item.labor_role_id)?.name ??
@@ -345,6 +378,7 @@ export function AssemblyLibraryTable({
   onEdit,
   onRename,
   onDuplicate,
+  onDecline,
   onDelete,
   loadAssembly,
 }: AssemblyLibraryTableProps) {
@@ -421,6 +455,9 @@ export function AssemblyLibraryTable({
         <thead role="rowgroup">
           <tr role="row">
             <th scope="col" role="columnheader">Nom</th>
+            <th scope="col" role="columnheader">Code</th>
+            <th scope="col" role="columnheader">Unité</th>
+            <th scope="col" role="columnheader">Coût direct</th>
             <th scope="col" role="columnheader">Description</th>
             <th scope="col" role="columnheader">Contenu</th>
             <th scope="col" role="columnheader">Créé le</th>
@@ -432,7 +469,7 @@ export function AssemblyLibraryTable({
         <tbody role="rowgroup">
           {assemblies.length === 0 ? (
             <EmptyTableRow
-              colSpan={5}
+              colSpan={8}
               icon={<BoxesIcon />}
               title={<UiText value="Aucun ouvrage disponible" />}
               description={<UiText value="Créez un ouvrage pour réutiliser un groupe de lignes dans vos chiffrages." />}
@@ -477,6 +514,13 @@ export function AssemblyLibraryTable({
                         </div>
                       </div>
                     </td>
+                    <td role="cell" data-label="Code" className="font-mono whitespace-nowrap">
+                      {assembly.referenceCode?.trim() || "-"}
+                    </td>
+                    <td role="cell" data-label="Unité">{assembly.unit?.trim() || "-"}</td>
+                    <td role="cell" data-label="Coût direct" className="tabular-nums whitespace-nowrap">
+                      {formatDirectCost(assembly)}
+                    </td>
                     <td role="cell" className="text-foreground-secondary">
                       {assembly.description?.trim()
                         ? formatLegacyGeneratedText(assembly.description.trim())
@@ -484,6 +528,11 @@ export function AssemblyLibraryTable({
                     </td>
                     <td role="cell" data-label="Contenu">
                       {formatContentCount(assembly.itemCount, assembly.memberCount ?? 0)}
+                      {assembly.itemsWithoutReferencePrice ? (
+                        <Badge variant="warning" size="sm" className="ml-2">
+                          {formatLinesWithoutReferencePrice(assembly.itemsWithoutReferencePrice)}
+                        </Badge>
+                      ) : null}
                     </td>
                     <td role="cell" data-label="Créé le" className="whitespace-nowrap">{formatDate(assembly.createdAt)}</td>
                     <td role="cell">
@@ -500,7 +549,7 @@ export function AssemblyLibraryTable({
                         >
                           <EllipsisIcon aria-hidden="true" />
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMenuContent align="end" className="w-64">
                           <DropdownMenuItem onSelect={() => onEdit(assembly)}>
                             <PencilIcon aria-hidden="true" />
                             Éditer
@@ -513,6 +562,12 @@ export function AssemblyLibraryTable({
                             <CopyIcon aria-hidden="true" />
                             Dupliquer
                           </DropdownMenuItem>
+                          {onDecline ? (
+                            <DropdownMenuItem onSelect={() => onDecline(assembly)}>
+                              <LayersIcon aria-hidden="true" />
+                              Décliner sur d’autres dimensions
+                            </DropdownMenuItem>
+                          ) : null}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem variant="destructive" onSelect={() => onDelete(assembly)}>
                             <Trash2Icon aria-hidden="true" />
@@ -524,7 +579,7 @@ export function AssemblyLibraryTable({
                   </tr>
                   {isExpanded ? (
                     <tr id={previewId} className={reading.libraryExpanded} role="row">
-                      <td colSpan={5} role="cell">
+                      <td colSpan={8} role="cell">
                         <AssemblyContentPreview
                           assembly={assembly}
                           laborRoles={laborRoles}

@@ -90,6 +90,7 @@ export const estimateEditorItemSchema = z.object({
   selected_supplier_price_id: uuid.nullable(),
   selected_supplier_details: z.object({
     price_id: uuid, name: z.string().nullable(), reference: z.string().nullable(),
+    valid_from: z.string().nullable().optional(), valid_to: z.string().nullable().optional(),
   }).nullable().optional(),
   line_nature: z.enum(ESTIMATE_LINE_NATURES).nullable(),
   fo_price_origin: foPriceOriginSchema.nullable().default(null),

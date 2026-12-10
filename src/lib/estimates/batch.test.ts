@@ -96,13 +96,21 @@ function readOnlyDatabase() {
   const forbiddenWrite = vi.fn(() => { throw new Error("Unexpected direct write"); });
   const equality = vi.fn<(table: string, column: string, value: unknown) => void>();
   const commit = vi.fn<(input: Record<string, unknown>) => Promise<unknown>>();
-  const rpc = vi.fn(async (name: string, input: Record<string, unknown>) => {
+  const kitTariffs = vi.fn<(input: Record<string, unknown>, supplierPriceId: string) => Promise<unknown>>();
+  const otherRpc = async (name: string, input: Record<string, unknown>) => {
     if (name === "get_estimate_batch_receipt") {
       expect(input).toEqual({ p_version_id: version.id, p_operation_key: OPERATION_KEY });
       return { data: null, error: null };
     }
     if (name === "commit_estimate_batch" || name === "atomic_create_estimate_item") return commit(input);
     throw new Error(`Unexpected RPC ${name}`);
+  };
+  const rpc = vi.fn((name: string, input: Record<string, unknown>): ReturnType<typeof otherRpc> => {
+    if (name !== "kit_line_valid_tariffs") return otherRpc(name, input);
+    return { eq: (column: string, supplierPriceId: string) => {
+      expect(column).toBe("supplier_price_id");
+      return { maybeSingle: () => kitTariffs(input, supplierPriceId) };
+    } } as never;
   });
   const from = vi.fn((table: string) => {
     if (!(table in rows)) throw new Error(`Unexpected read ${table}`);
@@ -152,7 +160,7 @@ function readOnlyDatabase() {
     };
     return query;
   });
-  return { rows, version, from, rpc, commit, forbiddenWrite, equality };
+  return { rows, version, from, rpc, commit, kitTariffs, forbiddenWrite, equality };
 }
 
 function postDryRun(operations: BatchOperationInput[], token = UPDATED_AT) {
@@ -187,6 +195,57 @@ describe("executeEstimateBatch", () => {
     ], { ...OPTIONS, dryRun: true });
     expect(result.results[0]).toMatchObject({ status: "ok" });
     expect(db.rpc.mock.calls.map(([name]) => name)).not.toContain("estimate_version_holds_analysis");
+  });
+
+  describe("kit line tariffs in the editor batch", () => {
+    const productId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const tariffId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+    beforeEach(() => {
+      Object.assign(db.version, { calc_engine_version: 3, currency: "EUR", sale_coefficient_fo: 1, sale_coefficient_mo: 1,
+        gross_ht_cents: 1000, discount_applied_cents: 0, commercial_rounding_cents: 0 });
+      Object.assign(db.rows.estimate_items[1], { source_provider: "assembly_library", product_id: productId, unit_code: "ml",
+        h_mo_per_unit: 0, pricing_status: "priced", fo_provision: 1, k_fo_manual: true });
+      db.rows.products.push({ id: productId, tenant_id: TENANT_ID, reference_transport_mode: null, product_type: null });
+      db.rows.supplier_pricebook.push({ id: tariffId, tenant_id: TENANT_ID, product_id: productId, transport_mode: null });
+      db.commit.mockResolvedValue({ data: null, error: { code: "40001", message: "ESTIMATE_BATCH_STALE" } });
+    });
+
+    it("refuses a tariff that expired after the price sources were opened", async () => {
+      db.kitTariffs.mockResolvedValue({ data: null, error: null });
+
+      const result = await executeEstimateBatch(VERSION_ID, [{ op: "update", id: ITEM_ID,
+        data: { unit_price_ht_cents: 500, selected_supplier_price_id: tariffId } }], OPTIONS);
+
+      expect(result).toMatchObject({ committed: false, results: [{ status: "error", code: "ESTIMATE_KIT_LINE_TARIFF_INVALID" }] });
+      expect(db.commit).not.toHaveBeenCalled();
+    });
+
+    it.each(["new tariff", "held tariff", "fresh supplier origin"] as const)("refuses a stale price submitted with a %s", async (selection) => {
+      if (selection !== "new tariff") {
+        Object.assign(db.rows.estimate_items[1], { unit_price_ht_cents: 480, selected_supplier_price_id: tariffId });
+      }
+      db.kitTariffs.mockResolvedValue({ data: { line_price_cents: 493 }, error: null });
+
+      const result = await executeEstimateBatch(VERSION_ID, [{ op: "update", id: ITEM_ID,
+        data: { unit_price_ht_cents: 500, ...(selection === "fresh supplier origin"
+          ? { fo_price_origin: { kind: "supplier", source_id: tariffId, selection_id: OPERATION_KEY, transport_mode: null } }
+          : { selected_supplier_price_id: tariffId }) } }], OPTIONS);
+
+      expect(result).toMatchObject({ committed: false, results: [{ status: "error", code: "ESTIMATE_KIT_LINE_TARIFF_PRICE_CHANGED",
+        message: expect.stringContaining("Rouvrez la source du prix") }] });
+      expect(db.commit).not.toHaveBeenCalled();
+    });
+
+    it("keeps the frozen cost on a quantity and title edit", async () => {
+      Object.assign(db.rows.estimate_items[1], { selected_supplier_price_id: tariffId, unit_price_ht_cents: 480 });
+
+      const result = await executeEstimateBatch(VERSION_ID, [{ op: "update", id: ITEM_ID,
+        data: { quantity: 2, title: "Tube adapté" } }], { ...OPTIONS, dryRun: true });
+
+      expect(db.kitTariffs).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ preview: { lines: [{ item_id: ITEM_ID, after: { cost_ht_cents: 960 } }] } });
+    });
   });
 
   it("returns validated dry-run previews without applying operations", async () => {
@@ -824,6 +883,60 @@ describe("executeEstimateBatch", () => {
         } };
       }) as never);
     };
+
+    const KIT_PRODUCT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const KIT_TARIFF_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    function kitLine() {
+      allowDirectItemWrites();
+      Object.assign(db.version, { currency: "EUR" });
+      Object.assign(db.rows.estimate_items[1], { source_provider: "assembly_library", product_id: KIT_PRODUCT_ID, description: "ml" });
+      db.rows.products.push({ id: KIT_PRODUCT_ID, tenant_id: TENANT_ID });
+      db.rows.supplier_pricebook.push({ id: KIT_TARIFF_ID, tenant_id: TENANT_ID });
+    }
+
+    it("refuses the tariff chosen yesterday when PATCH /items saves the kit line today", async () => {
+      kitLine();
+      const requestDay = "2026-12-10";
+      vi.setSystemTime(new Date(`${requestDay}T08:00:00Z`));
+      db.kitTariffs.mockResolvedValue({ data: null, error: null });
+      try {
+        const result = await patchItems({ id: ITEM_ID, selected_supplier_price_id: KIT_TARIFF_ID, unit_price_ht_cents: 500 });
+
+        expect([result.status, result.payload.error?.code]).toEqual([400, "ESTIMATE_KIT_LINE_TARIFF_INVALID"]);
+        expect(db.kitTariffs).toHaveBeenCalledExactlyOnceWith({ p_tenant_id: TENANT_ID, p_product_id: KIT_PRODUCT_ID,
+          p_line_unit: "ml", p_currency: "EUR", p_on: requestDay }, KIT_TARIFF_ID);
+        expect(db.rows.estimate_items[1]).toMatchObject({ selected_supplier_price_id: null, unit_price_ht_cents: 1000 });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each(["new", "held"] as const)("writes the current converted price in PATCH /items when selecting a %s tariff", async (selection) => {
+      kitLine();
+      if (selection === "held") {
+        Object.assign(db.rows.estimate_items[1], { unit_price_ht_cents: 480, selected_supplier_price_id: KIT_TARIFF_ID });
+      }
+      db.kitTariffs.mockResolvedValue({ data: { line_price_cents: 493 }, error: null });
+
+      const result = await patchItems({ id: ITEM_ID, selected_supplier_price_id: KIT_TARIFF_ID, unit_price_ht_cents: 500 });
+
+      expect(result.status).toBe(200);
+      expect(result.payload.data?.item).toMatchObject({ selected_supplier_price_id: KIT_TARIFF_ID, unit_price_ht_cents: 493 });
+      expect(db.rows.estimate_items[1].unit_price_ht_cents).toBe(493);
+    });
+
+    it("keeps the saved price when PATCH /items edits a kit line holding an expired tariff", async () => {
+      kitLine();
+      Object.assign(db.rows.estimate_items[1], { selected_supplier_price_id: KIT_TARIFF_ID, unit_price_ht_cents: 500 });
+
+      const result = await patchItems({ id: ITEM_ID, quantity: 2, title: "Tube adapté" });
+
+      expect(result.status).toBe(200);
+      expect(result.payload.data?.item).toMatchObject({ quantity: 2, title: "Tube adapté", selected_supplier_price_id: KIT_TARIFF_ID,
+        unit_price_ht_cents: 500 });
+      expect(db.kitTariffs).not.toHaveBeenCalled();
+    });
+
     /** A database double that applies what the batch commit sends, as the SQL writer does. */
     const commitApplies = () => {
       db.commit.mockImplementation(async (input) => {

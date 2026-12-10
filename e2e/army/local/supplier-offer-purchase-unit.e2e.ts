@@ -84,9 +84,12 @@ armyTest("PU01 the offer form declares a bar of 3 m rounded up to whole bars", o
   const fixture = await loadFixture();
   const { products, offers } = fixture;
   await app.open(`/dashboard/prices?q=${encodeURIComponent(products.p4.designation)}`);
-  const offerList = screen.getByRole("list", "Offres fournisseurs", { exact: true });
+  const offerList = screen.getByRole("region", "Prix fournisseurs", { exact: true });
   await expect(offerList.getByText(products.p4.designation, { exact: true })).toBeVisible({ timeout: 30_000 });
-  await offerList.getByRole("button", "Voir / modifier l’offre", { exact: true }).first().tap();
+  // The comfortable rows show the purchase unit conversion under the price (the compact rows keep it in its title).
+  await screen.getByRole("radio", "Confortable", { exact: true }).click();
+  await offerList.getByRole("button", /^Actions pour le tarif /).first().tap();
+  await screen.getByRole("menuitem", "Modifier le tarif", { exact: true }).click();
   await screen.getByLabel("Unité du devis", { exact: true }).selectOption({ value: "ml" });
   await screen.getByLabel("Quantité par unité d'achat", { exact: true }).fill("3");
   await screen.getByLabel("Arrondi à l'unité d'achat", { exact: true }).selectOption({ value: "ceil" });

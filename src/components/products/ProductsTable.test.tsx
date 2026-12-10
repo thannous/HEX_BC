@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ProductsTable } from "@/components/products/ProductsTable";
+import type { ProductColumnId } from "@/components/products/product-columns";
 import type { ProductView } from "@/components/products/product-view";
 
 /**
@@ -14,7 +15,9 @@ import type { ProductView } from "@/components/products/product-view";
  *  5. the supply type an article is classified under is not shown;
  *  6. a draft created from a material request (delivery 3) looks like any other draft, so the article
  *     the office just added from a technician's line is not found to review; or a validated article
- *     still reads as new.
+ *     still reads as new;
+ *  7. an empty base offers only the official template: an office that already keeps a costing workbook does not find
+ *     where to import it, or its entry hides the actions that start from nothing.
  */
 
 function buildProduct(overrides: Partial<ProductView>): ProductView {
@@ -131,6 +134,21 @@ describe("ProductsTable, drafts", () => {
     expect(menu.queryByRole("menuitem", { name: "Valider" })).not.toBeInTheDocument();
   });
 
+  it("adds a tariff to the article straight from its row, on the prices page with the form open", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderTable();
+
+    const menu = await openActions(user, VALIDATED);
+    expect(menu.getByRole("menuitem", { name: "Ajouter un tarif" })).toHaveAttribute(
+      "href",
+      `/dashboard/prices?product_id=${VALIDATED.id}&new_tariff=1`,
+    );
+    expect(menu.getByRole("menuitem", { name: "Voir les tarifs" })).toHaveAttribute(
+      "href",
+      `/dashboard/prices?product_id=${VALIDATED.id}`,
+    );
+  });
+
   it("does not send a second validation while the row is updating", async () => {
     const user = userEvent.setup({ delay: null });
     const { onValidate } = renderTable(DRAFT.id);
@@ -162,5 +180,236 @@ describe("ProductsTable, drafts", () => {
     expect(rowOf(fromRequest).getByText("Nouveau")).toBeInTheDocument();
     expect(rowOf(DRAFT).queryByText("Nouveau")).not.toBeInTheDocument();
     expect(rowOf(validatedFromRequest).queryByText("Nouveau")).not.toBeInTheDocument();
+  });
+});
+
+describe("ProductsTable, optional columns", () => {
+  afterEach(cleanup);
+
+  const PRICED = buildProduct({
+    id: "12121212-1212-4212-8212-121212121212",
+    designation: "Coude 90° inox 304L DN50",
+    reference: "COU-90-DN50",
+    product_type: "Coude 90°",
+    material: "Inox",
+    grade: "304L",
+    dimensions: "DN50",
+    standard: "EN 10253-4",
+    unit: "u",
+    unit_price_cents: 1890,
+    updated_at: "2026-12-01T23:30:00.000Z",
+    supply_type_id: "22222222-2222-4222-8222-222222222222",
+    _supplyTypeName: "Tuyauterie inox",
+    _supplierPriceCount: 3,
+    _bestSupplierPriceCents: 1720,
+    _bestSupplierName: "Fournisseur Alpha",
+    _bestSupplierPriceUpdatedAt: "2026-11-30T23:30:00.000Z",
+  });
+  const ARCHIVED_DRAFT = buildProduct({
+    id: "34343434-3434-4434-8434-343434343434",
+    designation: "Bride plate DN80",
+    reference: "BRI-DN80",
+    product_type: null,
+    material: null,
+    unit: null,
+    is_active: false,
+    _status: "archived",
+    catalogue_status: "draft",
+    updated_at: null,
+  });
+
+  function renderWith(visible: ReadonlySet<ProductColumnId>) {
+    render(
+      <ProductsTable
+        products={[PRICED, ARCHIVED_DRAFT]}
+        isInitialLoading={false}
+        isCatalogueEmpty={false}
+        totalItems={2}
+        updatingStatusId={null}
+        onCreate={vi.fn()}
+        onTemplateImport={vi.fn()}
+        onEdit={vi.fn()}
+        onReviewPrice={vi.fn()}
+        onToggleArchive={vi.fn()}
+        onValidate={vi.fn()}
+        visibleColumns={visible}
+      />,
+    );
+  }
+
+  function cellOf(product: ProductView, header: string) {
+    const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+    const index = headers.indexOf(header);
+    if (index < 0) throw new Error(`No column ${header}`);
+    const row = screen.getByText(product.designation).closest("tr")!;
+    return within(row.querySelectorAll("td")[index] as HTMLElement);
+  }
+
+  it("shows the article and its reference price when no choice is given", () => {
+    renderTable();
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Référence", "Désignation", "Caractéristiques", "Prix de référence", "État du prix", "Actions",
+    ]);
+  });
+
+  it("shows each characteristic, the reference price, validation, status and last update", () => {
+    renderWith(new Set<ProductColumnId>([
+      "family", "type", "material", "grade", "dimensions", "standard", "unit", "price",
+      "validation", "status", "updatedAt",
+    ]));
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Référence", "Désignation", "Famille", "Type", "Matière", "Nuance", "Dimensions", "Norme", "Unité",
+      "Prix de référence", "Validation", "Statut", "Dernière mise à jour", "Actions",
+    ]);
+
+    expect(cellOf(PRICED, "Référence").getByText("COU-90-DN50")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Famille").getByText("Tuyauterie inox")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Type").getByText("Coude 90°")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Matière").getByText("Inox")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Nuance").getByText("304L")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Dimensions").getByText("DN50")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Norme").getByText("EN 10253-4")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Unité").getByText("u")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Prix de référence").getByText(/^18,90\s€/)).toBeInTheDocument();
+    expect(cellOf(PRICED, "Prix de référence").getByRole("button", { name: `Examiner le prix de ${PRICED.designation}` }))
+      .toBeInTheDocument();
+    // No supplier tariff on this page: they live on the tarifs page.
+    expect(screen.queryByText(/17,20\s€/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Fournisseur Alpha/)).not.toBeInTheDocument();
+    expect(cellOf(PRICED, "Validation").getByText("Validé")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Statut").getByText("Actif")).toBeInTheDocument();
+    expect(cellOf(PRICED, "Dernière mise à jour").getByText("02/12/2026")).toBeInTheDocument();
+
+    expect(cellOf(ARCHIVED_DRAFT, "Matière").getByText("Non renseigné")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Prix de référence").getByText("Prix manquant")).toBeInTheDocument();
+    expect(screen.queryByText("Aucun tarif")).not.toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Validation").getByText("Brouillon")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Statut").getByText("Archivé")).toBeInTheDocument();
+  });
+
+  it("says « Prix retenu » for an article with a reference price and « Sans prix » otherwise, whatever its tariffs", () => {
+    // A priced article whose best tariff is stale, an unpriced one with a fresh tariff, and a validated 0 €.
+    const stalePriced = { ...PRICED, _priceStatus: "stale" as const };
+    const freshUnpriced = { ...ARCHIVED_DRAFT, unit_price_cents: 0, _priceStatus: "fresh" as const };
+    const validatedZero = buildProduct({
+      id: "56565656-5656-4656-8656-565656565656",
+      designation: "Joint fourni par le client",
+      unit_price_cents: 0,
+      reference_price_validation_id: "78787878-7878-4878-8878-787878787878",
+    });
+    render(
+      <ProductsTable
+        products={[stalePriced, freshUnpriced, validatedZero]}
+        isInitialLoading={false}
+        isCatalogueEmpty={false}
+        totalItems={3}
+        updatingStatusId={null}
+        onCreate={vi.fn()}
+        onTemplateImport={vi.fn()}
+        onEdit={vi.fn()}
+        onReviewPrice={vi.fn()}
+        onToggleArchive={vi.fn()}
+        onValidate={vi.fn()}
+      />,
+    );
+    expect(cellOf(stalePriced, "État du prix").getByText("Prix retenu")).toBeInTheDocument();
+    expect(cellOf(freshUnpriced, "État du prix").getByText("Sans prix")).toBeInTheDocument();
+    expect(cellOf(validatedZero, "État du prix").getByText("Prix retenu")).toBeInTheDocument();
+    expect(screen.queryByText(/À jour|À surveiller|À revalider/)).not.toBeInTheDocument();
+  });
+
+  it("counts the suppliers of each article in the optional Fournisseurs column, linked to its tariffs", () => {
+    render(
+      <ProductsTable
+        products={[{ ...PRICED, _supplierCount: 3 }, { ...ARCHIVED_DRAFT, _supplierCount: 0 }]}
+        isInitialLoading={false}
+        isCatalogueEmpty={false}
+        totalItems={2}
+        updatingStatusId={null}
+        onCreate={vi.fn()}
+        onTemplateImport={vi.fn()}
+        onEdit={vi.fn()}
+        onReviewPrice={vi.fn()}
+        onToggleArchive={vi.fn()}
+        onValidate={vi.fn()}
+        visibleColumns={new Set<ProductColumnId>(["suppliers"])}
+      />,
+    );
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Référence", "Désignation", "Fournisseurs", "Actions",
+    ]);
+    const link = cellOf(PRICED, "Fournisseurs").getByRole("link", { name: `3 fournisseurs pour ${PRICED.designation}` });
+    expect(link).toHaveTextContent(/^3$/);
+    expect(link).toHaveAttribute("href", `/dashboard/prices?product_id=${PRICED.id}`);
+    expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").queryByRole("link")).not.toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").getByText("—")).toBeInTheDocument();
+    expect(cellOf(ARCHIVED_DRAFT, "Fournisseurs").getByText("Aucun fournisseur")).toBeInTheDocument();
+  });
+
+  it("lets the table scroll sideways inside its own region", () => {
+    renderWith(new Set<ProductColumnId>(["material", "grade", "dimensions", "unit", "updatedAt"]));
+    const region = screen.getByRole("region", { name: "Produits" });
+    expect(region).toHaveClass("overflow-x-auto");
+    expect(region).toHaveAttribute("tabindex", "0");
+  });
+
+  /*
+   * The owner could not scroll the list sideways (2026-12-09): the default columns overflowed a 1280 px screen
+   * (compact cells sized the columns to their longest text) and the sideways scrollbar sat under the last of up to
+   * 100 rows. The default columns now share the width (fixed layout, bounded narrow columns), and from md the region
+   * is bounded by the screen with its header row stuck on top, so its sideways scrollbar stays on screen.
+   */
+  it("fits the default columns in the width: a fixed layout with bounded narrow columns", () => {
+    renderTable();
+    const table = screen.getByRole("table");
+    expect(table).toHaveClass("table-fixed");
+    expect(table).not.toHaveClass("md:table-auto");
+    const header = (name: string) => screen.getByRole("columnheader", { name });
+    expect(header("Prix de référence").className).toMatch(/\bmd:w-/);
+    expect(header("État du prix").className).toMatch(/\bsm:w-/);
+    expect(header("Actions").className).toMatch(/\bw-/);
+  });
+
+  it.each([
+    ["default columns", undefined],
+    ["chosen columns", new Set<ProductColumnId>(["material", "grade", "dimensions", "unit", "updatedAt"])],
+  ])("keeps the sideways scrollbar on screen with %s: a region bounded by the screen, its header row stuck on top", (_label, visible) => {
+    if (visible) renderWith(visible);
+    else renderTable();
+    const region = screen.getByRole("region", { name: "Produits" });
+    expect(region).toHaveClass("overflow-x-auto", "md:overflow-y-auto");
+    expect(region.className).toMatch(/md:max-h-\[calc\(100dvh-/);
+    expect(region.querySelector("thead")).toHaveClass("sticky", "top-0");
+  });
+});
+
+describe("ProductsTable, empty base", () => {
+  afterEach(cleanup);
+
+  it("offers the costing workbook import beside the ways to start from nothing (7)", () => {
+    render(
+      <ProductsTable
+        products={[]}
+        isInitialLoading={false}
+        isCatalogueEmpty
+        totalItems={0}
+        updatingStatusId={null}
+        onCreate={vi.fn()}
+        onTemplateImport={vi.fn()}
+        workbookImportHref="/dashboard/products/import-workbook"
+        onEdit={vi.fn()}
+        onReviewPrice={vi.fn()}
+        onToggleArchive={vi.fn()}
+        onValidate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Construisez votre première base articles" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ajouter un produit" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Télécharger le modèle vide" }))
+      .toHaveAttribute("href", "/api/catalogue/mergeone-workbook?scope=template");
+    expect(screen.getByRole("button", { name: "Importer le modèle" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "J’ai déjà un classeur de chiffrage" }))
+      .toHaveAttribute("href", "/dashboard/products/import-workbook");
   });
 });

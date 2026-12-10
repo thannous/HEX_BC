@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import * as XLSX from "xlsx";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   TEMPLATE_VERSION,
@@ -80,7 +80,8 @@ function createWorkbook(options: WorkbookOptions = {}): ArrayBuffer {
       XLSX.utils.aoa_to_sheet([
         options.priceHeaders ?? PRICE_HEADERS,
         ...(options.priceRows ?? []),
-      ]),
+      // A Date stands for its UTC day, whatever the time zone of the machine running the tests.
+      ], { UTC: true }),
       "Tarifs fournisseurs"
     );
   }
@@ -398,5 +399,38 @@ describe("parseProductPriceTemplateWorkbook", () => {
       ["Mode d'emploi", "SHEET_MISSING"],
       ["Tarifs fournisseurs", "SHEET_MISSING"],
     ]);
+  });
+});
+
+describe("parseProductPriceTemplateWorkbook in a browser east of Greenwich", () => {
+  // A French browser: midnight of a date cell is the evening before in UTC.
+  let previousTimeZone: string | undefined;
+  beforeEach(() => {
+    previousTimeZone = process.env.TZ;
+    process.env.TZ = "Europe/Paris";
+  });
+  afterEach(() => {
+    if (previousTimeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTimeZone;
+  });
+
+  it("reads the day of a date cell and of a text date, not the day before", async () => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["Template HEX BC"], ["Version", TEMPLATE_VERSION]]), "Mode d'emploi");
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([PRODUCT_HEADERS]), "Produits");
+    const prices = XLSX.utils.aoa_to_sheet([
+      PRICE_HEADERS,
+      ["INOX-001", "Arcus", "", 10, "u", "EUR", 46363, "", "", ""],
+      ["INOX-001", "Arcus", "", 10, "u", "EUR", "2026-12-08", "", "", ""],
+    ]);
+    // 46363 is 2026-12-07 in the 1900 date system, stored as Excel stores a date: a number with a date format.
+    prices.G2.z = "yyyy-mm-dd";
+    XLSX.utils.book_append_sheet(workbook, prices, "Tarifs fournisseurs");
+    const input = XLSX.write(workbook, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+
+    const result = await parseProductPriceTemplateWorkbook(input);
+
+    expect(result.issues).toEqual([]);
+    expect(result.prices.map((price) => price.valid_from)).toEqual(["2026-12-07", "2026-12-08"]);
   });
 });

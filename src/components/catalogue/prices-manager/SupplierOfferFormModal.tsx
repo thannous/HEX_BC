@@ -819,6 +819,11 @@ export function SupplierOfferFormModal({
                   Vérification de la fiche existante...
                 </p>
               ) : null}
+              {!isCatalogItemLoading && !priceDraft.supplier_sku.trim() ? (
+                <p className="mt-2 rounded-control border border-warning-border bg-warning-subtle px-4 py-2 text-xs text-foreground">
+                  Sans référence fournisseur, ce tarif ne comptera pas dans le prix de référence.
+                </p>
+              ) : null}
               {catalogItem ? (
                 <p className="mt-2 rounded-control border border-info-border bg-info-subtle px-4 py-2 text-xs text-foreground">
                   {isEditing
@@ -832,6 +837,11 @@ export function SupplierOfferFormModal({
               <h3 className="text-sm font-semibold text-foreground">
                 3. Tarif
               </h3>
+              {!isEditing ? (
+                <p className="text-xs text-muted-foreground">
+                  Le transport est précisé ensuite par un responsable autorisé, dans le prix de référence de l’article.
+                </p>
+              ) : null}
               <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <TextField
                   label="Prix unitaire HT *"

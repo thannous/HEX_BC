@@ -86,13 +86,23 @@ function reading(rows: Parameters<typeof readCostingWorkbookRows>[0]) {
   const read = readCostingWorkbookRows(rows);
   const { issues, sections, supplierReferenceOccurrences, repeatedRows } = read;
   const articles = read.articles.map((article) =>
-    Object.fromEntries(Object.entries(article).filter(([key]) => key !== "unit_from_designation")));
-  const { headerRow, found, missingRequired, unrecognised } = inspectCostingWorkbookColumns(rows);
+    Object.fromEntries(Object.entries(article).filter(([key]) => !LATER_ARTICLE_FIELDS.has(key))));
+  const inspection = inspectCostingWorkbookColumns(rows);
+  const { headerRow, missingRequired } = inspection;
+  // The laying columns were headers the reader did not know: they stand where they stood.
+  const laying = inspection.found.filter(({ column }) => LAYING_COLUMNS.has(column));
+  const found = inspection.found.filter(({ column }) => !LAYING_COLUMNS.has(column));
+  const unrecognised = [...inspection.unrecognised, ...laying.map(({ column, index }) => ({ index, text: column }))]
+    .sort((left, right) => left.index - right.index);
   return JSON.parse(JSON.stringify({
     articles, issues, sections, supplierReferenceOccurrences, repeatedRows: [...repeatedRows],
     columns: { headerRow, found, missingRequired, unrecognised },
   })) as unknown;
 }
+
+/** What later changes add to each article: a unit read in the designation, the article's laying values (kits, lot 0). */
+const LATER_ARTICLE_FIELDS = new Set(["unit_from_designation", "labor_hours_per_unit", "labor_type", "k_fo", "k_mo"]);
+const LAYING_COLUMNS = new Set<string>(["h MO", "Type MO", "K FO", "K MO"]);
 
 describe("the original costing workbook", () => {
   it("reads as it did before any list of articles was accepted", async () => {
@@ -103,6 +113,12 @@ describe("the original costing workbook", () => {
     expect(reading(sent)).toEqual(golden.sent);
     // No wording of the original ends with a unit (« 25 m3/h » is a ratio): no unit is read in a designation.
     expect(readCostingWorkbookRows(rows).articles.filter((entry) => entry.unit_from_designation)).toEqual([]);
+    // Kits, lot 0: the article's laying values are read from the same columns, sent and read again by the server.
+    for (const read of [readCostingWorkbookRows(rows), readCostingWorkbookRows(sent)]) {
+      expect(read.articles.filter((entry) => entry.labor_hours_per_unit !== null || entry.k_fo !== null)
+        .map(({ reference, labor_hours_per_unit, labor_type, k_fo, k_mo }) => ({ reference, labor_hours_per_unit, labor_type, k_fo, k_mo })))
+        .toEqual([{ reference: "Tub.X4so.20", labor_hours_per_unit: 0.4, labor_type: null, k_fo: 1.13, k_mo: null }]);
+    }
   });
 
   it("is read in its own layout, from « All_data » alone, with no header taken for another column", async () => {

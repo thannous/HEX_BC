@@ -147,6 +147,9 @@ function sheetRows(sheet: XlsxWorkSheet, xlsx: XlsxModule): WorkbookCell[][] {
     defval: "",
     raw: true,
     blankrows: true,
+    // A date cell comes back as midnight UTC of its day, which formatDate reads with UTC getters. Without it, it is
+    // local midnight: east of Greenwich (a French browser), the evening before in UTC, so the day before.
+    UTC: true,
   });
 }
 

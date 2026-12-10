@@ -110,7 +110,8 @@ type EstimateEditorItemsControllerInput = {
   applyVersionToken: (updatedAt: string) => void;
   enqueueItemUpdate: (
     itemId: string,
-    payload: EstimateItemUpdatePayload
+    payload: EstimateItemUpdatePayload,
+    keepKitTariff?: boolean
   ) => void;
   pushHistoryCommand: (command: EstimateEditorHistoryCommand) => void;
   reloadItems: () => Promise<void>;
@@ -1049,7 +1050,15 @@ export function useEstimateEditorItemsController({
         return;
       }
 
-      enqueueItemUpdate(itemId, buildItemUpdatePayload(updated));
+      const choseKitPrice = current.source_provider === "assembly_library" &&
+        "selected_supplier_price_id" in patch && patch.unit_price_ht_cents != null;
+      const previousTariffPending = choseKitPrice && Boolean(document?.getPendingUpdates().get(itemId)?.selected_supplier_price_id);
+      const enqueuePatch = (item: EditorEstimateItem, keepKitTariff: boolean) => {
+        const payload = buildItemUpdatePayload(item);
+        if (choseKitPrice) enqueueItemUpdate(itemId, payload, keepKitTariff);
+        else enqueueItemUpdate(itemId, payload);
+      };
+      enqueuePatch(updated, true);
       releaseItemsOperation(operation);
       setTotalsOutOfSync(false);
       // TI-534 : en v3, une ligne rétablie (annuler, rétablir) qui change de type FO en redérive la provision, et garde
@@ -1065,10 +1074,7 @@ export function useEstimateEditorItemsController({
               item.id === itemId ? restoredItem : item
             )
           );
-          enqueueItemUpdate(
-            itemId,
-            buildItemUpdatePayload(previousItem)
-          );
+          enqueuePatch(previousItem, previousTariffPending);
           setTotalsOutOfSync(false);
         },
         redo: async () => {
@@ -1076,7 +1082,7 @@ export function useEstimateEditorItemsController({
           setItems((previous) =>
             previous.map((item) => (item.id === itemId ? redoneItem : item))
           );
-          enqueueItemUpdate(itemId, buildItemUpdatePayload(updated));
+          enqueuePatch(updated, true);
           setTotalsOutOfSync(false);
         },
       });
@@ -1087,6 +1093,7 @@ export function useEstimateEditorItemsController({
       releaseItemsOperation,
       rollbackItems,
       buildItemUpdatePayload,
+      document,
       enqueueItemUpdate,
       getItemsSnapshot,
       isMutationBlocked,

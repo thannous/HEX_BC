@@ -76,8 +76,10 @@ function HistoryEntry({ event }: { event: ReferencePriceHistory["events"][number
   );
 }
 
-export function ProductReferencePricePanel({ productId, onValidated }: {
+export function ProductReferencePricePanel({ productId, onValidated, offersRevision = 0 }: {
   productId: string; onValidated?: () => void;
+  /** Changes when the product's offers were created, changed or removed outside the panel. */
+  offersRevision?: number;
 }) {
   const [quantity, setQuantity] = useState<string | null>(null);
   const [transport, setTransport] = useState<string | null>(null);
@@ -103,6 +105,14 @@ export function ProductReferencePricePanel({ productId, onValidated }: {
   const { data, error: loadError, isLoading, isValidating, mutate } = useSWR<ReferencePriceResponse>(
     `/api/catalogue/reference-price?${params}`, fetchApi, { revalidateOnFocus: true },
   );
+  // Offers changed elsewhere (the prices page form or deletion): recompute on the current key, so the basis
+  // already entered stays and the changed offer shows with its status. The panel stays mounted.
+  const seenOffersRevision = useRef(offersRevision);
+  useEffect(() => {
+    if (seenOffersRevision.current === offersRevision) return;
+    seenOffersRevision.current = offersRevision;
+    void mutate();
+  }, [mutate, offersRevision]);
   const { data: history, error: historyError, isLoading: historyLoading, mutate: mutateHistory } = useSWR<ReferencePriceHistory>(
     showHistory ? `/api/catalogue/reference-price/history?product_id=${encodeURIComponent(productId)}&page=${historyPage}` : null,
     fetchApi,

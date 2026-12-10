@@ -34,6 +34,19 @@ const nonNegativeIntegerSchema = z
   .min(0, "Valeur numerique invalide.");
 
 const supplyTypeIdSchema = z.union([z.string().uuid(UUID_ERROR_MESSAGE), z.null()]).optional();
+
+/**
+ * The article's laying values (kits, lot 0): null clears one (« not filled in »), absent leaves it. Bounded by the
+ * columns' precision (products: numeric(12,4), (15,6), (12,3)); the database keeps their decimals.
+ */
+const layingNumberSchema = (below: number) =>
+  z.union([z.number().min(0, "Valeur numerique invalide.").lt(below, "Valeur numerique invalide."), z.null()]).optional();
+const productLayingFieldsSchema = {
+  labor_hours_per_unit: layingNumberSchema(1e8),
+  labor_role_id: z.union([z.string().uuid(UUID_ERROR_MESSAGE), z.null()]).optional(),
+  default_k_fo: layingNumberSchema(1e9),
+  default_k_mo: layingNumberSchema(1e9),
+};
 const catalogueStatusSchema = z.enum(PRODUCT_CATALOGUE_STATUSES).optional();
 
 const productWriteFieldsSchema = z.object({
@@ -48,6 +61,7 @@ const productWriteFieldsSchema = z.object({
   unit_price_cents: nonNegativeIntegerSchema.optional().default(0),
   is_active: z.boolean().optional().default(true),
   supply_type_id: supplyTypeIdSchema,
+  ...productLayingFieldsSchema,
   // Omitted: the database default applies (validated), as for every writer that predates the status.
   catalogue_status: catalogueStatusSchema,
 });
@@ -65,6 +79,7 @@ const productUpdateFieldsSchema = z
     unit_price_cents: nonNegativeIntegerSchema.optional(),
     is_active: z.boolean().optional(),
     supply_type_id: supplyTypeIdSchema,
+    ...productLayingFieldsSchema,
     catalogue_status: catalogueStatusSchema,
     // Only cleared, by an administrator (updateProduct): the next import of that workbook code proposes a new article.
     workbook_source_reference: z.null().optional(),

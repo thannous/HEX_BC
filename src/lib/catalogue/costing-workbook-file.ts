@@ -269,7 +269,7 @@ const formatMegabytes = (bytes: number) =>
   (bytes / (1024 * 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
 /** The text sent for an error cell or a formula without its value; null for any other cell. */
-function errorText(cell: XlsxCell | undefined): string | null {
+export function errorText(cell: XlsxCell | undefined): string | null {
   if (!cell) return null;
   const uncachedFormula = cell.t === "z" && (typeof cell.f === "string" || typeof cell.F === "string");
   if (cell.t !== "e" && !uncachedFormula) return null;
@@ -482,7 +482,7 @@ const saysSomething = (value: CostingWorkbookCell | undefined) => value !== null
 
 /**
  * The rows without what the server does not read: under the header row, the cells of the columns the reader knows.
- * The remarks and labour columns of a long sheet would otherwise fill the body. The server reads these rows exactly
+ * The remarks and quantity columns of a long sheet would otherwise fill the body. The server reads these rows exactly
  * as it would the whole sheet: the header row and what is above it are kept, and so is a row that says something
  * in the other columns only, which the reader reports. A sheet without its required columns is sent as it is.
  */
