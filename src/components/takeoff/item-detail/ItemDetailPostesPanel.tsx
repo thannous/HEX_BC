@@ -59,6 +59,8 @@ type Props = {
   control: WorkspacePanelControl;
   /** The panel's id in the page: what the button of its window names. */
   id?: string;
+  /** Beside the heading: « Périmètre », which scopes the list, and under 64rem the poste's own actions. */
+  actions?: ReactNode;
 };
 
 /**
@@ -67,13 +69,13 @@ type Props = {
  * and at its foot the review's previous and next, or the keys of the list.
  */
 export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, preselection, notFound, steps,
-  control, id }: Props) {
+  control, id, actions }: Props) {
   const { text: uiText } = useUiLanguage();
   const selected = rows.some((row) => row.itemId === itemId);
   // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
   const keys = ["↑ ↓ poste", "Entrée preuve", "Échap tableau"];
   return (
-    <WorkspacePanel title="Liste des postes" id={id} count={count ?? undefined} control={control}
+    <WorkspacePanel title="Liste des postes" id={id} count={count ?? undefined} control={control} actions={actions}
       footer={steps ? (steps.hidden ? null : (
         <>
           <Button variant="ghost" size="xs" disabled={!steps.previous} onClick={() => steps.onStep(-1)}>Précédent</Button>

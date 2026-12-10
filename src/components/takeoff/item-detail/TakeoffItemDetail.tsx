@@ -3,15 +3,14 @@
 import { itemDpgfProposal, sameItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 
 import useSWR from "swr";
-import useSWRImmutable from "swr/immutable";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
 import { RemoveManualPoste } from "@/components/takeoff/item-detail/RemoveManualPoste";
-import { AddManualPosteDialog, AddManualPosteTrigger, type AddedManualPoste, type ManualPostePlan } from "@/components/takeoff/AddManualPosteDialog";
+import { AddManualPosteDialog, type AddedManualPoste, type ManualPostePlan } from "@/components/takeoff/AddManualPosteDialog";
 import { MeasureRetention } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, itemPlansRetained, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
-import { ClipboardList, Info, ListChecks, ReceiptText, ScanSearch, Search } from "lucide-react";
+import { ClipboardList, Info, ListChecks, Plus, ReceiptText, ScanSearch, Search } from "lucide-react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { BreadcrumbItem } from "@/components/layout/breadcrumbs";
@@ -61,9 +60,11 @@ import { itemDetailPlanText } from "./ItemDetailPlanSearch";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { ItemDetailHandAnalysis } from "@/components/takeoff/item-detail/ItemDetailHandAnalysis";
 import { useHandAnalysisPlans, type HandAnalysisOpened } from "@/components/takeoff/HandAnalysisOpenControl";
+import { useItemDetailWayBack } from "@/components/takeoff/item-detail/itemDetailWayBack";
+import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
-  ItemDetailKeys, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailStrip, ItemDetailTrail, ItemDetailWindowsRail,
+  ItemDetailKeys, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail,
   PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey, type ItemDetailWindow,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { ReviewFindingsWindowContext, useReviewFindingsWindowValue } from "@/components/takeoff/item-detail/reviewFindingsWindow";
@@ -82,6 +83,7 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -118,7 +120,6 @@ import { hasExplicitNetFloorBasis } from "@/lib/takeoff/surface-deduction-contra
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { atelierRoomToolHref } from "@/lib/takeoff/atelier-proof";
 import { locatableObservations } from "@/lib/takeoff/count-mark-locate-contracts";
-import { fetchRoomToolPages, roomToolOffered } from "@/lib/takeoff/room-tool-offer";
 import { ITEM_DECISION_LABELS, describeItemLineState, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 
@@ -141,7 +142,6 @@ import styles from "./item-detail.module.css";
  */
 
 const NO_OBSERVATIONS: readonly ItemDetailObservation[] = [];
-const NO_ROOM_JOBS: ReadonlySet<string> = new Set();
 
 /** A gesture asked on what the detail shows (`key`: the item and the reading shown when it was asked). */
 export type ItemDetailGestureRequest = {
@@ -184,8 +184,15 @@ type Props = {
   /** The query of the page (the table's parameters and the page's own), kept by every move and by the way back. */
   tableQuery: string;
   onBack: (href: string) => void;
-  backLabel?: string;
-  /** Where the page stands: said in the shell's status bar from 64rem, under it a compact trail at the start of the top row. */
+  /**
+   * Where the way back leads when it is not the list of postes (the suivi a review came from): the trail's parent step
+   * is named and linked so. A plain press on it goes through `onBack` all the same.
+   */
+  returnTo?: { label: string; href: string } | null;
+  /**
+   * Where the page stands: said in the shell's status bar from 64rem, under it a compact trail at the start of the top
+   * row. Its parent step is the screen's way back (`onBack`).
+   */
   trail?: BreadcrumbItem[];
   onReviewItemShown?: (itemId: string) => void;
   /** False when the screen refuses the request (what is shown changed since); anything else when it opened it. */
@@ -194,7 +201,8 @@ type Props = {
   onAddressChange?: (href: string) => void;
   analysis?: AnalysisReview;
   hrefForAddress?: (address: ItemDetailAddress) => string;
-  reviewAction?: ReactNode;
+  /** « Aperçu de l’envoi » in a review, as the end rail (`rail`, from 64rem) or the list's heading (`icon`) lays it. */
+  reviewAction?: (look: "rail" | "icon") => ReactNode;
   reviewFindings?: ReactNode;
   /** How many ouvrages repérés the review lists: what the button of their window counts. */
   reviewFindingsCount?: number;
@@ -227,7 +235,7 @@ type Props = {
   openAddress?: ItemDetailOpenAddress;
   /** What the page says of an address it is opening (the analysis loading, or why it could not). */
   openingNotice?: string | null;
-  /** Called after the user adds a manual poste from the detail workspace strip so the caller can refresh its list. */
+  /** Called after the user adds a manual poste from the detail (« Nouveau poste ») so the caller can refresh its list. */
   onPosteAdded?: (added: AddedManualPoste) => void;
   /** After « Supprimer ce poste »: the poste the detail opens next (none: back to the list), for the caller to read its list. */
   onPosteRemoved?: (removed: { itemId: string; label: string; nextItemId: string | null }) => void;
@@ -315,7 +323,7 @@ function analysisQueue(analysis: AnalysisReview | undefined) {
   return initial;
 }
 
-function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
+function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, returnTo, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
   refresh = null, onShown, confirming = false, analysis, hrefForAddress: givenHrefForAddress, reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
   onScopeApplied, otherPlans, openAddress, openingNotice = null, onPosteAdded, onPosteRemoved }: Props) {
   const version = refresh?.version ?? 0;
@@ -340,8 +348,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // Whether the workspace is narrower than 64rem (the frame says, as it lays itself out): from 64rem the tools are in
   // the start rail and every panel is a window against the end rail; under it, nothing changes.
   const [narrow, setNarrow] = useState(false);
-  // The jobs whose vector pages the room shortcut asked for during the visit (see `roomJob`).
-  const [roomJobs, setRoomJobs] = useState<ReadonlySet<string>>(NO_ROOM_JOBS);
   const panels = useWorkspacePanels(DETAIL_PANELS, narrow ? NARROW_PANELS : WINDOW_PANELS);
   const screen = useRef<HTMLDivElement>(null);
   const setPanel = panels.set;
@@ -717,12 +723,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     else setNotice(step > 0 ? "Dernier poste de la sélection." : "Premier poste de la sélection.");
   }, [analysis, beginList, context, itemId, listScreen, navigationTotal, onRefused, openItem, position, queue, reader]);
 
-  const back = useCallback(() => {
-    navigation.current += 1;
-    const index = analysis ? null : position?.index ?? null;
-    onBack(itemTableReturnHref(projectId, tableQuery, index === null ? { itemId, offset: 0 }
-      : { itemId, offset: itemTablePageOffset(index, context?.page.limit ?? 0) }));
-  }, [analysis, context, itemId, onBack, position, projectId, tableQuery]);
+  const { back, statusTrail, shownTrail, backs } = useItemDetailWayBack({ projectId, tableQuery, itemId, navigation, onBack, trail, returnTo,
+    index: analysis ? null : position?.index ?? null, pageLimit: context?.page.limit ?? 0 });
   // A poste removed leaves the detail for its neighbour in the list, else for the list: never an empty screen. The table's
   // list is read again without it (the frozen queue's next page moved up by one); an analysis' list, read at its revision,
   // offers the neighbour already loaded.
@@ -987,7 +989,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // Offered only where the detail renders its dialog: a member who reviews, on a poste shown.
   const newPosteJob = canReview && !hideItem && address.marksRevision === undefined && !earlierAnswer && !sentJob && !blocked
     ? marksAnswer?.jobId ?? null : null;
-  // One « Ajouter un poste » dialog for the detail, opened from the strip or from « Repères du poste »: on the plan of a
+  // One « Ajouter un poste » dialog for the detail, opened from the end rail (the list's heading under 64rem) or from « Repères du poste »: on the plan of a
   // current reading it offers « Créer et pointer » where that analysis takes the poste, else it adds to the list only.
   const [posteDialog, setPosteDialog] = useState(false);
   const newPoste = useMemo<NewPosteOnPlan | null>(() => (newPosteJob ? { open: () => setPosteDialog(true) } : null), [newPosteJob, setPosteDialog]);
@@ -1123,22 +1125,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     && choice.kind === "reading" && choice.current && answer && view?.document.kind === "attested" && view.plan.planFileId
     && view.reading?.answer?.answerId === answer.answerId
     ? answer.observations.filter((observation) => observation.page === opening.page) : [];
-  // The vector pages are a whole reading's, and heavy: one read per reader and per job, for the visit. A job is asked
-  // for the first time the shortcut could show on it (never for a plan the detail draws without them otherwise); from
-  // then on its key is the reader's and the job's alone, apart from what shows the shortcut: an item of the job without
-  // an observation on the page, another page or a width that changes never take the key back, nor ask again. Immutable
-  // (no read again on a key that comes back, on focus or on reconnection), and a failure is an answer like another (no
-  // pages, so no shortcut): never tried again.
-  const currentJob = canReview && answer ? answer.jobId : null;
-  if (currentJob && roomProof.length > 0 && !roomJobs.has(currentJob)) setRoomJobs(new Set([...roomJobs, currentJob]));
-  const roomJob = currentJob && (roomJobs.has(currentJob) || roomProof.length > 0) ? currentJob : null;
-  const roomPages = useSWRImmutable(roomJob ? ["poste-room-tool", viewerKey, readerIdentity(reader), roomJob] : null,
-    () => fetchRoomToolPages(roomJob!).catch(() => null), { shouldRetryOnError: false });
-  const roomHref = roomProof.length > 0 && answer && position && roomToolOffered(roomPages.data ?? undefined, view?.plan.planFileId, opening.page)
-    ? atelierRoomToolHref(projectId, { itemId, answerId: answer.answerId, page: opening.page,
-      hasVectorReference: roomProof.some(({ vectorItemId }) => vectorItemId) },
-    itemTableReturnHref(projectId, tableQuery, { itemId, offset: itemTablePageOffset(position.index, context?.page.limit ?? 0) }).split("?")[1] ?? "")
-    : null;
+  const roomHref = useRoomToolHref({ job: canReview && answer ? answer.jobId : null, proof: roomProof, planFileId: view?.plan.planFileId,
+    page: opening.page, reader: [viewerKey, readerIdentity(reader)], href: (hasVectorReference) => (answer && position
+      ? atelierRoomToolHref(projectId, { itemId, answerId: answer.answerId, page: opening.page, hasVectorReference },
+        itemTableReturnHref(projectId, tableQuery, { itemId, offset: itemTablePageOffset(position.index, context?.page.limit ?? 0) }).split("?")[1] ?? "")
+      : null) });
   /**
    * Another address of the item in `perimeter`, pushed (`openAddress`), so that the browser's way back returns to the
    * perimeter or plan left. The screen stays, the item with it; only the list is read again.
@@ -1285,9 +1276,18 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // The screen's panels, each one made once and laid out by the width: from 64rem every one is a window against the end
   // rail, in the rail's order; under it, the list and the tools' panels in the start column, the post in the end one.
   // Keyed, and kept by the frame (`keepPanels`): each one keeps its state across 64rem, whichever column it moves to.
+  // « Nouveau poste »: the detail's one « Ajouter un poste » dialog, for a member who reviews, on a poste shown.
+  const addPoste = canReview && !hideItem ? () => setPosteDialog(true) : null;
   const postesPanel = blocked ? null : (
     <ItemDetailPostesPanel key="postes" id={WINDOW_IDS.postes} rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
       control={panels.control("postes")}
+      actions={perimeterChoice || (narrow && (addPoste || (analysis && reviewAction))) ? <>
+        {perimeterChoice ? <ItemDetailPerimeterMenu perimeter={perimeterChoice} /> : null}
+        {/* Under 64rem no end rail: the poste's own actions stand in the heading of the list they add to and send. */}
+        {narrow && addPoste ? <IconButton size="icon-xs" className="pointer-coarse:size-11" label="Nouveau poste" icon={<Plus aria-hidden="true" />}
+          onClick={addPoste} /> : null}
+        {narrow && analysis ? reviewAction?.("icon") : null}
+      </> : null}
       count={toDecide > 0 ? `${toDecide} à décider` : listTotal !== null ? String(listTotal) : null}
       loading={load.state === "loading"} showList={visibleLines.length > 0 || !analysis}
       note={analysis && analysis.initial.withdrawnCount > 0 ? analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste"
@@ -1445,6 +1445,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     return (
       <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
         onKeyDown={onPosteKey}>
+        {/* The screen's heading, read and not shown: the trail names the page, the plan keeps the whole height. In a review,
+            the reading under review (its plan's location, its date) is read with it. */}
+        <h1 className="sr-only">Détail du poste</h1>
+        {analysis ? <p className="sr-only">{[choice.kind === "reading" && choice.current ? choice.reading.location : null,
+          formatItemDetailDate(analysis.at)].filter(Boolean).join(" · ")}</p> : null}
         <p role="status" aria-live="polite" className="sr-only">
           {notice || (line && !hideItem ? `${line.label} : ${describeItemLineState(line)}` : "")}
         </p>
@@ -1546,22 +1551,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   </div>
                 </div>}
                 top={trail || showItem ? <>
-                  {trail ? <ItemDetailTrail items={trail} /> : null}
+                  {shownTrail ? <ItemDetailTrail items={shownTrail} /> : null}
                   {showItem ? <WithItemPlan>{(plan) => <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
                     review={analysis ? { planKey: analysis.planKey, planName: analysis.planName,
                       poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
                       onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} />}</WithItemPlan> : null}
                 </> : null}
-                topEnd={<ItemDetailStrip title="Détail du poste" onBack={back} backLabel={backLabel}
-                  position={position && !hideItem ? position : null} action={analysis ? reviewAction : null} perimeter={perimeterChoice}
-                  extraAction={canReview && !hideItem ? (
-                    <AddManualPosteTrigger compact size="xs" onClick={() => setPosteDialog(true)} />
-                  ) : undefined}
-                  steps={blocked ? null : { previous: Boolean(position && position.index > 0),
-                    next: Boolean(position && position.index + 1 < (analysis ? navigationTotal : position.total)),
-                    onStep: (step) => void move(step) }}
-                  reading={analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null, formatItemDetailDate(analysis.at)]
-                    .filter(Boolean).join(" · ") : null} />}
+                topEnd={shownTrail ? <ItemDetailPlanOnlyTrail items={shownTrail} /> : null}
                 start={narrow ? <>{postesPanel}{findingsPanel}{searchPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
                 end={laid(narrow ? [postePanel, apportPanel]
                   : [postesPanel, postePanel, findingsPanel, searchPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
@@ -1570,7 +1566,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan>}
                 endRail={mainWindows.length || contextWindows.length || showItem
-                  ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows} /> : null}
+                  ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows}
+                    actions={{ onNewPoste: addPoste, send: analysis ? reviewAction?.("rail") : null,
+                      steps: blocked || hideItem || !position ? null : { ...position, previous: position.index > 0,
+                        next: position.index + 1 < (analysis ? navigationTotal : position.total), onStep: (step) => void move(step) } }} /> : null}
                 onNarrowChange={setNarrow} keepPanels
                 bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan} surfaceHref={surfaceHref}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
@@ -1622,6 +1621,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       </div>
     );
   }
-  return <ItemDetailPlanHost options={planOptions} shown={showItem} trail={trail} searchOpen={panels.open.recherche === true}
+  return <ItemDetailPlanHost options={planOptions} shown={showItem} trail={statusTrail} onBack={backs ? back : undefined} searchOpen={panels.open.recherche === true}
     onOpenSearch={() => setPanel("recherche", true)}>{renderWorkspace}</ItemDetailPlanHost>;
 }

@@ -105,7 +105,8 @@ describe("Détail du poste", () => {
     await expect(screen.getByTestId("poste-detail-not-found")).toHaveText("Non trouvé sur les pages cherchées : 2, 7. Aucun repère n’est proposé.");
     await expect(screen.getByRole("img", `${firstPlan}, page 2`, { exact: true })).toBeVisible();
     const withoutObservation = await app.screenshot("poste-sans-observation");
-    await screen.getByRole("button", "Revenir aux postes", { exact: true }).press("Enter");
+    // The way back is the trail's parent step, « Métrés » (in the status bar from 64rem).
+    await screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true }).press("Enter");
     await expect(post(notFound)).toBeFocused();
 
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
@@ -136,6 +137,9 @@ describe("Détail du poste", () => {
       const detailLink = (label: string) => screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true });
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
       const search = async () => new URL(await ui.browser.url()).searchParams;
+      // The item's place in the list, said in the names of the end rail's steps (« Poste suivant · 2 sur 4 »).
+      const steps = screen.getByRole("toolbar", "Fenêtres", { exact: true }).getByRole("group", "Postes", { exact: true });
+      const step = (way: "précédent" | "suivant", place: number) => steps.getByRole("button", `Poste ${way} · ${place} sur 4`, { exact: true });
       const shots: Record<string, string> = {};
       /** The plan's sheet against the region « Plan du poste »: drawn on, within the region, and where (rounded). */
       const sheetInRegion = () => ui.browser.evaluate(() => {
@@ -174,8 +178,12 @@ describe("Détail du poste", () => {
       expect(firstSheet.painted && firstSheet.inside).toBe(true);
 
       // 1b. « Périmètre »: the same poste in its analysis's list, on the same address pushed in place: the plan's canvas
-      // stays (never mounted again), the same poste shown. The browser's way back returns to the whole affaire.
+      // stays (never mounted again), the same poste shown. The browser's way back returns to the whole affaire. It stands
+      // in the heading of « Liste des postes », a window of the end rail closed at first: opened for it, closed after.
       const perimeter = (name: string) => screen.getByRole("button", `Périmètre : ${name}`, { exact: true });
+      const listWindow = screen.getByRole("toolbar", "Fenêtres", { exact: true }).getByRole("button", "Liste des postes", { exact: true });
+      await listWindow.click();
+      await expect(listWindow).toHaveAttribute("aria-expanded", "true");
       const keptSheet = ui.locator('[aria-label="Plan du poste"] canvas[role="img"][data-army-kept="1"]');
       await expect(perimeter("Toute l’affaire")).toBeVisible();
       await ui.browser.evaluate(() => {
@@ -196,6 +204,7 @@ describe("Détail du poste", () => {
       expect((await search()).has("posteAnalyse")).toBe(false);
       expect((await search()).get("poste")).toBe(item(0));
       await expect(keptSheet).toHaveCount(1);
+      await listWindow.click();
 
       // From 64rem the plan's tools stand in a rail at its left and the windows in a rail at its right: « Poste sélectionné » alone
       // is open at first, the list « Liste des postes » a window its button opens.
@@ -208,8 +217,8 @@ describe("Détail du poste", () => {
       await expect(windows.getByRole("button", "Poste sélectionné", { exact: true })).toHaveAttribute("aria-expanded", "true");
       await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
       await expect(list).toHaveCount(0);
-      // « Plan seul » gives the plan the whole screen: the windows, their rail and the shell leave, the strip and the
-      // plan's tools stay. The way back brings each part as it was, the closed « Liste des postes » closed.
+      // « Plan seul » gives the plan the whole screen: the windows, their rail and the shell leave, the trail (the way
+      // back) and the plan's tools stay. The way back brings each part as it was, the closed « Liste des postes » closed.
       const framed = await planRegion.boundingBox();
       await planOnly.click();
       const showInterface = screen.getByRole("button", "Afficher l’interface", { exact: true });
@@ -222,6 +231,7 @@ describe("Détail du poste", () => {
       await expect(screen.getByRole("button", "Colonnes de gauche", { exact: true })).toHaveCount(0);
       await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toHaveCount(0);
       await expect(planTools).toBeVisible();
+      await expect(screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true })).toBeVisible();
       await expect(windows).toHaveCount(0);
       await expect.poll(async () => (await planRegion.boundingBox())!.width).toBeGreaterThan(framed!.width);
       await expect.poll(async () => (await planRegion.boundingBox())!.height).toBeGreaterThan(framed!.height);
@@ -232,13 +242,12 @@ describe("Détail du poste", () => {
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await expect(screen.getByRole("button", "Colonnes de gauche", { exact: true })).toBeVisible();
       await expect.poll(async () => (await planRegion.boundingBox())!.width).toBe(framed!.width);
-      // The list closed, its keys still move between the items from the plan, and the strip steps the same way.
+      // The list closed, its keys still move between the items from the plan, and the end rail steps the same way.
       await planRegion.press("ArrowDown");
-      await expect(detail).toContainText("Poste 2 sur 4");
-      await screen.getByRole("button", "Poste précédent", { exact: true }).click();
-      await expect(detail).toContainText("Poste 1 sur 4");
-      await expect(screen.getByRole("button", "Poste précédent", { exact: true })).toBeDisabled();
-      await expect(screen.getByRole("button", "Poste suivant", { exact: true })).toBeEnabled();
+      await expect(step("suivant", 2)).toBeVisible();
+      await step("précédent", 2).click();
+      await expect(step("précédent", 1)).toBeDisabled();
+      await expect(step("suivant", 1)).toBeEnabled();
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await postesPanel.click();
       await expect(postesPanel).toHaveAttribute("aria-expanded", "true");
@@ -310,9 +319,9 @@ describe("Détail du poste", () => {
 
       // 2. The keyboard moves between the items of the frozen order in place: the history does not grow per arrow.
       const historyLength = await ui.browser.evaluate(() => history.length);
-      await expect(detail).toContainText("Poste 1 sur 4");
+      await expect(step("suivant", 1)).toBeVisible();
       await list.press("ArrowDown");
-      await expect(detail).toContainText("Poste 2 sur 4");
+      await expect(step("suivant", 2)).toBeVisible();
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toHaveCount(0);
       expect((await search()).get("poste")).not.toBe(item(0));
       expect(await ui.browser.evaluate(() => history.length)).toBe(historyLength);

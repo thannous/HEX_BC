@@ -283,7 +283,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     await settle();
     expect(calls.plans).toEqual([{ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_RDC, source: null }]);
     expect(rendered.at(-1)).toEqual({ url: attested(JOB_RDC, COPY_RDC), page: 2 });
-    expect(screen.getByText("Poste 1 sur 5")).toBeTruthy();
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste suivant · 1 sur 5" })).toBeEnabled();
     const rows = within(evidence().getByRole("table", { name: "Observations" })).getAllByRole("row").slice(1).map((row) => row.textContent);
     expect(rows).toEqual(["2 u2ComptéeSymbole lavabo, sanitaires hommesÉlevée", "1 u7ComptéeSymbole lavabo, local ménageÉlevée"]);
     expect(evidence().getByText(new RegExp(`^Accepté par ${MEMBER_NAME}, le `))).toBeTruthy();
@@ -299,22 +299,32 @@ describe("TakeoffItemDetail, the states of an item", () => {
     const trail = [
       { label: "Affaires", href: "/dashboard/affaires" }, { label: "Métrés", href: "/dashboard/affaires/p/takeoff" }, { label: "Détail du poste" },
     ];
-    open(address({}), {}, undefined, null, { trail });
+    const { onBack } = open(address({}), {}, undefined, null, { trail });
     await settle();
+    // The parent step is the screen's way back: the table's address with the item shown in focus, as Escape leads.
+    const table = `${TAKEOFF}?${TABLE}&posteFocus=${ITEMS.basin}`;
     // From 64rem the shell's status bar says it, before the plan and its page.
-    await waitFor(() => expect(lastStatus()).toMatchObject({ trail }));
+    await waitFor(() => expect(lastStatus()).toMatchObject({ trail: [trail[0], { label: "Métrés", href: table, back: true }, trail[2]] }));
     // Under 64rem (the status bar leaves a tool screen there) the top row names it: the way back to the table (alone on
     // a phone, as the last of the parents from 40rem).
     const shown = screen.getByRole("navigation", { name: "Fil d'Ariane" });
-    expect(within(shown).getAllByRole("link", { name: "Métrés" }).map((link) => link.getAttribute("href")))
-      .toEqual(["/dashboard/affaires/p/takeoff", "/dashboard/affaires/p/takeoff"]);
+    expect(within(shown).getAllByRole("link", { name: "Métrés" }).map((link) => link.getAttribute("href"))).toEqual([table, table]);
     expect(within(shown).getByText("Détail du poste")).toHaveAttribute("aria-current", "page");
     // One row with the plan's tabs: the trail takes no line of its own above the plan.
     const tabs = screen.getByRole("tablist", { name: "Plans du poste" });
     expect(shown.closest("[data-workspace-slot]")).toBe(tabs.closest("[data-workspace-slot]"));
     expect(shown.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // « Plan seul » takes the shell's status bar and the row's start away: the trail stays at the row's end, the screen's
+    // way back there.
     fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
-    expect(screen.queryByRole("navigation", { name: "Fil d'Ariane" })).not.toBeInTheDocument();
+    const kept = screen.getByRole("navigation", { name: "Fil d'Ariane" });
+    expect(kept.closest("[data-workspace-slot]")).toHaveAttribute("data-workspace-slot", "top-end");
+    const back = within(kept).getAllByRole("link", { name: "Métrés" }).at(-1)!;
+    expect(back).toHaveAttribute("href", table);
+    fireEvent.click(back);
+    expect(onBack).toHaveBeenLastCalledWith(table);
+    fireEvent.click(screen.getByRole("button", { name: "Afficher l’interface" }));
+    expect(screen.getByRole("navigation", { name: "Fil d'Ariane" }).closest("[data-workspace-slot]")).toHaveAttribute("data-workspace-slot", "top");
   });
 
   // The owner's remark (2026-12-08): the quantities beside a plan read as that plan's, while they are the item's total
@@ -620,7 +630,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(within(list()).getAllByRole("option").filter((option) => option.textContent?.startsWith("Lavabo céramique"))).toHaveLength(2);
     expect(selected()).toContain("Lavabo céramique");
     expect(evidence().getByText(/Plomberie \/ Logement gardien/)).toBeTruthy();
-    expect(screen.getByText("Poste 3 sur 5")).toBeTruthy();
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste suivant · 3 sur 5" })).toBeTruthy();
   });
 
   it("says a plan sent to the estimate is read only", async () => {
@@ -799,14 +809,19 @@ describe("TakeoffItemDetail, navigation", () => {
     expect(rendered.at(-1)?.page).toBe(7);
   });
 
-  it("comes back to the table with the item shown in focus on the page that holds it", async () => {
-    const { onBack } = open(address({ itemId: ITEMS.extra(2) }), many);
+  it("comes back to the table with the item shown in focus on the page that holds it, by Escape or by the trail", async () => {
+    const trail = [{ label: "Métrés", href: "/dashboard/affaires/p/takeoff" }, { label: "Détail du poste" }];
+    const { onBack } = open(address({ itemId: ITEMS.extra(2) }), many, undefined, null, { trail });
     await settle();
+    const table = `${TAKEOFF}?postePlan=&posteState=measured&posteLimit=25&tab=jobs&posteOffset=2&posteFocus=${ITEMS.extra(2)}`;
     fireEvent.keyDown(list(), { key: "Escape" });
-    expect(onBack).toHaveBeenLastCalledWith(
-      `${TAKEOFF}?postePlan=&posteState=measured&posteLimit=25&tab=jobs&posteOffset=2&posteFocus=${ITEMS.extra(2)}`);
-    fireEvent.click(screen.getByRole("button", { name: "Revenir aux postes" }));
+    expect(onBack).toHaveBeenLastCalledWith(table);
+    // The trail's parent step is the way back: linked where it leads, a press goes through the screen's return.
+    const back = within(screen.getByRole("navigation", { name: "Fil d'Ariane" })).getAllByRole("link", { name: "Métrés" }).at(-1)!;
+    expect(back).toHaveAttribute("href", table);
+    fireEvent.click(back);
     expect(onBack).toHaveBeenCalledTimes(2);
+    expect(onBack).toHaveBeenLastCalledWith(table);
   });
 
   it("does not reopen an item once Escape was pressed while a move waited for the next page", async () => {
@@ -999,7 +1014,7 @@ describe("the counted marks of the item", () => {
   });
 
   // « Nouveau poste » (2026-12-09): the poste created on the plan is the one the detail shows next, on the same sheet.
-  it("opens one « Ajouter un poste » dialog from the strip and from « Repères du poste », and points the poste created", async () => {
+  it("opens one « Ajouter un poste » dialog from the end rail and from « Repères du poste », and points the poste created", async () => {
     const created = "b0000000-0000-4000-8000-0000000000f1";
     const answerId = basinLine.readings[0]!.answer!.answerId;
     const posted: unknown[] = [];
@@ -1022,13 +1037,15 @@ describe("the counted marks of the item", () => {
     }));
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2, answerId }));
     await settle();
-    // The strip's button and the marks' one open the same dialog, on this plan.
-    fireEvent.click(screen.getByRole("button", { name: "Nouveau poste : ajouter un poste manuel" }));
+    // The rail's button and the marks' one open the same dialog, on this plan.
+    fireEvent.click(rail("Fenêtres").getByRole("button", { name: "Nouveau poste" }));
     expect(await screen.findByRole("button", { name: "Créer et pointer" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
     await settle();
     openMarks();
-    fireEvent.click(await screen.findByRole("button", { name: "Nouveau poste" }));
+    const fromMarks = await waitFor(() => screen.getAllByRole("button", { name: "Nouveau poste" })
+      .find((button) => !button.closest("[role=toolbar]")) ?? Promise.reject(new Error("« Nouveau poste » des repères absent")));
+    fireEvent.click(fromMarks);
     const create = await screen.findByRole("button", { name: "Créer et pointer" });
     fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
     await act(async () => {
@@ -1780,15 +1797,19 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     });
   });
 
-  // The owner's request (2026-12-08): one screen for the poste, whatever list it is read in. « Périmètre » in the top row
-  // moves between the whole affaire, the plan shown and the analysis of the reading shown, on the same address (`?poste=`)
+  // The owner's request (2026-12-08): one screen for the poste, whatever list it is read in. « Périmètre », in the heading
+  // of « Liste des postes » (the list it scopes, 2026-12-10), moves between the whole affaire, the plan shown and the analysis of the reading shown, on the same address (`?poste=`)
   // pushed in place: the item, its plan, its reading and the page shown kept. Ways it could mislead: a perimeter marked
   // that the list is not in (« Ce plan » for a list scoped to another plan), the page shown lost, a perimeter offered that
   // cannot open what is shown, the current one opened again, an analysis opened that its address does not name.
   describe("« Périmètre »", () => {
     const VERSION = "61111111-1111-4111-8111-111111111111";
     const REVIEW_TABLE = TABLE.replace("postePlan=", `postePlan=${PLAN_RDC}`);
-    const trigger = () => screen.getByRole("button", { name: /^Périmètre :/ });
+    // In the heading of the list's window, closed at first from 64rem: opened to reach it.
+    const trigger = () => {
+      list();
+      return screen.getByRole("button", { name: /^Périmètre :/ });
+    };
     const choice = (name: "Toute l’affaire" | "Ce plan" | "Cette analyse") => screen.getByRole("menuitemradio", { name });
     const marked = () => screen.getAllByRole("menuitemradio").filter((item) => item.getAttribute("aria-checked") === "true")
       .map((item) => item.getAttribute("aria-label"));
@@ -1805,14 +1826,14 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       await user.click(choice(name));
     };
 
-    it("marks the perimeter each address opens in, in the top row", async () => {
+    it("marks the perimeter each address opens in, in the heading of the list it scopes", async () => {
       const user = userEvent.setup();
       const openAddress = vi.fn<ItemDetailOpenAddress>();
       open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { openAddress });
       await settle();
       expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
-      // In the strip, with the way back and the item's place.
-      expect(trigger().closest("[data-workspace-pane]")).toBe(screen.getByRole("button", { name: "Revenir aux postes" }).closest("[data-workspace-pane]"));
+      // In the heading of « Liste des postes », the list it scopes.
+      expect(screen.getByRole("region", { name: "Liste des postes" })).toContainElement(trigger());
       await user.click(trigger());
       expect(screen.getByRole("group", { name: "Périmètre" })).toBeVisible();
       expect(screen.getAllByRole("menuitemradio").map((item) => item.getAttribute("aria-label")))
@@ -2025,7 +2046,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
 
-    it("stays in the top row under 64rem", async () => {
+    it("stays in the heading of the list under 64rem, beside « Nouveau poste »", async () => {
       const wide = narrowWorkspace();
       try {
         const user = userEvent.setup();
@@ -2033,7 +2054,9 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
         open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { openAddress, tableQuery: REVIEW_TABLE });
         await settle();
         expect(trigger()).toHaveAccessibleName("Périmètre : Ce plan");
-        expect(trigger().closest("[data-workspace-pane]")).toBe(screen.getByRole("button", { name: "Revenir aux postes" }).closest("[data-workspace-pane]"));
+        const heading = screen.getByRole("region", { name: "Liste des postes" });
+        expect(heading).toContainElement(trigger());
+        expect(within(heading).getByRole("button", { name: "Nouveau poste" })).toBeVisible();
         await choose(user, "Toute l’affaire");
         expect(param(opened(openAddress).url, "postePlan")).toBeNull();
       } finally {
@@ -2044,7 +2067,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     it("is not offered by a page that opens no other address", async () => {
       open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }));
       await settle();
-      expect(screen.getByRole("button", { name: "Revenir aux postes" })).toBeVisible();
+      expect(within(list().closest("section")!).getByRole("heading", { name: "Liste des postes" })).toBeVisible();
       expect(screen.queryByRole("button", { name: /^Périmètre/ })).toBeNull();
     });
   });
@@ -2299,7 +2322,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
 
     const send = <Button>Aperçu de l’envoi</Button>;
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { items: [item], readings: [reading] }, undefined, null,
-      { analysis: await rdcReview(), reviewAction: send });
+      { analysis: await rdcReview(), reviewAction: () => send });
     await settle();
     expect(inks()).toEqual([screen.getByRole("button", { name: "Aperçu de l’envoi" })]);
     expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Valider/ })).toBeVisible();
@@ -2308,7 +2331,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
 
 // From 64rem the columns and the bottom toolbar give way to two rails of icons: the plan's tools along the start edge, one
 // button per window along the end one, the windows opening against it. Ways it could mislead, written with the screen:
-// - the list's keys dead once « Liste des postes » is closed, or read from a rail, a button, the top strip;
+// - the list's keys dead once « Liste des postes » is closed, or read from a rail, a button, the top row;
 // - a window left as a folded heading over the plan, or a rail button that does not say what it discloses;
 // - the tools gone in « Plan seul », or the rails shown under 64rem, where nothing was to change.
 describe("TakeoffItemDetail, the rails from 64rem", () => {
@@ -2395,11 +2418,11 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     fireEvent.keyDown(planRegion(), { key: "Escape" });
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onBack).not.toHaveBeenCalled();
-    // A rail keeps its arrows, a button its Entrée and its Échap; the top strip leads elsewhere.
+    // A rail keeps its arrows, a button its Entrée and its Échap; the top row (the trail) leads elsewhere.
     const fit = rail("Outils du plan").getByRole("button", { name: "Ajuster" });
     for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) fireEvent.keyDown(fit, { key });
     fireEvent.keyDown(rail("Fenêtres").getByRole("button", { name: "Liste des postes" }), { key: "ArrowDown" });
-    for (const key of ["ArrowDown", "v", "e", "7"]) fireEvent.keyDown(screen.getByRole("button", { name: "Poste suivant" }), { key });
+    for (const key of ["ArrowDown", "ArrowUp", "Enter"]) fireEvent.keyDown(rail("Fenêtres").getByRole("button", { name: /^Poste suivant/ }), { key });
     await settle();
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.basin}`);
     expect(onBack).not.toHaveBeenCalled();
@@ -2500,18 +2523,19 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(list()).toHaveFocus();
   });
 
-  it("steps to the previous and the next item from the strip, disabled at each end of the list", async () => {
+  it("steps to the previous and the next item from the end rail, its place in their names, disabled at each end of the list", async () => {
     open(address({}), many);
     await settle();
-    const previous = screen.getByRole("button", { name: "Poste précédent" });
-    const next = screen.getByRole("button", { name: "Poste suivant" });
-    expect(screen.getByTestId("poste-detail-pas")).toHaveTextContent("Poste 1 sur 5");
+    const postes = within(rail("Fenêtres").getByRole("group", { name: "Postes" }));
+    expect(names(postes.getAllByRole("button"))).toEqual(["Nouveau poste", "Poste précédent · 1 sur 5", "Poste suivant · 1 sur 5"]);
+    const previous = postes.getByRole("button", { name: "Poste précédent · 1 sur 5" });
+    const next = postes.getByRole("button", { name: "Poste suivant · 1 sur 5" });
     expect(previous).toBeDisabled();
     expect(next).toBeEnabled();
     fireEvent.click(next);
     await settle();
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.extra(0)}`);
-    expect(screen.getByTestId("poste-detail-pas")).toHaveTextContent("Poste 2 sur 5");
+    expect(next).toHaveAccessibleName("Poste suivant · 2 sur 5");
     expect(previous).toBeEnabled();
     for (let step = 0; step < 3; step += 1) {
       fireEvent.click(next);
@@ -2548,9 +2572,8 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(tools.closest("[data-workspace-slot]")).toHaveAttribute("data-workspace-slot", "bottom");
     expect(names(within(tools).getAllByRole("button")).slice(0, 4)).toEqual(["Zoom arrière", "100 %", "Zoom avant", "Ajuster"]);
     expect(screen.queryByRole("button", { name: "Déplacer le plan" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Poste précédent" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Poste précédent/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Fermer / })).toBeNull();
-    expect(screen.getByText("Poste 1 sur 5")).toBeVisible();
     // The list is the start column's panel, open, and holds the focus and the keys.
     const postes = screen.getByRole("button", { name: "Liste des postes" });
     expect(postes).toHaveAttribute("aria-expanded", "true");
@@ -2874,12 +2897,12 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     expect(way.getByRole("button", { name: "Saisir une quantité" })).toBeVisible();
   });
 
-  it("exposes manual poste creation in ItemDetailStrip only when canReview is true", async () => {
+  it("offers « Nouveau poste » in the end rail only when canReview is true", async () => {
     serve(false);
     open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
       { analysis: await review() });
     await settle();
-    expect(screen.getByRole("button", { name: "Nouveau poste : ajouter un poste manuel" })).toBeVisible();
+    expect(rail("Fenêtres").getByRole("button", { name: "Nouveau poste" })).toBeVisible();
     cleanup();
     serve(false, false);
     open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings, canReview: false }, undefined, null,

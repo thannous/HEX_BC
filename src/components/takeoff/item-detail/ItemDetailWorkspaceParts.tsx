@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useEffectEvent, useId, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
 import {
-  ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Hand, Highlighter, Layers, ListFilter, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus,
+  ChevronDown, ChevronUp, Hand, Highlighter, Layers, ListFilter, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus,
 } from "lucide-react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  bareKeyMayDecide, useWorkspaceNarrow, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceStrip, WorkspaceTabs, WorkspaceToolAction,
+  bareKeyMayDecide, useWorkspaceNarrow, useWorkspacePlanOnly, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceTabs, WorkspaceToolAction,
   WorkspaceToolbar, WorkspaceToolButton, WorkspaceToolLink,
 } from "@/components/workspace";
 import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
@@ -157,6 +157,15 @@ export function ItemDetailTrail({ items }: { items: BreadcrumbItem[] }) {
   );
 }
 
+/**
+ * The same trail in « Plan seul », at every width, in the top row's end (which stays there): the shell's status bar and
+ * the row's start leave with everything else, and the trail's parent step is the screen's only way back. Nothing
+ * outside « Plan seul ».
+ */
+export function ItemDetailPlanOnlyTrail({ items }: { items: BreadcrumbItem[] }) {
+  return useWorkspacePlanOnly() ? <Breadcrumbs items={items} className={cn(styles.floating, styles.trail)} /> : null;
+}
+
 /** The perimeters the screen reads a poste in: the list over the whole affaire, the list of the plan shown, one analysis's reading of it. */
 export type ItemDetailPerimeterKey = "affaire" | "plan" | "analyse";
 
@@ -176,21 +185,22 @@ export type ItemDetailPerimeterChoice = {
 };
 
 /**
- * « Périmètre »: the three perimeters, the screen's own marked (a radio item of the menu, so assistive technology hears
- * which). One that cannot be opened is listed, disabled but focusable, its reason under its name. Choosing the current one
- * only closes the menu: the group reports changes alone. Compact in the dense row: the word « Périmètre » is read, not
- * shown, under 80rem, and under 40rem the trigger is its icon alone, its name unchanged.
+ * « Périmètre », in the heading of « Liste des postes », the list it scopes: the three perimeters, the screen's own marked
+ * (a radio item of the menu, so assistive technology hears which). One that cannot be opened is listed, disabled but
+ * focusable, its reason under its name. Choosing the current one only closes the menu: the group reports changes alone.
+ * Compact beside the heading: the scope shown (« Ce plan »), the word « Périmètre » read, not shown.
  */
-function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPerimeterChoice }) {
+export function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPerimeterChoice }) {
   const reasonId = useId();
   const { current, elsewhere, refused, onChoose } = perimeter;
   const value = current ? PERIMETER_LABELS[current] : elsewhere ?? "Autre plan";
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="sm" variant="ghost" className="shrink-0" />} data-testid="poste-detail-perimetre">
-        <ListFilter aria-hidden="true" className="size-4" />
-        <span className="max-xl:sr-only">Périmètre :</span>{" "}
-        <span className="max-w-40 truncate max-sm:sr-only">{value}</span>
+      <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="min-w-0 shrink pointer-coarse:min-h-11" />}
+        data-testid="poste-detail-perimetre">
+        <ListFilter aria-hidden="true" className="size-3.5" />
+        <span className="sr-only">Périmètre :</span>{" "}
+        <span className="max-w-32 truncate">{value}</span>
         <ChevronDown aria-hidden="true" className="size-3" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto! min-w-56 max-w-[calc(100vw-2rem)]">
@@ -215,51 +225,6 @@ function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPerimeter
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-/**
- * The strip at the top end: the way back to the items, the item's place in the list, the review's reading and its
- * send, and « Périmètre » after the heading when the screen offers its perimeters. The screen's heading is in it, only
- * read from 64rem, where the status bar's trail names the page. From 64rem the item's place stands between « Poste précédent » and « Poste suivant » (`steps`): the list is a window closed at
- * first there, and these move as its keys do.
- */
-export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, steps, reading, action, extraAction, perimeter }: {
-  title: string;
-  onBack: () => void;
-  backLabel?: string;
-  position: { index: number; total: number } | null;
-  /** The previous and the next item of the list, each offered or not (the ends of the list). */
-  steps?: { previous: boolean; next: boolean; onStep: (step: -1 | 1) => void } | null;
-  /** The reading under review (its plan's location, its date). */
-  reading?: string | null;
-  action?: ReactNode;
-  extraAction?: ReactNode;
-  perimeter?: ItemDetailPerimeterChoice | null;
-}) {
-  const stepped = !useWorkspaceNarrow() && position && steps ? steps : null;
-  const place = position ? <span className="typo-data shrink-0 whitespace-nowrap px-2 text-muted-foreground">Poste {position.index + 1} sur {position.total}</span> : null;
-  return (
-    <WorkspaceStrip label={<>
-      <h1 className="lg:sr-only">{title}</h1>
-      {reading ? <><span aria-hidden="true" className="lg:hidden"> · </span><span title={reading}>{reading}</span></> : null}
-    </>}>
-      <Button size="sm" variant="ghost" className="order-first shrink-0" onClick={onBack}>
-        <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">{backLabel}</span>
-      </Button>
-      {perimeter ? <ItemDetailPerimeterMenu perimeter={perimeter} /> : null}
-      {stepped ? (
-        <span className="flex shrink-0 items-center" data-testid="poste-detail-pas">
-          <Button size="icon-xs" variant="ghost" className="pointer-coarse:size-11" aria-label="Poste précédent" disabled={!stepped.previous}
-            onClick={() => stepped.onStep(-1)}><ChevronLeft aria-hidden="true" /></Button>
-          {place}
-          <Button size="icon-xs" variant="ghost" className="pointer-coarse:size-11" aria-label="Poste suivant" disabled={!stepped.next}
-            onClick={() => stepped.onStep(1)}><ChevronRight aria-hidden="true" /></Button>
-        </span>
-      ) : place}
-      {extraAction ? <span className="shrink-0">{extraAction}</span> : null}
-      {action ? <span className="shrink-0">{action}</span> : null}
-    </WorkspaceStrip>
   );
 }
 
@@ -392,7 +357,7 @@ const TAKES_LETTERS = "[role=listbox], [role=grid], [role=tree], [role=menu], [r
  * they move and decide whether « Liste des postes » is open or not. The same keys and the same actions as the list's own
  * (itemDetailKeyAction), which keeps handling them while it holds the focus, but Échap: it leaves the screen from the
  * list alone (and from « Poste sélectionné »), never from the page, the plan or the marks' layer. Under bareKeyMayDecide: never from
- * a field, a dialog, the top strip or the assistant. V, E, I, Q, F2 and the digits act from the work, except from a widget
+ * a field, a dialog, the top row or the assistant. V, E, I, Q, F2 and the digits act from the work, except from a widget
  * that takes letters; ↑ ↓ and Entrée only from the page or the plan itself, so a rail keeps its arrows and a button its
  * Entrée. None while a tool of the plan is armed: the keys are the tool's then, and a decision would land on an item
  * the member is not looking at. A decision is the screen's to take or to hold (`onAction`): it decides only with
@@ -537,28 +502,51 @@ function PlanLayersRailWindow({ id, open, onToggle }: { id: string; open: boolea
   );
 }
 
+/** The poste's own actions in the end rail: « Nouveau poste » and the way through the list, the review's send. */
+export type ItemDetailRailActions = {
+  /** Opens the detail's one « Ajouter un poste » dialog; none where the member does not review. */
+  onNewPoste?: (() => void) | null;
+  /** The previous and the next item of the list, each offered or not (the ends of the list), and the item's place in it. */
+  steps?: { index: number; total: number; previous: boolean; next: boolean; onStep: (step: -1 | 1) => void } | null;
+  /** « Aperçu de l’envoi » in its rail look (AnalysisReviewSendButton `rail`), in a review whose items may be sent. */
+  send?: ReactNode;
+};
+
 /**
  * The end rail of the detail, from 64rem: one button per window, in the order the windows stack against it. The list and
- * the item first (`main`), then the tools' own windows where the item has them (« Mesures à la main », « Repères du
- * poste »), then what frames the reading (`context`). A window the item shown does not have has no button.
+ * the item first (`main`), then the poste's own actions (« Nouveau poste », « Poste précédent », « Poste suivant », the
+ * item's place in their names: the list is a window closed at first, and these move as its keys do), the tools' own
+ * windows where the item has them (« Mesures à la main », « Repères du poste »), what frames the reading (`context`), and
+ * last, apart, the review's send, the screen's one ink action. A window the item shown does not have has no button.
  */
-export function ItemDetailWindowsRail({ main, tools, calques, context }: {
+export function ItemDetailWindowsRail({ main, tools, calques, context, actions }: {
   main: readonly ItemDetailWindow[];
   /** An item is shown on its plan: its tools' windows are offered as its toolbar offered them. */
   tools: boolean;
   /** The multi-poste layers window control when a plan sheet copy is shown. */
   calques?: { id: string; open: boolean; onToggle: () => void } | null;
   context: readonly ItemDetailWindow[];
+  actions?: ItemDetailRailActions;
 }) {
   const button = ({ id, onToggle, ...rest }: ItemDetailWindow) => <WorkspaceRailWindow key={id} controls={id} onToggle={onToggle} {...rest} />;
+  const steps = actions?.steps;
+  const place = steps ? ` · ${steps.index + 1} sur ${steps.total}` : "";
   return (
     <WorkspaceRail label="Fenêtres">
       <WorkspaceRailGroup>{main.map(button)}</WorkspaceRailGroup>
+      <WorkspaceRailGroup label="Postes">
+        {actions?.onNewPoste ? <WorkspaceToolButton label="Nouveau poste" icon={<Plus />} onClick={actions.onNewPoste} /> : null}
+        {steps ? <>
+          <WorkspaceToolButton label={`Poste précédent${place}`} icon={<ChevronUp />} disabled={!steps.previous} onClick={() => steps.onStep(-1)} />
+          <WorkspaceToolButton label={`Poste suivant${place}`} icon={<ChevronDown />} disabled={!steps.next} onClick={() => steps.onStep(1)} />
+        </> : null}
+      </WorkspaceRailGroup>
       <WorkspaceRailGroup>{tools ? <><HandMeasuresWindowButton /><CountMarksWindowButton /></> : null}</WorkspaceRailGroup>
       <WorkspaceRailGroup>
         {calques ? <PlanLayersRailWindow {...calques} /> : null}
         {context.map(button)}
       </WorkspaceRailGroup>
+      <WorkspaceRailGroup>{actions?.send}</WorkspaceRailGroup>
     </WorkspaceRail>
   );
 }

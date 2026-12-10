@@ -49,7 +49,9 @@ const WorkspaceContext = React.createContext<{
   narrow: boolean; sheets: WorkspaceSheets | null; assistantSheet: boolean;
   /** From 64rem, with an end rail: the end column holds windows the rail opens and closes. */
   windowed: boolean;
-}>({ narrow: false, sheets: null, assistantSheet: false, windowed: false });
+  /** « Plan seul » is on: the plan has the whole screen. */
+  planOnly: boolean;
+}>({ narrow: false, sheets: null, assistantSheet: false, windowed: false, planOnly: false });
 
 /** « Plan seul » as a rail shows it: the frame keeps the state, the rail draws the toggle. */
 export type WorkspaceRailPlanOnly = { on: boolean; toggle: () => void; buttonRef: React.RefObject<HTMLButtonElement | null> };
@@ -89,6 +91,11 @@ export function useWorkspaceNarrow(): boolean {
  */
 export function useWorkspaceWindowed(): boolean {
   return React.useContext(WorkspaceContext).windowed;
+}
+
+/** Whether the surrounding Workspace is in « Plan seul »: a part of `topEnd` that stands only there reads it. */
+export function useWorkspacePlanOnly(): boolean {
+  return React.useContext(WorkspaceContext).planOnly;
 }
 
 /**
@@ -306,8 +313,8 @@ export function Workspace({
   }, [sheets]);
   // Under 64rem, while the assistant is open as this frame's sheet in use (AssistantSheet).
   const [assistantSheet, setAssistantSheet] = React.useState(false);
-  const context = React.useMemo(() => ({ narrow, sheets, assistantSheet, windowed: showsEndRail }),
-    [narrow, sheets, assistantSheet, showsEndRail]);
+  const context = React.useMemo(() => ({ narrow, sheets, assistantSheet, windowed: showsEndRail, planOnly }),
+    [narrow, sheets, assistantSheet, showsEndRail, planOnly]);
   // « Plan seul » stands at the end of the start rail when there is one, else beside the toolbar.
   const railPlanOnly = showsStartRail && offersPlanOnly;
   const startRailContext = React.useMemo(() => ({ side: "start" as const,

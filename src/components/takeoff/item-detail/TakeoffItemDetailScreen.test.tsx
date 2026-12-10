@@ -145,13 +145,19 @@ function FreshCache({ children }: { children: ReactNode }) {
   return <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, focusThrottleInterval: 0 }}>{children}</SWRConfig>;
 }
 
+/** The trail the page gives the screen: its parent step is the screen's way back. */
+const TRAIL = [{ label: "Métrés", href: `/dashboard/affaires/${DETAIL_PROJECT}/takeoff` }, { label: "Détail du poste" }];
+
 function open(item: string, plan: string | null, job: string | null, table = TABLE) {
   const href = takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: item, planKey: plan, jobId: job, from: table });
   const url = new URL(href, "https://app.test");
   window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   // A cache of the journal's reads of its own, kept while the screen is rendered again.
-  return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" />, { wrapper: FreshCache });
+  return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" trail={TRAIL} />, { wrapper: FreshCache });
 }
+
+/** The trail's way back (its parent step), as the plan's top row shows it under 64rem: the last of its links. */
+const backStep = () => within(screen.getByRole("navigation", { name: "Fil d'Ariane" })).getAllByRole("link").at(-1)!;
 
 // From 64rem (the width of these tests) the list is a window, closed at first: its rail button opens it.
 const list = () => {
@@ -502,7 +508,7 @@ describe("TakeoffItemDetailScreen, a refusal of the member's right", () => {
 
 describe("TakeoffItemDetailScreen, the way back", () => {
   // Follow-ups of lot 5: the line whose « Détail » opened the detail, for the browser's back (ItemDetailOpenerFocus).
-  it("remembers the line it was opened from for the table's address, and « Revenir aux postes » forgets it", async () => {
+  it("remembers the line it was opened from for the table's address, and the trail's way back forgets it", async () => {
     const { takeItemDetailOpener } = await import("@/components/takeoff/item-detail/ItemDetailOpenerFocus");
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
     await settle();
@@ -513,17 +519,20 @@ describe("TakeoffItemDetailScreen, the way back", () => {
     cleanup();
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Revenir aux postes" }));
+    fireEvent.click(backStep());
     expect(takeItemDetailOpener(DETAIL_PROJECT, "tenant:member", TABLE)).toBeNull();
   });
 
-  it("comes back to the table by the router, the table's filter kept and the item in focus", async () => {
+  it("comes back to the table by the router from the trail, the table's filter kept and the item in focus", async () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Revenir aux postes" }));
-    expect(replace).toHaveBeenCalledWith(
-      `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?posteState=measured&posteState=not_found&tab=jobs&posteFocus=${ITEMS.notFound}`,
-      { scroll: false });
+    const table = `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?posteState=measured&posteState=not_found&tab=jobs&posteFocus=${ITEMS.notFound}`;
+    // « Métrés » links where the way back leads; a press replaces the page by the router, as the return always did.
+    expect(backStep()).toHaveAccessibleName("Métrés");
+    expect(backStep()).toHaveAttribute("href", table);
+    fireEvent.click(backStep());
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledWith(table, { scroll: false });
     // Navigation reads only the plan, its marks, what other postes took on its page (« Déjà pris »), the shapes laid on
     // its copy and this member’s latest measure on that plan.
     expect(plansAsked.every((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`)
@@ -540,7 +549,11 @@ describe("TakeoffItemDetailScreen, the way back", () => {
 // router: the same plan frame stays, only the list is read again, and the browser's way back returns to the one left. The
 // analysis an address names is loaded before the address is written; one that cannot be opened is said, the address kept.
 describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
-  const trigger = () => screen.getByRole("button", { name: /^Périmètre :/ });
+  // In the heading of « Liste des postes », a window closed at first from 64rem: opened to reach it.
+  const trigger = () => {
+    list();
+    return screen.getByRole("button", { name: /^Périmètre :/ });
+  };
   const choose = (name: string) => {
     fireEvent.click(trigger());
     fireEvent.click(screen.getByRole("menuitemradio", { name }));
@@ -649,7 +662,7 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     const params = new URLSearchParams({ poste: ITEMS.basin, plan: PLAN_RDC, lecture, postePlan: PLAN_RDC, posteAnalyse: JOB_RDC });
     window.history.replaceState(null, "", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?${params}`);
     return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={analysis}
-      reviewNavigation={reviewNavigation} />, { wrapper: FreshCache });
+      reviewNavigation={reviewNavigation} trail={TRAIL} />, { wrapper: FreshCache });
   };
 
   // TKFIND01 in CI (runs 48131993522 to 48156207565): an add from « Autres ouvrages repérés » refreshes the route, the server
@@ -903,14 +916,19 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     const navigation = { selectionKey: `job:${JOB_RDC}`, returnHref: `/dashboard/affaires/${DETAIL_PROJECT}?view=takeoff`, resumeItemId: null };
     const opened = openAnalysis(first, JOB_RDC, navigation);
     await settle();
-    expect(screen.getByRole("button", { name: "Retour au suivi" })).toBeInTheDocument();
+    // The trail's way back names the suivi and leads there; a press replaces the page by the router.
+    expect(backStep()).toHaveAccessibleName("Suivi des analyses");
+    expect(backStep()).toHaveAttribute("href", navigation.returnHref);
+    fireEvent.click(backStep());
+    expect(replace).toHaveBeenLastCalledWith(navigation.returnHref);
     const other = { ...await rdcAnalysis(), jobId: JOB_EARLIER };
     const params = new URLSearchParams({ poste: ITEMS.basin, plan: PLAN_RDC, lecture: JOB_EARLIER, postePlan: PLAN_RDC, posteAnalyse: JOB_EARLIER });
     act(() => window.history.replaceState(null, "", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?${params}`));
-    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={other} reviewNavigation={null} />);
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={other} reviewNavigation={null}
+      trail={TRAIL} />);
     await settle();
-    expect(screen.queryByRole("button", { name: "Retour au suivi" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Revenir aux postes" })).toBeInTheDocument();
+    expect(backStep()).toHaveAccessibleName("Métrés");
+    expect(backStep().getAttribute("href")).toMatch(new RegExp(`^/dashboard/affaires/${DETAIL_PROJECT}/takeoff\\?`));
   });
 
   it("opens another plan of the item's tabs on the same route, the way back returning to the plan left", async () => {

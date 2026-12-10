@@ -76,7 +76,8 @@ describe("Preuve d’un écart DPGF", () => {
       expect(frozen.status).toBe(200);
       expect(frozen.body).toMatchObject({ ok: true, data: { count: 1, items: [{ itemId: seeded.items[label] }] } });
 
-      await screen.getByRole("button", "Revenir aux postes", { exact: true }).click();
+      // The way back is the trail's parent step, « Métrés » (in the status bar from 64rem).
+      await screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
       await expect(table.getByRole("row")).toHaveCount(2);
       await expect(detail).toBeVisible();
       expect((await query()).get("poste")).toBeNull();

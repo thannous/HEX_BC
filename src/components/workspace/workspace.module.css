@@ -1218,7 +1218,7 @@ a.tab {
 }
 
 /* In a rail the pressed tool is the accent's wash, not ink: one tool is pressed at all times (the plan's neutral mode,
-   « Déplacer le plan »), and a block of ink beside the strip's one ink action would shout. Selection is the accent's. */
+   « Déplacer le plan »), and a block of ink beside the screen's one ink action would shout. Selection is the accent's. */
 .rail .tool:is([data-pressed], [aria-pressed="true"]):not([data-window]) {
   background: color-mix(in oklab, var(--primary) 12%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 32%, transparent);
@@ -1244,6 +1244,17 @@ a.tab {
   inline-size: 2px;
   border-radius: var(--radius-pill);
   background: var(--foreground);
+}
+
+/* The screen's one ink action (« Aperçu de l’envoi »): ink at rest, whichever bar holds it. */
+.tool[data-primary] {
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+.tool[data-primary]:hover {
+  background: var(--action-primary-hover);
+  color: var(--action-primary-foreground);
 }
 
 .railBadge {

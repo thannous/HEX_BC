@@ -1,5 +1,5 @@
 export {
-  useWorkspaceNarrow, useWorkspaceToolSheet, useWorkspaceWindowed, Workspace, WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_PANE_ATTRIBUTE,
+  useWorkspaceNarrow, useWorkspacePlanOnly, useWorkspaceToolSheet, useWorkspaceWindowed, Workspace, WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_PANE_ATTRIBUTE,
   type WorkspaceEndResize, type WorkspaceProps,
 } from "./Workspace";
 export {
