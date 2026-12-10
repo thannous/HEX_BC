@@ -1,4 +1,4 @@
-import { NETWORK_CODES, NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { NETWORKS, PIPE_NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { distanceToSegment, pointsToMetres, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
 import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
@@ -29,7 +29,8 @@ export const USER_CORRESPONDENCE_LIMITS = {
   segments: 4_000,
 } as const;
 
-export const USER_CORRESPONDENCE_NETWORKS: readonly NetworkCode[] = NETWORK_CODES;
+/** The networks a member may say of a pen: the pipes' (the table's check); an air duct's is not offered (air ducts, lot 1). */
+export const USER_CORRESPONDENCE_NETWORKS: readonly NetworkCode[] = PIPE_NETWORK_CODES;
 
 /** « EF — Eau froide », as the choice lists a network. */
 export function networkChoiceLabel(network: NetworkCode) {

@@ -1,4 +1,4 @@
-import type { NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isGrey, isNearWhite, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorGroupKey, VectorText } from "@/lib/takeoff/vectors/extraction";
 import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, SegmentIndex, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
@@ -537,11 +537,16 @@ function overlapsTint(segment: Segment, length: number, bases: ReadonlySet<strin
   return { evidence, close };
 }
 
-/** Exact samples first. A group can inherit a tint only where its strokes follow the named ink outside the legend. */
+/**
+ * Exact samples first. A group can inherit a tint only where its strokes follow the named ink outside the legend. An air
+ * duct's sample (air ducts, lot 1) names its exact ink only: its tints and shades stay with the Decisions filter's air
+ * ducts, and a pipe drawn in a shade of it is still asked, as before the air codes were read.
+ */
 export function matchLegendGroups(legend: PageLegend, model: PageModel): Array<LegendMatch | null> {
   const exact = model.groups.map((group) => exactLegendMatch(legend, group));
-  const projectColors = new Map(legend.colors.map(({ color, candidates }) => [color, candidates]));
-  const sampleColors = [...new Set([...projectColors.keys(), ...legend.nonProject.map(({ color }) => color)])];
+  const pipeSample = (networks: readonly NetworkCode[]) => !networks.length || !networks.every(isAirNetwork);
+  const projectColors = new Map(legend.colors.filter(({ candidates }) => pipeSample(candidates)).map(({ color, candidates }) => [color, candidates]));
+  const sampleColors = [...new Set([...projectColors.keys(), ...legend.nonProject.filter(({ network }) => !isAirNetwork(network)).map(({ color }) => color)])];
   const pending = new Map<number, { bases: Set<string>; matches: Set<LegendMatch> }>();
   model.groups.forEach((group, id) => {
     if (exact[id] || group.layer !== null || group.hidden || group.nearWhite || group.grey) return;

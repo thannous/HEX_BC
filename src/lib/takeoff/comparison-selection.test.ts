@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { comparisonSelectionPatches, exclusionReasonText } from "@/lib/takeoff/comparison-selection";
+import { AIR_DUCT_CATEGORY, AIR_DUCT_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
 
 // The independent review of eea9e030: the reason « Appliquer la sélection » writes on a line not retained when two
 // extractions are compared changed on 2026-11-18 from « Cherry-pick diff TKF-032 » to « Non retenue à la comparaison des
@@ -27,6 +28,14 @@ describe("comparisonSelectionPatches", () => {
       { item_id: "c", updated_at: "2026-11-04T10:00:00.000Z",
         fields: { is_excluded: true, exclusion_reason: "Non retenue à la comparaison des extractions" } },
     ]);
+  });
+});
+
+describe("comparisonSelectionPatches and an air duct's length (lot 1)", () => {
+  it("neither includes it nor rewrites its reason, selected or not", () => {
+    const duct = { ...line("d", true, AIR_DUCT_EXCLUSION_REASON), metadata: { category: AIR_DUCT_CATEGORY, vector: { schema_version: 1, kind: "network", key: "d" } } };
+    expect(comparisonSelectionPatches([duct], new Set(["d"]))).toEqual([]);
+    expect(comparisonSelectionPatches([duct], new Set())).toEqual([]);
   });
 });
 

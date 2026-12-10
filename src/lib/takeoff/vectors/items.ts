@@ -1,5 +1,6 @@
 import { hasRetainedDoubt, type ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
-import { NETWORKS } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, NETWORKS } from "@/lib/takeoff/trade-keys";
+import { AIR_DUCT_CATEGORY } from "@/lib/takeoff/vectors/alternatives";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
@@ -29,6 +30,12 @@ export const VECTOR_ITEM_CONFIDENCE = { labelled: 0.9, review: 0.5 } as const;
 
 /** The category of an insulation line, which no other vector line carries. */
 export const VECTOR_INSULATION_CATEGORY = "calorifuge (lecture vectorielle)";
+export const VECTOR_NETWORK_CATEGORY = "réseau (lecture vectorielle)";
+/**
+ * AIR_DUCT_CATEGORY: an air duct's length (lot 1 of the air ducts), evidence only, never selected nor matched
+ * (alternatives.ts). Its insulation is no line: a duct's is priced by area (a later lot).
+ */
+export { AIR_DUCT_CATEGORY };
 
 /** The confidence of a vector line with these doubts: high only when the rule retains none of them. */
 export function vectorLineConfidence(doubts: readonly ConfidenceDoubtCode[]) {
@@ -113,11 +120,11 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     const runs = totalRuns(reading.networks?.runs ?? [], total);
     doubts.push(totalDoubts);
     items.push({
-      designation, quantity: round(total.length_m, 2), unit: "ml", category: "réseau (lecture vectorielle)", source_page: reading.page,
+      designation, quantity: round(total.length_m, 2), unit: "ml", category: isAirNetwork(total.network) ? AIR_DUCT_CATEGORY : VECTOR_NETWORK_CATEGORY, source_page: reading.page,
       source_file: sourceFile, confidence,
       evidence: `Lecture vectorielle : ${total.runs} tronçon${total.runs > 1 ? "s" : ""} d’axe, échelle ${scale}.${materialLegendEvidence(total.materialLegend)}${inheritedBranchEvidence(runs, denominator)}`,
     });
-    if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null) {
+    if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null && !isAirNetwork(total.network)) {
       doubts.push([...totalDoubts]);
       items.push({
         designation: `${code} calorifuge ${size}`, quantity: round(total.insulated_m, 2), unit: "ml", category: VECTOR_INSULATION_CATEGORY,

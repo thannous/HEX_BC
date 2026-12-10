@@ -70,6 +70,14 @@ partielles. Un poste qui nomme le réseau les reçoit toutes. Les sous-codes de
 légende et les fluides hors nomenclature restent au réseau ; le banc reste noté
 par réseau.
 
+## Gaines d’air
+
+Une couleur de légende d’air ne classe que son encre exacte : une conduite
+tracée dans une nuance proche reste soumise à Decisions, qui ne propose que
+les réseaux de plomberie et de chauffage. Sur un calque, un code ou un mot
+d’air ne compte qu’à côté d’un mot du métier (gaine, air, ventilation, CVC).
+[Règles des gaines](regles-metre.md#gaines-dair-mesurées-en-preuve)
+
 ## Decisions dans le métré
 
 Garder la définition des panneaux lors d’un changement de rendu, car le
@@ -81,6 +89,8 @@ la bande comme indice avant le modèle préserve les distinctions de sens.
 Avant d’enregistrer de nouvelles lectures vectorielles sur la base partagée,
 déployer un lecteur qui sait relire leurs champs et motifs d’arrêt. Le
 sous-réseau d’une géométrie en est un : un lecteur plus ancien refuse sa ligne.
+Les gaines d’air aussi : leurs codes de réseau, leurs doutes et leur motif
+d’exclusion.
 
 ## Score au banc
 

@@ -14,7 +14,7 @@ import {
   type SharedBandsState,
 } from "@/lib/takeoff/shared-bands/bands";
 import { readSharedBands, subscribeSharedBands } from "@/lib/takeoff/shared-bands/store";
-import { NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { networkChoiceLabel, USER_CORRESPONDENCE_LIMITS, USER_CORRESPONDENCE_NETWORKS } from "@/lib/takeoff/vectors/user-correspondence";
 import {
   userCorrespondenceAnswerSchema,
@@ -145,7 +145,8 @@ export function colorNetworkBand(bands: SharedBandsState["bands"], planContentSh
 }
 
 const defaultNetwork = (designation: string): NetworkCode | null => {
-  const named = networksNamedAnywhere(designation);
+  // A pipe's network only: an air duct's colour is no member's to say yet (USER_CORRESPONDENCE_NETWORKS).
+  const named = networksNamedAnywhere(designation).filter((code) => !isAirNetwork(code));
   return named.length === 1 ? named[0]! : null;
 };
 
@@ -183,7 +184,7 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
 
   const preview = useCallback(async (page: number, command: Omit<Extract<UserCorrespondenceCommand, { action: "preview" }>, "action" | "network">,
     pick: NetworkCode) => {
-    if (!target) return;
+    if (!target || isAirNetwork(pick)) return;
     const mine = ++turn.current, asked = key;
     set({ kind: "reading", page });
     const pageId = await vectorPageId(target, page);

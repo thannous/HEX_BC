@@ -1,13 +1,14 @@
 import { z } from "zod";
 
-import { NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { PIPE_NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 
 // « Cette couleur est l’EF » (user-correspondence.ts): the commands of a page's correspondences
 // (POST /api/takeoff/jobs/{jobId}/vector-pages/{pageId}/correspondences) and what they answer. The screen sends a tap
 // in [0, 1] of the visible page (as the hand measures do), never a length: the server reads the page again and says it.
 
 const unit = z.number().finite().min(0).max(1);
-const network = z.enum(NETWORK_CODES);
+// A pipe's network only, as the table's check says: an air duct's colour is no member's to say yet (air ducts, lot 1).
+const network = z.enum(PIPE_NETWORK_CODES);
 const groupId = z.string().min(3).max(300).regex(/^(oc|c):/);
 
 export const userCorrespondenceCommandSchema = z.discriminatedUnion("action", [

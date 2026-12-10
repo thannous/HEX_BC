@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import { extractVectorPage, type VectorGroupKey, type VectorPageExtraction, type VectorPath } from "@/lib/takeoff/vectors/extraction";
 import { groupId } from "@/lib/takeoff/vectors/page-model";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
+import { AIR_NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import {
-  correspondenceMetres, penAtPoint, previewUserCorrespondence, USER_CORRESPONDENCE_SENTENCES,
+  correspondenceMetres, penAtPoint, previewUserCorrespondence, USER_CORRESPONDENCE_NETWORKS, USER_CORRESPONDENCE_SENTENCES,
 } from "@/lib/takeoff/vectors/user-correspondence";
+import { userCorrespondenceCommandSchema } from "@/lib/takeoff/vectors/user-correspondence-contracts";
 
 // A fictional A3 page without legend nor labels: two pipes in blue, one in red, walls in black. Lengths read at 1/50,
 // where 283.46 pt of sheet are 5 m on site. Nothing here comes from a real plan.
@@ -137,5 +139,17 @@ describe("previewUserCorrespondence", () => {
     if (result.kind !== "preview") return;
     expect(result.pen.colors).toEqual(["#0000ff"]);
     expect(correspondenceMetres(result.network_pt, 50)).toBeCloseTo(7.5, 1);
+  });
+});
+
+// Air ducts, lot 1: the air codes joined the networks after the table's check was written (pipes only). A member is not
+// offered an air network for a pen, and the command naming one is refused before the database would.
+describe("the networks a member may say of a pen", () => {
+  it("are the pipes' only: no air duct's network is offered nor accepted", () => {
+    expect(USER_CORRESPONDENCE_NETWORKS.filter((code) => (AIR_NETWORK_CODES as readonly string[]).includes(code))).toEqual([]);
+    expect(USER_CORRESPONDENCE_NETWORKS).toContain("EF");
+    const preview = (network: string) => userCorrespondenceCommandSchema.safeParse({ action: "preview", network, point: { x: 0.5, y: 0.5 } }).success;
+    expect(preview("EF")).toBe(true);
+    expect(preview("AS")).toBe(false);
   });
 });

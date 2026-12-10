@@ -474,6 +474,89 @@ function insulatedPipes(): FictionalCase {
   };
 }
 
+const AIR_COLORS = { AS: "#1f8f6f", AR: "#c2185b", AEX: "#7b4fbf", AN: "#2f8fbf", VMC: "#9a7b1f" } as const;
+/** A duct's band in points: its width in millimetres at the view's scale. */
+const ductBand = (view: PlanView, millimetres: number) => (millimetres * PT_PER_MM) / view.scale;
+
+/**
+ * Rectangular air ducts beside the witness's networks, in the rooms below the corridor (air ducts, lot 1): two networks
+ * coded AS and AR in the legend, each duct drawn as its two edges with its ends and its joints, an elbow on each, and a
+ * branch on the supply drawn from the main's edge and measured from its axis. No pipe runs along them.
+ */
+function rectangularDucts({ networks }: CaseInput): FictionalCase {
+  const { EF, ECS, EU } = networks();
+  const supply = { code: "AS", description: "Air soufflé" }, extract = { code: "AR", description: "Air repris" };
+  const duct = (pipe: Omit<Pipe, "key" | "view" | "style" | "expected">): Pipe => ({ ...pipe, key: null, view: PLAN_VIEW.name, style: "edges_and_joints",
+    expected: "mesurée à l’axe, en preuve : longueur du fichier de contrôle, hors vérité notée" });
+  const main = duct({
+    label: "AS - galva 400x200", duct: { network: "AS", section: "400x200" }, legend: supply, color: AIR_COLORS.AS, width: ductBand(PLAN_VIEW, 400),
+    runs: [[[1, 15.6], [15, 15.6], [15, 11.2]]],
+    tags: [{ kind: "inline", at: [10.5, 15.6], side: 1 }, { kind: "leader", to: [15, 12.8], text: [15.6, 12] }],
+  });
+  const branch = duct({
+    label: "AS - galva 250x200", duct: { network: "AS", section: "250x200" }, legend: supply, color: AIR_COLORS.AS, width: ductBand(PLAN_VIEW, 250),
+    runs: [[[5, 15.6], [5, 13]]], drawnFrom: 0.2,
+    tags: [{ kind: "leader", to: [5, 14], text: [5.8, 13.3] }],
+  });
+  const back = duct({
+    label: "AR - galva 400x200", duct: { network: "AR", section: "400x200" }, legend: extract, color: AIR_COLORS.AR, width: ductBand(PLAN_VIEW, 400),
+    runs: [[[1, 12], [7.2, 12], [7.2, 14.4]]],
+    tags: [{ kind: "inline", at: [3.5, 12], side: -1 }, { kind: "leader", to: [7.2, 13.4], text: [7.8, 13] }],
+  });
+  return witnessSheet({
+    slug: "gaines-rectangulaires", sheet: "PF-13", title: "Gaines d’air rectangulaires", level: "R+12", pipes: [EF, ECS, EU, main, branch, back],
+    isolates: "Sous le couloir, des gaines d’air rectangulaires au 1/100 : deux bords, leurs extrémités et leurs joints, un coude sur chacune, "
+      + "un piquage tracé depuis le bord de la gaine principale ; codes AS et AR en légende. Leurs longueurs sont des preuves, hors vérité notée.",
+  });
+}
+
+/**
+ * Round ducts, a filled outline and a single-line duct at 1/50 (air ducts, lot 1), beside a cold water pipe: an extract
+ * duct of two edges and its dash-dotted axis with an elbow, a fresh air duct drawn as a closed outline over its fill,
+ * and a ventilation duct of one stroke with an elbow. The legend draws every sample as one stroke.
+ */
+function roundDucts(): FictionalCase {
+  const view: PlanView = { name: "plan", scale: 50, origin: [36, 76], frame: [24, 55, 304, 255] };
+  const level = "R+13", title = "Gaines d’air circulaires et contour rempli";
+  const cold: Pipe = {
+    label: "EF - cuivre DN 22", key: { network: "EF", material: "cuivre", dn: 22 }, legend: LEGEND.EF, color: NETWORK_COLORS.EF, width: 1.4, style: "solid",
+    view: view.name, runs: [[[0.5, 0.6], [12.5, 0.6]]], tags: [{ kind: "inline", at: [4, 0.6], side: 1 }],
+  };
+  const expected = "mesurée à l’axe, en preuve : longueur du fichier de contrôle, hors vérité notée";
+  const extract: Pipe = {
+    label: "AEX - galva Ø 250", key: null, expected, duct: { network: "AEX", section: "Ø 250" }, legend: { code: "AEX", description: "Air extrait" },
+    color: AIR_COLORS.AEX, width: ductBand(view, 250), style: "edges_and_axis", view: view.name,
+    runs: [[[0.8, 2.2], [9, 2.2], [9, 6.8]]],
+    tags: [{ kind: "inline", at: [4.5, 2.2], side: -1 }, { kind: "leader", to: [9, 5.5], text: [7.2, 6.2] }],
+  };
+  const fresh: Pipe = {
+    label: "AN - galva 600x300", key: null, expected, duct: { network: "AN", section: "600x300" }, legend: { code: "AN", description: "Air neuf" },
+    color: AIR_COLORS.AN, width: ductBand(view, 600), style: "outline_and_fill", view: view.name,
+    runs: [[[0.8, 4.4], [6, 4.4]]],
+    tags: [{ kind: "inline", at: [3.4, 4.4], side: 1 }],
+  };
+  const ventilation: Pipe = {
+    label: "VMC Ø 125", key: null, expected, duct: { network: "VMC", section: "Ø 125" }, legend: { code: "VMC", description: "Ventilation mécanique contrôlée" },
+    color: AIR_COLORS.VMC, width: 1, style: "solid", view: view.name,
+    runs: [[[10.5, 7.4], [10.5, 3], [12.4, 3]]],
+    tags: [{ kind: "inline", at: [10.5, 5.2], side: 1, vertical: true }],
+  };
+  const pipes = [cold, extract, fresh, ventilation];
+  return {
+    slug: "gaines-circulaires", title, level, views: [view], pipes,
+    isolates: "Au 1/50, à côté d’une eau froide : une gaine circulaire de deux bords et de son axe en trait mixte avec un coude, une gaine "
+      + "rectangulaire en contour fermé sur son remplissage, une gaine de VMC d’un seul trait avec un coude. Leurs longueurs sont des preuves, hors vérité notée.",
+    draw: sheet => {
+      drawFrame(sheet, { sheet: "PF-14", title, level, scale: view.scale });
+      drawBuilding(sheet, view, { width: 13, depth: 8 }, [], []);
+      for (const pipe of pipes) drawPipe(sheet, view, pipe);
+      for (const pipe of pipes) drawPipeTags(sheet, view, pipe);
+      drawDimension(sheet, view, [0, -0.65], [13, -0.65], "13,00");
+      drawLegend(sheet, legendRows(pipes).map(row => ({ ...row, style: "solid", width: 1 })));
+    },
+  };
+}
+
 /** Variations of the original witness, with the same networks for a given seed. */
 export function witnessCases(seed: number): FictionalCase[] {
   const builders = [witness, scaleBar, outlineAndFill, dashed, twoScales, outOfList, decoys, sampleFirstLegend, sharedTint, layered];
@@ -485,5 +568,6 @@ export function witnessCases(seed: number): FictionalCase[] {
 /** Stable document order. The independent single-scale witness follows the original sheets; a later sheet follows it, with a draw of its own. */
 export function fictionalCases(seed: number): FictionalCase[] {
   const networks = () => witnessPipes(seededRandom(seed * 1000));
-  return [...witnessCases(seed), insulatedPipes(), outOfListAlong({ networks, random: seededRandom(seed * 1000 + 12) })];
+  return [...witnessCases(seed), insulatedPipes(), outOfListAlong({ networks, random: seededRandom(seed * 1000 + 12) }),
+    rectangularDucts({ networks, random: seededRandom(seed * 1000 + 13) }), roundDucts()];
 }

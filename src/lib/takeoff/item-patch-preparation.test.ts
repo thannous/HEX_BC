@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  AIR_DUCT_EVIDENCE_PATCH_ERROR,
   prepareTakeoffItemPatch,
   takeoffItemBatchPatchSchema,
 } from "@/lib/takeoff/item-patch-preparation";
+import { AIR_DUCT_CATEGORY, AIR_DUCT_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
 import type { TakeoffItemPatchField, TakeoffJobItem } from "@/lib/takeoff/types";
 
 const ITEM_ID = "77777777-7777-4777-8777-777777777777";
@@ -40,6 +42,20 @@ function patch(fields: TakeoffItemPatchField, overrides: Partial<TakeoffJobItem>
 }
 
 describe("takeoff item patch preparation", () => {
+  it("keeps an air duct's length excluded and unaccepted, its other fields editable (air ducts, lot 1)", () => {
+    const duct = { is_excluded: true, exclusion_reason: AIR_DUCT_EXCLUSION_REASON, is_verified: false, verified_at: null, verified_by: null,
+      metadata: { category: AIR_DUCT_CATEGORY, vector: { schema_version: 1, kind: "network", key: ITEM_ID } } };
+    const refused = { success: false, error: AIR_DUCT_EVIDENCE_PATCH_ERROR };
+    expect(patch({ is_excluded: false, exclusion_reason: null }, duct)).toEqual(refused);
+    expect(patch({ is_verified: true }, duct)).toEqual(refused);
+    expect(patch({ evidence: "Gaine relevée sur le plan R+1" }, duct)).toMatchObject({ success: true });
+    // Recognised by its category, never by its reason: once its reason is edited, it is still refused.
+    expect(patch({ is_excluded: true, exclusion_reason: "Autre motif" }, duct)).toMatchObject({ success: true });
+    expect(patch({ is_excluded: false, exclusion_reason: null }, { ...duct, exclusion_reason: "Autre motif" })).toEqual(refused);
+    // Another excluded line is still included as before.
+    expect(patch({ is_excluded: false, exclusion_reason: null }, { ...duct, metadata: { original_unit: "m.l" } })).toMatchObject({ success: true });
+  });
+
   it("refuses a stale read before preparing a verified update", () => {
     expect(patch({ is_verified: true }, { updated_at: UPDATED_TIMESTAMP })).toEqual({
       success: false,

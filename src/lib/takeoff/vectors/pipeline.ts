@@ -47,7 +47,9 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 31: totals split by the sub-network their labels print (measure rule 23).
 // 32: the texts of a font embedded without its character table are read (extraction 7, glyph-index-text.ts): the scale
 // of a title block, the printed surfaces and the labels set in such a font.
-export const VECTOR_READING_VERSION = 32;
+// 33 (air ducts, lot 1): air networks read on a legend, a layer or a label (vocabulary.ts), their ducts measured at the
+// axis (measure rule 24), as evidence only: never matched to a poste nor sent to an estimate.
+export const VECTOR_READING_VERSION = 33;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
@@ -99,7 +101,7 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   const pageScale = readPageScale({ texts: extraction.texts, index, width: extraction.width, height: extraction.height, calibration: options.calibration ?? null });
   const legend = mode === "colours" ? readLegend(model) : { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] };
   // The legend's own codes are not pipe labels.
-  let labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts)
+  let labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts, { air: true })
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre)));
   let classes: GroupClass[] = classifyByKeywords(model, legend);
   let tintHeldLabels: LabelBlock[] = [];

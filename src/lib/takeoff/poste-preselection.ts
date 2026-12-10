@@ -1,7 +1,7 @@
 import { readInchSizes, readItemKey } from "@/lib/takeoff/bench/item-keys";
 import { normalizeTakeoffZone, takeoffLevelTokens } from "@/lib/takeoff/page-triage";
 import { findNetworkDiameterEntries } from "@/lib/takeoff/rules/network-diameters";
-import { MATERIALS, NETWORKS, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { MATERIALS, NETWORKS, PIPE_NETWORKS, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { toUnitToken } from "@/lib/takeoff/units";
 import { parsePipeLabel, printedSize } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -346,7 +346,7 @@ export function clueFromLabel(text: string, context: { measure: PreselectionMeas
 }
 
 /** The words of a pipe annotation, longest first: networks and materials as a plan prints them. */
-const PIPE_WORDS = [...new Set([...Object.values(NETWORKS), ...Object.values(MATERIALS)].flatMap(({ aliases }) => aliases).map(fold))]
+const PIPE_WORDS = [...new Set([...Object.values(PIPE_NETWORKS), ...Object.values(MATERIALS)].flatMap(({ aliases }) => aliases).map(fold))]
   .sort((left, right) => right.length - left.length)
   .map((word) => new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"));
 

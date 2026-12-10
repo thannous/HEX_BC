@@ -365,6 +365,66 @@
       "role": "truth",
       "duplicate_of": null,
       "notes": "L’« eau mitigée » (EM), hors de la liste du métré, longe l’eau chaude à 12 cm, d’un trait recouvert d’un trait plus clair ; aucun libellé ne la désigne sur le plan, seule la légende la nomme."
+    },
+    {
+      "id": "d-plan-83",
+      "lot": "d",
+      "kind": "plan",
+      "drive_id": "fictional-plans:gaines-rectangulaires",
+      "original_title": "Plan fictif · Gaines d’air rectangulaires",
+      "project": "Jeu fictif de plomberie à vérité calculée (TI-747)",
+      "file_type": "pdf",
+      "file_size": 4693,
+      "modified_time": "2026-12-01T00:00:00Z",
+      "raw_status": "binary",
+      "raw_path": "raw/d-plan-83.pdf",
+      "sha256": "12f03d552ff158f91ae7b4d642c232d05b4d99887f48205821593fdbf16b6877",
+      "structure_check": {
+        "status": "passed",
+        "method": "pdf-lib : PDF relu après sa génération, nombre de pages",
+        "detail": null
+      },
+      "pages": 1,
+      "format": "A3",
+      "scale": "1/100",
+      "index": "A",
+      "vector": true,
+      "ocg_count": 0,
+      "level": "R+12",
+      "zone": null,
+      "role": "truth",
+      "duplicate_of": null,
+      "notes": "Sous le couloir, des gaines d’air rectangulaires au 1/100 : deux bords, leurs extrémités et leurs joints, un coude sur chacune, un piquage tracé depuis le bord de la gaine principale ; codes AS et AR en légende. Leurs longueurs sont des preuves, hors vérité notée."
+    },
+    {
+      "id": "d-plan-84",
+      "lot": "d",
+      "kind": "plan",
+      "drive_id": "fictional-plans:gaines-circulaires",
+      "original_title": "Plan fictif · Gaines d’air circulaires et contour rempli",
+      "project": "Jeu fictif de plomberie à vérité calculée (TI-747)",
+      "file_type": "pdf",
+      "file_size": 4003,
+      "modified_time": "2026-12-01T00:00:00Z",
+      "raw_status": "binary",
+      "raw_path": "raw/d-plan-84.pdf",
+      "sha256": "318fd2857bd3cfb6dc50d6f90b392b5cd904c0305911999a6559b45717f5bea1",
+      "structure_check": {
+        "status": "passed",
+        "method": "pdf-lib : PDF relu après sa génération, nombre de pages",
+        "detail": null
+      },
+      "pages": 1,
+      "format": "A3",
+      "scale": "1/50",
+      "index": "A",
+      "vector": true,
+      "ocg_count": 0,
+      "level": "R+13",
+      "zone": null,
+      "role": "truth",
+      "duplicate_of": null,
+      "notes": "Au 1/50, à côté d’une eau froide : une gaine circulaire de deux bords et de son axe en trait mixte avec un coude, une gaine rectangulaire en contour fermé sur son remplissage, une gaine de VMC d’un seul trait avec un coude. Leurs longueurs sont des preuves, hors vérité notée."
     }
   ]
 }

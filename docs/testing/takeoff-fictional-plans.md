@@ -12,6 +12,9 @@ cartouche ni libellé ne vient d'un plan réel.
 Pour une qualification à l’aveugle, garder la graine et le dossier de tirage
 hors du dépôt. Un tirage réservé ne doit jamais pouvoir s’écrire dans le dépôt.
 
+Les longueurs des gaines d’air restent hors de la vérité notée : le fichier de
+contrôle les donne dans `ducts`.
+
 ## Ajouter une planche
 
 Garder les identifiants et tracés des planches existantes. Pour chaque nouveau

@@ -70673,7 +70673,7 @@
                                     ]
                                   },
                                   "unmeasured_networks": {
-                                    "maxItems": 30,
+                                    "maxItems": 38,
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -70707,7 +70707,15 @@
                                         "HRC-R",
                                         "CW",
                                         "CW-S",
-                                        "CW-R"
+                                        "CW-R",
+                                        "AN",
+                                        "AS",
+                                        "AR",
+                                        "AEX",
+                                        "AREJ",
+                                        "VMC",
+                                        "EXD",
+                                        "AND"
                                       ]
                                     }
                                   },
@@ -70771,7 +70779,7 @@
                                   "maximum": 9007199254740991
                                 },
                                 "networks": {
-                                  "maxItems": 30,
+                                  "maxItems": 38,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -70805,7 +70813,15 @@
                                       "HRC-R",
                                       "CW",
                                       "CW-S",
-                                      "CW-R"
+                                      "CW-R",
+                                      "AN",
+                                      "AS",
+                                      "AR",
+                                      "AEX",
+                                      "AREJ",
+                                      "VMC",
+                                      "EXD",
+                                      "AND"
                                     ]
                                   }
                                 },
@@ -72017,7 +72033,7 @@
                                       ]
                                     },
                                     "unmeasured_networks": {
-                                      "maxItems": 30,
+                                      "maxItems": 38,
                                       "type": "array",
                                       "items": {
                                         "type": "string",
@@ -72051,7 +72067,15 @@
                                           "HRC-R",
                                           "CW",
                                           "CW-S",
-                                          "CW-R"
+                                          "CW-R",
+                                          "AN",
+                                          "AS",
+                                          "AR",
+                                          "AEX",
+                                          "AREJ",
+                                          "VMC",
+                                          "EXD",
+                                          "AND"
                                         ]
                                       }
                                     },
@@ -72115,7 +72139,7 @@
                                     "maximum": 9007199254740991
                                   },
                                   "networks": {
-                                    "maxItems": 30,
+                                    "maxItems": 38,
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -72149,7 +72173,15 @@
                                         "HRC-R",
                                         "CW",
                                         "CW-S",
-                                        "CW-R"
+                                        "CW-R",
+                                        "AN",
+                                        "AS",
+                                        "AR",
+                                        "AEX",
+                                        "AREJ",
+                                        "VMC",
+                                        "EXD",
+                                        "AND"
                                       ]
                                     }
                                   },
@@ -73670,7 +73702,7 @@
                                       ]
                                     },
                                     "unmeasured_networks": {
-                                      "maxItems": 30,
+                                      "maxItems": 38,
                                       "type": "array",
                                       "items": {
                                         "type": "string",
@@ -73704,7 +73736,15 @@
                                           "HRC-R",
                                           "CW",
                                           "CW-S",
-                                          "CW-R"
+                                          "CW-R",
+                                          "AN",
+                                          "AS",
+                                          "AR",
+                                          "AEX",
+                                          "AREJ",
+                                          "VMC",
+                                          "EXD",
+                                          "AND"
                                         ]
                                       }
                                     },
@@ -73768,7 +73808,7 @@
                                     "maximum": 9007199254740991
                                   },
                                   "networks": {
-                                    "maxItems": 30,
+                                    "maxItems": 38,
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -73802,7 +73842,15 @@
                                         "HRC-R",
                                         "CW",
                                         "CW-S",
-                                        "CW-R"
+                                        "CW-R",
+                                        "AN",
+                                        "AS",
+                                        "AR",
+                                        "AEX",
+                                        "AREJ",
+                                        "VMC",
+                                        "EXD",
+                                        "AND"
                                       ]
                                     }
                                   },
@@ -158718,7 +158766,15 @@
                               "HRC-R",
                               "CW",
                               "CW-S",
-                              "CW-R"
+                              "CW-R",
+                              "AN",
+                              "AS",
+                              "AR",
+                              "AEX",
+                              "AREJ",
+                              "VMC",
+                              "EXD",
+                              "AND"
                             ]
                           },
                           {
@@ -159171,7 +159227,15 @@
                               "HRC-R",
                               "CW",
                               "CW-S",
-                              "CW-R"
+                              "CW-R",
+                              "AN",
+                              "AS",
+                              "AR",
+                              "AEX",
+                              "AREJ",
+                              "VMC",
+                              "EXD",
+                              "AND"
                             ]
                           },
                           {
@@ -162676,7 +162740,7 @@
                                     ]
                                   },
                                   "unmeasured_networks": {
-                                    "maxItems": 30,
+                                    "maxItems": 38,
                                     "type": "array",
                                     "items": {
                                       "type": "string",
@@ -162710,7 +162774,15 @@
                                         "HRC-R",
                                         "CW",
                                         "CW-S",
-                                        "CW-R"
+                                        "CW-R",
+                                        "AN",
+                                        "AS",
+                                        "AR",
+                                        "AEX",
+                                        "AREJ",
+                                        "VMC",
+                                        "EXD",
+                                        "AND"
                                       ]
                                     }
                                   },
@@ -162774,7 +162846,7 @@
                                   "maximum": 9007199254740991
                                 },
                                 "networks": {
-                                  "maxItems": 30,
+                                  "maxItems": 38,
                                   "type": "array",
                                   "items": {
                                     "type": "string",
@@ -162808,7 +162880,15 @@
                                       "HRC-R",
                                       "CW",
                                       "CW-S",
-                                      "CW-R"
+                                      "CW-R",
+                                      "AN",
+                                      "AS",
+                                      "AR",
+                                      "AEX",
+                                      "AREJ",
+                                      "VMC",
+                                      "EXD",
+                                      "AND"
                                     ]
                                   }
                                 },
@@ -163325,7 +163405,15 @@
                               "HRC-R",
                               "CW",
                               "CW-S",
-                              "CW-R"
+                              "CW-R",
+                              "AN",
+                              "AS",
+                              "AR",
+                              "AEX",
+                              "AREJ",
+                              "VMC",
+                              "EXD",
+                              "AND"
                             ]
                           }
                         },
@@ -163387,7 +163475,15 @@
                                           "HRC-R",
                                           "CW",
                                           "CW-S",
-                                          "CW-R"
+                                          "CW-R",
+                                          "AN",
+                                          "AS",
+                                          "AR",
+                                          "AEX",
+                                          "AREJ",
+                                          "VMC",
+                                          "EXD",
+                                          "AND"
                                         ]
                                       },
                                       {
@@ -163460,7 +163556,15 @@
                                     "HRC-R",
                                     "CW",
                                     "CW-S",
-                                    "CW-R"
+                                    "CW-R",
+                                    "AN",
+                                    "AS",
+                                    "AR",
+                                    "AEX",
+                                    "AREJ",
+                                    "VMC",
+                                    "EXD",
+                                    "AND"
                                   ]
                                 }
                               },
@@ -163581,7 +163685,7 @@
                           "maximum": 9007199254740991
                         },
                         "scope_review_networks": {
-                          "maxItems": 30,
+                          "maxItems": 38,
                           "type": "array",
                           "items": {
                             "type": "string",
@@ -163615,7 +163719,15 @@
                               "HRC-R",
                               "CW",
                               "CW-S",
-                              "CW-R"
+                              "CW-R",
+                              "AN",
+                              "AS",
+                              "AR",
+                              "AEX",
+                              "AREJ",
+                              "VMC",
+                              "EXD",
+                              "AND"
                             ]
                           }
                         },
@@ -163972,7 +164084,15 @@
                                       "HRC-R",
                                       "CW",
                                       "CW-S",
-                                      "CW-R"
+                                      "CW-R",
+                                      "AN",
+                                      "AS",
+                                      "AR",
+                                      "AEX",
+                                      "AREJ",
+                                      "VMC",
+                                      "EXD",
+                                      "AND"
                                     ]
                                   },
                                   {
@@ -164225,6 +164345,8 @@
                                 "CLASS_FROM_MODEL",
                                 "CLASS_FROM_RULE",
                                 "CLASS_FROM_MEMBER",
+                                "AIR_DUCT_EVIDENCE",
+                                "AIR_DUCT_WIDTH_MISMATCH",
                                 "RULE_NOT_APPLIED"
                               ]
                             }
@@ -165557,7 +165679,15 @@
                         "HRC-R",
                         "CW",
                         "CW-S",
-                        "CW-R"
+                        "CW-R",
+                        "AN",
+                        "AS",
+                        "AR",
+                        "AEX",
+                        "AREJ",
+                        "VMC",
+                        "EXD",
+                        "AND"
                       ]
                     },
                     "length_m": {
@@ -165638,7 +165768,15 @@
                               "HRC-R",
                               "CW",
                               "CW-S",
-                              "CW-R"
+                              "CW-R",
+                              "AN",
+                              "AS",
+                              "AR",
+                              "AEX",
+                              "AREJ",
+                              "VMC",
+                              "EXD",
+                              "AND"
                             ]
                           },
                           "material": {
@@ -165889,7 +166027,15 @@
                       "HRC-R",
                       "CW",
                       "CW-S",
-                      "CW-R"
+                      "CW-R",
+                      "AN",
+                      "AS",
+                      "AR",
+                      "AEX",
+                      "AREJ",
+                      "VMC",
+                      "EXD",
+                      "AND"
                     ]
                   },
                   "length_m": {
@@ -165970,7 +166116,15 @@
                             "HRC-R",
                             "CW",
                             "CW-S",
-                            "CW-R"
+                            "CW-R",
+                            "AN",
+                            "AS",
+                            "AR",
+                            "AEX",
+                            "AREJ",
+                            "VMC",
+                            "EXD",
+                            "AND"
                           ]
                         },
                         "material": {
