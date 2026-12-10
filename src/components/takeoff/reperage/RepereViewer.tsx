@@ -115,7 +115,7 @@ export function RepereViewer({
           {plan.zone && " · " + plan.zone}
         </span>
       </div>
-      {sheet.failed && <p role="alert">La feuille est inaccessible ou son indice a changé.</p>}
+      {sheet.failed && <p role="alert">La feuille est inaccessible ou son indice a changé. Vérifiez que le plan est toujours dans le dossier.</p>}
       {ghost && other.failed && <p role="alert">La feuille en transparence ne correspond plus au plan enregistré.</p>}
       {drawGhost && (
         <p data-testid="repere-overlay">

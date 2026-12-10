@@ -100,16 +100,44 @@ $$;
 revoke all on function private.reperage_route from public,anon,service_role;
 grant execute on function private.reperage_route to authenticated;
 
+-- Resolve only copies recorded for this linked source. The existing resolver still checks the current indice.
+create function private.reperage_file(t uuid,p uuid,kind text,src uuid) returns uuid
+language sql stable security invoker set search_path='' as $$
+  select h.plan_file_id from public.takeoff_plan_location_sources h
+  cross join lateral public.read_takeoff_plan_location_source(p,h.plan_file_id) r
+  where (h.tenant_id,h.project_id,h.source_kind,h.source_id)=(t,p,kind,src)
+    and (r.source_kind,r.source_id,r.current_copy)=(kind,src,true)
+  order by h.plan_file_id limit 1
+$$;
+revoke all on function private.reperage_file from public,anon,service_role;
+grant execute on function private.reperage_file to authenticated;
+
+-- The viewer and the proposal need only the exact pages, their calages and the stack generation.
+create function public.read_takeoff_reperage_sheets(p_project_id uuid,p_building text,p_pages jsonb) returns jsonb
+language sql stable security invoker set search_path='' begin atomic
+  with scope as (select public.current_tenant_id() as t,p_project_id as p),
+  requested as (select distinct r.* from jsonb_to_recordset(p_pages) r(source_kind text,source_id uuid,content_hash text,page integer)),
+  linked as (select r.* from requested r,scope where private.reperage_linked(t,p,p_building,r.source_kind,r.source_id,r.content_hash,r.page))
+  select jsonb_build_object('can_write',private.can_access_takeoff_scope(t,p,null,true),
+    'stack_revision',coalesce((select revision from public.takeoff_level_stacks where (tenant_id,project_id)=(t,p)),0),
+    'sheets',coalesce((select jsonb_agg(to_jsonb(l)||jsonb_build_object('file_id',private.reperage_file(t,p,l.source_kind,l.source_id),'calage',to_jsonb(c)))
+      from linked l left join public.takeoff_page_calages c on (c.tenant_id,c.project_id,c.building,c.source_kind,c.source_id,c.content_hash,c.page)
+      =(t,p,p_building,l.source_kind,l.source_id,l.content_hash,l.page)),'[]'))
+  from scope where private.can_access_takeoff_scope(t,p,null,false) and jsonb_array_length(p_pages) between 1 and 2;
+end;
+revoke all on function public.read_takeoff_reperage_sheets from public,anon,service_role;
+grant execute on function public.read_takeoff_reperage_sheets to authenticated;
+
 -- Bind private helper names at definition time, as in an RLS expression. Members have EXECUTE on the
 -- individual predicates and no USAGE on the private schema. Table reads still run with the member's RLS.
 create function public.read_takeoff_reperage(p_project_id uuid) returns jsonb language sql stable security invoker set search_path='' begin atomic
   with scope as (select public.current_tenant_id() as t,p_project_id as p),
   files as materialized (
-    select r.source_kind,r.source_id,min(f.id::text)::uuid as file_id
-    from scope join public.plan_sets s on (s.tenant_id,s.project_id)=(t,p)
-    join public.plan_files f on (f.plan_set_id,f.tenant_id)=(s.id,t)
-    cross join lateral public.read_takeoff_plan_location_source(p,f.id) r where r.current_copy
-    group by r.source_kind,r.source_id
+    select f.*,private.reperage_file(t,p,f.source_kind,f.source_id) as file_id from scope
+    cross join lateral (select distinct lp.source_kind,lp.source_id from public.takeoff_level_plans lp
+      where (lp.tenant_id,lp.project_id)=(t,p)) f
+  ), routes as materialized (
+    select v.*,private.reperage_route(t,p,v.id) as route from public.takeoff_verticals v,scope where (v.tenant_id,v.project_id)=(t,p)
   ), levels as (select l.* from public.takeoff_building_levels l,scope where (l.tenant_id,l.project_id)=(t,p)),
   calages as (select c.*,private.reperage_linked(t,p,c.building,c.source_kind,c.source_id,c.content_hash,c.page) as linked
     from public.takeoff_page_calages c,scope where (c.tenant_id,c.project_id)=(t,p)),
@@ -128,14 +156,14 @@ create function public.read_takeoff_reperage(p_project_id uuid) returns jsonb la
         or (c.status='validated' and s.role='reference' and c.evidence->'support'->>'id'=s.id::text))))
       from calages c where c.linked or c.role='reference'),'[]'),
     'marks',coalesce((select jsonb_agg(to_jsonb(m)||jsonb_build_object('replace',c.building<>l.building or
-      exists (select from jsonb_array_elements_text(private.reperage_route(t,p,m.vertical_id)->'buildings') as rb(name) where rb.name<>l.building),
+      exists (select from jsonb_array_elements_text(v.route->'buildings') as rb(name) where rb.name<>l.building),
       'review',not exists (select from calages s where s.linked and (m.placed_on->'calage'=jsonb_build_object('id',s.id,'revision',s.revision)
         or (s.role='reference' and m.placed_on->'calage'->>'id'=s.id::text)))))
-      from public.takeoff_vertical_marks m join levels l on l.id=m.level_id join calages c on c.id=m.frame_id
+      from public.takeoff_vertical_marks m join levels l on l.id=m.level_id join calages c on c.id=m.frame_id join routes v on v.id=m.vertical_id
       where (m.tenant_id,m.project_id)=(t,p)),'[]'),
     'verticals',coalesce((select jsonb_agg(jsonb_build_object('id',v.id,'name',v.nature||'.'||v.number,'shaft',s.number)
-      ||private.reperage_route(t,p,v.id) order by s.number nulls last,v.rank)
-      from public.takeoff_verticals v left join public.takeoff_vertical_shafts s on (s.id,s.tenant_id,s.project_id)=(v.shaft_id,v.tenant_id,v.project_id)
+      ||v.route order by s.number nulls last,v.rank)
+      from routes v left join public.takeoff_vertical_shafts s on (s.id,s.tenant_id,s.project_id)=(v.shaft_id,v.tenant_id,v.project_id)
       where (v.tenant_id,v.project_id)=(t,p)),'[]'),
     'resets',coalesce((select jsonb_object_agg(building,private.reperage_reset_state(t,p,building)) from buildings),'{}'))
   from scope where private.can_access_takeoff_scope(t,p,null,false);
@@ -284,14 +312,13 @@ begin
         validated_by=case when status1='validated' then actor end,validated_at=case when status1='validated' then now() end,
         revision=revision+1 where id=cur.id returning * into cur;
     end if;
-    if status1='validated' and op->>'denominator' is not null then
+    if attested and status1='validated' and op->>'denominator' is not null then
       metric:=(op->>'denominator')::double precision/sqrt(a1^2+b1^2);
       metric_source:=jsonb_build_object('calage',cur.id,'revision',cur.revision,'scale',op->>'scale_source');
     end if;
   end if;
   if metric is not null then
-    update public.takeoff_page_calages set frame_denominator=metric,denominator_source=metric_source,
-      revision=case when id=cur.id and cmd='choose_reference' then revision else revision+1 end
+    update public.takeoff_page_calages set frame_denominator=metric,denominator_source=metric_source
       where (tenant_id,project_id,building,role)=(t,p,bld,'reference') and frame_denominator is null;
   end if;
 end $$;
@@ -318,17 +345,33 @@ grant execute on function public.apply_takeoff_page_calages to authenticated;
 
 -- Only the server attests the registration. Use its authenticated member's subject for the existing lot 2a predicate,
 -- including the active company lookup after each wait. Restore the subject before returning to the service caller.
-create function public.record_takeoff_presumed_calage(p_actor_id uuid,p_tenant_id uuid,p_project_id uuid,p_building text,p_op jsonb,p_stack_revision integer)
+create function private.record_takeoff_read_calage(p_actor_id uuid,p_tenant_id uuid,p_project_id uuid,p_building text,p_op jsonb,p_stack_revision integer)
 returns void language plpgsql security definer set search_path='' as $$
 declare previous_sub text:=current_setting('request.jwt.claim.sub',true);
 begin
-  if p_actor_id is null or p_op->>'op' is distinct from 'registration' then raise exception 'REPERAGE_OPERATION' using errcode='22023'; end if;
+  if p_actor_id is null then raise exception 'REPERAGE_OPERATION' using errcode='22023'; end if;
   perform set_config('request.jwt.claim.sub',p_actor_id::text,true);
   perform private.reperage_lock(p_tenant_id,p_project_id,p_stack_revision,null,false);
   perform private.reperage_clean(p_tenant_id,p_project_id,p_building);
   perform private.reperage_calage(p_tenant_id,p_project_id,p_building,p_op,true);
   perform set_config('request.jwt.claim.sub',coalesce(previous_sub,''),true);
 end $$;
+revoke all on function private.record_takeoff_read_calage from public,anon,authenticated,service_role;
+
+create function public.record_takeoff_presumed_calage(p_actor_id uuid,p_tenant_id uuid,p_project_id uuid,p_building text,p_op jsonb,p_stack_revision integer)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+  if p_op->>'op' is distinct from 'registration' then raise exception 'REPERAGE_OPERATION' using errcode='22023'; end if;
+  perform private.record_takeoff_read_calage(p_actor_id,p_tenant_id,p_project_id,p_building,p_op,p_stack_revision);
+end $$;
+create function public.record_takeoff_measured_calage(p_actor_id uuid,p_tenant_id uuid,p_project_id uuid,p_building text,p_op jsonb,p_stack_revision integer)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+  if (p_op->>'op' in ('choose_reference','validate_two_marks')) is not true then raise exception 'REPERAGE_OPERATION' using errcode='22023'; end if;
+  perform private.record_takeoff_read_calage(p_actor_id,p_tenant_id,p_project_id,p_building,p_op,p_stack_revision);
+end $$;
+revoke all on function public.record_takeoff_measured_calage from public,anon,authenticated;
+grant execute on function public.record_takeoff_measured_calage to service_role;
 revoke all on function public.record_takeoff_presumed_calage from public,anon,authenticated;
 grant execute on function public.record_takeoff_presumed_calage to service_role;
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import {
@@ -18,18 +18,20 @@ import { buildPlanFileStoragePath, sanitizePlanPdfFilename } from "../plan-file-
 import { PLAN_FILE_MAX_SIZE_BYTES } from "../plans";
 import { handScaleDenominator } from "../plan-traces/scale";
 import { assertPreparationProjectAccess } from "../preparation-repository";
-import { extractVectorPage, VectorExtractionError } from "../vectors/extraction";
+import { extractVectorPage } from "../vectors/extraction";
 import { buildPageModel } from "../vectors/page-model";
 import { SegmentIndex } from "../vectors/geometry";
 import { cartoucheScale, readPageScale } from "../vectors/scale";
 import { pageAnchors, registerPages } from "../rules/registration";
 import {
-  calageOf,
+  sheetReading,
   identity,
   pageKey,
   stamp,
   type Page,
-  type Plan,
+  type Calage,
+  type Reading,
+  type SheetReadings,
   type Reperage,
   type proposalRequest,
   type proposalResult,
@@ -41,7 +43,10 @@ export const changed = () =>
     undefined,
     "REPERAGE_CONFLICT",
   );
-const inaccessible = () => notFound("La copie courante de cette feuille est inaccessible.");
+const inaccessible = () =>
+  notFound(
+    "La feuille est inaccessible. Vérifiez que le plan est toujours dans le dossier, puis rechargez le repérage.",
+  );
 const replaced = () =>
   conflict(
     "Le fichier du plan a été remplacé. Vérifiez l’indice dans la pile des niveaux.",
@@ -64,12 +69,40 @@ export async function readReperage(
 export function writeError(error: { code: string; message: string }) {
   if (error.code === "40001") return changed();
   if (error.code === "42501") return forbidden("Vous ne pouvez plus modifier cette affaire.");
-  if (error.code === "22023" || error.code === "23514")
-    return unprocessableEntity("Le geste ne correspond plus aux niveaux ou aux points du plan.");
+  if (error.code === "22023" && error.message === "REPERAGE_PAGE")
+    return conflict(
+      "La feuille a été déliée. Vérifiez les niveaux du bâtiment puis confirmez de nouveau.",
+      undefined,
+      "REPERAGE_CONFLICT",
+    );
+  const refusals: Record<string, string> = {
+    REPERAGE_ROUTE:
+      "Cette verticale ne traverse pas ce niveau. Choisissez un autre niveau ou placez le repère à la main.",
+    REPERAGE_POINT: "Le point sort de la feuille. Choisissez un emplacement sur le plan.",
+    REPERAGE_POINTS: "Écartez les points A et B et placez C hors de leur droite.",
+    REPERAGE_MIRROR: "Les points A, B et C décrivent une vue miroir. Vérifiez leurs correspondances.",
+    REPERAGE_DIMENSIONS: "Les dimensions de la feuille ont changé. Rechargez le plan.",
+    REPERAGE_REFERENCE: "Choisissez d’abord une référence. Pour en changer, recommencez le calage du bâtiment.",
+
+    REPERAGE_OPERATION: "Ce geste ne convient pas à l’état du calage. Rechargez le plan de repérage.",
+    REPERAGE_BATCH: "La sélection contient des gestes incompatibles ou répétés. Reprenez la sélection.",
+    REPERAGE_BUILDING: "La verticale et le niveau doivent appartenir au même bâtiment.",
+    REPERAGE_SCOPE: "Le niveau ou la verticale ne figure plus dans cette affaire. Rechargez le repérage.",
+  };
+  if (error.code === "22023")
+    return unprocessableEntity(
+      refusals[error.message] ?? "La valeur fournie est invalide. Vérifiez le geste puis réessayez.",
+    );
+  if (error.code === "23514")
+    return unprocessableEntity("Le calage dépasse les limites du plan. Vérifiez les dimensions et les points.");
   return mapSupabaseError(error, "Impossible d’enregistrer le repérage.");
 }
 
-async function currentFile(ctx: AuthenticatedTenantContext, p: string, plan: Plan, signal: AbortSignal) {
+type LinkedSheet = Page & {
+  file_id: string | null;
+  calage: Pick<Calage, "id" | "revision" | "role" | "status" | "page_width_pt" | "page_height_pt"> | null;
+};
+async function currentFile(ctx: AuthenticatedTenantContext, p: string, plan: LinkedSheet, signal: AbortSignal) {
   if (!plan.file_id) throw inaccessible();
   const { data: file, error } = await ctx.supabase
     .from("plan_files")
@@ -128,20 +161,40 @@ async function currentFile(ctx: AuthenticatedTenantContext, p: string, plan: Pla
     throw unprocessableEntity("Le PDF dépasse la taille admise.");
   return file;
 }
-function findPlan(data: Reperage, building: string, page: Page) {
-  const plan = data.levels
-    .filter((l) => l.building === building)
-    .flatMap((l) => l.plans)
-    .find((p) => pageKey(p) === pageKey(page));
-  if (!plan) throw inaccessible();
-  return plan;
+async function readSheets(
+  ctx: AuthenticatedTenantContext,
+  project: string,
+  building: string,
+  pages: Page[],
+  signal: AbortSignal,
+) {
+  const { data, error } = await ctx.supabase
+    .rpc("read_takeoff_reperage_sheets", {
+      p_project_id: project,
+      p_building: building,
+      p_pages: pages.map(identity),
+    })
+    .abortSignal(signal);
+  if (error?.code === "PGRST202")
+    throw new ApiError({
+      status: 503,
+      code: "SCHEMA_REQUIRED",
+      message: "Le plan de repérage est temporairement indisponible.",
+    });
+  if (error) throw mapSupabaseError(error, "Impossible de lire les feuilles liées.");
+  if (!data) throw notFound("Affaire introuvable.");
+  return data as unknown as { stack_revision: number; can_write: boolean; sheets: LinkedSheet[] };
 }
-
+function linked(sheets: LinkedSheet[], page: Page) {
+  const sheet = sheets.find((s) => pageKey(s) === pageKey(page));
+  if (!sheet) throw changed();
+  return sheet;
+}
 export async function pageUrl(projectId: string, building: string, page: Page) {
-  const ctx = await getAuthenticatedContext();
-  const data = await readReperage(projectId, ctx);
-  if (!data) throw inaccessible();
-  const file = await currentFile(ctx, projectId, findPlan(data, building, page), AbortSignal.timeout(15000));
+  const ctx = await getAuthenticatedContext(),
+    signal = AbortSignal.timeout(15000);
+  const { sheets } = await readSheets(ctx, projectId, building, [page], signal);
+  const file = await currentFile(ctx, projectId, linked(sheets, page), signal);
   const result = await createServiceRoleClient().storage.from(PLAN_FILES_BUCKET).createSignedUrl(file.file_path, 120);
   if (result.error) throw inaccessible();
   return browserStorageUrl(result.data.signedUrl);
@@ -150,7 +203,7 @@ export async function pageUrl(projectId: string, building: string, page: Page) {
 async function readSheet(
   ctx: AuthenticatedTenantContext,
   p: string,
-  plan: Plan,
+  plan: LinkedSheet,
   signal: AbortSignal,
   deadline: number,
 ) {
@@ -166,16 +219,13 @@ async function readSheet(
     throw unprocessableEntity("La feuille ne contient pas de PDF lisible.");
   const extraction = await extractVectorPage(bytes, plan.page, {
     signal,
-    timeoutMs: Math.max(1, deadline - Date.now()),
-  }).catch((error: unknown) => {
-    signal.throwIfAborted();
-    if (error instanceof VectorExtractionError && (error.reason === "too_large" || error.reason === "timeout"))
-      throw unprocessableEntity(
-        "Les vecteurs dépassent le budget de lecture. Pointez les repères sur le PDF.",
-        undefined,
-        "VECTOR_UNAVAILABLE",
-      );
-    throw unprocessableEntity("Impossible de lire cette page du PDF.");
+    timeoutMs: Math.max(1, deadline - 5000 - Date.now()),
+  }).catch(() => {
+    throw unprocessableEntity(
+      "Les vecteurs sont indisponibles. Pointez deux repères à la main.",
+      undefined,
+      "VECTOR_UNAVAILABLE",
+    );
   });
   const model = buildPageModel(extraction);
   const scale = readPageScale({
@@ -231,24 +281,86 @@ async function readSheet(
   }
   return { extraction, denominator, provenance, several };
 }
-export async function inspectSheet(projectId: string, building: string, page: Page) {
-  const ctx = await getAuthenticatedContext();
-  await assertPreparationProjectAccess(ctx, projectId, true);
-  const data = await readReperage(projectId, ctx);
-  if (!data) throw inaccessible();
-  const sheet = await readSheet(
-    ctx,
-    projectId,
-    findPlan(data, building, page),
-    AbortSignal.timeout(60000),
-    Date.now() + 60000,
-  );
-  return {
-    denominator: sheet.denominator,
-    scale_source: sheet.provenance,
+// A receipt covers the exact bytes, page, actor and observed geometry. Only a verified receipt can
+// enter the service-only writer. The member writer cannot populate the frame scale.
+function scaleSeal(
+  ctx: AuthenticatedTenantContext,
+  project: string,
+  page: Page,
+  reading: Omit<Reading, "seal">,
+  expires: number,
+) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) throw Error("Clé d’attestation indisponible.");
+  return createHmac("sha256", key)
+    .update(
+      JSON.stringify([
+        "reperage-scale-v1",
+        ctx.tenantId,
+        ctx.userId,
+        project,
+        expires,
+        pageKey(page),
+        reading.width,
+        reading.height,
+        reading.denominator,
+        reading.scale_source,
+      ]),
+    )
+    .digest();
+}
+function readingOf(
+  ctx: AuthenticatedTenantContext,
+  project: string,
+  page: Page,
+  sheet: Awaited<ReturnType<typeof readSheet>>,
+): Reading {
+  const reading = {
     width: sheet.extraction.width,
     height: sheet.extraction.height,
+    denominator: sheet.denominator,
+    scale_source: sheet.provenance,
   };
+  const expires = Date.now() + 2 * 60 * 60 * 1000;
+  return {
+    ...reading,
+    seal: reading.denominator ? expires + "." + scaleSeal(ctx, project, page, reading, expires).toString("hex") : null,
+  };
+}
+export function verifiedScale(ctx: AuthenticatedTenantContext, project: string, page: Page, op: unknown) {
+  const parsed = sheetReading.safeParse(op);
+  if (!parsed.success || !parsed.data.seal || !parsed.data.denominator || !parsed.data.scale_source) throw changed();
+  const reading = parsed.data;
+  const [expires, signature] = parsed.data.seal.split(".");
+  if (
+    Number(expires) <= Date.now() ||
+    !timingSafeEqual(Buffer.from(signature, "hex"), scaleSeal(ctx, project, page, reading, Number(expires)))
+  )
+    throw changed();
+  return {
+    denominator: reading.denominator,
+    scale_source: reading.scale_source,
+    width: reading.width,
+    height: reading.height,
+  };
+}
+export async function inspectSheet(projectId: string, building: string, page: Page) {
+  const ctx = await getAuthenticatedContext(),
+    signal = AbortSignal.timeout(60000),
+    deadline = Date.now() + 60000;
+  await assertPreparationProjectAccess(ctx, projectId, true);
+  try {
+    const { sheets } = await readSheets(ctx, projectId, building, [page], signal);
+    return readingOf(ctx, projectId, page, await readSheet(ctx, projectId, linked(sheets, page), signal, deadline));
+  } catch (error) {
+    if (signal.aborted)
+      throw unprocessableEntity(
+        "La lecture a expiré. Pointez deux repères à la main.",
+        undefined,
+        "VECTOR_UNAVAILABLE",
+      );
+    throw error;
+  }
 }
 
 const reasons = {
@@ -266,27 +378,22 @@ export async function proposeCalage(
 ): Promise<z.infer<typeof proposalResult>> {
   const deadline = Date.now() + 60000,
     cancel = new AbortController();
-  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(60000), cancel.signal]);
+  const timeout = AbortSignal.timeout(60000);
+  const signal = AbortSignal.any([requestSignal, timeout, cancel.signal]);
+  const readings: SheetReadings = { page: null, reference: null };
   try {
     const ctx = await getAuthenticatedContext();
     await assertPreparationProjectAccess(ctx, p, true);
-    const data = await readReperage(p, ctx, signal);
-    if (!data)
-      throw new ApiError({
-        status: 503,
-        code: "SCHEMA_REQUIRED",
-        message: "Le plan de repérage est temporairement indisponible.",
-      });
+    const data = await readSheets(ctx, p, body.building, [body.reference, body.page], signal);
     if (!data.can_write) throw forbidden("Ce repérage est en lecture seule.");
     if (pageKey(body.page) === pageKey(body.reference))
       throw unprocessableEntity("Choisissez deux feuilles distinctes.");
-    const target = findPlan(data, body.building, body.page),
-      reference = findPlan(data, body.building, body.reference);
-    const level = data.levels.find((l) => l.building === body.building)!;
-    const support = calageOf(data, level, reference),
-      current = calageOf(data, level, target);
+    if (data.stack_revision !== body.stack_revision) throw changed();
+    const target = linked(data.sheets, body.page),
+      reference = linked(data.sheets, body.reference);
+    const support = reference.calage,
+      current = target.calage;
     if (
-      data.stack_revision !== body.stack_revision ||
       !support ||
       support.status !== "validated" ||
       support.id !== body.support.id ||
@@ -296,7 +403,30 @@ export async function proposeCalage(
     )
       throw changed();
     if (current?.role === "reference") throw unprocessableEntity("La feuille de référence garde son calage.");
-    const [s, t] = await Promise.all([reference, target].map((plan) => readSheet(ctx, p, plan, signal, deadline)));
+    const [s, t] = await Promise.all(
+      (
+        [
+          ["reference", reference],
+          ["page", target],
+        ] as const
+      ).map(async ([side, plan]) => {
+        try {
+          const sheet = await readSheet(ctx, p, plan, signal, deadline);
+          readings[side] = readingOf(ctx, p, plan, sheet);
+          return sheet;
+        } catch (error) {
+          if (error instanceof ApiError && error.code === "VECTOR_UNAVAILABLE") return null;
+          throw error;
+        }
+      }),
+    );
+    signal.throwIfAborted();
+    if (!s || !t)
+      throw unprocessableEntity(
+        "Les vecteurs sont indisponibles. Pointez deux repères à la main.",
+        { readings },
+        "VECTOR_UNAVAILABLE",
+      );
     if (
       Math.abs(s.extraction.width - support.page_width_pt) > 0.001 ||
       Math.abs(s.extraction.height - support.page_height_pt) > 0.001
@@ -305,13 +435,14 @@ export async function proposeCalage(
     if (!s.denominator || !t.denominator)
       return {
         status: "manual",
+        readings,
         reason:
           s.several || t.several
             ? "Plusieurs échelles figurent sur une feuille. Pointez les repères communs."
             : "Échelle inconnue. Pointez les repères communs.",
       };
     const result = registerPages(pageAnchors(s.extraction, s.denominator), pageAnchors(t.extraction, t.denominator));
-    if (result.status === "unregistered") return { status: "unregistered", reason: reasons[result.reason] };
+    if (result.status === "unregistered") return { status: "unregistered", readings, reason: reasons[result.reason] };
     signal.throwIfAborted();
     const { error } = await createServiceRoleClient()
       .rpc("record_takeoff_presumed_calage", {
@@ -337,13 +468,15 @@ export async function proposeCalage(
       })
       .abortSignal(signal);
     if (error) throw writeError(error);
-    return { status: "presumed" };
+    return { status: "presumed", readings };
   } catch (error) {
-    if (signal.aborted)
+    requestSignal.throwIfAborted();
+    if (timeout.aborted)
       throw new ApiError({
         status: 503,
         code: "TIMEOUT",
-        message: "Le délai de lecture des deux feuilles est dépassé.",
+        message: "Le délai de lecture des feuilles est dépassé. Pointez deux repères à la main.",
+        details: { readings },
       });
     throw error;
   } finally {

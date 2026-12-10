@@ -1,6 +1,8 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { type ComponentProps } from "react";
+import type { RepereViewer } from "./RepereViewer";
 import { candidates, type Calage, type Reperage } from "@/lib/takeoff/reperage/model";
 import { PlanDeReperage } from "./PlanDeReperage";
 
@@ -9,15 +11,32 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff-reperage", () => actions);
 vi.mock("./RepereViewer", async () => {
   const { useEffect } = await import("react");
   return {
-    RepereViewer: ({ onReady }: { onReady?: (size: { width: number; height: number }) => void }) => {
+    RepereViewer: ({ onReady, manual, onPick, plan }: ComponentProps<typeof RepereViewer>) => {
       useEffect(() => {
         onReady?.({ width: 200, height: 100 });
       }, [onReady]);
-      return <div>Feuille fictive</div>;
+      return (
+        <svg
+          aria-label={plan.document_name}
+          onPointerUp={() => {
+            if (manual)
+              onPick({
+                point: [
+                  { x: 0.1, y: 0.2 },
+                  { x: 0.6, y: 0.2 },
+                  { x: 0.2, y: 0.7 },
+                ][manual.length],
+              });
+          }}
+        />
+      );
     },
   };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 beforeEach(() => vi.clearAllMocks());
 const levels = [0, 1, 2].map((rank) => ({
   id: "l" + rank,
@@ -129,3 +148,72 @@ it("n’écrit qu’au clic, recharge sur conflit et exige un nouveau clic", asy
   expect(await screen.findByText("Le repérage a changé entre-temps.")).toBeTruthy();
   expect(actions.writeReperage).toHaveBeenCalledTimes(1);
 });
+
+it("choisit la référence sur les dimensions affichées quand les vecteurs manquent", async () => {
+  const data = { ...base(), calages: [] };
+  actions.inspectReperageSheet.mockResolvedValue({ ok: false, error: { code: "VECTOR_UNAVAILABLE" } });
+  actions.writeReperage.mockResolvedValue({ ok: true, data: base() });
+  render(<PlanDeReperage project="affaire" initial={data} />);
+  await userEvent.click(screen.getByRole("button", { name: "Choisir comme référence" }));
+  expect(actions.writeReperage).toHaveBeenCalledWith(
+    "affaire",
+    "",
+    "calages",
+    [
+      expect.objectContaining({
+        op: "choose_reference",
+        width: 200,
+        height: 100,
+        denominator: null,
+        seal: null,
+      }),
+    ],
+    2,
+    3,
+  );
+});
+it.each(["TIMEOUT", "VECTOR_UNAVAILABLE"])(
+  "permet de valider les deux points après %s sans relire les PDF",
+  async (code) => {
+    const data = { ...base(), calages: [calages[0]] };
+    actions.writeReperage.mockResolvedValue({ ok: true, data: base() });
+    const reference = { width: 200, height: 100, denominator: 50, scale_source: "format", seal: null };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        json: async () => ({
+          error: {
+            code,
+            message: "Pointez deux repères à la main.",
+            details: { readings: { reference, page: null } },
+          },
+        }),
+      }),
+    );
+    render(<PlanDeReperage project="affaire" initial={data} />);
+    await userEvent.click(screen.getByRole("button", { name: /Feuille 1/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Proposer le calage" }));
+    for (const name of ["Feuille 1", "Feuille 0"])
+      for (let i = 0; i < 3; i++) fireEvent.pointerUp(screen.getByLabelText(name, { selector: "svg" }));
+    expect(actions.inspectReperageSheet).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Valider le calage" }));
+    expect(actions.writeReperage).toHaveBeenCalledWith(
+      "affaire",
+      "",
+      "calages",
+      [
+        expect.objectContaining({
+          op: "validate_two_marks",
+          width: 200,
+          height: 100,
+          denominator: null,
+          seal: null,
+          support: { id: "c0", revision: 1 },
+        }),
+      ],
+      2,
+      3,
+    );
+  },
+);

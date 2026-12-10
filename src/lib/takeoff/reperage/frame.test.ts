@@ -35,6 +35,13 @@ describe("cadre du bâtiment", () => {
       ]);
     }
   });
+  it("compose la même translation que le writer sur un appui déjà calé", () => {
+    const support = { a: 2, b: 0, tx: 85.03937007874, ty: -56.69291338583 };
+    const matrix = registrationMatrix(support, 50, 100, -0.75, 2);
+    expect(matrix[0]).toBe(1);
+    expect(matrix[4]).toBeCloseTo(42.51969, 5);
+    expect(matrix[5]).toBeCloseTo(56.69291, 5);
+  });
   it("utilise les dimensions propres des feuilles et le point C indépendant", () => {
     const s = triangle.map((p, i) => ({ ...p, y: p.y + (i === 2 ? 0.02 : 0) }));
     const result = twoMarks(triangle, size, s, { width: 400, height: 200 }, turned, 82, 50)!;

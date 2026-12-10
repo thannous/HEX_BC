@@ -27,7 +27,10 @@ export default async function AffaireVerticalLinksPage({ params }: Props) {
   const project = await fetchAffaireProjectBasic(projectId).catch(notFoundOrRethrow);
   const register = await loadTakeoffVerticalRegister({ projectId }).catch(notFoundOrRethrow);
 
-  const reperage = await readReperage(projectId).catch(notFoundOrRethrow);
+  const reperage = await readReperage(projectId).catch(() => {
+    console.warn("Les compteurs de repérage des verticales sont indisponibles.");
+    return null;
+  });
   const counts: Record<string,number> = {};
   for (const mark of reperage?.marks ?? []) if (!mark.replace) counts[mark.vertical_id]=(counts[mark.vertical_id]??0)+1;
   return (

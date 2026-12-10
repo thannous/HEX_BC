@@ -16,10 +16,23 @@ export const proposalRequest = z.strictObject({
   expect: expectation.nullable(),
   stack_revision: z.int().positive(),
 });
+export const sheetReading = z.object({
+  width: z.number().positive(),
+  height: z.number().positive(),
+  denominator: z.number().positive().nullable(),
+  scale_source: z.string().nullable(),
+  seal: z
+    .string()
+    .regex(/^\d{13}\.[0-9a-f]{64}$/)
+    .nullable(),
+});
+export type Reading = z.infer<typeof sheetReading>;
+export const sheetReadings = z.object({ page: sheetReading.nullable(), reference: sheetReading.nullable() });
+export type SheetReadings = z.infer<typeof sheetReadings>;
 export const proposalResult = z.discriminatedUnion("status", [
-  z.object({ status: z.literal("presumed") }),
-  z.object({ status: z.literal("unregistered"), reason: z.string() }),
-  z.object({ status: z.literal("manual"), reason: z.string() }),
+  z.object({ status: z.literal("presumed"), readings: sheetReadings }),
+  z.object({ status: z.literal("unregistered"), reason: z.string(), readings: sheetReadings }),
+  z.object({ status: z.literal("manual"), reason: z.string(), readings: sheetReadings }),
 ]);
 export type Page = z.infer<typeof pageIdentity>;
 export type Stamp = z.infer<typeof expectation>;
@@ -56,7 +69,7 @@ export type Calage = Page &
   };
 export type Mark = Stamp &
   Point & {
-    placed_on?: Page;
+    placed_on?: Page & { calage?: Stamp };
     frame_id: string;
     vertical_id: string;
     level_id: string;

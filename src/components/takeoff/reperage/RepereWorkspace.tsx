@@ -1,5 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/components/ui/alert-dialog";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { inspectReperageSheet } from "@/app/dashboard/affaires/_actions/takeoff-reperage";
@@ -12,6 +21,9 @@ import {
   identity,
   pageKey,
   proposalResult,
+  sheetReadings,
+  type Reading,
+  type SheetReadings,
   referenceOf,
   stamp,
   type Calage,
@@ -36,7 +48,7 @@ type Props = {
   reload: () => Promise<void>;
   notice: (text: string) => void;
 };
-type Reading = { width: number; height: number; denominator: number | null; scale_source: string | null };
+const unknownScale = (size: Size): Reading => ({ ...size, denominator: null, scale_source: null, seal: null });
 const label = (l: Level, p: Plan) => [l.level, p.zone, p.document_name, "p. " + p.page].filter(Boolean).join(" · ");
 const stateLabel = (c?: Calage) =>
   !c
@@ -65,6 +77,7 @@ export function RepereWorkspace({
     [manual, setManual] = useState(false);
   const [points, setPoints] = useState<Point[]>([]),
     [supportPoints, setSupportPoints] = useState<Point[]>([]);
+  const [confirmation, setConfirmation] = useState<"propose" | "remove" | null>(null);
   const [readings, setReadings] = useState<[Reading, Reading] | null>(null);
   const [overlay, setOverlay] = useState(true),
     [under, setUnder] = useState(""),
@@ -109,24 +122,29 @@ export function RepereWorkspace({
   const op = { page: identity(plan), expect: current ? stamp(current) : null };
   async function getReading(p: Plan, size: Size) {
     const result = await inspectReperageSheet(project, level.building, identity(p));
-    if (!result.ok && result.error.code === "VECTOR_UNAVAILABLE")
-      return { ...size, denominator: null, scale_source: null };
+    if (!result.ok && result.error.code === "VECTOR_UNAVAILABLE") return unknownScale(size);
     const reading = unwrapTakeoffActionResult(result);
+    return checkDimensions(reading, size);
+  }
+  function checkDimensions(reading: Reading, size: Size) {
     if (Math.abs(reading.width - size.width) > 0.001 || Math.abs(reading.height - size.height) > 0.001)
       throw Error("Les dimensions lues ne correspondent plus à la feuille affichée.");
     return reading;
   }
-  async function beginManual() {
+  async function beginManual(previous?: SheetReadings) {
     if (!support || !sheetReady) return;
     setPoints([]);
     setSupportPoints([]);
     setReadings(null);
     setManual(true);
+    const supportSize = { width: support.c.page_width_pt, height: support.c.page_height_pt };
     setReadings(
-      await Promise.all([
-        getReading(plan, sheetReady),
-        getReading(support.p, { width: support.c.page_width_pt, height: support.c.page_height_pt }),
-      ]),
+      previous
+        ? [
+            checkDimensions(previous.page ?? unknownScale(sheetReady), sheetReady),
+            checkDimensions(previous.reference ?? unknownScale(supportSize), supportSize),
+          ]
+        : await Promise.all([getReading(plan, sheetReady), getReading(support.p, supportSize)]),
     );
   }
   async function propose() {
@@ -144,9 +162,10 @@ export function RepereWorkspace({
     });
     const result = await response.json();
     if (!response.ok) {
-      if (result.error?.code === "VECTOR_UNAVAILABLE") {
+      if (["TIMEOUT", "VECTOR_UNAVAILABLE"].includes(result.error?.code)) {
         notice(result.error.message);
-        await beginManual();
+        const details = sheetReadings.safeParse(result.error?.details?.readings);
+        await beginManual(details.success ? details.data : { page: null, reference: null });
         return;
       }
       if (result.error?.code === "REPERAGE_CONFLICT") {
@@ -161,7 +180,7 @@ export function RepereWorkspace({
       notice("Calage présumé — à valider.");
     } else {
       notice(answer.reason);
-      await beginManual();
+      await beginManual(answer.readings);
     }
   }
   const preview =
@@ -236,7 +255,10 @@ export function RepereWorkspace({
                 ))}
               </NativeSelect>
             </label>
-            <Button disabled={!allowed || !sheetReady || manual} onClick={() => run(propose)}>
+            <Button
+              disabled={!allowed || !sheetReady || manual}
+              onClick={() => (current?.status === "validated" ? setConfirmation("propose") : run(propose))}
+            >
               Proposer le calage
             </Button>
             <Button variant="outline" disabled={!allowed || !sheetReady || manual} onClick={() => run(beginManual)}>
@@ -253,15 +275,48 @@ export function RepereWorkspace({
           </Button>
         )}
         {current?.role === "aligned" && (
-          <Button
-            variant="outline"
-            disabled={!allowed}
-            onClick={() => run(() => write("calages", [{ ...op, op: "remove" }]))}
-          >
+          <Button variant="outline" disabled={!allowed} onClick={() => setConfirmation("remove")}>
             Retirer ce calage
           </Button>
         )}
       </div>
+      <AlertDialog
+        open={confirmation !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmation(null);
+        }}
+      >
+        {confirmation && current && (
+          <AlertDialogContent>
+            <AlertDialogTitle>
+              {confirmation === "remove" ? "Retirer le calage de cette feuille ?" : "Remplacer le calage validé ?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmation === "remove"
+                ? "Le calage de cette feuille sera supprimé."
+                : "Si une translation est trouvée, elle remplacera le calage validé par un calage présumé."}{" "}
+              La pose de repères demandera une nouvelle validation.
+            </AlertDialogDescription>
+            <p>
+              Repères à revoir · {data.marks.filter((m) => m.placed_on?.calage?.id === current.id).length}
+              {" · "}Feuilles calées sur cet appui à revoir ·{" "}
+              {data.calages.filter((c) => c.evidence.support?.id === current.id).length}
+            </p>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Annuler</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={busy}
+                onClick={() => {
+                  setConfirmation(null);
+                  run(confirmation === "remove" ? () => write("calages", [{ ...op, op: "remove" }]) : propose);
+                }}
+              >
+                {confirmation === "remove" ? "Confirmer le retrait" : "Remplacer le calage"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
       {manual && support ? (
         <section className="space-y-2 rounded-card border p-4" aria-label="Calage par deux points">
           <p>Pointez A puis B sur chaque feuille. Placez C à distance de la droite AB pour contrôler le calage.</p>

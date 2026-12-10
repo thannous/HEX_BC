@@ -30,7 +30,7 @@ begin
     insert into public.estimate_projects(id,tenant_id,user_id,name) values(p,t,actor,'Bâtiment fictif '||n);
     insert into public.takeoff_level_stacks(tenant_id,project_id,revision,created_by,updated_by) values(t,p,1,actor,actor);
     insert into public.takeoff_vertical_registers(tenant_id,project_id,revision,created_by,updated_by) values(t,p,1,actor,actor);
-    for i in 1..2 loop
+    for i in 1..(case when n in (20,21) then 4 else 2 end) loop
       insert into public.takeoff_building_levels(id,tenant_id,project_id,building,level,rank,altitude_nature,altitude_source,set_by,set_at)
         values(pg_temp.f(n*100+i),t,p,'','R+'||i,i-1,'unknown','unknown',actor,now());
       insert into public.takeoff_level_plans(tenant_id,project_id,level_id,source_kind,source_id,content_hash,page,document_name,basis,set_by,set_at)
@@ -71,9 +71,9 @@ select ok(has_table_privilege('authenticated',c.oid,'select') and not has_table_
 select is((select count(*) from (select conrelid,confrelid from pg_constraint where contype='f'
   and conrelid in ('public.takeoff_vertical_marks'::regclass,'public.takeoff_page_calages'::regclass)
   group by conrelid,confrelid having count(*)>1) duplicates),0::bigint,'une seule relation PostgREST par paire de tables');
-select ok(not has_function_privilege('anon',p.oid,'execute') and has_function_privilege('authenticated',p.oid,'execute')=(proname<>'record_takeoff_presumed_calage')
- and has_function_privilege('service_role',p.oid,'execute')=(proname='record_takeoff_presumed_calage'),proname||' ACL')
- from pg_proc p where proname in ('read_takeoff_reperage','apply_takeoff_page_calages','apply_takeoff_vertical_marks','record_takeoff_presumed_calage');
+select ok(not has_function_privilege('anon',p.oid,'execute') and has_function_privilege('authenticated',p.oid,'execute')=(proname not in ('record_takeoff_presumed_calage','record_takeoff_measured_calage'))
+ and has_function_privilege('service_role',p.oid,'execute')=(proname in ('record_takeoff_presumed_calage','record_takeoff_measured_calage')),proname||' ACL')
+ from pg_proc p where pronamespace='public'::regnamespace and proname in ('read_takeoff_reperage_sheets','record_takeoff_measured_calage','read_takeoff_reperage','apply_takeoff_page_calages','apply_takeoff_vertical_marks','record_takeoff_presumed_calage');
 set local role service_role;
 select throws_ok('insert into public.takeoff_page_calages default values','42501','TAKEOFF_VERTICAL_REGISTER_WRITER_REQUIRED','écriture directe du calage refusée');
 select throws_ok('insert into public.takeoff_vertical_marks default values','42501','TAKEOFF_VERTICAL_REGISTER_WRITER_REQUIRED','écriture directe du repère refusée');
@@ -87,6 +87,12 @@ select set_config('request.jwt.claim.sub',pg_temp.f(1)::text,true);
 select is((select count(*) from public.takeoff_page_calages where project_id=pg_temp.f(22)),0::bigint,'RLS masque le calage existant de B');
 select is((select count(*) from public.takeoff_vertical_marks where project_id=pg_temp.f(22)),0::bigint,'RLS masque le repère existant de B');
 select is(pg_temp.snapshot(22),null::jsonb,'le membre A+B actif en A ne lit pas B');
+select is(public.read_takeoff_reperage_sheets(pg_temp.f(22),'',jsonb_build_array(pg_temp.page(22,1))),null::jsonb,
+ 'la lecture ciblée refuse aussi le membre actif dans une autre société');
+select is(public.read_takeoff_reperage_sheets(pg_temp.f(20),'Annexe',jsonb_build_array(pg_temp.page(20,1)))->'sheets','[]'::jsonb,
+ 'aucune feuille déliée du bâtiment dans la lecture ciblée');
+select is(jsonb_array_length(public.read_takeoff_reperage_sheets(pg_temp.f(20),'',jsonb_build_array(pg_temp.page(20,1)))->'sheets'),1,
+ 'seule la feuille demandée est renvoyée');
 select throws_ok(pg_temp.cal_sql(22,pg_temp.op(22,1,'choose_reference')),'42501','REPERAGE_FORBIDDEN','affaire B refusée');
 select throws_ok(pg_temp.cal_sql(20,pg_temp.op(22,1,'choose_reference')),'22023','REPERAGE_PAGE','source B refusée');
 select throws_ok(pg_temp.cal_sql(20,pg_temp.op(21,1,'choose_reference')),'22023','REPERAGE_PAGE','source de la seconde affaire A refusée');
@@ -118,6 +124,20 @@ create function pg_temp.confirm_op(n integer) returns jsonb language sql as $$
  from public.takeoff_vertical_marks where project_id=pg_temp.f(n) and level_id=pg_temp.f(n*100+1)
 $$;
 select is(jsonb_array_length(pg_temp.snapshot(20)->'marks'),1,'relire ne pose rien sur R+2');
+savepoint mark_refusals;
+select lives_ok(pg_temp.cal_sql(20,pg_temp.manual(20)||jsonb_build_object('page',pg_temp.page(20,3),'expect',null)),'troisième feuille calée');
+select throws_ok(pg_temp.mark_sql(20,jsonb_build_array(pg_temp.mark(20,3)||jsonb_build_object('op','confirm','source',pg_temp.confirm_op(20)->'source'))),
+  '22023','REPERAGE_ROUTE','le rang cible est hors du tronçon');
+select lives_ok(pg_temp.mark_sql(20,jsonb_build_array(pg_temp.mark(20,3)||'{"point":{"x":0.8,"y":0.5}}')),'pose manuelle hors tronçon');
+select throws_ok(pg_temp.mark_sql(20,jsonb_build_array(pg_temp.confirm_op(20)||'{"batch":true}')),
+  '40001','REPERAGE_CONFLICT','confirmation groupée refusée pour deux positions divergentes');
+select lives_ok(pg_temp.mark_sql(20,jsonb_build_array(pg_temp.confirm_op(20))),'choix individuel de la position de R+1');
+rollback to mark_refusals;
+select lives_ok(pg_temp.mark_sql(20,jsonb_build_array(pg_temp.mark(20,1)||jsonb_build_object('expect',pg_temp.confirm_op(20)->'source','point','{"x":0,"y":1}'::jsonb))),'déplacement de la source au bord');
+select throws_ok(pg_temp.mark_sql(20,jsonb_build_array(pg_temp.confirm_op(20))),'22023','REPERAGE_POINT','source hors feuille après projection');
+rollback to mark_refusals;
+select throws_ok(pg_temp.cal_sql(20,pg_temp.op(20,1,'remove')),'22023','REPERAGE_REFERENCE','la référence se retire seulement par réinitialisation');
+select throws_ok(pg_temp.cal_sql(20,jsonb_set(pg_temp.manual(20),'{points,support,2}','{"x":0.3,"y":0}')),'22023','REPERAGE_MIRROR','triangle réfléchi refusé');
 select lives_ok(pg_temp.mark_sql(20,jsonb_build_array(pg_temp.confirm_op(20))),'confirmation explicite du repère source');
 select is((select count(distinct (x,y)) from public.takeoff_vertical_marks where project_id=pg_temp.f(20)),1::bigint,'coordonnées du cadre copiées');
 select throws_ok(pg_temp.mark_sql(20,jsonb_build_array(pg_temp.mark(20,1))),'40001','REPERAGE_CONFLICT','une création exige une ligne absente');
@@ -127,6 +147,12 @@ reset role;
 delete from public.takeoff_level_plans where project_id=pg_temp.f(20);
 set local role authenticated;
 select is((select count(*) from public.takeoff_page_calages where project_id=pg_temp.f(20)),1::bigint,'seule la référence historique reste lisible par SELECT');
+select is((pg_temp.snapshot(20)->'resets'->''->>'calages')::int,2,'le reset compte aussi le calage orphelin et caché');
+select throws_ok(pg_temp.cal_sql(20,jsonb_build_object('op','reset','fingerprint',
+  encode(sha256(convert_to((select string_agg(row_key,',' order by row_key) from (
+    select 'c'||id||':'||revision as row_key from public.takeoff_page_calages where project_id=pg_temp.f(20)
+    union all select 'm'||id||':'||revision from public.takeoff_vertical_marks where project_id=pg_temp.f(20)) visible),'UTF8')),'hex'))),
+  '40001','REPERAGE_CONFLICT','l’empreinte des seules lignes visibles ne supprime pas l’orphelin');
 select is(pg_temp.snapshot(20)->'calages'->0->'linked','false'::jsonb,'référence historique dans le lecteur');
 reset role;
 insert into public.takeoff_level_plans(tenant_id,project_id,level_id,source_kind,source_id,content_hash,page,document_name,basis,set_by,set_at)
@@ -145,24 +171,55 @@ select lives_ok(pg_temp.cal_sql(20,jsonb_build_object('op','reset','fingerprint'
 select is(pg_temp.snapshot(20)->'marks','[]'::jsonb,'les repères du cadre sont supprimés');
 
 -- Only the recorder can persist an automatic translation, as the member whose access it attests.
-select lives_ok(pg_temp.cal_sql(21,pg_temp.op(21,1,'choose_reference')),'référence pour la proposition');
+select lives_ok(pg_temp.cal_sql(21,pg_temp.op(21,1,'choose_reference')||'{"denominator":1,"scale_source":"verified"}'),'référence pour la proposition');
+select is((select frame_denominator from public.takeoff_page_calages where source_id=pg_temp.f(2111)),null::float8,'une valeur du navigateur ne fixe jamais l’échelle');
 create function pg_temp.registration() returns jsonb language sql as $$
  select pg_temp.op(21,2,'registration')||jsonb_build_object('support',pg_temp.cal(21,1),'evidence',
  '{"dx":1.5,"dy":-1.0,"page_denominator":100,"support_denominator":50,"lines":24,"texts":3,"residual_m":0.001,"scale_source":"format"}'::jsonb)
 $$;
+create function pg_temp.record_sql(actor integer,tenant integer,n integer,op jsonb) returns text language sql as $$
+ select format('select public.record_takeoff_presumed_calage(%L,%L,%L,%L,%L,1)',pg_temp.f(actor),pg_temp.f(tenant),pg_temp.f(n),'',op)
+$$;
+savepoint attested_rights;
+reset role;
+update public.estimate_projects set user_id=pg_temp.f(1) where id=pg_temp.f(22);
+update public.estimate_projects set is_archived=true where id=pg_temp.f(21);
+set local role service_role;
+select throws_ok(pg_temp.record_sql(2,11,22,pg_temp.registration()),'42501','REPERAGE_FORBIDDEN','ingénieur de B non propriétaire');
+select throws_ok(pg_temp.record_sql(1,11,22,pg_temp.registration()),'42501','REPERAGE_FORBIDDEN','membre de A et B actif en A');
+select throws_ok(pg_temp.record_sql(1,10,21,pg_temp.registration()),'42501','REPERAGE_FORBIDDEN','affaire archivée');
+select lives_ok(format('select public.record_takeoff_measured_calage(%L,%L,%L,%L,%L,1)',pg_temp.f(1),pg_temp.f(10),pg_temp.f(24),'',
+  pg_temp.op(24,1,'choose_reference')||'{"denominator":80,"scale_source":"hand"}'),'le serveur enregistre une échelle lue');
+select is((select frame_denominator from public.takeoff_page_calages where source_id=pg_temp.f(2411)),80::float8,'échelle attestée conservée');
+rollback to attested_rights;
 set local role service_role;
 select lives_ok(format('select public.record_takeoff_presumed_calage(%L,%L,%L,%L,%L,1)',
  pg_temp.f(1),pg_temp.f(10),pg_temp.f(21),'',pg_temp.registration()),'le serveur atteste la translation');
+select lives_ok(pg_temp.record_sql(1,10,21,pg_temp.registration()||jsonb_build_object('page',pg_temp.page(21,3),'expect',null,
+  'evidence',(pg_temp.registration()->'evidence')||'{"dx":-1.5,"dy":1}')),'seconde proposition sur la même référence');
+select is((select array[round(tx::numeric,5),round(ty::numeric,5)] from public.takeoff_page_calages where source_id=pg_temp.f(2112)),array[85.03937,-56.69291],'translation stockée en points, y négatif');
+select is((select array[round(tx::numeric,5),round(ty::numeric,5)] from public.takeoff_page_calages where source_id=pg_temp.f(2113)),array[-85.03937,56.69291],'translation inverse et y positif');
 set local role authenticated;
 select is((select status from public.takeoff_page_calages where source_id=pg_temp.f(2112)),'presumed','une proposition est toujours présumée');
 select throws_ok(pg_temp.mark_sql(21,jsonb_build_array(pg_temp.mark(21,2))),'40001','REPERAGE_CONFLICT','la pose exige un calage validé');
 select lives_ok(pg_temp.cal_sql(21,pg_temp.op(21,2,'validate')||jsonb_build_object('support',pg_temp.cal(21,1))),'validation explicite de la translation');
 select is((select a from public.takeoff_page_calages where source_id=pg_temp.f(2112)),2::float8,'deux échelles différentes');
 select is((select frame_denominator from public.takeoff_page_calages where source_id=pg_temp.f(2111)),50::float8,'le premier calage métrique validé renseigne le cadre');
-select is((select c->'review' from jsonb_array_elements(pg_temp.snapshot(21)->'calages') c where c->>'role'='aligned'),
+select is((select c->'review' from jsonb_array_elements(pg_temp.snapshot(21)->'calages') c where c->>'source_id'=pg_temp.f(2112)::text),
  'false'::jsonb,'la découverte de l’échelle ne déplace pas la géométrie de référence');
+select is((select c->'review' from jsonb_array_elements(pg_temp.snapshot(21)->'calages') c where c->>'source_id'=pg_temp.f(2113)::text),
+  'false'::jsonb,'la découverte de l’échelle ne périme pas une autre proposition');
+select lives_ok(pg_temp.cal_sql(21,pg_temp.op(21,3,'validate')||jsonb_build_object('support',pg_temp.cal(21,1))),'la seconde proposition reste validable');
+set local role service_role;
+select lives_ok(pg_temp.record_sql(1,10,21,pg_temp.registration()||jsonb_build_object('page',pg_temp.page(21,4),'expect',null,'support',pg_temp.cal(21,2),
+  'evidence',(pg_temp.registration()->'evidence')||'{"support_denominator":100,"page_denominator":50,"dx":-0.75,"dy":2}')),'proposition sur un appui non identité');
+select is((select array[round(a::numeric,5),round(tx::numeric,5),round(ty::numeric,5)] from public.takeoff_page_calages where source_id=pg_temp.f(2114)),
+  array[1,42.51969,56.69291],'composition du rapport et de la translation avec l’appui');
+set local role authenticated;
 select lives_ok(pg_temp.mark_sql(21,jsonb_build_array(pg_temp.mark(21,2))),'pose sur le calage validé');
 select lives_ok(pg_temp.cal_sql(21,pg_temp.manual(21)),'corriger le calage conserve le repère dans le cadre');
+select throws_ok(pg_temp.cal_sql(21,pg_temp.op(21,4,'validate')||jsonb_build_object('support',pg_temp.cal(21,2))),
+  '40001','REPERAGE_CONFLICT','une correction géométrique de l’appui périme la proposition');
 select is(pg_temp.snapshot(21)->'marks'->0->'review','true'::jsonb,'témoin de pose périmé signalé');
 reset role;
 update public.takeoff_building_levels set building='Annexe' where id=pg_temp.f(2102);

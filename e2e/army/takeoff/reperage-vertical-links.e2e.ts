@@ -209,6 +209,21 @@ describe("Plan de repérage des verticales", () => {
       const presumed = await app.screenshot("MVL03-calage-presume");
       await screen.getByRole("button", "Valider le calage présumé").click();
       await expect(screen.getByRole("heading", "R+2 · Calé")).toBeVisible();
+      const stored = await member
+        .from("takeoff_page_calages")
+        .select("tx,ty")
+        .eq("project_id", projectId)
+        .eq("source_id", sheets[1].source_id)
+        .single();
+      expect(stored.error).toBeNull();
+      expect(Math.abs(stored.data!.tx + 30)).toBeLessThan(0.06);
+      expect(Math.abs(stored.data!.ty - 20)).toBeLessThan(0.06);
+      for (const button of ["Proposer le calage", "Retirer ce calage"]) {
+        await screen.getByRole("button", button).click();
+        await expect(screen.getByRole("alertdialog")).toBeVisible();
+        await screen.getByRole("button", "Annuler").click();
+        await expect(screen.getByRole("heading", "R+2 · Calé")).toBeVisible();
+      }
       const toggle = screen.getByRole(
         "checkbox",
         "Niveau du dessous en transparence",

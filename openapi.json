@@ -73832,10 +73832,133 @@
                   "status": {
                     "type": "string",
                     "const": "presumed"
+                  },
+                  "readings": {
+                    "type": "object",
+                    "properties": {
+                      "page": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "width": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "height": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "denominator": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "scale_source": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "seal": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\d{13}\\.[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "width",
+                              "height",
+                              "denominator",
+                              "scale_source",
+                              "seal"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reference": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "width": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "height": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "denominator": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "scale_source": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "seal": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\d{13}\\.[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "width",
+                              "height",
+                              "denominator",
+                              "scale_source",
+                              "seal"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "page",
+                      "reference"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
-                  "status"
+                  "status",
+                  "readings"
                 ],
                 "additionalProperties": false
               },
@@ -73848,11 +73971,134 @@
                   },
                   "reason": {
                     "type": "string"
+                  },
+                  "readings": {
+                    "type": "object",
+                    "properties": {
+                      "page": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "width": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "height": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "denominator": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "scale_source": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "seal": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\d{13}\\.[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "width",
+                              "height",
+                              "denominator",
+                              "scale_source",
+                              "seal"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reference": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "width": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "height": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "denominator": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "scale_source": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "seal": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\d{13}\\.[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "width",
+                              "height",
+                              "denominator",
+                              "scale_source",
+                              "seal"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "page",
+                      "reference"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
                   "status",
-                  "reason"
+                  "reason",
+                  "readings"
                 ],
                 "additionalProperties": false
               },
@@ -73865,11 +74111,134 @@
                   },
                   "reason": {
                     "type": "string"
+                  },
+                  "readings": {
+                    "type": "object",
+                    "properties": {
+                      "page": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "width": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "height": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "denominator": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "scale_source": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "seal": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\d{13}\\.[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "width",
+                              "height",
+                              "denominator",
+                              "scale_source",
+                              "seal"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reference": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "width": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "height": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              "denominator": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "scale_source": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "seal": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^\\d{13}\\.[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "width",
+                              "height",
+                              "denominator",
+                              "scale_source",
+                              "seal"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "page",
+                      "reference"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
                   "status",
-                  "reason"
+                  "reason",
+                  "readings"
                 ],
                 "additionalProperties": false
               }
