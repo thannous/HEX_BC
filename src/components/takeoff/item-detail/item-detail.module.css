@@ -206,6 +206,15 @@
 }
 
 /* A list in a panel scrolls alone; its rows are the frame's 36 px rows. */
+/* « Liste des postes » as a window of the end column (from 64rem): at most 60 % of the workspace's height, a third
+   shorter than the whole column it took before, so the windows under it get the room; its list scrolls inside. A height
+   the member drags with its grip stands. Under 64rem nothing changes. */
+@container (width >= 64rem) {
+  .postesWindow[data-workspace-window]:not([data-workspace-sized]) {
+    max-block-size: 60cqb;
+  }
+}
+
 .postes {
   margin: 0;
   padding: 0;

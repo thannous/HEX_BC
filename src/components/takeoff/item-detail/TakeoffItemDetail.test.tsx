@@ -468,12 +468,21 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(within(figure as HTMLElement).getByText("u · rien de mesuré sur ce plan")).toBeVisible();
   });
 
-  it("names the keys that move in the list's hint, and each decision's key on its own button", async () => {
+  it("names the keys that move in the list's hint under 64rem only, and each decision's key on its own button", async () => {
+    open(address({ itemId: ITEMS.notFound }));
+    await settle();
+    expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Écarter/ }))
+      .toHaveAttribute("title", "Écarter · touche E dans la liste des postes");
+    // From 64rem the list is a window without a foot: the end rail steps through the postes, « Raccourcis clavier » lists the keys.
+    expect(screen.queryByText("Échap tableau")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Précédent" })).toBeNull();
+    cleanup();
+
+    const wide = narrowWorkspace();
     open(address({ itemId: ITEMS.notFound }));
     await settle();
     expect(screen.getByText("Échap tableau").closest("p")!.textContent).toBe("↑ ↓ poste · Entrée preuve · Échap tableau");
-    expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Écarter/ }))
-      .toHaveAttribute("title", "Écarter · touche E dans la liste des postes");
+    wide();
   });
 
   it("opens an item never measured on the plan the dossier retains, by its signed address", async () => {

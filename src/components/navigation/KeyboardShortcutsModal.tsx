@@ -96,6 +96,17 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
         { keys: [mod, uiString("Molette")], label: uiString("Zoomer sur le plan") },
       ],
     }, {
+      // The list of postes of the poste's screen (ItemDetailPostesPanel, onListKey): its foot said these keys before the end
+      // rail took its place from 64rem.
+      id: "postes",
+      title: "Métré · liste des postes",
+      icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
+      shortcuts: [
+        { keys: ["↑", "↓"], label: "Poste précédent ou suivant" },
+        { keys: ["Entrée"], label: "Aller à la preuve du poste" },
+        { keys: ["Échap"], label: "Revenir au tableau des postes" },
+      ],
+    }, {
       // The hand measures of a poste in a metric length or in m² (src/components/takeoff/hand-measures): every one also
       // has a visible control. The keys are HAND_MEASURES_KEYS.
       id: "hand-measures",

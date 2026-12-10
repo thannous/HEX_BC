@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { UiText, uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
-import { WorkspacePanel, workspaceContent, type WorkspacePanelControl } from "@/components/workspace";
+import { useWorkspaceWindowed, WorkspacePanel, workspaceContent, type WorkspacePanelControl } from "@/components/workspace";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
 import { cn } from "@/lib/utils";
 
@@ -52,7 +52,7 @@ type Props = {
     count: number; open: boolean; rows: readonly ItemDetailPosteRow[]; firstItemId: string | null | undefined;
     onToggle: (open: boolean) => void;
   } | null;
-  /** The review's previous and next items (its own buttons), or the keys of the list. */
+  /** Under 64rem, the review's previous and next items (its own buttons), or the keys of the list. */
   steps?: { previous: boolean; next: boolean; onStep: (step: -1 | 1) => void; hidden: boolean } | null;
   /** Folded by the member; the detail opens it again before it gives the list the focus. Shown at every width until
    *  then: the list holds the keyboard, so a narrow workspace does not fold it into a sheet's heading. */
@@ -65,8 +65,10 @@ type Props = {
 
 /**
  * The panel « Liste des postes » of the detail: the queue the table filtered, as a listbox the keyboard drives (↑ ↓ to move,
- * Entrée to the evidence, Échap back to the table, V E I Q (or F2) to decide), the review's items not found folded at its end,
- * and at its foot the review's previous and next, or the keys of the list.
+ * Entrée to the evidence, Échap back to the table, V E I Q (or F2) to decide), the review's items not found folded at its end.
+ * Under 64rem its foot holds the review's previous and next, or the keys of the list. From 64rem, a window of the end
+ * column, it has no foot: the end rail steps through the postes (« Poste précédent / suivant ») and the keys are listed
+ * in « Raccourcis clavier » (KeyboardShortcutsModal); it stands at most at the height its class `postesWindow` gives.
  */
 export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, preselection, notFound, steps,
   control, id, actions }: Props) {
@@ -74,9 +76,11 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
   const selected = rows.some((row) => row.itemId === itemId);
   // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
   const keys = ["↑ ↓ poste", "Entrée preuve", "Échap tableau"];
+  const windowed = useWorkspaceWindowed();
   return (
     <WorkspacePanel title="Liste des postes" id={id} count={count ?? undefined} control={control} actions={actions}
-      footer={steps ? (steps.hidden ? null : (
+      className={styles.postesWindow}
+      footer={windowed ? null : steps ? (steps.hidden ? null : (
         <>
           <Button variant="ghost" size="xs" disabled={!steps.previous} onClick={() => steps.onStep(-1)}>Précédent</Button>
           <Button variant="ghost" size="xs" className="ml-auto" disabled={!steps.next} onClick={() => steps.onStep(1)}>Suivant</Button>
