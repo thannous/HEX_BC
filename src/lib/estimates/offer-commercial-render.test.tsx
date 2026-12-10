@@ -203,6 +203,42 @@ describe("captured commercial company — real HTML/PDF integration before rende
     }
   }, 20_000);
 
+  // Exclusions et mise en page (2026-12-10) : sous-total en fin de rubrique, récapitulatif par rubrique, sous-titres.
+  it("closes each first-level rubric with its subtotal, recaps the rubrics and prints the limits rubrics as subtitles", async () => {
+    const contract = captured();
+    const line = captured().rows[0]!;
+    const lotA = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const lotB = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    contract.rows = [
+      { kind: "section", id: lotA, parentId: null, position: 0, depth: 0, number: "1", title: "CAPTURED LOT A", saleHtCents: 15000 },
+      { ...line, parentId: lotA, depth: 1 },
+      { kind: "section", id: lotB, parentId: null, position: 1, depth: 0, number: "2", title: "CAPTURED LOT B", saleHtCents: 4000 },
+      { ...line, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: lotB, depth: 1, title: "CAPTURED LINE B", quantity: 1,
+        unitSaleHtCents: 4000, saleHtCents: 4000 },
+    ] as ClientContract1["rows"];
+    contract.totals = { saleHtCents: 19000, taxCents: 3800, calculatedTtcCents: 22800, payableTtcCents: 22800, roundingAdjustmentCents: 0 };
+    contract.exclusions = "Conditions\n- CAPTURED CONDITION\nNON COMPRIS :\n- CAPTURED EXCLUSION (Hors lot)";
+    const render = async (options: Partial<EstimatePdfLayoutOptions>) => pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({
+      contract, layout: { ...layout(), includeTerms: false, ...options }, terms: null, logoDataUri: null })));
+
+    const [, table, conditions] = await render({}) as [string, string, string];
+    // The rubric's title row carries no amount: its subtotal follows its last row.
+    expect(table).toMatch(/1 CAPTURED LOT A CAPTURED LINE A 2 u 75,00\s*€ 150,00\s*€ Sous-total 1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B/u);
+    expect(table).toMatch(/CAPTURED LINE B 1 u 40,00\s*€ 40,00\s*€ Sous-total 2 CAPTURED LOT B 40,00\s*€/u);
+    expect(conditions).toContain("Conditions • CAPTURED CONDITION Non compris • CAPTURED EXCLUSION (Hors lot)");
+    expect(conditions).not.toContain("NON COMPRIS");
+    expect(conditions).toMatch(/Récapitulatif par rubrique 1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B 40,00\s*€ Récapitulatif financier/u);
+
+    // Without rubric amounts, or detailed at the first level only, neither subtotal rows nor the recap.
+    for (const options of [{ showSectionSubtotals: false }, { detailLevel: 1 as const }]) {
+      const text = (await render(options)).join(" ");
+      expect(text, JSON.stringify(options)).not.toContain("Sous-total");
+      expect(text, JSON.stringify(options)).not.toContain("Récapitulatif par rubrique");
+    }
+    // The first level only: each rubric title keeps its own amount.
+    expect((await render({ detailLevel: 1 }))[1]).toMatch(/1 CAPTURED LOT A 150,00\s*€ 2 CAPTURED LOT B 40,00\s*€/u);
+  }, 30_000);
+
   it("prints the reverse-charge notice under the summary and « Autoliquidation » as the cover's VAT", async () => {
     const contract = captured();
     contract.version.contractorRole = "subcontractor";
@@ -325,6 +361,27 @@ describe("captured commercial company — real HTML/PDF integration before rende
     expect(pushed).toBeGreaterThan(0);
   }, 60_000);
 
+  it("never opens a page with a rubric subtotal alone", async () => {
+    let pushed = 0;
+    for (let fillers = 22; fillers <= 32; fillers += 1) {
+      const contract = captured();
+      const filler = captured().rows[0]!;
+      const lot = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+      contract.rows = [
+        { kind: "section", id: lot, parentId: null, position: 0, depth: 0, number: "1", title: "CAPTURED LOT", saleHtCents: 15000 },
+        ...Array.from({ length: fillers }, (_, index) => ({ ...filler, id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`,
+          parentId: lot, depth: 1, position: index, title: `CAPTURED FILLER ${index + 1}` })),
+      ] as ClientContract1["rows"];
+      const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      const subtotal = pages.findIndex((page) => page.includes("Sous-total 1 CAPTURED LOT"));
+      expect(pages[subtotal], `${fillers} filler rows`).toContain(`CAPTURED FILLER ${fillers} `);
+      if (subtotal > 1) pushed += 1;
+    }
+    // At least one filler count put the subtotal at the top of a new page: the last row moved with it.
+    expect(pushed).toBeGreaterThan(0);
+  }, 60_000);
+
   // Review of 366bef7e0: a block taller than a page was placed alone and clipped (last line, footer and page number lost).
   function expectChromeOnEveryPage(pages: string[]) {
     expect(pages.length).toBeGreaterThan(1);
@@ -334,6 +391,68 @@ describe("captured commercial company — real HTML/PDF integration before rende
     });
   }
   const lines = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index + 1}`);
+
+  // Review of the rubric subtotals, finding 2: regressions of the bottom padding moved into the cells. 41 lines after 6
+  // rows fit with the row's bottom padding hanging over the page edge (the engine cut that padding alone); 53 lines is
+  // the first round's case. Best effort only for a row taller than half a page: one that ends flush with a page bottom
+  // still lets its subtotal open the next page (see `tableBlocks`).
+  it("keeps the last lines of a long breaking designation with the rubric subtotal in the reviewed cases", async () => {
+    for (const [count, fillerCount] of [[36, 0], [41, 6], [46, 20], [53, 0], [53, 6], [56, 0], [60, 20]] as const) {
+      const contract = captured();
+      const filler = captured().rows[0]!;
+      const lot = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+      contract.rows = [
+        { kind: "section", id: lot, parentId: null, position: 0, depth: 0, number: "1", title: "CAPTURED LOT", saleHtCents: 15000 },
+        ...Array.from({ length: fillerCount }, (_, index) => ({ ...filler, id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`,
+          parentId: lot, depth: 1, position: index, title: `CAPTURED FILLER ${index + 1}` })),
+        { ...filler, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: lot, depth: 1, position: fillerCount,
+          title: lines("LAST", count).join("\n") },
+      ] as ClientContract1["rows"];
+      const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      expectChromeOnEveryPage(pages);
+      const subtotal = pages.findIndex((page) => page.includes("Sous-total 1 CAPTURED LOT"));
+      expect(pages[subtotal], `${count} lines after ${fillerCount} rows`).toContain(`LAST-${count} `);
+    }
+  }, 60_000);
+
+  // Review of the limits subtitles, finding 3: a run of empty rubrics (subtitles only) paginates like plain text.
+  it("paginates a run of consecutive limits subtitles without blowing up", async () => {
+    const contract = captured();
+    contract.exclusions = [...Array.from({ length: 80 }, (_, index) => ["Conditions", "Compris", "Non compris"][index % 3]), "- CAPTURED LAST BULLET"].join("\n");
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expectChromeOnEveryPage(pages);
+    expect(pages.length).toBeLessThanOrEqual(6);
+    const text = pages.join(" ");
+    expect(text).toMatch(/(?<!Non )Compris • CAPTURED LAST BULLET/u);
+    expect(text).toContain("Bon pour accord du client");
+  }, 20_000);
+
+  // Review of the rubric recap, findings 1 and 4: a 79-line rubric title continues on the next page; an empty rubric is left out.
+  it("breaks a long recap row without losing a line and leaves empty rubrics out of the recap", async () => {
+    const contract = captured();
+    const line = captured().rows[0]!;
+    const ids = ["cccccccc-cccc-4ccc-8ccc-cccccccccccc", "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "ffffffff-ffff-4fff-8fff-ffffffffffff"];
+    contract.rows = [
+      { kind: "section", id: ids[0], parentId: null, position: 0, depth: 0, number: "1", title: lines("RECAP", 79).join("\n"), saleHtCents: 15000 },
+      { ...line, parentId: ids[0], depth: 1 },
+      { kind: "section", id: ids[1], parentId: null, position: 1, depth: 0, number: "2", title: "CAPTURED EMPTY LOT", saleHtCents: 0 },
+      { kind: "section", id: ids[2], parentId: null, position: 2, depth: 0, number: "3", title: "CAPTURED LOT C", saleHtCents: 4000 },
+      { ...line, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: ids[2], depth: 1, title: "CAPTURED LINE C", quantity: 1,
+        unitSaleHtCents: 4000, saleHtCents: 4000 },
+    ] as ClientContract1["rows"];
+    contract.totals = { saleHtCents: 19000, taxCents: 3800, calculatedTtcCents: 22800, payableTtcCents: 22800, roundingAdjustmentCents: 0 };
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expectChromeOnEveryPage(pages);
+    const start = pages.findIndex((page) => page.includes("Récapitulatif par rubrique"));
+    const recap = pages.slice(start).join(" ");
+    const recapText = recap.slice(recap.indexOf("Récapitulatif par rubrique"), recap.indexOf("Récapitulatif financier"));
+    for (const entry of lines("RECAP", 79)) expect(recapText.split(" ")).toContain(entry);
+    expect(recapText).toMatch(/3 CAPTURED LOT C 40,00\s*€/u);
+    expect(recapText).not.toContain("CAPTURED EMPTY LOT");
+  }, 20_000);
 
   it("splits 35-line section and child titles, and a row taller than a page, without losing a line", async () => {
     const contract = captured();

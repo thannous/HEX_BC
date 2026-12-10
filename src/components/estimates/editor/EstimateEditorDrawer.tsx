@@ -44,6 +44,7 @@ export function EstimateEditorDrawer({
   storedMarginMultiplier,
   reservedLineTitles,
   provisionalQuantityMentions,
+  exclusionRecallLines,
   onChangeSettings,
   onSaveSettings,
   v3Settings = null,
@@ -181,6 +182,7 @@ export function EstimateEditorDrawer({
             storedMarginMultiplier={storedMarginMultiplier}
             reservedLineTitles={reservedLineTitles}
             provisionalQuantityMentions={provisionalQuantityMentions}
+            exclusionRecallLines={exclusionRecallLines}
             error={null}
             onChange={onChangeSettings}
             onSave={onSaveSettings}

@@ -30,6 +30,7 @@ import {
 import { getMarginTiers, type MarginTier } from "@/lib/estimates/margin-tiers";
 import { appendOfferReserveParagraph } from "@/lib/estimates/offer-choice";
 import { planProvisionalQuantityMentions, provisionalMentionsOverflowMessage } from "@/lib/estimates/provisional-quantity";
+import { planExclusionRecall, type ExclusionRecallLine } from "@/lib/estimates/offer-limits-recall";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -69,6 +70,11 @@ type EstimateSettingsPanelProps = {
    * un bouton ajoute aux précisions celles qui n'y sont pas (l'envoi les exige).
    */
   provisionalQuantityMentions?: readonly string[];
+  /**
+   * Lignes « Pour mémoire », « Non chiffrée » réservées et « Hors lot » : la mention reste sur la ligne, et un bouton
+   * rappelle sous « Non compris » celles que les précisions ne citent pas encore.
+   */
+  exclusionRecallLines?: readonly ExclusionRecallLine[];
 };
 
 /** Champs communs à tous les moteurs (identité, validité, devise, régime de TVA). */
@@ -129,6 +135,7 @@ export function EstimateSettingsPanel({
   v3 = null,
   reservedLineTitles = [],
   provisionalQuantityMentions = [],
+  exclusionRecallLines = [],
 }: EstimateSettingsPanelProps) {
   // Replié par défaut : le glossaire ne s'affiche que si l'utilisateur l'a ouvert (choix mémorisé).
   const [glossaryDismissed, setGlossaryDismissed] = useState(true);
@@ -142,6 +149,7 @@ export function EstimateSettingsPanel({
   // précisions, rien n'est inséré (jamais de troncature) et l'écran dit combien de caractères manquent.
   const provisionalPlan = planProvisionalQuantityMentions(commonSettings.exclusions, provisionalQuantityMentions);
   const missingProvisionalMentions = provisionalPlan.missing;
+  const recallPlan = planExclusionRecall(commonSettings.exclusions, exclusionRecallLines);
   const commonDisabled = isReadOnly || (v3 !== null && v3.draft === null);
 
   useEffect(() => {
@@ -348,6 +356,31 @@ export function EstimateSettingsPanel({
               {reservedLineTitles.length} ligne{reservedLineTitles.length > 1 ? "s" : ""} réservée
               {reservedLineTitles.length > 1 ? "s" : ""} : l&apos;offre doit le dire ici.
             </span>
+          </div>
+        ) : null}
+        {recallPlan.missing.length > 0 && !commonDisabled ? (
+          <div className="flex flex-wrap items-center gap-2" data-testid="estimate-exclusion-recall">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={recallPlan.overflow > 0}
+              onClick={() => {
+                if (recallPlan.overflow === 0) changeCommon({ exclusions: recallPlan.text });
+              }}
+            >
+              Rappeler les lignes PM, NC et HL
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              {recallPlan.missing.length} ligne{recallPlan.missing.length > 1 ? "s" : ""} « Pour mémoire », « Non chiffrée » ou
+              « Hors lot » à rappeler sous « Non compris ».
+            </span>
+            {recallPlan.overflow > 0 ? (
+              <p role="alert" className="w-full text-xs text-danger" data-testid="estimate-exclusion-recall-overflow">
+                Le rappel ne tient pas dans les 5000 caractères des précisions : il manque {recallPlan.overflow} caractère
+                {recallPlan.overflow > 1 ? "s" : ""}. Rien n&apos;est inséré : raccourcissez le texte ou des titres de ligne.
+              </p>
+            ) : null}
           </div>
         ) : null}
         {missingProvisionalMentions.length > 0 && !commonDisabled ? (

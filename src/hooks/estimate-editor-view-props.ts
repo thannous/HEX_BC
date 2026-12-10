@@ -12,6 +12,7 @@ import type {
   VersionZeroDraftSummary,
 } from "@/lib/estimates/editor-read-contracts";
 import type { EstimateSettingsState, SettingsSection } from "@/lib/estimates/editor-settings-state";
+import type { ExclusionRecallLine } from "@/lib/estimates/offer-limits-recall";
 import type {
   EstimateEditorItemPatch,
   EstimateSectionCalculation,
@@ -357,6 +358,8 @@ export type EstimateEditorDrawerProps = {
   reservedLineTitles?: readonly string[];
   /** TI-682, lot C, PR 5 : phrases des quantités provisionnelles, d'après les lignes actuelles. */
   provisionalQuantityMentions?: readonly string[];
+  /** Lignes « Pour mémoire », « Non chiffrée » réservées et « Hors lot », à rappeler sous « Non compris ». */
+  exclusionRecallLines?: readonly ExclusionRecallLine[];
   onChangeSettings: (patch: Partial<EstimateSettingsState>) => void;
   onSaveSettings: () => void;
   /** Lot 2, sous-lot 2.6 : réglages d'une v3 (`useEstimateV3Settings`), nuls en v1. */
