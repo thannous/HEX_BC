@@ -67,6 +67,9 @@ describe("previewUserCorrespondence", () => {
     expect(correspondenceMetres(result.network_pt, 50)).toBeCloseTo(7.5, 1);
     // The runs are drawn back in [0, 1] of the page, red never among them.
     expect(result.segments.length).toBeGreaterThan(0);
+    // The scale's checks read every run the length counts (PR review), and the band share the page's size.
+    expect(result.runs_pt.reduce((sum, [x0, y0, x1, y1]) => sum + Math.hypot(x1 - x0, y1 - y0), 0)).toBeCloseTo(result.network_pt, 1);
+    expect(result.page_size_pt).toEqual([1190.55, 841.89]);
     for (const segment of result.segments) for (const value of segment) expect(value).toBeGreaterThanOrEqual(0);
     expect(result.segments.some(([, y0, , y1]) => Math.abs(y0 - 500 / 841.89) < 1e-3 && Math.abs(y1 - 500 / 841.89) < 1e-3)).toBe(false);
   });

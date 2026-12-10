@@ -3,6 +3,7 @@ import "server-only";
 import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
+import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
 import { NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 
 // The pens members said of a plan file's pages (« cette couleur est l’EF », user-correspondence-server.ts), for a new
@@ -33,4 +34,22 @@ export async function readPlanCorrespondences(supabase: ServerSupabaseClient, te
     pens.set(row.group_id, row.network as NetworkCode);
   }
   return byPlan;
+}
+
+/**
+ * The kept pens of a job's plan files, as readTakeoffVectorPages takes them: none for a job without plan file. A read
+ * that fails (a database without the migration yet) reads the pages without them, as before, and says so in the log.
+ */
+export async function keptPensOfJob(supabase: ServerSupabaseClient, job: { id: string; tenant_id: string },
+  source: Pick<DownloadedTakeoffFile, "originalPdfSources">): Promise<{ correspondences?: PlanCorrespondences }> {
+  const planFileIds = [...new Set((source.originalPdfSources ?? [])
+    .flatMap(({ document }) => document.kind === "plan_file" ? [document.plan_file_id] : []))];
+  if (planFileIds.length === 0) return {};
+  try {
+    return { correspondences: await readPlanCorrespondences(supabase, job.tenant_id, planFileIds) };
+  } catch (error) {
+    console.error("takeoff.vector.correspondences_unread", { job_id: job.id, tenant_id: job.tenant_id,
+      message: (error instanceof Error ? error.message : String(error)).slice(0, 500) });
+    return {};
+  }
 }

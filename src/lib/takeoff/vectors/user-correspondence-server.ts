@@ -147,11 +147,10 @@ function keptMap(kept: readonly CorrespondenceDbRow[]) {
   return new Map(kept.map((row) => [row.group_id, row.network as NetworkCode]));
 }
 
-/** The preview's runs, in page metres at the page's scale, for the scale's own check of what they cross. */
+/** Every run the preview's length counts, in page metres at the page's scale, for the scale's own check of what they cross. */
 function runsInMetres(loaded: LoadedPage, preview: UserCorrespondencePreview) {
-  const { width, height } = loaded.extraction;
-  return preview.segments.map(([x0, y0, x1, y1]) => [x0 * width, y0 * height, x1 * width, y1 * height]
-    .map((value) => pointsToGeometryMetres(value, loaded.denominator)) as [number, number, number, number]);
+  return preview.runs_pt.map((run) => run.map((value) => pointsToGeometryMetres(value, loaded.denominator)) as
+    [number, number, number, number]);
 }
 
 function measured(jobId: string, loaded: LoadedPage, network: NetworkCode,
@@ -209,6 +208,7 @@ export async function runUserCorrespondenceCommand(rawJobId: string, rawPageId: 
     return {
       action: "preview", pen: result.pen, network: result.network, previous: result.previous, length_m: result.length_m,
       added_m: result.added_m, scale_denominator: loaded.denominator, segments: result.segments, segments_cut: result.segments_cut,
+      page_size_pt: result.page_size_pt,
       kept: keptRow ? rowView(keptRow, context.userId) : null,
     };
   }

@@ -48,6 +48,8 @@ export const userCorrespondencePreviewSchema = z.strictObject({
   scale_denominator: finite,
   segments: z.array(z.tuple([finite, finite, finite, finite])),
   segments_cut: z.boolean(),
+  /** The visible page the segments are a share of, in points (width, height): a shared band's share is measured on it. */
+  page_size_pt: z.tuple([finite, finite]),
   /** The pen's row when it is already kept for this network. */
   kept: userCorrespondenceRowSchema.nullable(),
 });

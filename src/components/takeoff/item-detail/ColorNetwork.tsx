@@ -1,12 +1,19 @@
 "use client";
 
 import { Palette } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { useHandMeasures, type HandMeasurePrefill } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatHandFigure, formatHandQuantity, quantityInUnit } from "@/lib/takeoff/plan-traces/hand-measures";
+import {
+  EMPTY_SHARED_BANDS, exclusionZones, joinNames, noteWithBandSentence, segmentsShareInBands, sharedBandSheetKey, zonesCrossedBySegments,
+  type SharedBandsState,
+} from "@/lib/takeoff/shared-bands/bands";
+import { readSharedBands, subscribeSharedBands } from "@/lib/takeoff/shared-bands/store";
 import { NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { networkChoiceLabel, USER_CORRESPONDENCE_LIMITS, USER_CORRESPONDENCE_NETWORKS } from "@/lib/takeoff/vectors/user-correspondence";
 import {
@@ -34,14 +41,23 @@ import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
  *    opens the poste's entry prefilled (« Calcul documenté », this plan, a note that says a member made the
  *    correspondence), which the member confirms, changes or cancels: the length reaches the estimate only through it;
  *    « Annuler » keeps nothing.
- * The page's kept correspondences are listed with who said them (« vous » or « un membre ») and « Retirer ». A
- * correspondence touches its page only: the job's stored reading and other pages are left as they are.
+ * The plan page's kept correspondences are listed with who said them (« vous » or « un membre ») and « Retirer ». A
+ * correspondence touches its plan page only: the job's stored reading and other pages are left as they are. On a sheet
+ * that does not count a shared band the runs cross, the entry opens at the length less their share inside it, its note
+ * saying what was left out (as « Retenir cette longueur »).
  */
 
 export type ColorNetworkTarget = {
   viewer: string;
+  /** The poste: a preview or a save asked for one poste never opens another's entry. */
+  itemId: string;
+  projectId: string;
   jobId: string;
   planFileId: string;
+  /** The plan's content, for the shared bands of its sheets; none: no band applies. */
+  planContentSha256: string | null;
+  /** The reading measured the poste already: the panel shows only while the page shown keeps correspondences, to withdraw them. */
+  keptOnly: boolean;
   /** The poste's unit, a metric length (the tool is offered only there). */
   unit: string;
   /** The poste's words, whose one network preselects the choice. */
@@ -104,13 +120,29 @@ async function vectorPageId(target: ColorNetworkTarget, page: number) {
   return places?.find((entry) => entry.plan_file_id === target.planFileId && entry.source_page === page)?.id ?? null;
 }
 
+/** The share of the preview's runs inside the shared bands this sheet does not count, as the entry's length and note say it. */
+export function colorNetworkBand(bands: SharedBandsState["bands"], planContentSha256: string | null, page: number,
+  result: Pick<UserCorrespondencePreviewView, "segments" | "page_size_pt">, quantity: number, unit: string) {
+  if (!planContentSha256) return null;
+  const zones = exclusionZones(bands, sharedBandSheetKey(planContentSha256, page));
+  const segments = result.segments.map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 }));
+  const size = { width: result.page_size_pt[0], height: result.page_size_pt[1] };
+  const share = segmentsShareInBands(segments, zones, size);
+  if (!(share > 0)) return null;
+  const left = Math.round(quantity * (1 - share) * 100) / 100;
+  const out = Math.round((quantity - left) * 100) / 100;
+  const crossed = zonesCrossedBySegments(segments, zones, size);
+  return { quantity: left, sentence: `${formatHandQuantity(out, unit)} exclus : bande commune comptée sur ${joinNames(crossed.map((zone) => zone.countedOn))}` };
+}
+
 const defaultNetwork = (designation: string): NetworkCode | null => {
   const named = networksNamedAnywhere(designation);
   return named.length === 1 ? named[0]! : null;
 };
 
 export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (prefill: HandMeasurePrefill) => void) {
-  const key = target ? `${target.viewer}|${target.jobId}|${target.planFileId}|${target.designation}` : null;
+  const key = target ? `${target.viewer}|${target.itemId}|${target.jobId}|${target.planFileId}|${target.designation}` : null;
+  const bands = useSyncExternalStore(subscribeSharedBands, () => readSharedBands(target?.projectId ?? ""), () => EMPTY_SHARED_BANDS).bands;
   const [network, setNetwork] = useState<{ key: string | null; value: NetworkCode | null }>({ key, value: target ? defaultNetwork(target.designation) : null });
   const [state, setState] = useState<{ key: string | null; value: State }>({ key, value: { kind: "idle" } });
   const [kept, setKept] = useState<{ key: string | null; value: Kept | null }>({ key, value: null });
@@ -177,13 +209,15 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
     const quantity = quantityInUnit(answer.length_m, target.unit);
     if (quantity === null) return;
     const length = formatHandQuantity(answer.length_m, "m");
+    const band = colorNetworkBand(bands, target.planContentSha256, shown.page, shown.result, quantity, target.unit.trim());
+    const note = userCorrespondenceNote({ network: shown.result.network, page: shown.page, colors: shown.result.pen.colors, length,
+      scaleDenominator: shown.result.scale_denominator });
     latest.current.onRetain({
-      quantity: formatHandFigure(quantity), unit: target.unit.trim(),
-      note: userCorrespondenceNote({ network: shown.result.network, page: shown.page, colors: shown.result.pen.colors, length,
-        scaleDenominator: shown.result.scale_denominator }),
+      quantity: formatHandFigure(band?.quantity ?? quantity), unit: target.unit.trim(),
+      note: band ? noteWithBandSentence(note, band.sentence) : note,
       origin: `Longueur du réseau ${shown.result.network} sur la page ${shown.page}, lue avec la couleur associée, surlignée sur le plan.`,
     });
-  }, [current, key, refreshKept, set, target]);
+  }, [bands, current, key, refreshKept, set, target]);
 
   const removing = useRef(false);
   const remove = useCallback(async (row: UserCorrespondenceRow) => {
@@ -231,9 +265,15 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
   }, [current, preview]);
 
   if (!target) return { panel: null, layer: () => null };
+  const shownQuantity = current.kind === "preview" ? quantityInUnit(current.preview.result.length_m, target.unit) : null;
+  const band = current.kind === "preview" && shownQuantity !== null
+    ? colorNetworkBand(bands, target.planContentSha256, current.preview.page, current.preview.result, shownQuantity, target.unit.trim()) : null;
+  // A poste the reading measured shows the panel only to withdraw what the plan page keeps (or what it is showing).
+  const visible = !target.keptOnly || Boolean(keptNow?.rows.length) || current.kind !== "idle";
   return {
-    panel: <ColorNetworkPanel state={current} network={chosen} kept={keptNow} unit={target.unit} onShown={setPanelShown}
-      onNetwork={pickNetwork} onArm={arm} onRetain={() => void retain()} onCancel={cancel} onRemove={(row) => void remove(row)} onShow={show} />,
+    panel: visible ? <ColorNetworkPanel state={current} network={chosen} kept={keptNow} unit={target.unit} band={band} onShown={setPanelShown}
+      onNetwork={pickNetwork} onArm={arm} onRetain={() => void retain()} onCancel={cancel} onRemove={(row) => void remove(row)} onShow={show} />
+      : null,
     layer: (frame: ItemDetailPageFrame) => <ColorNetworkLayer frame={frame} state={current} active={panelShown} onPage={setShownPage}
       onDisarm={disarm} onTap={(point, tolerance) => tap(frame.page, point, tolerance)} />,
   };
@@ -285,8 +325,9 @@ export function ColorNetworkLayer({ frame, state, active, onTap, onPage, onDisar
   );
 }
 
-function ColorNetworkPanel({ state, network, kept, unit, onShown, onNetwork, onArm, onRetain, onCancel, onRemove, onShow }: {
-  state: State; network: NetworkCode | null; kept: Kept | null; unit: string; onShown: (shown: boolean) => void;
+function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwork, onArm, onRetain, onCancel, onRemove, onShow }: {
+  state: State; network: NetworkCode | null; kept: Kept | null; unit: string; band: { quantity: number; sentence: string } | null;
+  onShown: (shown: boolean) => void;
   onNetwork: (network: NetworkCode | null) => void; onArm: () => void; onRetain: () => void; onCancel: () => void;
   onRemove: (row: UserCorrespondenceRow) => void; onShow: (row: UserCorrespondenceRow) => void;
 }) {
@@ -298,7 +339,8 @@ function ColorNetworkPanel({ state, network, kept, unit, onShown, onNetwork, onA
   }, [onShown]);
   const picking = isArmed(state);
   const shown = state.kind === "preview" ? state.preview : null;
-  const quantity = shown ? quantityInUnit(shown.result.length_m, unit) : null;
+  const measured = shown ? quantityInUnit(shown.result.length_m, unit) : null;
+  const quantity = measured === null ? null : band?.quantity ?? measured;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="couleur-reseau">
       <h3 id={headingId} className="typo-meta">Couleur du réseau</h3>
@@ -339,6 +381,7 @@ function ColorNetworkPanel({ state, network, kept, unit, onShown, onNetwork, onA
             : COLOR_NETWORK_SENTENCES.nothingKept}</p>
           {shown.result.previous ? <p role="note" className="text-warning">
             Lue jusqu’ici comme {shown.result.previous} : cette couleur la quitte sur cette page.</p> : null}
+          {band ? <p className="text-foreground-secondary" data-testid="couleur-reseau-bande">{band.sentence}.</p> : null}
           {shown.result.segments_cut ? <p className="text-foreground-secondary">Une partie des traits n’est pas dessinée ; la longueur les compte tous.</p> : null}
           <div className="flex gap-2 pt-1">
             {quantity !== null ? (

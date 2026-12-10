@@ -59,6 +59,10 @@ export type UserCorrespondencePreview = {
   segments: Array<[number, number, number, number]>;
   /** Whether segments were left out of the drawing (never of the length). */
   segments_cut: boolean;
+  /** Every run the length counts, in page points (x0, y0, x1, y1): the scale's checks read them all, never the drawing's. */
+  runs_pt: Array<[number, number, number, number]>;
+  /** The visible page the segments are a share of, in points (width, height). */
+  page_size_pt: [number, number];
 };
 
 export type UserCorrespondenceRefusal = { kind: "refused"; message: string };
@@ -165,6 +169,8 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
     network_pt: round(network_pt), added_pt: round(added_pt),
     segments: segments.slice(0, USER_CORRESPONDENCE_LIMITS.segments),
     segments_cut: segments.length > USER_CORRESPONDENCE_LIMITS.segments,
+    runs_pt: runs.map((run) => [run.segment.x0, run.segment.y0, run.segment.x1, run.segment.y1]),
+    page_size_pt: [round(width), round(height)],
   };
 }
 

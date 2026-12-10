@@ -6,12 +6,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // - « Annuler » that keeps something, or « Retenir » that writes the poste's quantity without the member's entry;
 // - a tap on the plan while the network is not chosen, or a drag taken for a tap;
 // - an answer for a former tap or another poste shown in place of the current one;
-// - a kept correspondence whose author is named, or that cannot be withdrawn.
+// - a kept correspondence whose author is named, or that cannot be withdrawn;
+// - an answer for one poste opening another poste's entry (same designation, same plan and job);
+// - a length that crosses a shared band this sheet does not count, prefilled whole;
+// - a poste the reading measured showing the tool without a kept pen to withdraw, or hiding the one it keeps.
 // The server, the vector pages and the plan frame are fictional.
 
 vi.mock("./ItemDetailPlanAim", () => ({
   vectorReading: vi.fn(async () => [{ id: PAGE_ID, plan_file_id: PLAN, source_page: 2, reading: { size_pt: [1190, 842], scale: {} }, items: [], located: [] }]),
 }));
+
+import { sharedBandSheetKey } from "@/lib/takeoff/shared-bands/bands";
+import { rectangleOutline } from "@/lib/takeoff/shared-bands/geometry";
+import { writeSharedBands } from "@/lib/takeoff/shared-bands/store";
 
 import { useColorNetwork, type ColorNetworkTarget } from "./ColorNetwork";
 import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
@@ -20,13 +27,17 @@ const JOB = "b0000000-0000-4000-8000-000000000001";
 const PLAN = "b0000000-0000-4000-8000-000000000002";
 const PAGE_ID = "b0000000-0000-4000-8000-000000000003";
 const ROW = "b0000000-0000-4000-8000-000000000004";
-const TARGET: ColorNetworkTarget = { viewer: "member", jobId: JOB, planFileId: PLAN, unit: "ml", designation: "EF cuivre Ø 16" };
+const PROJECT = "b0000000-0000-4000-8000-000000000005";
+const SHA = "b".repeat(64);
+const TARGET: ColorNetworkTarget = { viewer: "member", itemId: "item-ef", projectId: PROJECT, jobId: JOB, planFileId: PLAN,
+  planContentSha256: SHA, keptOnly: false, unit: "ml", designation: "EF cuivre Ø 16" };
 const FRAME = { page: 2, size: { width: 1190, height: 842 }, scale: 1, offset: { x: 0, y: 0 }, frame: { width: 1190, height: 842 },
   geometry: null, centre: () => undefined, painted: true } as unknown as ItemDetailPageFrame;
 
 const PREVIEW = {
   action: "preview", pen: { group_id: "c:#0000ff|w:0.7|d:", colors: ["#0000ff"], width: 0.7, dash: null, layer_name: null },
-  network: "EF", previous: null, length_m: 42.1, added_m: 42.1, scale_denominator: 50, segments: [[0.1, 0.2, 0.4, 0.2]], segments_cut: false, kept: null,
+  network: "EF", previous: null, length_m: 42.1, added_m: 42.1, scale_denominator: 50, segments: [[0.1, 0.2, 0.4, 0.2]], segments_cut: false,
+  page_size_pt: [1190, 842], kept: null,
 };
 const SAVED = { action: "saved", correspondence: { id: ROW, group_id: PREVIEW.pen.group_id, network: "EF", created_at: "2026-12-10T08:00:00Z", mine: true },
   length_m: 42.1 };
@@ -52,6 +63,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.localStorage.clear();
 });
 
 function Harness({ onRetain, target = TARGET, panel = true }: { onRetain: (prefill: unknown) => void; target?: ColorNetworkTarget | null;
@@ -179,6 +191,50 @@ describe("useColorNetwork", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retirer" }));
     await waitFor(() => expect(screen.queryByTestId("couleur-reseau-associees")).toBeNull());
     expect(calls.find((call) => call.body?.action === "remove")!.body).toEqual({ action: "remove", id: ROW });
+  });
+
+  it("opens the entry at the length less a shared band this sheet does not count, the note saying what was left out", async () => {
+    // A band on this sheet's page 2 (x 0.2 to 0.3 of the page), counted on Z1: a third of the run (0.1 to 0.4) lies in it.
+    writeSharedBands(PROJECT, (state) => ({ ...state, bands: [{ id: "6f1c1c55-4b7a-4a43-9a3c-2d3c3d4e5f60",
+      sides: [{ name: "Z2", key: sharedBandSheetKey(SHA, 2), outline: rectangleOutline({ x: 0.2, y: 0 }, { x: 0.3, y: 1 }) },
+        { name: "Z1", key: null, outline: null }], counted: 1, createdAt: "2026-12-09T10:00:00.000Z" }] }));
+    const onRetain = vi.fn();
+    render(<Harness onRetain={onRetain} />);
+    fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+    answers.push({ status: 200, body: { data: PREVIEW } }, { status: 200, body: { data: SAVED } });
+    await act(async () => tapPlan(119, 168.4));
+    expect((await screen.findByTestId("couleur-reseau-bande")).textContent).toBe("14,03 ml exclus : bande commune comptée sur Z1.");
+    fireEvent.click(screen.getByTestId("couleur-reseau-retenir"));
+    await waitFor(() => expect(onRetain).toHaveBeenCalledTimes(1));
+    const prefill = onRetain.mock.calls[0]![0] as { quantity: string; note: string };
+    expect(prefill.quantity).toBe("28,07");
+    expect(prefill.note).toMatch(/14,03 ml exclus : bande commune comptée sur Z1\.$/);
+  });
+
+  it("drops an answer asked for another poste of the same plan, never opening its entry", async () => {
+    const onRetain = vi.fn();
+    const view = render(<Harness onRetain={onRetain} />);
+    fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+    answers.push({ status: 200, body: { data: PREVIEW } });
+    await act(async () => tapPlan(119, 168.4));
+    await screen.findByTestId("couleur-reseau-apercu");
+    let release: (value: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+    fireEvent.click(screen.getByTestId("couleur-reseau-retenir"));
+    view.rerender(<Harness onRetain={onRetain} target={{ ...TARGET, itemId: "item-ef-bis" }} />);
+    expect(screen.queryByTestId("couleur-reseau-apercu")).toBeNull();
+    await act(async () => release(new Response(JSON.stringify({ data: SAVED }), { status: 200 })));
+    expect(onRetain).not.toHaveBeenCalled();
+  });
+
+  it("shows the tool on a poste the reading measured only while the page keeps a pen, to withdraw it", async () => {
+    const view = render(<Harness onRetain={vi.fn()} target={{ ...TARGET, keptOnly: true }} />);
+    await waitFor(() => expect(calls.some((call) => call.method === "GET")).toBe(true));
+    expect(screen.queryByTestId("couleur-reseau")).toBeNull();
+    kept = [{ ...SAVED.correspondence, mine: false }];
+    view.rerender(<Harness onRetain={vi.fn()} target={{ ...TARGET, keptOnly: true, itemId: "item-ef-ter" }} />);
+    await screen.findByText(/saisi par un membre le 10\/12\/2026/);
+    expect(screen.getByRole("button", { name: "Retirer" })).toBeTruthy();
   });
 
   it("shows nothing without a target", () => {
