@@ -191,6 +191,39 @@ describe("AssemblyEditorDialog", () => {
     );
   });
 
+  it("marks the free line a size variant left « à choisir », until it is given a cost", async () => {
+    const user = userEvent.setup();
+    stubCatalogueSearch([]);
+    render(
+      <AssemblyEditorDialog
+        isSubmitting={false}
+        initialValue={{
+          ...ASSEMBLY,
+          items: [{
+            ...ASSEMBLY.items[0],
+            cost_type: "material",
+            labor_role_id: null,
+            h_mo: 0,
+            title: "Collier fictif DN20 – DN25",
+            unit: "u",
+            unit_cost_ht_cents: 0,
+            source_metadata: { kind: "assembly_dimension_variant_line", dimension: "DN25", article_to_choose: true },
+          }],
+        }}
+        supplyTypes={SUPPLY_TYPES}
+        laborRoles={[]}
+        onClose={() => undefined}
+        onSubmit={() => undefined}
+      />
+    );
+
+    const note = "Article à choisir : liez la ligne à un article du catalogue ou saisissez son coût.";
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.getByText("1 ligne sans prix de référence")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Prix de revient FO (€)"), "2");
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
   it("shows a linked line at its article's reference price, not editable, and counts the lines without one", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn<(input: AssemblyEditorInput) => Promise<void>>();

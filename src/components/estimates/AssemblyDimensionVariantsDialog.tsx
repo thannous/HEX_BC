@@ -71,6 +71,18 @@ function toVariantArticle(item: Record<string, unknown> & { id: string; designat
   };
 }
 
+type ProposalLine = DimensionVariantProposal["lines"][number];
+
+/** A cell of a line to decline left without article: the kit gets a free line « à choisir ». */
+function isToChoose(line: ProposalLine, draft: CellDraft) {
+  return line.treatment === "declined" && draft.productId === null;
+}
+
+/** A cell that still holds the model's article of another size than the model's: kept, to check. */
+function isOtherDimensionKept(line: ProposalLine, cell: ProposalLine["cells"][number], draft: CellDraft) {
+  return cell.status === "other_dimension" && draft.productId !== null && draft.productId === line.product_id;
+}
+
 /** What the grid keeps for each line in one size; an unreadable quantity counts as the model's until corrected. */
 function choicesFor(lines: DimensionVariantProposal["lines"], cells: Record<string, CellDraft>, dimension: string) {
   const choices = new Map<string, VariantCellChoice>();
@@ -89,8 +101,10 @@ function choicesFor(lines: DimensionVariantProposal["lines"], cells: Record<stri
 /**
  * « Décliner sur d'autres dimensions »: the model kit's lines × the sizes proposed. Each cell shows the article found
  * in that size, or « À choisir » when none or several are (a candidate, the model's article or any validated article
- * of the catalogue can be chosen; left as it is, the kit gets a free line flagged « sans prix de référence »), and the
- * quantity, the model's by default. The kits created are independent of the model.
+ * of the catalogue can be chosen; left as it is, the kit gets a free line flagged « sans prix de référence »), or the
+ * model's article of another size than the model's, kept by default and flagged to check; and the quantity, the
+ * model's by default, with the rounded hours it gives. The kits created are independent of the model; its
+ * sub-ouvrages are repeated as they are, outside the cost shown.
  */
 export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose, onCreated }: Props) {
   const [proposal, setProposal] = useState<DimensionVariantProposal | null>(null);
@@ -139,11 +153,12 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
   const lines = proposal?.lines ?? [];
   const chosenDimensions = dimensions.filter((dimension) => included.has(dimension.key));
 
-  const costByDimension = useMemo(() => {
-    const costs = new Map<string, number>();
-    if (!proposal) return costs;
+  // Each kit's cost of its lines, and the rounded-hours note of each line (by model line).
+  const kitByDimension = useMemo(() => {
+    const kits = new Map<string, { cost: number; roundedHours: Map<string, string> }>();
+    if (!proposal) return kits;
     for (const dimension of proposal.dimensions) {
-      const items = buildVariantItems({
+      const { items, roundedHours } = buildVariantItems({
         lines: proposal.model_lines,
         choices: choicesFor(proposal.lines, cells, dimension.key),
         articlesById,
@@ -151,9 +166,12 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
         dimensionLabel: dimension.label,
         modelAssemblyId: proposal.model.id,
       });
-      costs.set(dimension.key, computeAssemblyMetrics(items, laborRates).directCostCents);
+      kits.set(dimension.key, {
+        cost: computeAssemblyMetrics(items, laborRates).directCostCents,
+        roundedHours: new Map(roundedHours.map((entry) => [entry.model_item_id, entry.message])),
+      });
     }
-    return costs;
+    return kits;
   }, [proposal, cells, articlesById, laborRoleIds, laborRates]);
 
   function updateCell(lineId: string, dimension: string, patch: Partial<CellDraft>) {
@@ -218,20 +236,24 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
   const modelArticle = choosingLine?.product_id ? articlesById.get(choosingLine.product_id) : undefined;
   const available = proposal !== null && proposal.unavailable_reason === null && dimensions.length > 0;
 
-  // What is left to settle in the kits to create: cells without article, quantities changed by hand.
+  // What is left to settle in the kits to create: cells without article, model's articles of another size to check,
+  // quantities changed by hand.
   const toChooseByDimension = new Map<string, number>();
+  let toCheckCount = 0;
   let modifiedQuantities = 0;
   for (const line of lines) {
     for (const cell of line.cells) {
       const draft = cells[cellKey(line.model_item_id, cell.dimension)];
       if (!draft || !included.has(cell.dimension)) continue;
-      if (draft.productId === null && line.product_id !== null) {
+      if (isToChoose(line, draft)) {
         toChooseByDimension.set(cell.dimension, (toChooseByDimension.get(cell.dimension) ?? 0) + 1);
       }
+      if (isOtherDimensionKept(line, cell, draft)) toCheckCount += 1;
       if (draft.quantity.trim() !== formatQuantity(line.quantity)) modifiedQuantities += 1;
     }
   }
   const toChooseCount = [...toChooseByDimension.values()].reduce((sum, count) => sum + count, 0);
+  const members = proposal?.members ?? [];
 
   return (
     <Dialog
@@ -264,8 +286,17 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
             <>
               <p className="text-sm text-muted-foreground">
                 Une case « À choisir » n’a pas d’article sûr : choisissez-le, ou laissez-la, le kit aura alors une ligne
-                libre à 0 € signalée « sans prix de référence ». Une quantité modifiée est surlignée.
+                libre à 0 € signalée « sans prix de référence ». Une case « Article du modèle, autre dimension » garde
+                l’article du modèle, qui n’est pas dans sa dimension (réduction, robinet d’une autre dimension) :
+                vérifiez-la. Une quantité modifiée est surlignée.
               </p>
+              {members.length > 0 ? (
+                <Alert variant="info">
+                  {`Sous-ouvrages repris tels quels dans chaque kit : ${members
+                    .map((member) => `${member.name} (× ${formatQuantity(member.quantity)})`)
+                    .join(", ")}. Le déboursé affiché ne les compte pas.`}
+                </Alert>
+              ) : null}
               <div className="max-w-full overflow-x-auto rounded-control border border-border" role="region" aria-label="Grille de déclinaison" tabIndex={0}>
                 <table className="w-max min-w-full border-collapse text-sm">
                   <caption className="sr-only">Lignes du kit par dimension</caption>
@@ -334,6 +365,8 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                             const article = draft.productId ? articlesById.get(draft.productId) : undefined;
                             const modified = draft.quantity.trim() !== formatQuantity(line.quantity);
                             const isSame = line.treatment === "copied" || (draft.productId !== null && draft.productId === line.product_id);
+                            const toCheck = isOtherDimensionKept(line, cell, draft);
+                            const roundedHours = kitByDimension.get(cell.dimension)?.roundedHours.get(line.model_item_id);
                             const label = `ligne ${index + 1}, ${dimension.label}`;
                             return (
                               <td
@@ -342,9 +375,13 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                                 className={cn(
                                   "border-b border-l border-border px-3 py-2",
                                   !included.has(cell.dimension) && "opacity-50",
-                                  draft.productId === null && line.product_id !== null && "bg-warning-subtle"
+                                  isToChoose(line, draft) && "bg-warning-subtle",
+                                  toCheck && "bg-info-subtle"
                                 )}
                               >
+                                {toCheck ? (
+                                  <Badge variant="info" size="sm" className="mb-1">Article du modèle, autre dimension</Badge>
+                                ) : null}
                                 {line.treatment === "copied" ? (
                                   <span className="block text-xs text-muted-foreground">Identique au modèle</span>
                                 ) : article ? (
@@ -382,6 +419,9 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                                   onChange={(event) => updateCell(line.model_item_id, cell.dimension, { quantity: event.target.value })}
                                 />
                                 {modified ? <span className="sr-only">Quantité modifiée</span> : null}
+                                {roundedHours ? (
+                                  <p className="mt-1 max-w-48 text-xs font-medium text-warning">{roundedHours}</p>
+                                ) : null}
                               </td>
                             );
                           })}
@@ -392,11 +432,11 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                   <tfoot>
                     <tr className="bg-surface-subtle">
                       <th scope="row" className="sticky left-0 z-1 border-r border-border bg-surface-subtle px-3 py-2 text-left font-semibold">
-                        Déboursé des lignes
+                        {members.length > 0 ? "Déboursé des lignes, hors sous-ouvrages" : "Déboursé des lignes"}
                       </th>
                       {dimensions.map((dimension) => (
                         <td key={dimension.key} className="border-l border-border px-3 py-2 text-right font-semibold tabular-nums">
-                          {formatEUR(costByDimension.get(dimension.key) ?? 0)}
+                          {formatEUR(kitByDimension.get(dimension.key)?.cost ?? 0)}
                           {toChooseByDimension.get(dimension.key) ? (
                             <span className="block text-xs font-normal text-warning">à compléter</span>
                           ) : null}
@@ -415,6 +455,11 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                   <h3 id="dimension-variant-chooser-title" className="text-sm font-semibold text-foreground">
                     {`« ${choosingLine.title} » en ${choosingDimension.label}`}
                   </h3>
+                  {choosingCell?.status === "other_dimension" ? (
+                    <p className="text-xs text-muted-foreground">
+                      {`L’article du modèle est en ${(modelArticle ? articleDimension(modelArticle)?.label : null) ?? "une autre dimension"}, pas en ${proposal?.model.dimension?.label ?? ""} : gardez-le, ou choisissez l’article que ce kit demande.`}
+                    </p>
+                  ) : null}
                   {choosingCell && choosingCell.candidate_ids.length > 0 ? (
                     <ul className="grid gap-1">
                       {choosingCell.candidate_ids.map((id) => {
@@ -423,14 +468,18 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                         return (
                           <li key={id}>
                             <Button variant="outline" size="sm" onClick={() => chooseArticle(candidate)}>
-                              {`${candidate.designation}${candidate.reference ? ` (${candidate.reference})` : ""} · ${formatEUR(candidate.unit_price_cents)}`}
+                              {`${candidate.designation}${candidate.reference ? ` (${candidate.reference})` : ""} · ${candidate.unit ?? ""} · ${formatEUR(candidate.unit_price_cents)}`}
                             </Button>
                           </li>
                         );
                       })}
                     </ul>
                   ) : (
-                    <p className="text-xs text-muted-foreground">Aucun article de même code ou de même désignation dans cette dimension.</p>
+                    <p className="text-xs text-muted-foreground">
+                      {choosingCell?.status === "other_dimension"
+                        ? "Aucun autre article de même code ou de même désignation dans la même unité."
+                        : "Aucun article de même code ou de même désignation dans cette dimension."}
+                    </p>
                   )}
                   <div className="flex flex-wrap gap-2">
                     {modelArticle ? (
@@ -467,7 +516,13 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
 
           {available && chosenDimensions.length > 0 ? (
             <p className="text-sm text-muted-foreground" aria-live="polite">
-              {`${plural(toChooseCount, "case sans article", "cases sans article")}, ${plural(modifiedQuantities, "quantité modifiée", "quantités modifiées")} dans les kits à créer.`}
+              {[
+                plural(toChooseCount, "case sans article", "cases sans article"),
+                toCheckCount > 0
+                  ? plural(toCheckCount, "case à vérifier (article du modèle, autre dimension)", "cases à vérifier (article du modèle, autre dimension)")
+                  : null,
+                `${plural(modifiedQuantities, "quantité modifiée", "quantités modifiées")} dans les kits à créer.`,
+              ].filter(Boolean).join(", ")}
             </p>
           ) : null}
           {submitError ? <Alert variant="danger">{submitError}</Alert> : null}

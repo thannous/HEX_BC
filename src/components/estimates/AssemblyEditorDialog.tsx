@@ -16,8 +16,10 @@ import { cn } from "@/lib/utils";
 import {
   countLinesWithoutReferencePrice,
   hasArticleReferencePrice,
+  isArticleToChooseLine,
   laborHoursForQuantity,
   readArticleLayingValues,
+  roundedLaborHoursNote,
   type ArticleLayingValues,
   type AssemblyLinkedArticle,
 } from "@/lib/estimates/assembly-article-link";
@@ -293,12 +295,17 @@ function isBlankItem(item: AssemblyDraftItem) {
  */
 function roundedArticleHoursNote(item: AssemblyDraftItem) {
   if (item.productId === null || item.laborHoursPerUnit === null) return null;
-  const quantity = readLineQuantity(item);
-  const { hours, inexact } = laborHoursForQuantity(item.laborHoursPerUnit, quantity);
-  if (!inexact) return null;
-  const format = (value: number) => value.toLocaleString("fr-FR", { maximumFractionDigits: 4 });
-  if (quantity === 0) return "Quantité 0 : le temps de pose de l’article n’est pas repris.";
-  return `Temps MO arrondi au millième d’heure : ${format(hours / quantity)} h par unité au lieu de ${format(item.laborHoursPerUnit)}. Ajustez la quantité ou les heures.`;
+  return roundedLaborHoursNote(item.laborHoursPerUnit, readLineQuantity(item));
+}
+
+/** A draft line as the « sans prix de référence » count and the « à choisir » mark read it. */
+function toCountedLine(item: AssemblyDraftItem) {
+  return {
+    linked_article: item.linkedArticle,
+    product_id: item.productId,
+    unit_cost_ht_cents: Math.round(Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100),
+    source_metadata: item.sourceMetadata,
+  };
 }
 
 /** « Délier »: a free line that keeps the values it had. */
@@ -808,14 +815,7 @@ export function AssemblyEditorDialog({
   }, [initialValue]);
 
   const modalTitle = isEditMode ? "Modifier l'ouvrage" : "Nouvel ouvrage";
-  const linesWithoutReferencePrice = countLinesWithoutReferencePrice(
-    items.map((item) => ({
-      linked_article: item.linkedArticle,
-      product_id: item.productId,
-      unit_cost_ht_cents: Math.round(Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100),
-      source_metadata: item.sourceMetadata,
-    }))
-  );
+  const linesWithoutReferencePrice = countLinesWithoutReferencePrice(items.map(toCountedLine));
   const assemblyMetricsById = useMemo(() => {
     const metrics = new Map<
       string,
@@ -1193,6 +1193,11 @@ export function AssemblyEditorDialog({
                           disabled={isSubmitting}
                           onUnlink={() => updateItem(index, UNLINKED)}
                         />
+                      ) : null}
+                      {isArticleToChooseLine(toCountedLine(item)) ? (
+                        <p className="px-2 pb-1 text-xs font-medium text-warning">
+                          Article à choisir : liez la ligne à un article du catalogue ou saisissez son coût.
+                        </p>
                       ) : null}
                       {roundedArticleHoursNote(item) ? (
                         <p className="px-2 pb-1 text-xs font-medium text-warning">{roundedArticleHoursNote(item)}</p>

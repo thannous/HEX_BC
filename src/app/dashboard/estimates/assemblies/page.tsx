@@ -38,8 +38,13 @@ import type { DimensionVariantsCreation } from "@/lib/estimates/assembly-dimensi
 
 /** What the library says after « Décliner sur d'autres dimensions »: the kits created, then those that were not. */
 function describeDimensionVariants(outcome: DimensionVariantsCreation) {
+  const rounded = outcome.created.flatMap((kit) =>
+    kit.rounded_hours.map((line) => `${kit.name}, ligne ${line.position} « ${line.title} »`)
+  );
   const created = outcome.created.length > 0
-    ? `${outcome.created.length} ${outcome.created.length > 1 ? "kits créés" : "kit créé"} : ${outcome.created.map((kit) => kit.name).join(", ")}.`
+    ? `${outcome.created.length} ${outcome.created.length > 1 ? "kits créés" : "kit créé"} : ${outcome.created.map((kit) => kit.name).join(", ")}.${
+      rounded.length > 0 ? ` Temps MO arrondi au millième d’heure : ${rounded.join(", ")} ; ajustez la quantité ou les heures dans ces kits.` : ""
+    }`
     : null;
   const notCreated = outcome.not_created.length > 0
     ? `${outcome.not_created.length > 1 ? "Non créés" : "Non créé"} : ${outcome.not_created

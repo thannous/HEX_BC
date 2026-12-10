@@ -95,7 +95,7 @@ describe("AssemblyDimensionVariantsDialog", () => {
   it("sends the kits kept, a modified quantity and a cell left to choose", async () => {
     const user = userEvent.setup();
     vi.mocked(createDimensionVariants).mockResolvedValue({
-      created: [{ id: "kit-15", name: "Réseau fictif DN15", dimension: "DN15" }],
+      created: [{ id: "kit-15", name: "Réseau fictif DN15", dimension: "DN15", rounded_hours: [] }],
       not_created: [],
     });
     const { onCreated } = renderDialog();
@@ -122,7 +122,7 @@ describe("AssemblyDimensionVariantsDialog", () => {
       }],
     });
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith({
-      created: [{ id: "kit-15", name: "Réseau fictif DN15", dimension: "DN15" }],
+      created: [{ id: "kit-15", name: "Réseau fictif DN15", dimension: "DN15", rounded_hours: [] }],
       not_created: [],
     }));
   });
@@ -151,5 +151,84 @@ describe("AssemblyDimensionVariantsDialog", () => {
     renderDialog();
     expect(await screen.findByText(/aucune ligne n’est liée à un article/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Créer/ })).toBeNull();
+  });
+
+  describe("after review: a false sibling is worse than a cell to choose", () => {
+    const valve = (size: string) => article(`valve-${size}`, {
+      reference: `ROB-${size}`, workbook_source_reference: `Rob.FICT.${size}`, designation: `Robinet fictif DN${size}`, dimensions: `DN${size}`,
+    });
+    const withValve = [...lines, line("line-valve", { position: 4, title: "Robinet fictif DN15", product_id: "valve-15", unit_cost_ht_cents: 100 })];
+    const valveProposal = proposeDimensionVariants({
+      model: { id: "model", name: "Réseau fictif DN20" },
+      lines: withValve,
+      modelArticles: new Map([tube("20", 200), collar, support, valve("15")].map((entry) => [entry.id, entry])),
+      pool: [tube("15", 150), tube("20", 200), tube("25", 250), valve("15"), valve("20"), valve("25")],
+      takenNames: new Set(),
+    });
+
+    it("keeps the model's article of another size by default, flags it and counts it to check", async () => {
+      const user = userEvent.setup();
+      vi.mocked(fetchDimensionVariantProposal).mockResolvedValue(valveProposal);
+      renderDialog();
+      const grid = await screen.findByRole("table", { name: /Lignes du kit par dimension/ });
+
+      expect(within(grid).getAllByText("Article du modèle, autre dimension")).toHaveLength(2);
+      expect(within(grid).getAllByText("ROB-15")).toHaveLength(2);
+      // Not a cell to choose: only the collar's are.
+      expect(within(grid).getAllByText("À choisir")).toHaveLength(2);
+      expect(screen.getByText("2 cases sans article, 2 cases à vérifier (article du modèle, autre dimension), 0 quantité modifiée dans les kits à créer.")).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Changer l’article, ligne 4, DN25" }));
+      await user.click(screen.getByRole("button", { name: /Robinet fictif DN25 \(ROB-25\)/ }));
+      expect(within(grid).getAllByText("Article du modèle, autre dimension")).toHaveLength(1);
+
+      await user.click(screen.getByRole("button", { name: "Créer 2 kits" }));
+      await waitFor(() => expect(createDimensionVariants).toHaveBeenCalledTimes(1));
+      const [, input] = vi.mocked(createDimensionVariants).mock.calls[0];
+      expect(input.kits.map((kit) => kit.lines[3])).toEqual([
+        { model_item_id: "line-valve", product_id: "valve-15", quantity: 1 },
+        { model_item_id: "line-valve", product_id: "valve-25", quantity: 1 },
+      ]);
+    });
+
+    it("says the sub-ouvrages are repeated as they are and left out of the cost, and flags rounded hours on the cell", async () => {
+      const user = userEvent.setup();
+      vi.mocked(fetchDimensionVariantProposal).mockResolvedValue({
+        ...proposal,
+        articles: proposal.articles.map((entry) => (entry.id === "tube-25" ? { ...entry, labor_hours_per_unit: 0.3333 } : entry)),
+        members: [{ child_assembly_id: "child", name: "Calorifuge fictif DN20", quantity: 2 }],
+      });
+      renderDialog();
+      await screen.findByRole("table", { name: /Lignes du kit par dimension/ });
+
+      expect(screen.getByText("Sous-ouvrages repris tels quels dans chaque kit : Calorifuge fictif DN20 (× 2). Le déboursé affiché ne les compte pas.")).toBeTruthy();
+      const note = "Temps MO arrondi au millième d’heure : 0,3332 h par unité au lieu de 0,3333. Ajustez la quantité ou les heures.";
+      expect(screen.queryByText(note)).toBeNull();
+      const quantity = screen.getByRole("textbox", { name: "Quantité, ligne 1, DN25" });
+      await user.clear(quantity);
+      await user.type(quantity, "2,5");
+      expect(quantity.closest("td")?.textContent).toContain(note);
+    });
+
+    it("leaves to choose again a line a previous variant left to choose", async () => {
+      const variantLines = [
+        line("line-tube", { position: 1, title: "Tube fictif DN25", product_id: "tube-25", default_quantity: 2 }),
+        line("line-free", {
+          position: 2, title: "Collier fictif DN20 – DN25", product_id: null, unit_cost_ht_cents: 0,
+          source_metadata: { kind: "assembly_dimension_variant_line", dimension: "DN25", article_to_choose: true },
+        }),
+      ];
+      vi.mocked(fetchDimensionVariantProposal).mockResolvedValue(proposeDimensionVariants({
+        model: { id: "variant", name: "Réseau fictif DN25" },
+        lines: variantLines,
+        modelArticles: new Map([["tube-25", tube("25", 250)]]),
+        pool: [tube("20", 200), tube("25", 250)],
+        takenNames: new Set(),
+      }));
+      renderDialog();
+      const grid = await screen.findByRole("table", { name: /Lignes du kit par dimension/ });
+      expect(within(grid).getAllByText("À choisir")).toHaveLength(1);
+      expect(screen.getByText("1 case sans article, 0 quantité modifiée dans les kits à créer.")).toBeTruthy();
+    });
   });
 });

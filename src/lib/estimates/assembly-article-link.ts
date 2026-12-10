@@ -121,3 +121,15 @@ export function laborHoursForQuantity(hoursPerUnit: number, quantity: number) {
     inexact: remainder !== BigInt(0) || (thousandths === BigInt(0) && tenThousandths > BigInt(0)),
   };
 }
+
+/**
+ * What a line says when laborHoursForQuantity rounded its hours: the hours per unit it really keeps (h_mo / quantity),
+ * which is what an estimate reads. Null when nothing was rounded. Shared by the ouvrage editor and the size variants.
+ */
+export function roundedLaborHoursNote(hoursPerUnit: number, quantity: number) {
+  const { hours, inexact } = laborHoursForQuantity(hoursPerUnit, quantity);
+  if (!inexact) return null;
+  if (quantity === 0) return "Quantité 0 : le temps de pose de l’article n’est pas repris.";
+  const format = (value: number) => value.toLocaleString("fr-FR", { maximumFractionDigits: 4 });
+  return `Temps MO arrondi au millième d’heure : ${format(hours / quantity)} h par unité au lieu de ${format(hoursPerUnit)}. Ajustez la quantité ou les heures.`;
+}

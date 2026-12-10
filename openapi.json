@@ -24890,7 +24890,7 @@
           "Estimate Assemblies"
         ],
         "summary": "Proposer la déclinaison d'un kit sur d'autres dimensions",
-        "description": "Lit le kit modèle et propose ses déclinaisons, sans rien écrire. La dimension du modèle est la plus fréquente parmi les articles de ses lignes (première partie de products.dimensions) ; à égalité ou sans article dimensionné, unavailable_reason l'explique. Le frère d'un article dans une autre dimension est cherché parmi les articles actifs et validés de l'entreprise active : d'abord ceux dont le code d'origine (workbook_source_reference, forme « radical.dimension ») a le même radical, sinon ceux de même matériau et de même désignation une fois la dimension retirée. Les dimensions proposées sont celles où une ligne liée à un article de la dimension du modèle a un frère. Pour chaque ligne et dimension : found (un seul frère), to_choose (aucun ou plusieurs, jamais deviné) ou same (ligne sans article, ou article sans dimension, reprise telle quelle). Le nom proposé remplace la dimension du modèle dans son nom (sinon « nom – dimension ») ; name_taken signale un nom déjà pris. Réservé aux administrateurs et aux chiffreurs.",
+        "description": "Lit le kit modèle et propose ses déclinaisons, sans rien écrire. La dimension du modèle est la plus fréquente parmi les articles de ses lignes (première partie de products.dimensions), une égalité étant tranchée par la seule de ces dimensions que son nom écrit ; sinon, ou sans article dimensionné, unavailable_reason l'explique. Le frère d'un article dans une autre dimension est cherché parmi les articles actifs et validés de l'entreprise active, dans la même unité : d'abord ceux dont le code d'origine (workbook_source_reference, forme « radical.dimension », le suffixe ayant les chiffres de la dimension de l'article) a le même radical, sinon ceux de même matériau, renseigné des deux côtés, et de même désignation une fois la dimension retirée. Les dimensions proposées sont celles où une ligne liée à un article de la dimension du modèle a un frère. Pour chaque ligne et dimension : found (un seul frère), to_choose (aucun ou plusieurs, jamais deviné ; aussi une ligne libre laissée « à choisir » par une déclinaison précédente), other_dimension (article du modèle dans une autre dimension que le kit, gardé par défaut et à vérifier, jamais remplacé automatiquement) ou same (ligne sans article, ou article sans dimension, reprise telle quelle). members liste les sous-ouvrages, repris tels quels. Le nom proposé remplace la dimension du modèle dans son nom (sinon « nom – dimension ») ; name_taken signale un nom déjà pris. Réservé aux administrateurs et aux chiffreurs.",
         "parameters": [
           {
             "name": "assemblyId",
@@ -24980,7 +24980,7 @@
           "Estimate Assemblies"
         ],
         "summary": "Créer les kits déclinés d'un kit modèle",
-        "description": "Crée un ouvrage indépendant par kit demandé, un à un, comme la création d'ouvrage (replace_estimate_assembly_contents) : unité, description et sous-ouvrages du modèle, sans son code. Chaque article envoyé est relu dans l'entreprise active ; un article autre que celui de la ligne du modèle doit être actif et validé, sinon 400 et rien n'est créé. Une ligne liée à un autre article prend sa désignation, son unité, son prix de référence et ses valeurs de pose quand il les porte (heures = heures par unité × quantité, au millième ; rôle seulement s'il est un rôle de l'utilisateur), sinon celles de la ligne modèle (heures du modèle rapportées à la quantité). Une ligne liée du modèle envoyée sans article devient une ligne libre à 0 € « titre – dimension », marquée source_metadata.article_to_choose et comptée sans prix de référence. Chaque kit porte seulement l'étiquette source_metadata.dimension_family { key, dimension }, key étant celle du modèle ou son identifiant ; le modèle la reçoit à la première création. Un nom déjà pris ou une écriture refusée est rapporté dans not_created, les autres kits restent créés. Réservé aux administrateurs et aux chiffreurs.",
+        "description": "Crée un ouvrage indépendant par kit demandé, un à un, comme la création d'ouvrage (replace_estimate_assembly_contents) : unité, description et sous-ouvrages du modèle, sans son code. Les dimensions proposées sont recalculées : une dimension hors de cette liste, celle du modèle ou deux fois la même donne 400 et rien n'est créé. Chaque article envoyé est relu dans l'entreprise active ; un article autre que celui de la ligne du modèle doit être actif et validé, sinon 400 et rien n'est créé. Une ligne liée à un autre article prend sa désignation, son unité, son prix de référence et ses valeurs de pose quand il les porte (heures = heures par unité × quantité, au millième ; rôle seulement s'il est un rôle de l'utilisateur), sinon celles de la ligne modèle (heures du modèle rapportées à la quantité). Une ligne liée du modèle envoyée sans article, ou une ligne libre « à choisir » du modèle, devient une ligne libre à 0 € « titre – dimension », marquée source_metadata.article_to_choose et comptée sans prix de référence. rounded_hours liste, par kit créé, les lignes dont le temps MO a été arrondi au millième d'heure. Chaque kit porte seulement l'étiquette source_metadata.dimension_family { key, dimension }, key étant celle du modèle ou son identifiant ; le modèle la reçoit à la première création s'il n'en a pas (relu juste avant l'écriture ; un échec est journalisé, les kits restent créés). Un nom déjà pris ou une écriture refusée est rapporté dans not_created, les autres kits restent créés. Réservé aux administrateurs et aux chiffreurs.",
         "parameters": [
           {
             "name": "assemblyId",
@@ -117470,7 +117470,7 @@
                         "copied",
                         "declined"
                       ],
-                      "description": "copied : ligne sans article, ou article sans dimension, reprise telle quelle ; declined : article à décliner."
+                      "description": "copied : ligne sans article, ou article sans dimension, reprise telle quelle ; declined : article dimensionné, ou ligne libre laissée « à choisir » par une déclinaison précédente, dont l'article se choisit dans chaque kit."
                     },
                     "cells": {
                       "type": "array",
@@ -117485,9 +117485,10 @@
                             "enum": [
                               "same",
                               "found",
-                              "to_choose"
+                              "to_choose",
+                              "other_dimension"
                             ],
-                            "description": "same : ligne du modèle ; found : un seul article frère ; to_choose : aucun ou plusieurs, jamais deviné."
+                            "description": "same : ligne du modèle ; found : un seul article frère ; to_choose : aucun ou plusieurs, jamais deviné ; other_dimension : l'article du modèle est dans une autre dimension que le kit (réduction, robinet DN15 d'un kit DN20), gardé par défaut et à vérifier, jamais remplacé automatiquement (candidate_ids : ses frères dans les autres dimensions)."
                           },
                           "product_id": {
                             "type": [
@@ -117745,6 +117746,30 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "members": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "child_assembly_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "child_assembly_id",
+                    "name",
+                    "quantity"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Sous-ouvrages du modèle, repris tels quels dans chaque kit ; le déboursé de la grille ne les compte pas."
               }
             },
             "required": [
@@ -117753,7 +117778,8 @@
               "dimensions",
               "lines",
               "model_lines",
-              "articles"
+              "articles",
+              "members"
             ],
             "additionalProperties": false
           }
@@ -117778,7 +117804,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 100,
-                  "description": "Dimension du kit, telle que la proposition l'écrit (label)."
+                  "description": "Dimension du kit, l'une de celles que la proposition liste (label) ; une autre, celle du modèle ou deux fois la même : 400."
                 },
                 "name": {
                   "type": "string",
@@ -117867,12 +117893,39 @@
                     },
                     "dimension": {
                       "type": "string"
+                    },
+                    "rounded_hours": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "title",
+                          "message"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Lignes dont le temps MO a été arrondi au millième d'heure (heures par unité réellement retenues dans message)."
                     }
                   },
                   "required": [
                     "id",
                     "name",
-                    "dimension"
+                    "dimension",
+                    "rounded_hours"
                   ],
                   "additionalProperties": false
                 }

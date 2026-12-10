@@ -35,7 +35,7 @@ describe("/api/estimates/assemblies/{assemblyId}/dimension-variants", () => {
   });
 
   it("creates the kits kept and returns those created and those not", async () => {
-    const outcome = { created: [{ id: "kit-25", name: "Réseau fictif DN25", dimension: "DN25" }], not_created: [] };
+    const outcome = { created: [{ id: "kit-25", name: "Réseau fictif DN25", dimension: "DN25", rounded_hours: [] }], not_created: [] };
     vi.mocked(createDimensionVariants).mockResolvedValue(outcome);
     const body = { kits: [{ dimension: "DN25", name: " Réseau fictif DN25 ", lines: [{ model_item_id: LINE, product_id: null, quantity: 2 }] }] };
 

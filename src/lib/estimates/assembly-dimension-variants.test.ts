@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { roundedLaborHoursNote } from "@/lib/estimates/assembly-article-link";
 import {
   articleDimension,
   buildVariantItems,
@@ -193,8 +194,11 @@ describe("proposeDimensionVariants", () => {
       { dimension: "dn15", status: "found", product_id: "elbow-15", candidate_ids: ["elbow-15"] },
       { dimension: "dn25", status: "to_choose", product_id: null, candidate_ids: ["elbow-25", "elbow-25-bis"] },
     ]);
-    // An exception (a reduction) is never guessed.
-    expect(cells["line-reduction"].cells.map((cell) => cell.status)).toEqual(["to_choose", "to_choose"]);
+    // An article of another size than the model's (a reduction) is never replaced: kept by default, to check.
+    expect(cells["line-reduction"].cells).toEqual([
+      { dimension: "dn15", status: "other_dimension", product_id: "reduction-20-15", candidate_ids: ["reduction-25-20"] },
+      { dimension: "dn25", status: "other_dimension", product_id: "reduction-20-15", candidate_ids: ["reduction-25-20"] },
+    ]);
     expect(cells["line-support"].treatment).toBe("copied");
     expect(cells["line-support"].cells.every((cell) => cell.status === "same" && cell.product_id === "support")).toBe(true);
     expect(cells["line-labor"].cells.every((cell) => cell.status === "same" && cell.product_id === null)).toBe(true);
@@ -231,7 +235,7 @@ describe("buildVariantItems", () => {
 
   it("takes the sibling's laying values when it carries them, else the model line's", () => {
     const sibling = tube("25", { labor_hours_per_unit: 0.125, labor_role_id: "role-article", default_k_fo: 1.13, default_k_mo: null });
-    const [tubeLine] = buildVariantItems({
+    const { items: [tubeLine] } = buildVariantItems({
       lines: [modelLines[0]],
       choices: new Map([["line-tube", { model_item_id: "line-tube", product_id: "tube-25", quantity: 3 }]]),
       articlesById: new Map([[sibling.id, sibling]]),
@@ -256,7 +260,7 @@ describe("buildVariantItems", () => {
 
   it("keeps the model's role when the article's is not one of the user's, and scales the model's hours", () => {
     const sibling = tube("25", { labor_role_id: "someone-else" });
-    const [tubeLine] = buildVariantItems({
+    const { items: [tubeLine] } = buildVariantItems({
       lines: [modelLines[0]],
       choices: new Map([["line-tube", { model_item_id: "line-tube", product_id: "tube-25", quantity: 4 }]]),
       articlesById: new Map([[sibling.id, sibling]]),
@@ -269,7 +273,7 @@ describe("buildVariantItems", () => {
   });
 
   it("copies the lines kept as they are and makes a free line of a cell left to choose", () => {
-    const items = buildVariantItems({
+    const { items } = buildVariantItems({
       lines: modelLines,
       choices: new Map([
         ["line-reduction", { model_item_id: "line-reduction", product_id: null, quantity: 1 }],
@@ -299,5 +303,182 @@ describe("dimensionFamilyTag", () => {
     expect(dimensionFamilyTag({ id: "model", source_metadata: {} }, "DN25")).toEqual({ key: "model", dimension: "DN25" });
     expect(dimensionFamilyTag({ id: "variant", source_metadata: { dimension_family: { key: "origin", dimension: "DN20" } } }, "DN32"))
       .toEqual({ key: "origin", dimension: "DN32" });
+  });
+});
+
+describe("review round: a false sibling is worse than a cell to choose", () => {
+  // A valve whose size is written « DN15 » only, in a DN20 kit; its siblings in DN20 and DN25.
+  const valve = (size: string, overrides: Partial<VariantArticle> = {}) =>
+    article(`valve-${size}`, {
+      workbook_source_reference: `Rob.FICT.${size}`,
+      designation: `Robinet fictif DN${size}`,
+      dimensions: `DN${size}`,
+      ...overrides,
+    });
+  const kitLines = [
+    line("line-tube", { position: 1, title: "Tube — Acier fictif DN20", unit: "ml", product_id: "tube-20", default_quantity: 2 }),
+    line("line-elbow", { position: 2, title: "Coude 90° — Acier fictif DN 20", product_id: "elbow-20" }),
+    line("line-valve", { position: 3, title: "Robinet fictif DN15", product_id: "valve-15" }),
+    line("line-reduction", { position: 4, title: "Réduction — Acier fictif 20>15", product_id: "reduction-20-15" }),
+  ];
+  const kitArticles = new Map([tube("20"), elbow("20"), valve("15"), reduction].map((entry) => [entry.id, entry]));
+  const kitPool = [
+    tube("20"), tube("25"), elbow("20"), elbow("25"),
+    valve("15"), valve("20"), valve("25"),
+    reduction, article("reduction-25-20", { workbook_source_reference: "Red.FICT.25>20", dimensions: "25>20" }),
+  ];
+
+  it("keeps by default the model's article of another size, flags it, and offers its siblings", () => {
+    const proposal = proposeDimensionVariants({
+      model: { id: "model", name: "Réseau fictif DN20" }, lines: kitLines, modelArticles: kitArticles, pool: kitPool, takenNames: new Set(),
+    });
+    expect(proposal.model.dimension?.label).toBe("DN20");
+    expect(proposal.dimensions.map((dimension) => dimension.label)).toEqual(["DN25"]);
+    const byId = Object.fromEntries(proposal.lines.map((entry) => [entry.model_item_id, entry]));
+    expect(byId["line-tube"].cells).toEqual([{ dimension: "dn25", status: "found", product_id: "tube-25", candidate_ids: ["tube-25"] }]);
+    // Never the DN25 valve in place of the DN15 one: the model's article stays, to check.
+    expect(byId["line-valve"].treatment).toBe("declined");
+    expect(byId["line-valve"].cells).toEqual([
+      { dimension: "dn25", status: "other_dimension", product_id: "valve-15", candidate_ids: ["valve-20", "valve-25"] },
+    ]);
+    expect(byId["line-reduction"].cells).toEqual([
+      { dimension: "dn25", status: "other_dimension", product_id: "reduction-20-15", candidate_ids: ["reduction-25-20"] },
+    ]);
+    // Left as proposed, the kit keeps the model's article on that line, never a free line at 0 €.
+    const { items } = buildVariantItems({
+      lines: kitLines,
+      choices: new Map(proposal.lines.map((entry) => [entry.model_item_id, { model_item_id: entry.model_item_id, product_id: entry.cells[0].product_id, quantity: entry.quantity }])),
+      articlesById: new Map([...kitPool].map((entry) => [entry.id, entry])),
+      laborRoleIds: new Set(),
+      dimensionLabel: "DN25",
+      modelAssemblyId: "model",
+    });
+    expect(items[2]).toMatchObject({ product_id: "valve-15", title: "Robinet fictif DN15", source_metadata: {} });
+    expect(items[3]).toMatchObject({ product_id: "reduction-20-15" });
+  });
+
+  it("settles a tie by the size the kit's name says, else stays unavailable", () => {
+    const tieLines = [kitLines[0], kitLines[2]];
+    expect(modelDimensionOf(tieLines, kitArticles, "Réseau fictif DN20").dimension?.label).toBe("DN20");
+    expect(modelDimensionOf(tieLines, kitArticles, "Réseau fictif dn 15").dimension?.label).toBe("DN15");
+    const unnamed = modelDimensionOf(tieLines, kitArticles, "Réseau fictif");
+    expect(unnamed.dimension).toBeNull();
+    expect(unnamed.reason).toContain("autant en DN15 qu’en DN20");
+    expect(modelDimensionOf(tieLines, kitArticles, "Réseau fictif DN15/DN20").dimension).toBeNull();
+    const proposal = proposeDimensionVariants({
+      model: { id: "model", name: "Réseau fictif DN20" }, lines: tieLines, modelArticles: kitArticles, pool: kitPool, takenNames: new Set(),
+    });
+    expect(proposal.unavailable_reason).toBeNull();
+    expect(proposal.model.dimension?.label).toBe("DN20");
+  });
+
+  function proposeOne(modelArticle: VariantArticle, pool: VariantArticle[]) {
+    return proposeDimensionVariants({
+      model: { id: "model", name: "Kit fictif" },
+      lines: [line("only", { product_id: modelArticle.id, unit: modelArticle.unit })],
+      modelArticles: new Map([[modelArticle.id, modelArticle]]),
+      pool: [modelArticle, ...pool],
+      takenNames: new Set(),
+    });
+  }
+
+  it("matches by material and designation only when both articles name their material", () => {
+    expect(proposeOne(elbow("20", { material: null }), [elbow("25", { material: null })]).dimensions).toEqual([]);
+    expect(proposeOne(elbow("20", { material: " " }), [elbow("25")]).dimensions).toEqual([]);
+    expect(proposeOne(elbow("20"), [elbow("25", { material: null })]).dimensions).toEqual([]);
+  });
+
+  it("never takes a sibling of another unit, by the code as by the designation", () => {
+    const byCode = proposeOne(tube("20"), [tube("25"), tube("25", { id: "tube-25-bar", unit: "barre" }), tube("32", { unit: "barre" })]);
+    expect(byCode.dimensions.map((dimension) => dimension.label)).toEqual(["DN25"]);
+    expect(byCode.lines[0].cells[0]).toMatchObject({ status: "found", product_id: "tube-25", candidate_ids: ["tube-25"] });
+    expect(proposeOne(elbow("20"), [elbow("25", { unit: "ml" })]).dimensions).toEqual([]);
+  });
+
+  it("reads a code's radical only when its suffix is the article's size", () => {
+    // A code whose suffix is not the size: not the same article by its code.
+    const wrongCandidate = tube("25", { workbook_source_reference: "Tub.FICT.40", designation: "Tube renforcé — Acier fictif DN25" });
+    expect(proposeOne(tube("20"), [wrongCandidate]).dimensions).toEqual([]);
+    const wrongModel = tube("20", { workbook_source_reference: "Tub.FICT.15" });
+    expect(proposeOne(wrongModel, [tube("25", { designation: "Tube renforcé — Acier fictif DN25" })]).dimensions).toEqual([]);
+    // Then the fallback by material and designation still applies.
+    expect(proposeOne(wrongModel, [tube("25")]).lines[0].cells[0]).toMatchObject({ status: "found", product_id: "tube-25" });
+    expect(proposeOne(tube("20"), [tube("25", { workbook_source_reference: "DB_All__Tub.FICT.25" })]).lines[0].cells[0])
+      .toMatchObject({ status: "found" });
+  });
+
+  it("declines again a line left to choose, under a title of the new size", () => {
+    const toChoose = line("line-free", {
+      position: 2,
+      title: "Coude 90° — Acier fictif DN 20 – DN25",
+      product_id: null,
+      unit_cost_ht_cents: 0,
+      source_metadata: { kind: "assembly_dimension_variant_line", model_assembly_id: "first", model_item_id: "x", dimension: "DN25", article_to_choose: true },
+    });
+    const variantLines = [line("line-tube", { position: 1, product_id: "tube-25", unit: "ml" }), toChoose];
+    const proposal = proposeDimensionVariants({
+      model: { id: "variant", name: "Réseau fictif DN25" },
+      lines: variantLines,
+      modelArticles: new Map([["tube-25", tube("25")]]),
+      pool: [tube("25"), tube("32")],
+      takenNames: new Set(),
+    });
+    expect(proposal.lines[1]).toMatchObject({ treatment: "declined", cells: [{ dimension: "dn32", status: "to_choose", product_id: null, candidate_ids: [] }] });
+    const { items } = buildVariantItems({
+      lines: variantLines,
+      choices: new Map(),
+      articlesById: new Map([["tube-25", tube("25")]]),
+      laborRoleIds: new Set(),
+      dimensionLabel: "DN32",
+      modelAssemblyId: "variant",
+    });
+    expect(items[1]).toMatchObject({
+      title: "Coude 90° — Acier fictif DN 20 – DN32",
+      product_id: null,
+      unit_cost_ht_cents: 0,
+      source_metadata: { kind: "assembly_dimension_variant_line", model_assembly_id: "variant", model_item_id: "line-free", dimension: "DN32", article_to_choose: true },
+    });
+  });
+
+  it("reports the lines whose hours were rounded, with the hours per unit really kept", () => {
+    const sibling = tube("25", { labor_hours_per_unit: 0.3333 });
+    const { items, roundedHours } = buildVariantItems({
+      lines: [modelLines[0], modelLines[1]],
+      choices: new Map([
+        ["line-tube", { model_item_id: "line-tube", product_id: "tube-25", quantity: 2.5 }],
+        ["line-elbow", { model_item_id: "line-elbow", product_id: "elbow-20", quantity: 4 }],
+      ]),
+      articlesById: new Map([[sibling.id, sibling]]),
+      laborRoleIds: new Set(),
+      dimensionLabel: "DN25",
+      modelAssemblyId: "model",
+    });
+    expect(items[0].h_mo).toBe(0.833);
+    expect(roundedHours).toEqual([{
+      model_item_id: "line-tube",
+      position: 1,
+      title: "Tube — Acier fictif DN25",
+      message: "Temps MO arrondi au millième d’heure : 0,3332 h par unité au lieu de 0,3333. Ajustez la quantité ou les heures.",
+    }]);
+  });
+
+  it("lists the model's sub-ouvrages, kept as they are", () => {
+    const proposal = proposeDimensionVariants({
+      model: { id: "model", name: "Réseau EC fictif DN20" },
+      lines: modelLines,
+      modelArticles,
+      pool: [tube("20"), tube("25")],
+      takenNames: new Set(),
+      members: [{ child_assembly_id: "child", name: "Calorifuge fictif DN20", quantity: 2 }],
+    });
+    expect(proposal.members).toEqual([{ child_assembly_id: "child", name: "Calorifuge fictif DN20", quantity: 2 }]);
+  });
+});
+
+describe("roundedLaborHoursNote", () => {
+  it("is the editor's wording, null when nothing is rounded", () => {
+    expect(roundedLaborHoursNote(0.25, 4)).toBeNull();
+    expect(roundedLaborHoursNote(0.3333, 2.5)).toBe("Temps MO arrondi au millième d’heure : 0,3332 h par unité au lieu de 0,3333. Ajustez la quantité ou les heures.");
+    expect(roundedLaborHoursNote(0.5, 0)).toBe("Quantité 0 : le temps de pose de l’article n’est pas repris.");
   });
 });

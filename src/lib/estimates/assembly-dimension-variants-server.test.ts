@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/read-all", () => import("@/test/complete-reads-fixture"));
 vi.mock("@/lib/estimates/server-context", () => ({ getAuthenticatedContext: vi.fn() }));
@@ -31,6 +31,7 @@ const TUBE_25 = "00000000-0000-4000-8000-0000000000b2";
 const TUBE_32 = "00000000-0000-4000-8000-0000000000b3";
 const SUPPORT = "00000000-0000-4000-8000-0000000000b4";
 const DRAFT = "00000000-0000-4000-8000-0000000000b5";
+const TUBE_40 = "00000000-0000-4000-8000-0000000000b6";
 
 function product(id: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -47,14 +48,19 @@ const products = [
   tube(TUBE_20, "20"),
   tube(TUBE_25, "25", { labor_hours_per_unit: "0.2500", default_k_fo: "1.130000" }),
   tube(TUBE_32, "32"),
+  tube(TUBE_40, "40"),
   product(SUPPORT, { designation: "Support fictif" }),
-  tube(DRAFT, "40", { catalogue_status: "draft" }),
+  tube(DRAFT, "50", { catalogue_status: "draft" }),
   // Another company's article: never read.
   tube("other-tenant", "50", { tenant_id: "tenant-2" }),
 ];
 
 type Filter = { column: string; op: string; value: unknown };
 const calls: Array<{ table: string; filters: Filter[]; update?: unknown }> = [];
+// The model as the database holds it when the family label is written, and the errors the next writes meet.
+const database: { modelMetadata: Record<string, unknown>; modelReadError: unknown; modelUpdateError: unknown } = {
+  modelMetadata: {}, modelReadError: null, modelUpdateError: null,
+};
 
 function rowsFor(table: string, filters: Filter[]) {
   const matches = (row: Record<string, unknown>) => filters.every(({ column, op, value }) => {
@@ -65,7 +71,12 @@ function rowsFor(table: string, filters: Filter[]) {
     return true;
   });
   if (table === "products") return products.filter(matches);
-  if (table === "estimate_assemblies") return [{ id: "existing", name: "Réseau fictif DN32" }, { id: MODEL, name: "Réseau fictif DN20" }].filter(matches);
+  if (table === "estimate_assemblies") {
+    return [
+      { id: "existing", name: "Réseau fictif DN32", source_metadata: {} },
+      { id: MODEL, name: "Réseau fictif DN20", source_metadata: database.modelMetadata },
+    ].filter(matches);
+  }
   if (table === "labor_roles") return [{ id: "role-1", user_id: "user-1", is_active: true }].filter(matches);
   return [];
 }
@@ -83,9 +94,15 @@ function fakeSupabase() {
         not: (column: string, op: string, value: unknown) => { call.filters.push({ column, op: `not.${op}.${String(value)}`, value }); return builder; },
         order: () => builder,
         range: () => builder,
+        maybeSingle: () => Promise.resolve(table === "estimate_assemblies" && database.modelReadError
+          ? { data: null, error: database.modelReadError }
+          : { data: rowsFor(table, call.filters)[0] ?? null, error: null }),
         then: (resolve: (value: unknown) => unknown) => {
-          const data = call.update ? null : rowsFor(table, call.filters);
-          return Promise.resolve({ data, error: null, count: data?.length ?? 0 }).then(resolve);
+          if (call.update) {
+            return Promise.resolve({ data: null, error: table === "estimate_assemblies" ? database.modelUpdateError : null }).then(resolve);
+          }
+          const data = rowsFor(table, call.filters);
+          return Promise.resolve({ data, error: null, count: data.length }).then(resolve);
         },
       };
       return builder;
@@ -104,6 +121,7 @@ function modelLine(id: string, overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   calls.length = 0;
+  Object.assign(database, { modelMetadata: { kind: "costing_workbook_kit" }, modelReadError: null, modelUpdateError: null });
   vi.mocked(getAuthenticatedContext).mockResolvedValue({
     supabase: fakeSupabase(), tenantId: TENANT, userId: "user-1", tenantRole: "engineer",
   } as never);
@@ -117,7 +135,9 @@ beforeEach(() => {
   ] as never);
   vi.mocked(loadEstimateAssemblyMembers).mockResolvedValue([] as never);
   vi.mocked(createEstimateAssembly).mockReset();
+  vi.mocked(createEstimateAssembly).mockImplementation(async (input) => ({ assembly: { id: `created-${input.name}`, name: input.name } }) as never);
 });
+afterEach(() => vi.restoreAllMocks());
 
 describe("getDimensionVariantProposal", () => {
   it("reads the active company's validated articles only and flags a name already taken", async () => {
@@ -126,14 +146,27 @@ describe("getDimensionVariantProposal", () => {
     expect(proposal.dimensions.map(({ label, name, name_taken }) => ({ label, name, name_taken }))).toEqual([
       { label: "DN25", name: "Réseau fictif DN25", name_taken: false },
       { label: "DN32", name: "Réseau fictif DN32", name_taken: true },
+      { label: "DN40", name: "Réseau fictif DN40", name_taken: false },
     ]);
-    expect(proposal.lines[0].cells.map((cell) => cell.product_id)).toEqual([TUBE_25, TUBE_32]);
+    expect(proposal.lines[0].cells.map((cell) => cell.product_id)).toEqual([TUBE_25, TUBE_32, TUBE_40]);
     for (const call of calls) expect(call.filters).toContainEqual({ column: "tenant_id", op: "eq", value: TENANT });
     const pool = calls.find((call) => call.table === "products" && call.filters.some((filter) => filter.column === "catalogue_status"));
     expect(pool?.filters).toEqual(expect.arrayContaining([
       { column: "is_active", op: "eq", value: true },
       { column: "catalogue_status", op: "eq", value: "validated" },
     ]));
+  });
+
+  it("names the model's sub-ouvrages, repeated as they are in each kit", async () => {
+    vi.mocked(loadEstimateAssemblyMembers).mockResolvedValue([
+      { child_assembly_id: "child-1", quantity: 2, position: 1, child_assembly: { id: "child-1", name: "Calorifuge fictif DN20" } },
+      { child_assembly_id: "child-2", quantity: 1, position: 2, child_assembly: null },
+    ] as never);
+    const proposal = await getDimensionVariantProposal(MODEL);
+    expect(proposal.members).toEqual([
+      { child_assembly_id: "child-1", name: "Calorifuge fictif DN20", quantity: 2 },
+      { child_assembly_id: "child-2", name: "Ouvrage indisponible", quantity: 1 },
+    ]);
   });
 
   it("refuses a reader who cannot write ouvrages", async () => {
@@ -170,7 +203,7 @@ describe("createDimensionVariants", () => {
       ],
     });
 
-    expect(result.created).toEqual([{ id: "created-Réseau fictif DN25", name: "Réseau fictif DN25", dimension: "DN25" }]);
+    expect(result.created).toEqual([{ id: "created-Réseau fictif DN25", name: "Réseau fictif DN25", dimension: "DN25", rounded_hours: [] }]);
     expect(result.not_created).toEqual([
       { name: "Réseau fictif DN32", dimension: "DN32", reason: "name_taken", message: expect.any(String) },
       { name: "Réseau fictif DN40 bis", dimension: "DN40", reason: "write_failed", message: "Écriture refusée." },
@@ -204,13 +237,69 @@ describe("createDimensionVariants", () => {
   });
 
   it("refuses an article of another company or a draft article before creating anything", async () => {
-    await expect(createDimensionVariants(MODEL, { kits: [kit("DN50", "Réseau fictif DN50", "other-tenant")] }))
+    await expect(createDimensionVariants(MODEL, { kits: [kit("DN25", "Réseau fictif DN25", "other-tenant")] }))
       .rejects.toMatchObject({ code: "DIMENSION_VARIANT_ARTICLE_NOT_FOUND" });
-    await expect(createDimensionVariants(MODEL, { kits: [kit("DN40", "Réseau fictif DN40", DRAFT)] }))
+    await expect(createDimensionVariants(MODEL, { kits: [kit("DN25", "Réseau fictif DN25", DRAFT)] }))
       .rejects.toMatchObject({ code: "DIMENSION_VARIANT_ARTICLE_UNAVAILABLE" });
     await expect(createDimensionVariants(MODEL, {
       kits: [{ dimension: "DN25", name: "Réseau fictif DN25", lines: [{ model_item_id: "00000000-0000-4000-8000-0000000000ff", product_id: null, quantity: 1 }] }],
     })).rejects.toMatchObject({ code: "DIMENSION_VARIANT_LINE_UNKNOWN" });
     expect(createEstimateAssembly).not.toHaveBeenCalled();
+  });
+
+  it("refuses a size it does not propose, the model's own or the same size twice, before creating anything", async () => {
+    await expect(createDimensionVariants(MODEL, { kits: [kit("DN50", "Réseau fictif DN50", TUBE_25)] }))
+      .rejects.toMatchObject({ status: 400, code: "DIMENSION_VARIANT_DIMENSION_UNKNOWN" });
+    await expect(createDimensionVariants(MODEL, { kits: [kit("dn 20", "Réseau fictif bis", TUBE_20)] }))
+      .rejects.toMatchObject({ status: 400, code: "DIMENSION_VARIANT_DIMENSION_MODEL" });
+    await expect(createDimensionVariants(MODEL, { kits: [kit("DN25", "Réseau fictif DN25", TUBE_25), kit("dn25", "Réseau fictif DN25 bis", TUBE_25)] }))
+      .rejects.toMatchObject({ status: 400, code: "DIMENSION_VARIANT_DIMENSION_DUPLICATE" });
+    expect(createEstimateAssembly).not.toHaveBeenCalled();
+  });
+
+  it("writes the size the proposal spells and reports the lines whose hours were rounded", async () => {
+    const result = await createDimensionVariants(MODEL, {
+      kits: [{ ...kit("dn 25", "Réseau fictif DN25", TUBE_25), lines: [
+        { model_item_id: LINE_TUBE, product_id: TUBE_25, quantity: 0.333 },
+        { model_item_id: LINE_SUPPORT, product_id: SUPPORT, quantity: 3 },
+      ] }],
+    });
+    expect(result.created).toEqual([{
+      id: "created-Réseau fictif DN25",
+      name: "Réseau fictif DN25",
+      dimension: "DN25",
+      rounded_hours: [{
+        position: 1,
+        title: "Tube fictif DN25",
+        message: "Temps MO arrondi au millième d’heure : 0,2492 h par unité au lieu de 0,25. Ajustez la quantité ou les heures.",
+      }],
+    }]);
+    expect(vi.mocked(createEstimateAssembly).mock.calls[0][1]).toEqual({ sourceMetadata: { dimension_family: { key: MODEL, dimension: "DN25" } } });
+  });
+
+  it("reads the model again before labelling it, and leaves a label written meanwhile", async () => {
+    database.modelMetadata = { kind: "costing_workbook_kit", dimension_family: { key: "origin", dimension: "DN20" }, note: "écrite entre-temps" };
+    const result = await createDimensionVariants(MODEL, { kits: [kit("DN25", "Réseau fictif DN25", TUBE_25)] });
+    expect(result.created).toHaveLength(1);
+    expect(calls.find((call) => call.table === "estimate_assemblies" && call.update)).toBeUndefined();
+  });
+
+  it("keeps the kits created and logs a failed label read or write", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    database.modelUpdateError = { code: "42501", message: "refusé" };
+    const written = await createDimensionVariants(MODEL, { kits: [kit("DN25", "Réseau fictif DN25", TUBE_25)] });
+    expect(written.created).toHaveLength(1);
+    expect(calls.find((call) => call.table === "estimate_assemblies" && call.update)?.update).toEqual({
+      source_metadata: { kind: "costing_workbook_kit", dimension_family: { key: MODEL, dimension: "DN20" } },
+    });
+    expect(log).toHaveBeenCalledWith("estimate.assembly.dimension_family_label_failed", expect.objectContaining({ assembly_id: MODEL }));
+
+    log.mockClear();
+    calls.length = 0;
+    Object.assign(database, { modelReadError: { code: "57014", message: "délai dépassé" }, modelUpdateError: null });
+    const read = await createDimensionVariants(MODEL, { kits: [kit("DN40", "Réseau fictif DN40", TUBE_40)] });
+    expect(read.created).toHaveLength(1);
+    expect(calls.find((call) => call.table === "estimate_assemblies" && call.update)).toBeUndefined();
+    expect(log).toHaveBeenCalledWith("estimate.assembly.dimension_family_label_failed", expect.objectContaining({ assembly_id: MODEL }));
   });
 });

@@ -1,5 +1,10 @@
 import { workbookReferenceKey } from "@/lib/catalogue/costing-workbook";
-import { hasArticleReferencePrice, laborHoursForQuantity } from "@/lib/estimates/assembly-article-link";
+import {
+  hasArticleReferencePrice,
+  isArticleToChooseLine,
+  laborHoursForQuantity,
+  roundedLaborHoursNote,
+} from "@/lib/estimates/assembly-article-link";
 import { foldText, foldWords } from "@/lib/text/fold";
 
 /**
@@ -13,6 +18,9 @@ import { foldText, foldWords } from "@/lib/text/fold";
  * unless the wording already says it; `workbook_source_reference` is the workbook code, « radical.size »
  * (« Tub.I4se.15 ») for sized articles, but also « Col.CONS.1 » for an unsized one: the size of an article is
  * therefore always read in `dimensions`, the code only groups the articles of one radical.
+ *
+ * A false sibling (an article of another range taken for « the same in another size », with its price) is worse than a
+ * cell left to choose: whenever in doubt, the cell is never guessed.
  */
 
 /** The catalogue columns this module reads (products). */
@@ -66,8 +74,12 @@ export type VariantDimension = { key: string; label: string };
 
 export type VariantCell = {
   dimension: string;
-  /** same: the model line as it is; found: one sibling; to_choose: none or several, never guessed. */
-  status: "same" | "found" | "to_choose";
+  /**
+   * same: the model line as it is; found: one sibling; to_choose: none or several, never guessed; other_dimension: the
+   * model line's article has a size, not the model's (a DN15 valve in a DN20 kit, a reduction, a collar for two sizes):
+   * never replaced automatically, the model's article is kept by default and the cell is to check.
+   */
+  status: "same" | "found" | "to_choose" | "other_dimension";
   product_id: string | null;
   candidate_ids: string[];
 };
@@ -78,10 +90,16 @@ export type VariantLineProposal = {
   title: string;
   quantity: number | null;
   product_id: string | null;
-  /** copied: a line without article, or whose article has no size, repeated in each kit; declined: sized article. */
+  /**
+   * copied: a line without article, or whose article has no size, repeated in each kit; declined: a sized article,
+   * or a free line a previous variant left « à choisir », whose article the estimator may choose in each kit.
+   */
   treatment: "copied" | "declined";
   cells: VariantCell[];
 };
+
+/** A sub-ouvrage of the model: repeated as it is in each kit, never declined. */
+export type VariantMember = { child_assembly_id: string; name: string; quantity: number };
 
 export type DimensionVariantProposal = {
   model: { id: string; name: string; dimension: VariantDimension | null };
@@ -91,6 +109,8 @@ export type DimensionVariantProposal = {
   lines: VariantLineProposal[];
   model_lines: VariantModelLine[];
   articles: VariantArticleSummary[];
+  /** The model's sub-ouvrages, repeated as they are in each kit; the grid's cost leaves them out. */
+  members: VariantMember[];
 };
 
 /** What the estimator keeps for one line in one kit. */
@@ -99,12 +119,16 @@ export type VariantCellChoice = { model_item_id: string; product_id: string | nu
 /** A line of a kit created, as createEstimateAssembly takes it. */
 export type VariantItem = Omit<VariantModelLine, "id">;
 
+/** A line of a kit whose hours were rounded to the thousandth (laborHoursForQuantity inexact), and what it says. */
+export type VariantRoundedHours = { model_item_id: string; position: number; title: string; message: string };
+
 export const VARIANT_LINE_KIND = "assembly_dimension_variant_line";
 export const DIMENSION_FAMILY_KEY = "dimension_family";
 const MAX_CANDIDATES = 20;
 const MAX_ASSEMBLY_NAME_LENGTH = 160;
 
-function dimensionKey(label: string) {
+/** The comparison form of a size: case, accents and spaces aside. */
+export function dimensionKey(label: string) {
   return foldText(label).replace(/\s+/g, "");
 }
 
@@ -122,6 +146,30 @@ export function referenceRadical(reference: string | null): string | null {
   const cut = key.lastIndexOf(".");
   if (cut <= 0 || !/^\d/.test(key.slice(cut + 1))) return null;
   return key.slice(0, cut);
+}
+
+/** The digits of a text, in order: « DN15 » and « .15 » both give « 15 », « 25x20 » gives « 2520 ». */
+function digitsOf(value: string) {
+  return value.replace(/\D/g, "");
+}
+
+/**
+ * The radical of an article's workbook code, only when the code's suffix is the article's size (its digits are the
+ * size's: « .15 » for « DN15 »); otherwise the code does not say the article's size and groups nothing.
+ */
+function sizedRadical(article: VariantArticle): string | null {
+  const dimension = articleDimension(article);
+  const radical = referenceRadical(article.workbook_source_reference);
+  if (!dimension || !radical) return null;
+  const suffix = workbookReferenceKey(article.workbook_source_reference!).slice(radical.length + 1);
+  const digits = digitsOf(suffix);
+  return digits !== "" && digits === digitsOf(dimension.label) ? radical : null;
+}
+
+/** Two articles sold in the same unit; an article without unit is never the sibling of another. */
+function sameUnit(left: VariantArticle, right: VariantArticle) {
+  const key = (unit: string | null) => foldText(unit ?? "").replace(/\s+/g, "");
+  return key(left.unit) !== "" && key(left.unit) === key(right.unit);
 }
 
 /** Folded words, « dn 20 » written as « dn20 ». */
@@ -146,9 +194,11 @@ export function designationStem(article: Pick<VariantArticle, "designation" | "d
 
 type SiblingIndex = { byRadical: Map<string, VariantArticle[]>; byStem: Map<string, VariantArticle[]> };
 
+/** Same material and same designation once the size is removed; only when the article names its material. */
 function stemKey(article: VariantArticle) {
+  const material = sizeWords(article.material ?? "");
   const stem = designationStem(article);
-  return stem ? `${sizeWords(article.material ?? "")}|${stem}` : null;
+  return material && stem ? `${material}|${stem}` : null;
 }
 
 function push<Value>(map: Map<string, Value[]>, key: string, value: Value) {
@@ -161,7 +211,7 @@ function indexSiblingPool(pool: readonly VariantArticle[]): SiblingIndex {
   const index: SiblingIndex = { byRadical: new Map(), byStem: new Map() };
   for (const article of pool) {
     if (!articleDimension(article)) continue;
-    const radical = referenceRadical(article.workbook_source_reference);
+    const radical = sizedRadical(article);
     if (radical) push(index.byRadical, radical, article);
     const stem = stemKey(article);
     if (stem) push(index.byStem, stem, article);
@@ -171,24 +221,29 @@ function indexSiblingPool(pool: readonly VariantArticle[]): SiblingIndex {
 
 /**
  * The sized articles that are the same article as this one: by the radical of its workbook code when other articles
- * share it, else by the same material and the same designation once the size is removed.
+ * share it (each code's suffix being its article's size), else by the same material, both named, and the same
+ * designation once the size is removed. Either way, a sibling is sold in the same unit.
  */
 function familyOf(article: VariantArticle, index: SiblingIndex): VariantArticle[] {
-  const radical = referenceRadical(article.workbook_source_reference);
+  const radical = sizedRadical(article);
   const byRadical = radical ? index.byRadical.get(radical) ?? [] : [];
-  if (byRadical.some((other) => other.id !== article.id)) return byRadical;
   const stem = stemKey(article);
-  return stem ? index.byStem.get(stem) ?? [] : [];
+  const family = byRadical.some((other) => other.id !== article.id) ? byRadical : stem ? index.byStem.get(stem) ?? [] : [];
+  return family.filter((other) => other.id === article.id || sameUnit(other, article));
 }
 
 function compareLabels(left: string, right: string) {
   return left.localeCompare(right, "fr", { numeric: true, sensitivity: "base" });
 }
 
-/** The model's size: the most frequent among its linked articles; otherwise why it is not deduced. */
+/**
+ * The model's size: the most frequent among its linked articles, a tie settled by the one size the kit's name says;
+ * otherwise why it is not deduced.
+ */
 export function modelDimensionOf(
   lines: readonly Pick<VariantModelLine, "product_id">[],
-  articlesById: ReadonlyMap<string, VariantArticle>
+  articlesById: ReadonlyMap<string, VariantArticle>,
+  modelName = ""
 ): { dimension: VariantDimension; reason: null } | { dimension: null; reason: string } {
   const counts = new Map<string, { dimension: VariantDimension; count: number }>();
   for (const line of lines) {
@@ -206,14 +261,15 @@ export function modelDimensionOf(
     };
   }
   const best = Math.max(...[...counts.values()].map((entry) => entry.count));
-  const top = [...counts.values()].filter((entry) => entry.count === best).map((entry) => entry.dimension.label).sort(compareLabels);
-  if (top.length > 1) {
-    return {
-      dimension: null,
-      reason: `La dimension du kit ne se déduit pas : ses articles sont autant en ${top.slice(0, -1).join(", ")} qu’en ${top[top.length - 1]}.`,
-    };
-  }
-  return { dimension: [...counts.values()].find((entry) => entry.count === best)!.dimension, reason: null };
+  const tied = [...counts.values()].filter((entry) => entry.count === best).map((entry) => entry.dimension);
+  if (tied.length === 1) return { dimension: tied[0], reason: null };
+  const named = tied.filter((dimension) => dimensionPattern(dimension.label).test(modelName));
+  if (named.length === 1) return { dimension: named[0], reason: null };
+  const top = tied.map((dimension) => dimension.label).sort(compareLabels);
+  return {
+    dimension: null,
+    reason: `La dimension du kit ne se déduit pas : ses articles sont autant en ${top.slice(0, -1).join(", ")} qu’en ${top[top.length - 1]}, et son nom ne la précise pas.`,
+  };
 }
 
 /** « DN20 » also matches « dn 20 », never « DN200 ». */
@@ -248,8 +304,9 @@ function summarize(article: VariantArticle): VariantArticleSummary {
 
 /**
  * The grid before creation: the sizes proposed (those in which a line linked to an article of the model's size has a
- * sibling), each kit's default name, and for each line and size the article found, the candidates, or the model line
- * kept as it is. `pool` holds the company's active, validated articles with a size.
+ * sibling), each kit's default name, and for each line and size the article found, the candidates, the model's article
+ * of another size kept to check, or the model line kept as it is. `pool` holds the company's active, validated
+ * articles with a size.
  */
 export function proposeDimensionVariants(input: {
   model: { id: string; name: string };
@@ -257,20 +314,22 @@ export function proposeDimensionVariants(input: {
   modelArticles: ReadonlyMap<string, VariantArticle>;
   pool: readonly VariantArticle[];
   takenNames: ReadonlySet<string>;
+  members?: readonly VariantMember[];
 }): DimensionVariantProposal {
   const lines = [...input.lines].sort((left, right) => left.position - right.position);
-  const model = modelDimensionOf(lines, input.modelArticles);
+  const model = modelDimensionOf(lines, input.modelArticles, input.model.name);
   const articles = new Map<string, VariantArticle>(input.modelArticles);
   const index = indexSiblingPool(input.pool);
   const declinable = lines.map((line) => {
-    const article = line.product_id ? input.modelArticles.get(line.product_id) ?? null : null;
-    return { line, article: article && articleDimension(article) ? article : null };
+    const linked = line.product_id ? input.modelArticles.get(line.product_id) ?? null : null;
+    const article = linked && articleDimension(linked) ? linked : null;
+    return { line, article, ofModelSize: Boolean(article && articleDimension(article)?.key === model.dimension?.key), toChoose: !line.product_id && isArticleToChooseLine(line) };
   });
 
   const dimensions = new Map<string, VariantDimension>();
   if (model.dimension) {
-    for (const { article } of declinable) {
-      if (!article || articleDimension(article)?.key !== model.dimension.key) continue;
+    for (const { article, ofModelSize } of declinable) {
+      if (!article || !ofModelSize) continue;
       for (const sibling of familyOf(article, index)) {
         const dimension = articleDimension(sibling)!;
         if (dimension.key !== model.dimension.key && !dimensions.has(dimension.key)) dimensions.set(dimension.key, dimension);
@@ -289,15 +348,25 @@ export function proposeDimensionVariants(input: {
       const name = declinedName(input.model.name, model.dimension!.label, dimension.label);
       return { ...dimension, name, name_taken: input.takenNames.has(name) };
     }),
-    lines: declinable.map(({ line, article }) => ({
+    lines: declinable.map(({ line, article, ofModelSize, toChoose }) => ({
       model_item_id: line.id,
       position: line.position,
       title: line.title,
       quantity: line.default_quantity,
       product_id: line.product_id,
-      treatment: article ? "declined" : "copied",
+      treatment: article || toChoose ? "declined" : "copied",
       cells: sorted.map((dimension): VariantCell => {
+        if (toChoose) return { dimension: dimension.key, status: "to_choose", product_id: null, candidate_ids: [] };
         if (!article) return { dimension: dimension.key, status: "same", product_id: line.product_id, candidate_ids: [] };
+        if (!ofModelSize) {
+          // Its siblings in every size are only offered: which one the new kit needs is the estimator's call.
+          const others = familyOf(article, index)
+            .filter((other) => other.id !== article.id)
+            .sort((left, right) => compareLabels(articleDimension(left)!.label, articleDimension(right)!.label))
+            .slice(0, MAX_CANDIDATES);
+          others.forEach((other) => articles.set(other.id, other));
+          return { dimension: dimension.key, status: "other_dimension", product_id: article.id, candidate_ids: others.map((other) => other.id) };
+        }
         const candidates = familyOf(article, index).filter((other) => articleDimension(other)?.key === dimension.key).slice(0, MAX_CANDIDATES);
         candidates.forEach((candidate) => articles.set(candidate.id, candidate));
         return {
@@ -310,23 +379,40 @@ export function proposeDimensionVariants(input: {
     })),
     model_lines: lines,
     articles: [...articles.values()].map(summarize),
+    members: [...(input.members ?? [])],
   };
 }
 
+type HoursFor = { hours: number; note: string | null };
+
+/** Hours per unit × quantity (an empty quantity reads 1), with what the line says when they were rounded. */
+function hoursFor(hoursPerUnit: number, quantity: number | null): HoursFor {
+  const wanted = quantity ?? 1;
+  return { hours: laborHoursForQuantity(hoursPerUnit, wanted).hours, note: roundedLaborHoursNote(hoursPerUnit, wanted) };
+}
+
 /** The hours the model line gives for another quantity: its hours per unit × the quantity (an empty quantity reads 1). */
-function modelHoursFor(line: VariantModelLine, quantity: number | null) {
+function modelHoursFor(line: VariantModelLine, quantity: number | null): HoursFor {
   const base = line.default_quantity ?? 1;
   const wanted = quantity ?? 1;
-  if (wanted === base || base <= 0 || line.h_mo <= 0) return line.h_mo;
-  return laborHoursForQuantity(line.h_mo / base, wanted).hours;
+  if (wanted === base || base <= 0 || line.h_mo <= 0) return { hours: line.h_mo, note: null };
+  return hoursFor(line.h_mo / base, wanted);
+}
+
+/** The model line's title without the size a previous variant appended to a line left « à choisir ». */
+function titleBeforeSize(line: VariantModelLine) {
+  const size = line.source_metadata.dimension;
+  const suffix = typeof size === "string" && isArticleToChooseLine(line) ? ` – ${size}` : null;
+  return suffix && line.title.endsWith(suffix) ? line.title.slice(0, -suffix.length) : line.title;
 }
 
 /**
  * The lines of one kit created: a line whose article is the model line's (or without article) is the model line at
  * the chosen quantity; a line given another article takes its designation, unit and reference price, and its laying
  * values where it carries them (hours = hours per unit × quantity, as the editor computes them; a role only if it is
- * one of the user's), the model line's otherwise; a line left to choose is a free line at 0, named after the model
- * line and the size, flagged `article_to_choose` so that the ouvrage counts it « sans prix de référence ».
+ * one of the user's), the model line's otherwise; a line left to choose (or a model line a previous variant left to
+ * choose) is a free line at 0, named after the model line and the size, flagged `article_to_choose` so that the
+ * ouvrage counts it « sans prix de référence ». `roundedHours` lists the lines whose hours were rounded.
  */
 export function buildVariantItems(input: {
   lines: readonly VariantModelLine[];
@@ -335,8 +421,13 @@ export function buildVariantItems(input: {
   laborRoleIds: ReadonlySet<string>;
   dimensionLabel: string;
   modelAssemblyId: string;
-}): VariantItem[] {
-  return input.lines.map((line) => {
+}): { items: VariantItem[]; roundedHours: VariantRoundedHours[] } {
+  const roundedHours: VariantRoundedHours[] = [];
+  const withHours = (item: VariantItem, modelItemId: string, hours: HoursFor): VariantItem => {
+    if (hours.note) roundedHours.push({ model_item_id: modelItemId, position: item.position, title: item.title, message: hours.note });
+    return { ...item, h_mo: hours.hours };
+  };
+  const items = input.lines.map((line) => {
     const { id: modelItemId, ...model } = line;
     const choice = input.choices.get(line.id) ?? { model_item_id: line.id, product_id: line.product_id, quantity: line.default_quantity };
     const quantity = choice.quantity;
@@ -346,39 +437,39 @@ export function buildVariantItems(input: {
       model_item_id: modelItemId,
       dimension: input.dimensionLabel,
     };
-    if (choice.product_id === line.product_id) {
-      return { ...model, default_quantity: quantity, h_mo: modelHoursFor(line, quantity) };
+    const leftToChoose = line.product_id === null && isArticleToChooseLine(line);
+    if (choice.product_id === line.product_id && !leftToChoose) {
+      return withHours({ ...model, default_quantity: quantity }, modelItemId, modelHoursFor(line, quantity));
     }
     if (choice.product_id === null) {
-      return {
+      return withHours({
         ...model,
-        title: `${line.title} – ${input.dimensionLabel}`,
+        title: `${titleBeforeSize(line)} – ${input.dimensionLabel}`,
         product_id: null,
         unit_cost_ht_cents: 0,
         default_quantity: quantity,
-        h_mo: modelHoursFor(line, quantity),
         source_metadata: { ...provenance, article_to_choose: true },
-      };
+      }, modelItemId, modelHoursFor(line, quantity));
     }
     const article = input.articlesById.get(choice.product_id);
     if (!article) throw new Error(`Article ${choice.product_id} absent de la déclinaison.`);
     const role = article.labor_role_id && input.laborRoleIds.has(article.labor_role_id) ? article.labor_role_id : line.labor_role_id;
-    return {
+    return withHours({
       ...model,
       title: article.designation,
       unit: article.unit?.trim() || line.unit,
       product_id: article.id,
       unit_cost_ht_cents: article.unit_price_cents,
       default_quantity: quantity,
-      h_mo: article.labor_hours_per_unit !== null
-        ? laborHoursForQuantity(article.labor_hours_per_unit, quantity ?? 1).hours
-        : modelHoursFor(line, quantity),
       labor_role_id: role,
       k_fo: article.default_k_fo ?? line.k_fo,
       k_mo: article.default_k_mo ?? line.k_mo,
       source_metadata: provenance,
-    };
+    }, modelItemId, article.labor_hours_per_unit !== null
+      ? hoursFor(article.labor_hours_per_unit, quantity)
+      : modelHoursFor(line, quantity));
   });
+  return { items, roundedHours };
 }
 
 /** The family label a kit created carries: the model's family key when it has one, else the model's id. */

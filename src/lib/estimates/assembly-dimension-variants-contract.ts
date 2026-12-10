@@ -68,17 +68,22 @@ export const dimensionVariantProposalSchema = z.object({
     quantity: z.number().nullable(),
     product_id: z.string().nullable(),
     treatment: z.enum(["copied", "declined"])
-      .describe("copied : ligne sans article, ou article sans dimension, reprise telle quelle ; declined : article à décliner."),
+      .describe("copied : ligne sans article, ou article sans dimension, reprise telle quelle ; declined : article dimensionné, ou ligne libre laissée « à choisir » par une déclinaison précédente, dont l'article se choisit dans chaque kit."),
     cells: z.array(z.object({
       dimension: z.string(),
-      status: z.enum(["same", "found", "to_choose"])
-        .describe("same : ligne du modèle ; found : un seul article frère ; to_choose : aucun ou plusieurs, jamais deviné."),
+      status: z.enum(["same", "found", "to_choose", "other_dimension"])
+        .describe("same : ligne du modèle ; found : un seul article frère ; to_choose : aucun ou plusieurs, jamais deviné ; other_dimension : l'article du modèle est dans une autre dimension que le kit (réduction, robinet DN15 d'un kit DN20), gardé par défaut et à vérifier, jamais remplacé automatiquement (candidate_ids : ses frères dans les autres dimensions)."),
       product_id: z.string().nullable(),
       candidate_ids: z.array(z.string()),
     })),
   })),
   model_lines: z.array(modelLineSchema),
   articles: z.array(articleSchema),
+  members: z.array(z.object({
+    child_assembly_id: z.string(),
+    name: z.string(),
+    quantity: z.number(),
+  })).describe("Sous-ouvrages du modèle, repris tels quels dans chaque kit ; le déboursé de la grille ne les compte pas."),
 });
 
 // The pure module's type is the source; the schema documents it and must accept it.
@@ -87,7 +92,8 @@ void proposalMatchesSchema;
 
 export const createDimensionVariantsSchema = z.object({
   kits: z.array(z.object({
-    dimension: z.string().trim().min(1).max(100).describe("Dimension du kit, telle que la proposition l'écrit (label)."),
+    dimension: z.string().trim().min(1).max(100)
+      .describe("Dimension du kit, l'une de celles que la proposition liste (label) ; une autre, celle du modèle ou deux fois la même : 400."),
     name: z.string().trim().min(1, "Nom de l'ouvrage obligatoire.").max(160, "Nom de l'ouvrage trop long."),
     lines: z.array(z.object({
       model_item_id: z.uuid(),
@@ -100,7 +106,13 @@ export const createDimensionVariantsSchema = z.object({
 export type CreateDimensionVariantsInput = z.infer<typeof createDimensionVariantsSchema>;
 
 export const dimensionVariantsCreationSchema = z.object({
-  created: z.array(z.object({ id: z.string(), name: z.string(), dimension: z.string() })),
+  created: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    dimension: z.string(),
+    rounded_hours: z.array(z.object({ position: z.number().int(), title: z.string(), message: z.string() }))
+      .describe("Lignes dont le temps MO a été arrondi au millième d'heure (heures par unité réellement retenues dans message)."),
+  })),
   not_created: z.array(z.object({
     name: z.string(),
     dimension: z.string(),

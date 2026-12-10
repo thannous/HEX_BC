@@ -31,6 +31,7 @@ import type {
   EstimateAssemblyLaborRole,
   EstimateAssemblySummary,
 } from "@/lib/estimates/assemblies-client";
+import { isArticleToChooseLine } from "@/lib/estimates/assembly-article-link";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
 import { formatEUR } from "@/lib/money";
 
@@ -310,6 +311,11 @@ function AssemblyContentPreview({
                             "Prix de référence"
                           )}
                         </span>
+                      ) : isArticleToChooseLine(item) ? (
+                        <span className="block text-xs font-normal">
+                          <span className="font-medium text-warning">Article à choisir</span>
+                          {" · Sans prix de référence"}
+                        </span>
                       ) : null}
                     </td>
                     <td role="cell" data-label="Type">
@@ -329,7 +335,7 @@ function AssemblyContentPreview({
                       )} h`}
                     </td>
                     <td role="cell" data-label="Coût unitaire" className="font-mono">
-                      {item.linked_article && !item.linked_article.has_reference_price
+                      {(item.linked_article && !item.linked_article.has_reference_price) || isArticleToChooseLine(item)
                         ? "Sans prix"
                         : formatCurrency(item.unit_cost_ht_cents)}
                     </td>
