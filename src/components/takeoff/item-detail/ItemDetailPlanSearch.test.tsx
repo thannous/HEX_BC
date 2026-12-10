@@ -6,15 +6,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // the code: no way to open it from the review (no window, Ctrl+F the browser's); a hit on another page of the plan
 // brings nothing; the hit is not marked on the plan.
 
-const { opened, pageTexts } = vi.hoisted(() => ({
+const { opened, destroyed, pageTexts } = vi.hoisted(() => ({
   opened: [] as string[],
+  destroyed: [] as string[],
   /** The text layer of each page of the fictional plan, as readPlanTexts gives it (page shown, top-left origin). */
   pageTexts: new Map<number, Array<{ str: string; x: number; y: number }>>(),
 }));
 vi.mock("@/lib/takeoff/plan-pdf-client", () => ({
   openPlanPdf: async (url: string) => {
     opened.push(url);
-    return { promise: Promise.resolve({ getPage: async (page: number) => ({ page, cleanup: () => undefined }) }), destroy: async () => undefined };
+    return { promise: Promise.resolve({ getPage: async (page: number) => ({ page, cleanup: () => undefined }) }),
+      destroy: async () => { destroyed.push(url); } };
   },
   readPlanTexts: async ({ page }: { page: number }) => ({
     texts: (pageTexts.get(page) ?? []).map(({ str, x, y }) => ({ str, x, y, width: str.length * 5, height: 8, angle: 0 })),
@@ -23,7 +25,7 @@ vi.mock("@/lib/takeoff/plan-pdf-client", () => ({
 }));
 
 import type { ItemDetailPageFrame, ItemDetailPlan } from "./ItemDetailPlanPane";
-import { useItemDetailPlanSearch } from "./ItemDetailPlanSearch";
+import { itemDetailPlanText, useItemDetailPlanPageText, useItemDetailPlanSearch } from "./ItemDetailPlanSearch";
 
 type FakePlan = { view: unknown; page: number; pageCount: number | null; onPage: ReturnType<typeof vi.fn>; bringOn: ReturnType<typeof vi.fn> };
 
@@ -67,6 +69,7 @@ const settle = () => act(async () => {
 
 afterEach(() => {
   opened.length = 0;
+  destroyed.length = 0;
   pageTexts.clear();
 });
 
@@ -186,5 +189,37 @@ describe("useItemDetailPlanSearch", () => {
     // Back in the list of postes, the browser's again.
     poste.focus();
     expect(find(poste).defaultPrevented).toBe(false);
+  });
+
+  it("describes its field by its help, the card closed", () => {
+    render(<Review plan={fakePlan()} />);
+    expect(screen.queryByRole("region", CARD)).toBeNull();
+    expect(screen.getByRole("searchbox", FIELD)).toHaveAccessibleDescription(
+      "Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.");
+  });
+});
+
+/** The text of the page shown, read as « Surbrillance du poste » reads it, page after page. */
+function PageText({ plan, page }: { plan: FakePlan; page: number }) {
+  const index = useItemDetailPlanPageText(itemDetailPlanText(plan as unknown as ItemDetailPlan), page, true);
+  return <p>{index ? `Page ${page} lue` : "…"}</p>;
+}
+
+describe("useItemDetailPlanPageText", () => {
+  it("opens the plan's PDF once for the pages turned, and lets it go when the plan is no longer shown", async () => {
+    pageTexts.set(1, [{ str: "EU", x: 10, y: 10 }]);
+    pageTexts.set(2, [{ str: "EV", x: 10, y: 10 }]);
+    const plan = fakePlan();
+    const shown = render(<PageText plan={plan} page={1} />);
+    await settle();
+    expect(screen.getByText("Page 1 lue")).toBeInTheDocument();
+    shown.rerender(<PageText plan={plan} page={2} />);
+    await settle();
+    expect(screen.getByText("Page 2 lue")).toBeInTheDocument();
+    expect(opened).toHaveLength(1);
+    expect(destroyed).toEqual([]);
+    shown.unmount();
+    await settle();
+    expect(destroyed).toEqual(opened);
   });
 });

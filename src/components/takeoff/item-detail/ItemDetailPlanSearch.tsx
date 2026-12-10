@@ -24,7 +24,8 @@ const pageOf = (sheetId: string) => Number(sheetId.slice(sheetId.lastIndexOf("#"
 
 /**
  * The text of the plan the detail shows, one store per copy and page count (plan-search-index.ts): the search and
- * « Surbrillance du poste » (useItemDetailPlanPageText) share it, so that a page is read from the PDF once.
+ * « Surbrillance du poste » (useItemDetailPlanPageText) share it, so that a page is read from the PDF once, and hold it,
+ * so that the PDF is opened once while its plan is shown.
  */
 const detailPlanStore = (sourceKey: string | null, pageCount: number) => planSearchStore(`detail:${sourceKey ?? ""}:${pageCount}`, pageCount);
 const detailPlanSource = (sourceKey: string, href: string, page: number): PlanSearchSource => ({
@@ -47,6 +48,8 @@ export function useItemDetailPlanPageText(text: ItemDetailPlanText | null, page:
   const sourceKey = text?.key ?? null, href = text?.href ?? null, pageCount = text?.pageCount ?? 0;
   const store = useMemo(() => detailPlanStore(sourceKey, pageCount), [pageCount, sourceKey]);
   const index = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  // The plan's PDF stays open while it is shown: a page turned is read from it, not opened again.
+  useEffect(() => store.hold(), [store]);
   useEffect(() => {
     if (!wanted || !sourceKey || !href || page < 1 || page > pageCount) return;
     store.start([detailPlanSource(sourceKey, href, page)]);
@@ -96,6 +99,7 @@ export function useItemDetailPlanSearch({ plan, enabled }: {
 
   const store = useMemo(() => detailPlanStore(sourceKey, pageCount), [pageCount, sourceKey]);
   const index = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  useEffect(() => store.hold(), [store]);
   useEffect(() => {
     if (!asked || !sourceKey || !href || pageCount === 0) return;
     store.start(Array.from({ length: pageCount }, (_, at) => detailPlanSource(sourceKey, href, at + 1)));
@@ -173,6 +177,7 @@ function ItemDetailPlanSearchField({ inputRef, query, count, open, onOpen, onClo
 }) {
   const root = useRef<HTMLDivElement>(null);
   const card = useId();
+  const help = useId();
   const close = useEffectEvent(onClose);
   useEffect(() => {
     if (!open) return;
@@ -196,7 +201,7 @@ function ItemDetailPlanSearchField({ inputRef, query, count, open, onOpen, onClo
       <div className={cn(styles.floating, styles.planSearchField)}>
         <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         <Input ref={inputRef} size="sm" type="search" autoComplete="off" spellCheck={false} aria-label="Rechercher dans le plan"
-          placeholder="Rechercher dans le plan" value={query} aria-controls={open ? card : undefined} aria-describedby="recherche-plans-aide"
+          placeholder="Rechercher dans le plan" value={query} aria-controls={open ? card : undefined} aria-describedby={help}
           className={styles.planSearchInput}
           onPointerDown={onOpen} onChange={(event) => onQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -205,6 +210,8 @@ function ItemDetailPlanSearchField({ inputRef, query, count, open, onOpen, onClo
             onOpen();
             step(event.shiftKey ? -1 : 1);
           }} />
+        {/* Its help beside it, read whether the card is open or not (the card's own says it again, shown). */}
+        <span id={help} className="sr-only">Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.</span>
         {count !== undefined ? <span className={styles.planSearchCount}>{COUNT_FORMAT.format(count)}<span className="sr-only">{count > 1 ? " résultats" : " résultat"}</span></span> : null}
       </div>
       <div id={card} role="region" aria-label="Résultats de la recherche dans le plan" className={styles.planSearchCard} hidden={!open}
