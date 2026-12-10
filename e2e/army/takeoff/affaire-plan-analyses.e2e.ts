@@ -545,7 +545,8 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await postes.getByRole("option", /^Tronçon illisible/).click();
   const currentPoste = () => browser.evaluate(() => new URLSearchParams(location.search).get("poste"));
   await expect.poll(currentPoste).toBe(seeded.items[unlocated]);
-  await screen.getByRole("button", "Retour au suivi", { exact: true }).click();
+  // The way back is the trail's parent step, named after the suivi the review came from.
+  await screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Suivi des analyses", { exact: true }).click();
   await expect(browser).toHaveURL(/[?&]metreDetails=1(?:&|#|$)/);
   await expect(browser).toHaveURL(/[?&]status=action_required(?:&|#|$)/);
   await expect(reviewPlan).toBeFocused();

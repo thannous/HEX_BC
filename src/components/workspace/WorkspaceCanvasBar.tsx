@@ -17,7 +17,7 @@ import styles from "./workspace.module.css";
 export function WorkspaceCanvasBar({ label, status, area, announce = true, children, className }: Readonly<{
   /** Names the bar: « Symboles identiques ». */
   label: string;
-  /** What the aid shows now, read aloud when it changes. */
+  /** What the aid shows now, read aloud when it changes. Empty, the bar is not drawn. */
   status: React.ReactNode;
   /**
    * The free part of the frame it floats in: the bar's bottom edge rests a little above this area's bottom edge. Without
@@ -34,6 +34,8 @@ export function WorkspaceCanvasBar({ label, status, area, announce = true, child
   className?: string;
 }>) {
   const keep = (event: React.SyntheticEvent) => event.stopPropagation();
+  // A bar says what the aid shows: with nothing to say, it is not drawn (an empty strip over the drawing).
+  if (status === null || status === undefined || status === false || (typeof status === "string" && !status.trim())) return null;
   return (
     <div role="group" aria-label={label} className={cn(styles.canvasBar, className)} data-in-flow={area ? undefined : ""}
       style={area ? { left: area.x + area.width / 2, top: area.y + area.height } : undefined}

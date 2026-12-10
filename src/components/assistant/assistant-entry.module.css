@@ -1,9 +1,8 @@
-/* The folded assistant (Assistant board, block 1): beside a tool screen's toolbar, a quiet pill as tall as the toolbar;
-   elsewhere from 64rem, a pill at the bottom centre of the page. Both are paper with a hairline and the medium shadow,
-   like the parts floating over the work, the sparkle in ink and the shortcut as a mono hint on Sable. Open, the entry
-   is on Sable, as a pressed tool that is not the screen's ink one. A blue dot says an answer waits. */
-.entry,
-.pill {
+/* The folded assistant (Assistant board, block 1) beside a tool screen's toolbar in « Plan seul »: a quiet pill as tall
+   as the toolbar, paper with a hairline and the medium shadow like the parts floating over the work, the sparkle in ink
+   and the shortcut as a mono hint on Sable. Open, the entry is on Sable, as a pressed tool that is not the screen's ink
+   one. A blue dot says an answer waits, here and on the status bar's entry. */
+.entry {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -31,20 +30,7 @@
   font-size: var(--font-size-xs);
 }
 
-/* The board's pill: 44 px, the sparkle, the words and the key, a little more room before than after. */
-.pill {
-  gap: var(--space-2);
-  block-size: 2.75rem;
-  padding-inline: var(--space-4) var(--space-2);
-  font-size: var(--font-size-xs);
-}
-
-.pill[hidden] {
-  display: none;
-}
-
-.entry:hover,
-.pill:hover {
+.entry:hover {
   background: var(--muted);
   color: var(--foreground);
 }
@@ -54,8 +40,7 @@
   color: var(--foreground);
 }
 
-.entry:focus-visible,
-.pill:focus-visible {
+.entry:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -81,7 +66,7 @@
   font-weight: var(--font-weight-regular);
 }
 
-/* An answer waits: the accent's dot, at the end of the pill, over the corner of the sparkle-only entry. */
+/* An answer waits: the accent's dot, at the end of the entry, over the corner of the sparkle-only one. */
 .dot {
   flex: none;
   inline-size: 0.375rem;
@@ -96,32 +81,8 @@
   inset-inline-end: var(--space-2);
 }
 
-/* Where the pill floats: the page's width at the bottom, above the status bar and above the page's own bottom band
-   (`--assistant-band-top`, page-bottom-room.ts). Only the pill takes the pointer. Under 64rem the bottom bar's button
-   opens the assistant; on a tool screen (its frame offers the assistant a place) the entry beside the toolbar does. */
-.pillRoom {
-  display: none;
-}
-
-@media (width >= 64rem) {
-  .pillRoom {
-    position: fixed;
-    z-index: var(--z-assistant);
-    inset-inline: var(--shell-inline-start) var(--shell-gutter);
-    inset-block-end: calc(max(var(--shell-bottom-offset), var(--assistant-band-top, 0px)) + var(--space-2));
-    display: flex;
-    justify-content: center;
-    pointer-events: none;
-  }
-}
-
-:global(:root:has([data-workspace-assistant]:not([hidden] *))) .pillRoom {
-  display: none;
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .entry,
-  .pill {
+  .entry {
     transition:
       background-color 120ms ease,
       color 120ms ease;

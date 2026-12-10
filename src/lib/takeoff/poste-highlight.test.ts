@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 
+import { indexPlanSheet } from "./plan-search";
 import {
-  POSTE_HIGHLIGHT_DEFAULT, posteHighlightBringBox, posteHighlightChosen, posteHighlightGroup, posteHighlightGroups, posteHighlightKey,
-  posteHighlightOtherPages, posteHighlightStatus, readPosteHighlight, writePosteHighlight,
+  POSTE_HIGHLIGHT_DEFAULT, posteHighlightBringBox, posteHighlightChosen, posteHighlightCited, posteHighlightCitedEvidence,
+  posteHighlightCitedStatus, posteHighlightGroup, posteHighlightGroups, posteHighlightKey, posteHighlightOtherPages, posteHighlightStatus,
+  readPosteHighlight, writePosteHighlight,
 } from "./poste-highlight";
+import type { VectorText } from "./vectors/extraction";
 
 const machine = (...methods: string[]) => ({ origin: "machine" as const, proposals: methods.map((method) => ({ method })) });
 const facts = (page: number, proposed: number, retained = 0, removed = 0) =>
@@ -82,5 +85,50 @@ describe("« Surbrillance du poste »: the member's choice on this device", () =
     expect(readPosteHighlight(key)).toEqual(POSTE_HIGHLIGHT_DEFAULT);
     window.localStorage.setItem(key, "pas du json");
     expect(readPosteHighlight(key)).toEqual(POSTE_HIGHLIGHT_DEFAULT);
+  });
+});
+
+// A fictional sheet of 1 000 × 700 points: texts upright, y the baseline from the top.
+const SIZE = { width: 1000, height: 700 };
+const text = (str: string, x: number, y: number, height = 8): VectorText => ({ str, x, y, width: str.length * height * 0.6, height, angle: 0 });
+const observation = (evidence: string | null, page = 1, role = "contribution") => ({ page, evidence, role });
+
+describe("« Surbrillance du poste »: the text a reading cites, when nothing is located", () => {
+  it("reads the evidences of the page's contributions that cite terms of their own", () => {
+    const observations = [observation("En haut à gauche, « SEPARATEUR EU GRAISSE »"), observation("Un LAVABO", 2),
+      observation("Une autre lecture : « BAC »", 1, "alternative"), observation("Quatre appareils comptés"), observation(null)];
+    expect(posteHighlightCitedEvidence(observations, 1)).toEqual(["En haut à gauche, « SEPARATEUR EU GRAISSE »"]);
+    expect(posteHighlightCitedEvidence(observations, 3)).toEqual([]);
+  });
+
+  it("finds the cited text on the page, whole words only, outside the title block, one place each", () => {
+    const index = indexPlanSheet("fictif#1", [
+      text("SEPARATEUR EU", 100, 100), text("GRAISSE", 100, 110),
+      text("FILM", 400, 200), text("LM", 500, 200), text("LAVABOS", 600, 300),
+      // A title block (its headings) holding the poste's name: never proposed there.
+      text("ECHELLE", 820, 620), text("DATE", 820, 640), text("PHASE", 950, 660), text("SEPARATEUR EU GRAISSE", 860, 640),
+    ], SIZE);
+    const cited = posteHighlightCited(index, ["En haut à gauche, « SEPARATEUR EU GRAISSE »"]);
+    expect(cited.terms).toEqual(["SEPARATEUR EU GRAISSE"]);
+    expect(cited.hits).toHaveLength(1);
+    const [{ box }] = cited.hits;
+    // Normalised on the page, as the plan's elements are.
+    expect(box.x0).toBeCloseTo(0.1, 2);
+    expect(box.y1).toBeLessThan(0.2);
+    expect(posteHighlightCited(index, ["Un LAVABO et un LM"])).toEqual({ terms: ["LAVABO", "LM"], hits: [
+      expect.objectContaining({ box: expect.objectContaining({ x0: 0.6 }) }), expect.objectContaining({ box: expect.objectContaining({ x0: 0.5 }) }),
+    ] });
+  });
+
+  it("finds nothing when the page does not hold what is cited", () => {
+    const index = indexPlanSheet("fictif#1", [text("REGARD", 100, 100)], SIZE);
+    expect(posteHighlightCited(index, ["« SEPARATEUR EU GRAISSE »"])).toEqual({ terms: [], hits: [] });
+  });
+
+  it("names at most two terms in the bar", () => {
+    expect(posteHighlightCitedStatus(["SEPARATEUR EU GRAISSE"]))
+      .toBe("Aucun élément situé · texte cité par la lecture : « SEPARATEUR EU GRAISSE »");
+    expect(posteHighlightCitedStatus(["LAVABO", "LM", "WC", "EVIER"]))
+      .toBe("Aucun élément situé · texte cité par la lecture : « LAVABO », « LM » et 2 autres");
   });
 });

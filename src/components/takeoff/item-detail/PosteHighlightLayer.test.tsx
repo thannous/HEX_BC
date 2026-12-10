@@ -24,10 +24,23 @@ vi.mock("@/lib/takeoff/count-marks-view", async (original) => {
   } };
 });
 
+// The page's text layer, as the plan search's store gives it once asked (`wanted`): what each case puts on the page.
+const { pageText } = vi.hoisted(() => ({
+  pageText: { index: null as null | import("@/lib/takeoff/plan-search").PlanSearchSheetIndex, asked: [] as boolean[] },
+}));
+vi.mock("@/components/takeoff/item-detail/ItemDetailPlanSearch", () => ({
+  useItemDetailPlanPageText: (_text: unknown, _page: number, wanted: boolean) => {
+    pageText.asked.push(wanted);
+    return wanted ? pageText.index : null;
+  },
+}));
+
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PosteHighlightLayer, PosteHighlightToggle, usePosteHighlightSelection, usePosteHighlightSummary } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { WorkspaceRail, WorkspaceRailGroup, WorkspaceToolbar } from "@/components/workspace";
+import { indexPlanSheet } from "@/lib/takeoff/plan-search";
+import type { PosteHighlightObservation } from "@/lib/takeoff/poste-highlight";
 
 // « Surbrillance du poste » on the plan's real frame: what the estimator can do and see. Fictional identifiers and sheet.
 const PROJECT = "11111111-1111-4111-8111-111111111111";
@@ -60,10 +73,10 @@ const ROOMS = [{ id: "m1", x: 0.2, y: 0.3, method: "tile_vision" }, { id: "m2", 
 const onPage = vi.fn();
 /** The plan's hook, as the screen holds it: what a test asks of it directly. */
 const exposed: { plan: ReturnType<typeof useItemDetailPlan> | null } = { plan: null };
-function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, page = 1, rail = false, mount = 0, findInRooms }: { posteKey?: string;
-  answerId?: string; locatable?: boolean; page?: number; rail?: boolean;
+function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, page = 1, rail = false, mount = 0, findInRooms, observations }: {
+  posteKey?: string; answerId?: string; locatable?: boolean; page?: number; rail?: boolean;
   /** Changed, the layer is mounted again, as the frame does while a page turned to is drawn. */
-  mount?: number; findInRooms?: () => void }) {
+  mount?: number; findInRooms?: () => void; observations?: readonly PosteHighlightObservation[] }) {
   const plan = useItemDetailPlan({ resolution: ready, page, pagesOfInterest: [1, 2], emptyMessage: "Aucun plan.", onPage: () => undefined });
   const selection = usePosteHighlightSelection(posteKey);
   const summaries = usePosteHighlightSummary();
@@ -74,7 +87,8 @@ function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, pa
         : <WorkspaceToolbar label="Outils du plan"><PosteHighlightToggle /></WorkspaceToolbar>}
       <ItemDetailPlanFrame plan={plan} layer={(frame) => <>
         <PosteHighlightLayer key={mount} frame={frame} selection={selection} summaries={summaries} posteKey={posteKey} answerId={answerId} counted={9} symbolsEngaged={plan.symbolTool.engaged}
-          movedAt={plan.movedAt} aimAt={null} onPage={onPage} locate={{ projectId: PROJECT, locatable }} findInRooms={findInRooms} />
+          movedAt={plan.movedAt} aimAt={null} onPage={onPage} locate={{ projectId: PROJECT, locatable }} findInRooms={findInRooms}
+          observations={observations} planText={{ key: `attested:${FILE}`, href: `/fictif/${FILE}.pdf`, pageCount: 2 }} />
         <IdenticalSymbolsLayer frame={frame} projectId={PROJECT} />
       </>} />
     </div>
@@ -109,6 +123,8 @@ beforeEach(() => {
   tools.search = { selecting: null };
   tools.hand = null;
   onPage.mockReset();
+  pageText.index = null;
+  pageText.asked = [];
 });
 
 afterEach(() => {
@@ -377,5 +393,51 @@ describe("« Surbrillance du poste »", () => {
     expect(within(bar()!).getByText("3 éléments situés en page 1")).toBeInTheDocument();
     fireEvent.click(within(bar()!).getByRole("button", { name: "Aller à la page 1" }));
     expect(onPage).toHaveBeenCalledWith(1);
+  });
+  describe("an answer with no element located: the text its reading cites", () => {
+    // The page's text, in its points (an A3 sheet): the equipment's label, stacked on two lines, near the top left.
+    const label = (str: string, x: number, y: number) => ({ str, x, y, width: str.length * 4.8, height: 8, angle: 0 });
+    const withLabel = () => indexPlanSheet(`attested:${FILE}#1`, [label("SEPARATEUR EU", 120, 110), label("GRAISSE", 120, 120),
+      label("REGARD", 600, 400)], A3);
+    const cites = [{ page: 1, role: "contribution", evidence: "En haut à gauche, « SEPARATEUR EU GRAISSE » relié au réseau EU" }];
+
+    it("sets the cited text apart as the elements would be, brings the plan to it and says so, « Situer sur le plan » kept", async () => {
+      tools.marks = scope(ANSWER_A, [], { pages: [] });
+      // The page's text is still being read: the bar says nothing is located, the plan stays fitted.
+      const { rerender } = render(<Plan posteKey="poste-separateur" observations={cites} locatable />);
+      await settle();
+      expect(pageText.asked).toContain(true);
+      expect(within(bar()!).getByText("Aucun élément situé pour ce poste")).toBeInTheDocument();
+      const fitted = sheet();
+      pageText.index = withLabel();
+      rerender(<Plan posteKey="poste-separateur" observations={cites} locatable />);
+      await settle();
+      expect(rings()).toHaveLength(1);
+      const status = "Aucun élément situé · texte cité par la lecture : « SEPARATEUR EU GRAISSE »";
+      expect(within(bar()!).getByText(status)).toBeInTheDocument();
+      expect(said()).toHaveTextContent(status);
+      expect(within(bar()!).getByRole("button", { name: "Situer sur le plan" })).toBeInTheDocument();
+      expect(within(bar()!).getByTestId("symboles-identiques-affichage")).toBeInTheDocument();
+      expect(sheet()).not.toBe(fitted);
+    });
+
+    it("leaves an answer with located elements as it is: its marks, never the text", async () => {
+      tools.marks = scope(ANSWER_A, ROOMS);
+      pageText.index = withLabel();
+      render(<Plan observations={cites} />);
+      await settle();
+      expect(pageText.asked.every((wanted) => !wanted)).toBe(true);
+      expect(rings()).toHaveLength(3);
+      expect(within(bar()!).getByText("3 éléments situés dans les pièces sur 9 comptés")).toBeInTheDocument();
+    });
+
+    it("says nothing is located, as before, when the page does not hold what is cited", async () => {
+      tools.marks = scope(ANSWER_A, [], { pages: [] });
+      pageText.index = indexPlanSheet(`attested:${FILE}#1`, [label("REGARD", 600, 400)], A3);
+      render(<Plan posteKey="poste-sans-texte" observations={cites} />);
+      await settle();
+      expect(rings()).toHaveLength(0);
+      expect(within(bar()!).getByText("Aucun élément situé pour ce poste")).toBeInTheDocument();
+    });
   });
 });

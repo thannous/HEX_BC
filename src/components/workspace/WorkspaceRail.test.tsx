@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ClipboardList, Hand, ListChecks, Maximize, PenLine } from "lucide-react";
 import * as React from "react";
@@ -11,18 +11,20 @@ import {
 
 // A fictional affaire's screen with rails: the plan's tools along the start edge, its two windows' buttons along the end.
 const WINDOWS = ["postes", "poste"] as const;
+// Each window's icon, one source for its rail button and its heading.
+const ICONS = { postes: <ListChecks />, poste: <ClipboardList /> };
 
 function Screen({ onNarrow }: Readonly<{ onNarrow?: (narrow: boolean) => void }>) {
   const [narrow, setNarrow] = React.useState(false);
   const panels = useWorkspacePanels(WINDOWS, narrow ? { postes: true } : { postes: false, poste: true });
   const [tool, setTool] = React.useState<"trace" | null>(null);
   const postes = (
-    <WorkspacePanel key="postes" id="fenetre-postes" title="Postes" control={panels.control("postes")}>
+    <WorkspacePanel key="postes" id="fenetre-postes" title="Postes" icon={ICONS.postes} control={panels.control("postes")}>
       <button type="button">Lavabo céramique</button>
     </WorkspacePanel>
   );
   const poste = (
-    <WorkspacePanel key="poste" id="fenetre-poste" title="Poste" control={panels.control("poste")}>
+    <WorkspacePanel key="poste" id="fenetre-poste" title="Poste" icon={ICONS.poste} control={panels.control("poste")}>
       <button type="button">Voir la preuve</button>
     </WorkspacePanel>
   );
@@ -46,9 +48,9 @@ function Screen({ onNarrow }: Readonly<{ onNarrow?: (narrow: boolean) => void }>
       endRail={(
         <WorkspaceRail label="Fenêtres">
           <WorkspaceRailGroup>
-            <WorkspaceRailWindow label="Postes" icon={<ListChecks />} open={panels.open.postes === true} controls="fenetre-postes"
+            <WorkspaceRailWindow label="Postes" icon={ICONS.postes} open={panels.open.postes === true} controls="fenetre-postes"
               onToggle={toggle("postes")} badge={2} attention detail="2 à décider" />
-            <WorkspaceRailWindow label="Poste" icon={<ClipboardList />} open={panels.open.poste === true} controls="fenetre-poste"
+            <WorkspaceRailWindow label="Poste" icon={ICONS.poste} open={panels.open.poste === true} controls="fenetre-poste"
               onToggle={toggle("poste")} dot detail="À décider" />
           </WorkspaceRailGroup>
         </WorkspaceRail>
@@ -227,6 +229,89 @@ describe("Workspace with rails, under 64rem", () => {
     expect(screen.queryByRole("button", { name: /^Fermer / })).toBeNull();
     expect(screen.getByRole("region", { name: "Postes" }).parentElement).toBe(slot("start"));
     expect(screen.getByRole("button", { name: "Plan seul" }).closest("[data-workspace-corner]")).not.toBeNull();
+    // The headings keep their titles alone, and a hover links nothing (there is no rail).
+    // (Its fold's chevron stays: the window's icon, ClipboardList, does not.)
+    expect(screen.getByRole("region", { name: "Poste" }).querySelector(".lucide-clipboard-list")).toBeNull();
+    hoverablePointer();
+    fireEvent.pointerEnter(screen.getByRole("region", { name: "Poste" }), { pointerType: "mouse" });
+    expect(document.querySelector("[data-workspace-linked]")).toBeNull();
+  });
+});
+
+/** A pointer that hovers, as a mouse reports it: jsdom answers no media query. */
+function hoverablePointer() {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(hover: hover)", media: query, onchange: null,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+}
+
+describe("Workspace with rails, a window and its button", () => {
+  it("shows, before the window's title, the icon of its rail button, hidden from assistive technology", () => {
+    render(<Screen />);
+    const heading = screen.getByRole("heading", { name: "Poste" });
+    const chip = heading.previousElementSibling as HTMLElement;
+    expect(chip).toHaveAttribute("aria-hidden", "true");
+    expect(chip.querySelector("svg")?.getAttribute("class")).toBe(windowButton("Poste").querySelector("svg")?.getAttribute("class"));
+    expect(screen.getByRole("region", { name: "Poste" })).toHaveAccessibleName("Poste");
+  });
+
+  it("links an open window and its button while the pointer rests on one of them, and only then", () => {
+    hoverablePointer();
+    render(<Screen />);
+    const poste = screen.getByRole("region", { name: "Poste" });
+    const button = windowButton("Poste");
+    const focused = document.activeElement;
+    fireEvent.pointerEnter(button, { pointerType: "mouse" });
+    expect(poste).toHaveAttribute("data-workspace-linked");
+    expect(button).toHaveAttribute("data-workspace-linked");
+    expect(document.querySelectorAll("[data-workspace-linked]")).toHaveLength(2);
+    fireEvent.pointerLeave(button, { pointerType: "mouse" });
+    expect(document.querySelector("[data-workspace-linked]")).toBeNull();
+    // From the window to its button.
+    fireEvent.pointerEnter(poste, { pointerType: "mouse" });
+    expect(button).toHaveAttribute("data-workspace-linked");
+    expect(poste).toHaveAttribute("data-workspace-linked");
+    fireEvent.pointerLeave(poste, { pointerType: "mouse" });
+    expect(document.querySelector("[data-workspace-linked]")).toBeNull();
+    // A closed window is not linked; nothing moves the focus.
+    fireEvent.pointerEnter(windowButton("Postes"), { pointerType: "mouse" });
+    expect(document.querySelector("[data-workspace-linked]")).toBeNull();
+    expect(document.activeElement).toBe(focused);
+  });
+
+  it("ends the link when its window closes under a pointer that rests on its button", async () => {
+    hoverablePointer();
+    render(<Screen />);
+    const button = windowButton("Poste");
+    fireEvent.pointerEnter(button, { pointerType: "mouse" });
+    expect(button).toHaveAttribute("data-workspace-linked");
+    // Pressed where it rests: the window closes, no pointer leaves.
+    fireEvent.click(button);
+    await waitFor(() => expect(document.querySelector("[data-workspace-linked]")).toBeNull());
+  });
+
+  it("links nothing for a pointer that does not hover", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, onchange: null,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+    render(<Screen />);
+    fireEvent.pointerEnter(windowButton("Poste"), { pointerType: "mouse" });
+    fireEvent.pointerEnter(screen.getByRole("region", { name: "Poste" }), { pointerType: "mouse" });
+    expect(document.querySelector("[data-workspace-linked]")).toBeNull();
+  });
+
+  it("finds the window of a button that names an element inside it", () => {
+    hoverablePointer();
+    render(
+      <Workspace canvasLabel="Plan" canvas={<div />}
+        end={<WorkspacePanel title="Mesures"><div id="contenu-mesures">2 tracés</div></WorkspacePanel>}
+        endRail={<WorkspaceRail label="Fenêtres"><WorkspaceRailWindow label="Mesures" icon={<PenLine />} open controls="contenu-mesures"
+          onToggle={() => {}} /></WorkspaceRail>} />,
+    );
+    const mesures = screen.getByRole("region", { name: "Mesures" });
+    fireEvent.pointerEnter(windowButton("Mesures"), { pointerType: "mouse" });
+    expect(mesures).toHaveAttribute("data-workspace-linked");
+    fireEvent.pointerLeave(windowButton("Mesures"), { pointerType: "mouse" });
+    fireEvent.pointerEnter(mesures, { pointerType: "mouse" });
+    expect(windowButton("Mesures")).toHaveAttribute("data-workspace-linked");
   });
 });
 

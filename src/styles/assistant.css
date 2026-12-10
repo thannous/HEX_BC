@@ -4,18 +4,12 @@
   50% { transform: scaleY(1); }
 }
 
-/* Where the assistant floats over a page (everywhere but a tool route, whose frame gives it a place or whose rail
-   button opens it), the page keeps room for it under its last line: what it covers now, measured on the root as
-   `--assistant-room` (page-bottom-room.ts), capped at the panel opened on one question. Until it is measured, from
-   64rem, the pill's room; a frame shown on the page takes it away (one kept mounted under `hidden` does not count). */
-@media (width >= 64rem) {
-  :root:has([data-assistant-floating]):not(:has([data-workspace]:not([hidden] *))) {
-    --assistant-room-unmeasured: var(--assistant-pill-room);
-  }
-}
-
+/* Where the assistant floats open over a page (everywhere but a tool screen, whose frame gives it a place), the page
+   keeps room for it under its last line: what it covers now, measured on the root as `--assistant-room`
+   (page-bottom-room.ts), capped at the panel opened on one question. Folded, it covers nothing: its entry is in the
+   status bar. */
 :root {
-  --assistant-room-shown: var(--assistant-room, var(--assistant-room-unmeasured, 0px));
+  --assistant-room-shown: var(--assistant-room, 0px);
 }
 
 #dashboard-main-content {

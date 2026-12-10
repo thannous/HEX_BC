@@ -32,20 +32,19 @@ type Tools = {
 };
 
 /** The detail's frame as the screen lays it: the keys read on the document, the plan with the marks' layer, the rail. */
-function Frame({ plan, links, onAction }: { plan: ItemDetailPlan; links: { surfaceHref?: string; roomHref?: string };
-  onAction: (action: ItemDetailKeyAction) => void }) {
+function Frame({ plan, onAction }: { plan: ItemDetailPlan; onAction: (action: ItemDetailKeyAction) => void }) {
   const root = useRef<HTMLDivElement>(null);
   return (
     <div ref={root}>
       <ItemDetailKeys plan={plan} on root={root} onAction={onAction} />
       {/* The marks' layer keeps the focus while a mark is pointed; a letter is none of its keys, and reaches the page. */}
       <Workspace canvasLabel="Plan du poste" canvas={<div role="group" tabIndex={0} aria-label="Repères du plan" />}
-        startRail={<ItemDetailPlanRail plan={plan} surfaceHref={links.surfaceHref ?? null} roomHref={links.roomHref} shown />} />
+        startRail={<ItemDetailPlanRail plan={plan} shown />} />
     </div>
   );
 }
 
-function open({ hand, marks = "idle", selecting = false, symbols = false }: Tools = {}, links: { surfaceHref?: string; roomHref?: string } = {}) {
+function open({ hand, marks = "idle", selecting = false, symbols = false }: Tools = {}) {
   const setTool = vi.fn();
   const cancelMode = vi.fn();
   const startAdd = vi.fn();
@@ -63,7 +62,7 @@ function open({ hand, marks = "idle", selecting = false, symbols = false }: Tool
   render(
     <HandMeasuresContext.Provider value={handValue}>
       <CountMarksContext.Provider value={marksValue}>
-        <Frame plan={plan} links={links} onAction={onAction} />
+        <Frame plan={plan} onAction={onAction} />
       </CountMarksContext.Provider>
     </HandMeasuresContext.Provider>,
   );
@@ -137,25 +136,10 @@ describe("« Déplacer le plan », the first tool of the rail", () => {
   });
 });
 
-describe("the ways out of the plan in the rail", () => {
-  it("offers the workshop's room tool as a link after the hand measures, never as a pressed tool, only where it is given", () => {
-    const without = open();
-    expect(without.tools.queryByRole("link", { name: "Mesurer une pièce dans l’atelier" })).toBeNull();
-    document.body.innerHTML = "";
-    const href = "/dashboard/affaires/p1/takeoff?revue=affaire&ligne=a&lecture=b&feuille=2&outil=piece";
-    const { tools } = open({}, { roomHref: href });
-    const link = tools.getByRole("link", { name: "Mesurer une pièce dans l’atelier" });
-    expect(link).toHaveAttribute("href", href);
-    expect(link).not.toHaveAttribute("aria-pressed");
-    const follows = (first: HTMLElement, second: HTMLElement) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(follows(tools.getByRole("button", { name: "Suivre un trait du plan" }), link)).toBe(true);
-    expect(follows(link, tools.getByRole("button", { name: "Symboles identiques" }))).toBe(true);
-    expect(tools.getByRole("group", { name: "Outils" })).toContainElement(link);
-  });
-
-  it("keeps « Déductions de surface » a link of the rail when the plan has one", () => {
-    const { tools } = open({}, { surfaceHref: "/dashboard/affaires/p1/takeoff/j1/review/targeted?line=s1&surface=s1" });
-    expect(tools.getByRole("link", { name: "Déductions de surface" })).toHaveAttribute("href", "/dashboard/affaires/p1/takeoff/j1/review/targeted?line=s1&surface=s1");
+describe("the rail's tools and foot", () => {
+  it("holds tools only: the ways out of the plan (room tool, surface deductions) are links of « Actions »", () => {
+    const { tools } = open();
+    expect(tools.queryAllByRole("link")).toHaveLength(0);
   });
 
   it("zooms and fits from the foot of the rail", () => {
@@ -240,7 +224,6 @@ describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
         startRail={(
           <ItemDetailPlanRail
             plan={plan}
-            surfaceHref={null}
             shown
             posteHighlight={false}
             handUnavailable={unavailable}
@@ -316,7 +299,6 @@ describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
         bottom={(
           <ItemDetailPlanToolbar
             plan={plan}
-            surfaceHref={null}
             posteHighlight={false}
             handUnavailable={{ measure: null, reason: "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²)." }}
             countMarksUnavailableReason="Ce métré a été envoyé en devis : les repères de cet envoi sont en lecture seule."

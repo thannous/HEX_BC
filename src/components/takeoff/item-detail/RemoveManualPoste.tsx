@@ -14,6 +14,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { usePosteMenuEntry } from "@/components/takeoff/item-detail/ItemDetailPosteWindow";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { readManualPosteRemoval, removeManualPoste } from "@/lib/takeoff/manual-poste-client";
 import { manualPosteRemovalSummary, type ManualPosteRemovalPreview } from "@/lib/takeoff/manual-poste-contracts";
@@ -26,7 +27,8 @@ const READ_AGAIN = new Set(["TAKEOFF_ITEM_LIST_STALE", "TAKEOFF_POSTE_REMOVAL_CH
 /**
  * « Supprimer ce poste », on a poste added by hand: the confirmation says what goes with it (its tracés and its marks) or
  * why it stays (a quantity retained, a send to the estimate). The server decides again; one intention key per
- * confirmation read, kept across a retry, so that a lost answer never removes twice.
+ * confirmation read, kept across a retry, so that a lost answer never removes twice. In the « Poste sélectionné » window,
+ * it is an action of the window's ⋯ menu (usePosteMenuEntry), its own button left out.
  */
 export function RemoveManualPoste({ projectId, itemId, label, onRemoved }: {
   projectId: string;
@@ -74,19 +76,24 @@ export function RemoveManualPoste({ projectId, itemId, label, onRemoved }: {
     }
   }
 
+  function change(next: boolean) {
+    if (busy) return;
+    setOpen(next);
+    setError(null);
+    if (next) void readPreview();
+    else asked.current += 1;
+  }
+  const inWindow = usePosteMenuEntry({ id: "remove", label: "Supprimer ce poste", destructive: true, run: () => change(true) });
+
   const preview = read.state === "ready" ? read.preview : null;
   const summary = preview ? manualPosteRemovalSummary(preview.traces, preview.marks) : null;
   return (
-    <AlertDialog open={open} onOpenChange={(next) => {
-      if (busy) return;
-      setOpen(next);
-      setError(null);
-      if (next) void readPreview();
-      else asked.current += 1;
-    }}>
-      <AlertDialogTrigger render={<Button type="button" variant="outline" size="xs" className="pointer-coarse:min-h-11" />}>
-        Supprimer ce poste
-      </AlertDialogTrigger>
+    <AlertDialog open={open} onOpenChange={change}>
+      {inWindow ? null : (
+        <AlertDialogTrigger render={<Button type="button" variant="outline" size="xs" className="pointer-coarse:min-h-11" />}>
+          Supprimer ce poste
+        </AlertDialogTrigger>
+      )}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Supprimer ce poste ?</AlertDialogTitle>

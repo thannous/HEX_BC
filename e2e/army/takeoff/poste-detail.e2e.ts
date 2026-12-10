@@ -6,7 +6,7 @@ import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { countOwnedReviewEvents, readOwnedDecisions, readOwnedEntries, readOwnedRows, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
-import { fictionalSendPlanPdf, posteFigure, seedItemSendAffaire, seedUnansweredPlanRevision } from "./poste-send-support";
+import { fictionalSendPlanPdf, openPosteDetails, seedItemSendAffaire, seedUnansweredPlanRevision } from "./poste-send-support";
 
 // Lot 5, the detail of an item on its plan, opened from the table of items, on the owned stack: an affaire whose plan
 // (fictional bytes of nine pages, sealed by their digest) was read against its list and published (item-table-support.ts).
@@ -21,10 +21,10 @@ const LABELS = ["Lavabo", "Vanne DN32", "Siphon de sol", "Évier"];
 const ANSWERS: SeededAnswer[] = ["measured", "uncertain", "not_found", "measured"];
 /** How « Détail du poste » lays its panels under 64rem, by the ids it gives them (never by what they say): the post and
  *  its contribution in the end column, every other panel in the start one, in this order. From 64rem every panel is a
- *  window of the end column. */
+ *  window of the end column: the list and the post in one block, the others in a zone of tabs. */
 const NARROW_END = ["poste-detail-fenetre-poste", "poste-detail-fenetre-apport"];
-const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "poste-detail-fenetre-recherche", "poste-detail-reperes", "poste-detail-mesures-main",
-  "poste-detail-fenetre-calques", "poste-detail-fenetre-cadre"];
+const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "poste-detail-reperes", "poste-detail-mesures-main",
+  "poste-detail-fenetre-cadre"];
 
 /** A fictional plan of nine pages, each saying its number. */
 async function fictionalPlanPdf(label: string) {
@@ -100,12 +100,13 @@ describe("Détail du poste", () => {
     expect(await query()).toMatchObject({ posteFocus: seeded.items[unlocated], posteSection: "Plomberie" });
     await expect(post(unlocated)).toBeFocused();
     await post(notFound).click();
-    // The reading's own words for what it did not find sit in the proof's fold, closed at first.
-    await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Pourquoi la lecture n’a rien trouvé")').click();
+    // The reading's own words for what it did not find sit in « Détails du poste », its « Preuve » tab.
+    await openPosteDetails(browser, "Preuve");
     await expect(screen.getByTestId("poste-detail-not-found")).toHaveText("Non trouvé sur les pages cherchées : 2, 7. Aucun repère n’est proposé.");
     await expect(screen.getByRole("img", `${firstPlan}, page 2`, { exact: true })).toBeVisible();
     const withoutObservation = await app.screenshot("poste-sans-observation");
-    await screen.getByRole("button", "Revenir aux postes", { exact: true }).press("Enter");
+    // The way back is the trail's parent step, « Métrés » (in the status bar from 64rem).
+    await screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true }).press("Enter");
     await expect(post(notFound)).toBeFocused();
 
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
@@ -136,6 +137,9 @@ describe("Détail du poste", () => {
       const detailLink = (label: string) => screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true });
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
       const search = async () => new URL(await ui.browser.url()).searchParams;
+      // The item's place in the list, said in the names of the end rail's steps (« Poste suivant · 2 sur 4 »).
+      const steps = screen.getByRole("toolbar", "Fenêtres", { exact: true }).getByRole("group", "Postes", { exact: true });
+      const step = (way: "précédent" | "suivant", place: number) => steps.getByRole("button", `Poste ${way} · ${place} sur 4`, { exact: true });
       const shots: Record<string, string> = {};
       /** The plan's sheet against the region « Plan du poste »: drawn on, within the region, and where (rounded). */
       const sheetInRegion = () => ui.browser.evaluate(() => {
@@ -162,20 +166,22 @@ describe("Détail du poste", () => {
       expect((await search()).get("poste")).toBe(item(0));
       expect((await search()).get("posteLimit")).toBe("25");
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
-      // The proof of the measure sits in its fold, closed at first.
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Preuve complète")').click();
-      await expect(evidence).toContainText("Mesuré · 1 u");
+      // The proof of the measure sits in « Détails du poste » (ⓘ in the window's heading), its « Preuve » tab.
+      await expect(await openPosteDetails(ui.browser, "Preuve")).toContainText("Mesuré · 1 u");
       await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
-      // What is known of the bytes shown sits in the panel's « Source » disclosure, folded at first.
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Source")').click();
-      await expect(evidence).toContainText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).");
+      // What is known of the bytes shown sits in its « Résumé », under « Source ».
+      await expect(await openPosteDetails(ui.browser, "Résumé")).toContainText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).");
       shots.measured = await app.screenshot("poste-detail-measured");
       const firstSheet = await sheetInRegion();
       expect(firstSheet.painted && firstSheet.inside).toBe(true);
 
       // 1b. « Périmètre »: the same poste in its analysis's list, on the same address pushed in place: the plan's canvas
-      // stays (never mounted again), the same poste shown. The browser's way back returns to the whole affaire.
+      // stays (never mounted again), the same poste shown. The browser's way back returns to the whole affaire. It stands
+      // in the heading of « Liste des postes », a window of the end rail closed at first: opened for it, closed after.
       const perimeter = (name: string) => screen.getByRole("button", `Périmètre : ${name}`, { exact: true });
+      const listWindow = screen.getByRole("toolbar", "Fenêtres", { exact: true }).getByRole("button", "Liste des postes", { exact: true });
+      await listWindow.click();
+      await expect(listWindow).toHaveAttribute("aria-expanded", "true");
       const keptSheet = ui.locator('[aria-label="Plan du poste"] canvas[role="img"][data-army-kept="1"]');
       await expect(perimeter("Toute l’affaire")).toBeVisible();
       await ui.browser.evaluate(() => {
@@ -196,6 +202,7 @@ describe("Détail du poste", () => {
       expect((await search()).has("posteAnalyse")).toBe(false);
       expect((await search()).get("poste")).toBe(item(0));
       await expect(keptSheet).toHaveCount(1);
+      await listWindow.click();
 
       // From 64rem the plan's tools stand in a rail at its left and the windows in a rail at its right: « Poste sélectionné » alone
       // is open at first, the list « Liste des postes » a window its button opens.
@@ -208,8 +215,8 @@ describe("Détail du poste", () => {
       await expect(windows.getByRole("button", "Poste sélectionné", { exact: true })).toHaveAttribute("aria-expanded", "true");
       await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
       await expect(list).toHaveCount(0);
-      // « Plan seul » gives the plan the whole screen: the windows, their rail and the shell leave, the strip and the
-      // plan's tools stay. The way back brings each part as it was, the closed « Liste des postes » closed.
+      // « Plan seul » gives the plan the whole screen: the windows, their rail and the shell leave, the trail (the way
+      // back) and the plan's tools stay. The way back brings each part as it was, the closed « Liste des postes » closed.
       const framed = await planRegion.boundingBox();
       await planOnly.click();
       const showInterface = screen.getByRole("button", "Afficher l’interface", { exact: true });
@@ -222,6 +229,7 @@ describe("Détail du poste", () => {
       await expect(screen.getByRole("button", "Colonnes de gauche", { exact: true })).toHaveCount(0);
       await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toHaveCount(0);
       await expect(planTools).toBeVisible();
+      await expect(screen.getByRole("navigation", "Fil d'Ariane", { exact: true }).getByRole("link", "Métrés", { exact: true })).toBeVisible();
       await expect(windows).toHaveCount(0);
       await expect.poll(async () => (await planRegion.boundingBox())!.width).toBeGreaterThan(framed!.width);
       await expect.poll(async () => (await planRegion.boundingBox())!.height).toBeGreaterThan(framed!.height);
@@ -232,13 +240,12 @@ describe("Détail du poste", () => {
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await expect(screen.getByRole("button", "Colonnes de gauche", { exact: true })).toBeVisible();
       await expect.poll(async () => (await planRegion.boundingBox())!.width).toBe(framed!.width);
-      // The list closed, its keys still move between the items from the plan, and the strip steps the same way.
+      // The list closed, its keys still move between the items from the plan, and the end rail steps the same way.
       await planRegion.press("ArrowDown");
-      await expect(detail).toContainText("Poste 2 sur 4");
-      await screen.getByRole("button", "Poste précédent", { exact: true }).click();
-      await expect(detail).toContainText("Poste 1 sur 4");
-      await expect(screen.getByRole("button", "Poste précédent", { exact: true })).toBeDisabled();
-      await expect(screen.getByRole("button", "Poste suivant", { exact: true })).toBeEnabled();
+      await expect(step("suivant", 2)).toBeVisible();
+      await step("précédent", 2).click();
+      await expect(step("précédent", 1)).toBeDisabled();
+      await expect(step("suivant", 1)).toBeEnabled();
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await postesPanel.click();
       await expect(postesPanel).toHaveAttribute("aria-expanded", "true");
@@ -252,11 +259,12 @@ describe("Détail du poste", () => {
       // What each side slot lays out, in its order (a panel the frame keeps seen through its box, the separator aside),
       // each part by the mark it was given; whether the workspace is narrower than 64rem; the list's scroll.
       const sides = () => ui.browser.evaluate(() => {
-        const laid = (side: string) => {
-          const column = document.querySelector(`[data-workspace-slot="${side}"]`);
-          return [...column?.children ?? []].flatMap((child) => (child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
-            .filter((part) => part.getAttribute("role") !== "separator").map((part) => (part as HTMLElement).dataset.armyKept ?? "remonté");
-        };
+        // A zone of the end column (the postes' block, the tabs) lays its windows' boxes in its body.
+        const parts = (parent: Element | null): Element[] => [...parent?.children ?? []].flatMap((child) => (
+          child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
+          .flatMap((part) => (part.hasAttribute("data-workspace-group") ? parts(part.querySelector("[data-workspace-group-body]")) : [part]));
+        const laid = (side: string) => parts(document.querySelector(`[data-workspace-slot="${side}"]`))
+          .filter((part) => part.getAttribute("role") !== "separator").map((part) => (part as HTMLElement).dataset.armyKept ?? "remonté");
         const scroller = document.querySelector<HTMLElement>("[data-army-scroller]");
         return {
           narrow: document.querySelector("[data-workspace]")!.hasAttribute("data-workspace-narrow"),
@@ -267,14 +275,18 @@ describe("Détail du poste", () => {
       const wide = await sides();
       expect(wide.narrow).toBe(false);
       expect(wide.start).toEqual([]);
-      // Each part marked in the order the end column lays it, known by its id (the hand measures' by the id inside it).
-      const named = await ui.browser.evaluate(() => [...document.querySelector('[data-workspace-slot="end"]')!.children]
-        .flatMap((child) => (child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
-        .filter((part) => part.getAttribute("role") !== "separator")
-        .map((part, index) => {
-          (part as HTMLElement).dataset.armyKept = String(index);
-          return part.id || (part.querySelector("#poste-detail-mesures-main") ? "poste-detail-mesures-main" : "");
-        }));
+      // Each part marked in the order the end column lays it, through its zones, known by its id.
+      const named = await ui.browser.evaluate(() => {
+        const parts = (parent: Element | null): Element[] => [...parent?.children ?? []].flatMap((child) => (
+          child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
+          .flatMap((part) => (part.hasAttribute("data-workspace-group") ? parts(part.querySelector("[data-workspace-group-body]")) : [part]));
+        return parts(document.querySelector('[data-workspace-slot="end"]'))
+          .filter((part) => part.getAttribute("role") !== "separator")
+          .map((part, index) => {
+            (part as HTMLElement).dataset.armyKept = String(index);
+            return part.id;
+          });
+      });
       expect(named.length).toBeGreaterThan(1);
       expect(named.filter((id) => !NARROW_START.includes(id) && !NARROW_END.includes(id))).toEqual([]);
       const marks = named.map((id, index) => ({ id, mark: String(index) }));
@@ -310,9 +322,9 @@ describe("Détail du poste", () => {
 
       // 2. The keyboard moves between the items of the frozen order in place: the history does not grow per arrow.
       const historyLength = await ui.browser.evaluate(() => history.length);
-      await expect(detail).toContainText("Poste 1 sur 4");
+      await expect(step("suivant", 1)).toBeVisible();
       await list.press("ArrowDown");
-      await expect(detail).toContainText("Poste 2 sur 4");
+      await expect(step("suivant", 2)).toBeVisible();
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toHaveCount(0);
       expect((await search()).get("poste")).not.toBe(item(0));
       expect(await ui.browser.evaluate(() => history.length)).toBe(historyLength);
@@ -327,14 +339,14 @@ describe("Détail du poste", () => {
       // The reading's outcome names the plan's tab; the panel leads with what is provisional.
       await expect(screen.getByRole("tablist", "Plans du poste", { exact: true }).getByRole("tab", /· Incertain$/))
         .toHaveAttribute("aria-selected", "true");
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Pourquoi la lecture n’a rien trouvé")').click();
-      await expect(evidence).toContainText("Quantité provisoire partielle · 1 u");
-      await expect(evidence).toContainText("Pages illisibles : 7");
+      const uncertainProof = await openPosteDetails(ui.browser, "Preuve");
+      await expect(uncertainProof).toContainText("Quantité provisoire partielle · 1 u");
+      await expect(uncertainProof).toContainText("Pages illisibles : 7");
       shots.uncertain = await app.screenshot("poste-detail-uncertain");
       await option(LABELS[2]).click();
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Pourquoi la lecture n’a rien trouvé")').click();
+      const notFoundProof = await openPosteDetails(ui.browser, "Preuve");
       await expect(ui.locator('[data-testid="poste-detail-not-found"]')).toContainText("Non trouvé sur les pages cherchées : 2, 7.");
-      await expect(evidence.getByRole("table", "Observations", { exact: true })).toHaveCount(0);
+      await expect(notFoundProof.getByRole("table", "Observations", { exact: true })).toHaveCount(0);
       shots.notFound = await app.screenshot("poste-detail-not-found");
       expect(await ui.browser.evaluate(() => history.length)).toBe(historyLength);
 
@@ -353,9 +365,8 @@ describe("Détail du poste", () => {
       await expect(confirm).toHaveCount(0);
       expect(await ui.browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null))
         .toBe("Plan du poste");
-      // Who decided is said with the proof, in its fold.
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Preuve complète")').click();
-      await expect(evidence).toContainText(/Accepté\s+par .+, le /);
+      // Who decided is said with the proof, in « Détails du poste ».
+      await expect(await openPosteDetails(ui.browser, "Preuve")).toContainText(/Accepté\s+par .+, le /);
       expect((await readOwnedDecisions(seeded.projectId)).map(({ item_id, kind, actor_id }) => [item_id, kind, actor_id]))
         .toEqual([[item(3), "accepted", owner.userId]]);
       const rows = new Map((await readOwnedRows(seeded.jobId)).map((value) => [value.id, value]));
@@ -416,7 +427,7 @@ describe("Détail du poste", () => {
       await expect(ui.locator('[data-testid="poste-detail-decision"]')).toHaveText("Poste saisi.");
       // The figure is the quantity retained; what the reading found stays on its own line.
       await expect(evidence.getByText("u retenues", { exact: true })).toBeVisible();
-      await expect(posteFigure(ui.browser, "Lecture")).not.toHaveText("");
+      await expect(ui.locator('[data-testid="poste-detail-lecture"]')).toContainText("Lecture :");
       expect(await readOwnedEntries(seeded.projectId)).toEqual([
         expect.objectContaining({ item_id: item(2), quantity: 2.5, unit: "u", category: "site_survey" }),
       ]);

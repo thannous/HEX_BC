@@ -9,7 +9,7 @@ import {
   activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, readOwnedPlanJobs, runOwnedPlanDispatch, runOwnedTakeoffCommand, seedPlanDossier,
 } from "./plan-dispatch-support";
 import { activateOwnedItemListOrder, deactivateOwnedItemListOrder, readOwnedItemReadings } from "./poste-reading-support";
-import { posteFigure } from "./poste-send-support";
+import { closePosteDetails, posteFigure } from "./poste-send-support";
 import { signUpWorkerOwner, type WorkerUi } from "./worker-support";
 
 // C6 of the takeoff's reference cases (docs/metier/referentiel-metre.md, TI-775): the plan measures, the DPGF compares
@@ -196,10 +196,10 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       await ui.app.open(address);
       await row(PVC).getByRole("link", `Examiner l’écart de « ${PVC} »`, { exact: true }).click();
       // The figures are in view under the quantity being decided, each beside its term.
-      await expect(posteFigure(ui.browser, "Mesuré sur plan")).toBeVisible();
-      await expect(posteFigure(ui.browser, "Mesuré sur plan")).toHaveText("27,4 ml");
-      await expect(posteFigure(ui.browser, "Prévu à la DPGF")).toHaveText(`13,7 ml (réf. ${PVC_CODE})`);
-      await expect(posteFigure(ui.browser, "Écart")).toHaveText("13,7 ml de plus (+100 %)");
+      await expect(await posteFigure(ui.browser, "Mesuré sur plan")).toBeVisible();
+      await expect(await posteFigure(ui.browser, "Mesuré sur plan")).toHaveText("27,4 ml");
+      await expect(await posteFigure(ui.browser, "Prévu à la DPGF")).toHaveText(`13,7 ml (réf. ${PVC_CODE})`);
+      await expect(await posteFigure(ui.browser, "Écart")).toHaveText("13,7 ml de plus (+100 %)");
 
       // The estimator maps the import's index B column (15,3 m) on screen and accepts the list's next revision: the same
       // items, the gap moves, the reading and its proof stay.
@@ -218,16 +218,18 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       // The member retains the reading despite the gap: the reading and the gap stay on screen, beside what is retained.
       await ui.app.open(address);
       await row(PVC).getByRole("link", `Examiner l’écart de « ${PVC} »`, { exact: true }).click();
-      await expect(posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus (+79,08 %)");
+      await expect(await posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus (+79,08 %)");
+      // « Détails du poste » lies over the window: closed before its command.
+      await closePosteDetails(ui.browser);
       await ui.screen.getByRole("button", "Retenir cette mesure", { exact: true }).click();
       const dialog = ui.screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
       await dialog.getByRole("checkbox", /écart/).check();
       for (const required of await dialog.getByRole("checkbox").all()) await required.check();
       await dialog.getByRole("button", "Retenir cette mesure", { exact: true }).click();
       await expect(dialog).toHaveCount(0);
-      await expect(posteFigure(ui.browser, "Quantité retenue")).toHaveText("27,4 ml");
-      await expect(posteFigure(ui.browser, "Mesuré sur plan")).toHaveText("27,4 ml");
-      await expect(posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus (+79,08 %)");
+      await expect(await posteFigure(ui.browser, "Quantité retenue")).toHaveText("27,4 ml");
+      await expect(await posteFigure(ui.browser, "Mesuré sur plan")).toHaveText("27,4 ml");
+      await expect(await posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus (+79,08 %)");
       await ui.app.open(address);
       await expect(row(PVC)).toContainText("Accepté");
       const decided = await comparisonCells(ui, [ids[PVC]]);

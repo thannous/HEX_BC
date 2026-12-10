@@ -160,6 +160,8 @@ describe("Correction d’un apport de plan au devis", () => {
         await expect(container.getByRole("group", "Déjà envoyé · V1", { exact: true })).toContainText("3 u · comptage vérifié");
         await expect(container.getByRole("group", "Correction à confirmer", { exact: true })).toContainText("2 u · comptage vérifié");
       };
+      // « Repères du poste » and « Apport au devis » share the zone of tabs: the contribution is shown again, in front.
+      await showContribution(screen);
       await expectQuantities(detail.getByTestId("revision-detail"));
       await app.open(table);
       const row = ui.locator(`[data-testid="poste-${itemId}"]`);
