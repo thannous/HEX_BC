@@ -41,6 +41,8 @@ type Suggestion = PassageChain & {
   note: string;
   key: number;
 };
+const offsetCount = (n: number) => n + (n > 1 ? " dévoiements" : " dévoiement");
+
 function describe(c: Suggestion, data: Reperage) {
   const name = c.number ? c.nature + "." + c.number : c.nature;
   const vertical = data.verticals.find((v) => v.name === name);
@@ -80,6 +82,8 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
     setItems((all) => all.map((c) => (c.key === key ? { ...c, ...patch } : c)));
   const eligible = items.filter((c) => !describe(c, data).blocked);
   const selected = eligible.filter((c) => c.checked);
+  const names = selected.filter((c) => c.number).map((c) => c.nature + "." + c.number);
+  const repeatedName = names.find((name, index) => names.indexOf(name) !== index);
   async function detect() {
     setItems([]);
     const task = new AbortController();
@@ -138,13 +142,15 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
             ...c,
             key,
             checked: false,
-            note: offsets ? offsets + " dévoiement(s) · " + offsets * 2 + " coudes" : "",
+            note: offsets ? offsetCount(offsets) + " · " + offsets * 2 + " coudes" : "",
           };
         }),
       );
       setStatus(
         [
-          sheets.size ? chains.length + " proposition(s)" : "Aucune feuille validée à détecter.",
+          sheets.size
+            ? chains.length + (chains.length > 1 ? " propositions" : " proposition")
+            : "Aucune feuille validée à détecter.",
           ...scans.map((s) => s + " · plan scanné : détection impossible, repérez à la main"),
         ].join(" · "),
       );
@@ -241,9 +247,12 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
           >
             Tout cocher
           </Button>{" "}
-          <Button disabled={busy || !selected.length} onClick={() => run(() => confirm(selected))}>
+          <Button disabled={busy || !selected.length || !!repeatedName} onClick={() => run(() => confirm(selected))}>
             Ajouter la sélection ({selected.length})
           </Button>
+          {repeatedName && (
+            <p>Plusieurs propositions portent le nom {repeatedName}. Choisissez-en une ou corrigez leurs numéros.</p>
+          )}
           <div className="overflow-auto">
             <table className="data-table sheet-table">
               <thead>
@@ -272,15 +281,18 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                         </label>
                         <div>
                           {c.passages[0].level.level}
-                          {c.passages.length > 1 && " → " + c.passages.at(-1)!.level.level} ·{" "}
-                          {c.passages.find((p) => p.diameter)?.diameter}{" "}
-                          {offsets.length > 0 && " · " + offsets.length + " dévoiement(s)"}
+                          {c.passages.length > 1 && " → " + c.passages.at(-1)!.level.level}
+                          {[...new Set(c.passages.map((p) => p.diameter).filter(Boolean))]
+                            .map((d) => " · " + d)
+                            .join("")}
+                          {offsets.length > 0 && " · " + offsetCount(offsets.length)}
                         </div>
                         {vertical && <div>Correspond à {name} de la rubrique</div>}
                         {c.ambiguous && <div>Plusieurs voisins possibles · vérifier le numéro</div>}
                         <label>
                           Nature{" "}
-                          <Input size="sm"
+                          <Input
+                            size="sm"
                             aria-label={"Nature proposée " + (c.key + 1)}
                             value={c.nature}
                             maxLength={8}
@@ -295,7 +307,8 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                         </label>
                         <label>
                           Numéro{" "}
-                          <Input size="sm"
+                          <Input
+                            size="sm"
                             value={c.number ?? ""}
                             placeholder="Prochain numéro"
                             maxLength={6}
@@ -321,8 +334,13 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                         ))}
                         {offsets.length > 0 && (
                           <label>
-                            Complément proposé ({offsets.reduce((sum, g) => sum + g, 0).toFixed(2)} m à vol d’oiseau)
-                            <Input size="sm"
+                            Complément proposé (
+                            {offsets
+                              .reduce((sum, g) => sum + g, 0)
+                              .toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
+                            m à vol d’oiseau)
+                            <Input
+                              size="sm"
                               aria-label="Note du dévoiement"
                               disabled={busy}
                               maxLength={120}
