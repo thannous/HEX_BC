@@ -1284,7 +1284,10 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
   it("does not attribute a different job to this item when the server says that plan was never read by it", async ()=>{
     open(ITEMS.basin,PLAN_R1,JOB_RDC); await settle();
     expect(screen.getByText(/Ce plan est introuvable pour ce poste/)).toBeTruthy();
-    expect(screen.queryByText(/Lecture antérieure du poste sur ce plan/)).toBeNull();
+    // The label would be said in « Détails du poste », its « Preuve »: read there, open, which says the reading unproven.
+    const proof = details("Preuve");
+    expect(proof.getByText("Cette lecture n’a pas pu être vérifiée pour ce poste.")).toBeTruthy();
+    expect(proof.queryByText(/Lecture antérieure du poste sur ce plan/)).toBeNull();
   });
   it("does not send even an otherwise eligible hypothesis on an earlier reading", async()=>{
     client.fetchItemTable.mockImplementation(async (_project, req) => fixtureItemTable({items:DETAIL_ITEMS, readings:DETAIL_READINGS, plans:DETAIL_PLANS,
@@ -1356,10 +1359,12 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
       return new Response(JSON.stringify({ok:false,error:{code:"TAKEOFF_ITEM_DETAIL_READING_NOT_FOUND"}}),{status:404});
     }));
     open(ITEMS.basin,PLAN_RDC,JOB_EARLIER); await settle();
-    const labelledEarlier=!!screen.queryByText(/Lecture antérieure du poste sur ce plan/);
+    // While the proof is read, « Détails du poste », its « Preuve », says so and never calls the job this item's earlier reading.
+    const proof=details("Preuve");
+    expect(proof.getByText("Vérification de cette lecture pour ce poste…")).toBeTruthy();
+    expect(proof.queryByText(/Lecture antérieure du poste sur ce plan/)).toBeNull();
     await act(async()=>late.resolve());await settle();
     expect(screen.getByText("Ce lien ne désigne pas une lecture de ce poste.")).toBeTruthy();
-    expect(labelledEarlier).toBe(false);
   });
   it("ignores Enter while IME composition is active in the quantity dialog", async () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
