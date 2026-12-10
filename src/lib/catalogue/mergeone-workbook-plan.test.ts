@@ -35,6 +35,7 @@ function product(overrides: Partial<PlanProduct> = {}): PlanProduct {
 function price(overrides: Partial<PlanPrice> = {}): PlanPrice {
   return {
     id: ID.price, product_id: ID.tube, supplier_id: ID.supplier, supplier_sku: "CD-20", unit_price_cents: 175, unit: "ml",
+    zero_price_kind: null, estimate_units_per_purchase_unit: null,
     currency: "EUR", min_quantity: 1, valid_from: "2026-11-01", valid_to: "2027-04-30", notes: null, is_active: true,
     updated_at: "2026-12-01T10:00:00Z", can_edit: true, ...overrides,
   };
@@ -242,6 +243,35 @@ describe("planCatalogueSheets: tariffs", () => {
     expect(plan.price_updates).toEqual([expect.objectContaining({
       id: ID.price, expected_updated_at: "2026-12-01T10:00:00Z", unit_price_cents: 182, notes: "remise",
     })]);
+  });
+
+  it("refuses to price a metre with the saved conversion of a six-metre bar", () => {
+    const converted = price({ unit: "barre", unit_price_cents: 6000, estimate_units_per_purchase_unit: 6 });
+    const row = { ...PRICE_AS_EXPORTED, unit: "ml", unit_price: 10 };
+    const plan = planCatalogueSheets({ tariffs: [tariff(2, row)] }, snapshot({ prices: [converted] }), newId);
+    expect(plan.sheets[0].rows[0]).toMatchObject({ status: "error", label: expect.stringContaining("DEMO-TUBE-20"),
+      errors: [expect.stringMatching(/conversion.*barre/i)] });
+    expect(plan.price_updates).toEqual([]);
+    const sameUnit = planCatalogueSheets({ tariffs: [tariff(2, { ...row, unit: "barre", unit_price: 54 })] },
+      snapshot({ prices: [converted] }), newId);
+    expect(sameUnit.price_updates[0]).toMatchObject({ unit: "barre", unit_price_cents: 5400 });
+    const direct = planCatalogueSheets({ tariffs: [tariff(2, row)] }, snapshot({ prices: [price({ unit: "barre" })] }), newId);
+    expect(direct.price_updates[0]).toMatchObject({ unit: "ml", unit_price_cents: 1000 });
+  });
+
+  it("requires a stored qualification for a zero tariff and preserves it when editing another field", () => {
+    const zero = { ...PRICE_AS_EXPORTED, unit_price: 0, notes: "Remise" };
+    const plan = (prices: PlanPrice[], unitPrice = 0) => planCatalogueSheets({
+      tariffs: [tariff(2, { ...zero, id: null, unit_price: unitPrice })],
+    }, snapshot({ prices }), newId);
+    for (const kind of ["included", "free"]) {
+      const existing = price({ unit_price_cents: 0, zero_price_kind: kind });
+      expect(plan([existing]).price_updates[0]).toMatchObject({ notes: "Remise", unit_price_cents: 0 });
+      expect(plan([existing], 10).sheets[0].counts.errors).toBe(1);
+    }
+    expect(plan([]).sheets[0].counts.errors).toBe(1);
+    expect(plan([price()]).sheets[0].counts.errors).toBe(1);
+    expect(plan([price({ unit_price_cents: 0 })]).sheets[0].counts.errors).toBe(1);
   });
 
   it("matches a tariff without ID by supplier + article reference + start date", () => {

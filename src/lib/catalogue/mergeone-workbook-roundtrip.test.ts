@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
+import { kitLineExportRow, tariffExportRow } from "@/lib/catalogue/mergeone-workbook-export-server";
 import { readMergeOneWorkbook } from "@/lib/catalogue/mergeone-workbook-read";
 import { planCatalogueSheets, type PlanSnapshot } from "@/lib/catalogue/mergeone-workbook-plan";
 import { planKitSheets, type KitPlanSnapshot } from "@/lib/catalogue/mergeone-workbook-plan-kits";
@@ -32,7 +35,8 @@ const catalogue: PlanSnapshot = {
       product_type: null, material: null, grade: null, dimensions: null, standard: null, unit: "u", unit_price_cents: 0,
       reference_price_validated: false, has_packagings: false, is_active: false, updated_at: AT, can_edit: true, ...EMPTY_ARTICLE_LAYING },
   ],
-  prices: [{ id: SAMPLE_IDS.tariff, product_id: SAMPLE_IDS.article, supplier_id: SUPPLIER, supplier_sku: "CD-20", unit_price_cents: 175,
+  prices: [{ id: SAMPLE_IDS.tariff, product_id: SAMPLE_IDS.article, supplier_id: SUPPLIER, supplier_sku: "CD-20", unit_price_cents: 0,
+    zero_price_kind: "included", estimate_units_per_purchase_unit: null,
     unit: "ml", currency: "EUR", min_quantity: 1, valid_from: "2026-11-01", valid_to: "2027-04-30", notes: "@remise chantier",
     is_active: true, updated_at: AT, can_edit: true }],
   supplierItems: [{ product_id: SAMPLE_IDS.article, supplier_id: SUPPLIER, supplier_sku: "CD-20", reference_needs_review: false }],
@@ -43,11 +47,11 @@ const kits: KitPlanSnapshot = {
   kits: [{ id: SAMPLE_IDS.kit, name: "Kit démo réseau", reference_code: "KIT-DEMO", unit: "ml", description: null, updated_at: AT }],
   items: [
     { id: "88888888-8888-4888-8888-888888888881", assembly_id: SAMPLE_IDS.kit, position: 1, cost_type: "material",
-      product_id: SAMPLE_IDS.article, title: "Tube démo Ø20", default_quantity: 1, unit: "ml", k_fo: 1, k_mo: 1, h_mo: 0,
+      product_id: SAMPLE_IDS.article, title: "Tube démo Ø20", default_quantity: 1, unit: "ml", k_fo: 1.073456, k_mo: 1, h_mo: 0,
       labor_role_id: null, supply_type_id: null, unit_cost_ht_cents: 190, loss_coeff_bp: 0, yield_value: null, yield_unit: null,
       source_metadata: {} },
     { id: "88888888-8888-4888-8888-888888888882", assembly_id: SAMPLE_IDS.kit, position: 2, cost_type: "labor", product_id: null,
-      title: "Pose démo", default_quantity: 1, unit: "h", k_fo: 1, k_mo: 1, h_mo: 0.25, labor_role_id: ROLE, supply_type_id: null,
+      title: "Pose démo", default_quantity: null, unit: "h", k_fo: 1, k_mo: 1, h_mo: 0.25, labor_role_id: ROLE, supply_type_id: null,
       unit_cost_ht_cents: 4500, loss_coeff_bp: 0, yield_value: null, yield_unit: null, source_metadata: {} },
   ],
   members: [],
@@ -59,7 +63,14 @@ const kits: KitPlanSnapshot = {
 
 describe("MergeOne workbook round trip", () => {
   it("re-imports an untouched export without any change or error", async () => {
-    const bytes = await writeMergeOneWorkbook(sampleWorkbookContent());
+    const content = sampleWorkbookContent();
+    const offer = catalogue.prices[0];
+    content.rows.tariffs = [tariffExportRow({ ...offer, supplier_name: catalogue.suppliers[0].name,
+      product_reference: catalogue.products[0].reference, product_name: catalogue.products[0].designation,
+      supplier_reference: offer.supplier_sku, validity_state: "current" })];
+    content.rows.kitLines = kits.items.map((item) => kitLineExportRow({ ...kits.kits[0], ds_cents: 1234 }, item,
+      item.product_id ? catalogue.products[0].reference : null, item.labor_role_id ? kits.laborRoles[0].name : null));
+    const bytes = await writeMergeOneWorkbook(content);
     const file = await readMergeOneWorkbook(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
     if (file.format !== "mergeone") throw new Error(`format ${file.format}`);
     expect(file.issues).toEqual([]);

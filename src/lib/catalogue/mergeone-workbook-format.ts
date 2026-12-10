@@ -136,7 +136,7 @@ export const KIT_LINE_COLUMNS = [
   column({ key: "title", header: "Désignation", kind: "text", width: 40 }),
   column({ key: "quantity", header: "Quantité par unité de kit", kind: "number", width: 14 }),
   column({ key: "unit", header: "Unité", kind: "text", list: "units", width: 10 }),
-  column({ key: "k_fo", header: "K FO", kind: "number", width: 8 }),
+  column({ key: "k_fo", header: "K FO", kind: "number", width: 18 }),
   column({ key: "h_mo", header: "Heures MO", kind: "number", width: 10 }),
   column({ key: "labor_role", header: "Rôle MO", kind: "text", list: "laborRoles", strictList: true, width: 18 }),
   column({ key: "unit_cost", header: "Coût unitaire HT", kind: "money", width: 15 }),

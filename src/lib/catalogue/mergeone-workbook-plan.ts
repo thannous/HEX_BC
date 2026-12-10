@@ -22,6 +22,7 @@ import {
   type TariffColumnKey,
 } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneRawCell, MergeOneRawRow } from "@/lib/catalogue/mergeone-workbook-read";
+import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-price";
 import type { ArticleLayingValues } from "@/lib/estimates/assembly-article-link";
 
 /**
@@ -88,6 +89,8 @@ export type PlanPrice = {
   product_id: string;
   supplier_id: string;
   supplier_sku: string | null;
+  zero_price_kind: string | null;
+  estimate_units_per_purchase_unit: number | null;
   unit_price_cents: number;
   unit: string;
   currency: string;
@@ -191,12 +194,7 @@ export type CataloguePlanInput = {
 // ---------------------------------------------------------------------------------------------------------------
 
 const euros = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const quantities = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
-const layingNumbers = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
-
-function displayLayingNumber(value: number | null): string {
-  return value === null ? "" : layingNumbers.format(value);
-}
+const quantities = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 
 export function displayCents(cents: number | null): string {
   return cents === null ? "" : `${euros.format(cents / 100)} €`;
@@ -496,10 +494,10 @@ function planArticles(
       { header: header(ARTICLE_COLUMNS, "standard"), before: existing.standard ?? "", after: standard ?? "" },
       { header: header(ARTICLE_COLUMNS, "unit"), before: existing.unit, after: unit },
       ...(laying ? [
-        { header: read.header("labor_hours_per_unit"), before: displayLayingNumber(existing.labor_hours_per_unit), after: displayLayingNumber(laying.labor_hours_per_unit) },
+        { header: read.header("labor_hours_per_unit"), before: displayQuantity(existing.labor_hours_per_unit), after: displayQuantity(laying.labor_hours_per_unit) },
         { header: read.header("labor_role"), before: previousRoleName, after: roleId === previousRoleId ? previousRoleName : roleId ? roleNames.get(roleId) ?? "" : "" },
-        { header: read.header("default_k_fo"), before: displayLayingNumber(existing.default_k_fo), after: displayLayingNumber(laying.default_k_fo) },
-        { header: read.header("default_k_mo"), before: displayLayingNumber(existing.default_k_mo), after: displayLayingNumber(laying.default_k_mo) },
+        { header: read.header("default_k_fo"), before: displayQuantity(existing.default_k_fo), after: displayQuantity(laying.default_k_fo) },
+        { header: read.header("default_k_mo"), before: displayQuantity(existing.default_k_mo), after: displayQuantity(laying.default_k_mo) },
       ] : []),
       { header: header(ARTICLE_COLUMNS, "archived"), before: displayYesNo(!existing.is_active), after: displayYesNo(archived) },
     ]);
@@ -595,7 +593,6 @@ function planTariffs(
     const label = [supplierText, productReference, displayDate(validFromRead)].filter(Boolean).join(" · ") || `Ligne ${line.row}`;
 
     if (cellText(read.raw("unit_price")) === "" && unitPrice === null) errors.push(`« ${read.header("unit_price")} » est obligatoire.`);
-    else if (unitPrice === 0) errors.push(`« ${read.header("unit_price")} » doit être supérieur à zéro.`);
 
     const currency = (currencyText ?? "EUR").toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency)) errors.push(`« ${read.header("currency")} » attend un code à trois lettres (EUR).`);
@@ -660,6 +657,15 @@ function planTariffs(
       }
     }
 
+    const qualification = supplierOfferZeroPriceLabel(existing?.zero_price_kind);
+    if (unitPrice === 0 && !qualification) {
+      errors.push(`« ${read.header("unit_price")} » doit être supérieur à zéro pour un tarif sans qualification « Inclus » ou « Gratuit ».`);
+    } else if (unitPrice !== null && unitPrice > 0 && qualification) {
+      errors.push(`Le tarif « ${label} » est marqué « ${qualification} ». Modifiez le prix et sa qualification dans « Prix fournisseurs ».`);
+    }
+    if (existing && existing.estimate_units_per_purchase_unit !== null && unit && unit !== existing.unit) {
+      errors.push(`Le tarif « ${label} » utilise une conversion par « ${existing.unit} ». Modifiez l’unité d’achat et sa conversion dans « Prix fournisseurs ».`);
+    }
     if (existing && productId && supplier && (existing.product_id !== productId || existing.supplier_id !== supplier.id)) {
       errors.push("Le fournisseur et l’article d’un tarif existant ne se modifient pas : laissez l’ID vide pour créer un autre tarif.");
     }

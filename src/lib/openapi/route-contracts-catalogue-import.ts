@@ -20,6 +20,7 @@ import {
   mergeOneImportResultSchema,
   mergeOneWorkbookImportSchema,
 } from "@/lib/catalogue/mergeone-workbook-contract";
+import { cataloguePageQuerySchema, pricesPageQuerySchema } from "@/lib/catalogue/schemas";
 import { supplierBasePreviewSchema, supplierBaseUploadSchema } from "@/lib/catalogue/supplier-base-contract";
 import { supplierPdfPreviewRequestSchema } from "@/lib/catalogue/supplier-pdf-contract";
 import { successResponseSchemaDefinition } from "@/lib/openapi/registry-helpers";
@@ -146,20 +147,26 @@ export const catalogueImportContracts: RouteContract[] = [
       { name: "scope", schema: z.enum(["articles", "tariffs", "kits", "template"]), required: true, description: "Contenu du classeur." },
       { name: "q", schema: z.string().max(200), description: "Recherche de la page Produits ou Prix fournisseurs." },
       { name: "search", schema: z.string().max(200), description: "Recherche de la bibliothèque d’ouvrages (scope=kits)." },
-      { name: "material", schema: z.array(z.string()), description: "Filtre matière de la page Produits." },
-      { name: "supply_type", schema: z.array(uuidSchema), description: "Filtre famille de la page Produits." },
-      { name: "unit", schema: z.array(z.string()), description: "Filtre unité de la page Produits ou Prix fournisseurs." },
-      { name: "price_status", schema: z.array(z.enum(["fresh", "aging", "stale", "none"])), description: "Filtre historique de la page Produits." },
-      { name: "reference_price", schema: z.array(z.enum(["set", "missing"])), description: "Filtre prix de référence de la page Produits." },
-      { name: "status", schema: z.array(z.enum(["active", "archived"])), description: "Filtre actif ou archivé de la page Produits." },
-      { name: "catalogue_status", schema: z.array(z.string()), description: "Filtre brouillon ou validé de la page Produits." },
+      { name: "material", schema: cataloguePageQuerySchema.shape.material.removeDefault(), description: "Filtre matière de la page Produits." },
+      { name: "supply_type", schema: cataloguePageQuerySchema.shape.supply_type.removeDefault(), description: "Filtre famille de la page Produits." },
+      { name: "unit", schema: z.union([
+        cataloguePageQuerySchema.shape.unit.removeDefault().describe("scope=articles"),
+        pricesPageQuerySchema.shape.unit.removeDefault().describe("scope=tariffs"),
+      ]), description: "Filtre unité de la page Produits ou Prix fournisseurs, selon le périmètre." },
+      { name: "price_status", schema: cataloguePageQuerySchema.shape.price_status.removeDefault(), description: "Filtre historique de la page Produits." },
+      { name: "reference_price", schema: cataloguePageQuerySchema.shape.reference_price.removeDefault(), description: "Filtre prix de référence de la page Produits." },
+      { name: "status", schema: cataloguePageQuerySchema.shape.status.removeDefault(), description: "Filtre actif ou archivé de la page Produits." },
+      { name: "catalogue_status", schema: cataloguePageQuerySchema.shape.catalogue_status.removeDefault(), description: "Filtre brouillon ou validé de la page Produits." },
       { name: "import_batch", schema: uuidSchema, description: "Articles d’un import de l’entreprise active (page Produits)." },
-      { name: "state", schema: z.array(z.enum(["current", "watch", "expired", "upcoming"])), description: "État du tarif (page Prix fournisseurs)." },
+      { name: "state", schema: pricesPageQuerySchema.shape.state.removeDefault(), description: "État du tarif (page Prix fournisseurs)." },
       { name: "missing_supplier_reference", schema: z.enum(["0", "1", "true", "false"]), description: "Tarifs sans référence fournisseur (page Prix fournisseurs)." },
       { name: "supplier_id", schema: uuidSchema, description: "Fournisseur (page Prix fournisseurs)." },
       { name: "product_id", schema: uuidSchema, description: "Article (page Prix fournisseurs)." },
-      { name: "freshness", schema: z.array(z.enum(["fresh", "aging", "stale"])), description: "Ancien filtre d’ancienneté (page Prix fournisseurs)." },
-      { name: "sort", schema: z.string().max(40), description: "Tri de la page." },
+      { name: "freshness", schema: pricesPageQuerySchema.shape.freshness.removeDefault(), description: "Ancien filtre d’ancienneté (page Prix fournisseurs)." },
+      { name: "sort", schema: z.union([
+        cataloguePageQuerySchema.shape.sort.removeDefault().describe("scope=articles"),
+        pricesPageQuerySchema.shape.sort.removeDefault().describe("scope=tariffs"),
+      ]), description: "Tri de la page Produits ou Prix fournisseurs, selon le périmètre." },
       { name: "dir", schema: z.enum(["asc", "desc"]), description: "Sens du tri." },
     ],
     success: [{

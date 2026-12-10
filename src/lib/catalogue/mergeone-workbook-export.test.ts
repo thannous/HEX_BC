@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { GET as exportWorkbook } from "@/app/api/catalogue/mergeone-workbook/route";
 import { mergeOneExportRequestFromSearchParams, mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-contract";
 import { EMPTY_ARTICLE_LAYING } from "@/lib/catalogue/mergeone-workbook.test-fixtures";
 import {
@@ -65,6 +66,12 @@ describe("MergeOne export URLs", () => {
   it("keeps the page's filters and drops its paging", () => {
     expect(mergeOneExportUrl("articles", "view=page&page=3&size=50&sort=reference&dir=asc&q=tube&unit=ml&unit=u"))
       .toBe("/api/catalogue/mergeone-workbook?scope=articles&sort=reference&dir=asc&q=tube&unit=ml&unit=u");
+  });
+
+  it("rejects an invalid catalogue status before generating the Excel file", async () => {
+    const response = await exportWorkbook(new Request("http://localhost/api/catalogue/mergeone-workbook?scope=articles&catalogue_status=active"));
+    expect(response.status).toBe(400);
+    expect((await response.json()).ok).toBe(false);
   });
 
   it("parses the filters with each page's own schema", () => {

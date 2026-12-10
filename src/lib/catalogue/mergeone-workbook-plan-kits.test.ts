@@ -103,6 +103,20 @@ describe("planKitSheets", () => {
     expect(result.kits).toEqual([]);
   });
 
+  it("compares K FO through its sixth decimal and preserves an existing empty quantity on write", () => {
+    const result = plan({ kitLines: [line(2, { ...LINKED_AS_EXPORTED, quantity: null, k_fo: "1,073457" })] },
+      snapshot({ items: [item({ default_quantity: null, k_fo: 1.073456 })] }));
+    expect(result.sheets[0].rows[0]).toMatchObject({ status: "update", changes: [
+      { field: "K FO", before: "1,073456", after: "1,073457" },
+    ] });
+    expect(result.kits[0].items[0]).toMatchObject({ default_quantity: null, k_fo: 1.073457 });
+    const cleared = plan({ kitLines: [line(2, { ...LINKED_AS_EXPORTED, quantity: null })] });
+    expect(cleared.sheets[0].rows[0].changes).toEqual([{ field: "Quantité par unité de kit", before: "2", after: "" }]);
+    expect(cleared.kits[0].items[0].default_quantity).toBeNull();
+    const missingQuantity = plan({ kitLines: [line(2, { ...LINKED_AS_EXPORTED, position: 4, quantity: null })] });
+    expect(missingQuantity.sheets[0].rows[0].errors).toContain("« Quantité par unité de kit » est obligatoire.");
+  });
+
   it("rewrites the composition through the editor's path: changed line, kept fields, sub-ouvrage kept, linked line priced by its article", () => {
     const result = plan({ kitLines: [line(2, { ...LINKED_AS_EXPORTED, quantity: "2,5", product_reference: "DEMO-COUDE" })] });
     expect(result.sheets[0].rows).toEqual([{

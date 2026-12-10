@@ -387,7 +387,7 @@ export function planKitSheets(
       const titleText = read.text("title", 500);
       const quantity = read.number("quantity", 3);
       const unit = read.text("unit", 50);
-      const kFo = read.number("k_fo", 3);
+      const kFo = read.number("k_fo", 6, { max: 999_999_999.999999 });
       const hMo = read.number("h_mo", 3);
       const roleText = read.text("labor_role", 255);
       const unitCostParsed = parseWorkbookCents(read.raw("unit_cost"));
@@ -488,7 +488,9 @@ export function planKitSheets(
         errors.push("Le coût d’une ligne liée à un article est son prix de référence : videz « Coût unitaire HT ».");
       }
       if (!productReference && !titleText) errors.push(`« ${read.header("title")} » est obligatoire pour une ligne sans article.`);
-      if (cellText(read.raw("quantity")) === "" && quantity === null) errors.push(`« ${read.header("quantity")} » est obligatoire.`);
+      if (!current && quantity === null && cellText(read.raw("quantity")) === "") {
+        errors.push(`« ${read.header("quantity")} » est obligatoire.`);
+      }
 
       // The role: one of the member's own; an empty cell keeps a role the member cannot read.
       let roleId: string | null = null;
@@ -501,7 +503,7 @@ export function planKitSheets(
         roleId = current.labor_role_id;
       }
 
-      if (errors.length > 0 || !costType || quantity === null) {
+      if (errors.length > 0 || !costType) {
         fail();
         continue;
       }

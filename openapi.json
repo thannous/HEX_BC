@@ -11833,7 +11833,7 @@
           {
             "name": "unit",
             "in": "query",
-            "description": "Filtre unité de la page Produits ou Prix fournisseurs.",
+            "description": "Filtre unité de la page Produits ou Prix fournisseurs, selon le périmètre.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExportMergeoneWorkbookUnitParameter"
@@ -11932,7 +11932,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Tri de la page.",
+            "description": "Tri de la page Produits ou Prix fournisseurs, selon le périmètre.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExportMergeoneWorkbookSortParameter"
@@ -75443,12 +75443,16 @@
         "maxLength": 200
       },
       "ExportMergeoneWorkbookMaterialParameter": {
+        "maxItems": 100,
         "type": "array",
         "items": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
         }
       },
       "ExportMergeoneWorkbookSupplyTypeParameter": {
+        "maxItems": 100,
         "type": "array",
         "items": {
           "type": "string",
@@ -75457,12 +75461,31 @@
         }
       },
       "ExportMergeoneWorkbookUnitParameter": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
+        "anyOf": [
+          {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "description": "scope=articles"
+          },
+          {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50
+            },
+            "description": "scope=tariffs"
+          }
+        ]
       },
       "ExportMergeoneWorkbookPriceStatusParameter": {
+        "maxItems": 4,
         "type": "array",
         "items": {
           "type": "string",
@@ -75475,6 +75498,7 @@
         }
       },
       "ExportMergeoneWorkbookReferencePriceParameter": {
+        "maxItems": 2,
         "type": "array",
         "items": {
           "type": "string",
@@ -75485,6 +75509,7 @@
         }
       },
       "ExportMergeoneWorkbookStatusParameter": {
+        "maxItems": 2,
         "type": "array",
         "items": {
           "type": "string",
@@ -75495,9 +75520,14 @@
         }
       },
       "ExportMergeoneWorkbookCatalogueStatusParameter": {
+        "maxItems": 2,
         "type": "array",
         "items": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "draft",
+            "validated"
+          ]
         }
       },
       "ExportMergeoneWorkbookImportBatchParameter": {
@@ -75506,6 +75536,7 @@
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "ExportMergeoneWorkbookStateParameter": {
+        "maxItems": 4,
         "type": "array",
         "items": {
           "type": "string",
@@ -75537,6 +75568,7 @@
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "ExportMergeoneWorkbookFreshnessParameter": {
+        "maxItems": 3,
         "type": "array",
         "items": {
           "type": "string",
@@ -75548,8 +75580,33 @@
         }
       },
       "ExportMergeoneWorkbookSortParameter": {
-        "type": "string",
-        "maxLength": 40
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "designation",
+              "material",
+              "unit_price_cents",
+              "best_supplier_price_cents",
+              "updated_at",
+              "reliability_score",
+              "reference",
+              "supply_type_name"
+            ],
+            "description": "scope=articles"
+          },
+          {
+            "type": "string",
+            "enum": [
+              "supplier",
+              "product",
+              "unit_price_cents",
+              "validity",
+              "updated_at"
+            ],
+            "description": "scope=tariffs"
+          }
+        ]
       },
       "ExportMergeoneWorkbookDirParameter": {
         "type": "string",

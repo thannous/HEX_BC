@@ -20,6 +20,7 @@ import {
   catalogueSheetsLookups,
   planCatalogueSheets,
   type CataloguePlan,
+  type PlanPrice,
   type PlanSnapshot,
 } from "@/lib/catalogue/mergeone-workbook-plan";
 import {
@@ -94,13 +95,9 @@ const PRODUCT_COLUMNS = "id, reference, designation, supply_type_id, product_typ
   "unit, unit_price_cents, reference_price_validation_id, is_active, updated_at, created_by, " +
   "labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo";
 
-type PriceRow = {
-  id: string; product_id: string; supplier_id: string; supplier_sku: string | null; unit_price_cents: number; unit: string;
-  currency: string; min_quantity: number; valid_from: string; valid_to: string; notes: string | null; is_active: boolean;
-  updated_at: string;
-};
+type PriceRow = Omit<PlanPrice, "can_edit">;
 const PRICE_COLUMNS = "id, product_id, supplier_id, supplier_sku, unit_price_cents, unit, currency, min_quantity, " +
-  "valid_from, valid_to, notes, is_active, updated_at";
+  "valid_from, valid_to, notes, is_active, updated_at, zero_price_kind, estimate_units_per_purchase_unit";
 
 const sheetRows = (input: MergeOneWorkbookImportInput, key: MergeOneDataSheetKey) => input.sheets[key]?.rows;
 

@@ -3,6 +3,7 @@ import Ajv from "ajv";
 import published from "../../../openapi.json";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { mergeOneExportRequestFromSearchParams } from "@/lib/catalogue/mergeone-workbook-contract";
 import { GET } from "@/app/api/docs/route";
 import { GET as GET_SWAGGER_UI_ASSET } from "@/app/api/docs/swagger-ui/[asset]/route";
 
@@ -80,6 +81,19 @@ describe("GET /api/docs/swagger-ui/[asset]", () => {
 
 describe("published catalogue review contracts", () => {
   const id = "90000000-0000-4000-8000-000000000001";
+
+  it("validates the exported article status filter like the route", () => {
+    const validate = new Ajv().compile(published.components.schemas.ExportMergeoneWorkbookCatalogueStatusParameter);
+    for (const [statuses, accepted] of [
+      [["draft", "validated"], true], [["active"], false], [["draft", "validated", "draft"], false],
+    ] as const) {
+      const params = new URLSearchParams({ scope: "articles" });
+      for (const status of statuses) params.append("catalogue_status", status);
+      if (accepted) expect(() => mergeOneExportRequestFromSearchParams(params)).not.toThrow();
+      else expect(() => mergeOneExportRequestFromSearchParams(params)).toThrow();
+      expect(validate(statuses)).toBe(accepted);
+    }
+  });
 
   it("publishes mutually exclusive review and validation targets", () => {
     const ajv = new Ajv();
