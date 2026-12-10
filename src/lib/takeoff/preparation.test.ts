@@ -8,9 +8,11 @@ import {
   createTakeoffPreparationProfile,
   createTakeoffPreparationSnapshot,
   evaluateTakeoffPreparation,
+  scopeForSelectedPlans,
   takeoffPreparationSchema,
   type TakeoffPreparation,
 } from "@/lib/takeoff/preparation";
+import { rectangleOutline } from "./shared-bands/geometry";
 
 function countingPreparation(): TakeoffPreparation {
   const preparation = createEmptyTakeoffPreparation({ estimateVersionId: "version-a" });
@@ -50,6 +52,45 @@ function blockerCodes(preparation: TakeoffPreparation) {
 }
 
 describe("takeoff preparation business admission", () => {
+  it("preserves a contour on a deduplicated copy only when the retained bytes match", () => {
+    const preparation = countingPreparation();
+    const source = preparation.sources[0]!;
+    const hash = "a".repeat(64);
+    source.content_hash = hash;
+    const alternate = { ...source, document_id: "plan-b", document_name: "Copie de la feuille.pdf", pages: [2] };
+    preparation.sources.push(alternate);
+    const area = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: alternate.document_id, source_sha256: hash,
+      page: 2, label: "Local fictif", mode: "exclude" as const, outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.4, y: 0.9 }) };
+    preparation.scope.plan_areas = [area];
+    const resolved = resolveDeducedPlanVersions(preparation);
+    expect(resolved.sources[0]).toMatchObject({ pages: [1, 2], active: true });
+    expect(resolved.scope.plan_areas).toEqual([{ ...area, document_id: source.document_id }]);
+    expect(evaluateTakeoffPreparation(resolved, { sealed: true }).can_launch).toBe(true);
+    expect(preparation.scope.plan_areas).toEqual([area]);
+  });
+
+  it("pins a contour to sealed bytes and drops only omitted sheets on partial rereads", () => {
+    const preparation = countingPreparation();
+    const source = preparation.sources[0]!;
+    const area = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: source.document_id, source_sha256: "a".repeat(64),
+      page: 1, label: "Local fictif", mode: "exclude" as const, outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.4, y: 0.9 }) };
+    preparation.scope.plan_areas = [area];
+    const seal = () => createTakeoffPreparationSnapshot({ preparation, revision: 1, confirmedBy: "metreur", confirmedAt: "2026-11-20T10:00:00Z" });
+    expect(() => seal()).toThrow();
+    source.content_hash = area.source_sha256;
+    expect(seal().preparation.scope.plan_areas).toEqual([area]);
+    expect(scopeForSelectedPlans(preparation.scope, [{ ...source, pages: [2] }]).plan_areas).toEqual([]);
+    expect(scopeForSelectedPlans(preparation.scope, [{ ...source, content_hash: "b".repeat(64) }]).plan_areas).toEqual([area]);
+    const currentPlan = { ...source, document_id: "plan-b", content_hash: "b".repeat(64), logical_document_id: "PLO-R2" };
+    preparation.sources = [currentPlan, { ...source, active: false, selected_in_plan_set: true }];
+    expect(seal().preparation.scope.plan_areas).toEqual([area]);
+    expect(scopeForSelectedPlans(preparation.scope, preparation.sources).plan_areas).toEqual([]);
+    preparation.sources[1]!.selected_in_plan_set = false;
+    expect(() => seal()).toThrow();
+    expect(createTakeoffPreparationProfile({ preparation, id: "plomberie", version: 1, name: "Profil plomberie" }).scope)
+      .not.toHaveProperty("plan_areas");
+  });
+
   it("requires each explicit confirmation and ignores inactive sources", () => {
     const confirmed = countingPreparation();
     confirmed.sources.push({ ...confirmed.sources[0], document_id: "plan-b", active: false, confirmed: false });

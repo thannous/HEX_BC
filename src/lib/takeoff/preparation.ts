@@ -6,6 +6,7 @@ import { findPlanRevisionConflicts, hasCyclicPlanRevisionDecisions, planIdentity
 import { chatGptPreferencesSchema } from "@/lib/ai/chatgpt-model-preferences";
 import { calibrationLineSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { dimensionSpan } from "@/lib/takeoff/vectors/scale";
+import { areasForPlan, takeoffPlanAreasSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
 export const TAKEOFF_PREPARATION_OBJECTIVES = {
   measure_all: "Tout mesurer",
@@ -114,6 +115,7 @@ const scopeSchema = z.object({
   zones: listSchema,
   inclusions: listSchema,
   exclusions: listSchema,
+  plan_areas: takeoffPlanAreasSchema.optional(),
   confirmed: z.boolean(),
 }).strict();
 
@@ -216,6 +218,14 @@ export const takeoffPreparationSchema = z.object({
 
 export type TakeoffPreparation = z.infer<typeof takeoffPreparationSchema>;
 export type TakeoffPreparationSource = z.infer<typeof takeoffPreparationSourceSchema>;
+
+/** A launch or reread of a subset inherits only contours on the selected sheets. */
+export function scopeForSelectedPlans(scope: TakeoffPreparation["scope"], sources: readonly TakeoffPreparationSource[]) {
+  if (!scope.plan_areas?.length) return scope;
+  const plan_areas = scope.plan_areas.filter((area) => sources.some((source) => source.kind === "plan" && source.active
+    && source.document_id === area.document_id && (!source.pages.length || source.pages.includes(area.page))));
+  return { ...scope, plan_areas };
+}
 export type TakeoffPreparationUnknown = z.infer<typeof takeoffPreparationUnknownSchema>;
 
 export type TakeoffPreparationIssue = {
@@ -311,7 +321,8 @@ export function evaluateTakeoffPreparation(
     block("objective_confirmation_required", "objective", "Confirmez le résultat attendu.");
   }
   const { scope } = preparation;
-  if (![scope.buildings ?? [], scope.lots, scope.networks, scope.levels, scope.zones, scope.inclusions].some((values) => values.length > 0)) {
+  if (![scope.buildings ?? [], scope.lots, scope.networks, scope.levels, scope.zones, scope.inclusions].some((values) => values.length > 0)
+    && !scope.plan_areas?.some((area) => area.mode === "include")) {
     block("scope_required", "scope", "Précisez les lots, réseaux ou zones à analyser, ou indiquez explicitement tout le dossier.");
   }
   if (!implicitDossierConfirmation && !scope.confirmed) {
@@ -319,6 +330,17 @@ export function evaluateTakeoffPreparation(
   }
 
   const activeSources = preparation.sources.filter((source) => source.active);
+  for (const area of scope.plan_areas ?? []) {
+    const source = preparation.sources.find((entry) => entry.kind === "plan" && entry.document_id === area.document_id);
+    // A selected launch may leave a plan out while keeping it in the affair's preparation for the next launch.
+    if (source?.selected_in_plan_set && !source.active) continue;
+    const lastPage = source?.sealed_page_count ?? source?.page_count;
+    if (!source?.active || (source.pages.length > 0 && !source.pages.includes(area.page)) || (lastPage != null && area.page > lastPage)) {
+      block("scope_plan_area_source", "scope.plan_areas", `La zone « ${area.label} » se trouve sur une page qui n’est plus retenue.`, area.document_id);
+    } else if (sealed && area.source_sha256 !== source.content_hash?.toLowerCase()) {
+      block("scope_plan_area_revision", "scope.plan_areas", `Redessinez la zone « ${area.label} » sur la version retenue du plan.`, area.document_id);
+    }
+  }
   if (activeSources.length === 0) {
     block("sources_required", "sources", "Sélectionnez au moins une pièce de référence.");
   }
@@ -521,6 +543,8 @@ export type TakeoffPreparationSnapshot = {
   preparation: TakeoffPreparation;
   readiness: TakeoffPreparationReadiness;
   execution_selection?: TakeoffExecutionSelection;
+  /** Contours on the same copy outside a page-only reading, needed by the copy-wide hand trace total. */
+  review_plan_areas?: TakeoffPlanArea[];
   /** Recorded by a member's confirmation only when it has something to say; absent from a snapshot sealed before. */
   reference_coverage?: TakeoffPreparationReferenceCoverage;
 };
@@ -549,6 +573,7 @@ export function createTakeoffPreparationSnapshot(input: {
   confirmedAt: string;
   revision: number;
   executionSelection?: TakeoffExecutionSelection;
+  reviewPlanAreas?: readonly TakeoffPlanArea[];
   /** What the confirmation read of the CCTP; kept by every snapshot derived from the confirmed one. */
   referenceCoverage?: TakeoffPreparationReferenceCoverage;
 }): TakeoffPreparationSnapshot {
@@ -559,6 +584,11 @@ export function createTakeoffPreparationSnapshot(input: {
     throw new Error("L'auteur, la date et la révision de confirmation sont requis.");
   }
   const referenceCoverage = input.referenceCoverage && takeoffPreparationReferenceCoverageSchema.parse(input.referenceCoverage);
+  const reviewAreas = takeoffPlanAreasSchema.parse(input.reviewPlanAreas ?? []);
+  const review_plan_areas = preparation.sources.flatMap((source) => source.kind === "plan" && source.active && source.confirmed
+    ? areasForPlan(reviewAreas, source.document_id, source.content_hash).filter((area) =>
+      source.pages.length > 0 && !source.pages.includes(area.page)
+        && area.page <= (source.sealed_page_count ?? source.page_count ?? Infinity)) : []);
   return {
     schema_version: 1,
     preparation_revision: input.revision,
@@ -567,6 +597,7 @@ export function createTakeoffPreparationSnapshot(input: {
     preparation,
     readiness,
     ...(input.executionSelection ? { execution_selection: takeoffExecutionSelectionSchema.parse(input.executionSelection) } : {}),
+    ...(review_plan_areas.length > 0 && { review_plan_areas }),
     ...(referenceCoverage && (referenceCoverage.references_omitted.length || referenceCoverage.references_withheld.length)
       ? { reference_coverage: referenceCoverage } : {}),
   };
@@ -579,7 +610,7 @@ export const takeoffPreparationProfileSchema = z.object({
   name: textSchema,
   version: z.number().int().positive(),
   objective: takeoffObjectiveSchema,
-  scope: scopeSchema.omit({ levels: true, zones: true, confirmed: true }),
+  scope: scopeSchema.omit({ levels: true, zones: true, plan_areas: true, confirmed: true }),
   conventions: conventionsSchema.omit({ calibration: true, confirmed: true }),
 }).strict();
 export type TakeoffPreparationProfile = z.infer<typeof takeoffPreparationProfileSchema>;

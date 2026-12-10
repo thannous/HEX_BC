@@ -23,7 +23,7 @@ import {
 } from "@/lib/takeoff/launch-request-server";
 import { POSTE_READING_BUDGET_MARGIN, posteReadingRefusal, postesAskedBy, sizePosteReadingManifest, type PosteReadingBounds } from "@/lib/takeoff/poste-reading-bounds";
 import {
-  createTakeoffPreparationSnapshot, TakeoffPreparationNotReadyError, takeoffExecutionSelectionSchema, type TakeoffExecutionSelection,
+  createTakeoffPreparationSnapshot, scopeForSelectedPlans, TakeoffPreparationNotReadyError, takeoffExecutionSelectionSchema, type TakeoffExecutionSelection,
   type TakeoffPreparationSnapshot,
 } from "@/lib/takeoff/preparation";
 import { assertConfirmedTakeoffPreparation } from "@/lib/takeoff/preparation-server";
@@ -148,11 +148,13 @@ export async function planTakeoffItemRemeasure(context: Context, input: {
   }
   let snapshot: TakeoffPreparationSnapshot;
   try {
+    const sources = confirmed.preparation.sources.map((source) =>
+      source.kind !== "plan" || !source.active ? source : !scope.includes(source.document_id) ? { ...source, active: false }
+        : detail?.page ? { ...source, pages: [detail.page] } : source);
     snapshot = createTakeoffPreparationSnapshot({
-      preparation: { ...confirmed.preparation, sources: confirmed.preparation.sources.map((source) =>
-        source.kind !== "plan" || !source.active ? source : !scope.includes(source.document_id) ? { ...source, active: false }
-          : detail?.page ? { ...source, pages: [detail.page] } : source) },
+      preparation: { ...confirmed.preparation, sources, scope: scopeForSelectedPlans(confirmed.preparation.scope, sources) },
       confirmedBy: context.userId, confirmedAt: new Date().toISOString(), revision: confirmed.preparation_revision,
+      reviewPlanAreas: detail?.page ? confirmed.preparation.scope.plan_areas : undefined,
       ...(input.selection ? { executionSelection: input.selection } : {}), referenceCoverage: confirmed.reference_coverage,
     });
   } catch (caught) {

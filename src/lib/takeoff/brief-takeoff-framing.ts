@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { reopenDeducedPlanCandidates } from "@/lib/takeoff/preparation-from-dossier";
 import {
-  changeTakeoffObjective, getTakeoffObjectives, takeoffPreparationSchema,
+  changeTakeoffObjective, getTakeoffObjectives, scopeForSelectedPlans, takeoffPreparationSchema,
   takeoffCalibrationReferenceLineSchema, takeoffCombinedObjectiveSchema, takeoffSingleObjectiveSchema, type TakeoffPreparation,
 } from "@/lib/takeoff/preparation";
 
@@ -66,6 +66,7 @@ export function scopeBriefTakeoffDraft(saved: TakeoffPreparation, planIds: reado
     plan.active = true;
     delete plan.alternate_of;
   }
+  draft.scope = scopeForSelectedPlans(draft.scope, draft.sources);
   return draft;
 }
 

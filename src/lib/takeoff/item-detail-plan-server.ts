@@ -13,6 +13,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { ItemDetailPlanRequest, ItemDetailPlanView } from "@/lib/takeoff/item-detail-contracts";
 import { getAuthenticatedTakeoffContext, type AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
+import { areasForPlan, takeoffPlanAreasSchema, type TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { createPlanFileDownloadUrl, getPlanFileDetail, getStorageErrorStatus, isMissingStorageObjectError } from "@/lib/takeoff/plans";
 import { parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loader";
 import { recordedCopySources, recordedPlanPieces } from "@/lib/takeoff/relaunch-plan-copies-server";
@@ -127,6 +128,9 @@ async function readingPlan(context: Context, projectId: string, jobId: string, k
   const document: ItemDetailPlanView["document"] = matching.length > 1 ? { kind: "unavailable", reason: "several_copies" }
     : attested.ok ? { kind: "attested", href: `/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-plans/${encodeURIComponent(fileId)}` }
       : { kind: "unavailable", reason: attested.reason === "copy_unreadable" && copy ? "not_available_to_you" : "original_unavailable" };
+  const areas = document.kind === "attested"
+    ? areasForPlan([...(snapshot?.preparation.scope.plan_areas ?? []), ...(snapshot?.review_plan_areas ?? [])],
+      source.document_id, source.content_hash?.toLowerCase() ?? null) : [];
   return {
     plan: {
       key: logical(source.document_id),
@@ -136,6 +140,7 @@ async function readingPlan(context: Context, projectId: string, jobId: string, k
       contentSha256: source.content_hash?.toLowerCase() ?? null,
       pageCount: source.page_count,
       pagesRead: [...source.pages].sort((left, right) => left - right),
+      ...(areas.length > 0 && { planAreas: areas }),
     },
     // The answer that job gave for the item on that plan, proven above, with the pages it covered: its marks' scope (an
     // earlier reading shows its own marks, read only).
@@ -248,13 +253,15 @@ async function dossierPlan(context: Context, projectId: string, input: { key: st
   const confirmed = await confirmedCopy(service, context, projectId, shown);
   return {
     plan: { key: planKey, name: planName, planFileId: shown.id, generation: pieces.has(shown.id) ? generationOf(shown) : null,
-      contentSha256: confirmed?.digest ?? null, pageCount: confirmed ? confirmed.pageCount : shown.page_count, pagesRead: [] },
+      contentSha256: confirmed?.digest ?? null, pageCount: confirmed ? confirmed.pageCount : shown.page_count, pagesRead: [],
+      ...(confirmed?.areas.length && { planAreas: confirmed.areas }) },
     reading: null,
     document: { kind: "dossier", planSetId: shown.plan_set_id, planFileId: shown.id, url },
   };
 }
 
-const confirmedSnapshotSchema = z.object({ preparation: z.object({ sources: z.array(z.unknown()) }) });
+const confirmedSnapshotSchema = z.object({ preparation: z.object({ sources: z.array(z.unknown()),
+  scope: z.object({ plan_areas: z.unknown().optional() }).optional() }) });
 /** A page count as the database writer accepts one (private.takeoff_item_answer_is_number(…, 1, 100000, true)). */
 const boundPageCount = z.number().int().min(1).max(100000);
 const confirmedPlanSourceSchema = z.object({ kind: z.literal("plan"), active: z.literal(true), confirmed: z.literal(true),
@@ -274,7 +281,7 @@ const manifestPlanSchema = z.object({ plan_file_id: z.string(), content_sha256: 
  * the member may read the copy: nothing else of the preparation is returned.
  */
 async function confirmedCopy(service: Service, context: Context, projectId: string, copy: FileRow):
-  Promise<{ digest: string; pageCount: number | null } | null> {
+  Promise<{ digest: string; pageCount: number | null; areas: TakeoffPlanArea[] } | null> {
   const { data, error } = await service.from("takeoff_preparations").select("confirmed_snapshot")
     .eq("tenant_id", context.tenantId).eq("project_id", projectId).maybeSingle();
   if (error) readFailure(error, "Impossible de lire la préparation du métré de l’affaire.");
@@ -285,13 +292,15 @@ async function confirmedCopy(service: Service, context: Context, projectId: stri
     if (!source.success || source.data.document_id.toLowerCase() !== copy.id
       || source.data.plan_set_id.toLowerCase() !== copy.plan_set_id) continue;
     const digest = source.data.content_hash.toLowerCase();
+    const parsedAreas = takeoffPlanAreasSchema.safeParse(snapshot.data.preparation.scope?.plan_areas);
+    const areas = areasForPlan(parsedAreas.data, source.data.document_id, digest);
     for (const count of [source.data.page_count, source.data.sealed_page_count]) {
       const recorded = boundPageCount.safeParse(count);
-      if (recorded.success) return { digest, pageCount: recorded.data };
+      if (recorded.success) return { digest, pageCount: recorded.data, areas };
     }
     const launched = await launchedPageCount(service, context, projectId, copy.id, digest);
     const row = boundPageCount.safeParse(copy.page_count);
-    return { digest, pageCount: launched ?? (row.success ? row.data : null) };
+    return { digest, pageCount: launched ?? (row.success ? row.data : null), areas };
   }
   return null;
 }

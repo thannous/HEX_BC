@@ -26,7 +26,7 @@ const pageOf = (sheetId: string) => Number(sheetId.slice(sheetId.lastIndexOf("#"
  * open state (`open`, `onOpen`): it is one of its windows.
  */
 export function useItemDetailPlanSearch({ plan, enabled, open, onOpen }: {
-  plan: ItemDetailPlan;
+  plan: Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "onPage" | "bringOn">;
   /** Offered where the detail shows a plan it can read (a poste shown, its copy available). */
   enabled: boolean;
   open: boolean;

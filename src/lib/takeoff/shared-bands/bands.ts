@@ -6,8 +6,9 @@ import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { formatHandQuantity, HAND_MEASURE_UNIT, type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { PlanTraceSum } from "@/lib/takeoff/plan-traces/values";
 import { plural } from "@/lib/text/plural";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 
-import { outlinesMeet, pointInAnyOutline, polylineInside, surfaceInside, type BandOutline } from "./geometry";
+import { outlinesMeet, pointInAnyOutline, polylineInRegion, polylineInside, surfaceInside, type BandOutline } from "./geometry";
 
 /**
  * A shared band (« bande commune »): the part of a building that two sheets of the same level both draw (Z1 and Z2 cover
@@ -137,22 +138,37 @@ export type SharedBandExclusion = {
   /** Surfaces that meet a band and could not be cut: counted whole. */
   flagged: number;
   countedOn: string[];
+  planAreaCut?: true;
+  planAreaSurface?: true;
 };
 
 export function sharedBandExclusion(input: {
   measure: HandMeasure;
   traces: readonly BandedTrace[];
   /** The outlines each page leaves out, and its size in points. */
-  pages: ReadonlyMap<number, { zones: readonly SharedBandExclusionZone[]; size: PlanPageSize }>;
+  pages: ReadonlyMap<number, { zones: readonly SharedBandExclusionZone[]; size: PlanPageSize; areas?: readonly TakeoffPlanArea[] }>;
 }): SharedBandExclusion | null {
   let excluded = 0, flagged = 0;
+  let planAreaCut = false, planAreaSurface = false;
   const cut: SharedBandExclusion["traces"] = [];
   const countedOn = new Set<string>();
   for (const trace of input.traces) {
     const page = input.pages.get(trace.page);
-    if (trace.kind !== input.measure || trace.value === null || !page?.zones.length) continue;
+    if (trace.kind !== input.measure || trace.value === null || !page || (!page.zones.length && !page.areas?.length)) continue;
     const outlines = page.zones.map((zone) => zone.outline);
-    const share = trace.kind === "length" ? lengthShare(trace.points, outlines, page.size) : surfaceShare(trace.points, outlines, page.size);
+    let share: number | "flagged";
+    if (trace.kind === "length" && page.areas?.length) {
+      const included = page.areas.filter((area) => area.mode === "include").map((area) => area.outline);
+      const excluded = page.areas.filter((area) => area.mode === "exclude").map((area) => area.outline);
+      const kept = polylineInRegion(trace.points, included, [...excluded, ...outlines], page.size);
+      share = kept.total > 0 ? Math.max(0, 1 - kept.inside / kept.total) : 0;
+      planAreaCut ||= share > lengthShare(trace.points, outlines, page.size) + 1e-9;
+    } else if (trace.kind === "surface" && page.areas?.length) {
+      planAreaSurface = true;
+      share = "flagged";
+    } else {
+      share = trace.kind === "length" ? lengthShare(trace.points, outlines, page.size) : surfaceShare(trace.points, outlines, page.size);
+    }
     if (share !== "flagged" && !(share > 0)) continue;
     // Only the bands the tracé itself meets are named: another band of the page says nothing of this quantity.
     for (const zone of page.zones) {
@@ -167,7 +183,8 @@ export function sharedBandExclusion(input: {
     excluded += part;
     cut.push({ id: trace.id, page: trace.page, excluded: part });
   }
-  return cut.length || flagged ? { measure: input.measure, excluded, traces: cut, flagged, countedOn: [...countedOn] } : null;
+  return cut.length || flagged ? { measure: input.measure, excluded, traces: cut, flagged, countedOn: [...countedOn],
+    ...(planAreaCut && { planAreaCut: true }), ...(planAreaSurface && { planAreaSurface: true }) } : null;
 }
 
 function lengthShare(points: readonly PlanTracePoint[], outlines: readonly BandOutline[], size: PlanPageSize) {
@@ -188,9 +205,11 @@ function surfaceShare(points: readonly PlanTracePoint[], outlines: readonly Band
  * names (`zonesOf`; null without bands).
  */
 export function viewBandExclusion(view: PlanTracesView | null, itemId: string, measure: HandMeasure, total: PlanTraceSum | null,
-  zonesOf: ((page: number) => readonly SharedBandExclusionZone[]) | null): { total: PlanTraceSum | null; excluded: SharedBandExclusion | null } {
-  if (!view || !zonesOf || !total || "refused" in total) return { total, excluded: null };
-  const pages = new Map(view.pages.map((page) => [page.page, { zones: zonesOf(page.page), size: page.size }]));
+  zonesOf: ((page: number) => readonly SharedBandExclusionZone[]) | null, areas?: readonly TakeoffPlanArea[]):
+  { total: PlanTraceSum | null; excluded: SharedBandExclusion | null } {
+  if (!view || (!zonesOf && !areas?.length) || !total || "refused" in total) return { total, excluded: null };
+  const pages = new Map(view.pages.map((page) => [page.page, { zones: zonesOf?.(page.page) ?? [], size: page.size,
+    areas: areas?.filter((area) => area.page === page.page && area.source_sha256 === view.planContentSha256) }]));
   const excluded = sharedBandExclusion({ measure, pages, traces: view.pages.flatMap((page) => page.traces
     .filter((trace) => trace.itemId === itemId)
     .map((trace) => ({ id: trace.id, page: page.page, kind: trace.kind, points: trace.points,
@@ -200,7 +219,11 @@ export function viewBandExclusion(view: PlanTracesView | null, itemId: string, m
 }
 
 /** « 12,40 m exclus : bande commune comptée sur Z1 ». */
-export function exclusionSentence(exclusion: Pick<SharedBandExclusion, "excluded" | "measure" | "countedOn">) {
+export function exclusionSentence(exclusion: Pick<SharedBandExclusion, "excluded" | "measure" | "countedOn" | "planAreaCut">) {
+  if (exclusion.planAreaCut) {
+    return `${formatHandQuantity(exclusion.excluded, HAND_MEASURE_UNIT[exclusion.measure])} écartés selon le périmètre confirmé`
+      + (exclusion.countedOn.length ? ` et les bandes communes comptées sur ${joinNames(exclusion.countedOn)}` : "");
+  }
   return `${formatHandQuantity(exclusion.excluded, HAND_MEASURE_UNIT[exclusion.measure])} exclus : bande commune comptée sur ${joinNames(exclusion.countedOn)}`;
 }
 

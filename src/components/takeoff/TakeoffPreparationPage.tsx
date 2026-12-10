@@ -15,6 +15,7 @@ import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPre
 import { confirmPreparation, isPreparationConfirmed, TakeoffPreparationRecap, type RecapRow } from "@/components/takeoff/TakeoffPreparationRecap";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
 import { TakeoffScaleDialog, TakeoffScalePreview } from "@/components/takeoff/TakeoffScaleDialog";
+import { TakeoffPlanAreas } from "@/components/takeoff/TakeoffPlanAreas";
 import { usePreparationHeaderSlot } from "@/components/takeoff/preparation-header-slot";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -292,7 +293,7 @@ export function TakeoffPreparationPage({
   const { scope } = draft;
   const defaultInclusion = scope.inclusions.length === 1 && scope.inclusions[0] === DEFAULT_DOSSIER_SCOPE_INCLUSION;
   const filtered = [scope.networks, scope.levels, scope.zones, scope.lots, scope.buildings ?? [], scope.exclusions].some((values) => values.length > 0)
-    || (!defaultInclusion && scope.inclusions.length > 0);
+    || (!defaultInclusion && scope.inclusions.length > 0) || Boolean(scope.plan_areas?.length);
   const [scopeOpen, setScopeOpen] = useState(filtered);
 
   // An address that names a step brings its heading into view and the focus to it, as a click on the step would.
@@ -376,7 +377,9 @@ export function TakeoffPreparationPage({
   // The collapsed scope says everything the launch confirms, its exclusions included.
   const scopeSummary = [[...(scope.buildings ?? []), ...scope.lots, ...scope.networks, ...scope.levels, ...scope.zones,
     ...(defaultInclusion ? [] : scope.inclusions)].join(" · ") || "tous les ouvrages des plans retenus",
-  scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : ""].filter(Boolean).join(", ");
+  scope.exclusions.length ? `sauf ${scope.exclusions.join(" · ")}` : "",
+  ...(scope.plan_areas ?? []).map((area) => `${area.mode === "include" ? "à mesurer" : "à exclure"} : ${area.label} (p. ${area.page})`),
+  ].filter(Boolean).join(", ");
   const calibrated = draft.conventions.measurement_basis === "calibrated";
   /** Retains sheets' ratios, from « Échelles des feuilles » or from a cote pointed in the scale check. */
   const retainSheetScales = (values: Map<string, SheetScales>) => {
@@ -564,6 +567,10 @@ export function TakeoffPreparationPage({
               onChange={(values) => changeScope("inclusions", values.length || !draft.provenance ? values : [DEFAULT_DOSSIER_SCOPE_INCLUSION])} />
           </div>
           <ScopeFilterFields scope={scope} onChange={changeScope} />
+          <TakeoffPlanAreas projectId={projectId}
+            plans={retainedPlans.filter((plan) => plan.mime_type === "application/pdf" || /\.pdf$/i.test(plan.document_name))}
+            areas={scope.plan_areas ?? []} disabled={locked}
+            onChange={(plan_areas) => onChange({ ...draft, scope: { ...scope, plan_areas, confirmed: false } })} />
         </fieldset>
       </details>
       {/* Saved on its own, outside the preparation: it never changes what the launch needs. */}

@@ -1,6 +1,6 @@
 import { toNumber, toBooleanValue, getRootPayload } from "@/lib/estimates/client-json";
-import { EstimateApiError, isEstimateApiError, toErrorMessage, extractErrorDetails, extractErrorCode } from "@/lib/estimates/client-errors";
-import { readJson, requestJsonUncoordinated, extractFilenameFromContentDisposition } from "@/lib/estimates/client-http";
+import { EstimateApiError, isEstimateApiError } from "@/lib/estimates/client-errors";
+import { requestJsonUncoordinated, extractFilenameFromContentDisposition } from "@/lib/estimates/client-http";
 import { requestJson } from "@/lib/estimates/client-requests";
 import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
@@ -17,6 +17,8 @@ export type EstimatePdfStatus = "missing" | "processing" | "failed" | "ready";
 export type EstimatePdfStatusResponse = {
   status: EstimatePdfStatus;
   downloadUrl?: string;
+  /** Name given by the server: the frozen reference of the published copy, as in the e-mail attachment. */
+  downloadFilename?: string;
   filePath?: string;
   sha256Hash?: string;
   generatedAt?: string;
@@ -49,6 +51,8 @@ function parseEstimatePdfStatus(payload: unknown): EstimatePdfStatusResponse | n
     status: rawStatus,
     downloadUrl:
       toNonEmptyString(root.download_url) ?? toNonEmptyString(root.downloadUrl) ?? undefined,
+    downloadFilename:
+      toNonEmptyString(root.download_filename) ?? toNonEmptyString(root.downloadFilename) ?? undefined,
     filePath: toNonEmptyString(root.file_path) ?? toNonEmptyString(root.filePath) ?? undefined,
     sha256Hash:
       toNonEmptyString(root.sha256_hash) ?? toNonEmptyString(root.sha256Hash) ?? undefined,
@@ -175,21 +179,24 @@ export async function fetchEstimatePdfLayoutConfiguration(
 }
 
 /** Fetch the authorized binary before announcing success. Opening a popup after
- * asynchronous generation can be blocked even though the server job is ready. */
-export async function downloadEstimatePdf(versionId: string): Promise<void> {
-  const response = await fetch(`/api/estimates/${versionId}/pdf`, { credentials: "same-origin" });
+ * asynchronous generation can be blocked even though the server job is ready.
+ * Bytes and name come from the same ready status: its signed link names a
+ * content-addressed object (`<hash>.pdf`), so a publication made between the
+ * status read and the download cannot slip other bytes under this name. */
+export async function downloadEstimatePdf(
+  versionId: string,
+  ready: { downloadUrl: string; downloadFilename?: string },
+): Promise<void> {
+  const response = await fetch(ready.downloadUrl, { credentials: "same-origin" });
   if (!response.ok) {
-    const payload = await readJson(response);
-    throw new EstimateApiError(
-      toErrorMessage(payload, "Impossible de télécharger le PDF."), response.status,
-      extractErrorDetails(payload), extractErrorCode(payload),
-    );
+    throw new EstimateApiError("Impossible de télécharger le PDF.", response.status, null, null);
   }
   const blob = await response.blob();
   if (await blob.slice(0, 5).text() !== "%PDF-") {
     throw new Error("Le fichier reçu n'est pas un PDF valide.");
   }
-  downloadBlob(blob, extractFilenameFromContentDisposition(response.headers.get("content-disposition")) ?? `devis-${versionId}.pdf`);
+  downloadBlob(blob, ready.downloadFilename
+    ?? extractFilenameFromContentDisposition(response.headers.get("content-disposition")) ?? `devis-${versionId}.pdf`);
 }
 
 export async function fetchEstimatePdfStatus(

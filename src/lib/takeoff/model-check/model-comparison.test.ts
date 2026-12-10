@@ -370,6 +370,15 @@ describe("buildModelCheck", () => {
     expect(check.rows[0].unit).toBe("u");
   });
 
+  it("shows a gap against a fully excluded DN only when a retained quantity is positive", () => {
+    const model = readModelCsv("niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur_mm;nombre;longueur_etage_m\n"
+      + "SS1;oui;Tube EF;54;;0\n").rows;
+    const scoped = settings({ modelZeroIsMeasurement: true });
+    expect(buildModelCheck(model, [], scoped).rows).toEqual([]);
+    const check = buildModelCheck(model, [retained("Tube EF Ø54", "ml", 8, at("SS1"))], scoped);
+    expect(view(check)).toEqual([["SS1", "Tube EF · Ø 54", 8, 0, 8, null, "gap"]]);
+  });
+
   // A tube row without its length: the model's total is partial, never an agreement, nor an absence from the model.
   it("says a model total partial when rows lack the value compared, never within the threshold", () => {
     const heading = "niveau;perimetre;categorie_ou_reseau;diametre_ou_epaisseur_mm;nombre;longueur_etage_m\n";
