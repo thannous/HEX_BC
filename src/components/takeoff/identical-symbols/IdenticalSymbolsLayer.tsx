@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
 import { SYMBOL_TOOL_KEY, type ItemDetailPageFrame, type PlanTap } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PlanRectangle } from "@/components/takeoff/item-detail/PlanRectangle";
 import { Button } from "@/components/ui/button";
@@ -104,7 +105,9 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
   const hand = useHandMeasures();
-  const otherTool = anotherPlanToolActive(marks, search, hand);
+  const shapes = usePlanShapes();
+  // The shape tool too: its presses pose shapes, none asks for a symbol.
+  const otherTool = anotherPlanToolActive(marks, search, hand) || Boolean(shapes?.tool);
   const held = anotherPlanToolHolds(marks, search, hand);
   const { attested, page, listenTaps, bring } = frame;
   const place = attested ? `${attested.jobId}:${attested.planFileId}:${page}` : null;
@@ -115,14 +118,21 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   if (stored.kind !== "idle" && state.kind === "idle") setState(IDLE);
   const sent = useRef<AbortController | null>(null);
   const serial = useRef(0);
-  const latest = useRef({ state, place, otherTool, held, search, hand, attested, page });
-  useLayoutEffect(() => { latest.current = { state, place, otherTool, held, search, hand, attested, page }; });
+  const latest = useRef({ state, place, otherTool, held, search, hand, shapes, attested, page });
+  useLayoutEffect(() => { latest.current = { state, place, otherTool, held, search, hand, shapes, attested, page }; });
   const path = `/api/affaires/${encodeURIComponent(projectId)}/takeoff/count-marks/identical-symbols`;
 
   // Armed from the toolbar or its key, the tool waits for the next symbol once copies are cleared; engaged by a tap on
   // the plan, it leaves with them. Whatever closes it (another page, plan or tool) disarms it.
   const armed = useRef(false);
   useEffect(() => { if (state.kind === "idle") armed.current = false; }, [state.kind]);
+  // While the tool is in use, a tap on a symbol under a shape's outline goes to the symbol: the shapes take no pointer.
+  const yieldShapes = shapes?.setYielding;
+  useEffect(() => {
+    if (!yieldShapes) return;
+    yieldShapes(state.kind !== "idle");
+    return () => yieldShapes(false);
+  }, [state.kind, yieldShapes]);
   /** Leaves the tool: nothing shown, the toolbar's button released. */
   const close = useCallback(() => {
     sent.current?.abort();
@@ -136,12 +146,13 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
     setState(armed.current && at ? { kind: "armed", place: at } : IDLE);
   }, []);
   const arm = useCallback(() => {
-    const { place: at, held: taken, otherTool: other, search: searching, hand: measuring } = latest.current;
+    const { place: at, held: taken, otherTool: other, search: searching, hand: measuring, shapes: shaping } = latest.current;
     if (!at || taken) return;
     // A search's leftover error gives way: it said what failed, the member now asks for another tool. So does a hand
     // measure's tool with nothing begun: one tool on the plan at a time.
     if (other) searching?.dismissError();
     if (measuring?.tool) measuring.setTool(null);
+    if (shaping?.tool) shaping.setTool(false);
     armed.current = true;
     setState({ kind: "armed", place: at });
   }, []);

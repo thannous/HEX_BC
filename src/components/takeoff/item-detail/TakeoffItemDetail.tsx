@@ -33,9 +33,9 @@ import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
+import { PlanPickWindows, PlanShapesLayer, PlanShapesScope } from "@/components/takeoff/plan-shapes";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { PlanAreasLayer } from "@/components/takeoff/item-detail/PlanAreasLayer";
-import { TracePickWindow } from "@/components/takeoff/trace-pick/TracePickWindow";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
@@ -46,7 +46,6 @@ import { useReadingBandSignal } from "@/components/takeoff/shared-bands/useReadi
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
-import { tracePickDoneSentence } from "@/lib/takeoff/plan-traces/trace-pick";
 import type { VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
 import { useReadingLength } from "@/components/takeoff/item-detail/ItemDetailReadingLength";
 import {
@@ -1026,11 +1025,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     dossier: view?.document.kind === "dossier", pageCount: handPlan?.pageCount });
   const handOn = handMeasuresOffered({ ...handPlace(), unit: handUnit });
   // « Tracer puis choisir » on the same copy whatever the poste's unit (a served unit stands for it): the scope is mounted
-  // for it alone (pickOnly) where the poste's own tools are not offered for its unit.
-  const pickOn = !hasPlanAreas && handMeasuresOffered({ ...handPlace(), unit: "m" });
-  const handTarget = useMemo<HandMeasuresTarget | null>(() => ((handOn || pickOn) && handPlan ? { itemId, unit: handUnit ?? "",
+  // for it alone (pickOnly) where the poste's own tools are not offered for its unit. The shapes too, even on a framed plan.
+  const copyOn = handMeasuresOffered({ ...handPlace(), unit: "m" }), pickOn = !hasPlanAreas && copyOn;
+  const shapeTarget = useMemo<HandMeasuresTarget | null>(() => ((handOn || copyOn) && handPlan ? { itemId, unit: handUnit ?? "",
     plan: { logicalId: handPlan.key, planFileId: handPlan.planFileId!, generation: handPlan.generation, contentSha256: handPlan.contentSha256! } }
-    : null), [handOn, handPlan, handUnit, itemId, pickOn]);
+    : null), [copyOn, handOn, handPlan, handUnit, itemId]);
+  const handTarget = handOn || pickOn ? shapeTarget : null;
   // « Postes compatibles »: a poste chosen opens on this page of this copy with what the plan pointed (PostePreselection).
   const preselection = usePreselectionChoice(itemId);
   const choosePoste = (choice: PreselectionChoice) => {
@@ -1465,8 +1465,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               sheet={layersSheet ? { planContentSha256: layersSheet.planContentSha256, page: layersSheet.page } : null}
               suggestedName={`${view?.plan.name ?? "Cette feuille"}${(pageCount ?? 1) > 1 ? ` · p. ${opening.page}` : ""}`}>
             <HandMeasuresScope projectId={projectId} target={scopedHandTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
-              planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried}
-              showPage={(next) => go({ page: next, observationId: null })}>
+              planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried} showPage={(next) => go({ page: next, observationId: null })}>
+              <PlanShapesScope projectId={projectId} target={shapeTarget} unverified={hasPlanAreas && !planAreasVerified} page={opening.page} unavailable={handUnavailable} onRefused={onRefused}>
               <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
                 alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
               <WithItemPlan>{(plan) => <>
@@ -1499,7 +1499,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}
                       <Fragment key={itemId}>
                         <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
-                        <HandMeasuresLayer frame={frame} />
+                        <HandMeasuresLayer frame={frame} /><PlanShapesLayer frame={frame} />
                         {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
                         <SharedBandsLayer frame={frame} />
                         {readingLength.layer(frame)}
@@ -1575,10 +1575,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan> : null} />
             </CountSymbolReviewReader>
               </PlanLayersScope>
-              {showItem && !hasPlanAreas ? <TracePickWindow projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
+              {showItem ? <PlanPickWindows trace={!hasPlanAreas} projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
                 canReview={canReview} createJob={canReview && !olderReading && !sentJob && address.marksRevision === undefined
-                  ? view?.reading?.jobId ?? null : null} onDone={(done) => setNotice(tracePickDoneSentence(done))} /> : null}
-            </HandMeasuresScope>
+                  ? view?.reading?.jobId ?? null : null} onNotice={setNotice} /> : null}
+              </PlanShapesScope></HandMeasuresScope>
             </SharedBandsScope>
           </CountSymbolSearchScope>
         </CountMarksScope>

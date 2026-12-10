@@ -540,9 +540,10 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     const neighbours = retainedNeighbours(shown, point, pageSize, mark?.markId ?? null);
     if (neighbours.length) {
       setQuestion({ kind, mark, point, neighbours });
-      return;
+      return "asked" as const;
     }
     commit(kind, mark, point, null);
+    return "added" as const;
   }, [commit, pageSize, shown]);
 
   const place = useCallback((point?: CountMarkPoint) => {
@@ -557,6 +558,18 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     else if (!touchesInFlight(mode.markId)) propose("move", markOf(mode.markId), at);
     setMode({ kind: "idle" });
   }, [markOf, mode, propose, touchesInFlight]);
+
+  const addAt = useCallback((point: CountMarkPoint, expected?: { answerId: string; page: number }) => {
+    // Asked for another reading or page than the one shown now (a shape linked while the member moved on): nothing added.
+    if (expected && (answer?.answerId !== expected.answerId || page !== expected.page)) return null;
+    if (refuseGesture()) return null;
+    if (pointingBlocked || !drawn) {
+      setNotice(pointingBlocked ?? "Le plan n’est pas affiché : un repère se pose sur la page dessinée.");
+      return null;
+    }
+    setMode({ kind: "idle" });
+    return propose("add", null, point);
+  }, [answer?.answerId, drawn, page, pointingBlocked, propose, refuseGesture]);
 
   const answerQuestion = useCallback((word: CountMarkObjectAnswer | "cancel") => {
     const asked = question;
@@ -946,7 +959,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setAttempt((value) => value + 1);
     },
     dialog, panel, proofAsked, openDialog, closeDialog: () => setDialog(null),
-    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, decide, reattribute,
+    refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, addAt, cancelMode, answerQuestion, remove, removeLegendMarks, removeMarks, decide, reattribute,
     verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, giveDistinct, save, discard, loadMore, showRemoved,
     dismissNotice: () => setNotice(""),
     start, screen, readAgain,

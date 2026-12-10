@@ -13,6 +13,7 @@ Le [démarrage local](../README.md#démarrer) guide la première connexion et [A
 | Reprendre une analyse de métré arrêtée | [Reprise du métré](metier/reprise-metre.md) |
 | Décisions métier du métré et contrôles à couvrir | [Référentiel du métré](metier/referentiel-metre.md) |
 | Mesurer une longueur à la main sur le plan et la retenir | [Mesure à la main](metier/mesure-a-la-main.md) |
+| Repérer sur le plan ce qu'il reste à mesurer ou à créer comme poste | [Formes sur le plan](metier/formes-sur-le-plan.md) |
 | Registres synthèse et atelier, pièces communes des écrans | [Registres](design/registres.md) |
 | Écran d'outil : le plan en plein cadre, les outils en panneaux flottants | [Espace de travail](design/workspace.md) |
 | Consulter les écarts de métré avec un agent dans le navigateur | [Outils WebMCP](domaines/webmcp-metre.md) |
