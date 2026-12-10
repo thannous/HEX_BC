@@ -19,6 +19,7 @@ import {
   ITEM_DETAIL_PAGE_FAILURE_LABELS,
   ITEM_DETAIL_PLAN_UNAVAILABLE_LABELS,
   formatItemDetailDate,
+  planZoomWords,
 } from "@/lib/takeoff/item-detail-labels";
 import { PLAN_MAX_ZOOM, zoomedBy, type PdfPageSize, type PdfPoint } from "@/lib/takeoff/pdf-page-geometry";
 import { broughtScale, PLAN_BRING, type PlanBox } from "@/lib/takeoff/plan-bring";
@@ -817,6 +818,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       spareDetailCanvas: attachSpareDetailCanvas, overlay: attachOverlay, barSlot: attachBarSlot, sheet: attachSheet },
     /** « Symboles identiques » for the toolbar: whether it runs on this plan, whether it is engaged, and the press. */
     symbolTool: { ...symbolsState, toggle: () => setSymbolToggles((count) => count + 1) },
+    /** The zoom shown over the fitted sheet, as drawn: a gesture's (the wheel, a pinch) once it ends (usePlanLiveView). */
+    zoom: current.zoom,
     zoomOut: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25, PLAN_MAX_ZOOM) })),
     zoomReset: () => change((value) => ({ ...value, zoom: 1 })),
     zoomIn: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25, PLAN_MAX_ZOOM) })),
@@ -949,7 +952,8 @@ export function ItemDetailPlanPane({ tools, layer, frameClassName, requestedMiss
           <Button size="icon-xs" variant="outline" aria-label="Zoom arrière" onClick={plan.zoomOut}>
             <Minus className="size-4" />
           </Button>
-          <Button size="xs" variant="outline" onClick={plan.zoomReset}>100 %</Button>
+          <Button size="xs" variant="outline" className="tabular-nums" aria-label={planZoomWords(plan.zoom).name}
+            onClick={plan.zoomReset}>{planZoomWords(plan.zoom).shown}</Button>
           <Button size="icon-xs" variant="outline" aria-label="Zoom avant" onClick={plan.zoomIn}>
             <Plus className="size-4" />
           </Button>

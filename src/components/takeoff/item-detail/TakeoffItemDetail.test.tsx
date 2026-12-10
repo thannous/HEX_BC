@@ -2501,7 +2501,7 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     // « Déplacer le plan » first, pressed while no tool is armed; the zoom, « Ajuster » and « Plan seul » at the foot.
     const toolNames = names(within(tools).getAllByRole("button"));
     expect(toolNames[0]).toBe("Déplacer le plan");
-    expect(toolNames.slice(-5)).toEqual(["Zoom avant", "100 %", "Zoom arrière", "Ajuster", "Plan seul"]);
+    expect(toolNames.slice(-5)).toEqual(["Zoom avant", "100 % · Rétablir le zoom à 100 %", "Zoom arrière", "Ajuster", "Plan seul"]);
     expect(rail("Outils du plan").getByRole("button", { name: "Déplacer le plan" })).toHaveAttribute("aria-pressed", "true");
     // The windows, in the order they stack: the list closed, the post open, each button naming its window.
     expect(names(within(windows).getAllByRole("button")).slice(0, 2)).toEqual(["Liste des postes", "Poste sélectionné"]);
@@ -2721,7 +2721,7 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     const tools = screen.getByRole("toolbar", { name: "Outils du plan" });
     expect(tools).not.toHaveAttribute("aria-orientation", "vertical");
     expect(tools.closest("[data-workspace-slot]")).toHaveAttribute("data-workspace-slot", "bottom");
-    expect(names(within(tools).getAllByRole("button")).slice(0, 4)).toEqual(["Zoom arrière", "100 %", "Zoom avant", "Ajuster"]);
+    expect(names(within(tools).getAllByRole("button")).slice(0, 4)).toEqual(["Zoom arrière", "100 % · Rétablir le zoom à 100 %", "Zoom avant", "Ajuster"]);
     expect(screen.queryByRole("button", { name: "Déplacer le plan" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Poste précédent/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Fermer / })).toBeNull();
