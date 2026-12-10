@@ -8,6 +8,7 @@ import { parseArgs, parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 
 import { reserveAppPort, type AppPortLease } from "../../scripts/tester-army/app-port";
+import { TAKEOFF_HAND_ANALYSIS_ENABLED_FLAG_KEY } from "@/lib/takeoff/constants";
 import type { Database } from "@/types/database";
 import {
   devRoles, entry, inspectRegistryShell, localDevStackDirectory, localDevStackRegistryId, privateDirectory, readDevLogins, readFile,
@@ -208,16 +209,17 @@ function applyMigrations(
   writeJson(ownerFile, owner);
 }
 
+function fail(operation: string, failure: { error: unknown; status?: number }): never {
+  throw new Error(`Could not ${operation} (${describeSafeFailure(failure.error, failure.status)}).`);
+}
+
+const localClientOptions = {
+  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
+  global: { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, redirect: "error" }) },
+};
+
 async function ensureAccounts(status: LocalSupabaseStatus, login: Login, profiles: Record<DevRole, Login>) {
-  type OperationFailure = { error: unknown; status?: number };
-  const fail = (operation: string, failure: OperationFailure) => {
-    throw new Error(`Could not ${operation} (${describeSafeFailure(failure.error, failure.status)}).`);
-  };
-  const options = {
-    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-    global: { fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, redirect: "error" }) },
-  };
-  const admin = createClient<Database>(status.url, status.serviceRoleKey, options);
+  const admin = createClient<Database>(status.url, status.serviceRoleKey, localClientOptions);
   const accounts = [["admin", login], ...devRoles.map((role) => [role, profiles[role]] as const)] as const;
   let sharedTenantId: string | undefined;
   for (const [role, { email, password }] of accounts) {
@@ -226,7 +228,7 @@ async function ensureAccounts(status: LocalSupabaseStatus, login: Login, profile
     let user = created.data.user;
     if (created.error?.code === "email_exists") {
       // The private credentials are persisted before provisioning so retries can recover the same user.
-      const client = createClient(status.url, status.anonKey, options);
+      const client = createClient(status.url, status.anonKey, localClientOptions);
       const signedIn = await client.auth.signInWithPassword(credentials);
       if (signedIn.error) fail(`recover the local ${role} account`, signedIn);
       user = signedIn.data.user;
@@ -262,6 +264,27 @@ async function ensureAccounts(status: LocalSupabaseStatus, login: Login, profile
     if (moved.data?.tenant_id !== sharedTenantId || moved.data.role !== role || !moved.data.is_default) {
       return fail(`set the default membership for the local ${role} account`, moved);
     }
+  }
+}
+
+async function ensureHandAnalysisFlags(status: LocalSupabaseStatus) {
+  const admin = createClient<Database>(status.url, status.serviceRoleKey, localClientOptions);
+  let after: string | undefined;
+  while (true) {
+    const page = admin.from("tenants").select("id").order("id").limit(500);
+    const tenants = await (after === undefined ? page : page.gt("id", after));
+    if (tenants.error) fail("list local companies", tenants);
+    const lastTenant = tenants.data.at(-1);
+    if (!lastTenant) return;
+
+    const flags = await admin.from("feature_flags").upsert(tenants.data.map(({ id }) => ({
+      tenant_id: id,
+      flag_key: TAKEOFF_HAND_ANALYSIS_ENABLED_FLAG_KEY,
+      enabled: true,
+      value: null,
+    })), { onConflict: "tenant_id,flag_key", ignoreDuplicates: true });
+    if (flags.error) fail("enable hand measurement for local companies", flags);
+    after = lastTenant.id;
   }
 }
 
@@ -438,6 +461,7 @@ export async function runLocalDevSupabase(args: string[], dependencies = default
       if (!entry(path.join(active, "account-ready"))) writePrivateFile(path.join(active, "account-ready"), "ready\n");
       writePrivateFile(profilesReady, "ready\n");
     }
+    await ensureHandAnalysisFlags(status);
 
     const dotenv = `NEXT_PUBLIC_SUPABASE_URL=${status.url}\nNEXT_PUBLIC_SUPABASE_ANON_KEY=${status.anonKey}\nSUPABASE_SERVICE_ROLE_KEY=${status.serviceRoleKey}\n`;
     for (const file of destinations) writePrivateFile(file, dotenv);
