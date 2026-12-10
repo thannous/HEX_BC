@@ -81,3 +81,23 @@ it("un cercle fermé et deux diamètres forment un passage sans flèche", () => 
     { kind: "ring", nature: "?", point: { x: 120, y: 120 } },
   ]);
 });
+
+it("reconnaît la pointe triangulaire quand la tige s’arrête au milieu de sa base", () => {
+  const pdf = sheet(
+    [
+      [100, 100, 106, 102, 102, 106, 100, 100],
+      [104, 104, 144, 144],
+    ],
+    "EU.7",
+    146,
+    144,
+  );
+  pdf.paths[0].closed = true;
+  pdf.texts[0].angle = Math.PI / 4;
+  expect(detectPassages(pdf, frame)).toMatchObject([{ nature: "EU", number: "7", point: { x: 100, y: 100 } }]);
+});
+
+it("lit un code réseau métier et les extensions alphanumériques de la rubrique", () => {
+  expect(detectPassages(sheet(arrow, "RECS.2"), frame)[0]).toMatchObject({ nature: "RECS", number: "2" });
+  expect(detectPassages(sheet(arrow, "NX5.3"), frame, ["NX5"])[0]).toMatchObject({ nature: "NX5", number: "3" });
+});

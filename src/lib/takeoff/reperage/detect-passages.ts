@@ -10,6 +10,7 @@ import {
   type Point,
 } from "../vectors/geometry";
 import { BAND_MAX_PT } from "../vectors/measure-tolerances";
+import { isNetworkToken } from "../vectors/vocabulary";
 import { buildPageModel } from "../vectors/page-model";
 import { withoutTerminalSymbols, type TerminalMark } from "../vectors/terminal-symbols";
 import { affine, type Frame } from "./frame";
@@ -28,8 +29,10 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 function readLabel(text: string, codes: Map<string, string>) {
   const clean = text.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().trim();
   const head = /^([A-Z]+)(?=[\s.\d-]|$)/u.exec(clean);
-  const nature = head && codes.get(head[1]);
-  const rest = head ? clean.slice(head[0].length) : "";
+  const fullCode = /^[A-Z][A-Z0-9]{0,7}(?=[\s.-]|$)/u.exec(clean)?.[0];
+  const code = fullCode && codes.has(fullCode) ? fullCode : head?.[1];
+  const nature = code && (codes.get(code) ?? (isNetworkToken(code) ? code : null));
+  const rest = code ? clean.slice(code.length) : "";
   const number = /^[\s.\-]*([A-Z]?\d{1,5})(?![A-Z\d])/u.exec(rest)?.[1] ?? null;
   const diameter = /(?:\b(DN)|([Ø⌀]))\s*(\d{1,4})\b/u.exec(clean);
   return {
@@ -65,12 +68,64 @@ export function detectPassages(
   const index = new SegmentIndex(segments, extraction.width);
   const rings: TerminalMark[] = [];
   withoutTerminalSymbols(raw, extraction.groups, BAND_MAX_PT, rings);
-  const symbols: { kind: Passage["kind"]; tip: Point; tail: Point }[] = rings.map(({ centre }) => ({
+  const symbols: { kind: Passage["kind"]; tip: Point; tail: Point; shaft?: number }[] = rings.map(({ centre }) => ({
     kind: "ring",
     tip: centre,
     tail: centre,
   }));
   const seen = new Set<string>();
+  // A filled CAD arrowhead can cover the end of the shaft: the stroke stops at the base of its triangle.
+  for (const [pathId, path] of extraction.paths.entries()) {
+    if (
+      !path.closed ||
+      path.count !== 4 ||
+      model.pathSegment[pathId] < 0 ||
+      model.segmentNearWhite[model.pathSegment[pathId]]
+    )
+      continue;
+    const points = Array.from({ length: 3 }, (_, i) => ({
+      x: extraction.points[2 * (path.start + i)],
+      y: extraction.points[2 * (path.start + i) + 1],
+    }));
+    const base = points
+      .map((a, i) => ({ a, b: points[(i + 1) % 3], tip: points[(i + 2) % 3] }))
+      .sort((l, r) => distance(l.a, l.b) - distance(r.a, r.b))[0];
+    const mid = { x: (base.a.x + base.b.x) / 2, y: (base.a.y + base.b.y) / 2 };
+    const depth = distance(mid, base.tip),
+      width = distance(base.a, base.b);
+    if (
+      depth < 2 ||
+      depth > 13 ||
+      width < 1 ||
+      width > 1.3 * depth ||
+      Math.abs(distance(base.a, base.tip) - distance(base.b, base.tip)) > 0.3 * width
+    )
+      continue;
+    for (const j of index.near(mid, 2)) {
+      const line = segments[j],
+        length = segmentLength(line);
+      const ink = extraction.groups[path.group],
+        shaft = extraction.groups[raw[j].style];
+      if (ink.color !== shaft.color || ink.layer !== shaft.layer || length < 8 || length > 160) continue;
+      const ends = [
+        { x: line.x0, y: line.y0 },
+        { x: line.x1, y: line.y1 },
+      ].sort((a, b) => distance(a, mid) - distance(b, mid));
+      if (
+        distance(ends[0], mid) > 2 ||
+        Math.min(Math.abs(line.x1 - line.x0), Math.abs(line.y1 - line.y0)) < 0.1 * length
+      )
+        continue;
+      const alignment =
+        ((ends[1].x - mid.x) * (mid.x - base.tip.x) + (ends[1].y - mid.y) * (mid.y - base.tip.y)) /
+        (distance(ends[1], mid) * depth);
+      const key = [Math.round(base.tip.x * 2), Math.round(base.tip.y * 2)].join("/");
+      if (alignment > 0.98 && !seen.has(key)) {
+        symbols.push({ kind: "arrow", tip: base.tip, tail: ends[1], shaft: j });
+        seen.add(key);
+      }
+    }
+  }
   for (const [i, line] of segments.entries()) {
     if (i % 512 === 0) check();
     const length = segmentLength(line);
@@ -111,7 +166,7 @@ export function detectPassages(
       }
       const key = [Math.round(tip.x * 2), Math.round(tip.y * 2)].join("/");
       if (left && right && !seen.has(key)) {
-        symbols.push({ kind: "arrow", tip, tail });
+        symbols.push({ kind: "arrow", tip, tail, shaft: i });
         seen.add(key);
       }
     }
@@ -132,12 +187,17 @@ export function detectPassages(
         };
       })
     : [];
+  const labelIndex = new SegmentIndex(
+    labels.map((l) => l.baseline),
+    extraction.width,
+  );
   const candidates: Passage[] = [];
   for (const symbol of symbols) {
     check();
     const { tip, tail, kind } = symbol;
     if (!keep(tip)) continue;
-    const nearby = labels
+    const nearby = [...new Set([...labelIndex.near(tip, 20), ...labelIndex.near(tail, 20)])]
+      .map((i) => labels[i])
       .flatMap(({ line, baseline, parsed }) => {
         const tipGap = distanceToSegment(tip, baseline),
           tailGap = distanceToSegment(tail, baseline);
@@ -148,6 +208,7 @@ export function detectPassages(
           .near(tip, 4)
           .some(
             (j) =>
+              j !== symbol.shaft &&
               segmentLength(segments[j]) > 32 &&
               distanceToSegment(tip, segments[j]) <= 3 &&
               orientationGap(orientation(segments[j]), line.angle) < 0.12,
