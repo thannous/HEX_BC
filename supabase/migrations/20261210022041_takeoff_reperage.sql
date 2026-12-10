@@ -121,11 +121,14 @@ create function public.read_takeoff_reperage(p_project_id uuid) returns jsonb la
         from public.takeoff_level_plans f left join files using(source_kind,source_id)
         where (f.tenant_id,f.project_id,f.level_id)=(t,p,l.id)),'[]')) order by l.building,l.rank) from levels l),'[]'),
     'calages',coalesce((select jsonb_agg(to_jsonb(c)||jsonb_build_object('review',c.evidence ? 'support' and not exists
-      (select from calages s where s.linked and c.evidence->'support'=jsonb_build_object('id',s.id,'revision',s.revision))))
+      (select from calages s where (s.linked and c.evidence->'support'=jsonb_build_object('id',s.id,'revision',s.revision))
+        -- The reference's matrix is immutable. Discovering its scale does not move a validated sheet.
+        or (c.status='validated' and s.role='reference' and c.evidence->'support'->>'id'=s.id::text))))
       from calages c where c.linked or c.role='reference'),'[]'),
     'marks',coalesce((select jsonb_agg(to_jsonb(m)||jsonb_build_object('replace',c.building<>l.building or
       exists (select from jsonb_array_elements_text(private.reperage_route(t,p,m.vertical_id)->'buildings') as rb(name) where rb.name<>l.building),
-      'review',not exists (select from calages s where s.linked and m.placed_on->'calage'=jsonb_build_object('id',s.id,'revision',s.revision))))
+      'review',not exists (select from calages s where s.linked and (m.placed_on->'calage'=jsonb_build_object('id',s.id,'revision',s.revision)
+        or (s.role='reference' and m.placed_on->'calage'->>'id'=s.id::text)))))
       from public.takeoff_vertical_marks m join levels l on l.id=m.level_id join calages c on c.id=m.frame_id
       where (m.tenant_id,m.project_id)=(t,p)),'[]'),
     'verticals',coalesce((select jsonb_agg(jsonb_build_object('id',v.id,'name',v.nature||'.'||v.number,'shaft',s.number)
@@ -222,6 +225,8 @@ begin
   if cmd='choose_reference' then
     if ref.id is not null then raise exception 'REPERAGE_CONFLICT' using errcode='40001'; end if;
     method1:='reference';
+  elsif ref.id is null and op->'support'->>'id' is not null then
+    raise exception 'REPERAGE_CONFLICT' using errcode='40001';
   elsif ref.id is null or cur.role='reference' then
     raise exception 'REPERAGE_REFERENCE' using errcode='22023';
   elsif cmd='remove' and cur.id is not null then

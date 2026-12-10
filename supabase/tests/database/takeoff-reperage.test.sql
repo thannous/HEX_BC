@@ -156,6 +156,8 @@ select throws_ok(pg_temp.mark_sql(21,jsonb_build_array(pg_temp.mark(21,2))),'400
 select lives_ok(pg_temp.cal_sql(21,pg_temp.op(21,2,'validate')||jsonb_build_object('support',pg_temp.cal(21,1))),'validation explicite de la translation');
 select is((select a from public.takeoff_page_calages where source_id=pg_temp.f(2112)),2::float8,'deux échelles différentes');
 select is((select frame_denominator from public.takeoff_page_calages where source_id=pg_temp.f(2111)),50::float8,'le premier calage métrique validé renseigne le cadre');
+select is((select c->'review' from jsonb_array_elements(pg_temp.snapshot(21)->'calages') c where c->>'role'='aligned'),
+ 'false'::jsonb,'la découverte de l’échelle ne déplace pas la géométrie de référence');
 select lives_ok(pg_temp.mark_sql(21,jsonb_build_array(pg_temp.mark(21,2))),'pose sur le calage validé');
 select lives_ok(pg_temp.cal_sql(21,pg_temp.manual(21)),'corriger le calage conserve le repère dans le cadre');
 select is(pg_temp.snapshot(21)->'marks'->0->'review','true'::jsonb,'témoin de pose périmé signalé');
