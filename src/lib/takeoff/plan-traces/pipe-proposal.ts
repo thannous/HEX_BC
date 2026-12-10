@@ -1,4 +1,6 @@
-import { clueFromLabel } from "../poste-preselection";
+import { readItemKey } from "../bench/item-keys";
+import { passesProfile } from "../vectors/pipe-profile";
+import { clueFromLabel, hasConflictingNominalSizes } from "../poste-preselection";
 import { PLAN_TRACE_LIMITS } from "./contracts";
 import type { DrawnStrokes } from "./drawn-strokes";
 import { isDarkColor, isGrey } from "../vectors/colors";
@@ -6,7 +8,7 @@ import { distanceToSegment, SegmentIndex, type Box, type Point, type Segment } f
 import { traceLeaderTips } from "../vectors/label-leaders";
 import { foldSubNetwork, subNetworkOfLabel } from "../vectors/vocabulary";
 import type { LabelBlock } from "../vectors/labels";
-import { bundle, dropCapsAndFittings, type RawSegment } from "../vectors/run-bundling";
+import { bundle, dropCapsAndFittings, type RawSegment, type Run } from "../vectors/run-bundling";
 import { runSegment } from "../vectors/pipe-strokes";
 import { createPipeTraceIndex } from "../vectors/pipe-trace";
 import type { NetworkCode } from "../trade-keys";
@@ -14,7 +16,7 @@ import type { NetworkCode } from "../trade-keys";
 export type PipeEvidence = { text: string; box: Box };
 export type PipeProposal = { dn: number; network: NetworkCode; points: Point[]; proof: PipeEvidence[] };
 export type PipeSearch = { dn: number; network?: NetworkCode };
-type Landing = { block: LabelBlock; tip: Point; group: string };
+type Landing = { block: LabelBlock; tip: Point; group: string; ambiguous: boolean };
 type Axis = { line: Segment; width: number };
 const inkTolerance = 2.5;
 const round = (n: number) => Math.round(n * 10000) / 10000;
@@ -56,6 +58,77 @@ function centreLines(axes: Axis[], width: number) {
     // only the page calibration in HandMeasuresScope supplies a physical measurement.
     return [round(a.x / 100), round(a.y / 100), round(b.x / 100), round(b.y / 100)] as [number, number, number, number];
   });
+}
+
+type Rail = { offset: number; intervals: [number, number][] };
+
+/** Two solid tube walls can each be printed in multiple touching strokes. Keep real gaps.
+ * The short overhang at an elbow belongs to the outer face of the other run. */
+function continuousBores(parts: Run[]) {
+  const { printed, u, n, offset } = parts[0];
+  const start = Math.min(...parts.map((p) => p.a)),
+    end = Math.max(...parts.map((p) => p.b));
+  const tolerance = 0.1;
+  const overhang = Math.min((end - start) / 4, Math.max(...parts.map((p) => p.width)) + 2 * tolerance);
+  const rails: Rail[] = [];
+  for (const {
+    segment: { x0, y0, x1, y1 },
+  } of printed) {
+    const oa = x0 * n.x + y0 * n.y - offset,
+      ob = x1 * n.x + y1 * n.y - offset;
+    const distance = (oa + ob) / 2;
+    if (Math.abs(oa - ob) > 2 * tolerance || Math.abs(distance) < 0.25) continue;
+    let rail = rails.find((r) => Math.abs(r.offset - distance) <= tolerance);
+    if (!rail) {
+      rail = { offset: distance, intervals: [] };
+      rails.push(rail);
+    }
+    const a = x0 * u.x + y0 * u.y,
+      b = x1 * u.x + y1 * u.y;
+    rail.intervals.push([Math.min(a, b), Math.max(a, b)]);
+  }
+  const whole = rails.filter((r) => {
+    let reached = start + overhang;
+    for (const [a, b] of r.intervals.sort((a, b) => a[0] - b[0])) {
+      if (a > reached + 0.03) return false;
+      reached = Math.max(reached, b);
+      if (reached >= end - overhang) return true;
+    }
+    return false;
+  });
+  return whole
+    .filter((r) => r.offset < 0)
+    .flatMap((low) =>
+      whole
+        .filter((high) => high.offset > 0 && Math.abs(low.offset + high.offset) <= 2 * tolerance)
+        .map((high) => high.offset - low.offset),
+    )
+    .sort((a, b) => a - b);
+}
+
+/** For unprofiled elbows a single printed pair establishes the bore. On an explicitly
+ * insulated tube, the continuous inner pair distinguishes repeated jacket dashes from reducers. */
+function printedBores(runs: readonly Run[]) {
+  const sections = new Map<Run["printed"], Run[]>();
+  for (const run of runs) {
+    const siblings = sections.get(run.printed) ?? [];
+    siblings.push(run);
+    sections.set(run.printed, siblings);
+  }
+  const bores = new Map<Run["printed"], { plain?: number; insulated?: number }>();
+  for (const [printed, parts] of sections) {
+    if (printed.length < 2) continue;
+    const [inner, outer] = continuousBores(parts);
+    if (inner === undefined) continue;
+    if (parts.every((p) => p.profileWidth === undefined)) {
+      bores.set(printed, { plain: outer === undefined ? inner : undefined, insulated: inner });
+      continue;
+    }
+    const widths = parts.flatMap((part) => part.profileWidth ?? []);
+    const wider = widths.filter((w) => !passesProfile(inner, w));
+    if (wider.length >= 3 && passesProfile(inner, Math.min(...widths))) bores.set(printed, { insulated: inner });
+  }
+  return bores;
 }
 
 /** Read visible PDF ink, never user annotations. A leader must land on one ink family and one
@@ -104,6 +177,11 @@ export function findPipeProposals(
   for (const printed of marksOnPage) {
     const clue = clueFromLabel(printed.text, { measure: "length", places: [] });
     const block = { ...printed, label: { ...printed.label, network: clue.network, material: clue.material } };
+    const key = readItemKey({ designation: printed.text, unit: "ml" }, { rooms: [] });
+    const ambiguous =
+      printed.superposed ||
+      hasConflictingNominalSizes(printed.text) ||
+      (key.status === "unreadable" && key.reason === "dn_ambiguous");
     const hits: Landing[] = [];
     for (const { tip } of traceLeaderTips(block, leaders, "size")) {
       const nearby = ink
@@ -112,7 +190,7 @@ export function findPipeProposals(
         .filter((hit) => hit.distance <= inkTolerance)
         .sort((a, b) => a.distance - b.distance);
       const touched = new Set(nearby.filter((hit) => hit.distance <= nearby[0].distance + 0.5).map((hit) => hit.key));
-      if (touched.size === 1) hits.push({ block, tip, group: [...touched][0] });
+      if (touched.size === 1) hits.push({ block, tip, ambiguous, group: [...touched][0] });
       else if (touched.size > 1) {
         hits.length = 0;
         break;
@@ -128,7 +206,14 @@ export function findPipeProposals(
     )?.block.label.network;
     const raw = groups.get(group)!;
     if (!network || raw.length > 8000) continue;
-    const axes = dropCapsAndFittings(bundle(raw)).map((run) => ({ line: runSegment(run), width: run.width }));
+    const runs = dropCapsAndFittings(bundle(raw));
+    const boresByInk = printedBores(runs);
+    const axes = runs.map((run) => ({
+      line: runSegment(run),
+      width: run.width,
+      profile: run.profileWidth === undefined ? boresByInk.get(run.printed)?.plain : run.profileWidth,
+      core: boresByInk.get(run.printed)?.insulated,
+    }));
     const segments_m = centreLines(axes, width);
     const index = createPipeTraceIndex([
       {
@@ -159,7 +244,28 @@ export function findPipeProposals(
         continue;
       const route = index.trace(edges[0].id);
       if (!route) continue;
-      const ids = new Set(route.segments.map((s) => s.id));
+      // Walk from the evidenced segment in both directions. An unprofiled elbow may
+      // connect like bores, but neither a reducer body nor a different bore carries this DN.
+      const seed = route.segments.findIndex((s) => s.id === edges[0].id);
+      const sectionBore = (i: number) =>
+        mark.block.label.insulated ? (axes[i].core ?? axes[i].profile) : axes[i].profile;
+      const profile = (i: number) => sectionBore(route.segments[i].segmentIndex);
+      if (profile(seed) === null) continue;
+      function last(direction: -1 | 1) {
+        let i = seed,
+          bore = profile(seed);
+        while (i + direction >= 0 && i + direction < route!.segments.length) {
+          const next = profile(i + direction);
+          if (!passesProfile(bore, next)) break;
+          bore ??= next;
+          i += direction;
+        }
+        return i;
+      }
+      const segments = route.segments.slice(last(-1), last(1) + 1);
+      const bores = segments.map((s) => sectionBore(s.segmentIndex)).filter((w): w is number => typeof w === "number");
+      if (bores.length && !passesProfile(Math.min(...bores), Math.max(...bores))) continue;
+      const ids = new Set(segments.map((s) => s.id));
       const key = [...ids].sort().join("/");
       if (seen.has(key)) continue;
       seen.add(key);
@@ -179,6 +285,7 @@ export function findPipeProposals(
       if (
         connected.some(
           (h) =>
+            h.mark.ambiguous ||
             h.edges.some((e) => !ids.has(e.id)) ||
             (h.mark.block.label.dn !== null &&
               (h.mark.block.label.dn !== dn || h.mark.block.label.notation !== notation)) ||
@@ -194,11 +301,11 @@ export function findPipeProposals(
         if (a && b && distanceToSegment(b, { x0: a.x, y0: a.y, x1: p.x, y1: p.y }) < 1e-8) points.pop();
         points.push(p);
       };
-      const first = route.segments[0].segment_m;
+      const first = segments[0].segment_m;
       add(first[0], first[1]);
       for (const {
         segment_m: [, , x, y],
-      } of route.segments)
+      } of segments)
         add(x, y);
       if (points.length > PLAN_TRACE_LIMITS.points || points.some((p) => p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1))
         continue;

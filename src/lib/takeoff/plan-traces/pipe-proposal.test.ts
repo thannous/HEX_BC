@@ -75,6 +75,70 @@ describe("Tracé proposé depuis les renvois imprimés", () => {
       expect(findPipeProposals(plan, readLabelBlocks([label("EF DN20", 100, 100)]), search)).toEqual([]);
     }
   });
+  it("arrête la mesure à un changement de section sans reporter le premier DN après le réducteur", () => {
+    const pipes: Line[] = [
+      [50, 149, 250, 149],
+      [50, 151, 250, 151],
+      [250, 148, 450, 148],
+      [250, 152, 450, 152],
+    ];
+    const [route] = findPipeProposals(
+      drawing(pipes, [[110, 110, 110, 150]]),
+      readLabelBlocks([label("EF Cuivre DN20", 100)]),
+      search,
+    );
+    expect(route.points).toEqual([
+      { x: 0.05, y: 0.3 },
+      { x: 0.25, y: 0.3 },
+    ]);
+  });
+
+  it("arrête le DN au coude quand les deux parois de la branche portent une autre largeur", () => {
+    const pipes: Line[] = [
+      [50, 149.5, 251, 149.5],
+      [50, 150.5, 251, 150.5],
+      [249, 149.5, 249, 300],
+      [251, 149.5, 251, 300],
+    ];
+    const [route] = findPipeProposals(
+      drawing(pipes, [[110, 110, 110, 150]]),
+      readLabelBlocks([label("EF Cuivre DN20", 100)]),
+      search,
+    );
+    expect(route.points).toEqual([
+      { x: 0.05, y: 0.3 },
+      { x: 0.25, y: 0.3 },
+    ]);
+  });
+
+  it("suit le tube calorifugé quand ses deux parois continues traversent les tirets de la jaquette", () => {
+    const pipes: Line[] = [
+      [50, 149, 250, 149],
+      [250, 149, 450, 149],
+      [50, 151, 250, 151],
+      [250, 151, 450, 151],
+    ];
+    for (let x = 50; x < 450; x += 40) pipes.push([x, 147, x + 20, 147], [x, 153, x + 20, 153]);
+    const [route] = findPipeProposals(
+      drawing(pipes, [[110, 110, 110, 150]]),
+      readLabelBlocks([label("EF DN20 +calo", 100)]),
+      search,
+    );
+    expect(route.points).toEqual([
+      { x: 0.05, y: 0.3 },
+      { x: 0.45, y: 0.3 },
+    ]);
+  });
+
+  it("refuse un libellé superposé ou un renvoi qui nomme deux diamètres", () => {
+    const ink = drawing([main], [[110, 110, 110, 150]]);
+    const [printed] = readLabelBlocks([label("EF Cuivre DN20", 100)]);
+    expect(findPipeProposals(ink, [{ ...printed, superposed: true }], search)).toEqual([]);
+    for (const text of ["EF cuivre DN20 et DN25", "EF cuivre DN21 et DN22", "EF DN20.5 et DN25.5"]) {
+      expect(findPipeProposals(ink, readLabelBlocks([label(text, 100)]), search)).toEqual([]);
+    }
+  });
+
   it("vérifie le DN, le matériau, le réseau et les sections du poste récepteur", () => {
     const pipe: PickedPipe = { dn: 20, network: "EF", labels: ["EF - Cuivre DN20", "EF-Nord DN20"], action: "apply" };
     const matches = (label: string, sectionPath: string[] = []) =>
@@ -82,6 +146,8 @@ describe("Tracé proposé depuis les renvois imprimés", () => {
     expect(matches("Canalisation cuivre ECS DN20")).toBe(false);
     expect(matches("Canalisation cuivre DN20", ["Eau chaude sanitaire"])).toBe(false);
     expect(matches("EM - Cuivre DN20")).toBe(false);
+    expect(matches("EF - Cuivre DN20", ["EF-Nord", "EF-Sud"])).toBe(false);
+    expect(matches("EF - Cuivre DN20", ["EF-Sud", "EF-Nord"])).toBe(true);
     expect(matches("EF-Sud - Cuivre DN20")).toBe(false);
     expect(matches("EF - PVC DN20")).toBe(false);
     expect(matches("EF - Cuivre DN25")).toBe(false);

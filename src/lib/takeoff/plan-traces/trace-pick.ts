@@ -15,7 +15,7 @@ import {
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { sumPlanTraceValues, type PlanTraceSum, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { MANUAL_POSTE_LABEL_MAX } from "@/lib/takeoff/manual-poste-contracts";
-import { clueFromLabel, rankPostesForClue, readPosteKey, type PlanClue, type PreselectionPoste } from "@/lib/takeoff/poste-preselection";
+import { clueFromLabel, hasConflictingNominalSizes, rankPostesForClue, readPosteKey, type PlanClue, type PreselectionPoste } from "@/lib/takeoff/poste-preselection";
 import {
   exclusionSentence,
   flaggedSentence,
@@ -30,8 +30,8 @@ export type PickedPipe = { action: "apply" | "retain"; dn: number; network: Netw
 export function pipePosteMatches(poste: PreselectionPoste, pipe: PickedPipe) {
   const key = readPosteKey(poste);
   if (key.networks.length !== 1 || key.networks[0] !== pipe.network || parsePipeLabel(poste.label).unlistedFluid) return false;
-  if (key.sizes.length !== 1 || key.sizes[0].printed.replace(/\s/g, "").toUpperCase() !== `DN${pipe.dn}`) return false;
-  const posteSub = [poste.label, ...poste.sectionPath].map(text => subNetworkOfLabel(text, pipe.network)).find(Boolean);
+  if (hasConflictingNominalSizes(poste.label) || key.sizes.length !== 1 || key.sizes[0].printed.replace(/\s/g, "").toUpperCase() !== `DN${pipe.dn}`) return false;
+  const posteSub = [poste.label, ...poste.sectionPath.toReversed()].map(text => subNetworkOfLabel(text, pipe.network)).find(Boolean);
   return pipe.labels.every(label => {
     const source = clueFromLabel(label, { measure: "length", places: [] });
     const sub = subNetworkOfLabel(label, pipe.network);
