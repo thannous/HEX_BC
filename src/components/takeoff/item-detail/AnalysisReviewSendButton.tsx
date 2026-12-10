@@ -2,16 +2,24 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import { Send } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { WorkspaceToolButton } from "@/components/workspace";
 import { useTakeoffRequestActivity } from "@/components/takeoff/useTakeoffRequestActivity";
 
 const TakeoffItemSendDialog = dynamic(
   () => import("@/components/takeoff/item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
 );
 
-export function AnalysisReviewSendButton({ projectId, jobId, planName, viewerKey, onRefused }: {
+/**
+ * « Aperçu de l’envoi », the review's next step and the screen's one ink action, shown where the analysis's items may be
+ * sent. `look`: a worded button, an ink tool of the end rail (from 64rem), or an ink icon beside a heading (under it).
+ */
+export function AnalysisReviewSendButton({ projectId, jobId, planName, viewerKey, onRefused, look = "button" }: {
   projectId: string; jobId: string; planName: string | null; viewerKey: string; onRefused: (error: unknown) => void;
+  look?: "button" | "rail" | "icon";
 }) {
   const [open, setOpen] = useState(false);
   const activity = useTakeoffRequestActivity({ projectId, viewerKey, view: "job", target: jobId, poll: false });
@@ -26,7 +34,10 @@ export function AnalysisReviewSendButton({ projectId, jobId, planName, viewerKey
   return (
     <>
       {/* The review's next step: the screen's one ink button. */}
-      <Button variant="primary" size="sm" onClick={() => setOpen(true)}>Aperçu de l’envoi</Button>
+      {look === "rail" ? <WorkspaceToolButton primary label="Aperçu de l’envoi" icon={<Send />} onClick={() => setOpen(true)} />
+        : look === "icon" ? <IconButton variant="primary" size="icon-xs" className="pointer-coarse:size-11" label="Aperçu de l’envoi"
+          icon={<Send aria-hidden="true" />} onClick={() => setOpen(true)} />
+          : <Button variant="primary" size="sm" onClick={() => setOpen(true)}>Aperçu de l’envoi</Button>}
       {open ? (
         <TakeoffItemSendDialog open jobId={jobId} viewerKey={viewerKey} planName={name} onOpenChange={setOpen}
           onSent={() => { setOpen(false); void activity.mutate(); }} />

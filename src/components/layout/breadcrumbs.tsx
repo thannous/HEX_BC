@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 export type BreadcrumbItem = {
   label: string;
   href?: string;
+  /** A plain press on the link (a screen's own way back): `preventDefault` keeps the router from following `href`. */
+  onNavigate?: (event: { preventDefault: () => void }) => void;
 };
 
 /**
@@ -33,6 +35,7 @@ export function Breadcrumbs({
       {parent?.href && !keepCurrentOnMobile ? (
         <Link
           href={parent.href}
+          onNavigate={parent.onNavigate}
           className={cn(linkClass, "-ms-1 inline-flex min-h-11 items-center gap-1 sm:hidden")}
         >
           <ChevronLeft aria-hidden="true" className="size-4 shrink-0" />
@@ -57,7 +60,7 @@ export function Breadcrumbs({
                 </span>
               ) : null}
               {item.href && !isLast ? (
-                <Link href={item.href} className={cn(linkClass, "max-w-56 truncate")}>
+                <Link href={item.href} onNavigate={item.onNavigate} className={cn(linkClass, "max-w-56 truncate")}>
                   {item.label}
                 </Link>
               ) : (

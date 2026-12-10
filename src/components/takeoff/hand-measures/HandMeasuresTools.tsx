@@ -143,8 +143,10 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
       onDisabledPress={pickReason ? () => (onDisabledPress ? onDisabledPress(uiText(pickReason)) : scope?.inform(pickReason)) : undefined}
       icon={<SquarePen aria-hidden="true" />} onClick={pickReason || !scope ? () => {} : () => scope.setTool(pickOn ? null : "pick")} />
   ) : null;
+  // In the rail, the tools stand between two hidden marks, data-hand-tools and data-hand-tools-end: the button the card
+  // stands beside is found between them (ItemDetailPlanToolbar).
   if (!hand) {
-    if (!unavailable) return <><span ref={anchor} hidden />{pickTool}</>;
+    if (!unavailable) return <><span ref={anchor} hidden data-hand-tools="" />{pickTool}<span hidden data-hand-tools-end="" /></>;
     const reason = uiText(unavailable.reason);
     const notify = () => onDisabledPress?.(reason);
     const measure = unavailable.measure;
@@ -158,10 +160,10 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
         text={rail ? undefined : uiText("Tracer")} disabled onDisabledPress={notify}
         icon={<PenLine aria-hidden="true" />} onClick={() => {}} />
     );
-    if (rail) return <><span ref={anchor} hidden />{fallbackTools}{pickTool}</>;
+    if (rail) return <><span ref={anchor} hidden data-hand-tools="" />{fallbackTools}{pickTool}<span hidden data-hand-tools-end="" /></>;
     return (
       <>
-        <span ref={anchor} hidden />
+        <span ref={anchor} hidden data-hand-tools="" />
         <WorkspaceToolbarSeparator />
         <WorkspaceToolSet label={uiText("Mesure à la main")}>
           {fallbackTools}
@@ -185,16 +187,16 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
       onClick={reason ? () => {} : () => hand.setTool(on ? null : gesture)}
       contextMenu={<HandStrokeMenuContent gesture={gesture} tool={uiText(label(hand.measure))} />} description={uiText(HAND_STROKE_MENU_HINT)} />;
   });
-  if (rail) return <><span ref={anchor} hidden />{tools}{pickTool}</>;
+  if (rail) return <><span ref={anchor} hidden data-hand-tools="" />{tools}{pickTool}<span hidden data-hand-tools-end="" /></>;
   return (
     <>
-      <span ref={anchor} hidden />
+      <span ref={anchor} hidden data-hand-tools="" />
       <WorkspaceToolbarSeparator />
       <WorkspaceToolSet label={uiText("Mesure à la main")}>
         {tools}
         {pickTool}
         {hand.status !== "refused" ? (
-          <WorkspaceToolButton label={uiText("Mesures à la main")} text={uiText("Mesures")} icon={<Ruler />} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
+          <WorkspaceToolButton label={uiText("Mesures à la main")} text={uiText("Mesures")} icon={HAND_MEASURES_WINDOW_ICON} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
             onClick={() => hand.panel.set(!hand.panel.open)} />
         ) : null}
       </WorkspaceToolSet>
@@ -202,12 +204,15 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
   );
 }
 
+/** The icon of « Mesures à la main »: its buttons (toolbar, end rail) and its window's heading (HandMeasuresPanel). */
+export const HAND_MEASURES_WINDOW_ICON = <Ruler />;
+
 /** « Mesures à la main » in the detail's end rail: the button of the measures' window, where the toolbar offers it. */
 export function HandMeasuresWindowButton() {
   const hand = useHandMeasures();
   const { text: uiText } = useUiLanguage();
   if (!hand || hand.status === "refused") return null;
-  return <WorkspaceRailWindow label={uiText("Mesures à la main")} icon={<Ruler />} open={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
+  return <WorkspaceRailWindow label={uiText("Mesures à la main")} icon={HAND_MEASURES_WINDOW_ICON} open={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
     onToggle={() => hand.panel.set(!hand.panel.open)} />;
 }
 

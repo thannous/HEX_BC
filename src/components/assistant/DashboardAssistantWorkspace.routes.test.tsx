@@ -17,9 +17,10 @@ vi.mock("@/app/dashboard/_actions/assistant", () => ({
   loadAssistantAiOptions: vi.fn(async () => ({ ok: false, message: "Aucune source IA configurée." })),
 }));
 
-// The shell's header, where the assistant puts its own button.
+// The shell's header, where the assistant puts its own button, and its status bar, where it puts its entry.
 function Header() {
-  return <div ref={useDashboardAssistant()?.setShellTarget} />;
+  const assistant = useDashboardAssistant();
+  return <><div ref={assistant?.setShellTarget} /><footer ref={assistant?.setStatusTarget} /></>;
 }
 
 /** How a tool frame folds the assistant when one of its sheets opens (Workspace, under 64rem). */
@@ -41,10 +42,10 @@ afterEach(() => {
 });
 
 // jsdom lays nothing out: the room a page keeps for the assistant is measured in the browser (TesterArmy), not here.
-it("offers no pill on a tool route without a frame: the header's button opens the assistant", async () => {
+it("offers the status bar's entry on a tool route without a frame, and the header's button opens the assistant too", async () => {
   const user = userEvent.setup();
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><p>Statistiques fictives</p></DashboardAssistantWorkspace>);
-  expect(screen.queryByRole("button", { name: "Demander à l’assistant" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Message à l’assistant" }).closest("footer")).not.toBeNull();
 
   await user.click(screen.getByTestId("assistant-toggle"));
   expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
@@ -52,11 +53,12 @@ it("offers no pill on a tool route without a frame: the header's button opens th
   await waitFor(() => expect(screen.getByTestId("assistant-toggle")).toHaveFocus());
 });
 
-it("offers the pill on a page, and the pill opens the assistant", async () => {
+it("offers the status bar's entry on a page, and no pill: the entry opens the assistant", async () => {
   const user = userEvent.setup();
   pathname = "/dashboard/products";
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /></DashboardAssistantWorkspace>);
-  await user.click(screen.getByRole("button", { name: "Demander à l’assistant" }));
+  expect(screen.queryByTestId("assistant-pill")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Message à l’assistant" }));
   expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
 });
 

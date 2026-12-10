@@ -49,16 +49,14 @@ it("counts neither a band kept mounted under `hidden` nor one that does not stic
 
 it("keeps room for what the assistant covers now, never more than the panel opened on one question", () => {
   const cap = 272;
-  const room = (shown: Partial<Parameters<typeof assistantRoom>[0]>) => assistantRoom({ open: false, wide: true, panel: 0, pill: 0, cap, ...shown });
-  // Nothing covered, nothing kept: folded under 64rem (no pill), or nothing measured.
-  expect(room({ wide: false, pill: 44 })).toBe(0);
-  expect(room({})).toBe(0);
-  // Folded from 64rem, the pill and a gap above the page's last line; open, the panel instead of the pill: the room
-  // grows by what is shown.
-  const pill = room({ pill: 44 });
-  expect(pill).toBeGreaterThan(44);
-  expect(room({ pill: 54 }) - pill).toBe(54 - 44);
-  expect(room({ open: true, panel: 180, pill: 44 }) - pill).toBe(180 - 44);
+  const room = (shown: Partial<Parameters<typeof assistantRoom>[0]>) => assistantRoom({ open: false, panel: 0, cap, ...shown });
+  // Folded, nothing covered, nothing kept: its entry is in the status bar. Nothing measured keeps nothing either.
+  expect(room({ panel: 180 })).toBe(0);
+  expect(room({ open: true })).toBe(0);
+  // Open, the panel and a gap above the page's last line: the room grows by what is shown.
+  const shown = room({ open: true, panel: 180 });
+  expect(shown).toBeGreaterThan(180);
+  expect(room({ open: true, panel: 200 }) - shown).toBe(200 - 180);
   // Unfolded, the conversation covers the page and pushes nothing: the cap, however tall it is.
   expect(room({ open: true, panel: 620 })).toBe(cap);
   expect(room({ open: true, panel: cap * 3 })).toBe(cap);

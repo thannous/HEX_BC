@@ -254,10 +254,59 @@ describe("Plan de repérage des verticales", () => {
       await high();
       await expect(ui.locator('[aria-label="EU.1 confirmé"]')).toBeVisible();
       const confirmed = await app.screenshot("MVL03-repere-confirme");
+      await screen
+        .getByRole("combobox", "Portée de la détection")
+        .selectOption({ value: "all" });
+      await screen.getByRole("button", "Détecter les verticales").click();
+      const ep = screen.getByRole("checkbox", "Sélectionner EP.2");
+      await expect(ep).toBeVisible();
+      await expect(ep).not.toBeChecked();
+      await expect(
+        screen.getByRole("checkbox", "Sélectionner EV.3"),
+      ).not.toBeChecked();
+      expect(await marks()).toHaveLength(2);
+      const detected = await app.screenshot("MVL03-detection-vide");
+      await ep.click();
+      await screen.getByRole("button", "Ajouter la sélection (1)").click();
+      await expect(
+        screen.getByRole("button", "EP.2", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        screen.getByRole("checkbox", "Sélectionner EV.3"),
+      ).toBeVisible();
+      await expect(
+        screen.getByRole("checkbox", "Sélectionner EV.3"),
+      ).not.toBeChecked();
+      await screen.getByRole("checkbox", "Sélectionner EV.3").click();
+      await screen.getByRole("button", "Agrandir le plan").click();
+      await expect(screen.getByText("111 %", { exact: true })).toBeVisible();
+      await screen.getByRole("button", "EU.1", { exact: true }).click();
+      await screen.getByTestId("repere-points").click();
+      await expect(screen.getByText("Repérage enregistré.", { exact: true })).toBeVisible();
+      await expect(screen.getByText("111 %", { exact: true })).toBeVisible();
+      await expect(screen.getByRole("checkbox", "Sélectionner EV.3")).toBeVisible();
+      await expect(screen.getByRole("checkbox", "Sélectionner EV.3")).not.toBeChecked();
+      await open();
+      expect(
+        (await marks()).filter((m) => m.origin === "detected"),
+      ).toHaveLength(2);
+      const detectedRegister = await member.rpc(
+        "read_takeoff_vertical_register",
+        { p_project_id: projectId },
+      );
+      expect(detectedRegister.error).toBeNull();
+      const verticals = detectedRegister.data.verticals as {
+        nature: string;
+        runs: { extra_length_m: number; extra_note: string }[];
+      }[];
+      expect(verticals.map((v) => v.nature)).toEqual(["EU", "EP"]);
+      expect(verticals[1].runs[0].extra_length_m).toBeCloseTo(0.79, 1);
+      expect(verticals[1].runs[0].extra_note).toContain("2 coudes");
       await recordEvidence(army, "MVL03", {
         projectId,
         marks: saved.length,
-        screenshots: [presumed, confirmed],
+        registeredDetection: verticals[1],
+        screenshots: [presumed, confirmed, detected],
       });
     },
   );

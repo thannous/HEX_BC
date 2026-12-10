@@ -6,6 +6,7 @@ import { CHATGPT_REASONING_EFFORT_LABELS, type ChatGptReasoningEffort } from "@/
 import { isTakeoffReadRefusal } from "@/components/takeoff/useTakeoffRequestActivity";
 import { TakeoffPaymentFields } from "@/components/takeoff/TakeoffPaymentFields";
 import { useTakeoffPaymentSettings } from "@/components/takeoff/useTakeoffPaymentSettings";
+import { usePosteMenuEntry } from "@/components/takeoff/item-detail/ItemDetailPosteWindow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -217,10 +218,12 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
   // A key's request is bounded by its dollar ceiling alone (the one the server planned it with): no token budget is announced.
   const viaKey = preview?.payment?.source === "personal_api_key";
   const keyCeilingCents = viaKey ? preview?.payment?.maxCostCents ?? payment.data?.maxCostCents : undefined;
-  return <section className="shrink-0 space-y-1 border-t border-border px-4 py-2 text-xs">
-    <Button size="xs" variant="outline" onClick={() => void show(false)}>
-      {readings?.latest?.comparisonOnly ? "Mesurer tout le plan" : "Mesurer ce poste"}
-    </Button>
+  const label = readings?.latest?.comparisonOnly ? "Mesurer tout le plan" : "Mesurer ce poste";
+  // In the « Poste sélectionné » window, the window's ⋯ menu opens the dialog; this section says what the measure asked.
+  const inWindow = usePosteMenuEntry({ id: "measure", label, run: () => show(false) });
+  const said = readFailed || (message && !open) || readings;
+  return <>{!inWindow || said ? <section className="shrink-0 space-y-1 border-t border-border px-4 py-2 text-xs">
+    {inWindow ? null : <Button size="xs" variant="outline" onClick={() => void show(false)}>{label}</Button>}
     {readFailed && <Button size="xs" variant="outline" onClick={() => setWatch((n) => n + 1)}>Actualiser le résultat</Button>}
     {message && !open ? <p role="status">{message}</p> : null}
     {readings ? <div aria-live="polite" data-testid="poste-mesure-resultat">
@@ -238,6 +241,7 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
           </> : <p>Mesurez tout le plan pour remplacer la lecture actuelle.</p>}
         </div>}</> : null}
     </div> : null}
+  </section> : null}
     <Dialog open={open} onOpenChange={(value) => { if (!value && !submitting.current && !unsure) { operation.current++; setOpen(false); } }}>
       <DialogContent><DialogHeader><DialogTitle>Mesurer ce poste</DialogTitle>
         <DialogDescription>{line.label} · {line.expectedUnit ?? "Unité non renseignée"} · {plan.name}</DialogDescription></DialogHeader>
@@ -288,5 +292,5 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
               onClick={() => void confirm()}>{unsure ? "Retrouver le reçu" : payment.value.source === "personal_api_key" ? "Mesurer avec ma clé API" : "Mesurer avec mon forfait"}</Button>}</DialogFooter>
       </DialogContent>
     </Dialog>
-  </section>;
+  </>;
 }

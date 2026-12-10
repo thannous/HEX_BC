@@ -358,7 +358,9 @@ describe("Déductions de surface sur le plan", () => {
     // The plan shown is named by its drawing (its page in the region « Plan du poste ») and by its tab.
     await expect(screen.getByRole("region", "Plan du poste", { exact: true }).getByRole("img", /^P-101-rev-B\.pdf, page \d+$/)).toBeVisible();
     await expect(screen.getByRole("tablist", "Plans du poste", { exact: true })).toContainText(planB);
-    await screen.getByRole("link", "Déductions de surface", { exact: true }).click();
+    // « Déductions de surface » is a link of the screen's « Actions » menu.
+    await screen.getByRole("button", "Actions", { exact: true }).click();
+    await screen.getByRole("menuitem", "Déductions de surface", { exact: true }).click();
     await expect(surface).toHaveValue(target.vectorId);
     await expect(map).toContainText("Révision B · page 7");
     const nativeWebMcp = process.env.E2E_ARMY_NATIVE_WEBMCP === "1";

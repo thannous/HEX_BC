@@ -19,6 +19,7 @@ import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasur
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { HandMeasuresScope, type HandMeasuresRetain } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
+import { ItemDetailActionsMenu } from "@/components/takeoff/item-detail/ItemDetailActionsMenu";
 import { WorkspaceToolbar } from "@/components/workspace";
 import type { PlanTracesClient } from "@/lib/takeoff/plan-traces/client";
 import { sharedBandSheetKey } from "@/lib/takeoff/shared-bands/bands";
@@ -49,7 +50,7 @@ function mount(client: PlanTracesClient, options: { plan?: typeof PLAN; retain?:
         suggestedName={plan === PLAN ? "Plan PLB niveau 1 zone 2" : "Plan PLB niveau 1 zone 1"} canEdit>
         <HandMeasuresScope projectId={PROJECT} target={{ ...target, plan, unit: options.unit ?? target.unit }} page={1} client={client} retain={options.retain ?? null}
           showPage={() => undefined}>
-          <WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /></WorkspaceToolbar>
+          <WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /><ItemDetailActionsMenu shown /></WorkspaceToolbar>
           <HandMeasuresLayer frame={pageFrame} />
           <SharedBandsLayer frame={pageFrame} />
           <HandMeasuresPanel />
@@ -67,8 +68,14 @@ function tapBand(x: number, y: number) {
   pointerEvent(surface, "pointerup", { pointerId: 1, pointerType: "mouse", clientX: x, clientY: y });
 }
 
+/** « Déclarer une bande commune », from the screen's « Actions » (the end rail from 64rem, the plan's toolbar under it). */
+async function startDeclaring() {
+  fireEvent.click(await screen.findByRole("button", { name: "Actions" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Déclarer une bande commune" }));
+}
+
 async function declareBand(other: string, countedOn: "other" | "here") {
-  fireEvent.click(await screen.findByRole("button", { name: "Déclarer une bande commune" }));
+  await startDeclaring();
   tapBand(400, 5);
   tapBand(600, 495);
   const form = await screen.findByTestId("bande-commune-declaration");
@@ -78,6 +85,23 @@ async function declareBand(other: string, countedOn: "other" | "here") {
   fireEvent.click(within(form).getByRole("button", { name: "Enregistrer la bande" }));
 }
 
+// The owner's remark (2026-12-10): the note « Déclarer une bande commune » over the plan crowded it. The gesture is an item
+// of the screen's « Actions »; the bar over the plan says only what the bands do there.
+describe("« Déclarer une bande commune » in « Actions »", () => {
+  it("is offered from « Actions », not over the plan, and leaves the menu while a band is drawn", async () => {
+    const { client } = double({ pages: [page({ traces: [] })] });
+    mount(client);
+    expect(await screen.findByRole("button", { name: "Actions" })).toBeInTheDocument();
+    expect(screen.queryByTestId("bandes-communes-barre")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Déclarer une bande commune" })).not.toBeInTheDocument();
+    await startDeclaring();
+    const drawing = await screen.findByTestId("bande-commune-trace");
+    expect(screen.queryByRole("button", { name: "Actions" })).not.toBeInTheDocument();
+    fireEvent.click(within(drawing).getByRole("button", { name: "Annuler" }));
+    expect(await screen.findByRole("button", { name: "Actions" })).toBeInTheDocument();
+  });
+});
+
 describe("one tool on the plan at a time, on a poste counted in units", () => {
   it("turns « Tracer puis choisir » off when a band is drawn, and the band off when « Tracer puis choisir » is armed", async () => {
     const { client } = double({ pages: [page({ traces: [] })] });
@@ -86,7 +110,7 @@ describe("one tool on the plan at a time, on a poste counted in units", () => {
     fireEvent.click(pick);
     await waitFor(() => expect(pick).toHaveAttribute("aria-pressed", "true"));
     // A band started: the tracé tool is turned off, the band's surface alone takes the taps.
-    fireEvent.click(await screen.findByRole("button", { name: "Déclarer une bande commune" }));
+    await startDeclaring();
     expect(await screen.findByTestId("bande-commune-surface")).toBeInTheDocument();
     await waitFor(() => expect(pick).toHaveAttribute("aria-pressed", "false"));
     // « Tracer puis choisir » armed again: the band being drawn ends.

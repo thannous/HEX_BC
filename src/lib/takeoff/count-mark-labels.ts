@@ -1,6 +1,7 @@
 import { installationRegions } from "./bench/count-pins/propose";
 import { ORGANS } from "./bench/keys";
 import { readItemKey } from "./bench/item-keys";
+import { foldCharacter as fold, labelTokens, onlyFunctionWords, ownCitedTerms } from "./cited-terms";
 import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
 import { readLegend } from "./vectors/legend";
 import { mergeTextLineRuns, stackedLineGroups, type MergedTextRun } from "./vectors/labels";
@@ -42,55 +43,8 @@ export type LabelObservation = { ordinal: number; page: number; evidence: string
 export type LabelAnswer = { itemId: string; label: string; quantity: number | null; observations: LabelObservation[] };
 
 export { locatableObservations } from "./count-mark-locate-contracts";
-
-const fold = (character: string) => character.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-type Token = { text: string; start: number; end: number };
-
-/** Whole tokens of a text, case and accents folded, with their place in it (a separator is anything else). */
-export function labelTokens(value: string): Token[] {
-  const found: Token[] = [];
-  let current: Token | null = null;
-  for (let index = 0; index < value.length; index += 1) {
-    const folded = fold(value[index]);
-    if (/^[a-z0-9]+$/.test(folded)) {
-      if (current) {
-        current.text += folded;
-        current.end = index + 1;
-      } else current = { text: folded, start: index, end: index + 1 };
-    } else if (current) {
-      found.push(current);
-      current = null;
-    }
-  }
-  if (current) found.push(current);
-  return found;
-}
-
-const QUOTED = /«\s*([^«»]{1,80}?)\s*»|“([^“”]{1,80})”|"([^"]{1,80})"/gu;
-
-/**
- * The most tokens a quote may have to be searched: a label of three lines (« Tampon de visite » / « ht 1.1 m R99 », a
- * height being two tokens) quoted whole. A longer quote is a sentence, and the evidence's other terms are read instead.
- * A quote of more than QUOTE_SHORT_TOKENS that the page does not hold counts as not quoted (citedTerms): before labels of
- * several lines were read, such a quote was never searched, and the evidence's capital words stood in for it.
- */
-const QUOTE_MAX_TOKENS = 12;
-const QUOTE_SHORT_TOKENS = 6;
-
-/** The terms an evidence quotes, as written, each once (folded), with a letter, at most QUOTE_MAX_TOKENS tokens, not only function words. */
-export function quotedTerms(evidence: string): string[] {
-  const seen = new Set<string>();
-  const terms: string[] = [];
-  for (const match of evidence.matchAll(QUOTED)) {
-    const term = (match[1] ?? match[2] ?? match[3] ?? "").trim();
-    const tokens = labelTokens(term);
-    const key = tokens.map((token) => token.text).join(" ");
-    if (!tokens.length || tokens.length > QUOTE_MAX_TOKENS || !/[a-z]/.test(key) || onlyFunctionWords(tokens) || seen.has(key)) continue;
-    seen.add(key);
-    terms.push(term);
-  }
-  return terms;
-}
+// What an evidence cites is read in cited-terms.ts, pure: the browser's « Surbrillance du poste » reads the same terms.
+export { capitalTerms, labelTokens, quotedTerms } from "./cited-terms";
 
 /** The terms of an evidence that quotes nothing: the poste's label, then the aliases of the organ it names. */
 export function fallbackTerms(label: string): string[] {
@@ -107,42 +61,11 @@ export function fallbackTerms(label: string): string[] {
   });
 }
 
-/**
- * Capital words of a plan that never label a fixture: the schematic's own heading (TYPE), sizes and materials (DN, PVC, PE,
- * PER), networks (EF, EC, ECS, EFS, EU, EV, EP), levels (RDC, SS, R), and the abbreviations a sentence may write in
- * capitals (NB).
- */
-const CAPITAL_STOPWORDS = new Set(["TYPE", "DN", "PVC", "PE", "PER", "EF", "EC", "ECS", "EFS", "EU", "EV", "EP", "RDC", "SS",
-  "R", "NB"]);
-/**
- * French function words (folded): a label written in capitals holds them (« SIPHON DE SOL »), but alone they name
- * nothing and a plan prints them everywhere (every lowercase « de » is a whole token « DE »). Never a term on their own.
- */
-const FUNCTION_WORDS = new Set(["a", "au", "aux", "avec", "c", "ce", "d", "dans", "de", "des", "du", "en", "entre", "et", "l",
-  "la", "le", "les", "ou", "par", "pour", "qu", "sans", "selon", "ses", "son", "sa", "sous", "sur", "un", "une", "vers"]);
-/** Whether every token of a term is a function word (« de », « à la », « D' »): such a term locates nothing. */
-const onlyFunctionWords = (tokens: readonly Token[]) => tokens.every((token) => FUNCTION_WORDS.has(token.text));
-const CAPITAL_WORD = /(?<![\p{L}\p{N}])\p{Lu}{2,}(?![\p{L}\p{N}])/gu;
-
-/** The words of an evidence written entirely in capitals (two letters or more, accents allowed), each once, stopwords out. */
-export function capitalTerms(evidence: string): string[] {
-  const seen = new Set<string>();
-  return [...evidence.matchAll(CAPITAL_WORD)].map((match) => match[0]).filter((word) => {
-    const tokens = labelTokens(word);
-    const key = tokens.map((token) => token.text).join(" ");
-    if (CAPITAL_STOPWORDS.has(word) || !key || onlyFunctionWords(tokens) || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 /** The terms an observation cites, and whether they are its poste's fallback terms (it cites none of its own). */
 export function citedTerms(evidence: string, label: string, onPage?: (term: string) => boolean): { terms: string[]; fallback: boolean } {
-  // With the page known (`onPage`: whether it holds a term), a long quote it does not hold is no quote (QUOTE_SHORT_TOKENS).
-  const quoted = quotedTerms(evidence).filter((term) => !onPage || labelTokens(term).length <= QUOTE_SHORT_TOKENS || onPage(term));
-  if (quoted.length) return { terms: quoted, fallback: false };
-  const capitals = capitalTerms(evidence);
-  return capitals.length ? { terms: capitals, fallback: false } : { terms: fallbackTerms(label), fallback: true };
+  // Its own terms (cited-terms.ts), the page's hold on a long quote included; else its poste's.
+  const own = ownCitedTerms(evidence, onPage);
+  return own.length ? { terms: own, fallback: false } : { terms: fallbackTerms(label), fallback: true };
 }
 
 /** The terms an observation cites: its quotes first, else its capital words, else its poste's fallback terms. */

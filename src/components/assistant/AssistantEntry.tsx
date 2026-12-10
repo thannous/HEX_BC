@@ -6,10 +6,10 @@ import { useId, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { useFitsRoom } from "@/components/workspace/WorkspacePlanOnly";
 
+import shellStyles from "../DashboardShell.module.css";
 import styles from "./assistant-entry.module.css";
 
 export const ASSISTANT_ENTRY_LABEL = "Message à l’assistant";
-export const ASSISTANT_PILL_LABEL = "Demander à l’assistant";
 /** What the dot of an answer waiting says, to a screen reader. */
 export const ASSISTANT_ANSWER_WAITING = "Une réponse attend";
 
@@ -33,8 +33,28 @@ function WaitingDot({ id }: { id: string }) {
 }
 
 /**
- * The assistant's entry beside a tool screen's toolbar: it opens the assistant with the cursor in its message field, and
- * says when it is open. When the room beside the toolbar lacks, it keeps only its sparkle, its name still read.
+ * The folded assistant's entry in the status bar, from 64rem: a quiet action as its neighbours (« Raccourcis »), the
+ * shortcut as their hint. It opens the assistant with the cursor in its message field, and says when it is open. Under
+ * 64rem the bar holds none: the bottom bar's button opens the assistant.
+ */
+export function AssistantStatusEntry({ open, shortcut, keyShortcuts, waiting, onToggle, buttonRef }: EntryProps) {
+  const waitingId = useId();
+  return (
+    <Button ref={buttonRef} variant="ghost" size="xs" className={shellStyles.statusAction} data-testid="assistant-entry"
+      aria-expanded={open} aria-controls="mergeone-assistant" aria-keyshortcuts={keyShortcuts}
+      aria-describedby={waiting ? waitingId : undefined} onClick={onToggle}>
+      <Sparkles aria-hidden="true" strokeWidth={1.75} />
+      <span>{ASSISTANT_ENTRY_LABEL}</span>
+      {shortcut ? <kbd aria-hidden="true" className={shellStyles.statusKey}>{shortcut}</kbd> : null}
+      {waiting ? <WaitingDot id={waitingId} /> : null}
+    </Button>
+  );
+}
+
+/**
+ * The assistant's entry beside a tool screen's toolbar, in « Plan seul » only, where the status bar steps aside with
+ * the shell. It opens the assistant as the bar's does. When the room beside the toolbar lacks, it keeps only its
+ * sparkle, its name still read.
  */
 export function AssistantEntry({ open, shortcut, keyShortcuts, waiting, onToggle, buttonRef }: EntryProps) {
   // The room is the frame's place beside the toolbar.
@@ -49,24 +69,6 @@ export function AssistantEntry({ open, shortcut, keyShortcuts, waiting, onToggle
       <Sparkles aria-hidden="true" className={styles.sparkle} />
       <span className={compact ? "sr-only" : undefined}>{ASSISTANT_ENTRY_LABEL}</span>
       {compact || !shortcut ? null : <kbd aria-hidden="true" className={styles.key}>{shortcut}</kbd>}
-      {waiting ? <WaitingDot id={waitingId} /> : null}
-    </Button>
-  );
-}
-
-/**
- * The folded assistant everywhere but a tool screen, from 64rem: a pill at the bottom centre of the page, with the
- * shortcut as a hint. It floats over the page and reserves nothing; it leaves while the assistant is open.
- */
-export function AssistantPill({ open, shortcut, keyShortcuts, waiting, onToggle, buttonRef }: EntryProps) {
-  const waitingId = useId();
-  return (
-    <Button ref={buttonRef} variant="outline" className={styles.pill} data-testid="assistant-pill" hidden={open}
-      aria-expanded={open} aria-controls="mergeone-assistant" aria-keyshortcuts={keyShortcuts}
-      aria-describedby={waiting ? waitingId : undefined} onClick={onToggle}>
-      <Sparkles aria-hidden="true" className={styles.sparkle} />
-      <span>{ASSISTANT_PILL_LABEL}</span>
-      {shortcut ? <kbd aria-hidden="true" className={styles.key}>{shortcut}</kbd> : null}
       {waiting ? <WaitingDot id={waitingId} /> : null}
     </Button>
   );
