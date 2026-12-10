@@ -400,7 +400,10 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await screen.getByRole("button", "Retour au suivi", { exact: true }).click();
   await expect(reviewPlan).toBeFocused();
   await reviewPlan.click();
-  await expect.poll(currentPoste).toBe(seeded.items[unlocated]);
+  // A saved position uses a soft resume hint; the reader checks that this poste still belongs to the plan.
+  await expect.poll(async () => new URL(await browser.url()).searchParams.get("posteAnalyse")).toBe(plan.jobId);
+  await expect(screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true })
+    .getByRole("heading", unlocated, { exact: true })).toBeVisible();
   const screenshotResumed = await app.screenshot("takeoff-resume-saved-poste");
   await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing, screenshotResumed] });
 });
