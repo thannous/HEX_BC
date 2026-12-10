@@ -68,6 +68,9 @@ select ok(has_table_privilege('authenticated',c.oid,'select') and not has_table_
  and not has_table_privilege('anon',c.oid,'select,insert,update,delete') and c.relrowsecurity and
  has_table_privilege('service_role',c.oid,'insert') and has_table_privilege('service_role',c.oid,'update') and has_table_privilege('service_role',c.oid,'delete'),
  c.relname||' ACL et RLS') from pg_class c where c.oid in ('public.takeoff_vertical_marks'::regclass,'public.takeoff_page_calages'::regclass);
+select is((select count(*) from (select conrelid,confrelid from pg_constraint where contype='f'
+  and conrelid in ('public.takeoff_vertical_marks'::regclass,'public.takeoff_page_calages'::regclass)
+  group by conrelid,confrelid having count(*)>1) duplicates),0::bigint,'une seule relation PostgREST par paire de tables');
 select ok(not has_function_privilege('anon',p.oid,'execute') and has_function_privilege('authenticated',p.oid,'execute')=(proname<>'record_takeoff_presumed_calage')
  and has_function_privilege('service_role',p.oid,'execute')=(proname='record_takeoff_presumed_calage'),proname||' ACL')
  from pg_proc p where proname in ('read_takeoff_reperage','apply_takeoff_page_calages','apply_takeoff_vertical_marks','record_takeoff_presumed_calage');
@@ -165,6 +168,8 @@ reset role;
 update public.takeoff_building_levels set building='Annexe' where id=pg_temp.f(2102);
 set local role authenticated;
 select is(pg_temp.snapshot(21)->'marks'->0->'replace','true'::jsonb,'un changement de bâtiment rend le repère à replacer');
+select throws_ok(pg_temp.mark_sql(21,jsonb_build_array(pg_temp.mark(21,1))),'22023','REPERAGE_BUILDING',
+ 'un parcours entre deux bâtiments ne permet pas de poser un repère');
 
 -- A and B behave as two independently authenticated tabs. Each wait is observed before releasing A.
 reset role;
