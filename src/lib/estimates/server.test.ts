@@ -1285,6 +1285,20 @@ function createAssemblyInsertSupabaseMock(input?: {
 }
 
 describe("estimate assembly metrics", () => {
+  it("rounds each line's exact half cent up before adding the costs", () => {
+    const component = {
+      cost_type: "material" as const,
+      default_quantity: 1.005,
+      h_mo: 0,
+      labor_role_id: null,
+      unit_cost_ht_cents: 100,
+      k_fo: 1,
+      k_mo: 1,
+    };
+
+    expect(computeAssemblyMetrics([component, component]).directCostCents).toBe(202);
+  });
+
   it("uses K FO for supplies and K MO for labor without a separate loss factor", () => {
     const metrics = computeAssemblyMetrics(
       [

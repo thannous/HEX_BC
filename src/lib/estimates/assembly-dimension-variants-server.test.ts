@@ -32,6 +32,9 @@ const TUBE_32 = "00000000-0000-4000-8000-0000000000b3";
 const SUPPORT = "00000000-0000-4000-8000-0000000000b4";
 const DRAFT = "00000000-0000-4000-8000-0000000000b5";
 const TUBE_40 = "00000000-0000-4000-8000-0000000000b6";
+const COLLAR_20 = "00000000-0000-4000-8000-0000000000b7";
+const COLLAR_25 = "00000000-0000-4000-8000-0000000000b8";
+const COLLAR_50 = "00000000-0000-4000-8000-0000000000b9";
 
 function product(id: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -50,6 +53,9 @@ const products = [
   tube(TUBE_32, "32"),
   tube(TUBE_40, "40"),
   product(SUPPORT, { designation: "Support fictif" }),
+  product(COLLAR_20, { designation: "Collier fictif DN20", dimensions: "DN20" }),
+  product(COLLAR_25, { designation: "Collier fictif DN25", dimensions: "DN25" }),
+  product(COLLAR_50, { designation: "Collier fictif DN50", dimensions: "DN50" }),
   tube(DRAFT, "50", { catalogue_status: "draft" }),
   // Another company's article: never read.
   tube("other-tenant", "50", { tenant_id: "tenant-2" }),
@@ -140,6 +146,18 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("getDimensionVariantProposal", () => {
+  it("uses the ouvrage's unit to exclude sizes available only for the collar", async () => {
+    vi.mocked(loadEstimateAssemblyItems).mockResolvedValue([
+      modelLine(LINE_TUBE, { unit: "ml", product_id: TUBE_20 }),
+      modelLine(LINE_SUPPORT, { position: 2, product_id: COLLAR_20 }),
+    ] as never);
+
+    const proposal = await getDimensionVariantProposal(MODEL);
+
+    expect(proposal.dimensions.map(({ label }) => label)).toEqual(["DN25", "DN32", "DN40"]);
+    expect(proposal.lines[1].cells[0]).toMatchObject({ status: "found", product_id: COLLAR_25 });
+  });
+
   it("reads the active company's validated articles only and flags a name already taken", async () => {
     const proposal = await getDimensionVariantProposal(MODEL);
 

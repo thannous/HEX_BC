@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 
@@ -81,6 +81,7 @@ export function AssemblyPicker({
   const [isInserting, setIsInserting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const priceRequest = useRef<symbol | null>(null);
 
   const swrKey = useMemo(() => ["assembly-picker", isOpen], [isOpen]);
   const {
@@ -131,9 +132,12 @@ export function AssemblyPicker({
     setSelectedAssemblyIds([]);
     setSeenById({});
     setPriceOptions(null);
+    setIsLoadingPrices(false);
     setPriceOptionsFailed(false);
     setActionError(null);
   }, [isOpen]);
+
+  useLayoutEffect(() => () => { priceRequest.current = null; }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -248,6 +252,12 @@ export function AssemblyPicker({
     ? knownAssemblies.find((assembly) => assembly.id === selectedAssemblyId) ?? null
     : null;
 
+  function closePicker() {
+    priceRequest.current = null;
+    setIsLoadingPrices(false);
+    onClose();
+  }
+
   function toggleAssembly(assemblyId: string) {
     setActionError(null);
     setPriceOptionsFailed(false);
@@ -274,7 +284,6 @@ export function AssemblyPicker({
     try {
       for (const entry of ordered) {
         if ((await onInsert(entry.assemblyId, entry.choices)) === false) {
-          setSelectedAssemblyIds((previous) => previous.filter((id) => !inserted.includes(id)));
           if (inserted.length > 0) {
             setActionError(`${inserted.length} ouvrage${inserted.length > 1 ? "s ont" : " a"} été ajouté${inserted.length > 1 ? "s" : ""} ; les suivants ne l’ont pas été.`);
           }
@@ -282,13 +291,22 @@ export function AssemblyPicker({
         }
         inserted.push(entry.assemblyId);
       }
-      onClose();
+      closePicker();
     } catch (error) {
-      setSelectedAssemblyIds((previous) => previous.filter((id) => !inserted.includes(id)));
       setActionError(
         error instanceof Error ? error.message : "Impossible d'insérer l'ouvrage."
       );
     } finally {
+      if (inserted.length > 0) {
+        const remaining = selectedAssemblyIds.filter((id) => !inserted.includes(id));
+        setSelectedAssemblyIds(remaining);
+        if (selectedAssemblyId && inserted.includes(selectedAssemblyId)) setSelectedAssemblyId(remaining.at(-1) ?? null);
+        setPriceOptions((current) => {
+          if (!current) return null;
+          const kits = current.kits.filter(({ assembly_id }) => !inserted.includes(assembly_id));
+          return kits.length > 0 ? { ...current, kits } : null;
+        });
+      }
       setIsInserting(false);
     }
   }
@@ -301,17 +319,22 @@ export function AssemblyPicker({
       await insertKits(withReferencePrices);
       return;
     }
+    const request = Symbol();
+    priceRequest.current = request;
     setIsLoadingPrices(true);
     let options: KitPriceOptions;
     try {
       options = await loadPriceOptions(selectedAssemblyIds);
     } catch (error) {
+      if (priceRequest.current !== request) return;
       setPriceOptionsFailed(true);
       setActionError(`${error instanceof Error ? error.message : "Impossible de charger les prix des articles."} Vous pouvez ajouter aux prix de référence.`);
       return;
     } finally {
-      setIsLoadingPrices(false);
+      if (priceRequest.current === request) setIsLoadingPrices(false);
     }
+    if (priceRequest.current !== request) return;
+    priceRequest.current = null;
     // Nothing to choose: every article line keeps its reference price.
     if (!kitPriceOptionsHaveTariffs(options)) {
       await insertKits(withReferencePrices);
@@ -330,7 +353,7 @@ export function AssemblyPicker({
     <Sheet
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) closePicker();
       }}
     >
       <SheetContent
@@ -394,7 +417,7 @@ export function AssemblyPicker({
                           ? "border-primary bg-info-light"
                           : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle"
                       }`}
-                      disabled={priceOptions !== null || isInserting}
+                      disabled={priceOptions !== null || isInserting || isLoadingPrices}
                       onClick={() => toggleAssembly(assembly.id)}
                     >
                       <span className="block font-medium text-foreground">{assembly.name}</span>
@@ -520,7 +543,7 @@ export function AssemblyPicker({
                   <Button
                     variant="outline"
                     size="lg"
-                    onClick={onClose}
+                    onClick={closePicker}
                     disabled={isInserting}
                   >
                     Annuler

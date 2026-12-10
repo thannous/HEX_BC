@@ -6,7 +6,7 @@ import { COSTING_WORKBOOK_MAX_ROWS } from "@/lib/catalogue/costing-workbook-cont
  * Contract of POST /api/catalogue/workbook-import/kits: the kits of the costing workbook (« Kits », « Kits_Lignes »,
  * costing-workbook-kits.ts) as ouvrages of the estimate library. `confirm: false` is the preview, nothing written;
  * the confirmation carries the preview's token and the same labour roles, and creates the ouvrages the preview
- * proposed. A kit whose code an ouvrage of the company already bears is left as it is.
+ * proposed. An empty header left by this import is resumed. Other ouvrages already bearing a kit code are left as is.
  */
 
 const cellSchema = z.union([z.string().max(4000), z.number(), z.boolean(), z.null()]);

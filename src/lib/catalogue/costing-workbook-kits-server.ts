@@ -12,23 +12,20 @@ import { hasArticleReferencePrice } from "@/lib/estimates/assembly-article-link"
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { conflict, mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows } from "@/lib/supabase/read-all";
-import type { Json } from "@/types/database";
+import { isRecord } from "@/lib/value-guards";
 
 /**
  * The kits of the costing workbook against the active company's ouvrage library and catalogue (preview), then created
- * as ouvrages (confirmation): one estimate_assemblies row per kit, its lines written by replace_estimate_assembly_contents
- * as the ouvrage editor writes them. Every read and write is scoped to the active company; the labour roles are the
+ * as ouvrages (confirmation): one estimate_assemblies row per kit, followed by a single insert of all its lines.
+ * Every read and write is scoped to the active company; the labour roles are the
  * user's own, as in the ouvrage editor.
  *
  * A line whose component is exactly one active article of the company is linked to it (product_id): the database
  * prices it at the article's current reference price, which it follows, and the preview counts the lines whose
  * workbook PR FO differs from it and the articles without one. The workbook's PR FO stays in source_metadata
  * (workbook_unit_cost_cents) with the article's reference and the workbook code. A component the catalogue does not
- * hold is kept as a free line at the workbook's PR FO, and listed. A kit whose code an ouvrage already bears is never
- * changed.
- *
- * The ouvrages are created one by one, without an overall transaction: an ouvrage whose lines are refused is removed,
- * listed, and the others stay; running the same workbook again creates the rest.
+ * hold is kept as a free line at the workbook's PR FO, and listed. A subsequent run resumes empty headers created by
+ * this import. The insert keeps all existing lines and sub-ouvrages intact if another write reaches the kit first.
  */
 
 const CATALOGUE_CHANGED = "La bibliothèque d’ouvrages ou le catalogue a changé depuis l’aperçu. Actualisez l’aperçu avant de confirmer.";
@@ -44,13 +41,26 @@ type Product = {
   reference_price_validation_id: string | null;
 };
 type Plan = Awaited<ReturnType<typeof planKits>>;
+const ASSEMBLY_CONTENT_COLUMNS = "id, name, reference_code, source_metadata, items:estimate_assembly_items!estimate_assembly_items_assembly_id_fkey(id), members:estimate_assembly_members!estimate_assembly_members_parent_assembly_id_fkey(id)";
+
+function readLibraryKitHeaders({ supabase, tenantId }: AuthenticatedTenantContext) {
+  return supabase.from("estimate_assemblies").select(ASSEMBLY_CONTENT_COLUMNS, { count: "exact" })
+    .eq("tenant_id", tenantId).limit(1, { referencedTable: "items" }).limit(1, { referencedTable: "members" });
+}
+
+function isIncompleteImport(assembly: { source_metadata: unknown; items: readonly unknown[]; members: readonly unknown[] }) {
+  return isRecord(assembly.source_metadata) && assembly.source_metadata.kind === "costing_workbook_kit" &&
+    assembly.items.length === 0 && assembly.members.length === 0;
+}
+
+const kitCodeKey = (code: string | null) => code?.trim().toLocaleLowerCase("fr-FR") ?? "";
 
 const nameWithCode = (name: string, code: string) => `${name.slice(0, Math.max(160 - code.length - 3, 1)).trimEnd()} · ${code}`.slice(0, 160);
 
 async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKitReading, input: CostingWorkbookKitsInput) {
   const { supabase, tenantId, userId } = context;
   const [assemblies, products, supplyTypes, laborRoles] = await Promise.all([
-    readAllRows(() => supabase.from("estimate_assemblies").select("id, name, reference_code", { count: "exact" }).eq("tenant_id", tenantId)),
+    readAllRows(() => readLibraryKitHeaders(context)),
     readAllRows(() => supabase.from("products")
       .select("id, reference, workbook_source_reference, designation, is_active, unit_price_cents, reference_price_validation_id", { count: "exact" })
       .eq("tenant_id", tenantId).or(WORKBOOK_NAMED_PRODUCTS), { concurrency: 4 }),
@@ -63,7 +73,7 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
   if (supplyTypes.error) throw mapSupabaseError(supplyTypes.error, "Impossible de lire les familles.");
   if (laborRoles.error) throw mapSupabaseError(laborRoles.error, "Impossible de lire les rôles de main-d’œuvre.");
 
-  const existingCodes = new Set((assemblies.data ?? []).flatMap((assembly) => assembly.reference_code ? [assembly.reference_code.trim().toLocaleLowerCase("fr-FR")] : []));
+  const assembliesByCode = Map.groupBy(assemblies.data ?? [], (assembly) => kitCodeKey(assembly.reference_code));
   const takenNames = new Set((assemblies.data ?? []).map((assembly) => assembly.name));
   const productsByCode = new Map<string, Product[]>();
   for (const product of (products.data ?? []).filter((entry) => entry.is_active)) {
@@ -82,11 +92,17 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
   const chosen = new Map((input.labor_roles ?? []).map(({ labor_type, labor_role_id }) => [labor_type.trim().toLocaleLowerCase("fr-FR"), labor_role_id]));
 
   const notImported: Report["not_imported"] = reading.issues.map(({ sheet, row, kit_code, reason, value }) => ({ sheet, row, kit_code, reason, value }));
-  const toCreate: Array<{ kit: WorkbookKit; name: string; renamed: boolean }> = [];
+  const toCreate: Array<{ kit: WorkbookKit; name: string; renamed: boolean; resumeId: string | null }> = [];
   let alreadyInLibrary = 0;
   for (const kit of reading.kits) {
-    if (existingCodes.has(kit.code.toLocaleLowerCase("fr-FR"))) {
-      alreadyInLibrary += 1;
+    const existing = assembliesByCode.get(kitCodeKey(kit.code));
+    if (existing) {
+      const [assembly] = existing;
+      if (existing.length === 1 && isIncompleteImport(assembly)) {
+        toCreate.push({ kit, name: assembly.name, renamed: assembly.name !== kit.name, resumeId: assembly.id });
+      } else {
+        alreadyInLibrary += 1;
+      }
       continue;
     }
     let name = kit.name;
@@ -100,7 +116,7 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
       continue;
     }
     takenNames.add(name);
-    toCreate.push({ kit, name, renamed });
+    toCreate.push({ kit, name, renamed, resumeId: null });
   }
 
   const laborTypes = new Map<string, Report["labor_types"][number]>();
@@ -113,7 +129,7 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
   let linkedPriceDiffers = 0;
   let linkedWithoutReferencePriceLines = 0;
   const linkedWithoutReferencePrice = new Set<string>();
-  const planned = toCreate.map(({ kit, name, renamed }) => {
+  const planned = toCreate.map(({ kit, name, renamed, resumeId }) => {
     let unresolvedLines = 0;
     const items = kit.lines.map((line, index) => {
       const candidates = line.component_code ? productsByCode.get(workbookReferenceKey(line.component_code, "costing")) ?? [] : [];
@@ -196,7 +212,7 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
     });
     const metrics = computeAssemblyMetrics(items, laborRatesById);
     return {
-      kit, name, renamed, unresolvedLines, items,
+      kit, name, renamed, unresolvedLines, items, resumeId,
       assembly: {
         name,
         description: kit.description,
@@ -235,23 +251,30 @@ async function createKits(context: AuthenticatedTenantContext, plan: Plan) {
   let next = 0;
   async function worker() {
     while (next < plan.planned.length) {
-      const { kit, assembly, items } = plan.planned[next];
+      const { kit, assembly, items, resumeId } = plan.planned[next];
       next += 1;
-      const { data, error } = await supabase.from("estimate_assemblies").insert({
-        tenant_id: tenantId, created_by: userId, pricing_source: "manual", indicative_target_price_cents: 0,
-        ...assembly, source_metadata: assembly.source_metadata as NonNullable<Json>,
-      }).select("id").single();
-      if (error || !data) {
-        failed.push({ sheet: "Kits", row: kit.row, kit_code: kit.code, reason: error?.code === "23505" ? "name_taken" : "write_failed", value: error?.message ?? null });
-        continue;
+      let assemblyId: string;
+      if (resumeId) {
+        const { data, error } = await readLibraryKitHeaders(context).eq("id", resumeId).maybeSingle();
+        if (error || !data || kitCodeKey(data.reference_code) !== kitCodeKey(kit.code) || !isIncompleteImport(data)) {
+          failed.push({ sheet: "Kits", row: kit.row, kit_code: kit.code, reason: "write_failed", value: error?.message ?? CATALOGUE_CHANGED });
+          continue;
+        }
+        assemblyId = resumeId;
+      } else {
+        const { data, error } = await supabase.from("estimate_assemblies").insert({
+          tenant_id: tenantId, created_by: userId, pricing_source: "manual", indicative_target_price_cents: 0,
+          ...assembly,
+        }).select("id").single();
+        if (error || !data) {
+          failed.push({ sheet: "Kits", row: kit.row, kit_code: kit.code, reason: error?.code === "23505" ? "name_taken" : "write_failed", value: error?.message ?? null });
+          continue;
+        }
+        assemblyId = data.id;
       }
-      const { error: contentsError } = await supabase.rpc("replace_estimate_assembly_contents", {
-        p_assembly_id: data.id,
-        p_items: items.map((item) => ({ ...item, tenant_id: tenantId, assembly_id: data.id })) as unknown as Json,
-        p_members: [],
-      });
+      const { error: contentsError } = await supabase.from("estimate_assembly_items")
+        .insert(items.map((item) => ({ ...item, tenant_id: tenantId, assembly_id: assemblyId })));
       if (contentsError) {
-        await supabase.from("estimate_assemblies").delete().eq("tenant_id", tenantId).eq("id", data.id);
         failed.push({ sheet: "Kits", row: kit.row, kit_code: kit.code, reason: "write_failed", value: contentsError.message });
         continue;
       }
@@ -269,7 +292,7 @@ export async function importCostingWorkbookKits(input: CostingWorkbookKitsInput)
   const reading = readWorkbookKits({ kits: input.kits, kitLines: input.kit_lines });
   const plan = await planKits(context, reading, input);
   const previewToken = createHash("sha256")
-    .update(JSON.stringify([context.tenantId, context.userId, plan.planned.map(({ assembly, items }) => [assembly, items])])).digest("hex");
+    .update(JSON.stringify([context.tenantId, context.userId, plan.planned.map(({ assembly, items, resumeId }) => [assembly, items, resumeId])])).digest("hex");
 
   let created = 0;
   const notImported = [...plan.notImported];

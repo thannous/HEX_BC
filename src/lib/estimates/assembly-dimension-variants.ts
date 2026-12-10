@@ -8,6 +8,7 @@ import {
   withLineHoursPerUnit,
 } from "@/lib/estimates/assembly-article-link";
 import { foldText, foldWords } from "@/lib/text/fold";
+import { areSupplierUnitsCompatible } from "@/lib/estimates/supplier-offer-units";
 
 /**
  * « Décliner sur d'autres dimensions »: a kit of the library (the model) is the recipe of one size; its family is the
@@ -347,7 +348,7 @@ function summarize(article: VariantArticle): VariantArticleSummary {
  * articles with a size.
  */
 export function proposeDimensionVariants(input: {
-  model: { id: string; name: string };
+  model: { id: string; name: string; unit?: string | null };
   lines: readonly VariantModelLine[];
   modelArticles: ReadonlyMap<string, VariantArticle>;
   pool: readonly VariantArticle[];
@@ -364,11 +365,14 @@ export function proposeDimensionVariants(input: {
     return { line, article, ofModelSize: Boolean(article && sameNominal(articleDimension(article), model.dimension)), toChoose: !line.product_id && isArticleToChooseLine(line) };
   });
 
-  // One size per nominal size the siblings have, worded as the siblings of the lines in the model's exact wording
-  // (the tube's series), else as its nominal size alone.
+  const modelUnit = input.model.unit?.trim();
+  const mainSeries = modelUnit ? declinable.filter(({ article, ofModelSize }) =>
+    ofModelSize && article?.unit?.trim() && areSupplierUnitsCompatible(modelUnit, article.unit)) : [];
+
+  // The main series supplies the sizes. Without a matching unit, fall back to the model's exact wording.
   const dimensions = new Map<string, { exact: VariantDimension | null; nominal: VariantDimension }>();
   if (model.dimension) {
-    for (const { article, ofModelSize } of declinable) {
+    for (const { article, ofModelSize } of mainSeries.length > 0 ? mainSeries : declinable) {
       if (!article || !ofModelSize) continue;
       const exact = articleDimension(article)!.key === model.dimension.key;
       for (const sibling of familyOf(article, index)) {
@@ -381,10 +385,8 @@ export function proposeDimensionVariants(input: {
       }
     }
   }
-  // When the lines worded as the model's size (its tube's series) have siblings, only their sizes: a support sold in
-  // every size never proposes a size the tube does not exist in.
   const entries = [...dimensions.values()];
-  const sorted = (entries.some((entry) => entry.exact) ? entries.filter((entry) => entry.exact) : entries)
+  const sorted = (mainSeries.length === 0 && entries.some((entry) => entry.exact) ? entries.filter((entry) => entry.exact) : entries)
     .map((entry) => entry.exact ?? entry.nominal)
     .sort((left, right) => compareLabels(left.label, right.label));
   const unavailableReason = model.reason ?? (sorted.length === 0
@@ -503,11 +505,13 @@ export function buildVariantItems(input: {
     const { id: modelItemId, ...model } = line;
     const choice = input.choices.get(line.id) ?? { model_item_id: line.id, product_id: line.product_id, quantity: line.default_quantity };
     const quantity = choice.quantity;
+    const manualKfo = line.source_metadata.k_fo_manual;
     const provenance = {
       kind: VARIANT_LINE_KIND,
       model_assembly_id: input.modelAssemblyId,
       model_item_id: modelItemId,
       dimension: input.dimensionLabel,
+      ...(typeof manualKfo === "boolean" ? { k_fo_manual: manualKfo } : {}),
     };
     const leftToChoose = line.product_id === null && isArticleToChooseLine(line);
     if (choice.product_id === line.product_id && !leftToChoose) {
@@ -536,7 +540,7 @@ export function buildVariantItems(input: {
       labor_role_id: role,
       k_fo: article.default_k_fo ?? line.k_fo,
       k_mo: article.default_k_mo ?? line.k_mo,
-      source_metadata: provenance,
+      source_metadata: article.default_k_fo === null ? provenance : { ...provenance, k_fo_manual: true },
     }, modelItemId, article.labor_hours_per_unit !== null
       ? hoursFor(article.labor_hours_per_unit, quantity)
       : modelHoursFor(line, quantity));

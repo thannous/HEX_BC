@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { parseKitPriceOptions, type KitPriceChoice, type KitPriceOptions } from "@/lib/estimates/kit-price-sources";
@@ -101,6 +101,43 @@ describe("AssemblyPicker, kits lot B", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("retries only the remaining kit and retains its tariff choice", async () => {
+    const onInsert = vi.fn<InsertKit>().mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const { onClose } = renderPicker({ tariffs: true, onInsert });
+    await chooseBothKits();
+    fireEvent.change(await screen.findByLabelText("Source du prix de Ligne Kit raccord"), { target: { value: id("310") } });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter les 2 ouvrages" }));
+    await screen.findByText(/1 ouvrage a été ajouté/);
+
+    expect(screen.queryByRole("region", { name: "Prix des articles de Kit tube" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit raccord »" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    const kitRaccord = [id("403"), [{ assembly_item_id: id("506"), supplier_price_id: id("310") }]];
+    expect(onInsert.mock.calls).toEqual([[id("401"), []], kitRaccord, kitRaccord]);
+  });
+
+  it("ignores a pending price response after closing the picker", async () => {
+    const pending = Promise.withResolvers<KitPriceOptions>();
+    const loadPriceOptions = vi.fn(() => pending.promise);
+    const onInsert = vi.fn<InsertKit>(async () => true);
+    const onClose = vi.fn();
+    const picker = (isOpen: boolean) => <AssemblyPicker isOpen={isOpen} isReadOnly={false} anchorItemId={null}
+      onClose={onClose} onInsert={onInsert} loadPriceOptions={loadPriceOptions} />;
+    const { rerender } = render(picker(true));
+    await chooseBothKits();
+    expect(loadPriceOptions).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Fermer le sélecteur d'ouvrages" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    rerender(picker(false));
+    rerender(picker(true));
+
+    await act(async () => pending.resolve(options(false)));
+
+    expect(onInsert).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("offers the reference prices when the tariffs cannot be read", async () => {
     const onInsert = vi.fn(async () => true);
     const onClose = vi.fn();
@@ -157,4 +194,3 @@ describe("AssemblyPicker, search", () => {
     expect(await screen.findByText("Aucun ouvrage trouvé.")).toBeInTheDocument();
   });
 });
-

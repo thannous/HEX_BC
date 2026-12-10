@@ -274,6 +274,24 @@ describe("proposeDimensionVariants", () => {
 describe("buildVariantItems", () => {
   const roles = new Set(["role-model", "role-article"]);
 
+  it.each([
+    { articleKfo: 1, modelFlag: false },
+    { articleKfo: null, modelFlag: true },
+  ])("retains an explicit neutral K FO when the article default is $articleKfo", ({ articleKfo, modelFlag }) => {
+    const model = { ...modelLines[0], k_fo: 1, source_metadata: { k_fo_manual: modelFlag } };
+    const sibling = tube("25", { default_k_fo: articleKfo });
+    const { items: [variant] } = buildVariantItems({
+      lines: [model],
+      choices: new Map([[model.id, { model_item_id: model.id, product_id: sibling.id, quantity: 1 }]]),
+      articlesById: new Map([[sibling.id, sibling]]),
+      laborRoleIds: roles,
+      dimensionLabel: "DN25",
+      modelAssemblyId: "model",
+    });
+
+    expect(variant).toMatchObject({ k_fo: 1, source_metadata: { k_fo_manual: true } });
+  });
+
   it("takes the sibling's laying values when it carries them, else the model line's", () => {
     const sibling = tube("25", { labor_hours_per_unit: 0.125, labor_role_id: "role-article", default_k_fo: 1.13, default_k_mo: null });
     const { items: [tubeLine] } = buildVariantItems({

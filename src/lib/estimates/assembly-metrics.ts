@@ -1,9 +1,24 @@
+import { add, decimalFromLiteral, DECIMAL_ZERO, multiply, roundHalfUp } from "@/lib/estimates/engine-v3/decimal";
 import type { CreateEstimateAssemblyInput } from "@/lib/estimates/schemas";
 
 type AssemblyItem = CreateEstimateAssemblyInput["items"][number];
 /** The fields the metrics read; a whole line of an ouvrage is accepted too. */
 type MetricsItem = Partial<AssemblyItem> &
   Pick<AssemblyItem, "default_quantity" | "unit_cost_ht_cents" | "cost_type" | "h_mo" | "k_fo" | "k_mo" | "labor_role_id">;
+
+// Number.MIN_VALUE is written as 5e-324.
+const MAX_NUMBER_DECIMAL_SCALE = 324;
+
+function exactCost(quantity: number, unitCostCents: number, coefficient: number) {
+  if (quantity === 0 || unitCostCents === 0 || coefficient === 0) return DECIMAL_ZERO;
+  return multiply(
+    multiply(
+      decimalFromLiteral(String(quantity), "quantité", MAX_NUMBER_DECIMAL_SCALE),
+      decimalFromLiteral(String(unitCostCents), "coût unitaire", MAX_NUMBER_DECIMAL_SCALE)
+    ),
+    decimalFromLiteral(String(coefficient), "coefficient", MAX_NUMBER_DECIMAL_SCALE)
+  );
+}
 
 /**
  * The direct cost (cents) and labour hours of an ouvrage's lines, as the library stores them (ds_cents,
@@ -24,9 +39,7 @@ export function computeAssemblyMetrics(
       item.h_mo ?? (isLabor ? quantity : 0),
       0
     );
-    const supplyCostCents = isLabor
-      ? 0
-      : quantity * unitCostCents * Math.max(item.k_fo ?? 1, 0);
+    const supplyCost = exactCost(isLabor ? 0 : quantity, unitCostCents, Math.max(item.k_fo ?? 1, 0));
     const selectedLaborRate = item.labor_role_id
       ? laborRatesById.get(item.labor_role_id)
       : undefined;
@@ -36,10 +49,9 @@ export function computeAssemblyMetrics(
         : isLabor
           ? unitCostCents
           : 0;
-    const laborCostCents =
-      itemLaborHours * laborRateCents * Math.max(item.k_mo ?? 1, 0);
+    const laborCost = exactCost(itemLaborHours, laborRateCents, Math.max(item.k_mo ?? 1, 0));
 
-    directCostCents += Math.round(supplyCostCents + laborCostCents);
+    directCostCents += Number(roundHalfUp(add(supplyCost, laborCost)));
     laborHours += itemLaborHours;
   });
 

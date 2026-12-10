@@ -145,7 +145,7 @@ function toVariantMembers(members: Awaited<ReturnType<typeof loadEstimateAssembl
 async function proposeForModel(input: {
   supabase: Supabase;
   tenantId: string;
-  model: { id: string; name: string };
+  model: { id: string; name: string; unit: string | null };
   lines: VariantModelLine[];
   modelArticles: ReadonlyMap<string, VariantArticle>;
   members: VariantMember[];
@@ -170,7 +170,7 @@ async function proposeForModel(input: {
   }
 
   return {
-    proposal: proposeDimensionVariants({ model: { id: model.id, name: model.name }, lines, modelArticles, pool, takenNames, members }),
+    proposal: proposeDimensionVariants({ model, lines, modelArticles, pool, takenNames, members }),
     takenNames,
   };
 }
