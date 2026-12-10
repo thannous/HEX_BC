@@ -26,13 +26,13 @@ import {
 } from "@/lib/takeoff/shared-bands/bands";
 import { plural } from "@/lib/text/plural";
 
-export type PickedPipe = { action: "apply" | "retain"; dn: number; network: NetworkCode; labels: string[] };
+export type PickedPipe = { action: "apply" | "retain"; dn: number; network: NetworkCode; labels: string[]; constraintLabels: string[] };
 export function pipePosteMatches(poste: PreselectionPoste, pipe: PickedPipe) {
   const key = readPosteKey(poste);
   if (key.networks.length !== 1 || key.networks[0] !== pipe.network || parsePipeLabel(poste.label).unlistedFluid) return false;
   if (hasConflictingNominalSizes(poste.label) || key.sizes.length !== 1 || key.sizes[0].printed.replace(/\s/g, "").toUpperCase() !== `DN${pipe.dn}`) return false;
   const posteSub = [poste.label, ...poste.sectionPath.toReversed()].map(text => subNetworkOfLabel(text, pipe.network)).find(Boolean);
-  return pipe.labels.every(label => {
+  return pipe.constraintLabels.every(label => {
     const source = clueFromLabel(label, { measure: "length", places: [] });
     const sub = subNetworkOfLabel(label, pipe.network);
     return (!posteSub || !sub || foldSubNetwork(posteSub) === foldSubNetwork(sub))

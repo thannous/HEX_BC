@@ -90,7 +90,7 @@ describe("Tracé proposé depuis les renvois imprimés", () => {
   });
 
   it("exige un repère à cible unique pour proposer la conduite et présenter une preuve", () => {
-    const shared = label("EF - Cuivre DN20", 300);
+    const shared = label("EF-Nord - Cuivre DN20", 300);
     const leaders: Line[] = [
       [310, 110, 310, 150],
       [340, 110, 340, 150],
@@ -103,6 +103,12 @@ describe("Tracé proposé depuis les renvois imprimés", () => {
       search,
     );
     expect(route.proof.map((proof) => proof.text)).toEqual([single.str]);
+    expect(new Set(route.constraintLabels)).toEqual(new Set([single.str, shared.str]));
+    const pick: PickedPipe = { ...route, labels: [single.str], action: "apply" };
+    const matches = (label: string) => pipePosteMatches({ itemId: "p", label, expectedUnit: "m", sectionPath: [] }, pick);
+    expect(matches("EF-Nord - Cuivre DN20")).toBe(true);
+    expect(matches("EF-Sud - Cuivre DN20")).toBe(false);
+    expect(matches("EF-Nord - PVC DN20")).toBe(false);
   });
 
   it("écarte un fragment de hachure collé au texte au bord de la conduite", () => {
@@ -182,7 +188,7 @@ describe("Tracé proposé depuis les renvois imprimés", () => {
   });
 
   it("vérifie le DN, le matériau, le réseau et les sections du poste récepteur", () => {
-    const pipe: PickedPipe = { dn: 20, network: "EF", labels: ["EF - Cuivre DN20", "EF-Nord DN20"], action: "apply" };
+    const pipe: PickedPipe = { dn: 20, network: "EF", labels: ["EF - Cuivre DN20"], constraintLabels: ["EF - Cuivre DN20", "EF-Nord DN20"], action: "apply" };
     const matches = (label: string, sectionPath: string[] = []) =>
       pipePosteMatches({ itemId: "p", label, expectedUnit: "m", sectionPath }, pipe);
     expect(matches("Canalisation cuivre ECS DN20")).toBe(false);

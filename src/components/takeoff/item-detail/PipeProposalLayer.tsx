@@ -238,6 +238,7 @@ export function PipeProposalLayer({ frame, openRef }: { frame: ItemDetailPageFra
         dn: route.dn,
         network: route.network,
         labels: [...new Set(route.proof.map((e) => e.text))],
+        constraintLabels: route.constraintLabels,
       })
     )
       close();

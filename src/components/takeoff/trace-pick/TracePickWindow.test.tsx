@@ -404,14 +404,14 @@ describe("Tracé de conduite proposé", () => {
   });
 
   it.each(["Appliquer au plan", "Retenir au métré"])("vérifie la preuve et confirme %s au poste du diamètre imprimé", async (action) => {
-    const source = "EF - Cuivre DN25", box = {x0:0.1,y0:0.2,x1:0.17,y1:0.22};
+    const source = "EF DN25", material = "EF - Cuivre DN25", box = {x0:0.1,y0:0.2,x1:0.17,y1:0.22};
     list.read.mockResolvedValue({canWrite:true,current:{ revision:3,items:[
-      {...items[0],label:source}, {...items[1],label:"Canalisation ECS DN25"}, {...items[1],id:NEW_ITEM,label:"EF - Cuivre DN20"},
+      {...items[0],label:material}, {...items[1],label:"EF - PVC DN25"}, {...items[1],id:NEW_ITEM,label:"EF - Cuivre DN20"},
     ]}});
     vi.stubGlobal("Worker", class {
       onmessage?: (event: unknown) => void;
       postMessage() { queueMicrotask(() => this.onmessage?.({data:[{dn:25, network:"EF",
-        points:[at(100,100),at(300,100)],proof:[{text:source,box}]}]})); }
+        points:[at(100,100),at(300,100)],proof:[{text:source,box}],constraintLabels:[source,material]}]})); }
       terminate() {}
     });
     try {
@@ -439,7 +439,7 @@ describe("Tracé de conduite proposé", () => {
       await waitFor(() => expect(state.commands).toHaveLength(1));
       expect(state.commands[0].gestures).toMatchObject([{type:"add",item_id:ITEM,origin:"drawing",kind:"length"}]);
       if (retain) await waitFor(() => expect(entry.retain.mock.calls.flat()).toEqual(expect.arrayContaining([
-        expect.objectContaining({note:expect.stringContaining(source)})])));
+        expect.objectContaining({note:expect.stringContaining(`Repère imprimé p. 1 : ${source}.`)})])));
       else expect(entry.retain).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); }
   });
