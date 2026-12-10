@@ -800,10 +800,11 @@ describe("filling a zone", () => {
 
   it("says on a page without a tracé yet that its area comes with the save, which reads the page's own scale", async () => {
     const { state, client } = double({ pages: [] });
+    // Its probe lost: the page's scale is read with its first tracé.
+    state.probeFails = true;
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
     await startFill();
-    // The page's scale is read with its first tracé: « Poser l’échelle d’abord » is offered, beside the zone too, whose
-    // area is unknown until then.
+    // « Poser l’échelle d’abord » is offered, beside the zone too, whose area is unknown until then.
     expect(within(card()).getByRole("button", { name: "Poser l’échelle d’abord" })).toBeInTheDocument();
     tap(600, 150);
     expect(card()).toHaveTextContent("Zone détectée · surface lue à l’enregistrement, avec l’échelle de la page");
