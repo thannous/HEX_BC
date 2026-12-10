@@ -168,7 +168,8 @@ function PosteConnector() {
     const draw = () => {
       frame = 0;
       const place = connectorPlace(block);
-      element.hidden = place === null;
+      // Written only when it changes: setting `hidden` again is a mutation the observer below would take for a new one.
+      if (element.hidden !== (place === null)) element.hidden = place === null;
       if (!place) return;
       element.style.setProperty("--poste-connector-top", `${Math.round(place.top)}px`);
       element.style.setProperty("--poste-connector-height", `${Math.round(place.height)}px`);
@@ -179,7 +180,10 @@ function PosteConnector() {
     };
     const sizes = new ResizeObserver(schedule);
     sizes.observe(block);
-    const changes = new MutationObserver(schedule);
+    // The line's own changes are not the block's: they never ask for another drawing.
+    const changes = new MutationObserver((records) => {
+      if (records.some((record) => record.target !== element)) schedule();
+    });
     changes.observe(block, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected", "hidden"] });
     // Scroll events do not bubble: caught on their way down to the list.
     block.addEventListener("scroll", schedule, true);
