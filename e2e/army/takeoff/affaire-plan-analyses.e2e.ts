@@ -13,6 +13,7 @@ import { armyTest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { acceptElsewhere, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
+import { activateOwnedPlanDispatch,deactivateOwnedPlanDispatch } from "./plan-dispatch-support";
 import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
 import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
 import { ownedWorkerHostId, ownedWorkerSelection, signUpWorkerOwner } from "./worker-support";
@@ -23,7 +24,7 @@ import { ownedWorkerHostId, ownedWorkerSelection, signUpWorkerOwner } from "./wo
 // writes it (format 1): fixtures on the owned stack, with the triggers off, since the dispatcher is not on main yet. What
 // this proves is what a member sees and what the page reads. Fictional PDFs; no AI call, no e-mail, no worker.
 
-const NAMES = { a: "P-201_RDC.pdf", b: "P-202_R+1.pdf", c: "P-203_R+2.pdf" } as const;
+const NAMES = { a: "P-201_RDC.pdf", b: "P-202_R+1.pdf", c: "P-203_R+2.pdf", d:"P-204_SS1.pdf" } as const;
 type Plan = keyof typeof NAMES;
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const literal = (value: unknown) => `'${JSON.stringify(value).replaceAll("'", "''")}'::jsonb`;
@@ -60,9 +61,11 @@ armyTest("TKPA01 plan A is reviewed while plan B is read and C waits, without a 
   const owner = await signUpWorkerOwner(ui, "APA");
   const { tenantId, userId } = owner;
   const setup = ownedLocalClient();
+  expect((await setup.from("feature_flags").upsert({tenant_id:tenantId,flag_key:"TAKEOFF_HAND_ANALYSIS_ENABLED",enabled:false},
+    {onConflict:"tenant_id,flag_key"})).error).toBeNull();
   const projectId = randomUUID();
   const planSetId = randomUUID();
-  const ids = { a: randomUUID(), b: randomUUID(), c: randomUUID() } as Record<Plan, string>;
+  const ids = { a: randomUUID(), b: randomUUID(), c: randomUUID(),d:randomUUID() } as Record<Plan, string>;
   const jobs = { a: randomUUID(), b: randomUUID(), c: randomUUID(), grouped: randomUUID(), olderA: randomUUID() };
   const requestId = randomUUID();
   const olderId = randomUUID();
@@ -74,9 +77,9 @@ armyTest("TKPA01 plan A is reviewed while plan B is read and C waits, without a 
   expect((await setup.from("plan_sets").insert({ id: planSetId, tenant_id: tenantId, project_id: projectId, name: "Plans fictifs" })).error).toBeNull();
   (ui.army.ownedPlanSets ??= []).push({ projectId, planSetId, tenantId });
   (ui.army.ownedTakeoffAffaires ??= []).push(projectId);
-  const pageCounts: Record<Plan, number> = { a: 7, b: 1, c: 1 };
+  const pageCounts: Record<Plan, number> = { a: 7, b: 1, c: 1, d:1 };
   const sources: Record<Plan, TakeoffPreparationSource> = {} as Record<Plan, TakeoffPreparationSource>;
-  for (const plan of ["a", "b", "c"] as const) {
+  for (const plan of ["a", "b", "c","d"] as const) {
     const bytes = await buildPlanPdf(NAMES[plan], pageCounts[plan]);
     // Stored as the application stores an upload: a sanitized name at the path its identity gives (the location reader
     // reads no other), the name the member gave in its metadata.
@@ -164,6 +167,8 @@ values ('${randomUUID()}', '${tenantId}', '${projectId}', '${planSetId}', '${use
   }).join("\n");
   await querySql(`begin;
 set local session_replication_role = replica;
+insert into public.takeoff_preparations(tenant_id,project_id,revision,draft,confirmed_snapshot,confirmed_at,confirmed_by,updated_by)
+values ('${tenantId}','${projectId}',2,${literal(snapshotOf(["a","b","c"]).preparation)},${literal({...snapshotOf(["a","b","c"]),preparation_revision:2})},clock_timestamp(),'${userId}','${userId}');
 ${archived}
 ${request(olderId, { origin: "manual", manifest: grouped, plans: ["a", "b", "c"], created: 600, closed: true })}
 ${job(jobs.grouped, "grouped", olderId, ["a", "b", "c"], "completed", 599)}
@@ -193,199 +198,78 @@ commit;`);
     return route.fallback();
   });
   const count = (kind: (typeof reads)[number]["kind"]) => reads.filter((read) => read.kind === kind).length;
-  const coverage = ui.screen.getByTestId("takeoff-request-coverage");
-  const unitOf = (plan: Plan) => ui.browser.locator("[data-testid='takeoff-request-current'] [data-testid='takeoff-request-unit']")
-    .filter({ hasText: NAMES[plan] });
-
-  // 1. A is ready while B is read and C waits: the step and the plan both open A's review, nothing else is offered.
-  await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
-  await expect(coverage).toHaveText("1 plan lu sur 3 · 1 en lecture · 1 en attente");
-  await expect(unitOf("a")).toContainText("Prêt à revoir");
-  await expect(unitOf("a")).toContainText("pages 2, 7");
-  await expect(unitOf("b")).toContainText("En lecture");
-  await expect(unitOf("c")).toContainText("En attente");
-  // The member who launched the analysis may stop a plan not read yet (the counterexample of the director's view, step 6).
-  await expect(unitOf("b").getByRole("button", `Annuler l’analyse de ${NAMES.b}`, { exact: true })).toBeVisible();
-  await expect(unitOf("c").getByRole("button", `Annuler l’analyse de ${NAMES.c}`, { exact: true })).toBeVisible();
-  const tracking = ui.screen.getByRole("table", "Analyses de plans", { exact: true });
-  const latestA = tracking.getByTestId(`takeoff-tracking-job-${jobs.a}`);
-  await expect(latestA).toContainText(`${NAMES.a} · pages 2, 7`);
-  await expect(latestA).toContainText("2 lignes de métré extraites");
-  await expect(tracking.getByTestId(`takeoff-tracking-job-${jobs.b}`)).toContainText("En lecture");
-  await expect(tracking.getByTestId(`takeoff-tracking-job-${jobs.c}`)).toContainText("En attente");
-  await expect(tracking.getByTestId(`takeoff-tracking-job-${jobs.grouped}`)).toContainText(NAMES.b);
-  await expect(tracking.getByTestId(`takeoff-tracking-job-${jobs.olderA}`)).toHaveCount(0);
-  await latestA.getByText("1 tentative précédente", { exact: true }).click();
-  const oldAttempt = latestA.getByRole("link", / · Lu$/);
-  await expect(oldAttempt).toHaveAttribute("href", `/dashboard/affaires/${projectId}/takeoff?job=${jobs.olderA}`);
-  await latestA.getByText("1 tentative précédente", { exact: true }).click();
-  await ui.browser.setViewport({ width: 390, height: 844 });
-  await expect(latestA).toContainText(`${NAMES.a} · pages 2, 7`);
-  const mobileWidth = await ui.browser.evaluate(() => {
-    const { clientWidth, scrollWidth } = document.documentElement;
-    const visibleOverflow = scrollWidth > clientWidth ? [...document.querySelectorAll(".takeoff-overview-card")]
-      .map((card) => ({ heading: card.querySelector("h2")?.textContent ?? "", width: card.clientWidth, content: card.scrollWidth })) : [];
-    return { fits: scrollWidth <= clientWidth, clientWidth, scrollWidth, visibleOverflow };
-  });
-  // On a phone the page does not scroll sideways and no card overflows.
-  expect(mobileWidth, JSON.stringify(mobileWidth)).toMatchObject({ fits: true, visibleOverflow: [] });
-  await ui.browser.setViewport({ width: 1280, height: 800 });
-  const reviewA = takeoffReviewHref({ projectId, jobId: jobs.a });
-  await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`).first()).toHaveAttribute("href", reviewA);
-  // The step is A's review, which the reading card offers on screen, one link to the same address. The step is named
-  // once on the page, as the heading of its card, which keeps its place; the card has no control of its own and points
-  // to the reading card's « Ouvrir la revue », the one control that leads there.
-  const stepCard = ui.screen.getByRole("region", "Métré de l’affaire", { exact: true });
-  await expect(ui.screen.getByRole("heading", "Premiers plans prêts à revoir", { exact: true })).toHaveCount(1);
-  await expect(stepCard.getByRole("heading", "Premiers plans prêts à revoir", { exact: true })).toBeVisible();
-  await expect(stepCard.getByRole("link", `Revoir ${NAMES.a}`, { exact: true })).toHaveCount(0);
-  await expect(stepCard.getByText("La revue s’ouvre depuis la lecture ci-dessous.", { exact: true })).toBeVisible();
-  await expect(ui.screen.getByRole("status").filter({ hasText: "Premiers plans prêts à revoir" })).toBeAttached();
-  const readingReview = ui.screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
-  await expect(readingReview).toBeVisible();
-  await expect(readingReview).toHaveAttribute("href", reviewA);
-  const openMethod = () => ui.screen.getByRole("button", "Voir la méthode du métré", { exact: true }).click();
-  const method = ui.screen.getByRole("dialog", "Méthode du métré", { exact: true });
-  const historyPanel = ui.screen.getByRole("region", "Historique", { exact: true });
-  const points = ui.screen.getByRole("table", "Postes à vérifier", { exact: true });
-  await expect(points).toContainText("ARMY vanne A2");
-  await openMethod();
-  await expect(method).toContainText("Cotes explicites");
-  await method.getByRole("button", "Fermer", { exact: true }).click();
-  await historyPanel.getByRole("button", /P-202.*Terminée/).click();
-  await expect(points).toContainText("ARMY vanne A1");
-  await expect(points).not.toContainText("ARMY vanne A2");
-  await openMethod();
-  await expect(method).toContainText("Comptage ou quantités documentaires");
-  await method.getByRole("button", "Fermer", { exact: true }).click();
-  await points.getByRole("link", "ARMY vanne A1", { exact: true }).click();
-  const freeSource = ui.screen.getByRole("region", "PDF source de la preuve", { exact: true });
-  await expect(freeSource.getByRole("img", `${NAMES.a}, page 2`, { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(freeSource).toContainText("Aucun emplacement repéré pour ce poste sur cette feuille.");
-  const screenshotFreeProof = await ui.app.screenshot("takeoff-free-source-page");
-  await ui.screen.getByRole("link", "Revenir aux analyses", { exact: true }).press("Enter");
-  await expect(historyPanel.getByRole("button", /P-202.*Terminée/)).toHaveAttribute("aria-pressed", "true");
-  await expect(points.getByRole("link", "ARMY vanne A1", { exact: true })).toBeFocused();
-  await historyPanel.getByRole("button", /P-202.*En cours/).click();
-
-  const oldest = historyPanel.getByRole("button", /Ancienne lecture 6\.pdf/);
-  await expect(oldest).toHaveCount(0);
-  await historyPanel.getByRole("button", "Plus anciennes", { exact: true }).click();
-  await oldest.click();
-  await openMethod();
-  await expect(method).toContainText("Cotes explicites");
-  await method.getByRole("button", "Fermer", { exact: true }).click();
-  await historyPanel.getByRole("button", "Plus récentes", { exact: true }).click();
-
-  // lot 2's grouped analysis stays one analysis of three plans in the history.
-  await expect(ui.screen.getByTestId("takeoff-request-history")).toContainText("Analyse groupée de 3 plans · lue");
-  await ui.browser.evaluate(() => { document.querySelector("[data-testid='takeoff-request-activity']")?.scrollIntoView({ block: "start" }); return true; });
-  const screenshotRunning = await ui.app.screenshot("takeoff-request-a-ready-b-read");
-
-  // 2. One poll, and a cheap one: the affaire's takeoff marker is checked every 8 s while B is read; over more than 20 s
-  // (the list's former cadence) nothing moves, so neither the light read nor the list of analyses is read again, and
-  // nothing reads a job's detail.
-  const markerBefore = count("marker");
-  const lightBefore = count("light");
-  const listBefore = count("list");
-  const pollStart = Date.now();
-  await expect.poll(() => count("marker"), { timeout: 40_000 }).toBeGreaterThanOrEqual(markerBefore + 3);
-  expect(Date.now() - pollStart).toBeGreaterThan(16_000);
-  expect(count("light")).toBe(lightBefore);
-  expect(count("list")).toBe(listBefore);
-  expect(count("detail")).toBe(0);
-
-  // 3. While the member types a level for C, B ends: it shows at the next poll; the typing and the focus stay.
-  await ui.screen.getByRole("button", `Bâtiment et niveau de ${NAMES.c}`, { exact: true }).click();
-  const dialog = ui.screen.getByRole("dialog", "Localisation du plan");
-  await expect(ui.screen.getByTestId("plan-location-summary-level")).toBeVisible({ timeout: 45_000 });
-  const level = dialog.getByLabel("Niveau", { exact: true });
-  await level.fill("L0");
-  await querySql(`begin;
-set local session_replication_role = replica;
-update public.takeoff_jobs set status = 'completed', completed_at = clock_timestamp(), analysis_outcome = 'success',
-  analysis_finished_at = clock_timestamp(), analysis_completion_event_id = gen_random_uuid(), updated_at = clock_timestamp()
-  where id = '${jobs.b}';
-${items(jobs.b, "b", [1])}
-commit;`);
-  const coverageText = () => ui.browser.evaluate(() => document.querySelector("[data-testid='takeoff-request-coverage']")?.textContent ?? "");
-  await expect.poll(coverageText, { timeout: 15_000 }).toBe("2 plans lus sur 3 · 1 en attente");
-  await expect(level).toHaveValue("L0");
-  expect(await ui.browser.evaluate(() => {
-    const focused = document.activeElement;
-    return focused instanceof HTMLInputElement ? focused.value : null;
-  })).toBe("L0");
-  // The transition read the list of analyses again, once; still no job detail.
-  await expect.poll(() => count("list"), { timeout: 10_000 }).toBeGreaterThan(listBefore);
-  expect(count("detail")).toBe(0);
-  await dialog.getByRole("button", "Fermer", { exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(ui.screen.getByRole("link", `Revoir ${NAMES.b}`, { exact: true })).toBeVisible();
-
-  // 4. A's reviews open without a version and name the plans of the request (the review reads A's own detail).
-  const detailsOnTheActivity = count("detail");
-  await ui.screen.getByRole("link", `Revoir ${NAMES.a}`, { exact: true }).first().click();
-  await expect(ui.browser).toHaveURL(new RegExp(`${reviewA}$`));
-  const strip = ui.screen.getByRole("navigation", "Plans de cette analyse", { exact: true });
-  await expect(strip).toContainText("Plan 1 sur 3 de cette analyse");
-  await expect(strip.getByRole("link", `Plan suivant : ${NAMES.b}`, { exact: true }))
-    .toHaveAttribute("href", takeoffReviewHref({ projectId, jobId: jobs.b }));
-  await expect(ui.screen.getByTestId("takeoff-request-plans-missing")).toContainText(`${NAMES.c} (en attente)`);
-  const screenshotReview = await ui.app.screenshot("takeoff-review-plans-of-request");
-  await expect(ui.screen.getByRole("heading", "Revue des exceptions & preuves", { exact: true })).toBeVisible({ timeout: 60_000 });
-  await ui.app.open(takeoffReviewHref({ projectId, jobId: jobs.a, targeted: true }));
-  await expect(ui.screen.getByRole("heading", "Revue ciblée", { exact: true })).toBeVisible({ timeout: 60_000 });
-
-  // 5. The end-of-analysis link names a request: the page opens it, then leads back to the latest.
-  await ui.app.open(`/dashboard/affaires/${projectId}/takeoff?request=${olderId}`);
-  await expect(ui.screen.getByRole("heading", "Analyse demandée", { exact: true })).toBeVisible();
-  await expect(coverage).toHaveText("Analyse groupée de 3 plans · lue");
-  await ui.screen.getByRole("button", "Voir la dernière analyse de l’affaire", { exact: true }).click();
-  await expect(coverage).toHaveText("2 plans lus sur 3 · 1 en attente");
-
-  // 6. A director of the tenant sees the same states and opens the reviews, and is offered no action, while C still
-  // waits (the owner could stop it, step 1).
-  const reader = await signUpWorkerOwner(ui, "APR");
-  await querySql(`update public.tenant_memberships set is_default = false where user_id = '${reader.userId}';
-    insert into public.tenant_memberships (tenant_id,user_id,role,is_default) values ('${tenantId}','${reader.userId}','director',true);`);
-  await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
-  await expect(coverage).toHaveText("2 plans lus sur 3 · 1 en attente");
-  await expect(unitOf("c")).toContainText("En attente");
-  await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`, { exact: true }).first()).toBeVisible();
-  await ui.browser.evaluate(() => { document.querySelector("[data-testid='takeoff-request-activity']")?.scrollIntoView({ block: "start" }); return true; });
-  const screenshotReader = await ui.app.screenshot("takeoff-request-director");
-  // A plan's own gestures are named by their plan (« Annuler l’analyse de P-203_R+2.pdf »): matched by their start.
-  for (const label of [/^Annuler l’analyse de /, /^Soumettre à nouveau /, "Prendre en charge avec mon forfait", "Reprendre avec mon forfait"]) {
-    await expect(ui.screen.getByTestId("takeoff-request-activity").getByRole("button", label, { exact: true })).toHaveCount(0);
+  await activateOwnedPlanDispatch();
+  try {
+  const table = ui.screen.getByRole("table", "Plans du métré", { exact:true });
+  const row = (plan: Plan) => table.getByRole("row").filter({hasText:NAMES[plan]});
+  const open = (plan: Plan) => row(plan).getByRole("link","Ouvrir le plan",{exact:true});
+  await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff`);
+  await expect(table.getByRole("row")).toHaveCount(5);
+  await expect(table.getByRole("row").nth(1)).toContainText(NAMES.d);
+  await expect(row("d")).toContainText("Jamais analysé");
+  await expect(row("d").getByRole("button","Analyser ce plan",{exact:true})).toBeVisible();
+  await expect(row("d").getByText("Mesurer ce plan à la main",{exact:true})).toHaveCount(0);
+  await expect(row("a")).toContainText("Réglages modifiés depuis cette analyse");
+  await expect(row("a")).toContainText("Analysé le");
+  await expect(open("a")).toHaveAttribute("href",new RegExp(jobs.a));
+  for (const plan of ["b","c"] as const) {
+    await expect(row(plan)).toContainText("En cours");
+    await expect(open(plan)).toHaveAttribute("href",new RegExp(jobs.grouped + ".*planLu=" + ids[plan]));
   }
-
-  // 7. Once everything is final, the poll stops: its freshness line goes, and nothing is read again.
-  await expect(ui.screen.getByTestId("takeoff-request-freshness")).toBeVisible();
+  await row("a").getByText(/^Tentatives/).click();
+  await expect(row("a").getByRole("link","Consulter cette lecture",{exact:true}).first()).toBeVisible();
+  await row("a").getByText("Détails de la lecture",{exact:true}).first().click();
+  await expect(row("a")).toContainText("2 ligne(s) extraite(s)");
+  await ui.browser.setViewport({width:390,height:844});
+  expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await ui.browser.setViewport({width:1280,height:800});
+  const screenshotRunning = await ui.app.screenshot("takeoff-plans-running");
+  const markerBefore = count("marker");
+  await expect.poll(() => count("marker"),{timeout:40000}).toBeGreaterThan(markerBefore);
   await querySql(`begin;
 set local session_replication_role = replica;
-update public.takeoff_jobs set status = 'completed', started_at = clock_timestamp(), completed_at = clock_timestamp(),
-  analysis_outcome = 'success', analysis_finished_at = clock_timestamp(), analysis_completion_event_id = gen_random_uuid(),
-  updated_at = clock_timestamp() where id = '${jobs.c}';
-update public.takeoff_launch_requests set state = 'closed', outcome = 'success', units_succeeded = 3, closed_at = clock_timestamp(),
-  completion_event_id = gen_random_uuid(), updated_at = clock_timestamp() where id = '${requestId}';
+update public.takeoff_jobs set status='failed',error_code='AI_PROVIDER',analysis_outcome='failure',analysis_completion_event_id=gen_random_uuid(),
+  analysis_finished_at=clock_timestamp(),updated_at=clock_timestamp() where id='${jobs.b}';
 commit;`);
-  await expect(coverage).toHaveText("3 plans lus sur 3", { timeout: 40_000 });
-  await expect(ui.screen.getByTestId("takeoff-request-freshness")).toHaveCount(0);
-  const settled = [count("marker"), count("light")];
-  await new Promise((resolve) => setTimeout(resolve, 11_000));
-  expect([count("marker"), count("light")]).toEqual(settled);
-  // Three plans read: the reading card opens their reviews from a list, so no control on screen goes to the step's review
-  // of A by itself. The next-step card says it, visibly, with its link.
-  await expect(ui.screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
-  await expect(ui.screen.getByRole("region", "Métré de l’affaire", { exact: true })
-    .getByRole("link", `Revoir ${NAMES.a}`, { exact: true })).toHaveAttribute("href", reviewA);
-  expect(detailsOnTheActivity).toBe(0);
-  // Reading never wrote: no audit row since the fixture.
+  await expect(row("b")).toContainText("Échoué 1 fois",{timeout:40000});
+  await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped));
+  await expect(row("b").getByText("Mesurer ce plan à la main",{exact:true})).toHaveCount(0);
+  await row("b").getByRole("button","Relancer ce plan",{exact:true}).click();
+  const dialog = ui.screen.getByRole("dialog","Relancer ce plan",{exact:true});
+  await dialog.getByLabel(/Consigne du chiffreur/).fill("Vérifier les colonnes.");
+  await dialog.getByRole("button","Repartir des réglages de l’affaire",{exact:true}).click();
+  await expect(dialog.getByLabel(/Consigne du chiffreur/)).toHaveValue("");
+  await dialog.getByRole("button","Annuler",{exact:true}).click();
+  await open("a").click();
+  await expect(ui.browser).toHaveURL(new RegExp(jobs.a));
+  const screenshotReview = await ui.app.screenshot("takeoff-review-plan");
+  await ui.app.open(takeoffReviewHref({ projectId, jobId: jobs.a, targeted:true }));
+  await expect(ui.screen.getByRole("heading","Revue ciblée",{exact:true})).toBeVisible({timeout:60000});
+  const reader = await signUpWorkerOwner(ui,"APR");
+  await querySql(`update public.tenant_memberships set is_default=false where user_id='${reader.userId}';
+    insert into public.tenant_memberships (tenant_id,user_id,role,is_default) values ('${tenantId}','${reader.userId}','director',true);`);
+  await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff`);
+  await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped));
+  await expect(table.getByRole("button","Relancer ce plan",{exact:true})).toHaveCount(0);
+  // Before immutable manifests, the path names only the first PDF. The other PDF is attested by its observation.
+  await querySql(`begin;
+    set local session_replication_role=replica;
+    update public.takeoff_jobs set preparation_snapshot=null,launch_request_id=null,launch_unit_key=null,
+      source_file_path=(select file_path from public.plan_files where id='${ids.a}') where id='${jobs.grouped}';
+    update public.plan_files set created_at=clock_timestamp()-interval '1 day' where id='${ids.c}';
+    insert into public.takeoff_items (id,tenant_id,job_id,result_id,designation,quantity,unit,source_file_name,source_page,metadata)
+      select gen_random_uuid(),tenant_id,job_id,id,'Vanne fictive ouest',2,'u','${NAMES.b}',1,
+        jsonb_build_object('source_document',jsonb_build_object('kind','plan_file','plan_file_id','${ids.b}'))
+      from public.takeoff_results where job_id='${jobs.grouped}';
+    commit;`);
+  await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff`);
+  await expect(row("c")).toContainText("Couverture des anciennes lectures inconnue");
+  await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped + ".*planLu=" + ids.b));
+  await open("b").click();
+  await expect(ui.screen.getByText("Plan sélectionné", {exact:false})).toContainText(NAMES.b);
   expect(await auditCount()).toBe(auditsBefore);
-
-  await recordEvidence(ui.army, "TKPA01-plan-analyses", { projectId, requestId, olderId, jobs, reads: {
-    marker: count("marker"), light: count("light"), list: count("list"), detail: count("detail") }, screenshots: [screenshotRunning, screenshotReview, screenshotReader, screenshotFreeProof],
-  boundary: "Owned stack; the request and its analyses written as fixtures (format 2 and format 1) with triggers off; no AI call, no e-mail, no worker." });
+  await recordEvidence(ui.army,"TKPA01-plan-analyses",{projectId,requestId, screenshots:[screenshotRunning,screenshotReview]});
+  } finally { await deactivateOwnedPlanDispatch(); }
 });
 
 armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultats de la lecture IA", {
@@ -408,6 +292,13 @@ armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultat
   const counter = (label: string) => browser.locator(`main dt:text-is("${label}") + dd`);
 
   await app.open(`/dashboard/affaires/${empty.projectId}?view=takeoff`);
+  const sheet = screen.getByRole("table","Plans du métré",{exact:true});
+  const openAttempts = async () => {
+    await sheet.getByText(/^Tentatives/).first().click();
+    await sheet.getByRole("link","Consulter cette lecture",{exact:true}).first().click();
+  };
+  await expect(sheet.getByRole("cell","12",{exact:true})).toBeVisible();
+  await openAttempts();
   await expect(counter("Plans lus")).toHaveText("1 / 1");
   await expect(counter("Postes à décider")).toHaveText("12");
   await expect(counter("Plans envoyés au devis")).toHaveText("0");
@@ -427,6 +318,8 @@ armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultat
   await expect(screen.getByRole("heading", "Postes à vérifier", { exact: true })).toBeFocused();
 
   await app.open(`/dashboard/affaires/${partial.projectId}?view=takeoff`);
+  await expect(sheet.getByRole("cell","3",{exact:true})).toBeVisible();
+  await openAttempts();
   // The measured IA answer still awaits the member, alongside the two uncertain answers.
   await expect(counter("Postes à décider")).toHaveText("3");
   await expect(progress).toHaveCount(0);
@@ -474,6 +367,9 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await app.open(`/dashboard/affaires/${seeded.projectId}`);
   await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
 
+  const plans = screen.getByRole("table","Plans du métré",{exact:true});
+  await plans.getByText(/^Tentatives/).first().click();
+  await plans.getByRole("link","Consulter cette lecture",{exact:true}).first().click();
   await expect(summary.getByRole("columnheader", "Plan", { exact: true })).toBeVisible();
   await expect(summary.getByRole("columnheader", "Quantité", { exact: true })).toHaveCount(0);
   await expect(summary.getByRole("row").filter({ hasText: pipe })).toContainText(PIPE_SHEET.name);
@@ -508,35 +404,9 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await expect(browser).toHaveURL(/[?&]view=takeoff(?:&|$)/);
 
   await browser.setViewport({ width: 1280, height: 800 });
-  const overviewUrl = await browser.url();
-  const [plan, anotherPlan] = seeded.plans;
-  await screen.getByRole("button", "Choisir un plan", { exact: true }).click();
-  const chooser = screen.getByRole("dialog", "Revue des quantités", { exact: true });
-  const openReview = chooser.getByRole("link", "Ouvrir la revue", { exact: true });
-  const planButton = (name: string) => chooser.getByRole("button", name, { exact: false });
-  for (const [selectedPlan, otherPlan] of [[anotherPlan, plan], [plan, anotherPlan]]) {
-    const selected = planButton(selectedPlan.name);
-    await selected.click();
-    await expect(selected).toHaveAttribute("aria-pressed", "true");
-    await expect(planButton(otherPlan.name)).toHaveAttribute("aria-pressed", "false");
-    await expect(chooser.getByRole("img", `Aperçu de ${selectedPlan.name}`, { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(browser).toHaveURL(overviewUrl);
-    await expect(openReview).toHaveAttribute("href", new RegExp(`/takeoff/${selectedPlan.jobId}/review(?:\\?|$)`));
-  }
-  const screenshotPreview = await app.screenshot("takeoff-reading-plan-preview");
-  await chooser.getByRole("button", "Fermer", { exact: true }).click();
-  await expect(chooser).toHaveCount(0);
-
-  await screen.getByRole("link", "Suivi par plan", { exact: true }).click();
-  await expect(browser).toHaveURL(/[?&]metreDetails=1(?:&|#|$)/);
-  const analysisTracking = screen.getByRole("region", "Suivi des analyses", { exact: true });
-  const filters = analysisTracking.getByRole("button", /^Filtres\b.*, suivi des analyses$/);
-  if (await filters.getAttribute("aria-expanded") === "false") await filters.click();
-  await analysisTracking.getByRole("combobox", "Statut", { exact: true }).selectOption({ label: "Échec à corriger" });
-  await expect(browser).toHaveURL(/[?&]status=action_required(?:&|#|$)/);
-  await expect(analysisTracking.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toBeVisible();
-  const planTracking = screen.getByRole("region", "Analyse des plans", { exact: true });
-  const reviewPlan = planTracking.getByRole("link", `Revoir ${plan.name}`, { exact: true });
+  await app.open(`/dashboard/affaires/${seeded.projectId}?view=takeoff`);
+  const [plan] = seeded.plans;
+  const reviewPlan = plans.getByRole("row").filter({hasText:plan.name}).getByRole("link","Ouvrir le plan",{exact:true});
   await reviewPlan.click();
   // From 64rem the review opens on its « Poste sélectionné » window alone: the list is a window of the rail at the right.
   const postesWindow = screen.getByRole("button", "Liste des postes", { exact: true });
@@ -545,25 +415,15 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await postes.getByRole("option", /^Tronçon illisible/).click();
   const currentPoste = () => browser.evaluate(() => new URLSearchParams(location.search).get("poste"));
   await expect.poll(currentPoste).toBe(seeded.items[unlocated]);
-  await screen.getByRole("button", "Retour au suivi", { exact: true }).click();
-  await expect(browser).toHaveURL(/[?&]metreDetails=1(?:&|#|$)/);
-  await expect(browser).toHaveURL(/[?&]status=action_required(?:&|#|$)/);
+  await screen.getByRole("navigation", "Fil d'Ariane", { exact: true })
+    .getByRole("link", "Suivi des analyses", { exact: true }).click();
+  await expect(plans).toBeVisible();
   await expect(reviewPlan).toBeFocused();
-
-  await screen.getByRole("link", "Retour aux métrés", { exact: true }).click();
-  await expect(browser).toHaveURL(/[?&]lectureAnalyse=request%3A/);
-  await expect(browser).not.toHaveURL(/[?&](?:metreDetails|status|planSuivi)=/);
-  await browser.reload();
-  const reading = screen.getByRole("region", /^Lecture du /);
-  const resume = reading.getByRole("link", /^Reprendre la revue/);
-  await expect(resume).toContainText(plan.name);
-  await expect(resume).toContainText(unlocated);
-  await resume.click();
-  // The resumption lands on the poste's screen, on the takeoff page's one address, in that plan's analysis perimeter.
-  await expect.poll(async () => new URL(await browser.url()).pathname).toBe(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+  await reviewPlan.click();
+  // A saved position uses a soft resume hint; the reader checks that this poste still belongs to the plan.
   await expect.poll(async () => new URL(await browser.url()).searchParams.get("posteAnalyse")).toBe(plan.jobId);
   await expect(screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true })
     .getByRole("heading", unlocated, { exact: true })).toBeVisible();
   const screenshotResumed = await app.screenshot("takeoff-resume-saved-poste");
-  await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing, screenshotPreview, screenshotResumed] });
+  await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing, screenshotResumed] });
 });

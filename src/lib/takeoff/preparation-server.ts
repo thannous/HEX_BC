@@ -46,6 +46,7 @@ import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { openPreparedPlan, preparedPlanPages, PreparedPlanRefusal } from "@/lib/takeoff/preparation-source-loader";
 import { sha256Hex } from "@/lib/takeoff/sha256";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
+import { hasSkippedPlan, readPlanPreparationSnapshot } from "./plan-preparation-snapshot-server";
 import { hasTakeoffPreparationCopyReceipt } from "@/lib/takeoff/preparation-copy-provenance-server";
 import { assertTakeoffPreparationProcessing, type TakeoffRequestedProcessing } from "@/lib/takeoff/preparation-processing-server";
 import { createDecisionsTokenBudget } from "@/lib/ai/decisions-budget";
@@ -951,7 +952,7 @@ export async function loadTakeoffComparisonAreas(projectId: string) {
 export async function assertConfirmedTakeoffPreparation(input: {
   context: AuthenticatedTenantContext; estimateVersionId: string | null; projectId?: string;
   preparationRevision: number | null; planSetId?: string; upload?: { hash: string; fileName: string };
-  sourceVersionId?: string;
+  sourceVersionId?: string; planReading?: boolean;
 } & TakeoffRequestedProcessing): Promise<TakeoffPreparationSnapshot> {
   revisionSchema.nullable().parse(input.preparationRevision);
   let projectId = input.projectId;
@@ -969,18 +970,25 @@ export async function assertConfirmedTakeoffPreparation(input: {
   const [record, sources] = await Promise.all([
     readPreparationRecord(input.context, projectId), readPreparationSources(input.context, projectId),
   ]);
-  if (!record?.confirmed_at || !record.confirmed_by || !record.confirmed_snapshot || record.revision !== input.preparationRevision) {
+  if (!record || record.revision !== input.preparationRevision) {
     preparationConflict("Vérifiez et confirmez la préparation du métré avant de lancer l'analyse.");
   }
-  const stored = storedPreparationSnapshotSchema.parse(record.confirmed_snapshot);
+  const saved = record.confirmed_snapshot as unknown as TakeoffPreparationSnapshot | null;
+  const scoped = input.planReading && (!record.confirmed_at || hasSkippedPlan(saved))
+    ? await readPlanPreparationSnapshot(input.context.tenantId, projectId, record.revision) : null;
+  const seal = scoped ?? saved;
+  if (!seal || (!scoped && (!record.confirmed_at || !record.confirmed_by))) {
+    preparationConflict("Vérifiez et confirmez la préparation du métré avant de lancer l'analyse.");
+  }
+  const stored = storedPreparationSnapshotSchema.parse(seal);
   const preparation = takeoffPreparationSchema.parse(stored.preparation);
   assertTakeoffPreparationProcessing(preparation, input);
-  if (stored.preparation_revision !== record.revision || stored.confirmed_by !== record.confirmed_by ||
-      Date.parse(stored.confirmed_at) !== Date.parse(record.confirmed_at) ||
-      JSON.stringify(preparation) !== JSON.stringify(takeoffPreparationSchema.parse(record.draft))) {
+  if (stored.preparation_revision !== record.revision || (record.confirmed_at && (stored.confirmed_by !== record.confirmed_by ||
+      Date.parse(stored.confirmed_at) !== Date.parse(record.confirmed_at!) ||
+      JSON.stringify(takeoffPreparationSchema.parse(saved?.preparation)) !== JSON.stringify(takeoffPreparationSchema.parse(record.draft))))) {
     preparationConflict("La confirmation ne correspond plus à la préparation enregistrée.");
   }
-  assertDossierSourcesReviewed(preparation, sources);
+  if (record.confirmed_at) assertDossierSourcesReviewed(preparation, sources);
   validateCanonicalSources(preparation, sources);
   createTakeoffPreparationSnapshot({
     preparation, revision: record.revision, confirmedAt: stored.confirmed_at, confirmedBy: stored.confirmed_by,
@@ -1007,7 +1015,7 @@ export async function assertConfirmedTakeoffPreparation(input: {
     }
     const known = preparation.sources.filter((source) => source.plan_set_id === input.planSetId).map((source) => source.document_id).sort();
     const current = sources.filter((source) => source.plan_set_id === input.planSetId).map((source) => source.document_id).sort();
-    if (JSON.stringify(known) !== JSON.stringify(current)) {
+    if (record.confirmed_at && JSON.stringify(known) !== JSON.stringify(current)) {
       preparationConflict("Le jeu de plans contient de nouvelles pièces. Vérifiez les sources retenues.");
     }
   }
@@ -1046,5 +1054,5 @@ export async function assertConfirmedTakeoffPreparation(input: {
   }
   // PostgREST formats timestamptz with +00:00, while the immutable JSON kept Z.
   // Validate current eligibility above, then submit the exact stored JSON to SQL.
-  return structuredClone(record.confirmed_snapshot) as unknown as TakeoffPreparationSnapshot;
+  return structuredClone(seal) as unknown as TakeoffPreparationSnapshot;
 }

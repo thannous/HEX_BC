@@ -70,12 +70,11 @@
   /* The assistant's panel is at most this wide (the board's 560 px), and its cards' lines stop there. */
   --assistant-panel-max-inline-size: 35rem;
   --assistant-card-max-inline-size: var(--assistant-panel-max-inline-size);
-  /* The room a page keeps under its last line for the assistant floating over it follows what the assistant covers (the
-     pill folded, the panel open, measured in page-bottom-room.ts), and never more than the panel opened on one question
-     (header, a short answer, the page's actions, the field and its status line) and the ground around it: an unfolded
-     conversation covers the page and pushes nothing. Before it is measured, the pill and the ground around it. */
+  /* The room a page keeps under its last line for the assistant floating over it follows what the open panel covers
+     (measured in page-bottom-room.ts), and never more than the panel opened on one question (header, a short answer,
+     the page's actions, the field and its status line) and the ground around it: an unfolded conversation covers the
+     page and pushes nothing. */
   --assistant-room-max: 17rem;
-  --assistant-pill-room: calc(2.75rem + 2 * var(--space-2));
   /* Under 64rem a 44 px target around the 24 px tag of the field's label: what it overhangs above and under the tag. */
   --assistant-tag-target-overhang: calc((2.75rem - 1.5rem) / 2);
 

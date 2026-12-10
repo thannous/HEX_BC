@@ -14,13 +14,24 @@ import { type EstimateItem, parseEstimateItems } from "@/lib/estimates/editor-re
 import type { Database } from "@/types/database";
 import { isRecord, toNonEmptyString } from "@/lib/value-guards";
 import type { LaborRole } from "@/lib/estimates/editor-items";
+import type { AssemblyLinkedArticle } from "@/lib/estimates/assembly-article-link";
+import {
+  parseEstimateLinePriceSources,
+  parseKitPriceOptions,
+  type EstimateLinePriceSources,
+  type KitPriceChoice,
+  type KitPriceOptions,
+} from "@/lib/estimates/kit-price-sources";
 
 type EstimateAssemblyItemRow =
   Database["public"]["Tables"]["estimate_assembly_items"]["Row"];
 
 type SupplyType = Database["public"]["Tables"]["supply_types"]["Row"];
 
-export type EstimateAssemblyItem = EstimateAssemblyItemRow;
+/** linked_article: the article of a linked line (absent from older responses). */
+export type EstimateAssemblyItem = EstimateAssemblyItemRow & {
+  linked_article?: AssemblyLinkedArticle | null;
+};
 export type EstimateAssemblyLaborRole = LaborRole;
 export type EstimateAssemblySupplyType = SupplyType;
 export type EstimateAssemblyMember =
@@ -53,6 +64,8 @@ export type EstimateAssemblySummary = {
   updatedAt: string;
   itemCount: number;
   memberCount?: number;
+  /** Direct lines linked to an article without reference price. */
+  itemsWithoutReferencePrice?: number;
 };
 
 export type EstimateAssemblyDetail = EstimateAssemblySummary & {
@@ -81,6 +94,8 @@ export type CreateEstimateAssemblyPayload = {
     yieldValue?: number | null;
     yieldUnit?: string | null;
     sourceMetadata?: unknown;
+    /** The line's article: the line is then priced at its reference price. */
+    productId?: string | null;
   }>;
   members?: Array<{
     childAssemblyId: string;
@@ -113,6 +128,7 @@ function parseEstimateAssemblySummaryEntity(
     itemCount: toNumber(value.item_count) ?? toNumber(value.itemCount) ?? 0,
     memberCount:
       toNumber(value.member_count) ?? toNumber(value.memberCount) ?? 0,
+    itemsWithoutReferencePrice: toNumber(value.items_without_reference_price) ?? 0,
     referenceCode: toNonEmptyString(value.reference_code),
     unit: toNonEmptyString(value.unit),
     pricingSource: toNonEmptyString(value.pricing_source),
@@ -167,6 +183,7 @@ function toAssemblyItemRequestPayload(
     yield_value: item.yieldValue ?? null,
     yield_unit: item.yieldUnit ?? null,
     source_metadata: item.sourceMetadata ?? {},
+    product_id: item.productId ?? null,
   };
 }
 
@@ -324,6 +341,7 @@ export async function duplicateEstimateAssembly(
       yieldValue: item.yield_value,
       yieldUnit: item.yield_unit,
       sourceMetadata: item.source_metadata,
+      productId: item.product_id,
       position: item.position,
     })),
     members: (source.members ?? []).map((member) => ({
@@ -339,6 +357,8 @@ export async function insertAssemblyIntoVersion(
   input: {
     versionId: string;
     afterItemId?: string | null;
+    /** Kits lot B: the article lines taking a supplier tariff; the others keep their reference price. */
+    priceChoices?: KitPriceChoice[];
   }
 ): Promise<EstimateItem[]> {
   const params = new URLSearchParams();
@@ -348,6 +368,7 @@ export async function insertAssemblyIntoVersion(
     `/api/estimates/assemblies/${assemblyId}/insert?${params.toString()}`,
     jsonRequest("POST", {
       afterItemId: input.afterItemId ?? null,
+      ...(input.priceChoices?.length ? { priceChoices: input.priceChoices } : {}),
     }),
     "Impossible d'insérer l'ouvrage.",
     undefined,
@@ -355,4 +376,35 @@ export async function insertAssemblyIntoVersion(
   );
 
   return parseEstimateItems(payload);
+}
+
+/** Kits lot B: the article lines of the kits about to be inserted, with their reference price and valid tariffs. */
+export async function fetchAssemblyPriceOptions(
+  versionId: string,
+  assemblyIds: readonly string[],
+  signal?: AbortSignal
+): Promise<KitPriceOptions> {
+  const params = new URLSearchParams();
+  params.set("versionId", versionId);
+  params.set("assemblyIds", assemblyIds.join(","));
+  const payload = await requestJson<unknown>(
+    `/api/estimates/assemblies/price-options?${params.toString()}`,
+    { method: "GET", signal },
+    "Impossible de charger les prix des articles."
+  );
+  return parseKitPriceOptions(getRootPayload(payload));
+}
+
+/** Kits lot C: the price sources of an article line inserted from a kit. */
+export async function fetchEstimateLinePriceSources(
+  versionId: string,
+  itemId: string,
+  signal?: AbortSignal
+): Promise<EstimateLinePriceSources> {
+  const payload = await requestJson<unknown>(
+    `/api/estimates/${encodeURIComponent(versionId)}/items/${encodeURIComponent(itemId)}/price-sources`,
+    { method: "GET", signal },
+    "Impossible de charger les sources de prix de la ligne."
+  );
+  return parseEstimateLinePriceSources(getRootPayload(payload));
 }

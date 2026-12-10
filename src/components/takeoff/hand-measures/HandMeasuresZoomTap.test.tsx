@@ -21,6 +21,7 @@ import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasur
 import { HandMeasuresScope } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { ItemDetailActionsMenu } from "@/components/takeoff/item-detail/ItemDetailActionsMenu";
 import { WHEEL_REST_MS } from "@/components/takeoff/item-detail/usePlanLiveView";
 import { SharedBandsBar } from "@/components/takeoff/shared-bands/SharedBandsBar";
 import { SharedBandsLayer } from "@/components/takeoff/shared-bands/SharedBandsLayer";
@@ -49,7 +50,7 @@ function Detail({ client }: { client: PlanTracesClient }) {
     <div data-workspace="">
       <SharedBandsScope projectId={PROJECT} sheet={{ planContentSha256: PLAN.contentSha256, page: 1 }} suggestedName="Plan fictif zone 2" canEdit>
         <HandMeasuresScope projectId={PROJECT} target={target} page={1} client={client} showPage={() => undefined}>
-          <WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /></WorkspaceToolbar>
+          <WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /><ItemDetailActionsMenu shown /></WorkspaceToolbar>
           <HandMeasuresStrokeCard />
           <ItemDetailPlanFrame plan={plan} layer={(frame) => (
             <>
@@ -215,7 +216,9 @@ describe("a shared band's corner while a zoom by the wheel is not drawn yet", ()
   it("is where the member clicks on the plan as it is shown: the band leaves out what it covers", async () => {
     await mountOnPlan([page({ traces: [trace(1, [at(100, 250), at(900, 250)])] })]);
     await openPanel();
-    fireEvent.click(await screen.findByRole("button", { name: "Déclarer une bande commune" }));
+    // « Déclarer une bande commune » is an item of the screen's « Actions ».
+    fireEvent.click(await screen.findByRole("button", { name: "Actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Déclarer une bande commune" }));
     tapAt(onScreen(at(400, 5)), "mouse");
     // The wheel turned over the opposite corner, which stays under the pointer, then a click on it.
     await zoomIn(8, onScreen(at(600, 495)));

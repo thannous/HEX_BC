@@ -154,4 +154,50 @@ describe("SupplierOfferFormModal", () => {
       },
     });
   });
+
+  it("warns, without blocking, that an offer without supplier reference will not count in the reference price", async () => {
+    const user = userEvent.setup({ delay: null });
+    mocks.fetchApi.mockImplementation(async (url: string) =>
+      url.includes("view=supplier-item") ? { item: null } : { item: { id: "price-3" } });
+    renderOffer({ defaultProductId: PRODUCT_ID });
+
+    const warning = "Sans référence fournisseur, ce tarif ne comptera pas dans le prix de référence.";
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    // At creation, the form says where transport is stated, since it has no field for it.
+    expect(screen.getByText(/Le transport est précisé ensuite par un responsable autorisé/)).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("Fournisseur *"));
+    await user.click(screen.getByRole("option", { name: "DJO" }));
+    await waitFor(() => expect(screen.getByLabelText("Référence fournisseur")).toBeEnabled());
+    expect(screen.getByText(warning)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Prix unitaire HT *"), "4");
+    await user.click(screen.getByRole("button", { name: "Ajouter le fournisseur / tarif" }));
+    await waitFor(() => expect(mocks.fetchApi.mock.calls.some(([, request]) => request?.method === "POST")).toBe(true));
+  });
+
+  it("lifts the warning once a supplier reference is typed", async () => {
+    const user = userEvent.setup({ delay: null });
+    mocks.fetchApi.mockImplementation(async (url: string) =>
+      url.includes("view=supplier-item") ? { item: null } : { item: { id: "price-3" } });
+    renderOffer({ defaultProductId: PRODUCT_ID });
+
+    await user.click(screen.getByLabelText("Référence fournisseur"));
+    await user.paste("LM-VIS-M8");
+    expect(screen.queryByText(/Sans référence fournisseur/)).not.toBeInTheDocument();
+  });
+
+  it("does not warn when the existing supplier fiche already carries a reference", async () => {
+    const user = userEvent.setup({ delay: null });
+    mocks.fetchApi.mockImplementation(async (url: string) =>
+      url.includes("view=supplier-item")
+        ? { item: { id: CATALOG_ITEM_ID, supplier_id: SUPPLIER_ID, product_id: PRODUCT_ID, supplier_sku: "DJO-BT-1", product_url: null } }
+        : { item: { id: "price-4" } });
+    renderOffer({ defaultProductId: PRODUCT_ID });
+
+    await user.click(screen.getByLabelText("Fournisseur *"));
+    await user.click(screen.getByRole("option", { name: "DJO" }));
+    await waitFor(() => expect(screen.getByLabelText("Référence fournisseur")).toHaveValue("DJO-BT-1"));
+    expect(screen.queryByText(/Sans référence fournisseur/)).not.toBeInTheDocument();
+  });
 });

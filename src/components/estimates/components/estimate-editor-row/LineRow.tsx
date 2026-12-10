@@ -56,6 +56,8 @@ import { LaborSplitCells } from "@/components/estimates/components/estimate-edit
 import { StandardMoCells } from "@/components/estimates/components/estimate-editor-row/StandardMoCells";
 import { EstimateLineNatureSelect } from "@/components/estimates/components/estimate-editor-row/EstimateLineNatureSelect";
 import { siteCostLabelOf, V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
+import { KitLinePriceSource } from "@/components/estimates/components/estimate-editor-row/KitLinePriceSource";
+import { isKitArticleLine } from "@/lib/estimates/kit-price-sources";
 import { V3PuCell } from "@/components/estimates/v3/V3PuCell";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
@@ -721,6 +723,10 @@ export function LineRow({
               {vertical && <Link href={verticalProofLinks(vertical).rubrique} className="text-xs underline">Liaisons verticales</Link>}
               {isV3 ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
               {item.selected_supplier_price_id && !isSupplierColumnVisible ? supplierOfferContent : null}
+              {isKitArticleLine(item) ? (
+                <KitLinePriceSource item={item} isV3={isV3} isReadOnly={isReadOnly || isPendingCreate}
+                  hideEditingActions={hideEditingActions} onPatchItem={onPatchItem} />
+              ) : null}
               {showCatalogueSuggestions && catalogueSuggestionsAnchor ? (
                 <CatalogueSuggestionsPopover
                   anchor={catalogueSuggestionsAnchor}

@@ -231,8 +231,8 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
   const run = runs[0].run;
   expect(run).toMatchObject({ campaign: MAIN_CAMPAIGN, status: "complete", crop: null,
     task: { id: "extraction-niveau-c", kind: "extraction" }, document: { id: DOCUMENT, source: "dataset", pages: 1 },
-    author: { user_id: owner.userId }, prompt: { base: "takeoff-c-v2" } });
-  expect(run.prompt.version).toBe(`takeoff-c-v2+${createHash("sha256").update(run.prompt.text).digest("hex")}`);
+    author: { user_id: owner.userId }, prompt: { base: "takeoff-c-v3" } });
+  expect(run.prompt.version).toBe(`takeoff-c-v3+${createHash("sha256").update(run.prompt.text).digest("hex")}`);
   expect(run.configs.map((config: { id: string; reasoning_effort: string; status: string; elements: unknown[]; usage: { total: number };
     score: { precision: number; recall: number; matched: number } }) => [config.id, config.reasoning_effort, config.status, config.elements.length,
     config.usage.total, config.score.precision, config.score.recall, config.score.matched]))

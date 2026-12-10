@@ -25,7 +25,7 @@ type CheckedColumns = CheckedColumnSpec<{
   supplier_pricebook: { transport_mode: "included" | "excluded" | null; zero_price_kind: "included" | "free" | null; purchase_rounding: "none" | "ceil" | null };
   product_reference_price_validations: { mode: "average" | "manual" };
   products: { catalogue_status: "draft" | "validated" };
-  catalogue_import_batches: { kind: "workbook_articles" | "workbook_supplier_references" };
+  catalogue_import_batches: { kind: "workbook_articles" | "workbook_supplier_references" | "product_price_template" | "mergeone_workbook" };
   estimate_version_zero_lots: { status: "generated" | "partial" | "missing" };
   estimate_version_zero_lines: { review_status: "pending" | "accepted" | "edited" | "rejected" };
   estimate_terms_templates: { policy: "optional" | "default" | "required" };

@@ -27,6 +27,7 @@ create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
+\ir ../fixtures/historical-takeoff-answers.sql
 
 create function pg_temp.f(n integer) returns uuid language sql immutable as $$
   select ('d5800000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
@@ -147,7 +148,7 @@ $$;
 create function pg_temp.targets(items integer[]) returns jsonb language sql stable as $$
   select jsonb_agg(jsonb_build_object('item_id', pg_temp.f(i), 'answers', coalesce((select jsonb_agg(a.id) from public.takeoff_item_answers a
       where a.item_id = pg_temp.f(i) and a.reading_revision = (select max(b.reading_revision) from public.takeoff_item_answers b
-        where b.item_id = a.item_id and b.plan_logical_id = a.plan_logical_id)), '[]'::jsonb)) order by pg_temp.f(i))
+        where b.item_id = a.item_id and b.plan_logical_id = a.plan_logical_id and not b.comparison_only)), '[]'::jsonb)) order by pg_temp.f(i))
   from unnest(items) i
 $$;
 -- The server's statement: a new measure of these items on the plan, re-reading its latest analysis.
@@ -383,6 +384,7 @@ select is(extensions.dblink_send_query('race_b', pg_temp.remeasure_sql(720, arra
 select ok(pg_temp.waits_for('race_b', 'race_a'), 'it waits for the review key');
 select is((select split_part(x.answer, ':', 2) from extensions.dblink('race_setup', pg_temp.publish_sql(5, 905, array[300, 301]))
   as x(answer text)), 'false', 'meanwhile the new reading publishes a replacement of the second item''s reading');
+select extensions.dblink_exec('race_setup', pg_temp.historical_answer_chain_sql(pg_temp.job(5)));
 select is(extensions.dblink_exec('race_a', 'commit'), 'COMMIT', 'the key is released');
 select ok(pg_temp.answered('race_b'), 'the confirmation answers');
 select is((select x.answer from extensions.dblink_get_result('race_b') as x(answer text)), 'stale:' || pg_temp.f(301)::text,
@@ -405,6 +407,7 @@ select is(extensions.dblink_send_query('race_b', pg_temp.remeasure_sql(740, arra
 select ok(pg_temp.waits_for('race_b', 'race_a'), 'compared, it waits for the launch''s key');
 select is((select split_part(x.answer, ':', 2) from extensions.dblink('race_setup', pg_temp.publish_sql(8, 908, array[300], array[301]))
   as x(answer text)), 'false', 'meanwhile the running reading publishes its answers and ends');
+select extensions.dblink_exec('race_setup', pg_temp.historical_answer_chain_sql(pg_temp.job(8)));
 select is(extensions.dblink_exec('race_a', 'commit'), 'COMMIT', 'the key is released');
 select ok(pg_temp.answered('race_b'), 'the confirmation answers');
 select is((select x.answer from extensions.dblink_get_result('race_b') as x(answer text)), 'stale:' || pg_temp.f(300)::text,

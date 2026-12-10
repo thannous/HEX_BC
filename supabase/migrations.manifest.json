@@ -496,6 +496,22 @@
     "20261209200341_takeoff_vertical_quote.sql": "22f044a7791b6894b4ff3436b97dcad6ee1d5e97beddc83d8ffe2b90fd923c47",
     "20261210020918_takeoff_vertical_send_fk_indexes.sql": "f33e3feecdc50dd5dcac380a7649ee4aff96030a4740c618ad04330cae02767d",
     "20261210024553_takeoff_plan_shapes.sql": "549ed71b7ced99e6a8fd896574e58ddebb458b5a48b54d100a24711546099c60",
-    "20261210025135_takeoff_vector_user_correspondences.sql": "a00ed2115ed00b9325c64e3bc979e61bad13c7cd8beb33d45dab841ee23eb56d"
+    "20261210025135_takeoff_vector_user_correspondences.sql": "a00ed2115ed00b9325c64e3bc979e61bad13c7cd8beb33d45dab841ee23eb56d",
+    "20261210040607_takeoff_reperage.sql": "b80dfad78744f18c12432d6c02840eb90d5bbedb0c1d3f4d761e971f6cb15bc1",
+    "20261210045152_confirm_takeoff_detected_verticals.sql": "a49390466f1e5ee2ff7761b3070d0b68b2fcf3b583b78b2bf45ee0961c220b33",
+    "20261210045329_seed_supply_types_for_companies_without_any.sql": "b47e95c597fa37c28b71e50d04f8f4359344320f4b88b8ab86b669df8004701e",
+    "20261210045330_catalogue_summary_quick_filter_counts.sql": "387143e867cd86fe703ea92dd3b98931a53188a9b08d99c0a9c3edbbfd7851ff",
+    "20261210045331_catalogue_page_header_sorts.sql": "eb76a923272f44061e10a20d00c6f25058a93872acac173f8e954002e5316152",
+    "20261210045332_product_price_template_import_batches.sql": "c33f8cdc4da841bd6494e11e5d912c2ae52c27023d75eff27f98acd9e7af17b5",
+    "20261210045333_catalogue_products_page_import_batch.sql": "fa8f16efa3c5b86da42e1cace42f79af3373700de88a55989d01acbbd7bfe9a9",
+    "20261210045334_catalogue_reference_price_filter.sql": "c00b5e827cab8c7d46e5b5f0646dfff483a14fadbad290541fb25c6279691973",
+    "20261210045335_estimate_assembly_items_article_link.sql": "6eaf56f999c7a68794157991f417e38035d3806f66185c293584535409ec3fc2",
+    "20261210045336_supplier_offer_validity_state.sql": "fcec6a25fa19450063ba10a9f8aa8343e7a841d4a084a48e84393fe6fd889f1b",
+    "20261210045337_kit_insertion_price_sources.sql": "81632949d942181863d74c5e49f942a8cf3cfef5912b631b81d3a1ffd59a4d6f",
+    "20261210045338_estimate_line_price_sources.sql": "61513abe809bf005d7f6e78fe957fe43d5be3a45545cc2686abdd14e8cc4fbf9",
+    "20261210045339_mergeone_workbook_import_batches.sql": "aec94facf9604d3a94f03836f1f80bed7cd6e707968d22d35335b579e4018474",
+    "20261210045340_products_article_labor_defaults.sql": "1e88f955d85756228e04f74ad5f3c07b05fd6f57711d40135c20f5204ee2c290",
+    "20261210045341_mergeone_workbook_article_labor_defaults.sql": "3e4e5490f1409fa40fa4fc177be0ffe5aaebea0c6113d362b35a33ef19a05521",
+    "20261210055241_custom_takeoff_plan_reading.sql": "c6f0293c70cbdd8672ed2d607f77c641b4c065187f43b066cdf3e31d41532683"
   }
 }

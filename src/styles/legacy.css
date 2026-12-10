@@ -1104,18 +1104,25 @@ body {
   padding: var(--space-2) var(--inset-card);
 }
 
-.product-catalogue-table thead th {
+.data-table[data-density] thead th {
   padding: var(--space-2) var(--space-4);
 }
 
-.product-catalogue-table tbody td {
+.data-table[data-density] tbody td {
   padding: var(--space-2) var(--space-4);
   vertical-align: top;
 }
 
+/* Compact rows of a data table with a density choice (Produits, Prix fournisseurs): one line per row, centred on the
+   row's action button. */
+.data-table[data-density="compact"] tbody td {
+  padding-block: var(--space-1);
+  vertical-align: middle;
+}
+
 @media (max-width: 640px) {
-  .product-catalogue-table thead th,
-  .product-catalogue-table tbody td {
+  .data-table[data-density] thead th,
+  .data-table[data-density] tbody td {
     padding-inline: var(--space-2);
   }
 }

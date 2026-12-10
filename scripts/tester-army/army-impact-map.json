@@ -692,6 +692,7 @@
         "e2e/army/takeoff/poste-reading.e2e.ts",
         "e2e/army/takeoff/quantity-rules.e2e.ts",
         "e2e/army/takeoff/targeted-policy.e2e.ts",
+        "e2e/army/takeoff/vertical-exports.e2e.ts",
         "e2e/army/takeoff/worker-lifecycle.e2e.ts"
       ]
     },
@@ -875,6 +876,24 @@
       "journeys": [
         "e2e/army/critical/metre-vertical-links.e2e.ts",
         "e2e/army/takeoff/poste-vertical-links.e2e.ts"
+      ]
+    },
+    {
+      "id": "takeoff-reperage",
+      "note": "Repérage des verticales : calage présumé, superposition et confirmation par niveau.",
+      "paths": [
+        "src/lib/takeoff/reperage/**",
+        "src/components/takeoff/reperage/**",
+        "src/app/api/affaires/[projectId]/takeoff/reperage/**",
+        "src/app/dashboard/affaires/_actions/takeoff-reperage.ts",
+        "src/app/dashboard/affaires/[projectId]/takeoff/liaisons-verticales/**",
+        "src/components/takeoff/TakeoffVerticalRegister.tsx",
+        "supabase/migrations/*_takeoff_reperage.sql",
+        "e2e/army/takeoff/reperage-plan-fixture.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/reperage-vertical-links.e2e.ts",
+        "e2e/army/takeoff/vertical-exports.e2e.ts"
       ]
     },
     {

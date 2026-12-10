@@ -123,8 +123,8 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await expect(browser).toHaveURL(takeoffPath);
 
   // Métrés without analysis: one way to start, nothing to follow yet.
-  await expect(screen.getByRole("heading", "Préparer le premier métré", { exact: true })).toBeVisible();
-  await expect(screen.getByRole("button", "Préparer le métré", { exact: true })).toHaveCount(1);
+  const plans = screen.getByRole("table", "Plans du métré", { exact: true });
+  await expect(plans).toContainText("Jamais analysé");
   await expect(screen.getByRole("heading", "Suivi des analyses", { exact: true })).toHaveCount(0);
 
   // A completed analysis never reported to the estimate becomes the next step.
@@ -133,6 +133,8 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   // Historical completed extraction fixture; no worker is invoked.
   const job = await fixture.seed("A", [{ designation: "Radiateur acier 600 W", quantity: 4, unit: "u", confidence: 0.94 }], "ARMY-next-step.csv");
   await browser.reload();
+  await expect(plans).toContainText("Jamais analysé");
+  await app.open(`${takeoffPath}?tab=jobs`);
   // The reading card shows that analysis and offers its review: the next-step card is not repeated, its step is announced.
   const reviewHref = `${takeoffPath}/${job.jobId}/review?versionId=${estimate.versionId}`;
   await expect(screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toHaveCount(0);
@@ -151,12 +153,12 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
     .toHaveAttribute("href", `${takeoffPath}/${job.jobId}/review?versionId=${estimate.versionId}`);
 
   // Filters narrow the list, never the next step; their reset keeps the keyboard focus.
-  await app.open(`${takeoffPath}?status=action_required`);
+  await app.open(`${takeoffPath}?tab=jobs&status=action_required`);
   await expect(screen.getByRole("status").filter({ hasText: "Vérifier le métré proposé" })).toBeAttached();
   await expect(screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true })).toHaveAttribute("href", reviewHref);
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Réinitialiser les filtres", { exact: true }).click();
-  await expect(browser).toHaveURL(takeoffPath);
+  await expect(browser).toHaveURL(`${takeoffPath}?tab=jobs`);
   await expect(screen.getByRole("button", /^Filtres\b.*, suivi des analyses$/)).toBeFocused();
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toHaveCount(0);
 
@@ -167,8 +169,10 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await screen.getByRole("link", "Ouvrir les métrés", { exact: true }).click();
   await expect(browser).toHaveURL(takeoffPath);
 
-  // The review is the next step: the reading card's « Ouvrir la revue » is the page's one way to it.
-  const review = screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
+  await expect(plans).toContainText("Jamais analysé");
+  // This historical CSV extraction has no dossier plan. Its notification still leads to the review.
+  await app.open(`${takeoffPath}?job=${job.jobId}`);
+  const review = screen.getByRole("row").filter({ hasText: "ARMY-next-step.csv" }).getByRole("link", "Vérifier le métré", { exact: true });
   const reviewPath = reviewHref;
   await expect(review).toHaveAttribute("href", reviewPath);
   await review.click();

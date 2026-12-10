@@ -27,7 +27,11 @@ describe("Supprimer un poste ajouté à la main", () => {
       from public.takeoff_list_revision_entries where project_id = '${seeded.projectId}';`);
     await acceptElsewhere(owner, seeded.projectId, retained);
     const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
-    const removeButton = screen.getByRole("button", "Supprimer ce poste", { exact: true });
+    // « Supprimer ce poste » is in the window's « Actions du poste » menu (⋯).
+    const removeButton = { click: async () => {
+      await screen.getByRole("button", "Actions du poste", { exact: true }).click();
+      await screen.getByRole("menuitem", "Supprimer ce poste", { exact: true }).click();
+    } };
     const confirmation = screen.getByRole("alertdialog", "Supprimer ce poste ?", { exact: true });
     const detailOf = (itemId: string) => `/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25&poste=${itemId}`;
 

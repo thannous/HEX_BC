@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { describeMarkCoverage } from "@/lib/takeoff/count-mark-schedule";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CHATGPT_REASONING_EFFORT_LABELS, type ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences";
 import { isTakeoffReadRefusal } from "@/components/takeoff/useTakeoffRequestActivity";
 import { TakeoffPaymentFields } from "@/components/takeoff/TakeoffPaymentFields";
 import { useTakeoffPaymentSettings } from "@/components/takeoff/useTakeoffPaymentSettings";
+import { usePosteMenuEntry } from "@/components/takeoff/item-detail/ItemDetailPosteWindow";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -28,8 +30,8 @@ type Props = { projectId: string; line: ItemDetailLine; plan: ItemDetailPlanView
   ask?: number | null };
 type Summary = { preview: ItemRemeasurePreview; command: Omit<ItemRemeasureCommand, "setting"> };
 const effects = { first: "Cette mesure donnera une première réponse au poste sur ce plan.",
-  compare: "La lecture précédente est indivisible. Vous pourrez comparer les deux lectures. Pour la remplacer, mesurez tout le plan.",
-  replace: "La nouvelle lecture remplacera la lecture précédente sur cette portée." };
+  compare: "La nouvelle mesure sera proposée à côté de la lecture actuelle.",
+  replace: "La nouvelle mesure sera proposée à côté de la lecture actuelle." };
 const states = { queued: "En attente de lecture", running: "Lecture en cours", succeeded: "Lecture terminée", failed: "Lecture échouée",
   canceled: "Lecture arrêtée", not_started: "Lecture non démarrée" };
 const failure = (error: unknown) => isTakeoffApiError(error) ? error.message : "La mesure du poste est momentanément indisponible.";
@@ -217,10 +219,12 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
   // A key's request is bounded by its dollar ceiling alone (the one the server planned it with): no token budget is announced.
   const viaKey = preview?.payment?.source === "personal_api_key";
   const keyCeilingCents = viaKey ? preview?.payment?.maxCostCents ?? payment.data?.maxCostCents : undefined;
-  return <section className="shrink-0 space-y-1 border-t border-border px-4 py-2 text-xs">
-    <Button size="xs" variant="outline" onClick={() => void show(false)}>
-      {readings?.latest?.comparisonOnly ? "Mesurer tout le plan" : "Mesurer ce poste"}
-    </Button>
+  const label = readings?.latest?.comparisonOnly ? "Mesurer tout le plan" : "Mesurer ce poste";
+  // In the « Poste sélectionné » window, the window's ⋯ menu opens the dialog; this section says what the measure asked.
+  const inWindow = usePosteMenuEntry({ id: "measure", label, run: () => show(false) });
+  const said = readFailed || (message && !open) || readings;
+  return <>{!inWindow || said ? <section className="shrink-0 space-y-1 border-t border-border px-4 py-2 text-xs">
+    {inWindow ? null : <Button size="xs" variant="outline" onClick={() => void show(false)}>{label}</Button>}
     {readFailed && <Button size="xs" variant="outline" onClick={() => setWatch((n) => n + 1)}>Actualiser le résultat</Button>}
     {message && !open ? <p role="status">{message}</p> : null}
     {readings ? <div aria-live="polite" data-testid="poste-mesure-resultat">
@@ -234,10 +238,11 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
             <Button size="xs" variant="outline" onClick={() => onOpenComparison(readings.latest!.jobId, readings.latest!.coverage![0].page)}>
               Voir les propositions de la comparaison
             </Button>
-            <p>Pour obtenir des propositions à vérifier, choisissez « Mesurer tout le plan », puis cochez « Proposer des repères à vérifier ».</p>
-          </> : <p>Mesurez tout le plan pour remplacer la lecture actuelle.</p>}
+          </> : null}
+          <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff`}>Consulter les propositions du plan</Link>
         </div>}</> : null}
     </div> : null}
+  </section> : null}
     <Dialog open={open} onOpenChange={(value) => { if (!value && !submitting.current && !unsure) { operation.current++; setOpen(false); } }}>
       <DialogContent><DialogHeader><DialogTitle>Mesurer ce poste</DialogTitle>
         <DialogDescription>{line.label} · {line.expectedUnit ?? "Unité non renseignée"} · {plan.name}</DialogDescription></DialogHeader>
@@ -256,8 +261,7 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
           {" "}Un appel par bloc sanitaire du type cité là où les schémas « TYPE » du poste sont repérés sur le plan, dans cette limite.
         </p>}
         {proposeMarks && preview?.detail?.effect === "compare" && <p>
-          Ces propositions seront en lecture seule et ne pourront pas être adoptées. Pour les vérifier, mesurez tout le plan.
-          <Button size="xs" variant="outline" disabled={busy || unsure} onClick={() => void show(false,true)}>Mesurer tout le plan</Button>
+          Ces repères seront en lecture seule. Vous pourrez les consulter et retenir la quantité du poste dans les propositions du plan.
         </p>}
         {preview ? <>
           <p>Indice du document · {preview.detail?.revision ?? "Non renseigné"}</p>
@@ -288,5 +292,5 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
               onClick={() => void confirm()}>{unsure ? "Retrouver le reçu" : payment.value.source === "personal_api_key" ? "Mesurer avec ma clé API" : "Mesurer avec mon forfait"}</Button>}</DialogFooter>
       </DialogContent>
     </Dialog>
-  </section>;
+  </>;
 }

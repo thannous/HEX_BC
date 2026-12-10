@@ -11,54 +11,63 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { formatEUR } from "@/lib/money";
+import { formatEUR, quantityAmountCents } from "@/lib/money";
+import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
 import { cn } from "@/lib/utils";
+import {
+  AssemblyArticlesPicker,
+  AssemblyCatalogueInput,
+  toCatalogueRecoveryQuery,
+} from "@/components/estimates/AssemblyCatalogueSearch";
+import {
+  createEmptyItem,
+  draftCost,
+  formatDraftCost,
+  formatHourlyRate,
+  isBlankItem,
+  linkToArticle,
+  linkToCatalogueItem,
+  MAX_ASSEMBLY_LINES,
+  metadataRecord,
+  readFiniteNumber,
+  readLineQuantity,
+  roundedArticleHoursNote,
+  toArticleLine,
+  toCountedLine,
+  toDraftItems,
+  toDraftMembers,
+  toLinkedArticle,
+  UNLINKED,
+  withoutLineHoursPerUnit,
+  type AssemblyCostType,
+  type AssemblyDraftItem,
+  type AssemblyDraftMember,
+  type AssemblyEditorArticle,
+  type AssemblyEditorInput,
+} from "@/components/estimates/assembly-editor-draft";
+import {
+  countLinesWithoutReferencePrice,
+  isArticleToChooseLine,
+  laborHoursForQuantity,
+  withLineHoursPerUnit,
+  type AssemblyLinkedArticle,
+} from "@/lib/estimates/assembly-article-link";
 import type {
-  CreateEstimateAssemblyPayload,
   EstimateAssemblyDetail,
-  EstimateAssemblyItem,
   EstimateAssemblyLaborRole,
   EstimateAssemblySummary,
   EstimateAssemblySupplyType,
 } from "@/lib/estimates/assemblies-client";
 
-export type AssemblyEditorInput = {
-  name: string;
-  description?: string | null;
-  referenceCode?: string | null;
-  unit?: string | null;
-  items: CreateEstimateAssemblyPayload["items"];
-  members: NonNullable<CreateEstimateAssemblyPayload["members"]>;
-};
-
-type AssemblyCostType = EstimateAssemblyItem["cost_type"];
-
-type AssemblyDraftItem = {
-  key: string;
-  title: string;
-  unit: string;
-  kFo: string;
-  kMo: string;
-  laborRoleId: string;
-  supplyTypeId: string;
-  defaultQuantity: string;
-  laborHours: string;
-  costType: AssemblyCostType;
-  unitCostEuros: string;
-  yieldValue: string;
-  yieldUnit: string;
-  sourceMetadata: unknown;
-};
-
-type AssemblyDraftMember = {
-  key: string;
-  childAssemblyId: string;
-  quantity: string;
-};
+export type { AssemblyEditorArticle, AssemblyEditorInput } from "@/components/estimates/assembly-editor-draft";
 
 type AssemblyEditorDialogProps = {
   isSubmitting: boolean;
   initialValue?: EstimateAssemblyDetail | null;
+  /** A new ouvrage starts with one line linked to each of these articles, at quantity 1 (« Créer un kit »). */
+  initialArticles?: ReadonlyArray<AssemblyEditorArticle>;
+  /** Why the caller could not save the ouvrage, shown in the editor that keeps its lines. */
+  error?: string | null;
   laborRoles: EstimateAssemblyLaborRole[];
   supplyTypes: EstimateAssemblySupplyType[];
   availableAssemblies?: EstimateAssemblySummary[];
@@ -91,272 +100,50 @@ function CellLabel({ htmlFor, children }: { htmlFor: string; children: React.Rea
   );
 }
 
-function createEmptyItem(sequence: number): AssemblyDraftItem {
-  return {
-    key: `item-${Date.now()}-${sequence}`,
-    title: "",
-    unit: "",
-    kFo: "1",
-    kMo: "1",
-    laborRoleId: "",
-    supplyTypeId: "",
-    defaultQuantity: "1",
-    laborHours: "0",
-    costType: "material",
-    unitCostEuros: "0",
-    yieldValue: "",
-    yieldUnit: "",
-    sourceMetadata: {},
-  };
-}
-
-function toDraftItems(
-  initialValue: EstimateAssemblyDetail | null | undefined
-): AssemblyDraftItem[] {
-  if (!initialValue) {
-    return [createEmptyItem(1)];
-  }
-
-  return initialValue.items.map((item, index) => {
-    const hasStoredLaborHours = typeof item.h_mo === "number";
-    const isLegacyLaborItem =
-      item.cost_type === "labor" && !hasStoredLaborHours;
-    const defaultQuantity = isLegacyLaborItem ? 1 : item.default_quantity;
-    const laborHours = hasStoredLaborHours
-      ? item.h_mo
-      : item.cost_type === "labor"
-        ? (item.default_quantity ?? 0)
-        : 0;
-
-    return {
-      key: `${item.id}-${index}`,
-      title: item.title ?? "",
-      unit: item.unit ?? "",
-      kFo: String(item.k_fo ?? 1),
-      kMo: String(item.k_mo ?? 1),
-      laborRoleId: item.labor_role_id ?? "",
-      supplyTypeId: item.supply_type_id ?? "",
-      defaultQuantity:
-        defaultQuantity === null || defaultQuantity === undefined
-          ? ""
-          : String(defaultQuantity),
-      laborHours: String(laborHours),
-      costType: item.cost_type ?? "material",
-      unitCostEuros: String((item.unit_cost_ht_cents ?? 0) / 100),
-      yieldValue:
-        item.yield_value === null || item.yield_value === undefined
-          ? ""
-          : String(item.yield_value),
-      yieldUnit: item.yield_unit ?? "",
-      sourceMetadata: item.source_metadata ?? {},
-    };
-  });
-}
-
-function toDraftMembers(
-  initialValue: EstimateAssemblyDetail | null | undefined
-): AssemblyDraftMember[] {
-  return (initialValue?.members ?? []).map((member, index) => ({
-    key: `${member.id}-${index}`,
-    childAssemblyId: member.child_assembly_id,
-    quantity: String(member.quantity),
-  }));
-}
-
-
-function readFiniteNumber(value: string, fallback: number) {
-  const normalized = value.trim().replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-
-function formatHourlyRate(cents: number) {
-  return `${formatEUR(cents)}/h`;
-}
-
-function computeDraftDirectCost(
-  item: AssemblyDraftItem,
-  laborRoles: EstimateAssemblyLaborRole[]
-) {
-  const quantity = Math.max(readFiniteNumber(item.defaultQuantity, 0), 0);
-  const laborHours = Math.max(readFiniteNumber(item.laborHours, 0), 0);
-  const unitCostCents = Math.round(
-    Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100
-  );
-  const supplyCostCents =
-    item.costType === "labor"
-      ? 0
-      : Math.round(
-          quantity *
-            unitCostCents *
-            Math.max(readFiniteNumber(item.kFo, 1), 0)
-        );
-  const selectedLaborRateCents =
-    laborRoles.find((role) => role.id === item.laborRoleId)?.hourly_rate_cents ??
-    (item.costType === "labor" ? unitCostCents : 0);
-  const laborCostCents = Math.round(
-    laborHours *
-      selectedLaborRateCents *
-      Math.max(readFiniteNumber(item.kMo, 1), 0)
-  );
-
-  return supplyCostCents + laborCostCents;
-}
-
-type AssemblyCatalogueInputProps = {
-  id: string;
-  className: string;
-  value: string;
-  searchEnabled: boolean;
-  onChange: (value: string) => void;
-  onSelect: (item: CatalogueItem) => void;
-};
-
-function formatCatalogueOptionLabel(item: CatalogueItem) {
-  const details = [item.reference, item.unit]
-    .filter((value): value is string => Boolean(value?.trim()))
-    .join(" · ");
-  const price =
-    typeof item.unit_price_cents === "number"
-      ? formatEUR(item.unit_price_cents)
-      : null;
-  return [details, price].filter(Boolean).join(" · ");
-}
-
-function toCatalogueRecoveryQuery(title: string) {
-  return title
-    .replace(/[%_,]/g, " ")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 3)
-    .join(" ");
-}
-
-function AssemblyCatalogueInput({
-  id,
-  className,
-  value,
-  searchEnabled,
-  onChange,
-  onSelect,
-}: AssemblyCatalogueInputProps) {
-  const [suggestions, setSuggestions] = useState<CatalogueItem[]>([]);
-  const [resolvedQuery, setResolvedQuery] = useState("");
-  const [isFocused, setIsFocused] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const listId = `${id}-catalogue-list`;
-  const hintId = `${id}-catalogue-hint`;
-  const normalizedQuery = value.trim();
-  const canSearch = searchEnabled && isFocused && normalizedQuery.length >= 2;
-  const visibleSuggestions =
-    canSearch && resolvedQuery === normalizedQuery ? suggestions : [];
-  const visibleError =
-    canSearch && resolvedQuery === normalizedQuery ? searchError : null;
-
-  useEffect(() => {
-    if (!canSearch) return;
-
-    const query = normalizedQuery;
-    const abortController = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      setIsLoading(true);
-      setSearchError(null);
-      const searchParams = new URLSearchParams({
-        search: query,
-        limit: "8",
-        // TI-690: an exact match prices the component without a click; a draft article must not.
-        validated_only: "true",
-      });
-
-      void fetchApi<{ items: CatalogueItem[] }>(
-        `/api/catalogue?${searchParams.toString()}`,
-        { signal: abortController.signal }
-      )
-        .then((payload) => {
-          setSuggestions(payload.items ?? []);
-          setResolvedQuery(query);
-        })
-        .catch((error: unknown) => {
-          if (abortController.signal.aborted) return;
-          setSuggestions([]);
-          setResolvedQuery(query);
-          setSearchError(
-            error instanceof Error
-              ? error.message
-              : "Impossible de rechercher dans le catalogue."
-          );
-        })
-        .finally(() => {
-          if (!abortController.signal.aborted) setIsLoading(false);
-        });
-    }, 300);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-      abortController.abort();
-    };
-  }, [canSearch, normalizedQuery]);
-
+/** Under a linked line's designation: its article, « Prix de référence » or « Sans prix de référence », « Délier ». */
+function LinkedArticleNote({
+  article,
+  lineNumber,
+  disabled,
+  onUnlink,
+}: {
+  article: AssemblyLinkedArticle | null;
+  lineNumber: number;
+  disabled: boolean;
+  onUnlink: () => void;
+}) {
+  const missing = article !== null && !article.has_reference_price;
   return (
-    <>
-      <Input
-        id={id}
-        size="sm"
-        className={className}
-        value={value}
-        list={searchEnabled ? listId : undefined}
-        aria-describedby={searchEnabled ? hintId : undefined}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => setIsFocused(false)}
-        onChange={(event) => {
-          const nextValue = event.target.value;
-          onChange(nextValue);
-          const exactMatch = visibleSuggestions.find(
-            (suggestion) =>
-              suggestion.designation.trim().toLocaleLowerCase("fr") ===
-              nextValue.trim().toLocaleLowerCase("fr")
-          );
-          if (exactMatch) onSelect(exactMatch);
-        }}
-        placeholder={
-          searchEnabled ? "Rechercher une désignation" : "Désignation"
-        }
-        autoComplete="off"
-      />
-      {searchEnabled ? (
-        <>
-          <datalist id={listId}>
-            {visibleSuggestions.map((suggestion) => (
-              <option
-                key={suggestion.id}
-                value={suggestion.designation}
-                label={formatCatalogueOptionLabel(suggestion)}
-              />
-            ))}
-          </datalist>
-          <span id={hintId} className="sr-only">
-            Saisissez au moins 2 caractères pour rechercher dans le catalogue.
-          </span>
-          <span className="sr-only" aria-live="polite">
-            {canSearch && isLoading
-              ? "Recherche catalogue en cours."
-              : visibleError
-                ? visibleError
-                : visibleSuggestions.length > 0
-                  ? `${visibleSuggestions.length} suggestion${visibleSuggestions.length > 1 ? "s" : ""} catalogue.`
-                  : ""}
-          </span>
-        </>
-      ) : null}
-    </>
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 pb-1 text-xs text-muted-foreground">
+      <span className="font-mono">{article?.reference ?? "Article lié"}</span>
+      {missing ? (
+        <span className="font-medium text-warning">Sans prix de référence</span>
+      ) : (
+        <span>
+          Prix de référence
+          {article ? ` ${formatEUR(article.unit_price_cents)}` : ""}
+        </span>
+      )}
+      {article && !article.is_active ? <span>Article archivé</span> : null}
+      <Button
+        variant="link"
+        size="xs"
+        className="text-xs"
+        onClick={onUnlink}
+        disabled={disabled}
+        aria-label={`Délier l’article de la ligne ${lineNumber}`}
+      >
+        Délier
+      </Button>
+    </div>
   );
 }
 
 export function AssemblyEditorDialog({
   isSubmitting,
   initialValue,
+  initialArticles,
+  error = null,
   laborRoles,
   supplyTypes,
   availableAssemblies = [],
@@ -375,8 +162,11 @@ export function AssemblyEditorDialog({
     () => initialValue?.unit ?? ""
   );
   const [items, setItems] = useState<AssemblyDraftItem[]>(() =>
-    toDraftItems(initialValue)
+    !initialValue && initialArticles && initialArticles.length > 0
+      ? initialArticles.map((article, index) => toArticleLine(article, index + 1, { laborRoles, supplyTypes }))
+      : toDraftItems(initialValue)
   );
+  const [isArticlesPickerOpen, setIsArticlesPickerOpen] = useState(false);
   const [members, setMembers] = useState<AssemblyDraftMember[]>(() =>
     toDraftMembers(initialValue)
   );
@@ -391,6 +181,7 @@ export function AssemblyEditorDialog({
       .filter(
         ({ item }) =>
           item.costType !== "labor" &&
+          !item.productId &&
           readFiniteNumber(item.unitCostEuros, 0) === 0 &&
           item.title.trim().length >= 2
       );
@@ -424,12 +215,7 @@ export function AssemblyEditorDialog({
           ) {
             return null;
           }
-          return {
-            index,
-            item,
-            catalogueItem: exactMatch,
-            unitPriceCents: exactMatch.unit_price_cents,
-          };
+          return { index, item, catalogueItem: exactMatch };
         } catch {
           return null;
         }
@@ -441,16 +227,19 @@ export function AssemblyEditorDialog({
           const recovery = recoveries.find((entry) => entry?.index === index);
           if (
             !recovery ||
+            item.productId ||
             item.title.trim().toLocaleLowerCase("fr") !==
               recovery.item.title.trim().toLocaleLowerCase("fr") ||
             readFiniteNumber(item.unitCostEuros, 0) !== 0
           ) {
             return item;
           }
+          // The exact designation names the article: the line is linked to it, its title and unit kept.
           return {
             ...item,
+            ...linkToArticle(item, toLinkedArticle(recovery.catalogueItem)),
+            title: item.title,
             unit: item.unit || recovery.catalogueItem.unit?.trim() || "",
-            unitCostEuros: String(recovery.unitPriceCents / 100),
           };
         })
       );
@@ -463,6 +252,7 @@ export function AssemblyEditorDialog({
   }, [initialValue]);
 
   const modalTitle = isEditMode ? "Modifier l'ouvrage" : "Nouvel ouvrage";
+  const linesWithoutReferencePrice = countLinesWithoutReferencePrice(items.map(toCountedLine));
   const assemblyMetricsById = useMemo(() => {
     const metrics = new Map<
       string,
@@ -487,23 +277,23 @@ export function AssemblyEditorDialog({
     return metrics;
   }, [availableAssemblies, initialValue]);
 
-  const directCostCents = useMemo(
-    () =>
-      items.reduce(
-        (total, item) => total + computeDraftDirectCost(item, laborRoles),
-        0
-      ) +
-      members.reduce((total, member) => {
-        const quantity = Math.max(readFiniteNumber(member.quantity, 0), 0);
-        return (
-          total +
-          quantity *
-            (assemblyMetricsById.get(member.childAssemblyId)
-              ?.directCostCents ?? 0)
-        );
-      }, 0),
-    [assemblyMetricsById, items, laborRoles, members]
-  );
+  const lineCosts = useMemo(() => {
+    const rates = new Map(laborRoles.map((role) => [role.id, role.hourly_rate_cents]));
+    return items.map((item) => draftCost(() => computeAssemblyMetrics([{
+      default_quantity: readFiniteNumber(item.defaultQuantity, 0),
+      unit_cost_ht_cents: Math.round(readFiniteNumber(item.unitCostEuros, 0) * 100),
+      cost_type: item.costType,
+      h_mo: readFiniteNumber(item.laborHours, 0),
+      k_fo: readFiniteNumber(item.kFo, 1),
+      k_mo: readFiniteNumber(item.kMo, 1),
+      labor_role_id: item.laborRoleId || null,
+    }], rates).directCostCents));
+  }, [items, laborRoles]);
+  const memberCosts = members.map((member) => draftCost(() => quantityAmountCents(
+    Math.max(readFiniteNumber(member.quantity, 0), 0),
+    assemblyMetricsById.get(member.childAssemblyId)?.directCostCents ?? 0
+  )));
+  const directCostCents = [...lineCosts, ...memberCosts].reduce((total, cost) => total + cost, 0);
   const laborHours = useMemo(
     () =>
       items.reduce(
@@ -531,7 +321,8 @@ export function AssemblyEditorDialog({
   }
 
   function updateCostType(index: number, costType: AssemblyCostType) {
-    updateItem(index, { costType });
+    // A labour line carries an hourly rate, never an article price: it is unlinked.
+    updateItem(index, costType === "labor" ? { costType, ...UNLINKED } : { costType });
   }
 
   function addItem() {
@@ -539,6 +330,17 @@ export function AssemblyEditorDialog({
       ...previous,
       createEmptyItem(previous.length + 1),
     ]);
+  }
+
+  function addArticles(articles: ReadonlyArray<AssemblyEditorArticle>) {
+    setItems((previous) => {
+      const kept = previous.filter((item) => !isBlankItem(item));
+      return [
+        ...kept,
+        ...articles.map((article, index) => toArticleLine(article, kept.length + index + 1, { laborRoles, supplyTypes })),
+      ];
+    });
+    setIsArticlesPickerOpen(false);
   }
 
   function removeItem(index: number) {
@@ -582,7 +384,7 @@ export function AssemblyEditorDialog({
       setValidationError("Le nom de l'ouvrage est obligatoire.");
       return;
     }
-    if (items.length > 50) {
+    if (items.length > MAX_ASSEMBLY_LINES) {
       setValidationError("L'ouvrage ne peut pas contenir plus de 50 lignes.");
       return;
     }
@@ -632,7 +434,11 @@ export function AssemblyEditorDialog({
           ? Math.max(readFiniteNumber(item.yieldValue, 0), 0)
           : null,
         yieldUnit: item.yieldUnit.trim() || null,
-        sourceMetadata: item.sourceMetadata,
+        // Hours from the article's hours per unit: the line keeps them, which its hours may only round.
+        sourceMetadata: item.productId !== null && item.laborHoursPerUnit !== null
+          ? withLineHoursPerUnit(metadataRecord(item.sourceMetadata), item.laborHoursPerUnit)
+          : item.sourceMetadata,
+        productId: item.productId,
       });
     }
 
@@ -737,7 +543,7 @@ export function AssemblyEditorDialog({
                 Coût direct estimé
               </dt>
               <dd className="text-base font-semibold tabular-nums text-foreground">
-                {formatEUR(directCostCents)}
+                {formatDraftCost(directCostCents)}
               </dd>
             </div>
             <div>
@@ -757,6 +563,11 @@ export function AssemblyEditorDialog({
               <dd className="text-base font-semibold text-foreground">
                 {items.length} ligne(s) · {members.length} sous-ouvrage(s)
               </dd>
+              {linesWithoutReferencePrice > 0 ? (
+                <dd className="text-sm font-medium text-warning">
+                  {linesWithoutReferencePrice} {linesWithoutReferencePrice > 1 ? "lignes" : "ligne"} sans prix de référence
+                </dd>
+              ) : null}
             </div>
           </dl>
 
@@ -812,16 +623,30 @@ export function AssemblyEditorDialog({
                         searchEnabled={!isLabor}
                         onChange={(title) => updateItem(index, { title })}
                         onSelect={(suggestion) =>
-                          updateItem(index, {
-                            title: suggestion.designation,
-                            unit: suggestion.unit?.trim() || item.unit,
-                            unitCostEuros:
-                              typeof suggestion.unit_price_cents === "number"
-                                ? String(suggestion.unit_price_cents / 100)
-                                : item.unitCostEuros,
-                          })
+                          updateItem(index, linkToCatalogueItem(item, suggestion, { laborRoles, supplyTypes }))
                         }
                       />
+                      {item.productId ? (
+                        <LinkedArticleNote
+                          article={item.linkedArticle}
+                          lineNumber={index + 1}
+                          disabled={isSubmitting}
+                          onUnlink={() => updateItem(index, UNLINKED)}
+                        />
+                      ) : null}
+                      {isArticleToChooseLine(toCountedLine(item)) ? (
+                        <p className="px-2 pb-1 text-xs font-medium text-warning">
+                          Article à choisir : liez la ligne à un article du catalogue ou saisissez son coût.
+                        </p>
+                      ) : null}
+                      {roundedArticleHoursNote(item) ? (
+                        <p className="px-2 pb-1 text-xs font-medium text-warning">{roundedArticleHoursNote(item)}</p>
+                      ) : null}
+                      {item.articleRoleNotTaken && item.laborRoleId === "" ? (
+                        <p className="px-2 pb-1 text-xs font-medium text-warning">
+                          Rôle de main-d’œuvre de l’article non repris : il n’est pas dans votre liste. Choisissez un rôle.
+                        </p>
+                      ) : null}
                     </div>
 
                     <div>
@@ -865,30 +690,61 @@ export function AssemblyEditorDialog({
                         className={CELL_NUMBER_CLASS}
                         type="number"
                         min={0}
-                        step="0.01"
+                        step="any"
                         value={item.defaultQuantity}
-                        onChange={(event) =>
-                          updateItem(index, {
-                            defaultQuantity: event.target.value,
-                          })
-                        }
+                        onChange={(event) => {
+                          const defaultQuantity = event.target.value;
+                          // Hours copied from the article follow the quantity until they are typed.
+                          updateItem(
+                            index,
+                            item.laborHoursPerUnit === null
+                              ? { defaultQuantity }
+                              : {
+                                  defaultQuantity,
+                                  laborHours: String(
+                                    laborHoursForQuantity(item.laborHoursPerUnit, readLineQuantity({ defaultQuantity })).hours
+                                  ),
+                                }
+                          );
+                        }}
                       />
                     </div>
 
                     <div>
-                      <CellLabel htmlFor={`${rowPrefix}-unit-cost`}>Prix de revient FO (€)</CellLabel>
-                      <Input
-                        id={`${rowPrefix}-unit-cost`}
-                        size="sm"
-                        className={cn(CELL_NUMBER_CLASS, FO_TINT_CLASS)}
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={item.unitCostEuros}
-                        onChange={(event) =>
-                          updateItem(index, { unitCostEuros: event.target.value })
-                        }
-                      />
+                      {item.productId ? (
+                        <>
+                          <CellLabel htmlFor={`${rowPrefix}-unit-cost`}>Prix de référence</CellLabel>
+                          <output
+                            id={`${rowPrefix}-unit-cost`}
+                            aria-label={`Prix de référence de la ligne ${index + 1}`}
+                            className={cn(
+                              "flex h-9 items-center justify-end whitespace-nowrap rounded-control px-2 text-right text-sm tabular-nums ring-1 ring-inset ring-info-border lg:h-10 lg:rounded-none lg:ring-0",
+                              FO_TINT_CLASS,
+                              item.linkedArticle && !item.linkedArticle.has_reference_price && "text-warning"
+                            )}
+                          >
+                            {item.linkedArticle && !item.linkedArticle.has_reference_price
+                              ? "Sans prix"
+                              : formatEUR(Math.round(readFiniteNumber(item.unitCostEuros, 0) * 100))}
+                          </output>
+                        </>
+                      ) : (
+                        <>
+                          <CellLabel htmlFor={`${rowPrefix}-unit-cost`}>Prix de revient FO (€)</CellLabel>
+                          <Input
+                            id={`${rowPrefix}-unit-cost`}
+                            size="sm"
+                            className={cn(CELL_NUMBER_CLASS, FO_TINT_CLASS)}
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={item.unitCostEuros}
+                            onChange={(event) =>
+                              updateItem(index, { unitCostEuros: event.target.value })
+                            }
+                          />
+                        </>
+                      )}
                     </div>
 
                     <div>
@@ -918,10 +774,13 @@ export function AssemblyEditorDialog({
                         className={cn(CELL_NUMBER_CLASS, FO_TINT_CLASS)}
                         type="number"
                         min={0}
-                        step="0.01"
+                        step="any"
                         value={item.kFo}
                         onChange={(event) =>
-                          updateItem(index, { kFo: event.target.value })
+                          updateItem(index, {
+                            kFo: event.target.value,
+                            sourceMetadata: { ...metadataRecord(item.sourceMetadata), k_fo_manual: event.target.value !== "" },
+                          })
                         }
                       />
                     </div>
@@ -934,11 +793,14 @@ export function AssemblyEditorDialog({
                         className={cn(CELL_NUMBER_CLASS, MO_TINT_CLASS)}
                         type="number"
                         min={0}
-                        step="0.01"
+                        step="any"
                         value={item.laborHours}
                         onChange={(event) =>
                           updateItem(index, {
                             laborHours: event.target.value,
+                            laborHoursPerUnit: null,
+                            // Typed hours: the hours per unit they came from are no longer the line's.
+                            sourceMetadata: withoutLineHoursPerUnit(item.sourceMetadata),
                           })
                         }
                       />
@@ -972,7 +834,7 @@ export function AssemblyEditorDialog({
                         className={cn(CELL_NUMBER_CLASS, MO_TINT_CLASS)}
                         type="number"
                         min={0}
-                        step="0.01"
+                        step="any"
                         value={item.kMo}
                         onChange={(event) =>
                           updateItem(index, { kMo: event.target.value })
@@ -985,7 +847,7 @@ export function AssemblyEditorDialog({
                         Coût direct de la ligne
                       </span>
                       <output className="flex h-9 items-center justify-end whitespace-nowrap rounded-control bg-surface-subtle px-2 text-right text-sm font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border lg:h-10 lg:rounded-none lg:ring-0">
-                        {formatEUR(computeDraftDirectCost(item, laborRoles))}
+                        {formatDraftCost(lineCosts[index])}
                       </output>
                     </div>
                     <Button
@@ -1003,16 +865,35 @@ export function AssemblyEditorDialog({
             </div>
           </div>
 
-          <div>
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               leftIcon={<PlusIcon aria-hidden="true" />}
               onClick={addItem}
-              disabled={isSubmitting || items.length >= 50}
+              disabled={isSubmitting || items.length >= MAX_ASSEMBLY_LINES}
             >
               Ajouter une ligne
             </Button>
+            {isArticlesPickerOpen ? null : (
+              <Button
+                variant="outline"
+                leftIcon={<PlusIcon aria-hidden="true" />}
+                onClick={() => setIsArticlesPickerOpen(true)}
+                disabled={isSubmitting || items.filter((item) => !isBlankItem(item)).length >= MAX_ASSEMBLY_LINES}
+              >
+                Ajouter plusieurs articles
+              </Button>
+            )}
           </div>
+
+          {isArticlesPickerOpen ? (
+            <AssemblyArticlesPicker
+              room={MAX_ASSEMBLY_LINES - items.filter((item) => !isBlankItem(item)).length}
+              disabled={isSubmitting}
+              onAdd={addArticles}
+              onClose={() => setIsArticlesPickerOpen(false)}
+            />
+          ) : null}
 
           <section className="rounded-control border border-border bg-surface-subtle p-4">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
@@ -1051,14 +932,6 @@ export function AssemblyEditorDialog({
                     !availableAssemblies.some(
                       (candidate) => candidate.id === storedChild.id
                     );
-                  const metrics = assemblyMetricsById.get(
-                    member.childAssemblyId
-                  );
-                  const memberCost = Math.round(
-                    Math.max(readFiniteNumber(member.quantity, 0), 0) *
-                      (metrics?.directCostCents ?? 0)
-                  );
-
                   return (
                     <div
                       key={member.key}
@@ -1127,7 +1000,7 @@ export function AssemblyEditorDialog({
                       <div className="grid gap-2">
                         <span className="text-sm font-medium">Coût intégré</span>
                         <output className="flex h-(--density-input-h) items-center justify-end rounded-control bg-surface-subtle px-4 font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border">
-                          {formatEUR(memberCost)}
+                          {formatDraftCost(memberCosts[index])}
                         </output>
                       </div>
                       <Button
@@ -1146,7 +1019,7 @@ export function AssemblyEditorDialog({
             )}
           </section>
 
-          {validationError ? <Alert variant="danger">{validationError}</Alert> : null}
+          {validationError || error ? <Alert variant="danger">{validationError ?? error}</Alert> : null}
         </form>
 
         <DialogFooter className="mt-0 shrink-0 border-t border-border px-card py-section-y">

@@ -86,7 +86,7 @@ function renderImport(dock?: Partial<React.ContextType<typeof AssistantDockConte
   );
   return render(dock ? <AssistantDockContext.Provider value={{
     register: () => () => undefined, workbookControls: null, workbookActive: false,
-    setShellTarget: () => undefined, setWorkspacePlace: () => undefined, setWorkspaceEntry: () => undefined, setWorkbookStatus: () => undefined, openWorkbook: () => undefined, ...dock,
+    setShellTarget: () => undefined, setStatusTarget: () => undefined, setWorkspacePlace: () => undefined, setWorkspaceEntry: () => undefined, setWorkbookStatus: () => undefined, openWorkbook: () => undefined, ...dock,
   }}>{page}</AssistantDockContext.Provider> : page);
 }
 

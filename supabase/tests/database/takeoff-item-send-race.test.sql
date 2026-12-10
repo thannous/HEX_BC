@@ -31,6 +31,7 @@ create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
+\ir ../fixtures/historical-takeoff-answers.sql
 
 create function pg_temp.f(n integer) returns uuid language sql immutable as $$
   select ('d5800000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
@@ -1257,6 +1258,7 @@ select is((select x.claimed from extensions.dblink('race_setup', replace(pg_temp
   pg_temp.f(1120)::text)) as x(claimed bigint)), 1::bigint, 'claimed');
 select is((select split_part(x.answer, ':', 2) from extensions.dblink('race_setup', pg_temp.republish_sql(20, 930)) as x(answer text)),
   'false', 'published');
+select extensions.dblink_exec('race_setup', pg_temp.historical_answer_chain_sql(pg_temp.f(1120)));
 -- Its plan as far as the lease is read (a well-formed plan of this job on V1 as it is now; what follows the lease is not
 -- reached): the parts compared later need not match.
 insert into plans select '20-late', jsonb_set(jsonb_set(body, '{job_id}', to_jsonb(pg_temp.f(1120))), '{dependencies,stamps,destination}',
@@ -1417,6 +1419,7 @@ select is((select x.claimed from extensions.dblink('race_setup', replace(pg_temp
 select is((select split_part(x.answer, ':', 2) from extensions.dblink('race_setup', replace(replace(pg_temp.publish_sql(20, 940),
   pg_temp.job(20)::text, pg_temp.f(1220)::text), pg_temp.f(820)::text, pg_temp.f(890)::text)) as x(answer text)), 'false',
   'published');
+select extensions.dblink_exec('race_setup', pg_temp.historical_answer_chain_sql(pg_temp.f(1220)));
 select is(extensions.dblink_exec('race_setup', format($rules$update public.takeoff_items set rules_stale = false,
   rules_evaluated_at = now(), rule_results = '[]'::jsonb where job_id = %L$rules$, pg_temp.f(1220))), 'UPDATE 1',
   'its rules are evaluated');
@@ -1560,6 +1563,15 @@ begin
           jsonb_set(empty_answer,'{item_id}',to_jsonb(pg_temp.f(311)))) end,'[]',
       '{"extracted_json":{},"warnings":[],"tables":[],"provider_meta":{},"token_count":10,"cost_cents":0,"duration_ms":5}',
       case when typed then '[]'::jsonb else jsonb_build_array(row_) end);
+    -- Today's partial reread must leave the established answer current. The send below
+    -- also has to refuse an indivisible total on estimates that predate that publication rule.
+    if fault = 'source_working_partial' and not exists (
+      select from public.takeoff_item_answers a join revision_mark_request old on true
+      join public.takeoff_item_answers prior on prior.id = old.answer_id
+      where a.job_id = job_ and a.item_id = item_ and a.comparison_only
+        and a.replaces_answer_id is null and private.takeoff_count_answer_is_current(prior)
+    ) then raise exception 'partial reread displaced the established count'; end if;
+    execute pg_temp.historical_answer_chain_sql(job_);
     update public.takeoff_items set rules_stale = false,rules_evaluated_at = now(),rule_results = '[]' where job_id = job_;
     perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',actor_)::text,true);
     perform set_config('request.jwt.claim.sub',actor_::text,true);
@@ -1695,6 +1707,10 @@ begin
   exception when sqlstate 'Z1000' then null;
   end;
   return record_;
+exception when others then
+  -- Report a failed case to pgTAP and let this file clean up its committed dblink fixtures.
+  raise warning 'followup_scope(%, %, %, %) failed [%]: %', pages_, source_, fault, prior_, sqlstate, sqlerrm;
+  return jsonb_build_object('fixture_error', sqlerrm, 'sqlstate', sqlstate);
 end;
 $$;
 select is(pg_temp.followup_scope(array[1,2,3,4,5,6,7,8,9],'measured','source_working'),

@@ -370,7 +370,8 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
           } else void ask({ box }, { at: null, framed: true, quiet: false, barShown: true });
         }} /> : null}
       {overlay ? createPortal(edges, overlay) : null}
-      {!barMounted ? null : slot ? createPortal(bar, slot) : overlay ? createPortal(bar, overlay) : null}
+      {/* A bar with nothing to say is not shown: an empty paper strip over the plan read as a broken tool. */}
+      {!barMounted || !status ? null : slot ? createPortal(bar, slot) : overlay ? createPortal(bar, overlay) : null}
     </>
   );
 }

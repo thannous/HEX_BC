@@ -61,6 +61,10 @@ describe("unitFromDesignationEnd", () => {
     "Coude fileté mâle (m)",
     "Té égal (T)",
     "Mamelon/m",
+    // A word glued to the slash makes one token: a unit written out in full there is a word of the designation.
+    "Carnet de soudure : ID sur plan 2D, identification soudeur, date/heure",
+    "Relevé jour/heure",
+    "Raccord laiton/pièce",
     // « le » or « par » followed by anything but a unit.
     "Tube PER 16 le long",
     "Vendu par lot",

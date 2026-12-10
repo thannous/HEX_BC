@@ -28,6 +28,8 @@ import {
   ensureSupplyTypeIsValid,
   ensureSupplierPriceIsValid,
   ensureProductIsValid,
+  resolveKitLineTariffPrice,
+  selectedKitLineTariff,
   resolveLaborRateCents,
 } from "@/lib/estimates/item-write-context";
 import {
@@ -45,6 +47,7 @@ import {
   resolveEstimateEngineVersion,
 } from "@/lib/estimates/calc-engine-version";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
+import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 
 
 import { type UpdateEstimateItemInput } from "@/lib/estimates/schemas";
@@ -193,7 +196,7 @@ export async function updateEstimateItem(
     };
   }
 
-  resolveCalcEngineVersion(version);
+  const engine = resolveCalcEngineVersion(version);
   const preparedLine = prepareEstimateLineUpdate({
     input, currentItem, versionTaxRateBp: version.tax_rate_bp, aidRegex,
   });
@@ -227,17 +230,20 @@ export async function updateEstimateItem(
     }
   }
 
+  const supplierPriceId = fields.selected_supplier_price_id?.toLowerCase() ?? null;
+  const kitTariffId = selectedKitLineTariff(currentItem, input);
+
   const [
     laborRateLegacyCents,
     laborRateAtelierCents,
     laborRateChantierCents,
+    kitTariffPrice,
   ] = await Promise.all([
     (async () => {
       await Promise.all([
         ensureCategoryIsValid(supabase, fields.category_id, context, project.user_id),
         ensureSupplyTypeIsValid(supabase, fields.supply_type_id, context),
         ensureProductIsValid(supabase, fields.product_id, context),
-        ensureSupplierPriceIsValid(supabase, fields.selected_supplier_price_id, context),
       ]);
       return resolveLaborRateCents(
         supabase,
@@ -258,8 +264,18 @@ export async function updateEstimateItem(
       context,
       project.user_id
     ),
+    kitTariffId
+      ? resolveKitLineTariffPrice({
+        supabase, tenantId, supplierPriceId: kitTariffId, productId: fields.product_id,
+        lineUnit: estimateLineUnit(fields, engine), currency: version.currency ?? null,
+      })
+      : ensureSupplierPriceIsValid(supabase, supplierPriceId, context),
   ]);
 
+  if (kitTariffPrice !== undefined) {
+    fields.unit_price_ht_cents = kitTariffPrice;
+    batchPatch.unit_price_ht_cents = kitTariffPrice;
+  }
   if (isConvertingSectionToLine) {
     return { ...await batchWrite(), converted_from_item_type: "section" as const };
   }
