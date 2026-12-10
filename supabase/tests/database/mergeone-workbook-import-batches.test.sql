@@ -438,5 +438,15 @@ select is((select jsonb_build_array(labor_hours_per_unit, labor_role_id, default
     from public.products where id = pg_temp.u('101')),
   '[null, null, null, null]'::jsonb, 'Blank: explicit null clears all four values');
 
+-- A six-metre purchase bar cannot be relabelled as a metre while retaining its conversion.
+update public.supplier_pricebook set unit = 'barre', unit_price_cents = 6000, estimate_unit_code = 'ml',
+  estimate_units_per_purchase_unit = 6, purchase_rounding = 'ceil' where id = pg_temp.fx('price_existing');
+select is(pg_temp.mw_json('engineer_1', pg_temp.mw_import_sql('tenant_a', jsonb_build_object('price_updates',
+    jsonb_build_array((pg_temp.mw_payload()->'price_updates'->0) || '{"unit":"ml","unit_price_cents":1000}'::jsonb))))->>'error',
+  'P0001 MERGEONE_WORKBOOK_CHANGED', 'N: the RPC refuses a change of purchase unit with a saved conversion');
+select is((select jsonb_build_array(unit_price_cents, unit, estimate_units_per_purchase_unit)
+    from public.supplier_pricebook where id = pg_temp.fx('price_existing')), '[6000, "barre", 6]'::jsonb,
+  'N: the tariff keeps the price, unit and conversion of the complete bar');
+
 select * from finish();
 rollback;
