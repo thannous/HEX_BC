@@ -31,6 +31,7 @@ import { PosteHighlightLayer, usePosteHighlight, usePosteHighlightSelection, use
 import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
+import { PipeProposalLayer } from "./PipeProposalLayer";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { PlanPickWindows, PlanShapesLayer, PlanShapesScope } from "@/components/takeoff/plan-shapes";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
@@ -1204,6 +1205,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const highlightAnswer = showItem && marksAnswer && (isTakeoffCountUnit(line?.expectedUnit) || isTakeoffCountUnit(marksMeasure?.unit))
     ? marksAnswer : null;
   // « Trouver dans les pièces » (the highlight's bar) opens « Mesurer ce poste » with its mark proposals ticked.
+  const openPipe = useRef<(() => void) | null>(null);
   const [measureAsk, setMeasureAsk] = useState<number | null>(null);
   const highlightLocate = useMemo(() => answer && line ? { projectId, locatable: locatableObservations(answer, line.expectedUnit).length > 0 }
     : undefined, [answer, line, projectId]);
@@ -1419,6 +1421,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   function renderWorkspace({ search: planSearch, pageCount, planAreasVerified, planAreasWrongCopy }: ItemPlanWorkspace) {
     const planAreas = planAreasVerified ? handPlan?.planAreas : undefined;
     const scopedHandTarget = !hasPlanAreas || planAreasVerified ? handTarget : null;
+    const pipeAvailable = process.env.NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS === "1" && showItem && !hideItem && !blocked && !hasPlanAreas && scopedHandTarget;
+    const onPipe = pipeAvailable ? () => openPipe.current?.() : undefined;
     // The windows' rail buttons, and from 64rem the zone of tabs under the list and the poste (ItemDetailEndColumn).
     const windows = itemDetailWindows(panels, { toDecide, posteWarning: posteTag?.variant === "warning" ? posteTag.label : null,
       findings: reviewFindingsCount ?? 0, has: { postes: Boolean(postesPanel), poste: Boolean(postePanel),
@@ -1489,6 +1493,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       {layersSheet ? <AlreadyTakenLayer frame={frame} itemId={itemId} onOpenItem={openItemOnSheet} /> : null}
                       <Fragment key={itemId}>
                         <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
+                        {pipeAvailable && <PipeProposalLayer openRef={openPipe}
+                          key={JSON.stringify([viewerKey, projectId, itemId, scopedHandTarget.plan, frame.page])} frame={frame} />}
                         <HandMeasuresLayer frame={frame} /><PlanShapesLayer frame={frame} />
                         {/* Over the tracés: the part of a run a band leaves out is drawn dashed on it. */}
                         <SharedBandsLayer frame={frame} />
@@ -1554,14 +1560,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan>}
                 endRail={windows.main.length || windows.context.length || showItem || addPoste || (analysis && reviewAction)
                   ? <ItemDetailWindowsRail main={windows.main} tools={showItem} context={windows.context}
-                    actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} />, send: analysis ? reviewAction?.("rail") : null,
+                    actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />, send: analysis ? reviewAction?.("rail") : null,
                       steps: blocked || hideItem || !position ? null : { ...position, previous: position.index > 0,
                         next: position.index + 1 < (analysis ? navigationTotal : position.total), onStep: (step) => void move(step) } }} /> : null}
                 onNarrowChange={setNarrow} keepPanels
                 bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
-                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={<ItemDetailActionsMenu shown roomHref={roomHref} surfaceHref={surfaceHref} />} />}</WithItemPlan> : null} />
+                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={<ItemDetailActionsMenu shown roomHref={roomHref} surfaceHref={surfaceHref} onPipe={onPipe} />} />}</WithItemPlan> : null} />
             </ItemDetailWindowTabsScope>
             </CountSymbolReviewReader>
               </PlanLayersScope>

@@ -83,6 +83,9 @@ export type HandPick = {
   /** The stroke finished, waiting for the choice; null while drawing or without a stroke. */
   picked: TracePicked | null;
   /** Lays the stroke picked as a tracé of the poste named (any poste of the list), then reads the tracés again. */
+  preparePipe: () => void;
+  pipeValue: (points: PlanTracePoint[]) => PlanTraceValue | null;
+  stagePipe: (points: PlanTracePoint[], pipe: NonNullable<TracePicked["pipe"]>) => boolean;
   attach: (itemId: string) => Promise<TracePickAttach>;
   /** Let go of the stroke picked without writing anything; « Rétablir » brings it back for a few seconds. */
   erase: () => void;

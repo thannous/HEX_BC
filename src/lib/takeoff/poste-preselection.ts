@@ -184,6 +184,12 @@ function printedSizes(text: string) {
   return [...new Set([...inches.sizes, ...others])];
 }
 
+/** A reducer may print two explicit DNs even when neither is in the material's catalogue. */
+export function hasConflictingNominalSizes(text: string) {
+  const values = printedSizes(text).filter(size => size.startsWith("DN ")).map(size => Number(size.slice(3).replace(",", ".")));
+  return new Set(values).size > 1;
+}
+
 /**
  * A network and the confounded one that holds it: EU or EV and EU/EV printed together, a supply or a return and its
  * network both ways (CHW-S and CHW). EU and EV, or a supply and its return, are two networks.

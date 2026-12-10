@@ -1319,14 +1319,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (busy) return { ok: false, message: SAY.busy };
     const at = identity;
     let command = pickFailed.current?.itemId === to ? pickFailed.current.command : commandOf([{ type: "add", id: newKey(), item_id: to,
-      kind: held.kind, origin: "hand", points: [...held.points] }]);
+      kind: held.kind, origin: held.pipe ? "drawing" : "hand", points: [...held.points] }]);
     if (!command) return { ok: false, message: SAY.noPage };
     const added = command.gestures[0]!.type === "add" ? command.gestures[0]!.id : "";
     setBusy(true);
     const done = async (): Promise<TracePickAttach> => {
       pickFailed.current = null;
       if (latest.current.identity === at) {
-        if (to === itemId) setJustSaved((current) => [...current, { id: added, page: held.page, kind: held.kind, points: held.points, origin: "hand" }]);
+        if (to === itemId) setJustSaved((current) => [...current, { id: added, page: held.page, kind: held.kind, points: held.points, origin: held.pipe ? "drawing" : "hand" }]);
         setDraft((current) => (current.page === held.page ? { ...current, points: [] } : current));
         setPicked(null);
         setAnnouncement(uiText("Tracé ajouté."));
@@ -1455,6 +1455,15 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       // Another measure is another stroke: what was laid goes.
       if (next !== pickMeasure && toolRef.current === "pick") setDraft({ page, points: [] });
       setPickChoice(next);
+    }, preparePipe: () => setPickWanted(true), pipeValue: valueOf,
+    stagePipe: (points, pipe) => {
+      if (!canEdit || pickUnavailable || tool || picked || busy || draftPoints.length || failed || probing) return false;
+      const value = valueOf(points);
+      if (pipe.action === "retain" && (!value || "refused" in value)) return false;
+      pickFailed.current = null;
+      setErased(null);
+      setPicked({ page, kind: "length", points, value, pipe });
+      return true;
     }, picked, attach: attachPicked, erase: erasePicked, erased: Boolean(erased), restore: restorePicked,
       reread: () => read() }, page, view, pageView, traces, frame: shownFrame, setFrame, canEdit, readOnly, frozen, pointingBlocked,
     tool, setTool, draft: tip, laid: draftPoints.length, draftValue, preview, caught: tipCaught, pointer, movePointer: setPointer, act,

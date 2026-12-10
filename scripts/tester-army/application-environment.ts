@@ -25,6 +25,7 @@ export function armyApplicationEnvironment(input: {
     E2E_ARMY_BASE_URL: `http://localhost:${appPort}`, E2E_ARMY_SERVER_MODE: "production",
     E2E_COVERAGE_BACKEND_ORIGIN: backend.origin,
     E2E_COVERAGE_NETWORK_LOG: path.join(root, ".e2e/army/coverage/ci-server-network.jsonl"),
+    NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS: "1",
     TAKEOFF_MODULE_ENABLED_BY_DEFAULT: "1",
     ...(process.env.E2E_ARMY_NATIVE_WEBMCP === "1" ? { E2E_ARMY_NATIVE_WEBMCP: "1" } : {}),
     ...(process.env.E2E_ARMY_NATIVE_WEBMCP === "1" && process.env.E2E_ARMY_ATELIER_SDK === "1"

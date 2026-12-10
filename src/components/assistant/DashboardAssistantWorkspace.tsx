@@ -37,7 +37,7 @@ import { runTakeoffWorkflow } from "./takeoff-review-state";
 import { runPricingRoundWorkflow } from "./pricing-round-state";
 import {
   AssistantDockContext, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools,
-  type RegisteredCountSymbolPage, type RegisteredItemTemplatePage, type RegisteredPricingRound, type RegisteredRoomOutlinePage,
+  type RegisteredCountSymbolPage, type RegisteredItemTemplatePage, type RegisteredPricingRound, type RegisteredRoomOutlinePage, type RegisteredPipePage,
   type RegisteredSurfaceDeductionPage, type RegisteredTakeoffReview, type WorkbookStatus,
 } from "./dock-context";
 import shellStyles from "../DashboardShell.module.css";
@@ -113,6 +113,13 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   }, []);
   const itemTemplatePage = itemTemplateRegistration?.pathname === pathname ? itemTemplateRegistration : null;
   const itemTemplateEditor = useCallback(() => itemTemplatePage?.editor?.(), [itemTemplatePage]);
+  const [pipeRegistration, setPipePage] = useState<RegisteredPipePage | null>(null);
+  const registerPipePage = useCallback((value: RegisteredPipePage) => {
+    setPipePage(value);
+    return () => setPipePage(current => current === value ? null : current);
+  }, []);
+  const pipePage = pipeRegistration?.pathname === pathname ? pipeRegistration : null;
+  const pipeSheet = useCallback(() => pipePage?.sheet, [pipePage]);
   const [roomOutlineRegistration, setRoomOutlinePage] = useState<RegisteredRoomOutlinePage | null>(null);
   const registerRoomOutlinePage = useCallback((value: RegisteredRoomOutlinePage) => {
     setRoomOutlinePage(value);
@@ -260,6 +267,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     // The item templates' requests too: the page's own dialog or editor, which the member then confirms or saves.
     if (workflow.kind === "item_template_preview" || workflow.kind === "item_template_lines") return itemTemplatePage?.run(workflow) ?? false;
     // Room outline proposals open an editable draft directly on the displayed plan sheet; nothing is saved.
+    if (workflow.kind === "pipe_trace_proposal") return workflow.sheet === pipePage?.sheet && pipePage.run(workflow);
     if (workflow.kind === "room_outline_proposal") return roomOutlinePage?.run(workflow) ?? false;
     // Deduction proposals open an editable draft on the selected surface; nothing is saved.
     if (workflow.kind === "surface_deduction_proposal") return surfaceDeductionPage?.run(workflow) ?? false;
@@ -288,7 +296,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       setOpen(true);
     }
     return !pending;
-  }, [workflowScope, materialHere, takeoffReview, pricingRound, itemTemplatePage, roomOutlinePage, surfaceDeductionPage, countSymbolPage,
+  }, [workflowScope, materialHere, takeoffReview, pricingRound, itemTemplatePage, pipePage, roomOutlinePage, surfaceDeductionPage, countSymbolPage,
     correctMaterialDraft]);
   const materialDraftBlocked = useCallback((): AssistantMaterialDraftBlocked | undefined => {
     const projectId = workflowScope.materialProjectId;
@@ -372,11 +380,11 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const cctp = useMemo(() => cctpReport && versionId ? { versionId, report: cctpReport } : null, [cctpReport, versionId]);
   const interaction = useMemo(() => ({
     selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
-    estimateTools: tools && tools.versionId === versionId ? tools : null, cctp, takeoffReview, itemTemplateEditor, roomOutlineSheet,
+    estimateTools: tools && tools.versionId === versionId ? tools : null, cctp, takeoffReview, itemTemplateEditor, pipeSheet, roomOutlineSheet,
     deductionSurface, countSymbolSheet,
     pricingRound: pricingRound && pricingRound.versionId === versionId ? pricingRound : null,
     materialCardSlot, materialCardOpen, materialDraftBlocked, materialDraftView, subscribeMaterialDraft,
-  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, takeoffReview, pricingRound, itemTemplateEditor, roomOutlineSheet,
+  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, takeoffReview, pricingRound, itemTemplateEditor, pipeSheet, roomOutlineSheet,
     deductionSurface, countSymbolSheet, materialCardSlot, materialCardOpen,
     materialDraftBlocked, materialDraftView, subscribeMaterialDraft]);
   const materialCorrectable = useSyncExternalStore(subscribeMaterialDraft, () => Boolean(materialDraftView()), () => false);
@@ -586,10 +594,10 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   };
   const fold = useCallback(() => foldLatest.current(), []);
   const dock = useMemo(() => ({
-    register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerRoomOutlinePage,
+    register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerPipePage, registerRoomOutlinePage,
     registerSurfaceDeductionPage, registerCountSymbolPage, setShellTarget, setStatusTarget, setWorkbookStatus,
     setWorkspacePlace, setWorkspaceEntry: offerWorkspaceEntry, workbookControls, workbookActive, openWorkbook, subscribeOpen, isOpen, fold,
-  }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerRoomOutlinePage,
+  }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerPipePage, registerRoomOutlinePage,
     registerSurfaceDeductionPage, registerCountSymbolPage, offerWorkspaceEntry, workbookControls, workbookActive,
     openWorkbook, subscribeOpen, isOpen, fold]);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
