@@ -114,11 +114,14 @@ function restore(saved: Saved) {
 }
 
 /**
- * Moves `node` into `parent` before `before`: with Element.moveBefore where the browser has it, which keeps the scroll
- * offsets, the focus and what runs inside; else removed and inserted, what it held saved first, to be put back.
+ * Moves `node` into `parent` before `before`: with Element.moveBefore where the browser has it, which keeps the focus and
+ * what runs inside; else removed and inserted, its focus saved first, to be put back. Its scroll offsets are saved either
+ * way: a window moved out of its group, then into a slot, in one commit came back scrolled to its start with moveBefore
+ * alone (Chromium, the poste detail crossing 64rem).
  */
 function move(parent: MovableParent, node: Element, before: Node | null, saved: Saved) {
   if (node.parentNode === parent && node.nextSibling === before) return;
+  if (node.isConnected) save(node, saved);
   if (node.isConnected && parent.isConnected && typeof parent.moveBefore === "function") {
     try {
       parent.moveBefore(node, before);
@@ -127,7 +130,6 @@ function move(parent: MovableParent, node: Element, before: Node | null, saved: 
       // Refused (another document, a parent the browser will not move into): moved the plain way below.
     }
   }
-  if (node.isConnected) save(node, saved);
   parent.insertBefore(node, before);
 }
 
