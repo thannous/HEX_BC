@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fixtureAnswer, fixtureItemTable, fixturePoste, fixtureReading, FIXTURE_MEMBER } from "@/lib/takeoff/item-table.test-fixtures";
+import { REGISTERED_AXES_HEADINGS } from "@/lib/takeoff/model-check/registered-axes";
+import { rectangleOutline } from "@/lib/takeoff/shared-bands/geometry";
 
 import { ModelCheckButton } from "./ModelCheckButton";
 
@@ -26,6 +28,32 @@ afterEach(() => {
 });
 
 describe("ModelCheckButton", () => {
+  it("shows aggregate exports as gross and compares clipped axes only after the scopes are verified", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ ok: true, data: table() }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    const hash = "a".repeat(64);
+    const load = async () => ({ ok: true as const, data: { confirmed: true, areas: [{
+      id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: "plan-rdc", source_sha256: hash, page: 1,
+      label: "Local fictif", mode: "exclude" as const, outline: rectangleOutline({ x: 0.4, y: 0.1 }, { x: 0.6, y: 0.9 }),
+    }], sheets: [{ hash, pages: [1], count: 1 }] } });
+    render(<ModelCheckButton projectId={PROJECT_ID} loadComparisonAreas={load} />);
+    fireEvent.click(screen.getByRole("button", { name: /Comparer à la maquette/ }));
+    const dialog = await screen.findByRole("dialog");
+    const input = dialog.querySelector<HTMLInputElement>("input[type=file]")!;
+    fireEvent.change(input, { target: { files: [new File([MODEL_CSV], "totaux.csv")] } });
+    expect(await within(dialog).findByText(/Longueurs brutes de l’export/)).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Exporter en CSV" })).toBeNull();
+
+    const axes = `${REGISTERED_AXES_HEADINGS}\naxe-1;${hash};1;RDC;EUH;100;10;0;0,5;1;0,5`;
+    fireEvent.change(input, { target: { files: [new File([axes], "axes-recalés.csv")] } });
+    const verified = await within(dialog).findByRole("checkbox", { name: /J’ai vérifié le recalage/ });
+    expect(within(dialog).queryByRole("button", { name: "Exporter en CSV" })).toBeNull();
+    fireEvent.click(verified);
+    const row = (await within(dialog).findAllByText("Tube EUH · Ø 100")).find((element) => element.tagName === "TD")!;
+    expect(within(row.closest("tr")!).getAllByRole("cell").slice(1, 5).map((cell) => cell.textContent))
+      .toEqual(["12 m", "8 m", "+4 m", "+50 %"]);
+  });
+
   it("compares the model read in the browser with the retained takeoff, out of the agent's reach, sending nothing of the file", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () =>
       new Response(JSON.stringify({ ok: true, data: table() }), { status: 200, headers: { "Content-Type": "application/json" } }));

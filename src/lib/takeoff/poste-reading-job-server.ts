@@ -15,6 +15,7 @@ import { TAKEOFF_PAID_CALL_ESTIMATE_TOKENS } from "@/lib/takeoff/launch-call-led
 import { sayTakeoffReason } from "@/lib/takeoff/launch-reason-copy";
 import { describeTakeoffLaunchReason, readTakeoffLaunchUnit, type AnyTakeoffLaunchManifest } from "@/lib/takeoff/launch-request";
 import { usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
+import { areasForPlan } from "@/lib/takeoff/plan-areas";
 import { planPosteBatches } from "@/lib/takeoff/poste-exchange";
 import { boundPosteReadingRequest, describePosteReadingBounds, posteReadingBoundsOfManifest, postesAskedBy } from "@/lib/takeoff/poste-reading-bounds";
 import { buildLevelCRunMetricRows } from "@/lib/takeoff/level-c-chunk-metrics";
@@ -216,11 +217,16 @@ export async function processItemListLevelC(input: {
   const bounds = assertReadingWithinBounds(job, { manifest: input.order.manifest, items, pageCount, maxPage: Math.max(...readPages), config, planFile,
     fileName: sourceFile.fileName, paidClassifier });
   const original = sourceFile.originalPdfSources?.find(({ document }) => document.kind === "plan_file" && document.plan_file_id === planFile.plan_file_id);
-  const markReading = await prepareCountMarkReading({ jobId: job.id, snapshot: job.preparation_snapshot, items,
+  const preparation = sourceFile.preparationSnapshot?.preparation;
+  const scopeSource = preparation?.sources.find((source) => source.document_id === planFile.plan_file_id && source.active);
+  const scopedAreas = areasForPlan(preparation?.scope.plan_areas, planFile.plan_file_id, scopeSource?.content_hash ?? null)
+    .filter((area) => readPages.includes(area.page));
+  const scopedPages = new Set(scopedAreas.map((area) => area.page));
+  const markReading = scopedPages.size ? null : await prepareCountMarkReading({ jobId: job.id, snapshot: job.preparation_snapshot, items,
     planFileId: planFile.plan_file_id, bytes: original && new Uint8Array(original.bytes), pages: readPages,
     pdfCalls: bounds.readingCalls, classifierCalls: bounds.classifierCalls, remainingTokens: config.maxTotalTokens });
   const reading = await readPlanAgainstItemList({ call: input.call, job, items, listRevision: input.order.revision, model: input.model,
-    config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot,
+    config, references: sourceFile.readingReferences, preparation: sourceFile.preparationSnapshot, scopedAreas,
     // The scale retained for each sheet (confirmed or read in its title block), the one the vector reading measures it with.
     pageScale: (page) => preparationPageScale(sourceFile.preparationSnapshot,planFile.plan_file_id, page),
     pdf: { fileName: sourceFile.fileName, bytes: sourceFile.bytes, originalPageNumbers: sourceFile.sourcePageNumbersByPage } });
@@ -229,7 +235,8 @@ export async function processItemListLevelC(input: {
   const renderWarnings = vectorRenderWarnings(pages);
   const vectors = storableVectorOutcomes(pages);
   const vectorOutcomes = vectors.outcomes;
-  const plan = finishPlanReading(reading, items, posteVectorReadings(vectorOutcomes, planFile.plan_file_id), job.id);
+  const plan = finishPlanReading(reading, items,
+    posteVectorReadings(vectorOutcomes, planFile.plan_file_id).filter((entry) => !scopedPages.has(entry.page)), job.id);
   const publicationAt = (completedAt: Date) => buildTakeoffItemAnswersPublication({ job, items, reading, plan, planFile,
     vectorOutcomes, vectorLeftOut: vectors.leftOut, renderWarnings, completedAt,
     totalDurationMs: Math.max(reading.durationMs, completedAt.getTime() - input.processingStartedAt.getTime()),

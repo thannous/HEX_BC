@@ -1,4 +1,5 @@
 import { buildDeducedTakeoffPreparation } from "@/lib/takeoff/preparation-from-dossier";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import { createTakeoffPreparationSnapshot, type TakeoffPreparation, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { toPreparationPlanSource, type PreparationPlanFile } from "@/lib/takeoff/preparation-sources";
 
@@ -16,11 +17,14 @@ export function buildHandAnalysisSnapshot(input: {
   file: HandAnalysisPlanFile; contentSha256: string; pages: readonly number[]; confirmedBy: string; confirmedAt: string;
   /** The revision of the affaire's confirmed preparation that names this plan. */
   preparationRevision: number;
+  planAreas?: readonly TakeoffPlanArea[];
 }): TakeoffPreparationSnapshot {
   const source = { ...toPreparationPlanSource(input.file), active: true, confirmed: true,
     content_hash: input.contentSha256, pages: [...input.pages] };
+  const deduced = buildDeducedTakeoffPreparation({ sources: [source], planSetId: input.file.plan_set_id });
   const preparation: TakeoffPreparation = {
-    ...buildDeducedTakeoffPreparation({ sources: [source], planSetId: input.file.plan_set_id }),
+    ...deduced,
+    ...(input.planAreas?.length && { scope: { ...deduced.scope, plan_areas: [...input.planAreas] } }),
     processing: { level: null, provider: "auto" },
   };
   return createTakeoffPreparationSnapshot({ preparation, confirmedBy: input.confirmedBy, confirmedAt: input.confirmedAt,

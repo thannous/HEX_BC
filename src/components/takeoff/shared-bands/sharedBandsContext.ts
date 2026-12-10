@@ -3,6 +3,7 @@
 import { createContext, useContext, useMemo } from "react";
 
 import type { PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
+import type { TakeoffPlanArea } from "@/lib/takeoff/plan-areas";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import type { HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
@@ -82,10 +83,11 @@ export function useSharedBands() {
  * counts: the same sum, less the part of each tracé inside a band of its page that the page does not count, and what was
  * left out (said beside the total and in the note « Retenir » writes). Without bands, the total as the reader gave it.
  */
-export function useHandBandExclusion(view: PlanTracesView | null, itemId: string, measure: HandMeasure, total: PlanTraceSum | null) {
+export function useHandBandExclusion(view: PlanTracesView | null, itemId: string, measure: HandMeasure, total: PlanTraceSum | null,
+  areas?: readonly TakeoffPlanArea[]) {
   const bands = useSharedBands();
   const zonesOf = bands?.zonesOf;
-  return useMemo(() => handBandExclusion(view, itemId, measure, total, zonesOf ?? null), [itemId, measure, total, view, zonesOf]);
+  return useMemo(() => handBandExclusion(view, itemId, measure, total, zonesOf ?? null, areas), [areas, itemId, measure, total, view, zonesOf]);
 }
 
 /** useHandBandExclusion, read once from the bands as they are (`zonesOf`: the scope's; null without bands). */

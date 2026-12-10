@@ -396,6 +396,18 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   }, [contained, freeHeight, freeWidth, frameWidth, reviewZoom]);
   const reader = usePdfPage({ source, page: source ? page : null, scale, canvas, detailCanvas, spareCanvas, spareDetailCanvas, frame,
     offset, turnScale });
+  const expectedAreaHash = view?.plan.planAreas?.length ? view.plan.contentSha256 : null;
+  const hashPlan = reader.contentHash;
+  const [areaCheck, setAreaCheck] = useState<{ hashPlan: typeof hashPlan; expected: string; matches: boolean } | null>(null);
+  const planAreasVerified = Boolean(hashPlan && areaCheck?.hashPlan === hashPlan && areaCheck.expected === expectedAreaHash && areaCheck.matches);
+  useEffect(() => {
+    if (!hashPlan || !expectedAreaHash) return;
+    let active = true;
+    void hashPlan().then((value) => {
+      if (active) setAreaCheck({ hashPlan, expected: expectedAreaHash, matches: value === expectedAreaHash });
+    }, () => { if (active) setAreaCheck({ hashPlan, expected: expectedAreaHash, matches: false }); });
+    return () => { active = false; };
+  }, [expectedAreaHash, hashPlan]);
   // The page in its frame the view is of: another one ends a gesture (usePlanLiveView) and a press under way.
   const viewOf = useMemo(() => ({ viewKey, frameElement }), [viewKey, frameElement]);
   liveScope.current = {
@@ -790,7 +802,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const fitArea = insets !== undefined ? { x: free.left, y: free.top, width: freeWidth, height: freeHeight } : null;
   return {
     resolution, view, page, pageCount, pageChoices, pagesOfInterest, previous, next, onPage, rendering, message, unavailable,
-    canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea, bringOn,
+    canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea, bringOn, planAreasVerified,
+    planAreasWrongCopy: Boolean(hashPlan && areaCheck?.hashPlan === hashPlan && areaCheck.expected === expectedAreaHash && !areaCheck.matches),
     /** The plan is being panned (a drag past its slop, or the middle button held): the frame shows the grabbing hand. */
     panning: pan.panning,
     /** What was just brought into view, outlined for a moment (ItemDetailPlanFrame draws it). */

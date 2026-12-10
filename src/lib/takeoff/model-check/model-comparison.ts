@@ -32,6 +32,8 @@ export type ModelCheckSettings = {
   levelLinks: Readonly<Record<string, string | null>>;
   /** The estimator's choice of a model key for a poste (null: not compared), over the automatic one. */
   posteLinks: Readonly<Record<string, string | null>>;
+  /** Axes can give a measured zero after clipping. */
+  modelZeroIsMeasurement?: boolean;
 };
 
 export const DEFAULT_MODEL_CHECK_THRESHOLD = 10;
@@ -278,17 +280,17 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     const modelValues = measure === "length" ? entry.modelLength : entry.modelCount;
     const modelMissing = measure === "length" ? entry.modelLengthMissing : entry.modelCountMissing;
     const modelTotal = modelValues.length ? sum(modelValues) : null;
-    const hasModel = modelTotal !== null && modelTotal > 0;
+    const hasModel = modelTotal !== null && (modelTotal > 0 || (settings.modelZeroIsMeasurement && measure === "length"));
     const hasTakeoff = takeoffTotal !== null && takeoffTotal > 0;
-    if (!hasModel && !hasTakeoff && !modelMissing) continue;
+    if (!(modelTotal !== null && modelTotal > 0) && !hasTakeoff && !modelMissing) continue;
     const gap = hasModel && hasTakeoff ? sum([takeoffTotal, -modelTotal]) : null;
     // The threshold reads the exact share; the rounded one is only shown: 10,04 % is beyond 10 %, though shown « 10 ».
-    const exactPercent = gap !== null ? gap / modelTotal! * 100 : null;
+    const exactPercent = gap !== null && modelTotal! > 0 ? gap / modelTotal! * 100 : null;
     const gapPercent = exactPercent !== null ? round(exactPercent, 1) : null;
     // A model whose rows lack the value compared has a partial total: its gap is shown, never as within the threshold, and
     // the takeoff is never said absent from it.
     const status: ModelCheckStatus = !hasTakeoff ? "absent_takeoff" : modelMissing ? "model_partial" : !hasModel ? "absent_model"
-      : Math.abs(exactPercent!) > settings.threshold ? "gap" : "ok";
+      : exactPercent === null || Math.abs(exactPercent) > settings.threshold ? "gap" : "ok";
     rows.push({ id, levelKey: entry.levelKey, levelLabel: entry.levelLabel, label: key.label, measure,
       unit: measure === "length" ? "m" : "u", takeoff: takeoffTotal, model: modelTotal, gap, gapPercent, status, postes: names,
       partial, modelMissing });

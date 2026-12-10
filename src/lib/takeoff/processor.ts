@@ -22,6 +22,7 @@ import {
 } from "@/lib/takeoff/level-c-chunk-metrics";
 import { processLevelCChunks, type ProcessLevelCMetricsSummary } from "@/lib/takeoff/level-c-reading";
 import { POSTE_EXCHANGE_PROMPT_VERSION } from "@/lib/takeoff/poste-exchange";
+import { scopeForSelectedPlans } from "@/lib/takeoff/preparation";
 import {
   processItemListLevelC, readTakeoffItemListOrder, type TakeoffItemListOrder,
 } from "@/lib/takeoff/poste-reading-job-server";
@@ -306,6 +307,12 @@ async function processTakeoffLevel(
       job,
       level,
     });
+    const preparation = sourceFile.preparationSnapshot?.preparation;
+    if (preparation && scopeForSelectedPlans(preparation.scope, preparation.sources).plan_areas?.length
+        && (level !== TAKEOFF_LEVEL_C || !itemList.order)) {
+      throw new TakeoffError({ status: 422, code: TakeoffErrorCode.TAKEOFF_LEVEL_UNSUPPORTED, retryable: false, jobId: job.id,
+        message: "Les contours confirmés s’appliquent à la lecture détaillée poste par poste et au métré à la main." });
+    }
     if (level === TAKEOFF_LEVEL_C) {
       levelCSourceFileName = sourceFile.fileName;
     }

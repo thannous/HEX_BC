@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { takeoffPlanAreasSchema } from "@/lib/takeoff/plan-areas";
 
 import {
   takeoffResponseCountSchema as count,
@@ -45,6 +46,7 @@ export const itemDetailPlanViewSchema = z.object({
     pageCount: count.nullable()
       .describe("Pages de la copie montrée ; sans lecture, la dernière page qu’un tracé peut prendre sur la copie confirmée (null : inconnue tant qu’aucune analyse ne l’a comptée)."),
     pagesRead: z.array(page).describe("Pages originales lues par l’analyse (vide : tout le plan, ou aucune lecture)."),
+    planAreas: takeoffPlanAreasSchema.optional(),
   }).strict(),
   reading: z.object({
     jobId: uuid,

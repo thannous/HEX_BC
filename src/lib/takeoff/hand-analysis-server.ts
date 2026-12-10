@@ -4,6 +4,7 @@ import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-
 import { conflict, forbidden, internalError, mapSupabaseError, notFound, unprocessableEntity } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Json } from "@/types/database";
+import { areasForPlan, takeoffPlanAreasSchema } from "./plan-areas";
 import { mayOperate } from "./count-marks-server";
 import { assertTakeoffEnabled, isTakeoffHandAnalysisEnabled } from "./feature-flags";
 import {
@@ -123,12 +124,15 @@ async function readReplay(access: AffaireAccess, input: HandAnalysisRequest): Pr
 }
 
 /** The revision of the affaire's preparation the plan was confirmed in: sealed, and checked again under its lock. */
-async function readPreparationRevision(access: AffaireAccess): Promise<number> {
-  const { data, error } = await createServiceRoleClient().from("takeoff_preparations").select("revision")
+async function readConfirmedPreparation(access: AffaireAccess) {
+  const { data, error } = await createServiceRoleClient().from("takeoff_preparations").select("revision, confirmed_snapshot")
     .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).maybeSingle();
   if (error) throw mapSupabaseError(error, FAILURE);
   if (!data) refusal("TAKEOFF_HAND_ANALYSIS_NOT_CONFIRMED");
-  return data.revision;
+  const snapshot = data.confirmed_snapshot as { preparation?: { scope?: { plan_areas?: unknown } } } | null;
+  const stored = snapshot?.preparation?.scope?.plan_areas;
+  const areas = stored === undefined ? [] : takeoffPlanAreasSchema.parse(stored);
+  return { revision: data.revision, areas };
 }
 
 /** The pages the confirmed preparation retains, ascending; null for the whole plan. */
@@ -209,8 +213,11 @@ export async function openHandAnalysis(projectId: string, input: HandAnalysisReq
   if ((row.page_count !== null && row.page_count !== pageCount) || pages?.some((page) => page > pageCount)) {
     refusal("TAKEOFF_HAND_ANALYSIS_PLAN_CHANGED");
   }
+  const confirmed = await readConfirmedPreparation(access);
+  const planAreas = areasForPlan(confirmed.areas, file.id, contentSha256);
+  if (planAreas.some((area) => area.page > pageCount || (pages && !pages.includes(area.page)))) refusal("TAKEOFF_HAND_ANALYSIS_PAGES_CHANGED");
   const snapshot = buildHandAnalysisSnapshot({ file, contentSha256, pages: pages ?? [], confirmedBy: context.userId,
-    confirmedAt: new Date().toISOString(), preparationRevision: await readPreparationRevision(access) });
+    confirmedAt: new Date().toISOString(), preparationRevision: confirmed.revision, planAreas });
   const { data, error } = await createServiceRoleClient().rpc("open_takeoff_hand_analysis", {
     p_tenant_id: context.tenantId, p_project_id: project.id, p_actor: context.userId,
     p_intent_key: input.intent_key.toLowerCase(), p_plan_file_id: file.id, p_content_sha256: contentSha256,

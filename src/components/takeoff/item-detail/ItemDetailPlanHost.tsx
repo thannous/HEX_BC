@@ -18,7 +18,7 @@ export function WithItemPlan({ children }: { children: (plan: ItemDetailPlan) =>
 export type ItemPlanWorkspace = {
   search: ReturnType<typeof useItemDetailPlanSearch>;
   pageCount: ItemDetailPlan["pageCount"];
-};
+} & Pick<ItemDetailPlan, "planAreasVerified" | "planAreasWrongCopy">;
 
 type WorkspaceProps = {
   shown: boolean;
@@ -30,12 +30,12 @@ type WorkspaceProps = {
 // A gesture settles and the PDF is repainted entirely inside the host. The list of postes and
 // their panels only need the document, page and search results, which stay the same during a zoom.
 const PlanWorkspace = memo(function PlanWorkspace({
-  view, page, pageCount, onPage, bringOn, shown, searchOpen, onOpenSearch, children,
-}: WorkspaceProps & Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "onPage" | "bringOn">) {
+  view, page, pageCount, onPage, bringOn, shown, searchOpen, onOpenSearch, children, planAreasVerified, planAreasWrongCopy,
+}: WorkspaceProps & Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "onPage" | "bringOn" | "planAreasVerified" | "planAreasWrongCopy">) {
   usePageStatus(shown && view ? { sheet: view.plan.name, page: pagePosition(page, pageCount) } : null);
   const search = useItemDetailPlanSearch({ plan: { view, page, pageCount, onPage, bringOn }, enabled: shown,
     open: searchOpen, onOpen: onOpenSearch });
-  return children({ search, pageCount });
+  return children({ search, pageCount, planAreasVerified, planAreasWrongCopy });
 });
 
 export function ItemDetailPlanHost({ options, ...workspace }: WorkspaceProps & {
@@ -44,6 +44,6 @@ export function ItemDetailPlanHost({ options, ...workspace }: WorkspaceProps & {
   const plan = useItemDetailPlan(options);
   return <PlanContext.Provider value={plan}>
     <PlanWorkspace {...workspace} view={plan.view} page={plan.page} pageCount={plan.pageCount}
-      onPage={plan.onPage} bringOn={plan.bringOn} />
+      onPage={plan.onPage} bringOn={plan.bringOn} planAreasVerified={plan.planAreasVerified} planAreasWrongCopy={plan.planAreasWrongCopy} />
   </PlanContext.Provider>;
 }

@@ -34,6 +34,7 @@ import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
+import { PlanAreasLayer } from "@/components/takeoff/item-detail/PlanAreasLayer";
 import { TracePickWindow } from "@/components/takeoff/trace-pick/TracePickWindow";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
@@ -1012,6 +1013,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // names), from the table as in a review, never on an earlier reading or on a sent
   // revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
+  const hasPlanAreas = Boolean(handPlan?.planAreas?.length);
   // Once a plan is opened by hand, the page is read again on its new analysis, where every hand tool and gesture applies.
   const handAnalysisFile = canReview && view?.document.kind === "dossier" ? view.document.planFileId : null;
   const handAnalysisPlan = handAnalysisFile ? handAnalysis.plans.find((entry) => entry.plan_file_id === handAnalysisFile) ?? null : null;
@@ -1027,7 +1029,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const handOn = handMeasuresOffered({ ...handPlace(), unit: handUnit });
   // « Tracer puis choisir » on the same copy whatever the poste's unit (a served unit stands for it): the scope is mounted
   // for it alone (pickOnly) where the poste's own tools are not offered for its unit.
-  const pickOn = handMeasuresOffered({ ...handPlace(), unit: "m" });
+  const pickOn = !hasPlanAreas && handMeasuresOffered({ ...handPlace(), unit: "m" });
   const handTarget = useMemo<HandMeasuresTarget | null>(() => ((handOn || pickOn) && handPlan ? { itemId, unit: handUnit ?? "",
     plan: { logicalId: handPlan.key, planFileId: handPlan.planFileId!, generation: handPlan.generation, contentSha256: handPlan.contentSha256! } }
     : null), [handOn, handPlan, handUnit, itemId, pickOn]);
@@ -1059,7 +1061,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // « Retenir cette longueur »: the one vector length of this plan the poste may retain in one tap (vector-length-offer.ts),
   // where the hand measures may retain here, on the current reading shown, not yet decided nor sent. Its run is drawn on
   // the plan while it is offered; the tap brings it into view and opens the same entry as the hand measures' « Retenir ».
-  const vectorOffer = handRetain && !handRetain.refusal && line && !itemPlansRetained(line) && choice.kind === "reading" && choice.current
+  const vectorOffer = !hasPlanAreas && handRetain && !handRetain.refusal && line && !itemPlansRetained(line) && choice.kind === "reading" && choice.current
     && !choice.reading.sent && !choice.reading.decision && answer && view?.reading?.jobId === answer.jobId && view.plan.planFileId
     ? vectorLengthOffer(answer, line.expectedUnit) : null;
   const { run: vectorRun, recheck: recheckVectorRun } = useVectorRun(vectorOffer && answer && view?.plan.planFileId
@@ -1444,7 +1446,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     ...(apportPanel ? [{ ...toggles("apport"), label: "Apport au devis", icon: <ReceiptText /> }] : []),
   ];
 
-  function renderWorkspace({ search: planSearch, pageCount }: ItemPlanWorkspace) {
+  function renderWorkspace({ search: planSearch, pageCount, planAreasVerified, planAreasWrongCopy }: ItemPlanWorkspace) {
+    const planAreas = planAreasVerified ? handPlan?.planAreas : undefined;
+    const scopedHandTarget = !hasPlanAreas || planAreasVerified ? handTarget : null;
     const searchPanel = planSearch.panel ? (
       <WorkspacePanel key="recherche" id={WINDOW_IDS.recherche} title="Rechercher dans le plan" control={panels.control("recherche")}
         count={planSearch.count}>{planSearch.panel}</WorkspacePanel>
@@ -1481,8 +1485,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             <SharedBandsScope projectId={projectId} canEdit={canReview}
               sheet={layersSheet ? { planContentSha256: layersSheet.planContentSha256, page: layersSheet.page } : null}
               suggestedName={`${view?.plan.name ?? "Cette feuille"}${(pageCount ?? 1) > 1 ? ` · p. ${opening.page}` : ""}`}>
-            <HandMeasuresScope projectId={projectId} target={handTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
-              carry={preselection.carry} onCarried={preselection.carried}
+            <HandMeasuresScope projectId={projectId} target={scopedHandTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
+              planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried}
               showPage={(next) => go({ page: next, observationId: null })}>
               <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
                 alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
@@ -1504,6 +1508,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     <>
                       <PlanLayersOverlay frame={frame} />
                       {planSearch.mark(frame)}
+                      {planAreas && <PlanAreasLayer frame={frame} areas={planAreas} />}
                       {/* Under the marks, so their signs stay crisp in its windows; kept from one poste to the next (its live region). */}
                       {highlightAnswer ? <PosteHighlightLayer frame={frame} selection={highlightSelection} summaries={highlightSummaries} posteKey={itemId}
                         answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
@@ -1532,6 +1537,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     </WorkspaceNote> : null}
                     {notice ? <WorkspaceNote><span data-testid="poste-detail-notice">{notice}</span></WorkspaceNote> : null}
                     {showItem ? <SharedBandsBar vectorSentence={vectorBand?.said ?? readingBand} /> : null}
+                    {planAreasWrongCopy ? <WorkspaceNote tone="warning">La version du PDF ne correspond plus au périmètre validé. Rouvrez le cadrage pour vérifier le contour.</WorkspaceNote> : null}
                     {openingNotice ? <WorkspaceNote><span data-testid="poste-detail-ouverture">{openingNotice}</span></WorkspaceNote> : null}
                     {showItem && resolution.state === "loading" && line ? <WorkspaceNote>
                       <Spinner aria-label="Chargement" />Chargement du plan…
@@ -1590,7 +1596,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan> : null} />
             </CountSymbolReviewReader>
               </PlanLayersScope>
-              {showItem ? <TracePickWindow projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
+              {showItem && !hasPlanAreas ? <TracePickWindow projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
                 canReview={canReview} createJob={canReview && !olderReading && !sentJob && address.marksRevision === undefined
                   ? view?.reading?.jobId ?? null : null} onDone={(done) => setNotice(tracePickDoneSentence(done))} /> : null}
             </HandMeasuresScope>
