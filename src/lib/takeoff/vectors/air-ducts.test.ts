@@ -25,7 +25,9 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 // - two ducts of a shared colour whose labels name two networks are joined at an elbow, and neither is measured;
 // - a main continuing past a tee near its end is cut back to the branch, as an elbow's overshooting leg is;
 // - a short duct crossing a wider one from beyond both its edges is dropped as a joint drawn across it;
-// - in a shared colour, a section labelled with its size alone takes the size of the section its network is read on.
+// - in a shared colour, a section labelled with its size alone takes the size of the section its network is read on;
+// - a pipe's or a fitting's callout without a network (« Cuivre Ø 22 », « Diffuseur Ø 600 ») sizes a duct, or its band;
+// - a branch of a shared colour labelled AS never joins an AS main.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -244,6 +246,18 @@ describe("the band of a duct sized by its diameter alone, and a wide duct of a s
     expect(sections(true)).toEqual(sections(false));
   });
 
+  it("joins a branch of a shared colour to a main of the network its label names", () => {
+    // Codex's case: a 1000 mm AS main, and a branch drawn from its edge in a colour AS and AR share, labelled AS.
+    const GREEN = "#00a050";
+    const tee = (branch: string) => (readAt50(ductPage([{ code: "AS", color: BLUE }, { code: "AS", color: GREEN }, { code: "AR", color: GREEN }],
+      [{ color: BLUE, y: 300, band: METRE_WIDE }], [text("AS Ø 1000", 150, 302), { ...text("AS Ø 1000", 252, 450), angle: Math.PI / 2 }],
+      [{ color: branch, x: 250, from: 300 + METRE_WIDE / 2, band: METRE_WIDE }])).networks?.runs ?? [])
+      .map(({ network, length_pt }) => [network, Math.round(length_pt)]);
+    const joined = [["AS", Math.round(FIVE_M)], ["AS", Math.round(FIVE_M + METRE_WIDE / 2)]];
+    expect(tee(BLUE)).toEqual(expect.arrayContaining(joined));
+    expect(tee(GREEN)).toEqual(expect.arrayContaining(joined));
+  });
+
   it("keeps apart two ducts of a shared colour ending near each other, their labels naming two networks", () => {
     // A 20 pt AS duct ending 15 pt before the axis of an AR duct starting 10 pt below its own: joined at the crossing of
     // their axes, one component would carry both labels and neither would be measured.
@@ -274,6 +288,18 @@ describe("the band of a duct sized by its diameter alone, and a wide duct of a s
       [text("AS Ø 1000", 150, 302)], verticals)).networks?.runs ?? []).map(({ network, length_pt }) => [network, Math.round(length_pt)]);
     expect(across([{ color: BLUE, x: 250, from: 250, band: 20, length: 100 }])).toEqual(expect.arrayContaining([["AS", 283], ["AS", 100]]));
     expect(across([{ color: BLUE, x: 250, from: 300 - METRE_WIDE / 2 - 2, band: 0, length: METRE_WIDE + 4 }])).toEqual([["AS", 283]]);
+  });
+
+  it("never takes a pipe's or a fitting's callout without a network for a duct's size", () => {
+    // Codex's case: « Cuivre Ø 22 » or « Diffuseur Ø 600 » printed on a 400 mm AS duct sizes it, and widens its band.
+    for (const callout of ["Cuivre Ø 22", "Diffuseur Ø 600"]) {
+      const page = ductPage(legend, [{ color: BLUE, y: 300, band: 22.68 }], [text(callout, 150, 302)]);
+      expect(readDucts(page)).toEqual([{ network: "AS", dn: null, notation: null, length_m: 5 }]);
+    }
+    expect(airDuctBand([{ ...label("Diffuseur Ø 600"), text: "Diffuseur Ø 600", centre: { x: 150, y: 302 } } as LabelBlock], 50,
+      { segments: [{ x0: 100, y0: 300, x1: 400, y1: 300 }], width: A3.width, tips: () => [] })).toEqual({ gap: DUCT_BAND_FALLBACK_PT, width: DUCT_BAND_FALLBACK_PT });
+    expect(airDuctBand([{ ...label("Ø 600"), text: "Ø 600", centre: { x: 150, y: 302 } } as LabelBlock], 50,
+      { segments: [{ x0: 100, y0: 300, x1: 400, y1: 300 }], width: A3.width, tips: () => [] }).width).toBeGreaterThan(DUCT_BAND_FALLBACK_PT);
   });
 
   it("attaches a label printed beside a wide duct of a colour two air networks share", () => {

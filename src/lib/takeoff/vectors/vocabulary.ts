@@ -489,6 +489,21 @@ export function parsePipeLabel(text: string, options: { air?: boolean } = {}): P
   return { ...(unlistedFluid ? { unlistedFluid } : {}), network, ...read, dn, notation: dn === null ? null : nominal ? "DN" : "Ø" };
 }
 
+/** A label that prints a duct's diameter and nothing else (« Ø 1000 », « Gaine Ø 250 », « ⌀160 mm »). */
+const DIAMETER_ALONE = /^(?:gaines?\s+)?[Øø⌀∅]\s*\d{2,4}(?:\s*mm)?$/iu;
+
+/**
+ * Whether a label block prints an air duct's size and nothing else, without a network (« 400x200 », « Ø 1000 »): the
+ * only label without a network a duct takes (run-labels.ts) or sizes its band by (air-ducts.ts). A pipe's or a
+ * fitting's callout (« Cuivre Ø 22 », « Diffuseur Ø 600 ») is none.
+ */
+export function isDuctSizeAlone(block: { text: string; label: Pick<PipeLabel, "network" | "dn" | "notation"> }) {
+  const { label } = block;
+  if (label.network !== null || label.dn === null || label.notation === null || label.notation === "DN") return false;
+  const clean = block.text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
+  return SECTION_ALONE.test(clean) || DIAMETER_ALONE.test(clean);
+}
+
 /** Whether a label prints an air duct's size alone: a rectangular section without a network (parsePipeLabel). */
 export function isDuctSectionLabel(label: Pick<PipeLabel, "network" | "notation">) {
   return label.network === null && isRectangularNotation(label.notation);

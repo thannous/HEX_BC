@@ -10,7 +10,7 @@ import { runLabelTargets } from "@/lib/takeoff/vectors/pipe-callouts";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
 import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
-import { foldSubNetwork, isRectangularNotation, subNetworkOfLabel, type PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
+import { foldSubNetwork, isDuctSizeAlone, isRectangularNotation, subNetworkOfLabel, type PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 export const fitsNetwork = (run: Pick<Run, "network" | "candidates">, network: NetworkCode | null) => network === null || run.network === network
   || run.candidates.includes(network) || (run.network !== null && commonNetwork([run.network, network]) === run.network);
@@ -53,7 +53,7 @@ export function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels:
     const target = block.unlistedTarget;
     // A duct's size printed alone (« 400x200 », « Ø 200 ») goes to an air duct's run only, of an air network or of a
     // colour air networks share (lot 1 of the air ducts): a pipe's run never takes a size without its network.
-    const ductSize = block.label.network === null && !target && block.label.dn !== null && block.label.notation !== "DN";
+    const ductSize = !target && isDuctSizeAlone(block);
     if (block.label.network === null && !target && !ductSize) continue;
     const heldTint = block.heldTint;
     const accepts = (id: number, style?: number) =>

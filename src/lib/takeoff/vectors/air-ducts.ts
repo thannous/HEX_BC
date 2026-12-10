@@ -3,6 +3,7 @@ import { distanceToSegment, SegmentIndex, type Point, type Segment } from "@/lib
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { BAND_MAX_PT, LEADER_REACH_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { BandTolerance, Run } from "@/lib/takeoff/vectors/run-bundling";
+import { isDuctSizeAlone } from "@/lib/takeoff/vectors/vocabulary";
 
 // The air ducts' measure (lot 1, docs/metier/regles-metre.md « Gaines d’air »): a duct is drawn as its two edges (with
 // its joints across them, sometimes its axis), or as a filled outline, a whole section wide; it is measured at its axis,
@@ -51,7 +52,7 @@ export function airDuctBand(labels: readonly LabelBlock[], denominator: number |
     const { label } = block;
     if (label.dn === null) return [];
     if (isAirNetwork(label.network)) return [label.dn];
-    return label.network === null && label.notation !== null && label.notation !== "DN" && byDuct(block) ? [label.dn] : [];
+    return isDuctSizeAlone(block) && byDuct(block) ? [label.dn] : [];
   }));
   if (denominator === null || denominator <= 0 || widest === 0) return { gap: DUCT_BAND_FALLBACK_PT, width: DUCT_BAND_FALLBACK_PT };
   const width = Math.min(DUCT_BAND_MAX_PT, Math.max(BAND_MAX_PT, (widest / denominator) * PT_PER_MM * DUCT_DRAWN_MARGIN + DUCT_PEN_PT));
@@ -95,13 +96,15 @@ export function joinDuctEnds(runs: readonly Run[], named: readonly (readonly Net
   const ends = runs.map((run) => ({ a: run.a, b: run.b, moveA: Number.POSITIVE_INFINITY, moveB: Number.POSITIVE_INFINITY }));
   const ducts = runs.flatMap((run, id) => (isAirDuct(run.network, run.candidates) ? [id] : []));
   // One network, or one shared colour of the same air networks whose labels name no two networks (a leg without a
-  // label takes the other's at its elbow).
+  // label takes the other's at its elbow), or a duct of a network and one of a shared colour whose labels name it.
   const sameDuct = (id: number, otherId: number) => {
     const run = runs[id], other = runs[otherId];
-    if (other.network !== run.network) return false;
-    if (run.network !== null) return true;
     const left = named[id] ?? [], right = named[otherId] ?? [];
-    return other.candidates.join() === run.candidates.join() && (!left.length || !right.length || left.join() === right.join());
+    if (run.network !== null && other.network !== null) return run.network === other.network;
+    if (run.network === null && other.network === null) {
+      return other.candidates.join() === run.candidates.join() && (!left.length || !right.length || left.join() === right.join());
+    }
+    return run.network === null ? left.length === 1 && left[0] === other.network : right.length === 1 && right[0] === run.network;
   };
   for (const id of ducts) {
     const run = runs[id];
