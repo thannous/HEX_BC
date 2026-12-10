@@ -1094,13 +1094,12 @@ select is(pg_temp.count_choice(14),'{"comparison":true,"measured":null,"count":n
 -- Start independent first-reading fixtures for the mark editor and the location commands below.
 -- Keep earlier observations and decisions for their own assertions, but give each new case no authoritative predecessor.
 create function pg_temp.unread_fixture(item_no integer) returns void language plpgsql as $$
-declare old_role text := current_setting('session_replication_role');
 begin
-  perform set_config('session_replication_role','replica',true);
+  set local session_replication_role = replica;
   update public.takeoff_item_answers set comparison_only=true, replaces_answer_id=null
     where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20) and item_id=pg_temp.f(item_no)
       and plan_logical_id=pg_temp.plan(1) and not comparison_only;
-  perform set_config('session_replication_role',old_role,true);
+  set local session_replication_role = origin;
 end;
 $$;
 select pg_temp.unread_fixture(303);

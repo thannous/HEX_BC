@@ -4,9 +4,8 @@
 create function pg_temp.historical_answer_chain_sql(p_job uuid) returns text language sql as $$
   select format($statement$
     do $history$
-    declare original_role text := current_setting('session_replication_role');
     begin
-      perform set_config('session_replication_role','replica',true);
+      set local session_replication_role = replica;
       update public.takeoff_item_answers a
       set comparison_only=false, replaces_answer_id=(
         select h.id from public.takeoff_item_answers h
@@ -14,7 +13,7 @@ create function pg_temp.historical_answer_chain_sql(p_job uuid) returns text lan
           and h.plan_logical_id=a.plan_logical_id and h.reading_revision<a.reading_revision and not h.comparison_only
         order by h.reading_revision desc limit 1)
       where a.job_id=%L and a.comparison_only and a.origin='reading';
-      perform set_config('session_replication_role',original_role,true);
+      set local session_replication_role = origin;
     end $history$;
   $statement$,p_job);
 $$;
