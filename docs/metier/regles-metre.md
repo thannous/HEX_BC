@@ -149,9 +149,19 @@ La rubrique « Liaisons verticales » des métrés de l’affaire déclare à la
 - L’envoi d’un plan et celui d’une verticale vérifient la même base de mesure, le réseau, le matériau et le diamètre. Si deux valeurs connues divergent, le poste est omis. Un poste neuf démarre en « Ensemble ». Pour un poste découpé par niveau, le renvoi de la verticale conserve la ligne « Non réparti » et les lignes des étages.
 - Une copie de devis conserve la preuve des apports historiques DPGF déjà remplacés. Si le poste quitte la liste, le retrait de sa verticale recompose la ligne avec les apports restants lorsque leurs unités concordent. La fiche affiche l’unité envoyée et l’unité actuelle de la ligne.
 
+### Plan de repérage
+
+Dans « Liaisons verticales » → « Plan de repérage », choisissez la feuille de référence. Une feuille commune à plusieurs niveaux garde son calage. Les repères suivent le cadre du bâtiment.
+
+À échelle connue, MergeOne compare textes et traits des deux PDF et propose une translation. Vérifiez l’écart, le nombre de correspondances et la superposition, puis validez. En cas de rotation, de dessin différent ou d’échelle inconnue, pointez A et B sur chaque feuille et contrôlez l’écart en C. Un écart d’échelle supérieur à 2 % est signalé.
+
+Posez le repère d’une verticale sur une feuille validée. Aux autres niveaux traversés, confirmez les pointillés, arbitrez les positions divergentes ou pointez un dévoiement. Chaque repère exige confirmation et ne crée aucune quantité.
+
+Un nouvel indice se recale sur une feuille validée. Les positions restent dans le cadre. La référence retirée figure en historique. Renommer le bâtiment laisse ses autres calages orphelins et peut laisser des repères à replacer. « Recommencer le calage du bâtiment » dénombre les calages et repères à retirer avant confirmation.
+
 ## Décider après une relecture
 
-Une nouvelle lecture d’un poste déjà établi sur le même plan produit une proposition. La quantité en vigueur, ses corrections et les mesures à la main restent en place jusqu’à ce que le chiffreur retienne la proposition, poste par poste. Un poste est établi dès qu’il porte une quantité retenue ou saisie, un repère retenu ou un tracé. Une ouverture à la main sans mesure ne compte pas. Un poste lu pour la première fois dans la même relecture reçoit sa mesure normalement. Si la relecture ne couvre qu’une partie du plan, le total retenu vaut pour l’ensemble du plan.
+Quantités saisies ou retenues, repères retenus et tracés restent acquis sur le plan. La relecture propose une mesure à accepter par poste. Un poste inédit ou ouvert à la main sans mesure reçoit sa première lecture. Le total retenu couvre tout le plan, même relu en partie.
 
 ## Règles à couvrir par des tests
 

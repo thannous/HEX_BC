@@ -5,6 +5,7 @@ name: Quality Gate
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ["main"]
   merge_group:
   push:
@@ -27,6 +28,7 @@ env:
 
 jobs:
   static:
+    if: github.event.pull_request.draft != true
     name: Statique
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -142,6 +144,7 @@ jobs:
           key: ${{ steps.node_modules_cache.outputs.cache-primary-key }}
 
   vitest-plan:
+    if: github.event.pull_request.draft != true
     name: Select Vitest suites
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -149,6 +152,7 @@ jobs:
       node: ${{ steps.plan.outputs.node }}
       jsdom: ${{ steps.plan.outputs.jsdom }}
       jsdom_files: ${{ steps.plan.outputs.jsdom_files }}
+      receipt: ${{ steps.plan.outputs.receipt }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,6 +168,7 @@ jobs:
         run: node scripts/ci-vitest-plan.mjs
 
   typecheck:
+    if: github.event.pull_request.draft != true
     name: Typecheck
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -320,6 +325,15 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-main-proof.mjs tests-node
 
+      - name: Check receipt-independent Node inputs
+        id: receipt_proof
+        if: needs.vitest-plan.outputs.receipt == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci-main-proof.mjs tests-node-code
+
       - name: Restore node_modules cache
         id: node_modules_cache
         if: steps.node_proof.outputs.reused != 'true'
@@ -343,12 +357,21 @@ jobs:
             node-compile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-shard-${{ matrix.shard }}-
             node-compile-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-
 
+      # These tests consume the receipt or invoke its guards in a subprocess. Shard 1
+      # exercises them on the candidate even when one or both fall back to their full suite.
+      - name: Verify the migration receipt consumers
+        if: needs.vitest-plan.outputs.receipt == 'true' && matrix.shard == 1 && steps.node_proof.outputs.reused != 'true'
+        run: |
+          npm run test:ci:node -- src/test/ci-migration-receipt.test.ts src/test/ci-guardrails.test.ts \
+            src/test/supabase-migration-git-guard.test.ts src/test/supabase-migration-restamp.test.ts \
+            src/test/pre-push.test.ts src/test/ci-main-proof.test.ts
+
       # Lean PR gate: run affected Node tests + always ci-guardrails.test.ts on shard 1
       # for pull requests without army-full (falling back to full sharded runs on config/lockfile changes).
       # merge_group, push:main, workflow_dispatch, and army-full PRs always run the full sharded suite.
       - name: Unit tests (Node)
         id: node_tests
-        if: steps.node_proof.outputs.reused != 'true'
+        if: steps.node_proof.outputs.reused != 'true' && steps.receipt_proof.outputs.reused != 'true'
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           MERGEONE_SEPARATE_CRITICAL_COVERAGE: "1"
@@ -376,7 +399,12 @@ jobs:
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node_tests.conclusion == 'success' && steps.node_proof.outputs.digest != '' }}
         run: "true"
 
+      - name: Tests Node receipt-independent inputs ${{ steps.receipt_proof.outputs.digest }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.node_tests.conclusion == 'success' && steps.receipt_proof.outputs.digest != '' }}
+        run: "true"
+
   build:
+    if: github.event.pull_request.draft != true
     name: Build
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
@@ -488,11 +516,11 @@ jobs:
         run: "true"
 
   quality-gate:
-    name: quality-gate
+    name: ${{ github.event.pull_request.draft && 'Brouillon · quality-gate' || 'quality-gate' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     needs: [static, typecheck, tests, node-tests, build]
-    if: ${{ always() }}
+    if: ${{ always() && github.event.pull_request.draft != true }}
     steps:
       - name: Aggregate results
         run: |

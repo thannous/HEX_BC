@@ -37,9 +37,9 @@ choisir. Les options restent enregistrées pour ce métré.
 
 ## Lire ou relire un plan
 
-Dans **Métrés**, chaque ligne correspond à un plan du jeu retenu, du niveau le plus bas au plus haut, puis par zone. **Ouvrir le plan** mène à sa dernière analyse réussie. Une relance en cours ou en échec la laisse en vigueur. Un plan ajouté apparaît avec **Jamais analysé**. Confirmez son périmètre dans **Paramètres du métré** pour lancer sa première lecture.
+**Métrés** classe les plans par niveau croissant puis par zone. **Ouvrir le plan** garde la dernière analyse réussie, malgré une relance en cours ou en échec. Un nouveau plan apparaît « Jamais analysé ». Confirmez son périmètre dans **Paramètres du métré** avant sa première lecture.
 
-**Analyser ce plan** et **Relancer ce plan** règlent cette seule demande : objectif, postes, pages et **Consigne du chiffreur** de 2 000 caractères au plus. La consigne complète les règles de mesure de MergeOne sans jamais les contredire. Les choix restent dans l’historique du plan et préremplissent sa prochaine relance. **Repartir des réglages de l’affaire** rétablit la préparation. **Tout relire** demande une confirmation distincte. Modifier la préparation ou ajouter un plan ne relance rien.
+**Analyser ce plan** et **Relancer ce plan** règlent l’objectif, les postes et les pages de cette lecture. La **Consigne du chiffreur** (2 000 caractères maximum) complète les règles de mesure de MergeOne sans les contredire. L’historique conserve ces choix et préremplit la prochaine relance. **Repartir des réglages de l’affaire** restaure la préparation. **Tout relire** demande confirmation. Ajouter un plan ou modifier la préparation ne lance rien.
 
 ## Inconnues et états
 
@@ -89,6 +89,8 @@ niveaux et leur altitude. Elle ne change pas ce que le lancement du métré atte
   un niveau présent dans plusieurs bâtiments. Une altitude sans décimale n’est
   pas lue. La hauteur entre deux niveaux est affichée, jamais enregistrée, et
   seulement dans un même référentiel.
+
+Après avoir lié les feuilles aux niveaux, ouvrez le [plan de repérage des liaisons verticales](regles-metre.md#plan-de-repérage) pour les caler et positionner les verticales.
 
 ## Reprise après duplication
 

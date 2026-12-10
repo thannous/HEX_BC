@@ -17,6 +17,7 @@ on:
   workflow_dispatch:
   merge_group:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ["main"]
   # Chaque push de main pour lequel les workflows Army tournent (meme
   # paths-ignore) : leurs jobs lui deleguent pgTAP et la matrice RLS. Un run
@@ -43,6 +44,8 @@ concurrency:
 
 jobs:
   rls-matrix:
+    name: ${{ github.event.pull_request.draft && 'Brouillon · rls-matrix' || 'rls-matrix' }}
+    if: github.event.pull_request.draft != true
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 40
     env:

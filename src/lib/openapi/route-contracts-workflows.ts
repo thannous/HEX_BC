@@ -1,3 +1,4 @@
+import { proposalRequest, proposalResult } from "@/lib/takeoff/reperage/model";
 import { verticalPreviewRequest, verticalConfirmRequest, verticalPreviewResponse, verticalReceipt } from "@/lib/takeoff/vertical-send-contracts";
 import { takeoffAnalysisSettingsSchema } from "@/lib/takeoff/analysis-settings-contract";
 import { entryScopeCommandSchema, entryScopeResultSchema } from "@/lib/takeoff/entry-scope-contracts";
@@ -1247,6 +1248,15 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "409", description: "Sélection périmée : les postes qui ont changé sont nommés, rien n’est appliqué." },
       { status: "503", description: "Les décisions de revue ne peuvent pas encore être enregistrées : rien n’est écrit." },
     ],
+  },
+  {
+    id: "propose-affaire-calage", method: "post", path: "/api/affaires/{projectId}/takeoff/reperage/propose-calage",
+    summary: "Proposer le calage entre deux feuilles", description: "Compare les deux PDF du bâtiment et enregistre la translation présumée à valider.",
+    tags: ["Takeoff"], pathParameters: [{name:"projectId",schema:uuidSchema,description:"Affaire."}],
+    body: {schema:proposalRequest,description:"Feuilles liées, appui validé et révisions vues."},
+    success: [{status:"200",description:"Proposition présumée ou motif du calage manuel.",schema:{schemaName:"ApiReperageProposal",
+      schema:z.object({ok:z.literal(true),data:proposalResult}),io:"output"}}],
+    extraErrors:[{status:"409",description:"Source remplacée ou révision périmée."},{status:"503",description:"Délai de lecture dépassé ou schéma indisponible."}],
   },
   {
     id: "preview-affaire-takeoff-verticals", method: "post", path: "/api/affaires/{projectId}/takeoff/verticals/preview",
