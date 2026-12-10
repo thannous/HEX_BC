@@ -1,4 +1,4 @@
--- Kits built from articles, lot C (20261209225030_estimate_line_price_sources.sql): in the estimate, an article line
+-- Kits built from articles, lot C (20261210034248_estimate_line_price_sources.sql): in the estimate, an article line
 -- of an inserted kit changes price source between its reference price and a tariff valid today. Failure modes:
 --   C1 the sources offer an expired or upcoming tariff, or leave out the line's reference price;
 --   C2 a tariff that expired after it was chosen changes the line, or its state is not told (« expiré depuis le … »);

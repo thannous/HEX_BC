@@ -5,7 +5,7 @@
 -- the articles of the active company that the import created (a costing workbook batch: products.import_batch_id) or
 -- created and updated (a template batch: the articles catalogue_import_batches.template_changes records). The batch
 -- is read as the caller, under its row policy, and only in the active company. Every other filter, the price state
--- among them, applies on top. Body from 20261209203800_catalogue_page_header_sorts.sql (its header sorts on reference,
+-- among them, applies on top. Body from 20261210034241_catalogue_page_header_sorts.sql (its header sorts on reference,
 -- family and price, ties by id, are kept as they are); only the parameter, the imported_template_products CTE and the
 -- filter that uses them are new. A new parameter changes the signature: the previous one is dropped and the grants
 -- are given again.

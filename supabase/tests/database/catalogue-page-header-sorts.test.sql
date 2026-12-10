@@ -1,4 +1,4 @@
--- Products table, sort by column header (20261209203800_catalogue_page_header_sorts.sql). Failure modes:
+-- Products table, sort by column header (20261210034241_catalogue_page_header_sorts.sql). Failure modes:
 --   S1 « Référence » or « Famille » cannot be sorted, or an article without a family comes first (a reference is
 --      unique in a company and always set: an article saved without one is numbered ART-… and sorts as such);
 --   S2 « Prix » ascending opens on the articles whose price is missing (« Prix manquant ») instead of the cheapest
@@ -6,7 +6,7 @@
 --   S3 two articles with the same sort value change places from one read to the next (no stable tie-breaker), so a
 --      page repeats or skips an article;
 --   S4 a sort lists another company's articles;
---   S5 the function's signature or grants change (20261209212400_catalogue_reference_price_filter.sql adds
+--   S5 the function's signature or grants change (20261210034244_catalogue_reference_price_filter.sql adds
 --      p_reference_price_states).
 -- Fictional companies, members and rows; rolled back at the end.
 begin;

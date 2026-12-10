@@ -1,5 +1,5 @@
 /**
- * An ouvrage line of the library may be linked to an article (estimate_assembly_items.product_id, 20261209220109).
+ * An ouvrage line of the library may be linked to an article (estimate_assembly_items.product_id, 20261210034245).
  * The database prices a linked line at its article's current reference price; these helpers say what the screens
  * show of that article and which lines are « sans prix de référence ».
  */
@@ -76,7 +76,7 @@ export function countLinesWithoutReferencePrice(items: ReadonlyArray<CountedLine
 }
 
 /**
- * Kits, lot 0 (20261209233000): an article carries default laying values (products.labor_hours_per_unit,
+ * Kits, lot 0 (20261210034250): an article carries default laying values (products.labor_hours_per_unit,
  * labor_role_id, default_k_fo, default_k_mo; null = not filled). An ouvrage line copies them when it is linked to
  * the article and keeps them editable: a copy at link, not followed like the reference price.
  */

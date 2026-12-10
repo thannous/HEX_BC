@@ -10,13 +10,13 @@ select oid, pg_get_functiondef(oid) as definition from pg_proc where oid in (
   'public.undo_catalogue_import_batch(uuid,integer)'::regprocedure
 );
 create temporary table before_replay as select * from workbook_functions;
-\ir ../../migrations/20261209232240_mergeone_workbook_import_batches.sql
+\ir ../../migrations/20261210034249_mergeone_workbook_import_batches.sql
 create temporary table first_application as select * from workbook_functions;
-\ir ../../migrations/20261209232240_mergeone_workbook_import_batches.sql
+\ir ../../migrations/20261210034249_mergeone_workbook_import_batches.sql
 create temporary table second_application as select * from workbook_functions;
-\ir ../../migrations/20261210002138_mergeone_workbook_article_labor_defaults.sql
+\ir ../../migrations/20261210034251_mergeone_workbook_article_labor_defaults.sql
 create temporary table with_labor as select * from workbook_functions;
-\ir ../../migrations/20261210002138_mergeone_workbook_article_labor_defaults.sql
+\ir ../../migrations/20261210034251_mergeone_workbook_article_labor_defaults.sql
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;

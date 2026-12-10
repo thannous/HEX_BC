@@ -9,13 +9,13 @@
 -- and the output column supplier_count: the suppliers the article is linked to, as its form's « Fournisseurs » list
 -- and the supplier references define it (active rows of public.supplier_catalog_items, one per supplier and article,
 -- under which every tariff hangs), read for the rows of the page only. The filter reads product columns, so it stays
--- on the fast path. Body from 20261209210100_catalogue_products_page_import_batch.sql (its import filter, header
+-- on the fast path. Body from 20261210034243_catalogue_products_page_import_batch.sql (its import filter, header
 -- sorts and price path are kept as they are); only the parameter, its filter in both matched CTEs, the output column
 -- and its lateral count are new. A new parameter changes the signature: the previous one is dropped and the grants
 -- and comment are given again.
 --
 -- public.catalogue_products_summary gains with_reference_price_count and without_reference_price_count, each the size
--- of the list the matching filter shows. Body from 20261209203700_catalogue_summary_quick_filter_counts.sql; the two
+-- of the list the matching filter shows. Body from 20261210034240_catalogue_summary_quick_filter_counts.sql; the two
 -- counts are appended. Same name, no argument, security invoker, search_path and grants; output columns change, so
 -- the function is dropped and created again in this transaction.
 --

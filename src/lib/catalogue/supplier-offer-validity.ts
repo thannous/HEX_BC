@@ -4,7 +4,7 @@ import { maxPriceValidTo, PRICE_VALIDITY_MONTHS } from "@/lib/catalogue/price-va
 /**
  * « État du tarif »: the validity state of a supplier tariff. The rule lives in SQL
  * (public.supplier_offer_validity_state / public.supplier_offer_validity_end, migration
- * 20261209220552_supplier_offer_validity_state.sql), the `expired` rule of the reference price proposal; this module
+ * 20261210034246_supplier_offer_validity_state.sql), the `expired` rule of the reference price proposal; this module
  * holds the same thresholds for the interface and for readers that judge a tariff already loaded.
  *
  * - upcoming (« À venir »): before valid_from;

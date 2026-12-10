@@ -3,7 +3,7 @@
 --  1. public.get_affaires_counters single-pass aggregation & tenant/owner isolation.
 --  2. public.catalogue_products_page fast-path pagination, price-path filtering/sorting,
 --     active-tenant scoping, and cross-tenant isolation; the reference price filter and the suppliers count of
---     20261209212400_catalogue_reference_price_filter.sql stay on the fast path.
+--     20261210034244_catalogue_reference_price_filter.sql stay on the fast path.
 --  3. Ordered composite index usage on public.estimate_items without an explicit Sort.
 begin;
 
@@ -268,7 +268,7 @@ select results_eq(
   'fast-path page 2 returns remaining active product cleanly'
 );
 
--- Fast path: the reference price filter and the count of linked suppliers (20261209212400).
+-- Fast path: the reference price filter and the count of linked suppliers (20261210034244).
 select results_eq(
   $$select reference, supplier_count::integer, total_count::integer
     from public.catalogue_products_page(

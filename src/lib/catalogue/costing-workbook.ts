@@ -280,7 +280,7 @@ const ERROR_TOKENS = new Set([
 /** Text columns where an error is read as empty, and reported. */
 const SECONDARY_TEXT_COLUMNS = ["Matériau", "Dimension", "Précision", "norme", "Unité", "Type FO", "Type MO"] as const;
 /**
- * The article's laying numbers, with the decimals the database keeps for them (products, 20261209233000) and what
+ * The article's laying numbers, with the decimals the database keeps for them (products, 20261210034250) and what
  * the row says when one is unreadable.
  */
 const LAYING_NUMBERS = [

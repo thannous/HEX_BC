@@ -1,10 +1,10 @@
 -- Kits built from articles, lot B: when a kit is inserted into an estimate, the estimator chooses where the prices of
--- its article lines come from. The default stays the article's reference price (lot A, 20261209220109); a line may
+-- its article lines come from. The default stays the article's reference price (lot A, 20261210034245); a line may
 -- instead take one of its article's supplier tariffs that is valid on the insertion day.
 --
 -- 1. public.kit_line_valid_tariffs(tenant, article, line unit, currency, day): the tariffs of an article a kit line
 --    may take, with the price they give the line. One rule for « valid »: public.supplier_offer_validity_state
---    (20261209220552) is « current » or « watch » on the day; « upcoming » and « expired » are never offered. The
+--    (20261210034246) is « current » or « watch » on the day; « upcoming » and « expired » are never offered. The
 --    offer must also be active, its supplier item and supplier active, in the estimate's currency, priced or marked
 --    « Inclus »/« Gratuit » (public.supplier_offer_price_eligible), and in the line's unit, directly or through its
 --    purchase unit conversion (private.purchase_conversion_factor, the SQL twin of conversionForLineUnit, lot 2.9):
@@ -28,7 +28,7 @@
 --    quantity, retaining the zero-quantity guard.
 --
 -- The three functions change signature: they are dropped and created again from their latest bodies
--- (materialize_estimate_assembly_tree as patched by 20261209220109, the two others from 20261018170351 and
+-- (materialize_estimate_assembly_tree as patched by 20261210034245, the two others from 20261018170351 and
 -- 20261017225906) with the same security, search_path and grants (20261025112109: no service_role on the two
 -- insertion functions). Callers with the former arguments keep working through the defaults. No table, column or
 -- row changes; no access is widened.

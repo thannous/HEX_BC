@@ -1,4 +1,4 @@
--- Prix fournisseurs, « État du tarif » (20261209220552_supplier_offer_validity_state.sql). Failure modes:
+-- Prix fournisseurs, « État du tarif » (20261210034246_supplier_offer_validity_state.sql). Failure modes:
 --   V1 the state disagrees with the `expired` / `future` rule of product_reference_price_proposal at a boundary
 --      (last day of validity, six months after the start, start day), so the page calls valid a tariff the reference
 --      price leaves out, or the reverse;
