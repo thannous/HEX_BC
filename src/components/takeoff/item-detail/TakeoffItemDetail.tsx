@@ -62,6 +62,7 @@ import { ItemDetailHandAnalysis } from "@/components/takeoff/item-detail/ItemDet
 import { useHandAnalysisPlans, type HandAnalysisOpened } from "@/components/takeoff/HandAnalysisOpenControl";
 import { useItemDetailWayBack } from "@/components/takeoff/item-detail/itemDetailWayBack";
 import { ItemDetailActionsMenu } from "@/components/takeoff/item-detail/ItemDetailActionsMenu";
+import { ItemDetailPosteWindow } from "@/components/takeoff/item-detail/ItemDetailPosteWindow";
 import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
@@ -82,7 +83,6 @@ import {
   READING_ITEM_STATE, TAKEOFF_TOOL_GESTURES, TAKEOFF_TOOL_NOT_FOUND, UNKNOWN_ITEM_STATE, useTakeoffToolView, type TakeoffToolActions, type TakeoffToolPrefill, type TakeoffToolViews,
 } from "@/components/takeoff/takeoff-tool-view";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -1337,8 +1337,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     </WorkspacePanel>
   ) : null;
   const postePanel = showItem && line ? (
-    <WorkspacePanel key="poste" id={WINDOW_IDS.poste} title="Poste sélectionné" control={panels.control("poste")} bodyClassName={styles.ownBody}
-      actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
+    <ItemDetailPosteWindow key="poste" id={WINDOW_IDS.poste} control={panels.control("poste")} bodyClassName={styles.ownBody}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
           neverReadMessage={neverReadMessage}
@@ -1400,7 +1399,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           }}
           onPage={(page) => go({ page, observationId: null })} />
       </div>
-    </WorkspacePanel>
+    </ItemDetailPosteWindow>
   ) : null;
   const apportPanel = showItem && line && revisionShown ? (
     <WorkspacePanel key="apport" id={WINDOW_IDS.apport} title="Apport au devis" control={panels.control("apport")} bodyClassName={workspaceContent.body}>

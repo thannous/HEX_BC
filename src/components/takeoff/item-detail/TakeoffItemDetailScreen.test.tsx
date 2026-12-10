@@ -171,6 +171,13 @@ async function settle() {
 }
 
 const evidence = () => within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }));
+/** « Détails du poste » (ⓘ in the « Poste sélectionné » window's heading), opened on `tab`. */
+function details(tab: "Résumé" | "Preuve" | "Historique" = "Résumé") {
+  if (!screen.queryByRole("dialog", { name: "Détails du poste" })) fireEvent.click(screen.getByRole("button", { name: "Détails du poste" }));
+  const bubble = screen.getByRole("dialog", { name: "Détails du poste" });
+  fireEvent.click(within(bubble).getByRole("tab", { name: tab }));
+  return within(bubble);
+}
 const dialog = () => within(screen.getByRole("dialog"));
 
 describe("TakeoffItemDetailScreen, the decisions", () => {
@@ -310,8 +317,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     expect(await screen.findByText("Poste saisi.")).toBeVisible();
     // The figure is the quantity retained; what the reading found on this plan stays beside it, on its own line.
     expect(await evidence().findByText("u retenues")).toBeVisible();
-    const lecture = evidence().getAllByRole("term").find((term) => term.textContent === "Lecture")!;
-    expect(lecture.nextElementSibling).toHaveTextContent("Aucun siphon de sol dessiné sur les pages lues.");
+    expect(evidence().getByTestId("poste-detail-lecture")).toHaveTextContent("Lecture : Aucun siphon de sol dessiné sur les pages lues.");
   });
 
   it("preserves the typed decimal and asks for the unit if the poste has none", async () => {
@@ -1376,7 +1382,8 @@ describe("the retention panel checks the current measure", () => {
   function expectNoAcceptance() {
     expect(evidence().queryByText(/^Retenu sur ce plan/)).toBeNull();
     expect(evidence().queryByText(/^Quantité retenue : [0-9]/)).toBeNull();
-    expect(evidence().queryByText(/^Accepté par /)).toBeNull();
+    expect(details("Preuve").queryByText(/^Accepté par /)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Détails du poste" }));
   }
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 

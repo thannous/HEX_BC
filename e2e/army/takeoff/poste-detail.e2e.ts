@@ -6,7 +6,7 @@ import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { countOwnedReviewEvents, readOwnedDecisions, readOwnedEntries, readOwnedRows, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
-import { fictionalSendPlanPdf, posteFigure, seedItemSendAffaire, seedUnansweredPlanRevision } from "./poste-send-support";
+import { fictionalSendPlanPdf, openPosteDetails, seedItemSendAffaire, seedUnansweredPlanRevision } from "./poste-send-support";
 
 // Lot 5, the detail of an item on its plan, opened from the table of items, on the owned stack: an affaire whose plan
 // (fictional bytes of nine pages, sealed by their digest) was read against its list and published (item-table-support.ts).
@@ -100,8 +100,8 @@ describe("Détail du poste", () => {
     expect(await query()).toMatchObject({ posteFocus: seeded.items[unlocated], posteSection: "Plomberie" });
     await expect(post(unlocated)).toBeFocused();
     await post(notFound).click();
-    // The reading's own words for what it did not find sit in the proof's fold, closed at first.
-    await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Pourquoi la lecture n’a rien trouvé")').click();
+    // The reading's own words for what it did not find sit in « Détails du poste », its « Preuve » tab.
+    await openPosteDetails(browser, "Preuve");
     await expect(screen.getByTestId("poste-detail-not-found")).toHaveText("Non trouvé sur les pages cherchées : 2, 7. Aucun repère n’est proposé.");
     await expect(screen.getByRole("img", `${firstPlan}, page 2`, { exact: true })).toBeVisible();
     const withoutObservation = await app.screenshot("poste-sans-observation");
@@ -166,13 +166,11 @@ describe("Détail du poste", () => {
       expect((await search()).get("poste")).toBe(item(0));
       expect((await search()).get("posteLimit")).toBe("25");
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
-      // The proof of the measure sits in its fold, closed at first.
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Preuve complète")').click();
-      await expect(evidence).toContainText("Mesuré · 1 u");
+      // The proof of the measure sits in « Détails du poste » (ⓘ in the window's heading), its « Preuve » tab.
+      await expect(await openPosteDetails(ui.browser, "Preuve")).toContainText("Mesuré · 1 u");
       await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
-      // What is known of the bytes shown sits in the panel's « Source » disclosure, folded at first.
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Source")').click();
-      await expect(evidence).toContainText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).");
+      // What is known of the bytes shown sits in its « Résumé », under « Source ».
+      await expect(await openPosteDetails(ui.browser, "Résumé")).toContainText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).");
       shots.measured = await app.screenshot("poste-detail-measured");
       const firstSheet = await sheetInRegion();
       expect(firstSheet.painted && firstSheet.inside).toBe(true);
@@ -336,14 +334,14 @@ describe("Détail du poste", () => {
       // The reading's outcome names the plan's tab; the panel leads with what is provisional.
       await expect(screen.getByRole("tablist", "Plans du poste", { exact: true }).getByRole("tab", /· Incertain$/))
         .toHaveAttribute("aria-selected", "true");
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Pourquoi la lecture n’a rien trouvé")').click();
-      await expect(evidence).toContainText("Quantité provisoire partielle · 1 u");
-      await expect(evidence).toContainText("Pages illisibles : 7");
+      const uncertainProof = await openPosteDetails(ui.browser, "Preuve");
+      await expect(uncertainProof).toContainText("Quantité provisoire partielle · 1 u");
+      await expect(uncertainProof).toContainText("Pages illisibles : 7");
       shots.uncertain = await app.screenshot("poste-detail-uncertain");
       await option(LABELS[2]).click();
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Pourquoi la lecture n’a rien trouvé")').click();
+      const notFoundProof = await openPosteDetails(ui.browser, "Preuve");
       await expect(ui.locator('[data-testid="poste-detail-not-found"]')).toContainText("Non trouvé sur les pages cherchées : 2, 7.");
-      await expect(evidence.getByRole("table", "Observations", { exact: true })).toHaveCount(0);
+      await expect(notFoundProof.getByRole("table", "Observations", { exact: true })).toHaveCount(0);
       shots.notFound = await app.screenshot("poste-detail-not-found");
       expect(await ui.browser.evaluate(() => history.length)).toBe(historyLength);
 
@@ -362,9 +360,8 @@ describe("Détail du poste", () => {
       await expect(confirm).toHaveCount(0);
       expect(await ui.browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null))
         .toBe("Plan du poste");
-      // Who decided is said with the proof, in its fold.
-      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Preuve complète")').click();
-      await expect(evidence).toContainText(/Accepté\s+par .+, le /);
+      // Who decided is said with the proof, in « Détails du poste ».
+      await expect(await openPosteDetails(ui.browser, "Preuve")).toContainText(/Accepté\s+par .+, le /);
       expect((await readOwnedDecisions(seeded.projectId)).map(({ item_id, kind, actor_id }) => [item_id, kind, actor_id]))
         .toEqual([[item(3), "accepted", owner.userId]]);
       const rows = new Map((await readOwnedRows(seeded.jobId)).map((value) => [value.id, value]));
@@ -425,7 +422,7 @@ describe("Détail du poste", () => {
       await expect(ui.locator('[data-testid="poste-detail-decision"]')).toHaveText("Poste saisi.");
       // The figure is the quantity retained; what the reading found stays on its own line.
       await expect(evidence.getByText("u retenues", { exact: true })).toBeVisible();
-      await expect(posteFigure(ui.browser, "Lecture")).not.toHaveText("");
+      await expect(ui.locator('[data-testid="poste-detail-lecture"]')).toContainText("Lecture :");
       expect(await readOwnedEntries(seeded.projectId)).toEqual([
         expect.objectContaining({ item_id: item(2), quantity: 2.5, unit: "u", category: "site_survey" }),
       ]);

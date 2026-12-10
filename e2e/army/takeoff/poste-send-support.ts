@@ -497,9 +497,26 @@ export async function seedRetainDestination(project: string, item: string, tenan
 }
 
 /**
- * The value the detail's « Poste sélectionné » panel gives one of its figures (« Mesuré sur plan », « Prévu à la DPGF », « Écart »,
- * « Quantité retenue »): the panel lists them as terms and values, in view under the quantity being decided.
+ * « Détails du poste », the bubble of ⓘ in the « Poste sélectionné » window's heading, opened (if it is not yet) on `tab`:
+ * the terms, the state, the source (« Résumé »), the proof (« Preuve ») and the journal (« Historique »).
  */
-export function posteFigure(browser: Browser, term: string) {
-  return browser.locator(`[aria-label="Preuve et décisions du poste"] dl[data-slot="definition-list"] > dt:text-is("${term}") + dd`);
+export async function openPosteDetails(browser: Browser, tab: "Résumé" | "Preuve" | "Historique" = "Résumé") {
+  const bubble = browser.locator('[data-testid="poste-detail-bulle"]');
+  if (!await bubble.isVisible()) await browser.locator('[data-testid="poste-details"]').click();
+  await browser.locator(`[data-testid="poste-detail-bulle"] [role="tab"]:text-is("${tab}")`).click();
+  return bubble;
+}
+
+/** « Détails du poste » closed again (its ⓘ pressed), so that the plan and the window take the next gestures. */
+export async function closePosteDetails(browser: Browser) {
+  if (await browser.locator('[data-testid="poste-detail-bulle"]').isVisible()) await browser.locator('[data-testid="poste-details"]').click();
+}
+
+/**
+ * The value « Détails du poste » gives one of the poste's figures (« Mesuré sur plan », « Prévu à la DPGF », « Écart »,
+ * « Quantité retenue »): its « Résumé » lists them as terms and values, opened here.
+ */
+export async function posteFigure(browser: Browser, term: string) {
+  await openPosteDetails(browser);
+  return browser.locator(`[data-testid="poste-detail-bulle"] dl[data-slot="definition-list"] > dt:text-is("${term}") + dd`);
 }

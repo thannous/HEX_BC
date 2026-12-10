@@ -69,7 +69,7 @@ const foot = () => within(screen.getByRole("group", { name: "Pied" }));
 afterEach(cleanup);
 
 describe("getting the quantity of a length poste", () => {
-  it("offers Tracer, Suivre un trait and Saisir, each starting its own gesture, with one line of how", () => {
+  it("offers Tracer, Suivre and Saisir in one row, each starting its own gesture, how to use them in their tooltips", () => {
     const hand = handValue({});
     const { onEnter } = show("ml", { hand, marks: marksValue() });
     const row = within(tools()!);
@@ -79,7 +79,10 @@ describe("getting the quantity of a length poste", () => {
     expect(hand.setTool).toHaveBeenNthCalledWith(1, "trace");
     expect(hand.setTool).toHaveBeenNthCalledWith(2, "follow");
     expect(onEnter).toHaveBeenCalledOnce();
-    expect(row.getByText("Touchez le plan point par point, ou un trait dessiné.")).toBeVisible();
+    // Each button shows its icon, short word and key; its full name is its own, and how to use it is in its tooltip.
+    expect(row.getByRole("button", { name: "Suivre un trait du plan" })).toHaveTextContent(/^Suivre\s*U$/);
+    expect(row.getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-keyshortcuts", "L");
+    expect(row.getAllByText("Touchez le plan point par point, ou un trait dessiné.")).toHaveLength(2);
     // A length poste is not counted, and with no tracé there is nothing to retain.
     expect(row.queryByRole("button", { name: "Ajouter un repère" })).toBeNull();
     expect(foot().queryByRole("button")).toBeNull();
@@ -143,7 +146,7 @@ describe("getting the quantity of a count poste", () => {
     const marks = marksValue();
     show("u", { marks });
     const row = within(tools()!);
-    expect(row.getByText("Touchez le plan à chaque élément à compter ; chaque repère compte une unité.")).toBeVisible();
+    expect(row.getAllByText("Touchez le plan à chaque élément à compter ; chaque repère compte une unité.")).toHaveLength(1);
     fireEvent.click(row.getByRole("button", { name: "Ajouter un repère" }));
     expect(marks.startAdd).toHaveBeenCalledOnce();
     expect(row.getByRole("button", { name: "Saisir une quantité" })).toBeVisible();
@@ -159,8 +162,9 @@ describe("getting the quantity of a count poste", () => {
 
   it("says why a mark cannot be placed on the page shown", () => {
     show("u", { marks: marksValue({ pointingBlocked: "Ce plan ne correspond plus à la page de ces repères." }) });
-    expect(within(tools()!).getByRole("button", { name: "Ajouter un repère" })).toBeDisabled();
-    expect(within(tools()!).getByText("Ce plan ne correspond plus à la page de ces repères.")).toBeVisible();
+    // Dimmed, still focusable, so that its tooltip says why.
+    expect(within(tools()!).getByRole("button", { name: "Ajouter un repère" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(tools()!).getByText("Ce plan ne correspond plus à la page de ces repères.")).toBeInTheDocument();
   });
 
   it("is offered neither to a member who only reads the marks nor to a length poste", () => {
