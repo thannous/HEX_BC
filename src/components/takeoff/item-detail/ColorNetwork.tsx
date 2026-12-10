@@ -1,0 +1,347 @@
+"use client";
+
+import { Palette } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+
+import { useHandMeasures, type HandMeasurePrefill } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
+import { formatHandFigure, formatHandQuantity, quantityInUnit } from "@/lib/takeoff/plan-traces/hand-measures";
+import { NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { networkChoiceLabel, USER_CORRESPONDENCE_LIMITS, USER_CORRESPONDENCE_NETWORKS } from "@/lib/takeoff/vectors/user-correspondence";
+import {
+  userCorrespondenceAnswerSchema,
+  userCorrespondenceListSchema,
+  userCorrespondenceNote,
+  type UserCorrespondenceCommand,
+  type UserCorrespondencePreviewView,
+  type UserCorrespondenceRow,
+} from "@/lib/takeoff/vectors/user-correspondence-contracts";
+import { networksNamedAnywhere } from "@/lib/takeoff/vectors/vocabulary";
+import { cn } from "@/lib/utils";
+
+import { vectorReading } from "./ItemDetailPlanAim";
+import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
+
+/**
+ * « Couleur du réseau » in the « Poste » window: on a page whose legend cannot be read and whose pipes carry no label,
+ * the member says which network a pen draws (« ce bleu est l’EF ») and sees the length the vector reading then measures
+ * on the page before anything is kept (user-correspondence.ts):
+ * 1. « Toucher une couleur » arms the plan: the next tap on a stroke picks its pen (a drag still moves the plan);
+ * 2. the server reads the page again with that pen as the network chosen, and the network's runs are drawn on the plan
+ *    with their length; nothing is kept yet;
+ * 3. « Retenir … pour ce poste » keeps the correspondence (the server reads the same length again, else refuses) and
+ *    opens the poste's entry prefilled (« Calcul documenté », this plan, a note that says a member made the
+ *    correspondence), which the member confirms, changes or cancels: the length reaches the estimate only through it;
+ *    « Annuler » keeps nothing.
+ * The page's kept correspondences are listed with who said them (« vous » or « un membre ») and « Retirer ». A
+ * correspondence touches its page only: the job's stored reading and other pages are left as they are.
+ */
+
+export type ColorNetworkTarget = {
+  viewer: string;
+  jobId: string;
+  planFileId: string;
+  /** The poste's unit, a metric length (the tool is offered only there). */
+  unit: string;
+  /** The poste's words, whose one network preselects the choice. */
+  designation: string;
+};
+
+type Preview = { page: number; pageId: string; result: UserCorrespondencePreviewView };
+type State = { kind: "idle" } | { kind: "picking" } | { kind: "reading"; page: number }
+  | { kind: "preview"; preview: Preview; saving?: boolean } | { kind: "refused"; message: string };
+type Kept = { page: number; pageId: string; rows: UserCorrespondenceRow[] };
+
+export const COLOR_NETWORK_SENTENCES = {
+  how: "Sur une page sans légende lisible ni étiquettes sur les conduites, dites quelle couleur dessine le réseau : la lecture mesure ses traits.",
+  pick: "Touchez un trait de la couleur du réseau sur le plan.",
+  noPage: "Cette page n’a pas de lecture vectorielle : tracez la longueur à la main.",
+  failed: "La lecture de la page n’a pas abouti. Réessayez.",
+  nothingKept: "Rien n’est enregistré tant que vous ne retenez pas la longueur.",
+} as const;
+
+/** The pen as the window names it: its colour swatch and its width. */
+function PenSwatch({ colors, width }: { colors: readonly string[]; width: number }) {
+  return (
+    <span className="inline-flex items-center gap-1 align-middle">
+      {colors.slice(0, 3).map((color) => (
+        <span key={color} aria-hidden="true" className="inline-block h-3 w-5 rounded-tag border border-border-subtle" style={{ backgroundColor: color }} />
+      ))}
+      <span className="typo-data text-foreground-secondary">{colors.slice(0, 3).join(", ")} · {formatHandFigure(width)} pt</span>
+    </span>
+  );
+}
+
+async function post(jobId: string, pageId: string, command: UserCorrespondenceCommand) {
+  const response = await fetch(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages/${encodeURIComponent(pageId)}/correspondences`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(command), cache: "no-store",
+  });
+  const body = await response.json().catch(() => null) as { data?: unknown; error?: { message?: unknown } } | null;
+  if (!response.ok) {
+    const message = typeof body?.error?.message === "string" ? body.error.message : COLOR_NETWORK_SENTENCES.failed;
+    return { action: "refused" as const, message };
+  }
+  const parsed = userCorrespondenceAnswerSchema.safeParse(body?.data);
+  return parsed.success ? parsed.data : { action: "refused" as const, message: COLOR_NETWORK_SENTENCES.failed };
+}
+
+async function readKept(jobId: string, pageId: string) {
+  const response = await fetch(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages/${encodeURIComponent(pageId)}/correspondences`,
+    { cache: "no-store" });
+  if (!response.ok) return null;
+  const parsed = userCorrespondenceListSchema.safeParse(((await response.json().catch(() => null)) as { data?: unknown } | null)?.data);
+  return parsed.success ? parsed.data.correspondences : null;
+}
+
+/** The job's vector page of this plan's page, when its reading kept one. */
+async function vectorPageId(target: ColorNetworkTarget, page: number) {
+  const places = await vectorReading(target.viewer, target.jobId);
+  return places?.find((entry) => entry.plan_file_id === target.planFileId && entry.source_page === page)?.id ?? null;
+}
+
+const defaultNetwork = (designation: string): NetworkCode | null => {
+  const named = networksNamedAnywhere(designation);
+  return named.length === 1 ? named[0]! : null;
+};
+
+export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (prefill: HandMeasurePrefill) => void) {
+  const key = target ? `${target.viewer}|${target.jobId}|${target.planFileId}|${target.designation}` : null;
+  const [network, setNetwork] = useState<{ key: string | null; value: NetworkCode | null }>({ key, value: target ? defaultNetwork(target.designation) : null });
+  const [state, setState] = useState<{ key: string | null; value: State }>({ key, value: { kind: "idle" } });
+  const [kept, setKept] = useState<{ key: string | null; value: Kept | null }>({ key, value: null });
+  const [shownPage, setShownPage] = useState<number | null>(null);
+  // Each request names the target and its turn: an answer for another poste, plan or a later tap is dropped.
+  const turn = useRef(0);
+  const latest = useRef({ key, onRetain });
+  latest.current = { key, onRetain };
+  const chosen = network.key === key ? network.value : target ? defaultNetwork(target.designation) : null;
+  const current = useMemo<State>(() => (state.key === key ? state.value : { kind: "idle" }), [key, state]);
+  const keptNow = kept.key === key ? kept.value : null;
+  const set = useCallback((value: State) => setState({ key: latest.current.key, value }), []);
+
+  const refreshKept = useCallback(async (page: number) => {
+    if (!target) return;
+    const asked = key;
+    const pageId = await vectorPageId(target, page);
+    const rows = pageId ? await readKept(target.jobId, pageId) : null;
+    if (latest.current.key !== asked) return;
+    setKept({ key: asked, value: pageId && rows ? { page, pageId, rows } : null });
+  }, [key, target]);
+
+  useEffect(() => {
+    if (target && shownPage !== null) void refreshKept(shownPage);
+  }, [refreshKept, shownPage, target]);
+
+  const preview = useCallback(async (page: number, command: Omit<Extract<UserCorrespondenceCommand, { action: "preview" }>, "action" | "network">,
+    pick: NetworkCode) => {
+    if (!target) return;
+    const mine = ++turn.current, asked = key;
+    set({ kind: "reading", page });
+    const pageId = await vectorPageId(target, page);
+    if (turn.current !== mine || latest.current.key !== asked) return;
+    if (!pageId) return set({ kind: "refused", message: COLOR_NETWORK_SENTENCES.noPage });
+    const answer = await post(target.jobId, pageId, { action: "preview", network: pick, ...command });
+    if (turn.current !== mine || latest.current.key !== asked) return;
+    if (answer.action === "preview") set({ kind: "preview", preview: { page, pageId, result: answer } });
+    else set({ kind: "refused", message: answer.action === "refused" ? answer.message : COLOR_NETWORK_SENTENCES.failed });
+  }, [key, set, target]);
+
+  const tap = useCallback((page: number, point: { x: number; y: number }, tolerancePt: number) => {
+    if (!chosen) return;
+    void preview(page, { point, tolerance_pt: Math.min(USER_CORRESPONDENCE_LIMITS.toleranceMaxPt,
+      Math.max(USER_CORRESPONDENCE_LIMITS.toleranceMinPt, tolerancePt)) }, chosen);
+  }, [chosen, preview]);
+
+  const retain = useCallback(async () => {
+    if (!target || current.kind !== "preview" || current.saving) return;
+    const { preview: shown } = current;
+    const mine = ++turn.current, asked = key;
+    set({ kind: "preview", preview: shown, saving: true });
+    const answer = await post(target.jobId, shown.pageId, { action: "save", network: shown.result.network, group_id: shown.result.pen.group_id,
+      expected_length_m: shown.result.length_m });
+    if (turn.current !== mine || latest.current.key !== asked) return;
+    if (answer.action !== "saved") {
+      set({ kind: "refused", message: answer.action === "refused" ? answer.message : COLOR_NETWORK_SENTENCES.failed });
+      return;
+    }
+    set({ kind: "idle" });
+    void refreshKept(shown.page);
+    const quantity = quantityInUnit(answer.length_m, target.unit);
+    if (quantity === null) return;
+    const length = formatHandQuantity(answer.length_m, "m");
+    latest.current.onRetain({
+      quantity: formatHandFigure(quantity), unit: target.unit.trim(),
+      note: userCorrespondenceNote({ network: shown.result.network, page: shown.page, colors: shown.result.pen.colors, length,
+        scaleDenominator: shown.result.scale_denominator }),
+      origin: `Longueur du réseau ${shown.result.network} sur la page ${shown.page}, lue avec la couleur associée, surlignée sur le plan.`,
+    });
+  }, [current, key, refreshKept, set, target]);
+
+  const remove = useCallback(async (row: UserCorrespondenceRow) => {
+    if (!target || !keptNow) return;
+    const answer = await post(target.jobId, keptNow.pageId, { action: "remove", id: row.id });
+    if (answer.action === "refused") set({ kind: "refused", message: answer.message });
+    else if (current.kind === "preview" && current.preview.result.pen.group_id === row.group_id) set({ kind: "idle" });
+    void refreshKept(keptNow.page);
+  }, [current, keptNow, refreshKept, set, target]);
+
+  const show = useCallback((row: UserCorrespondenceRow) => {
+    if (!keptNow) return;
+    void preview(keptNow.page, { group_id: row.group_id }, row.network);
+  }, [keptNow, preview]);
+
+  const cancel = useCallback(() => {
+    turn.current += 1;
+    set({ kind: "idle" });
+  }, [set]);
+
+  const arm = useCallback(() => {
+    turn.current += 1;
+    set(current.kind === "picking" ? { kind: "idle" } : { kind: "picking" });
+  }, [current.kind, set]);
+
+  const pickNetwork = useCallback((value: NetworkCode | null) => {
+    setNetwork({ key: latest.current.key, value });
+    // A preview is of one network: choosing another asks again on the same pen.
+    if (value && current.kind === "preview") void preview(current.preview.page, { group_id: current.preview.result.pen.group_id }, value);
+  }, [current, preview]);
+
+  if (!target) return { panel: null, layer: () => null };
+  return {
+    panel: <ColorNetworkPanel state={current} network={chosen} kept={keptNow} unit={target.unit}
+      onNetwork={pickNetwork} onArm={arm} onRetain={() => void retain()} onCancel={cancel} onRemove={(row) => void remove(row)} onShow={show} />,
+    layer: (frame: ItemDetailPageFrame) => <ColorNetworkLayer frame={frame} state={current} onPage={setShownPage}
+      onTap={(point, tolerance) => tap(frame.page, point, tolerance)} />,
+  };
+}
+
+/** Over the page in its own frame: in picking, a tap (not a drag) picks the stroke under it; a preview's runs drawn. */
+export function ColorNetworkLayer({ frame, state, onTap, onPage }: { frame: ItemDetailPageFrame; state: State;
+  onTap: (point: { x: number; y: number }, tolerancePt: number) => void; onPage: (page: number) => void }) {
+  useEffect(() => onPage(frame.page), [frame.page, onPage]);
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const width = frame.size.width * frame.scale, height = frame.size.height * frame.scale;
+  const picking = state.kind === "picking" || state.kind === "refused";
+  const shown = state.kind === "preview" && state.preview.page === frame.page ? state.preview.result : null;
+  const onDown = (event: ReactPointerEvent<HTMLDivElement>) => { down.current = { x: event.clientX, y: event.clientY }; };
+  const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = down.current;
+    down.current = null;
+    // A drag moves the plan; only a tap picks (as the hand measures tell a tap from a drag: 4 px, 8 px for a finger).
+    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > (event.pointerType === "touch" ? 8 : 4)) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return;
+    onTap({ x: Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)), y: Math.min(1, Math.max(0, (event.clientY - box.top) / box.height)) },
+      (event.pointerType === "touch" ? 12 : 6) * frame.size.width / box.width);
+  };
+  const path = shown ? shown.segments.map(([x0, y0, x1, y1]) => `M${x0 * width} ${y0 * height}L${x1 * width} ${y1 * height}`).join("") : "";
+  return (
+    <>
+      {shown ? (
+        <svg role="img" aria-label={`Réseau ${shown.network} lu avec la couleur choisie, surligné sur le plan`} data-testid="couleur-reseau-traits"
+          className="pointer-events-none absolute left-0 top-0 overflow-visible" width={width} height={height}>
+          <path d={path} fill="none" stroke="var(--paper)" strokeOpacity={0.85} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
+          <path d={path} fill="none" stroke="var(--brand-accent)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : null}
+      {picking ? (
+        <div data-testid="couleur-reseau-plan" aria-hidden="true" className="absolute left-0 top-0 cursor-crosshair"
+          style={{ width, height }} onPointerDown={onDown} onPointerUp={onUp} />
+      ) : null}
+    </>
+  );
+}
+
+function ColorNetworkPanel({ state, network, kept, unit, onNetwork, onArm, onRetain, onCancel, onRemove, onShow }: {
+  state: State; network: NetworkCode | null; kept: Kept | null; unit: string;
+  onNetwork: (network: NetworkCode | null) => void; onArm: () => void; onRetain: () => void; onCancel: () => void;
+  onRemove: (row: UserCorrespondenceRow) => void; onShow: (row: UserCorrespondenceRow) => void;
+}) {
+  const headingId = useId(), selectId = useId(), howId = useId();
+  const hand = useHandMeasures();
+  const picking = state.kind === "picking" || state.kind === "refused";
+  const shown = state.kind === "preview" ? state.preview : null;
+  const quantity = shown ? quantityInUnit(shown.result.length_m, unit) : null;
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="couleur-reseau">
+      <h3 id={headingId} className="typo-meta">Couleur du réseau</h3>
+      <p id={howId} className="text-xs text-foreground-secondary">{COLOR_NETWORK_SENTENCES.how}</p>
+      <div className="flex items-end gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <label htmlFor={selectId} className="text-xs text-foreground-secondary">Réseau</label>
+          <NativeSelect id={selectId} size="sm" value={network ?? ""}
+            onChange={(event) => onNetwork(event.target.value ? event.target.value as NetworkCode : null)}>
+            <option value="">Choisir le réseau</option>
+            {USER_CORRESPONDENCE_NETWORKS.map((code) => <option key={code} value={code}>{networkChoiceLabel(code)}</option>)}
+          </NativeSelect>
+        </div>
+        <Button size="sm" variant="outline" className="pointer-coarse:h-11" aria-pressed={picking} aria-describedby={howId}
+          disabled={!network} onClick={() => { hand?.setTool(null); onArm(); }}>
+          <Palette aria-hidden="true" />Toucher une couleur
+        </Button>
+      </div>
+      {picking ? <p role="status" className="text-xs text-foreground-secondary">{COLOR_NETWORK_SENTENCES.pick}</p> : null}
+      {state.kind === "refused" ? <p role="alert" className="text-xs text-warning" data-testid="couleur-reseau-refus">{state.message}</p> : null}
+      {state.kind === "reading" ? <p role="status" className="text-xs text-foreground-secondary">Lecture de la page {state.page} avec cette couleur…</p> : null}
+      {shown ? (
+        <div className="flex flex-col gap-1 rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="couleur-reseau-apercu">
+          <p><PenSwatch colors={shown.result.pen.colors} width={shown.result.pen.width} />
+            {shown.result.pen.layer_name ? ` · calque ${shown.result.pen.layer_name}` : ""}</p>
+          <p className="font-medium text-foreground">
+            {shown.result.network} sur la page {shown.page} : {formatHandQuantity(shown.result.length_m, "m")}
+            {shown.result.added_m < shown.result.length_m ? `, dont ${formatHandQuantity(shown.result.added_m, "m")} de cette couleur` : ""}
+            {` · échelle 1/${Math.round(shown.result.scale_denominator)}`}
+          </p>
+          <p className="text-foreground-secondary">Traits surlignés sur le plan. {shown.result.kept
+            ? `Couleur déjà associée à ${NETWORKS[shown.result.network].label.toLowerCase()} par ${shown.result.kept.mine ? "vous" : "un membre"}.`
+            : COLOR_NETWORK_SENTENCES.nothingKept}</p>
+          {shown.result.previous ? <p role="note" className="text-warning">
+            Lue jusqu’ici comme {shown.result.previous} : cette couleur la quitte sur cette page.</p> : null}
+          {shown.result.segments_cut ? <p className="text-foreground-secondary">Une partie des traits n’est pas dessinée ; la longueur les compte tous.</p> : null}
+          <div className="flex gap-2 pt-1">
+            {quantity !== null ? (
+              <Button size="sm" variant="primary" className={cn("min-w-0 flex-1", "pointer-coarse:h-11")} disabled={state.kind === "preview" && state.saving}
+                onClick={onRetain} data-testid="couleur-reseau-retenir">
+                Retenir {formatHandQuantity(quantity, unit)} pour ce poste
+              </Button>
+            ) : null}
+            <Button size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={onCancel}>Annuler</Button>
+          </div>
+        </div>
+      ) : null}
+      {kept && kept.rows.length ? (
+        <div className="flex flex-col gap-1" data-testid="couleur-reseau-associees">
+          <h4 className="typo-meta">Couleurs associées · page {kept.page}</h4>
+          <ul className="flex flex-col gap-1">
+            {kept.rows.map((row) => (
+              <li key={row.id} className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="min-w-0 flex-1">
+                  <PenSwatch colors={penColors(row.group_id)} width={penWidth(row.group_id)} /> = {row.network}
+                  <span className="text-foreground-secondary"> · saisi par {row.mine ? "vous" : "un membre"} le {formatDay(row.created_at)}</span>
+                </span>
+                <Button size="xs" variant="ghost" onClick={() => onShow(row)}>Voir</Button>
+                <Button size="xs" variant="ghost" onClick={() => onRemove(row)}>Retirer</Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** The colour and width a colour group's id names (page-model.ts groupId); a layer names neither. */
+function penColors(groupId: string) {
+  const colour = /^c:(#[0-9a-f]{3,8})\|/i.exec(groupId)?.[1];
+  return colour ? [colour] : [];
+}
+function penWidth(groupId: string) {
+  const width = Number(/\|w:([0-9.]+)\|/.exec(groupId)?.[1]);
+  return Number.isFinite(width) ? width : 0;
+}
+
+function formatDay(iso: string) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
+}

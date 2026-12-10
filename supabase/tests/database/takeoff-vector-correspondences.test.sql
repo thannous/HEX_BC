@@ -1,0 +1,139 @@
+-- « Cette couleur est l’EF »: a takeoff operator keeps which network one pen draws on one page. Ways it could leak or
+-- drift, written before the fixtures:
+-- - a client writes a correspondence directly, or anonymous reads one;
+-- - an engineer of another affaire, a member of another company, or a member whose active company is another, keeps
+--   or reads one;
+-- - a page whose scale is not verified, a job not completed, or a page of another job takes one;
+-- - a retry writes a second row, or a pen takes two networks at once;
+-- - withdrawing deletes the row (its author and time are lost), or another company's row can be withdrawn;
+-- - a page takes more than 40 pens.
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = extensions, public, pg_catalog;
+select no_plan();
+
+select ok((select relrowsecurity and relforcerowsecurity from pg_class where oid = 'takeoff_internal.vector_correspondences'::regclass),
+  'correspondences force RLS');
+select is(has_table_privilege('anon', 'public.takeoff_vector_correspondences', 'SELECT'), false, 'anonymous cannot read correspondences');
+select is(has_table_privilege('authenticated', 'public.takeoff_vector_correspondences', 'SELECT'), true, 'members read correspondences through RLS');
+select is(has_table_privilege('authenticated', 'takeoff_internal.vector_correspondences', privilege), false,
+  format('authenticated has no %s on the correspondences', privilege))
+from (values ('INSERT'), ('UPDATE'), ('DELETE')) as privileges(privilege);
+select is(has_table_privilege('service_role', 'takeoff_internal.vector_correspondences', 'DELETE'), false,
+  'not even the server deletes a correspondence');
+select is(has_function_privilege('authenticated', 'public.save_takeoff_vector_correspondence(uuid,uuid,uuid,uuid,text,text)', 'EXECUTE'),
+  false, 'a client cannot call the save command');
+select is(has_function_privilege('authenticated', 'public.remove_takeoff_vector_correspondence(uuid,uuid,uuid,uuid,uuid)', 'EXECUTE'),
+  false, 'a client cannot call the withdraw command');
+
+create function pg_temp.id(n integer) returns uuid language sql immutable as $$
+  select ('7f000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
+$$;
+
+-- Company A: engineer 1 owns the affaire, engineer 2 owns another. Company B: engineer 3.
+insert into auth.users(id, email, raw_user_meta_data)
+select pg_temp.id(n), 'correspondences-' || n || '@example.test', '{}'::jsonb from generate_series(1, 3) n;
+update public.tenant_memberships set is_default = false where user_id::text like '7f000000-%';
+insert into public.tenants(id, name, slug) values
+(pg_temp.id(101), 'Correspondence fixture', 'correspondence-fixture'),
+(pg_temp.id(102), 'Foreign correspondence fixture', 'correspondence-foreign');
+insert into public.tenant_memberships(tenant_id, user_id, role, is_default, created_at) values
+(pg_temp.id(101), pg_temp.id(1), 'engineer', true, '2020-01-01'),
+(pg_temp.id(101), pg_temp.id(2), 'engineer', true, '2020-01-01'),
+(pg_temp.id(102), pg_temp.id(3), 'engineer', true, '2020-01-01');
+insert into public.estimate_projects(id, tenant_id, user_id, name) values
+(pg_temp.id(201), pg_temp.id(101), pg_temp.id(1), 'Affaire fictive'),
+(pg_temp.id(202), pg_temp.id(101), pg_temp.id(2), 'Autre affaire');
+insert into public.plan_sets(id, tenant_id, project_id, name) values (pg_temp.id(801), pg_temp.id(101), pg_temp.id(201), 'Plans fictifs');
+insert into public.plan_files(id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
+values (pg_temp.id(802), pg_temp.id(101), pg_temp.id(801), 'cvc.pdf',
+  concat_ws('/', pg_temp.id(101), pg_temp.id(801), pg_temp.id(802), 'cvc.pdf'), 'application/pdf', 8, 2);
+set local session_replication_role = replica;
+insert into public.takeoff_jobs(id, tenant_id, project_id, plan_set_id, level, status, created_by, source_file_path)
+select pg_temp.id(job), pg_temp.id(101), pg_temp.id(201), pg_temp.id(801), 'C', status::public.takeoff_job_status, pg_temp.id(1),
+  concat_ws('/', pg_temp.id(101), pg_temp.id(801), pg_temp.id(802), 'cvc.pdf')
+from (values (803, 'completed'), (813, 'processing')) as jobs(job, status);
+set local session_replication_role = origin;
+insert into public.takeoff_results(id, tenant_id, job_id) values
+(pg_temp.id(804), pg_temp.id(101), pg_temp.id(803)), (pg_temp.id(814), pg_temp.id(101), pg_temp.id(813));
+insert into public.takeoff_vector_pages(id, tenant_id, job_id, result_id, plan_file_id, source_page, reading, schema_version) values
+(pg_temp.id(805), pg_temp.id(101), pg_temp.id(803), pg_temp.id(804), pg_temp.id(802), 1, '{"scale":{"status":"calibrated"}}', 1),
+(pg_temp.id(806), pg_temp.id(101), pg_temp.id(803), pg_temp.id(804), pg_temp.id(802), 2, '{"scale":{"status":"unverified"}}', 1),
+(pg_temp.id(815), pg_temp.id(101), pg_temp.id(813), pg_temp.id(814), pg_temp.id(802), 1, '{"scale":{"status":"verified"}}', 1);
+
+create function pg_temp.say(actor integer, pen text, network text, page integer default 805, job integer default 803,
+  tenant integer default 101) returns jsonb language sql as $$
+  select public.save_takeoff_vector_correspondence(pg_temp.id(tenant), pg_temp.id(job), pg_temp.id(page), pg_temp.id(actor), pen, network)
+$$;
+
+select is(pg_temp.say(2, 'c:#0000ff|w:0.7|d:', 'EF'), null::jsonb, 'an engineer of another affaire cannot say a pen');
+select is(pg_temp.say(3, 'c:#0000ff|w:0.7|d:', 'EF', tenant => 102), null::jsonb, 'a member of another company cannot say a pen');
+select is(pg_temp.say(1, 'c:#0000ff|w:0.7|d:', 'EF', page => 806), null::jsonb, 'a page whose scale is not verified takes no pen');
+select is(pg_temp.say(1, 'c:#0000ff|w:0.7|d:', 'EF', page => 815, job => 813), null::jsonb, 'a job still being read takes no pen');
+select is(pg_temp.say(1, 'c:#0000ff|w:0.7|d:', 'EF', page => 815), null::jsonb, 'a page of another job takes no pen');
+select throws_ok($$ select pg_temp.say(1, 'c:#0000ff|w:0.7|d:', 'EAU') $$, '23514', null, 'a network outside the vocabulary is refused');
+select throws_ok($$ select pg_temp.say(1, 'bleu', 'EF') $$, '23514', null, 'a pen is a reading group id');
+
+create temporary table said as select pg_temp.say(1, 'c:#0000ff|w:0.7|d:', 'EF') as row;
+select is((select row ->> 'network' from said), 'EF', 'the affaire''s engineer says the blue pen is EF');
+select is((select row ->> 'created_by' from said), pg_temp.id(1)::text, 'the row names its author');
+select is(pg_temp.say(1, 'c:#0000ff|w:0.7|d:', 'EF') ->> 'id', (select row ->> 'id' from said), 'a retry answers the same row');
+select throws_ok($$ select pg_temp.say(1, 'c:#0000ff|w:0.7|d:', 'ECS') $$, '23505', 'TAKEOFF_VECTOR_CORRESPONDENCE_TAKEN',
+  'a pen takes one network at a time');
+select is((select count(*) from takeoff_internal.vector_correspondences where vector_page_id = pg_temp.id(805)), 1::bigint,
+  'one row survives the retry');
+select is((select tenant_id from takeoff_internal.vector_correspondences where vector_page_id = pg_temp.id(805)), pg_temp.id(101),
+  'the row belongs to the active company');
+
+-- Reading: the author, as their company's member; never another company, nor this one while another is active.
+select set_config('request.jwt.claim.sub', pg_temp.id(1)::text, true);
+select set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', pg_temp.id(1))::text, true);
+set local role authenticated;
+select is((select count(*) from public.takeoff_vector_correspondences), 1::bigint, 'the affaire''s engineer reads the page''s correspondence');
+select throws_ok($$ insert into takeoff_internal.vector_correspondences(tenant_id, vector_page_id, group_id, network, created_by)
+  values ('7f000000-0000-4000-8000-000000000101', '7f000000-0000-4000-8000-000000000805', 'c:#ff0000|w:1|d:', 'EU',
+    '7f000000-0000-4000-8000-000000000001') $$, '42501', null, 'a client cannot write a correspondence');
+reset role;
+select set_config('request.jwt.claim.sub', pg_temp.id(3)::text, true);
+select set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', pg_temp.id(3))::text, true);
+set local role authenticated;
+select is((select count(*) from public.takeoff_vector_correspondences), 0::bigint, 'another company reads nothing');
+reset role;
+
+-- Withdrawing stamps the row and keeps it; another company cannot withdraw it; the pen can then be said again.
+select is(public.remove_takeoff_vector_correspondence(pg_temp.id(102), pg_temp.id(803), pg_temp.id(805), pg_temp.id(3),
+  (select (row ->> 'id')::uuid from said)), null::jsonb, 'another company cannot withdraw it');
+select ok(public.remove_takeoff_vector_correspondence(pg_temp.id(101), pg_temp.id(803), pg_temp.id(805), pg_temp.id(1),
+  (select (row ->> 'id')::uuid from said)) ->> 'removed_at' is not null, 'the affaire''s engineer withdraws it');
+select is((select removed_by from takeoff_internal.vector_correspondences where id = (select (row ->> 'id')::uuid from said)),
+  pg_temp.id(1), 'the withdrawn row keeps who withdrew it');
+select ok(public.remove_takeoff_vector_correspondence(pg_temp.id(101), pg_temp.id(803), pg_temp.id(805), pg_temp.id(1),
+  (select (row ->> 'id')::uuid from said)) ->> 'removed_at' is not null, 'a second withdrawal answers the row as it is');
+select is(pg_temp.say(1, 'c:#0000ff|w:0.7|d:', 'ECS') ->> 'network', 'ECS', 'the pen can be said again once withdrawn');
+select is((select count(*) from takeoff_internal.vector_correspondences where vector_page_id = pg_temp.id(805)), 2::bigint,
+  'the history keeps both rows');
+
+-- A page takes at most 40 pens at a time.
+select ok((select bool_and(pg_temp.say(1, 'c:#00' || lpad(to_hex(n), 4, '0') || '|w:1|d:', 'EU') is not null) from generate_series(1, 39) n),
+  'a page takes 40 pens');
+select throws_ok($$ select pg_temp.say(1, 'c:#abcdef|w:1|d:', 'EU') $$, '54000', 'TAKEOFF_VECTOR_CORRESPONDENCE_LIMIT',
+  'a 41st pen on the page is refused');
+
+-- The same engineer can belong to another company, but reads this one's rows only while it is active.
+update public.tenant_memberships set is_default = false where user_id = pg_temp.id(1);
+insert into public.tenant_memberships(tenant_id, user_id, role, is_default) values (pg_temp.id(102), pg_temp.id(1), 'admin', true);
+select is(pg_temp.say(1, 'c:#fedcba|w:1|d:', 'EU'), null::jsonb, 'a member whose active company is another cannot say a pen here');
+select set_config('request.jwt.claim.sub', pg_temp.id(1)::text, true);
+select set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'sub', pg_temp.id(1))::text, true);
+set local role authenticated;
+select is((select count(*) from public.takeoff_vector_correspondences), 0::bigint,
+  'a member of two companies reads none of the inactive one''s rows');
+reset role;
+
+-- Clearing the job's results deletes its pages and their correspondences.
+delete from public.takeoff_vector_pages where job_id = pg_temp.id(803);
+select is((select count(*) from takeoff_internal.vector_correspondences where vector_page_id = pg_temp.id(805)), 0::bigint,
+  'a page''s correspondences go with it');
+
+select * from finish();
+rollback;

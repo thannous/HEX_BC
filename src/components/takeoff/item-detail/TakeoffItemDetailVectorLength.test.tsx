@@ -246,6 +246,18 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
     expect(runOnPlan()).not.toBeInTheDocument();
     expect(fetched.filter((path) => path.endsWith("/vector-pages"))).toEqual([]);
+    expect(screen.queryByTestId("couleur-reseau")).not.toBeInTheDocument();
+  });
+
+  it("offers « Couleur du réseau » instead where the vector reading measured no length for the poste", async () => {
+    scenario.readings = withAnswer(vectorAnswer([], null));
+    open();
+    await settle();
+    const panel = within(await screen.findByTestId("couleur-reseau"));
+    expect(panel.getByRole("heading", { name: "Couleur du réseau" })).toBeInTheDocument();
+    expect(panel.getByLabelText("Réseau")).toHaveValue("EF");
+    expect(panel.getByRole("button", { name: "Toucher une couleur" })).toBeEnabled();
+    expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
   });
 
   it("offers nothing in one tap for one group on two pages", async () => {

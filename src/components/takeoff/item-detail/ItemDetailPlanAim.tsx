@@ -45,6 +45,8 @@ const AIM_WAIT_MS = 60_000;
 // geometry lies, nothing more, read page by page and item by item: one odd item disables none of the others.
 const finite = z.number().finite();
 const pageSchema = z.object({
+  /** The job's vector page (« Couleur du réseau » reads and keeps its correspondences by it). */
+  id: z.string().optional(),
   plan_file_id: z.string().nullable(),
   source_page: z.number().int(),
   reading: z.object({
