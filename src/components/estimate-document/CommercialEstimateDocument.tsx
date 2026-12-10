@@ -543,11 +543,13 @@ function tableBlocks(rows: MeasuredRow[], rowPadding: number): TableBlock[] {
       if (heightPt + (nextBreaks ? part : next.heightPt) <= KEEP_WITH_NEXT_MAX_PT) presencePt = nextBreaks ? part : KEEP_WITH_NEXT_PT;
       break;
     }
-    // Un sous-total n'ouvre jamais une page seul : la rangée ou le bloc au-dessus le garde sur sa page (fenêtre
-    // minimale) ; une rangée qui se coupe lui laisse ses deux dernières lignes (padding bas dans les cellules). Pas de
-    // fenêtre sous une rangée qui, avec le sous-total, dépasse une page neuve : le moteur reculerait jusqu'à l'en-tête
-    // répété et perdrait pied et numéro (`KEEP_WITH_NEXT_MAX_PT`). Limite connue : une première rangée de 51 à 52
-    // lignes posée en haut de page sous le titre de sa rubrique tient entière, et son sous-total passe seul à la page.
+    // Un sous-total n'ouvre jamais une page seul sous un bloc ou une rangée insécable (au plus une demi-page) : la
+    // fenêtre minimale le garde avec eux. Sous une rangée qui se coupe, c'est au mieux : le moteur ne coupe un texte
+    // qu'en bas de page, ou par ses veuves quand il déborde (le padding bas est dans les cellules pour cela), et ne sait
+    // pas garder les dernières lignes d'un texte qui tient avec ce qui le suit. Une telle rangée qui finit au ras du bas
+    // de page laisse son sous-total, qui porte le titre de sa rubrique, ouvrir la page suivante. Pas de fenêtre sous une
+    // rangée qui, avec le sous-total, dépasse une page neuve : le moteur reculerait jusqu'à l'en-tête répété et
+    // perdrait pied et numéro (`KEEP_WITH_NEXT_MAX_PT`).
     const subtotal = rows[index + 1]?.subtotal ? rows[index + 1]! : null;
     if (subtotal && presencePt === 0 && heightPt + subtotal.heightPt <= KEEP_WITH_NEXT_MAX_PT) presencePt = KEEP_WITH_NEXT_PT;
     blocks.push({ rows: block, presencePt });

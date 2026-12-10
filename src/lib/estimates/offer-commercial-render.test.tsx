@@ -392,11 +392,11 @@ describe("captured commercial company — real HTML/PDF integration before rende
   }
   const lines = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index + 1}`);
 
-  // Review of the rubric subtotals, finding 2: a long last designation keeps its last lines with the subtotal. 41 lines
-  // after 6 rows fit with the row's bottom padding hanging over the page edge (the engine cut that padding alone); 53
-  // lines is the reviewed case. Known limit: a single 51–52-line first row at a page top, whose rubric title, row and
-  // subtotal cannot move together to a new page, still leaves the subtotal on the next page.
-  it("keeps the last lines of a long breaking designation with the rubric subtotal", async () => {
+  // Review of the rubric subtotals, finding 2: regressions of the bottom padding moved into the cells. 41 lines after 6
+  // rows fit with the row's bottom padding hanging over the page edge (the engine cut that padding alone); 53 lines is
+  // the first round's case. Best effort only for a row taller than half a page: one that ends flush with a page bottom
+  // still lets its subtotal open the next page (see `tableBlocks`).
+  it("keeps the last lines of a long breaking designation with the rubric subtotal in the reviewed cases", async () => {
     for (const [count, fillerCount] of [[36, 0], [41, 6], [46, 20], [53, 0], [53, 6], [56, 0], [60, 20]] as const) {
       const contract = captured();
       const filler = captured().rows[0]!;

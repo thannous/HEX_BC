@@ -40,6 +40,13 @@ describe("offer limits recall", () => {
     expect(isRecalledInLimits("Non compris\n- Non compris dans le lot", "Compris")).toBe(true);
   });
 
+  it("never joins words across a rubric subtitle and ignores what the « Compris » rubric lists", () => {
+    expect(isRecalledInLimits("Conditions\nCalorifuge\nCompris\nréseau ECS", "Calorifuge réseau ECS")).toBe(false);
+    expect(isRecalledInLimits("Compris\n- Calorifuge réseau ECS", "Calorifuge réseau ECS")).toBe(false);
+    expect(isRecalledInLimits("Compris\n- Essais\nNon compris\n- Calorifuge\n  réseau ECS", "Calorifuge réseau ECS")).toBe(true);
+    expect(isRecalledInLimits("Calorifuge réseau ECS à la charge du client.", "Calorifuge réseau ECS")).toBe(true);
+  });
+
   const line = (title: string, statusLabel = "Hors lot"): ExclusionRecallLine => ({ id: title, title, statusLabel });
 
   it("opens « Non compris » at the end of the text, or starts the text with it", () => {

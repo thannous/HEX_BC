@@ -170,7 +170,7 @@ export const ESTIMATE_GATING_FLAG_META: Record<
   designation_repeats_unit: {
     label: "Unité dans la désignation",
     description:
-      "La désignation de ces lignes se termine par une unité (« (ml) », « le ml », « (forfait) »…). Vérifiez la colonne Unité de la ligne, puis retirez l'unité de la désignation pour que le client ne la lise qu'une fois.",
+      "La désignation de ces lignes se termine par une unité (« (ml) », « le ml », « (forfait) »…). Comparez-la à la colonne Unité de la ligne : si elle y figure déjà, retirez-la de la désignation pour que le client ne la lise qu'une fois ; si elle diffère, corrigez l'une ou l'autre.",
   },
   takeoff_hypothesis_without_mention: {
     label: "Quantités sur hypothèse sans mention",

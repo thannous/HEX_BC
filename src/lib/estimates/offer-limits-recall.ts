@@ -49,15 +49,21 @@ function textLines(text: string): { text: string; end: number }[] {
 
 /**
  * Si les précisions citent déjà le titre de la ligne, quelle que soit la casse, en mots entiers (« Dépose » ne cite pas
- * « Pose ») et hors des lignes de rubrique (le sous-titre « Non compris » ne cite pas une ligne « Compris »).
+ * « Pose »). La recherche se fait rubrique par rubrique, sans enjamber un sous-titre, et ignore la rubrique
+ * « Compris » : une ligne hors lot citée parmi ce qui est compris n'est pas rappelée.
  */
 export function isRecalledInLimits(exclusions: string | null | undefined, title: string): boolean {
   const needle = comparable(title);
   if (needle.length === 0) return false;
-  const text = comparable(textLines(exclusions ?? "").filter((line) => offerLimitRubric(line.text) === null)
-    .map((line) => line.text).join("\n"));
   const escaped = needle.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u").test(text);
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u");
+  const segments: { rubric: string | null; lines: string[] }[] = [{ rubric: null, lines: [] }];
+  for (const line of textLines(exclusions ?? "")) {
+    const rubric = offerLimitRubric(line.text);
+    if (rubric === null) segments.at(-1)!.lines.push(line.text);
+    else segments.push({ rubric, lines: [] });
+  }
+  return segments.some((segment) => segment.rubric !== "Compris" && pattern.test(comparable(segment.lines.join("\n"))));
 }
 
 /** La puce d'une ligne rappelée : « - Réseaux sous dallage (Hors lot) ». */
