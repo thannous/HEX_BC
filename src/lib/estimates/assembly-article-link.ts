@@ -106,8 +106,8 @@ export function readArticleLayingValues(row: Record<string, unknown>): ArticleLa
 /**
  * The hours of a line for its quantity: hours per unit (4 decimals, as a v3 line) × quantity (3 decimals), kept at
  * the three decimals of estimate_assembly_items.h_mo, computed on integers as the kits import does. `inexact` says
- * the hours were rounded (or lost with a zero quantity): a v3 estimate then refuses to insert the ouvrage
- * (ESTIMATE_V3_ASSEMBLY_HOURS_PER_UNIT_INEXACT) until the line is corrected.
+ * the hours were rounded (or lost with a zero quantity). A rounded line keeps its hours per unit beside them
+ * (withLineHoursPerUnit), which a v3 estimate takes at insertion.
  */
 export function laborHoursForQuantity(hoursPerUnit: number, quantity: number) {
   const tenThousandths = BigInt(Math.round(Math.max(hoursPerUnit, 0) * 10000));
@@ -123,13 +123,22 @@ export function laborHoursForQuantity(hoursPerUnit: number, quantity: number) {
 }
 
 /**
- * What a line says when laborHoursForQuantity rounded its hours: the hours per unit it really keeps (h_mo / quantity),
- * which is what an estimate reads. Null when nothing was rounded. Shared by the ouvrage editor and the size variants.
+ * What a line says when its hours per unit are lost: only with a zero quantity. Hours rounded to the thousandth for
+ * a quantity lose nothing, the line keeping its hours per unit (withLineHoursPerUnit). Null otherwise. Shared by the
+ * ouvrage editor and the size variants.
  */
 export function roundedLaborHoursNote(hoursPerUnit: number, quantity: number) {
-  const { hours, inexact } = laborHoursForQuantity(hoursPerUnit, quantity);
-  if (!inexact) return null;
-  if (quantity === 0) return "Quantité 0 : le temps de pose de l’article n’est pas repris.";
-  const format = (value: number) => value.toLocaleString("fr-FR", { maximumFractionDigits: 4 });
-  return `Temps MO arrondi au millième d’heure : ${format(hours / quantity)} h par unité au lieu de ${format(hoursPerUnit)}. Ajustez la quantité ou les heures.`;
+  const { inexact } = laborHoursForQuantity(hoursPerUnit, quantity);
+  return inexact && quantity === 0 ? "Quantité 0 : le temps de pose de l’article n’est pas repris." : null;
+}
+
+/**
+ * An ouvrage line keeps in source_metadata.hours_per_unit the hours per unit its hours come from, as the kits import
+ * does: h_mo, three decimals, may only round them (0,13 h × 0,15 = 0,0195 h, kept as 0,020 h). Inserted into an
+ * engine 3 estimate, the line takes them while they still give its hours (materialize_estimate_assembly_tree).
+ */
+export const LINE_HOURS_PER_UNIT_KEY = "hours_per_unit";
+
+export function withLineHoursPerUnit(sourceMetadata: Record<string, unknown>, hoursPerUnit: number) {
+  return { ...sourceMetadata, [LINE_HOURS_PER_UNIT_KEY]: hoursPerUnit };
 }

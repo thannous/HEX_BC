@@ -17,9 +17,11 @@ import {
   countLinesWithoutReferencePrice,
   hasArticleReferencePrice,
   isArticleToChooseLine,
+  LINE_HOURS_PER_UNIT_KEY,
   laborHoursForQuantity,
   readArticleLayingValues,
   roundedLaborHoursNote,
+  withLineHoursPerUnit,
   type ArticleLayingValues,
   type AssemblyLinkedArticle,
 } from "@/lib/estimates/assembly-article-link";
@@ -289,10 +291,7 @@ function isBlankItem(item: AssemblyDraftItem) {
   );
 }
 
-/**
- * The line's hours were rounded from the article's hours per unit: says the hours per unit the line really keeps
- * (h_mo / quantity), which is what an estimate reads. Null when nothing was rounded.
- */
+/** The article's hours per unit are lost (a zero quantity): says so. Null otherwise. */
 function roundedArticleHoursNote(item: AssemblyDraftItem) {
   if (item.productId === null || item.laborHoursPerUnit === null) return null;
   return roundedLaborHoursNote(item.laborHoursPerUnit, readLineQuantity(item));
@@ -306,6 +305,18 @@ function toCountedLine(item: AssemblyDraftItem) {
     unit_cost_ht_cents: Math.round(Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100),
     source_metadata: item.sourceMetadata,
   };
+}
+
+function metadataRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function withoutLineHoursPerUnit(value: unknown) {
+  const record = metadataRecord(value);
+  if (!(LINE_HOURS_PER_UNIT_KEY in record)) return value;
+  const rest = { ...record };
+  delete rest[LINE_HOURS_PER_UNIT_KEY];
+  return rest;
 }
 
 /** « Délier »: a free line that keeps the values it had. */
@@ -997,7 +1008,10 @@ export function AssemblyEditorDialog({
           ? Math.max(readFiniteNumber(item.yieldValue, 0), 0)
           : null,
         yieldUnit: item.yieldUnit.trim() || null,
-        sourceMetadata: item.sourceMetadata,
+        // Hours from the article's hours per unit: the line keeps them, which its hours may only round.
+        sourceMetadata: item.productId !== null && item.laborHoursPerUnit !== null
+          ? withLineHoursPerUnit(metadataRecord(item.sourceMetadata), item.laborHoursPerUnit)
+          : item.sourceMetadata,
         productId: item.productId,
       });
     }
@@ -1250,7 +1264,7 @@ export function AssemblyEditorDialog({
                         className={CELL_NUMBER_CLASS}
                         type="number"
                         min={0}
-                        step="0.01"
+                        step="any"
                         value={item.defaultQuantity}
                         onChange={(event) => {
                           const defaultQuantity = event.target.value;
@@ -1334,7 +1348,7 @@ export function AssemblyEditorDialog({
                         className={cn(CELL_NUMBER_CLASS, FO_TINT_CLASS)}
                         type="number"
                         min={0}
-                        step="0.01"
+                        step="any"
                         value={item.kFo}
                         onChange={(event) =>
                           updateItem(index, { kFo: event.target.value })
@@ -1350,12 +1364,14 @@ export function AssemblyEditorDialog({
                         className={cn(CELL_NUMBER_CLASS, MO_TINT_CLASS)}
                         type="number"
                         min={0}
-                        step="0.01"
+                        step="any"
                         value={item.laborHours}
                         onChange={(event) =>
                           updateItem(index, {
                             laborHours: event.target.value,
                             laborHoursPerUnit: null,
+                            // Typed hours: the hours per unit they came from are no longer the line's.
+                            sourceMetadata: withoutLineHoursPerUnit(item.sourceMetadata),
                           })
                         }
                       />
@@ -1389,7 +1405,7 @@ export function AssemblyEditorDialog({
                         className={cn(CELL_NUMBER_CLASS, MO_TINT_CLASS)}
                         type="number"
                         min={0}
-                        step="0.01"
+                        step="any"
                         value={item.kMo}
                         onChange={(event) =>
                           updateItem(index, { kMo: event.target.value })

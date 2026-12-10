@@ -37,7 +37,11 @@ const REPORT: CostingWorkbookKitsReport = {
   labor_types: [{ code: "MON", lines: 2, labor_role_id: MONTEUR, matched_by: "name" }],
   labor_roles: [{ id: MONTEUR, name: "Monteur" }, { id: SOUDEUR, name: "Soudeur" }],
   supply_types_unmatched: [],
-  hours_inexact: [{ kit_code: "K_TUB_20", row: 4, title: "Coude fictif", quantity: 1.1, hours_per_unit: 0.495, h_mo: 0.545 }],
+  // Rounded for its quantity (kept with its hours per unit: not listed), and lost without a quantity (listed).
+  hours_inexact: [
+    { kit_code: "K_TUB_20", row: 4, title: "Coude fictif", quantity: 1.1, hours_per_unit: 0.495, h_mo: 0.545 },
+    { kit_code: "K_TUB_20", row: 5, title: "Té fictif", quantity: 0, hours_per_unit: 0.25, h_mo: 0 },
+  ],
   rounded_prices: 0,
   lines_without_price: 0,
   linked_lines: 1,
@@ -98,7 +102,8 @@ describe("WorkbookKitsPanel", () => {
     expect(requests[0]).toMatchObject({ kits: KITS, kit_lines: LINES, confirm: false, labor_roles: [] });
     expect(screen.getByText("3 déjà dans la bibliothèque (même code de kit), laissés tels quels")).toBeInTheDocument();
     expect(screen.getByText(/1 composant absent du catalogue/)).toBeInTheDocument();
-    expect(screen.getByText(/1 ligne dont les heures sont arrondies/)).toBeInTheDocument();
+    expect(screen.getByText("1 ligne sans quantité perd ses heures : renseignez sa quantité dans le kit")).toBeInTheDocument();
+    expect(screen.queryByText(/Coude fictif/)).toBeNull();
     expect(screen.getByText("Kit sans ligne · 1")).toBeInTheDocument();
     expect(screen.getByText("1 ligne liée à son article : chiffrée au prix de référence de l’article, qu’elle suit")).toBeInTheDocument();
     expect(screen.getByText("1 ligne dont le PR FO du classeur diffère du prix de référence (gardé pour mémoire)")).toBeInTheDocument();

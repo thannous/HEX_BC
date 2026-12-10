@@ -111,7 +111,7 @@ export const dimensionVariantsCreationSchema = z.object({
     name: z.string(),
     dimension: z.string(),
     rounded_hours: z.array(z.object({ position: z.number().int(), title: z.string(), message: z.string() }))
-      .describe("Lignes dont le temps MO a été arrondi au millième d'heure (heures par unité réellement retenues dans message)."),
+      .describe("Lignes dont le temps de pose de l'article est perdu (quantité 0). Des heures arrondies au millième pour une quantité gardent leurs heures par unité (source_metadata.hours_per_unit) et ne sont pas listées."),
   })),
   not_created: z.array(z.object({
     name: z.string(),

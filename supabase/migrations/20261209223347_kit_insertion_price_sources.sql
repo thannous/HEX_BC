@@ -21,6 +21,10 @@
 -- 4. public.insert_estimate_assembly_into_version and its receipt wrapper gain p_price_choices, a JSON array of
 --    { assembly_item_id, supplier_price_id }: well formed, at most 200, one per line, every line in the inserted kit,
 --    and the version in the caller's active company, else KIT_PRICE_CHOICE_INVALID.
+-- 5. Into an engine 3 version, a line whose hours divided by its quantity do not fit four decimals takes the hours
+--    per unit it keeps in source_metadata.hours_per_unit (a costing workbook kit: 0,13 h × 0,15 u is kept as 0,020 h),
+--    as long as they have four decimals and give its hours (round(hours per unit × quantity, 3) = h_mo); otherwise
+--    ESTIMATE_V3_ASSEMBLY_HOURS_PER_UNIT_INEXACT as before.
 --
 -- The three functions change signature: they are dropped and created again from their latest bodies
 -- (materialize_estimate_assembly_tree as patched by 20261209220109, the two others from 20261018170351 and
@@ -254,6 +258,7 @@ declare
   -- 2.8 (M6): hours per unit of a component inserted into a v3.
   item_quantity numeric;
   hours_per_unit numeric;
+  kept_hours_per_unit numeric;
   -- Kits lot B: the tariff chosen for a line, and the price it gives the line.
   choices jsonb := coalesce(p_price_choices, '{}'::jsonb);
   chosen_text text;
@@ -357,8 +362,17 @@ begin
         end if;
         hours_per_unit := case when item_quantity = 0 then 0 else coalesce(assembly_item.h_mo, 0) / item_quantity end;
         if hours_per_unit <> round(hours_per_unit, 4) then
-          raise exception using errcode = '22023', message = 'ESTIMATE_V3_ASSEMBLY_HOURS_PER_UNIT_INEXACT',
-            detail = assembly_item.title;
+          -- Kits: hours per unit finer than h_mo's three decimals let fall (0,13 h × 0,15 = 0,0195 h, kept as
+          -- 0,020 h) are those the line keeps in source_metadata.hours_per_unit, while they still give its hours.
+          kept_hours_per_unit := case when jsonb_typeof(assembly_item.source_metadata -> 'hours_per_unit') = 'number'
+            then (assembly_item.source_metadata ->> 'hours_per_unit')::numeric end;
+          if kept_hours_per_unit is null or kept_hours_per_unit < 0 or kept_hours_per_unit <> round(kept_hours_per_unit, 4)
+            or round(kept_hours_per_unit * item_quantity, 3) <> coalesce(assembly_item.h_mo, 0)
+          then
+            raise exception using errcode = '22023', message = 'ESTIMATE_V3_ASSEMBLY_HOURS_PER_UNIT_INEXACT',
+              detail = assembly_item.title;
+          end if;
+          hours_per_unit := kept_hours_per_unit;
         end if;
         hours_per_unit := round(hours_per_unit, 4);
       end if;

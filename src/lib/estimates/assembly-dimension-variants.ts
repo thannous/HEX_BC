@@ -2,8 +2,10 @@ import { workbookReferenceKey } from "@/lib/catalogue/costing-workbook";
 import {
   hasArticleReferencePrice,
   isArticleToChooseLine,
+  LINE_HOURS_PER_UNIT_KEY,
   laborHoursForQuantity,
   roundedLaborHoursNote,
+  withLineHoursPerUnit,
 } from "@/lib/estimates/assembly-article-link";
 import { foldText, foldWords } from "@/lib/text/fold";
 
@@ -434,19 +436,37 @@ export function proposeDimensionVariants(input: {
   };
 }
 
-type HoursFor = { hours: number; note: string | null };
+/** The line's hours, the hours per unit they come from when it keeps them, and what it says when they are lost. */
+type HoursFor = { hours: number; perUnit: number | null; note: string | null };
 
 /** Hours per unit × quantity (an empty quantity reads 1), with what the line says when they were rounded. */
 function hoursFor(hoursPerUnit: number, quantity: number | null): HoursFor {
   const wanted = quantity ?? 1;
-  return { hours: laborHoursForQuantity(hoursPerUnit, wanted).hours, note: roundedLaborHoursNote(hoursPerUnit, wanted) };
+  return {
+    hours: laborHoursForQuantity(hoursPerUnit, wanted).hours,
+    perUnit: hoursPerUnit,
+    note: roundedLaborHoursNote(hoursPerUnit, wanted),
+  };
 }
 
-/** The hours the model line gives for another quantity: its hours per unit × the quantity (an empty quantity reads 1). */
+/** The hours per unit a model line keeps (withLineHoursPerUnit) while they still give its hours, else null. */
+function keptHoursPerUnit(line: VariantModelLine): number | null {
+  const kept = line.source_metadata[LINE_HOURS_PER_UNIT_KEY];
+  if (typeof kept !== "number" || !Number.isFinite(kept) || kept < 0 || Math.round(kept * 10000) / 10000 !== kept) return null;
+  const { hours } = laborHoursForQuantity(kept, line.default_quantity ?? 1);
+  return hours === line.h_mo ? kept : null;
+}
+
+/**
+ * The hours the model line gives for another quantity: the hours per unit it keeps, else its hours divided by its
+ * quantity, × the quantity (an empty quantity reads 1).
+ */
 function modelHoursFor(line: VariantModelLine, quantity: number | null): HoursFor {
+  const kept = keptHoursPerUnit(line);
+  if (kept !== null) return hoursFor(kept, quantity);
   const base = line.default_quantity ?? 1;
   const wanted = quantity ?? 1;
-  if (wanted === base || base <= 0 || line.h_mo <= 0) return { hours: line.h_mo, note: null };
+  if (wanted === base || base <= 0 || line.h_mo <= 0) return { hours: line.h_mo, perUnit: null, note: null };
   return hoursFor(line.h_mo / base, wanted);
 }
 
@@ -476,7 +496,8 @@ export function buildVariantItems(input: {
   const roundedHours: VariantRoundedHours[] = [];
   const withHours = (item: VariantItem, modelItemId: string, hours: HoursFor): VariantItem => {
     if (hours.note) roundedHours.push({ model_item_id: modelItemId, position: item.position, title: item.title, message: hours.note });
-    return { ...item, h_mo: hours.hours };
+    const sourceMetadata = hours.perUnit === null ? item.source_metadata : withLineHoursPerUnit(item.source_metadata, hours.perUnit);
+    return { ...item, h_mo: hours.hours, source_metadata: sourceMetadata };
   };
   const items = input.lines.map((line) => {
     const { id: modelItemId, ...model } = line;

@@ -435,7 +435,7 @@ describe("AssemblyEditorDialog", () => {
     }));
   });
 
-  it("keeps the line's values the article does not fill, never takes a role outside the member's list, and says rounded hours", async () => {
+  it("keeps the line's values the article does not fill, never takes a role outside the member's list, and keeps the hours per unit", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn<(input: AssemblyEditorInput) => Promise<void>>();
     onSubmit.mockResolvedValue(undefined);
@@ -468,14 +468,19 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByLabelText("Coefficient FO")).toHaveValue(1.4);
     expect(screen.getByLabelText("Coefficient MO")).toHaveValue(1);
     expect(screen.getByLabelText("Rôle de main-d’œuvre")).toHaveValue("");
-    // 0.0125 h × 3 = 0.0375 h, kept at 0.038 h on the line.
+    // 0.0125 h × 3 = 0.0375 h, kept at 0.038 h on the line, which keeps its 0.0125 h per unit: nothing to say.
     expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.038);
-    expect(screen.getByText("Temps MO arrondi au millième d’heure : 0,0127 h par unité au lieu de 0,0125. Ajustez la quantité ou les heures.")).toBeInTheDocument();
+    expect(screen.queryByText(/Temps MO arrondi|n’est pas repris/)).not.toBeInTheDocument();
 
     await user.clear(screen.getByLabelText("Quantité par défaut"));
-    await user.type(screen.getByLabelText("Quantité par défaut"), "4");
-    expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.05);
-    expect(screen.queryByText(/Temps MO arrondi/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Quantité par défaut"), "0");
+    expect(screen.getByText("Quantité 0 : le temps de pose de l’article n’est pas repris.")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Quantité par défaut"));
+    await user.type(screen.getByLabelText("Quantité par défaut"), "3");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    // Hours at the thousandth (0,038 h) do not block the form.
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+    expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({ laborHours: 0.038, sourceMetadata: { hours_per_unit: 0.0125 } });
   });
 
   it("starts one linked line per article given, at quantity 1, with its reference price and laying values (kits, lot B)", async () => {

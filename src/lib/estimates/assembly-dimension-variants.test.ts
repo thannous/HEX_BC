@@ -481,7 +481,7 @@ describe("review round: a false sibling is worse than a cell to choose", () => {
     });
   });
 
-  it("reports the lines whose hours were rounded, with the hours per unit really kept", () => {
+  it("keeps the hours per unit its rounded hours come from, and reports only hours lost without quantity", () => {
     const sibling = tube("25", { labor_hours_per_unit: 0.3333 });
     const { items, roundedHours } = buildVariantItems({
       lines: [modelLines[0], modelLines[1]],
@@ -494,12 +494,38 @@ describe("review round: a false sibling is worse than a cell to choose", () => {
       dimensionLabel: "DN25",
       modelAssemblyId: "model",
     });
+    // 0,3333 h × 2,5 = 0,83325 h, kept as 0,833 h: the line keeps its 0,3333 h per unit, which an estimate takes.
     expect(items[0].h_mo).toBe(0.833);
-    expect(roundedHours).toEqual([{
+    expect(items[0].source_metadata).toMatchObject({ hours_per_unit: 0.3333 });
+    expect(roundedHours).toEqual([]);
+
+    // A kit line of the costing workbook (0,13 h per unit kept beside its 0,020 h for 0,15) declined at another
+    // quantity: its hours come from the hours per unit it keeps, not from 0,020 / 0,15.
+    const workbookLine = line("line-sleeve", { title: "Manchon", default_quantity: 0.15, h_mo: 0.02, source_metadata: { hours_per_unit: 0.13 } });
+    const { items: [sleeve] } = buildVariantItems({
+      lines: [workbookLine],
+      choices: new Map([["line-sleeve", { model_item_id: "line-sleeve", product_id: null, quantity: 0.3 }]]),
+      articlesById: new Map(),
+      laborRoleIds: new Set(),
+      dimensionLabel: "DN25",
+      modelAssemblyId: "model",
+    });
+    expect(sleeve.h_mo).toBe(0.039);
+    expect(sleeve.source_metadata).toMatchObject({ hours_per_unit: 0.13 });
+
+    const lost = buildVariantItems({
+      lines: [modelLines[0]],
+      choices: new Map([["line-tube", { model_item_id: "line-tube", product_id: "tube-25", quantity: 0 }]]),
+      articlesById: new Map([[sibling.id, sibling]]),
+      laborRoleIds: new Set(),
+      dimensionLabel: "DN25",
+      modelAssemblyId: "model",
+    });
+    expect(lost.roundedHours).toEqual([{
       model_item_id: "line-tube",
       position: 1,
       title: "Tube — Acier fictif DN25",
-      message: "Temps MO arrondi au millième d’heure : 0,3332 h par unité au lieu de 0,3333. Ajustez la quantité ou les heures.",
+      message: "Quantité 0 : le temps de pose de l’article n’est pas repris.",
     }]);
   });
 
@@ -517,9 +543,10 @@ describe("review round: a false sibling is worse than a cell to choose", () => {
 });
 
 describe("roundedLaborHoursNote", () => {
-  it("is the editor's wording, null when nothing is rounded", () => {
+  it("is the editor's wording, only when the hours per unit are lost", () => {
     expect(roundedLaborHoursNote(0.25, 4)).toBeNull();
-    expect(roundedLaborHoursNote(0.3333, 2.5)).toBe("Temps MO arrondi au millième d’heure : 0,3332 h par unité au lieu de 0,3333. Ajustez la quantité ou les heures.");
+    // Rounded for the quantity, the hours per unit are kept beside the line's hours: nothing to say.
+    expect(roundedLaborHoursNote(0.3333, 2.5)).toBeNull();
     expect(roundedLaborHoursNote(0.5, 0)).toBe("Quantité 0 : le temps de pose de l’article n’est pas repris.");
   });
 });

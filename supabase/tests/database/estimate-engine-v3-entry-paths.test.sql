@@ -111,6 +111,20 @@ from (values
   ('28000000-0000-4000-8000-000000000313', '28000000-0000-4000-8000-000000000303', 'EP28 Z vanne', 'u', 0::numeric, 2::numeric)
 ) as item(id, assembly, title, unit, quantity, hours);
 
+-- AS4: a costing workbook kit line, 0,15 u at 0,13 h/u: its 0,0195 h are kept as 0,020 h (three decimals), and the
+-- line keeps its hours per unit (source_metadata.hours_per_unit), which a v3 takes. AS5: hours per unit that no
+-- longer give the line's hours (0,12 × 0,15 = 0,018 ≠ 0,020), as after its hours were typed: refused as before.
+insert into public.estimate_assemblies (id, tenant_id, created_by, name) values
+  ('28000000-0000-4000-8000-000000000304', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000001', 'EP28 kit du classeur'),
+  ('28000000-0000-4000-8000-000000000305', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000001', 'EP28 kit retouché');
+insert into public.estimate_assembly_items (id, tenant_id, assembly_id, title, unit, default_quantity, h_mo, position, cost_type,
+  unit_cost_ht_cents, source_metadata)
+values
+  ('28000000-0000-4000-8000-000000000314', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000304',
+    'EP28 K manchon', 'u', 0.15, 0.020, 1, 'material', 500, '{"hours_per_unit": 0.13}'),
+  ('28000000-0000-4000-8000-000000000315', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000305',
+    'EP28 L manchon', 'u', 0.15, 0.020, 1, 'material', 500, '{"hours_per_unit": 0.12}');
+
 -- H (review of 2.8), a reviewed generated ouvrage for the v3, as the WFC02 native fixture: one supply
 -- component of 0,03 €, under the draft lock of the owner's session.
 insert into public.draft_locks (version_id, user_id, session_id, expires_at)
@@ -182,7 +196,9 @@ begin
       ('T4', 'template', '28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000203'),
       ('A1', 'assembly', '28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000301'),
       ('A2', 'assembly', '28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000302'),
-      ('A3', 'assembly', '28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000303')
+      ('A3', 'assembly', '28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000303'),
+      ('A4', 'assembly', '28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000304'),
+      ('A5', 'assembly', '28000000-0000-4000-8000-000000000101', '28000000-0000-4000-8000-000000000305')
     ) as cases(case_name, kind, version_id, source_id)
   loop
     begin
@@ -202,10 +218,12 @@ end
 $paths$;
 
 select results_eq(
-  $$select case_name, outcome from ep28_outcome where case_name in ('T1', 'T2', 'T1-v2', 'T4', 'A1', 'A2', 'A3') order by case_name$$,
+  $$select case_name, outcome from ep28_outcome where case_name in ('T1', 'T2', 'T1-v2', 'T4', 'A1', 'A2', 'A3', 'A4', 'A5') order by case_name$$,
   $$values ('A1'::text, 'ok'::text),
            ('A2', '22023 ESTIMATE_V3_ASSEMBLY_HOURS_PER_UNIT_INEXACT | EP28 Y robinet'),
            ('A3', '22023 ESTIMATE_V3_ASSEMBLY_HOURS_WITHOUT_QUANTITY | EP28 Z vanne'),
+           ('A4', 'ok'),
+           ('A5', '22023 ESTIMATE_V3_ASSEMBLY_HOURS_PER_UNIT_INEXACT | EP28 L manchon'),
            ('T1', 'ok'),
            ('T1-v2', 'ok'),
            ('T2', '22023 ESTIMATE_V3_TEMPLATE_HOURS_WITHOUT_QUANTITY | EP28 D sans quantité'),
@@ -222,8 +240,9 @@ select results_eq(
   $$values ('EP28 A tube'::text, 'ml'::text, 'priced'::text, 10::numeric, 0.5::numeric, 5::numeric),
            ('EP28 B collier', 'u', 'priced', 3000::numeric, 0.0003::numeric, 0.9::numeric),
            ('EP28 C dalle', 'm2', 'priced', 2::numeric, 0::numeric, 0::numeric),
+           ('EP28 K manchon', 'u', 'priced', 0.15::numeric, 0.13::numeric, 0.020::numeric),
            ('EP28 X tube', 'ml', 'priced', 10::numeric, 0.5::numeric, 5::numeric)$$,
-  'a v2 template converts line hours to hours per unit (h / Q, 4 decimals) and an assembly divides by its default quantity'
+  'a v2 template converts line hours to hours per unit (h / Q, 4 decimals); an assembly divides by its default quantity, or takes the hours per unit its line keeps when they give its hours'
 );
 
 select results_eq(

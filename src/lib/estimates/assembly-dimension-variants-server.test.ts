@@ -257,10 +257,10 @@ describe("createDimensionVariants", () => {
     expect(createEstimateAssembly).not.toHaveBeenCalled();
   });
 
-  it("writes the size the proposal spells and reports the lines whose hours were rounded", async () => {
+  it("writes the size the proposal spells, and reports hours lost without quantity", async () => {
     const result = await createDimensionVariants(MODEL, {
       kits: [{ ...kit("dn 25", "Réseau fictif DN25", TUBE_25), lines: [
-        { model_item_id: LINE_TUBE, product_id: TUBE_25, quantity: 0.333 },
+        { model_item_id: LINE_TUBE, product_id: TUBE_25, quantity: 0 },
         { model_item_id: LINE_SUPPORT, product_id: SUPPORT, quantity: 3 },
       ] }],
     });
@@ -271,7 +271,7 @@ describe("createDimensionVariants", () => {
       rounded_hours: [{
         position: 1,
         title: "Tube fictif DN25",
-        message: "Temps MO arrondi au millième d’heure : 0,2492 h par unité au lieu de 0,25. Ajustez la quantité ou les heures.",
+        message: "Quantité 0 : le temps de pose de l’article n’est pas repris.",
       }],
     }]);
     expect(vi.mocked(createEstimateAssembly).mock.calls[0][1]).toEqual({ sourceMetadata: { dimension_family: { key: MODEL, dimension: "DN25" } } });
