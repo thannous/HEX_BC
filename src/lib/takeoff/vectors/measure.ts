@@ -22,7 +22,7 @@ import { straightPathIds } from "@/lib/takeoff/vectors/pipe-insulation";
 import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
-import { foldSubNetwork, isDuctSectionLabel, preferredSpelling, subNetworkOfLabel, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
+import { foldSubNetwork, isDuctSectionLabel, isDuctSizeAlone, preferredSpelling, subNetworkOfLabel, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 import { findDiagramFrames } from "@/lib/takeoff/vectors/drawing-frames";
 import { darkLeaderIndex, traceLeaderTips } from "@/lib/takeoff/vectors/label-leaders";
 import { ANGLE_SPAN, BAND_GAP_PT, BAND_MAX_PT, JOIN_PT, LEADER_REACH_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
@@ -321,7 +321,12 @@ export function measureNetworks(input: {
   }));
   const attachedLabels = attached.count;
   // A duct's section alone is no pipe label left incomplete: it never decides a pipe's length (lot 1 of the air ducts).
-  const incomplete = readLabels.filter((block) => !isDuctSectionLabel(block.label) && (block.label.dn === null || block.label.network === null)).length;
+  // Nor is a duct's diameter alone (« Ø 400 ») attached to a duct; one attached to none stays a pipe's label without its
+  // network.
+  const ductSized = new Set(pieces.flatMap((piece, id) => (isAirDuct(result[id].network, result[id].candidates)
+    ? piece.labels.map(({ block }) => block).filter(isDuctSizeAlone) : [])));
+  const incomplete = readLabels.filter((block) => !isDuctSectionLabel(block.label) && !ductSized.has(block)
+    && (block.label.dn === null || block.label.network === null)).length;
   const neighbours = axisNeighbours(runIndex, JOIN_PT, id => result[id].width_pt);
   // Shared colours: the network of the labels of the component, among its candidates.
   const component = result.map(() => -1);

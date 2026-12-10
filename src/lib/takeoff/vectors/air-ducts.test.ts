@@ -27,7 +27,9 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 // - a short duct crossing a wider one from beyond both its edges is dropped as a joint drawn across it;
 // - in a shared colour, a section labelled with its size alone takes the size of the section its network is read on;
 // - a pipe's or a fitting's callout without a network (« Cuivre Ø 22 », « Diffuseur Ø 600 ») sizes a duct, or its band;
-// - a branch of a shared colour labelled AS never joins an AS main.
+// - a branch of a shared colour labelled AS never joins an AS main;
+// - a section's printed unit (« 120x100 cm », « 80x50 mm ») is overruled by the size of its sides;
+// - a duct sized by its diameter alone (« Ø 400 ») leaves a label incomplete, and its page's pipes unexploited.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -40,6 +42,11 @@ describe("air duct labels, legends and layers", () => {
     expect(air("VMC Ø 125")).toMatchObject({ network: "VMC", dn: 125, notation: "Ø" });
     for (const text of ["L400xH200", "400 x 200", "40x20"]) expect(parsePipeLabel(text, { air: true }), text).toMatchObject({ network: null, dn: 400, notation: "x200" });
     expect(air("Gaine 600×300")).toMatchObject({ network: null, dn: 600, notation: "x300" });
+    // A unit printed after the section is read as printed; only a section without one is read by its sides' size.
+    expect(air("AS 120x100 cm")).toMatchObject({ network: "AS", dn: 1200, notation: "x1000" });
+    expect(air("AS 400x200 mm")).toMatchObject({ network: "AS", dn: 400, notation: "x200" });
+    expect(air("60x40 cm")).toMatchObject({ network: null, dn: 600, notation: "x400" });
+    expect(air("AS 80x50 mm")).toMatchObject({ dn: null, notation: null });
     expect(air("2x3")).toMatchObject({ network: null, dn: null, notation: null });
     expect(air("AR")).toMatchObject({ network: null, dn: null });
     // An air code is the head's first word, or follows a duct's word; a fixture's size is no section.
@@ -300,6 +307,13 @@ describe("the band of a duct sized by its diameter alone, and a wide duct of a s
       { segments: [{ x0: 100, y0: 300, x1: 400, y1: 300 }], width: A3.width, tips: () => [] })).toEqual({ gap: DUCT_BAND_FALLBACK_PT, width: DUCT_BAND_FALLBACK_PT });
     expect(airDuctBand([{ ...label("Ø 600"), text: "Ø 600", centre: { x: 150, y: 302 } } as LabelBlock], 50,
       { segments: [{ x0: 100, y0: 300, x1: 400, y1: 300 }], width: A3.width, tips: () => [] }).width).toBeGreaterThan(DUCT_BAND_FALLBACK_PT);
+  });
+
+  it("leaves no label incomplete for a duct sized by its diameter alone, a diameter away from the ducts still", () => {
+    // Codex's case: « Ø 400 » on an AS duct is its size; the page's incomplete labels keep its pipes from being exploited.
+    const at = (x: number, y: number) => readAt50(ductPage(legend, [{ color: BLUE, y: 300, band: 22.68 }], [text("Ø 400", x, y)])).networks?.labels.incomplete;
+    expect(at(150, 302)).toBe(0);
+    expect(at(800, 700)).toBe(1);
   });
 
   it("attaches a label printed beside a wide duct of a colour two air networks share", () => {

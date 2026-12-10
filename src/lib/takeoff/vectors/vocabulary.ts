@@ -394,18 +394,26 @@ export function printedSize(dn: number, notation: SizeNotation | null | undefine
 
 // A rectangular section (« 400x200 », « 400 x 200 », « L400xH200 », « 40x20 »): two whole numbers, never a tube's outer
 // diameter by its wall (« 16x2 », « 110x6,6 »), which a pipe label prints.
-const RECTANGULAR_SECTION = /(?<![\p{L}\p{N}.,])L?\s*(\d{2,4})\s*[x×]\s*H?\s*(\d{2,4})(?![\p{N}.,])/iu;
-/** The smallest side of a rectangular duct in millimetres: a section whose sides are both shorter is printed in centimetres. */
+const RECTANGULAR_SECTION = /(?<![\p{L}\p{N}.,])L?\s*(\d{2,4})\s*[x×]\s*H?\s*(\d{2,4})(?![\p{N}.,])(?:\s*(mm|cm)(?![\p{L}\p{N}]))?/iu;
+/**
+ * The smallest side of a rectangular duct in millimetres: a section printed without a unit whose sides are both shorter
+ * is printed in centimetres.
+ */
 const DUCT_SIDE_MIN_MM = 100;
 /** The widest duct a section reads (3 m): a longer side is no duct's. */
 const DUCT_SIDE_MAX_MM = 3000;
 
-/** The rectangular section a label prints, in millimetres (« 40x20 » is 400 by 200), or null. */
+/**
+ * The rectangular section a label prints, in millimetres (« 40x20 » is 400 by 200, « 120x100 cm » 1200 by 1000), or
+ * null; a size outside a duct's, in its printed unit (« 80x50 mm »), is no section.
+ */
 function rectangularSection(text: string): { width: number; height: number } | null {
   const found = RECTANGULAR_SECTION.exec(text);
   if (!found) return null;
   const sides = [Number(found[1]), Number(found[2])];
-  const millimetres = sides.every((side) => side < DUCT_SIDE_MIN_MM) ? sides.map((side) => side * 10) : sides;
+  const unit = found[3]?.toLowerCase();
+  const centimetres = unit === "cm" || (unit === undefined && sides.every((side) => side < DUCT_SIDE_MIN_MM));
+  const millimetres = centimetres ? sides.map((side) => side * 10) : sides;
   if (millimetres.some((side) => side < DUCT_SIDE_MIN_MM || side > DUCT_SIDE_MAX_MM)) return null;
   return { width: millimetres[0], height: millimetres[1] };
 }
@@ -423,8 +431,8 @@ function airNetworkOfHead(head: string): AirNetworkCode | null {
 }
 
 const DUCT_WORDS = new Set(["GAINE", "GAINES"]);
-/** A label that prints a duct's section and nothing else (« 400x200 », « L400xH200 », « Gaine 600×300 », « 40x20 mm »). */
-const SECTION_ALONE = /^(?:gaines?\s+)?L?\s*\d{2,4}\s*[x×]\s*H?\s*\d{2,4}(?:\s*mm)?$/iu;
+/** A label that prints a duct's section and nothing else (« 400x200 », « L400xH200 », « Gaine 600×300 », « 40x20 cm »). */
+const SECTION_ALONE = /^(?:gaines?\s+)?L?\s*\d{2,4}\s*[x×]\s*H?\s*\d{2,4}(?:\s*(?:mm|cm))?$/iu;
 
 export type PipeLabel = {
   /** Physical fluid printed on the pipe which has no class in the estimate vocabulary. */
