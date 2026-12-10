@@ -181,12 +181,18 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
    * A page shown with no tracé yet, read once per poste, copy and page (the key: `${identity}|${page}`), for whoever may
    * read it: its size and its own scale, as the plan's reading gives them (probe). The panel says that scale, a stroke
    * laid there has its value before the first command, and the scale is asked first where there is none. Still reading,
-   * or not read (`value` null: a failure, or the page registered meanwhile), the page's scale is unknown until its first
-   * command, as before.
+   * failed, or read without a page (`value` null: registered meanwhile), the page's scale is unknown until its first
+   * command, as before. A failed probe is read again only when asked: « Tracer puis choisir » or « Réessayer ».
    */
-  const [probes, setProbes] = useState<ReadonlyMap<string, { status: "reading" } | { status: "read"; value: PlanTracesView["probe"] | null }>>(
-    () => new Map());
+  const [probes, setProbes] = useState<ReadonlyMap<string, { status: "reading" } | { status: "failed" }
+    | { status: "read"; value: PlanTracesView["probe"] | null }>>(() => new Map());
   const probesAsked = useRef(new Set<string>());
+  /**
+   * « Tracer », « Suivre » or « Remplir » asked on a page with no tracé yet while its probe reads: turned on once it is
+   * answered, through the same request (setTool), so the scale is asked first where the page has none. A failed probe
+   * lets it go on as on a page whose scale is unknown.
+   */
+  const [toolAsked, setToolAsked] = useState<HandTool | null>(null);
   /** « Remplir une zone »: the zone found round the last tap (`at`), on its page, not saved yet. */
   const [fill, setFill] = useState<{ page: number; points: PlanTracePoint[]; at: PlanTracePoint } | null>(null);
   const [hovered, setHovered] = useState<PlanTracePoint | null>(null);
@@ -246,6 +252,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setErased(null);
     setPickWanted(false);
     setPickAsked(false);
+    setToolAsked(null);
     setFill(null);
     setScaleDraft({ page, from: null, to: null });
     setSelectedId(null);
@@ -262,6 +269,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [shownPage, setShownPage] = useState(page);
   if (shownPage !== page) {
     setShownPage(page);
+    setToolAsked(null);
     setDraft({ page, points: [] });
     setPicked(null);
     setErased(null);
@@ -327,19 +335,33 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [client, identity]);
   /**
    * The probe of a page with no tracé yet, apart from the reads above: it never drops nor replaces their view, nor makes
-   * the screen wait (`reading`), and a failure leaves the page's scale unknown, never the screen in error. Asked once per
-   * key; its answer kept under its key whatever is shown when it comes (the key names its poste, copy and page).
+   * the screen wait (`reading`), and a failure leaves the page's scale unknown (`failed`), never the screen in error.
+   * Asked once per key, unless `again` (a request of the member's after a failure); its answer kept under its key
+   * whatever is shown when it comes (the key names its poste, copy and page).
    */
-  const probeRead = useCallback((probePage: PlanTraceCommand["page"], at: string) => {
+  const probeRead = useCallback((probePage: PlanTraceCommand["page"], at: string, again = false) => {
     const asked = targetRef.current;
+    if (again) probesAsked.current.delete(at);
     if (!asked || probesAsked.current.has(at)) return;
     probesAsked.current.add(at);
     setProbes((current) => new Map(current).set(at, { status: "reading" }));
-    const settle = (value: PlanTracesView["probe"] | null) => setProbes((current) => new Map(current).set(at, { status: "read", value }));
+    const settle = (entry: { status: "failed" } | { status: "read"; value: PlanTracesView["probe"] | null }) =>
+      setProbes((current) => new Map(current).set(at, entry));
     client.read({ planLogicalId: asked.plan.logicalId, planContentSha256: asked.plan.contentSha256, itemId: asked.itemId,
       probe: { page: probePage.page, planFileId: probePage.plan_file_id, geometry: probePage.geometry } })
-      .then((next) => settle(next.probe ?? null), () => settle(null));
+      .then((next) => settle({ status: "read", value: next.probe ?? null }), () => settle({ status: "failed" }));
   }, [client]);
+  /** « Réessayer »: the probes that failed are read again (by the effect below, once the tracés are read). */
+  const forgetFailedProbes = useCallback(() => {
+    const failedKeys = [...probes].flatMap(([key, entry]) => (entry.status === "failed" ? [key] : []));
+    if (!failedKeys.length) return;
+    for (const key of failedKeys) probesAsked.current.delete(key);
+    setProbes((current) => {
+      const next = new Map(current);
+      for (const key of failedKeys) if (next.get(key)?.status === "failed") next.delete(key);
+      return next;
+    });
+  }, [probes]);
   const readLazily = Boolean(target) && !handMeasureOf(target?.unit) && !pickWanted;
   useEffect(() => {
     if (!readLazily) void read();
@@ -401,6 +423,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const probeEntry = !pageView && pageKey ? probes.get(pageKey) ?? null : null;
   const probeHere = probeEntry?.status === "read" ? probeEntry : null;
   const probing = probeEntry?.status === "reading";
+  const probeFailed = probeEntry?.status === "failed";
   const basisScale = pageView ? pageScale : probeHere?.value?.scale ?? null;
   const basisSize = pageView ? size : probeHere?.value?.size ?? null;
   const frozen = Boolean(view && (view.sentItemIds.includes(itemId) || view.edit.reason === "sent"));
@@ -525,8 +548,17 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (next !== null) setNotice((current) => (current?.undo?.length || current?.restore || current?.retry ? current : null));
     if (next !== null && marks && marks.mode.kind !== "idle") marks.cancelMode();
   }, [abandonFailed, marks, page]);
-  /** A tool asked: on a page whose own scale is known to be unusable, the scale is posed first, unless declined there. */
-  const setTool = useCallback((next: HandTool | null) => {
+  /**
+   * A tool asked: on a page whose own scale is known to be unusable, the scale is posed first, unless declined there.
+   * `byMember`: asked by the member, not turned on once what it waited for is read (below); only such a request reads
+   * again a probe that failed.
+   */
+  const askTool = useCallback((next: HandTool | null, byMember: boolean) => {
+    // A tool asked by the member replaces the one waiting for the probe (and « Tracer puis choisir » waiting for it).
+    if (byMember) {
+      setToolAsked(null);
+      if (next !== "pick") setPickAsked(false);
+    }
     // Not read yet (a poste the hand measures do not serve): read first, the tool turned on once read (below).
     if (next === "pick" && readLazily) {
       setPickWanted(true);
@@ -541,12 +573,30 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setAnnouncement(fillRefusal);
       return;
     }
-    // « Tracer puis choisir » waits for the probe of a page with no tracé yet (asked here if it was not yet): its stroke
-    // then has its value, and the scale is asked before it where there is none.
+    // « Tracer puis choisir » waits for the probe of a page with no tracé yet (asked here if it was not yet, or again
+    // after a failure when the member asks): its stroke then has its value, and the scale is asked before it where there
+    // is none. It never traces without one: a probe failed again is said, and the next request reads it again.
     if (next === "pick" && status === "ready" && !pageView && !probeHere && canEdit && pageKey) {
       const probePage = commandPage();
-      if (probePage) {
+      if (probePage && (!probeFailed || byMember)) {
         setPickAsked(true);
+        probeRead(probePage, pageKey, probeFailed);
+        return;
+      }
+      if (probePage) {
+        const why = uiFill(uiText("« Tracer puis choisir » demande une échelle sur cette page : {raison}"), { raison: uiText(SAY.scaleUnread) });
+        setNotice({ text: why, tone: "warning" });
+        setAnnouncement(why);
+        return;
+      }
+    }
+    // The other gestures wait for the probe under way of a page with no tracé yet, so the scale is asked first where the
+    // page has none; one not asked yet is asked now. A failed probe does not hold them: the scale is unknown there.
+    if ((next === "trace" || next === "follow" || next === "fill") && status === "ready" && !pageView && !probeHere
+      && !probeFailed && canEdit && pageKey) {
+      const probePage = commandPage();
+      if (probePage) {
+        setToolAsked(next);
         probeRead(probePage, pageKey);
         return;
       }
@@ -565,8 +615,16 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setScaleFirst(needsScale ? next : null);
     applyTool(needsScale ? "scale" : next);
     if (needsScale) setAnnouncement(SAY.scaleFirst);
-  }, [applyTool, canEdit, commandPage, declined, fillRefusal, gestures, hand, identity, page, pageKey, pageView, pickMeasure, probeHere,
-    probeRead, readLazily, scaleFrozen, scaleOffer, status, uiText, basisScale, basisSize]);
+  }, [applyTool, canEdit, commandPage, declined, fillRefusal, gestures, hand, identity, page, pageKey, pageView, pickMeasure, probeFailed,
+    probeHere, probeRead, readLazily, scaleFrozen, scaleOffer, status, uiText, basisScale, basisSize]);
+  const setTool = useCallback((next: HandTool | null) => askTool(next, true), [askTool]);
+  // The gesture asked while the probe read: on once it is answered, its scale asked first where the page has none.
+  useEffect(() => {
+    if (!toolAsked || probing) return;
+    const asked = toolAsked;
+    setToolAsked(null);
+    askTool(asked, false);
+  }, [askTool, probing, toolAsked]);
   const declineScale = useCallback(() => {
     const next = scaleFirst;
     setDeclined(`${identity}|${page}`);
@@ -574,8 +632,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     applyTool(next);
   }, [applyTool, identity, page, scaleFirst]);
   useHandCarry({ carry, itemId, plan: target ? `${target.plan.logicalId}|${target.plan.contentSha256}` : null, page,
-    ready: status === "ready" && canEdit, tool, setTool, index, strokesRefused: pageStrokes.status === "refused", select: followTool.select,
-    scale, layDraft: layCarried, say: sayCarried, onCarried });
+    // Not while a tool waits for the page's probe: the tool carried is the one turned on once it is answered.
+    ready: status === "ready" && canEdit && !probing && toolAsked === null, tool, setTool, index,
+    strokesRefused: pageStrokes.status === "refused", select: followTool.select, scale, layDraft: layCarried, say: sayCarried, onCarried });
   const marksPointing = marks ? marks.mode.kind !== "idle" : false;
   useEffect(() => {
     if (marksPointing) applyTool(null);
@@ -1337,12 +1396,12 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   useEffect(() => {
     if (!pickAsked || status === "loading" || probing) return;
     setPickAsked(false);
-    if (canEdit) setTool("pick");
+    if (canEdit) askTool("pick", false);
     else if (pickUnavailable) {
       setNotice({ text: pickUnavailable, tone: "neutral" });
       setAnnouncement(pickUnavailable);
     }
-  }, [canEdit, pickAsked, pickUnavailable, probing, setTool, status]);
+  }, [askTool, canEdit, pickAsked, pickUnavailable, probing, status]);
 
   const draftPoints = draft.page === page ? draft.points : [];
   const tipCaught = (tool === "trace" || tool === "pick" || tool === "scale") && hovered && !picked ? catchAt(hovered) : null;
@@ -1430,7 +1489,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     ...summary, total: banded.total, excluded: banded.excluded, showPage, selectedId, select, remove, askRemove: setRemoving, undoNotice, notice,
     dismissNotice: () => setNotice(null), retry,
     inform: (text) => { setNotice({ text, tone: "neutral" }); setAnnouncement(text); },
-    readAgain: () => { setStatus((current) => (current === "error" ? "loading" : current)); setAttempt((count) => count + 1); },
+    readAgain: () => {
+      setStatus((current) => (current === "error" ? "loading" : current));
+      setAttempt((count) => count + 1);
+      forgetFailedProbes();
+    },
     busy, settling: busy || reading > 0, announcement, panel, retain,
   };
   const removed = removing ? traces.find((trace) => trace.id === removing) ?? null : null;

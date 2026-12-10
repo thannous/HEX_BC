@@ -246,11 +246,130 @@ describe("the scale of the page", () => {
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent(
       "L’échelle de cette page se lit avec son premier tracé : tracez, ou posez l’échelle sur une cote connue.");
     fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
-    expect(screen.getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true"));
     // Asked once: no loop of readings.
     await act(async () => undefined);
     expect(state.probes).toEqual([1]);
     expect(state.reads).toBe(2);
+  });
+});
+
+const SCALE_FIRST = "Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.";
+const echelle = () => screen.getByTestId("mesures-main-echelle");
+const heldPages = (state: ReturnType<typeof double>["state"]) => state.heldProbes.map((held) => held.page);
+
+describe("the probe of a page with no tracé yet", () => {
+  it("turns a tool asked while it reads on once it is answered, the scale asked first where the page has none", async () => {
+    const { state, client } = double();
+    state.holdProbes = true;
+    state.probeScale = null;
+    mount(client);
+    await waitFor(() => expect(heldPages(state)).toEqual([1]));
+    const traceTool = await screen.findByRole("button", { name: "Tracer une longueur" });
+    fireEvent.click(traceTool);
+    expect(traceTool).toHaveAttribute("aria-pressed", "false");
+    await act(async () => state.heldProbes[0]!.release());
+    await waitFor(() => expect(card()).toHaveTextContent(SCALE_FIRST));
+    expect(within(card()).getByRole("button", { name: "Tracer sans échelle" })).toBeInTheDocument();
+    expect(state.probes).toEqual([1]);
+  });
+
+  it("lets a tool asked while it reads go on where it fails", async () => {
+    const { state, client } = double();
+    state.holdProbes = true;
+    state.probeFails = true;
+    mount(client);
+    await waitFor(() => expect(heldPages(state)).toEqual([1]));
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    await act(async () => state.heldProbes[0]!.release());
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point"));
+    expect(card()).not.toHaveTextContent(SCALE_FIRST);
+  });
+
+  it("asks the scale first on a page read without one, and not again once declined there", async () => {
+    const { state, client } = double();
+    state.probeScale = null;
+    mount(client);
+    await waitFor(() => expect(echelle()).toHaveTextContent("Sans échelle"));
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    expect(card()).toHaveTextContent(SCALE_FIRST);
+    fireEvent.click(within(card()).getByRole("button", { name: "Tracer sans échelle" }));
+    expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point");
+    fireEvent.click(screen.getByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan pour le sélectionner."));
+    expect(card()).not.toHaveTextContent(SCALE_FIRST);
+  });
+
+  it("keeps each answer for its own page, whichever comes first", async () => {
+    const { state, client } = double();
+    state.holdProbes = true;
+    const { update } = mount(client);
+    await waitFor(() => expect(heldPages(state)).toEqual([1]));
+    update({ page: 3, frame: frame({ page: 3 }) });
+    await waitFor(() => expect(heldPages(state)).toEqual([1, 3]));
+    await act(async () => state.heldProbes[1]!.release());
+    await waitFor(() => expect(echelle()).toHaveTextContent("Échelle : page vérifiée · 1/50"));
+    // Page 1's answer comes late, without a scale: page 3, shown, keeps its own.
+    state.probeScale = null;
+    await act(async () => state.heldProbes[0]!.release());
+    expect(echelle()).toHaveTextContent("Échelle : page vérifiée · 1/50");
+    // Back on page 1: its own answer, kept, and no reading again.
+    update({ page: 1, frame: frame({ page: 1 }) });
+    await waitFor(() => expect(echelle()).toHaveTextContent("Sans échelle"));
+    expect(state.probes).toEqual([1, 3]);
+  });
+
+  it("lets the answer for the previous poste say nothing of the next one", async () => {
+    const { state, client } = double();
+    state.holdProbes = true;
+    const { update } = mount(client);
+    await waitFor(() => expect(heldPages(state)).toEqual([1]));
+    update({ target: OTHER_TARGET });
+    await waitFor(() => expect(heldPages(state)).toEqual([1, 1]));
+    await act(async () => state.heldProbes[0]!.release());
+    expect(echelle()).toHaveTextContent("L’échelle de cette page se lit avec son premier tracé");
+    state.probeScale = null;
+    await act(async () => state.heldProbes[1]!.release());
+    await waitFor(() => expect(echelle()).toHaveTextContent("Sans échelle"));
+  });
+
+  it("gives way to the page a first command registered, whatever it answers later", async () => {
+    const { state, client } = double();
+    state.holdProbes = true;
+    mount(client);
+    await openPanel();
+    await waitFor(() => expect(heldPages(state)).toEqual([1]));
+    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    tap(100, 400);
+    tap(300, 400);
+    fireEvent.change(screen.getByLabelText("Longueur réelle de la cote"), { target: { value: "3,53" } });
+    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    await waitFor(() => expect(echelle()).toHaveTextContent("Échelle : échelle posée à la main · 1/50"));
+    // Asked before the page was registered, it answers the plan's own reading: the registered page's scale stands.
+    await act(async () => state.heldProbes[0]!.release());
+    expect(echelle()).toHaveTextContent("Échelle : échelle posée à la main · 1/50");
+    expect(echelle()).not.toHaveTextContent("page vérifiée");
+  });
+
+  it("is read again when « Tracer puis choisir » is asked after it failed, which never traces without a scale", async () => {
+    const { state, client } = double();
+    state.probeFails = true;
+    mount(client);
+    const pick = () => screen.getByRole("button", { name: "Tracer puis choisir" });
+    await waitFor(() => expect(state.probes).toEqual([1]));
+    await act(async () => undefined);
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer puis choisir" }));
+    expect(await screen.findByTestId("mesures-main-avis")).toHaveTextContent(
+      "« Tracer puis choisir » demande une échelle sur cette page : L’échelle de cette page n’a pas pu être lue : réessayez.");
+    expect(state.probes).toEqual([1, 1]);
+    expect(pick()).toHaveAttribute("aria-pressed", "false");
+    state.probeFails = false;
+    fireEvent.click(pick());
+    await waitFor(() => expect(pick()).toHaveAttribute("aria-pressed", "true"));
+    expect(state.probes).toEqual([1, 1, 1]);
+    tap(100, 100);
+    tap(300, 100);
+    expect(card()).toHaveTextContent("3,53 m");
   });
 });
 
