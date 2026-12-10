@@ -6,12 +6,12 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { POST } from "@/app/api/catalogue/workbook-import/kits/route";
 import type { CostingWorkbookKitsReport } from "@/lib/catalogue/costing-workbook-kits-contract";
-import { createFakeSupabase, fakeMembership, type FakeRow, type FakeRpcHandler } from "@/lib/material-requests/server.test-utils";
+import { createFakeSupabase, fakeMembership, type FakeRow } from "@/lib/material-requests/server.test-utils";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
  * Failure modes of the kits import (« Kits » and « Kits_Lignes » of the costing workbook) as ouvrages.
- * The content write is replace_estimate_assembly_contents, proved by its own pgTAP; here it counts its lines. Companies,
+ * The lines are one insert into estimate_assembly_items, priced and rolled up by triggers pgTAP proves. Companies,
  * articles, roles and kits are invented.
  *  1. A line is linked to another company's article, or a homonym there makes it ambiguous; a component the catalogue
  *     does not hold is dropped silently instead of kept and listed.
@@ -48,8 +48,6 @@ const LINES = [
   ["K_EXISTANT", "TUB.F.20", "Tube - Inox fictif", "DN20", 1, "ml", 4.31, null, 1, 0, null, 1],
 ];
 
-const replaceContents: FakeRpcHandler = (args) => ({ data: (args.p_items as unknown[]).length });
-
 function product(id: string, reference: string, extra: FakeRow = {}): FakeRow {
   // By default the article's reference price is the workbook's PR FO of the tube (4,31 €).
   return {
@@ -69,10 +67,10 @@ const PRODUCTS = [
   product("90000000-0000-4000-8000-000000000007", "TUB.F.20", { tenant_id: OTHER_TENANT }),
 ];
 
-function seed(options: { userId?: string; rpc?: Record<string, unknown>; products?: FakeRow[] } = {}) {
+function seed(options: { userId?: string; products?: FakeRow[]; refuseInsert?: (table: string, values: unknown) => string | false } = {}) {
   const fake = createFakeSupabase({
     userId: options.userId ?? ADMIN,
-    rpc: options.rpc ?? { replace_estimate_assembly_contents: replaceContents },
+    refuseInsert: options.refuseInsert,
     tables: {
       tenant_memberships: [fakeMembership(ADMIN, TENANT, "admin"), fakeMembership(VIEWER, TENANT, "viewer")],
       products: options.products ?? PRODUCTS,
@@ -93,6 +91,7 @@ function seed(options: { userId?: string; rpc?: Record<string, unknown>; product
         // Another company's ouvrage bearing the valve kit's code does not stop it (2).
         { id: "30000000-0000-4000-8000-000000000009", tenant_id: OTHER_TENANT, name: "Vanne fictive DN15", reference_code: "K_VAN_15" },
       ],
+      estimate_assembly_items: [],
     },
   });
   vi.mocked(createSupabaseServerClient).mockResolvedValue(fake.supabase as never);
@@ -155,7 +154,7 @@ describe("POST /api/catalogue/workbook-import/kits", () => {
       { tenant_id: TENANT, name: "Vanne fictive DN15", reference_code: "K_VAN_15", created_by: ADMIN, ds_cents: 1200 + 2500 },
     ]);
     expect(created[0].source_metadata).toMatchObject({ kind: "costing_workbook_kit", kit_code: "K_TUB_20", source_name: "bible-fictive.xlsm" });
-    const tubeItems = fake.rpcArgs.find(({ args }) => args.p_assembly_id === created[0].id)?.args.p_items as Array<Record<string, unknown>>;
+    const tubeItems = fake.tables.estimate_assembly_items.filter((row) => row.assembly_id === created[0].id);
     expect(tubeItems).toEqual([
       expect.objectContaining({
         tenant_id: TENANT, title: "Tube - Inox fictif DN20", default_quantity: 1, unit_cost_ht_cents: 431, h_mo: 0.25,
@@ -196,7 +195,7 @@ describe("POST /api/catalogue/workbook-import/kits", () => {
     const created = fake.tables.estimate_assemblies.filter((row) => row.source_metadata);
     // 450 + 2 × 0 supply; 0.25 h × 50 € for the fitter, 0.1 h × 50 € for the welder.
     expect(created.find((row) => row.reference_code === "K_TUB_20")?.ds_cents).toBe(450 + 0 + 1250 + 500);
-    const tubeItems = fake.rpcArgs.find(({ args }) => args.p_assembly_id === created[0].id)?.args.p_items as Array<Record<string, unknown>>;
+    const tubeItems = fake.tables.estimate_assembly_items.filter((row) => row.assembly_id === created[0].id);
     expect(tubeItems.map(({ product_id, unit_cost_ht_cents, source_metadata }) => ({
       product_id, unit_cost_ht_cents, workbook: (source_metadata as Record<string, unknown>).workbook_unit_cost_cents,
     }))).toEqual([
@@ -217,13 +216,9 @@ describe("POST /api/catalogue/workbook-import/kits", () => {
 
   it("removes an ouvrage whose lines are refused and lists it, keeping the others (5)", async () => {
     let calls = 0;
-    const refuseFirst: FakeRpcHandler = (args) => {
-      calls += 1;
-      return calls === 1
-        ? { data: null, error: { code: "P0001", message: "ESTIMATE_ASSEMBLY_ITEMS_INVALID" } }
-        : { data: (args.p_items as unknown[]).length };
-    };
-    const fake = seed({ rpc: { replace_estimate_assembly_contents: refuseFirst } });
+    const fake = seed({
+      refuseInsert: (table) => table === "estimate_assembly_items" && (calls += 1) === 1 ? "ESTIMATE_ASSEMBLY_ITEMS_INVALID" : false,
+    });
     const preview = await send({ kits: KITS, kit_lines: LINES, confirm: false });
 
     const confirmed = await send({ kits: KITS, kit_lines: LINES, confirm: true, preview_token: preview.data?.preview_token });
@@ -233,6 +228,7 @@ describe("POST /api/catalogue/workbook-import/kits", () => {
       expect.objectContaining({ sheet: "Kits", kit_code: expect.any(String), reason: "write_failed", value: "ESTIMATE_ASSEMBLY_ITEMS_INVALID" }),
     ]);
     expect(confirmed.data?.proposed).toHaveLength(1);
-    expect(fake.tables.estimate_assemblies.filter((row) => row.source_metadata)).toHaveLength(1);
+    const [kept] = fake.tables.estimate_assemblies.filter((row) => row.source_metadata);
+    expect(fake.tables.estimate_assembly_items.every((row) => row.assembly_id === kept.id)).toBe(true);
   });
 });

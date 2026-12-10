@@ -24,8 +24,8 @@ import { isRecord } from "@/lib/value-guards";
  * prices it at the article's current reference price, which it follows, and the preview counts the lines whose
  * workbook PR FO differs from it and the articles without one. The workbook's PR FO stays in source_metadata
  * (workbook_unit_cost_cents) with the article's reference and the workbook code. A component the catalogue does not
- * hold is kept as a free line at the workbook's PR FO, and listed. A subsequent run resumes empty headers created by
- * this import. The insert keeps all existing lines and sub-ouvrages intact if another write reaches the kit first.
+ * hold is kept as a free line at the workbook's PR FO, and listed. An ouvrage whose lines are refused is removed and
+ * listed; a header an interrupted run left empty is resumed by the next one. The insert keeps all existing lines and sub-ouvrages intact if another write reaches the kit first.
  */
 
 const CATALOGUE_CHANGED = "La bibliothèque d’ouvrages ou le catalogue a changé depuis l’aperçu. Actualisez l’aperçu avant de confirmer.";
@@ -275,6 +275,9 @@ async function createKits(context: AuthenticatedTenantContext, plan: Plan) {
       const { error: contentsError } = await supabase.from("estimate_assembly_items")
         .insert(items.map((item) => ({ ...item, tenant_id: tenantId, assembly_id: assemblyId })));
       if (contentsError) {
+        // The lines' insert is one statement: none was written. An ouvrage created by this run is removed, never left
+        // empty in the library; a header an earlier run left empty stays, to be resumed.
+        if (!resumeId) await supabase.from("estimate_assemblies").delete().eq("tenant_id", tenantId).eq("id", assemblyId);
         failed.push({ sheet: "Kits", row: kit.row, kit_code: kit.code, reason: "write_failed", value: contentsError.message });
         continue;
       }
