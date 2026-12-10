@@ -5,6 +5,7 @@ vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }
 vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: vi.fn(async () => ({})) }));
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import { takeoffModuleDefault } from "@/lib/takeoff/feature-flags";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { PLAN_SHAPE_EDIT_REFUSALS, planShapesViewSchema, type PlanShapeEditRefusal } from "./contracts";
 import { editPlanShapes, readPlanShapes } from "./server";
@@ -87,7 +88,7 @@ describe("the shapes of a copy of a plan", () => {
     const view = await read();
     expect(planShapesViewSchema.parse(view)).toEqual(view);
     expect(calls).toEqual([{ name: "read_takeoff_plan_shapes", args: { p_project_id: PROJECT, p_plan_logical_id: PLAN,
-      p_plan_content_sha256: DIGEST } }]);
+      p_plan_content_sha256: DIGEST, p_module_default: takeoffModuleDefault() } }]);
     expect(view.pages[0]).toMatchObject({ page: 2, revision: 3, planFileId: FILE });
     expect(view.pages[0].shapes.map((entry) => [entry.kind, entry.itemId, entry.label])).toEqual([
       ["diamond", ITEM, "Regard EU à créer"], ["circle", null, null]]);
@@ -116,7 +117,8 @@ describe("the command of the shapes", () => {
   it("goes to the database's command with the member's session, its labels trimmed", async () => {
     await expect(editPlanShapes(PROJECT, command([add]))).resolves.toEqual({ outcome: "applied", revision: 4 });
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ name: "edit_takeoff_plan_shapes", args: { p_project_id: PROJECT } });
+    expect(calls[0]).toMatchObject({ name: "edit_takeoff_plan_shapes",
+      args: { p_project_id: PROJECT, p_module_default: takeoffModuleDefault() } });
     expect((calls[0].args.p_command as { gestures: Array<{ label: string }> }).gestures[0].label).toBe("Zone carrelage");
   });
 
