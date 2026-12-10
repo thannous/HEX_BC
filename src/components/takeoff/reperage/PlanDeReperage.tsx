@@ -14,13 +14,16 @@ import { loadReperage, writeReperage } from "@/app/dashboard/affaires/_actions/t
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { calageOf, pageKey, type Reperage, type Reset } from "@/lib/takeoff/reperage/model";
 import type { Json } from "@/types/database";
+import { VerticalExportMenu } from "./VerticalExportMenu";
 import { RepereWorkspace, stateLabel } from "./RepereWorkspace";
 export function PlanDeReperage({
   project,
+  projectName,
   initial,
   vertical,
 }: {
   project: string;
+  projectName?: string;
   initial: Reperage;
   vertical?: string;
 }) {
@@ -100,6 +103,8 @@ export function PlanDeReperage({
           </NativeSelect>
         </label>
       )}
+      {projectName && levels.length > 0 && <VerticalExportMenu projectId={project} projectName={projectName} buildings={[building]}
+        revision={data.register_revision} stackRevision={data.stack_revision} reperage={data} disabled={busy} />}
       {!data.levels.length && (
         <p>Enregistrez les niveaux du bâtiment dans la préparation du métré pour commencer le repérage.</p>
       )}
