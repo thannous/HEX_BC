@@ -324,10 +324,15 @@ export function planKitSheets(
         const earlier = seenNames.get(name);
         const holder = kitsByName.get(name);
         if (earlier !== undefined) errors.push(`La désignation « ${name} » figure déjà ligne ${earlier} : chaque ouvrage a sa propre désignation.`);
-        else if (holder && holder.id !== existing?.id && !(input.kits ?? []).some((other) =>
-          cellText(other.cells[column(KIT_COLUMNS, "id")]).toLowerCase() === holder.id &&
-          cellText(other.cells[column(KIT_COLUMNS, "name")]) !== name)) {
-          errors.push(`Un autre ouvrage s’appelle déjà « ${name} ».`);
+        else if (holder && holder.id !== existing?.id) {
+          // A name another kit of this file gives up is free only once that rename is saved: the library refuses two
+          // kits of the same name at any moment of the import, so the reuse waits for the next file.
+          const renamed = (input.kits ?? []).some((other) =>
+            cellText(other.cells[column(KIT_COLUMNS, "id")]).toLowerCase() === holder.id &&
+            cellText(other.cells[column(KIT_COLUMNS, "name")]) !== name);
+          errors.push(renamed
+            ? `« ${name} » est encore le nom d’un ouvrage que ce fichier renomme : importez d’abord le renommage, puis ce nom dans un second fichier.`
+            : `Un autre ouvrage s’appelle déjà « ${name} ».`);
         }
         seenNames.set(name, line.row);
       }

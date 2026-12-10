@@ -208,6 +208,14 @@ describe("planKitSheets", () => {
 
     const taken = plan({ kits: [kit(2, { ...KIT_AS_EXPORTED, name: "Autre kit" })] });
     expect(taken.sheets[0].rows[0].errors).toEqual([expect.stringContaining("s’appelle déjà « Autre kit »")]);
+
+    // The library refuses two kits of one name at any moment: a name this file frees waits for the next file.
+    const reused = plan({ kits: [
+      kit(2, { ...KIT_AS_EXPORTED, name: "Kit démo renommé" }),
+      kit(3, { code: "KIT-NEW", name: "Kit démo", unit: "u" }),
+    ] });
+    expect(reused.sheets[0].rows.map((row) => row.status)).toEqual(["update", "error"]);
+    expect(reused.sheets[0].rows[1].errors).toEqual([expect.stringContaining("importez d’abord le renommage")]);
   });
 
   it("requires a unit for a new kit and when editing a kit that already has one", () => {
