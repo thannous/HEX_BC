@@ -15,6 +15,7 @@ import type {
   EstimateAssemblyDetail,
   EstimateAssemblyItem,
   EstimateAssemblyLaborRole,
+  EstimateAssemblySupplyType,
 } from "@/lib/estimates/assemblies-client";
 
 /** The ouvrage editor's draft: its lines and members as typed, and how they are read from and turned into a save. */
@@ -203,26 +204,32 @@ export function copyLayingValues(
   return patch;
 }
 
-/** A catalogue suggestion picked for the line: linked to its article, with the article's laying values. */
+type LinkLists = {
+  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>;
+  supplyTypes: ReadonlyArray<Pick<EstimateAssemblySupplyType, "id">>;
+};
+
+/**
+ * A catalogue suggestion picked for the line: linked to its article, with the article's laying values and its
+ * supply family, which sets the line's K FO in an estimate. A family outside the editor's list is not taken.
+ */
 export function linkToCatalogueItem(
   item: AssemblyDraftItem,
   suggestion: AssemblyEditorArticle,
-  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>
+  { laborRoles, supplyTypes }: LinkLists
 ): Partial<AssemblyDraftItem> {
+  const family = typeof suggestion.supply_type_id === "string" ? suggestion.supply_type_id : null;
   return {
     ...linkToArticle(item, toLinkedArticle(suggestion)),
     ...copyLayingValues(item, readArticleLayingValues(suggestion), laborRoles),
+    ...(family && supplyTypes.some((type) => type.id === family) && { supplyTypeId: family }),
   };
 }
 
-/** A new line linked to the article, at quantity 1: its designation, unit, reference price and laying values. */
-export function toArticleLine(
-  article: AssemblyEditorArticle,
-  sequence: number,
-  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>
-): AssemblyDraftItem {
+/** A new line linked to the article, at quantity 1: its designation, unit, reference price, laying values and family. */
+export function toArticleLine(article: AssemblyEditorArticle, sequence: number, lists: LinkLists): AssemblyDraftItem {
   const empty = { ...createEmptyItem(sequence), key: `article-${article.id}-${Date.now()}-${sequence}` };
-  return { ...empty, ...linkToCatalogueItem(empty, article, laborRoles) };
+  return { ...empty, ...linkToCatalogueItem(empty, article, lists) };
 }
 
 /** The empty line a new ouvrage opens with, untouched: articles added at once take its place. */

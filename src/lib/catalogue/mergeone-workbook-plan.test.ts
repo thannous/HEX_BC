@@ -245,6 +245,17 @@ describe("planCatalogueSheets: tariffs", () => {
     })]);
   });
 
+  it("reimports a tariff of an article without reference by its ID, and requires the reference for a new tariff", () => {
+    const withoutReference = snapshot({ products: [product({ reference: null })] });
+    const exported = { ...PRICE_AS_EXPORTED, product_reference: "" };
+    const unchanged = planCatalogueSheets({ tariffs: [tariff(2, exported)] }, withoutReference, newId);
+    expect(unchanged.sheets[0].counts).toEqual({ created: 0, updated: 0, unchanged: 1, errors: 0 });
+    const changed = planCatalogueSheets({ tariffs: [tariff(2, { ...exported, unit_price: "1,82" })] }, withoutReference, newId);
+    expect(changed.price_updates).toEqual([expect.objectContaining({ id: ID.price, unit_price_cents: 182 })]);
+    const created = planCatalogueSheets({ tariffs: [tariff(2, { ...exported, id: null })] }, withoutReference, newId);
+    expect(created.sheets[0].rows[0]).toMatchObject({ status: "error", errors: [expect.stringContaining("est obligatoire")] });
+  });
+
   it("refuses to price a metre with the saved conversion of a six-metre bar", () => {
     const converted = price({ unit: "barre", unit_price_cents: 6000, estimate_units_per_purchase_unit: 6 });
     const row = { ...PRICE_AS_EXPORTED, unit: "ml", unit_price: 10 };

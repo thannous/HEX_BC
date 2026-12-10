@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import * as XLSX from "xlsx";
 
 import { headersOf, type WorkbookCellValue } from "@/lib/catalogue/mergeone-workbook-format";
-import { readMergeOneSheets } from "@/lib/catalogue/mergeone-workbook-read";
+import { readMergeOneSheets, readMergeOneWorkbook } from "@/lib/catalogue/mergeone-workbook-read";
 
 const readme: WorkbookCellValue[][] = [["Classeur MergeOne"], ["Version du modèle", "4.0"]];
 const legacyArticleHeaders = ["ID MergeOne", "Référence", "Désignation", "Famille", "Type", "Matière", "Nuance",
@@ -80,5 +81,28 @@ describe("readMergeOneSheets", () => {
   it("refuses a workbook without any row", () => {
     const result = read({ "Lisez-moi": readme, Articles: [headersOf("articles")] });
     expect(result.format === "mergeone" && result.issues.map((issue) => issue.code)).toEqual(["NO_ROWS"]);
+  });
+});
+
+describe("readMergeOneWorkbook", () => {
+  it("sends an error cell and a formula saved without its value as text, never blank", async () => {
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(readme), "Lisez-moi");
+    const headers = headersOf("kitLines");
+    const line = ["", "KIT-1", 1, "Ligne libre", "", "Pose", 1, "u", 1, 2, "", 12, ""];
+    const sheet = XLSX.utils.aoa_to_sheet([headers, line]);
+    // Heures MO (J2) in error, Coût unitaire HT (L2) a formula without its cached value.
+    sheet.J2 = { t: "e", v: 0x2a, w: "#N/A" };
+    sheet.L2 = { t: "n", f: "B9*2" } as XLSX.CellObject;
+    XLSX.utils.book_append_sheet(book, sheet, "Lignes de kit");
+    const bytes = XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+    const result = await readMergeOneWorkbook(bytes);
+
+    expect(result.format).toBe("mergeone");
+    if (result.format !== "mergeone") return;
+    const cells = result.sheets.kitLines[0]?.cells ?? [];
+    expect(cells[headers.indexOf("Heures MO")]).toBe("#N/A");
+    expect(cells[headers.indexOf("Coût unitaire HT")]).toBe("#ERREUR");
   });
 });

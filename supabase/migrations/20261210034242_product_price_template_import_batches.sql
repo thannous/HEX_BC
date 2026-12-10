@@ -113,6 +113,16 @@ begin
     raise exception 'TEMPLATE_IMPORT_BUSY';
   end if;
 
+  -- The template lock does not stop a colleague's supplier-reference edit. Lock each reference before recording its
+  -- values, and its article first so that a reference created meanwhile cannot pass for one the import created:
+  -- an undo then never restores a value the colleague replaced.
+  perform 1 from public.products as product
+  where product.tenant_id = active_tenant_id and product.id in (
+    select (price.value->>'product_id')::uuid
+    from pg_catalog.jsonb_array_elements(p_price_rows) as price(value)
+    where price.value->>'product_id' is not null and price.value->>'supplier_id' is not null
+  ) order by product.id for update;
+
   with product_rows as (
     select (source.value->>'id')::uuid as id,
       coalesce((source.value->>'is_new')::boolean, false) as is_new,
@@ -137,7 +147,7 @@ begin
       coalesce(nullif(price.value->>'min_quantity', '')::numeric(12,3), 1) as min_quantity
     from pg_catalog.jsonb_array_elements(p_price_rows) as price(value)
     where price.value->>'product_id' is not null and price.value->>'supplier_id' is not null
-  ), existing_items as (
+  ), existing_items as materialized (
     select item.id, item.updated_at,
       pg_catalog.jsonb_build_object(
         'is_active', item.is_active, 'supplier_sku', item.supplier_sku, 'product_url', item.product_url
@@ -145,6 +155,7 @@ begin
     from public.supplier_catalog_items as item
     where item.tenant_id = active_tenant_id
       and (item.product_id, item.supplier_id) in (select key.product_id, key.supplier_id from price_keys as key)
+    order by item.product_id, item.supplier_id for update of item
   ), existing_prices as (
     select price.id
     from price_keys as key

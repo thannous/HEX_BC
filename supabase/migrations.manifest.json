@@ -500,7 +500,7 @@
     "20261210034239_seed_supply_types_for_companies_without_any.sql": "b47e95c597fa37c28b71e50d04f8f4359344320f4b88b8ab86b669df8004701e",
     "20261210034240_catalogue_summary_quick_filter_counts.sql": "387143e867cd86fe703ea92dd3b98931a53188a9b08d99c0a9c3edbbfd7851ff",
     "20261210034241_catalogue_page_header_sorts.sql": "eb76a923272f44061e10a20d00c6f25058a93872acac173f8e954002e5316152",
-    "20261210034242_product_price_template_import_batches.sql": "26210a295dc8bfcc0982e948b1f243892bdc670c1ebeb29e35c8acc8d3b97ff3",
+    "20261210034242_product_price_template_import_batches.sql": "c33f8cdc4da841bd6494e11e5d912c2ae52c27023d75eff27f98acd9e7af17b5",
     "20261210034243_catalogue_products_page_import_batch.sql": "e5190f77ada6e8781f2c343fcf63b20c10433b29042a8942aaee015ff74b322f",
     "20261210034244_catalogue_reference_price_filter.sql": "e81969b85dbfbb0cafa4372fb0b988037d02d0c2fa7fe22c8e1508a1d16ce911",
     "20261210034245_estimate_assembly_items_article_link.sql": "6eaf56f999c7a68794157991f417e38035d3806f66185c293584535409ec3fc2",

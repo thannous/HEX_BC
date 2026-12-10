@@ -566,8 +566,12 @@ describe("AssemblyEditorDialog", () => {
         isSubmitting={false}
         initialValue={null}
         initialArticles={[
-          { ...VALVE_ARTICLE, labor_hours_per_unit: 0.5, labor_role_id: LABOR_ROLE_ID, default_k_fo: 1, default_k_mo: null },
-          { ...UNPRICED_ARTICLE },
+          {
+            ...VALVE_ARTICLE, labor_hours_per_unit: 0.5, labor_role_id: LABOR_ROLE_ID, default_k_fo: 1, default_k_mo: null,
+            supply_type_id: SUPPLY_TYPE_ID,
+          },
+          // A family outside the editor's list is not taken.
+          { ...UNPRICED_ARTICLE, supply_type_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" },
         ]}
         supplyTypes={SUPPLY_TYPES}
         laborRoles={LABOR_ROLES}
@@ -590,12 +594,12 @@ describe("AssemblyEditorDialog", () => {
     expect(onSubmit.mock.calls[0][0].items).toEqual([
       expect.objectContaining({
         productId: VALVE_ARTICLE.id, title: "Vanne fictive DN15", unit: "u", defaultQuantity: 1, unitCostHtCents: 2150,
-        laborHours: 0.5, laborRoleId: LABOR_ROLE_ID, kFo: 1, kMo: 1, position: 1,
+        laborHours: 0.5, laborRoleId: LABOR_ROLE_ID, kFo: 1, kMo: 1, position: 1, supplyTypeId: SUPPLY_TYPE_ID,
         sourceMetadata: { k_fo_manual: true, hours_per_unit: 0.5 },
       }),
       expect.objectContaining({
         productId: UNPRICED_ARTICLE.id, title: "Collier fictif DN20", unit: "u", defaultQuantity: 1, unitCostHtCents: 0,
-        laborHours: 0, laborRoleId: null, kFo: 1, kMo: 1, position: 2,
+        laborHours: 0, laborRoleId: null, kFo: 1, kMo: 1, position: 2, supplyTypeId: null,
         sourceMetadata: {},
       }),
     ]);

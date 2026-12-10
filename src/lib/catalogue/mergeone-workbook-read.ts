@@ -1,3 +1,4 @@
+import { errorText } from "@/lib/catalogue/costing-workbook-file";
 import {
   cellText,
   hasLegacyArticleHeaders,
@@ -50,8 +51,12 @@ const LEGACY_INSTRUCTIONS_SHEET = "Mode d'emploi";
 type XlsxModule = typeof import("xlsx");
 type XlsxWorkSheet = import("xlsx").WorkSheet;
 
+/**
+ * The sheet's rows. An error cell (#N/A) or a formula saved without its value comes as its text, never as a blank:
+ * the server then refuses an hour or a cost « #N/A » instead of reading 0 and erasing the value in place.
+ */
 function sheetRows(sheet: XlsxWorkSheet, xlsx: XlsxModule): WorkbookCellValue[][] {
-  return xlsx.utils.sheet_to_json<WorkbookCellValue[]>(sheet, {
+  const rows = xlsx.utils.sheet_to_json<WorkbookCellValue[]>(sheet, {
     header: 1,
     defval: null,
     raw: true,
@@ -59,6 +64,18 @@ function sheetRows(sheet: XlsxWorkSheet, xlsx: XlsxModule): WorkbookCellValue[][
     // A date cell comes back as midnight UTC of its day (see product-price-template.ts).
     UTC: true,
   });
+  const reference = typeof sheet["!ref"] === "string" ? xlsx.utils.decode_range(sheet["!ref"]) : null;
+  for (const address of Object.keys(sheet)) {
+    if (address.startsWith("!") || !reference) continue;
+    const text = errorText(sheet[address]);
+    if (text === null) continue;
+    const { r, c } = xlsx.utils.decode_cell(address);
+    const row = rows[r - reference.s.r];
+    if (!row) continue;
+    while (row.length < c - reference.s.c) row.push(null);
+    row[c - reference.s.c] = text;
+  }
+  return rows;
 }
 
 function rawCell(value: WorkbookCellValue, isDate: boolean): MergeOneRawCell {
@@ -90,7 +107,8 @@ export function describeHeaderMismatch(sheetName: string, found: readonly string
 
 export async function readMergeOneWorkbook(input: ArrayBuffer): Promise<MergeOneReadResult> {
   const xlsx = await import("xlsx");
-  const workbook = xlsx.read(new Uint8Array(input), { type: "array", cellDates: true });
+  // Stubs keep the formulas saved without their value, which SheetJS drops otherwise.
+  const workbook = xlsx.read(new Uint8Array(input), { type: "array", cellDates: true, sheetStubs: true });
   return readMergeOneSheets(workbook.SheetNames, (name) => sheetRows(workbook.Sheets[name], xlsx));
 }
 

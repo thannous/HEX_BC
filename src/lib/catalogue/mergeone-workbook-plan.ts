@@ -585,7 +585,8 @@ function planTariffs(
     const read = new LineReader<TariffColumnKey>(TARIFF_COLUMNS, line.cells);
     const id = read.id("id");
     const supplierText = read.required("supplier", 255);
-    const productReference = read.required("product_reference", 255);
+    // Optional for an existing tariff: an article without a reference is exported with this cell empty.
+    const productReference = read.text("product_reference", 255);
     const sku = read.text("supplier_sku", 255);
     const unitPrice = read.cents("unit_price");
     const unit = read.required("unit", 50);
@@ -661,6 +662,11 @@ function planTariffs(
         if (earlier !== undefined) errors.push(`Ce tarif figure déjà ligne ${earlier}.`);
         else seenIds.set(existing.id, line.row);
       }
+    }
+    // Without a reference, the tariff named by its ID keeps its article; a new tariff needs the reference to find one.
+    if (!productReference && cellText(read.raw("product_reference")).length <= 255) {
+      if (id && existing) productId = existing.product_id;
+      else if (!id) errors.push(`« ${read.header("product_reference")} » est obligatoire.`);
     }
 
     const qualification = supplierOfferZeroPriceLabel(existing?.zero_price_kind);

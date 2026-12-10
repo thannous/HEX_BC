@@ -163,7 +163,7 @@ export function AssemblyEditorDialog({
   );
   const [items, setItems] = useState<AssemblyDraftItem[]>(() =>
     !initialValue && initialArticles && initialArticles.length > 0
-      ? initialArticles.map((article, index) => toArticleLine(article, index + 1, laborRoles))
+      ? initialArticles.map((article, index) => toArticleLine(article, index + 1, { laborRoles, supplyTypes }))
       : toDraftItems(initialValue)
   );
   const [isArticlesPickerOpen, setIsArticlesPickerOpen] = useState(false);
@@ -337,7 +337,7 @@ export function AssemblyEditorDialog({
       const kept = previous.filter((item) => !isBlankItem(item));
       return [
         ...kept,
-        ...articles.map((article, index) => toArticleLine(article, kept.length + index + 1, laborRoles)),
+        ...articles.map((article, index) => toArticleLine(article, kept.length + index + 1, { laborRoles, supplyTypes })),
       ];
     });
     setIsArticlesPickerOpen(false);
@@ -623,7 +623,7 @@ export function AssemblyEditorDialog({
                         searchEnabled={!isLabor}
                         onChange={(title) => updateItem(index, { title })}
                         onSelect={(suggestion) =>
-                          updateItem(index, linkToCatalogueItem(item, suggestion, laborRoles))
+                          updateItem(index, linkToCatalogueItem(item, suggestion, { laborRoles, supplyTypes }))
                         }
                       />
                       {item.productId ? (
