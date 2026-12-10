@@ -5,7 +5,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: vi.fn(),
 }));
 
-import { ARTICLE_COLUMNS, TARIFF_COLUMNS, headersOf, type ArticleColumnKey } from "@/lib/catalogue/mergeone-workbook-format";
+import { ARTICLE_COLUMNS, LEGACY_ARTICLE_COLUMNS, TARIFF_COLUMNS, headersOf, type ArticleColumnKey } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneWorkbookImportInput } from "@/lib/catalogue/mergeone-workbook-contract";
 import { importMergeOneWorkbook, previewMergeOneWorkbook } from "@/lib/catalogue/mergeone-workbook-import-server";
 import { createFakeSupabase, fakeMembership, type FakeRow } from "@/lib/material-requests/server.test-utils";
@@ -24,6 +24,7 @@ const VIEWER = "20000000-0000-4000-8000-000000000003";
 const TUBE = "30000000-0000-4000-8000-000000000001";
 const FOREIGN = "30000000-0000-4000-8000-000000000009";
 const BATCH = "b0000000-0000-4000-8000-000000000001";
+const ROLE = "50000000-0000-4000-8000-000000000001";
 
 const productRow = (id: string, tenantId: string, reference: string, extra: FakeRow = {}): FakeRow => ({
   id, tenant_id: tenantId, reference, reference_normalized: reference.toLowerCase(), designation: `Article ${reference}`,
@@ -32,7 +33,7 @@ const productRow = (id: string, tenantId: string, reference: string, extra: Fake
   updated_at: "2026-12-01T10:00:00.000Z", created_by: ADMIN, ...extra,
 });
 
-function seed(role: "admin" | "viewer") {
+function seed(role: "admin" | "viewer", withRoles = true) {
   const actor = role === "admin" ? ADMIN : VIEWER;
   const fake = createFakeSupabase({
     userId: actor,
@@ -44,8 +45,10 @@ function seed(role: "admin" | "viewer") {
     tables: {
       tenant_memberships: [fakeMembership(actor, TENANT, role)],
       supply_types: [], suppliers: [], product_packagings: [], supplier_pricebook: [], supplier_catalog_items: [],
-      tenant_catalogue_policies: [], labor_roles: [], estimate_assemblies: [], estimate_assembly_items: [], estimate_assembly_members: [],
-      products: [productRow(TUBE, TENANT, "DEMO-TUBE"), productRow(FOREIGN, OTHER_TENANT, "DEMO-B")],
+      tenant_catalogue_policies: [], estimate_assemblies: [], estimate_assembly_items: [], estimate_assembly_members: [],
+      labor_roles: withRoles ? [{ id: ROLE, tenant_id: TENANT, name: "Monteur", is_active: true, user_id: ADMIN },
+        { id: FOREIGN, tenant_id: OTHER_TENANT, name: "Poseur B", is_active: true, user_id: ADMIN }] : [],
+      products: [productRow(TUBE, TENANT, "DEMO-TUBE", { labor_hours_per_unit: 0.25 }), productRow(FOREIGN, OTHER_TENANT, "DEMO-B")],
     },
   });
   vi.mocked(createSupabaseServerClient).mockResolvedValue(fake.supabase as never);
@@ -64,8 +67,9 @@ function input(rows: Array<Partial<Record<ArticleColumnKey, string | number | nu
   };
 }
 
-const RENAMED = { id: TUBE, reference: "DEMO-TUBE", designation: "Tube renommé", unit: "u", reference_price: "12,00", archived: "non" };
-const CREATED = { reference: "DEMO-NEW", designation: "Nouveau", unit: "ml", reference_price: "4,50" };
+const RENAMED = { id: TUBE, reference: "DEMO-TUBE", designation: "Tube renommé", unit: "u", reference_price: "12,00", archived: "non", labor_hours_per_unit: 0.25 };
+const CREATED = { reference: "DEMO-NEW", designation: "Nouveau", unit: "ml", reference_price: "4,50",
+  labor_hours_per_unit: 0, labor_role: "Monteur", default_k_fo: "1,123456", default_k_mo: "1,001" };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -96,6 +100,12 @@ describe("previewMergeOneWorkbook", () => {
     expect(preview.sheets[0].rows.map((row) => [row.row, row.status])).toEqual([[2, "update"], [3, "error"]]);
     expect(preview.sheets[0].rows[1].errors[0]).toContain("n’existe pas dans votre entreprise");
     expect(preview.error_count).toBe(1);
+  });
+
+  it("refuses the name of an active role in another company", async () => {
+    seed("admin");
+    const preview = await previewMergeOneWorkbook(input([{ ...CREATED, labor_role: "Poseur B" }]));
+    expect(preview.sheets[0].rows[0]).toMatchObject({ status: "error", errors: [expect.stringContaining("Poseur B")] });
   });
 
   it("gives the same fingerprint to the same file on the same catalogue", async () => {
@@ -135,9 +145,37 @@ describe("importMergeOneWorkbook", () => {
     const payload = args.p_payload as { products: Array<Record<string, unknown>> };
     expect(payload.products).toEqual([
       expect.objectContaining({ id: TUBE, is_new: false, expected_updated_at: "2026-12-01T10:00:00.000Z", designation: "Tube renommé" }),
-      expect.objectContaining({ is_new: true, reference: "DEMO-NEW", unit_price_cents: 450 }),
+      expect.objectContaining({ is_new: true, reference: "DEMO-NEW", unit_price_cents: 450,
+        labor_hours_per_unit: 0, labor_role_id: ROLE, default_k_fo: 1.123456, default_k_mo: 1.001 }),
     ]);
     expect(payload.products[0]).not.toHaveProperty("unit_price_cents");
+  });
+
+  it("imports the original 4.0 layout without writing any laying value", async () => {
+    const fake = seed("admin");
+    const original = input([], { sheets: { articles: {
+      headers: LEGACY_ARTICLE_COLUMNS.map((column) => column.header),
+      rows: [{ row: 2, cells: [TUBE, "DEMO-TUBE", "Article DEMO-TUBE", null, null, null, null, null, null, "u", 12, "oui"] }],
+    } } });
+    const preview = await previewMergeOneWorkbook(original);
+    expect(preview.sheets[0].rows[0].changes).toEqual([{ field: "Archiver", before: "non", after: "oui" }]);
+    await importMergeOneWorkbook({ ...original, preview_fingerprint: preview.fingerprint });
+    const { products: [updated] } = fake.rpcArgs[0].args.p_payload as { products: Array<Record<string, unknown>> };
+    expect(updated.is_active).toBe(false);
+    for (const key of ["labor_hours_per_unit", "labor_role_id", "default_k_fo", "default_k_mo"]) expect(updated).not.toHaveProperty(key);
+  });
+
+  it("requires a new preview if the headers change how identical cells are interpreted", async () => {
+    const fake = seed("admin", false);
+    const file = input([{ ...RENAMED, labor_hours_per_unit: null, archived: null }]);
+    const sheet = file.sheets.articles!;
+    sheet.headers = LEGACY_ARTICLE_COLUMNS.map((column) => column.header);
+    sheet.rows[0].cells = sheet.rows[0].cells.slice(0, sheet.headers.length);
+    const { fingerprint } = await previewMergeOneWorkbook(file);
+    sheet.headers = headersOf("articles");
+    await expect(importMergeOneWorkbook({ ...file, preview_fingerprint: fingerprint }))
+      .rejects.toMatchObject({ status: 409, code: "MERGEONE_WORKBOOK_CHANGED" });
+    expect(fake.rpcArgs).toEqual([]);
   });
 
   it("refuses a file that changes nothing", async () => {

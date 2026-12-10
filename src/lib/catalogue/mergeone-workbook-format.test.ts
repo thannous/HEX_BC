@@ -68,7 +68,9 @@ describe("MergeOne workbook values", () => {
     expect(headersOf("tariffs")[0]).toBe("ID MergeOne");
     expect(headersOf("kits")[0]).toBe("ID MergeOne");
     expect(headersOf("kitLines")[0]).toBe("ID kit MergeOne");
-    expect(headersOf("articles")).toContain("Archiver");
+    expect(headersOf("articles").slice(-6)).toEqual([
+      "Prix de référence HT", "Temps de pose (h par unité)", "Rôle de main-d’œuvre", "K FO", "K MO", "Archiver",
+    ]);
     expect(headersOf("tariffs")).toEqual(expect.arrayContaining(["Fournisseur", "Référence article", "Valide du", "Archiver"]));
   });
 });

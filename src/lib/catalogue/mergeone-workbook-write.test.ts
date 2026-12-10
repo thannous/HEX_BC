@@ -38,8 +38,12 @@ describe("writeMergeOneWorkbook", () => {
     expect(articles.getCell("A2").value).toBe(SAMPLE_IDS.article);
     expect(articles.getCell("K2").value).toBe(1.9);
     expect(articles.getCell("K3").value).toBeNull();
-    expect(articles.getCell("L2").value).toBe("non");
-    expect(articles.getCell("L3").value).toBe("oui");
+    expect(["L", "M", "N", "O", "P"].map((column) => articles.getCell(`${column}2`).value)).toEqual([
+      0.3125, "Monteur démo", 999_999_999.999999, 0, "non",
+    ]);
+    expect(["L", "M", "N", "O", "P"].map((column) => articles.getCell(`${column}3`).value)).toEqual([
+      null, null, null, null, "oui",
+    ]);
     expect(articles.getCell("A1").fill).toMatchObject({ type: "pattern", fgColor: { argb: "FFE5E7EB" } });
     const tariffs = workbook.getWorksheet("Tarifs fournisseurs")!;
     expect(tariffs.getCell("J2").value).toEqual(new Date("2026-11-01T00:00:00.000Z"));
@@ -62,7 +66,10 @@ describe("writeMergeOneWorkbook", () => {
       type: "list", formulae: ["'Listes'!$B$2:$B$3"], errorStyle: "stop",
     });
     expect(articles.getCell("J100").dataValidation).toMatchObject({ type: "list", errorStyle: "warning" });
-    expect(articles.getCell("L5000").dataValidation).toMatchObject({ formulae: ["'Listes'!$F$2:$F$3"] });
+    expect(articles.getCell("M2").dataValidation).toMatchObject({
+      type: "list", formulae: ["'Listes'!$D$2:$D$2"], errorStyle: "stop", showErrorMessage: true,
+    });
+    expect(articles.getCell("P5000").dataValidation).toMatchObject({ formulae: ["'Listes'!$F$2:$F$3"] });
   });
 
   it("writes an empty template: headers, lists and instructions, no rows", async () => {
@@ -88,7 +95,8 @@ describe("writeMergeOneWorkbook", () => {
     expect(read.sheets.articles).toHaveLength(2);
     expect(read.sheets.articles[0]).toEqual({
       row: 2,
-      cells: [SAMPLE_IDS.article, "DEMO-TUBE-20", "Tube démo Ø20", "Démo Tube", "Tube", "Acier", null, "Ø20", null, "ml", 1.9, "non"],
+      cells: [SAMPLE_IDS.article, "DEMO-TUBE-20", "Tube démo Ø20", "Démo Tube", "Tube", "Acier", null, "Ø20", null, "ml", 1.9,
+        0.3125, "Monteur démo", 999_999_999.999999, 0, "non"],
     });
     // The apostrophe stays in the raw cell; the server reads the value without it.
     expect(read.sheets.articles[1].cells[2]).toBe("'=HYPERLINK(\"http://exemple.test\")");

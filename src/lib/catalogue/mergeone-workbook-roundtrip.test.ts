@@ -4,7 +4,7 @@ import { readMergeOneWorkbook } from "@/lib/catalogue/mergeone-workbook-read";
 import { planCatalogueSheets, type PlanSnapshot } from "@/lib/catalogue/mergeone-workbook-plan";
 import { planKitSheets, type KitPlanSnapshot } from "@/lib/catalogue/mergeone-workbook-plan-kits";
 import { writeMergeOneWorkbook } from "@/lib/catalogue/mergeone-workbook-write";
-import { SAMPLE_IDS, sampleWorkbookContent } from "@/lib/catalogue/mergeone-workbook.test-fixtures";
+import { EMPTY_ARTICLE_LAYING, SAMPLE_IDS, sampleWorkbookContent } from "@/lib/catalogue/mergeone-workbook.test-fixtures";
 
 /**
  * Failure mode: a file exported and re-imported untouched changes the catalogue (a number read back with another
@@ -22,13 +22,15 @@ const catalogue: PlanSnapshot = {
   today: "2026-12-09",
   families: [{ id: FAMILY, name: "Démo Tube" }],
   suppliers: [{ id: SUPPLIER, name: "Comptoir Démo", is_active: true }],
+  laborRoles: [{ id: ROLE, name: "Monteur démo", is_active: true, own: true }],
   products: [
     { id: SAMPLE_IDS.article, reference: "DEMO-TUBE-20", designation: "Tube démo Ø20", supply_type_id: FAMILY, product_type: "Tube",
       material: "Acier", grade: null, dimensions: "Ø20", standard: null, unit: "ml", unit_price_cents: 190,
-      reference_price_validated: true, has_packagings: false, is_active: true, updated_at: AT, can_edit: true },
+      reference_price_validated: true, has_packagings: false, is_active: true, updated_at: AT, can_edit: true,
+      labor_hours_per_unit: 0.3125, labor_role_id: ROLE, default_k_fo: 999_999_999.999999, default_k_mo: 0 },
     { id: SAMPLE_IDS.article2, reference: "-DEMO-NEG", designation: "=HYPERLINK(\"http://exemple.test\")", supply_type_id: null,
       product_type: null, material: null, grade: null, dimensions: null, standard: null, unit: "u", unit_price_cents: 0,
-      reference_price_validated: false, has_packagings: false, is_active: false, updated_at: AT, can_edit: true },
+      reference_price_validated: false, has_packagings: false, is_active: false, updated_at: AT, can_edit: true, ...EMPTY_ARTICLE_LAYING },
   ],
   prices: [{ id: SAMPLE_IDS.tariff, product_id: SAMPLE_IDS.article, supplier_id: SUPPLIER, supplier_sku: "CD-20", unit_price_cents: 175,
     unit: "ml", currency: "EUR", min_quantity: 1, valid_from: "2026-11-01", valid_to: "2027-04-30", notes: "@remise chantier",

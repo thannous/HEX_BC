@@ -11,6 +11,7 @@ import { isProductUnitHeldByPackagings, PRODUCT_UNIT_HAS_PACKAGINGS } from "@/li
 import {
   MERGEONE_DATA_SHEETS,
   MERGEONE_SHEETS,
+  hasLegacyArticleHeaders,
   headersOf,
   type MergeOneDataSheetKey,
 } from "@/lib/catalogue/mergeone-workbook-format";
@@ -36,6 +37,7 @@ import {
   type MergeOneWorkbookImportInput,
 } from "@/lib/catalogue/mergeone-workbook-contract";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { readArticleLayingValues } from "@/lib/estimates/assembly-article-link";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RuntimeSupabase = SupabaseClient<any>;
@@ -60,6 +62,7 @@ function checkFile(input: MergeOneWorkbookImportInput) {
   for (const key of MERGEONE_DATA_SHEETS) {
     const sheet = input.sheets[key];
     if (!sheet) continue;
+    if (key === "articles" && hasLegacyArticleHeaders(sheet.headers)) continue;
     const mismatch = describeHeaderMismatch(MERGEONE_SHEETS[key], sheet.headers, headersOf(key));
     if (mismatch) refuse(400, "MERGEONE_WORKBOOK_INVALID_HEADERS", mismatch);
   }
@@ -88,7 +91,8 @@ type ProductRow = {
   created_by: string | null;
 };
 const PRODUCT_COLUMNS = "id, reference, designation, supply_type_id, product_type, material, grade, dimensions, standard, " +
-  "unit, unit_price_cents, reference_price_validation_id, is_active, updated_at, created_by";
+  "unit, unit_price_cents, reference_price_validation_id, is_active, updated_at, created_by, " +
+  "labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo";
 
 type PriceRow = {
   id: string; product_id: string; supplier_id: string; supplier_sku: string | null; unit_price_cents: number; unit: string;
@@ -113,7 +117,7 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
   const kitLookups = kitSheetsLookups(kitInput);
   const references = [...new Set([...lookups.references, ...kitLookups.productReferences])];
 
-  const [families, suppliers, byId, byReference, engineersCanEditShared] = await Promise.all([
+  const [families, suppliers, byId, byReference, engineersCanEditShared, roles] = await Promise.all([
     readAllRows(() => supabase.from("supply_types").select("id, name", { count: "exact" }).eq("tenant_id", tenantId)),
     readAllRows(() => supabase.from("suppliers").select("id, name, is_active", { count: "exact" }).eq("tenant_id", tenantId)),
     readAllRowsInChunks(lookups.productIds, (ids) => supabase.from("products").select(PRODUCT_COLUMNS, { count: "exact" })
@@ -121,11 +125,15 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
     readAllRowsInChunks(references, (keys) => supabase.from("products").select(PRODUCT_COLUMNS, { count: "exact" })
       .eq("tenant_id", tenantId).in("reference_normalized", keys)),
     tenantRole === "engineer" ? readEngineersCanEditShared(supabase as never, tenantId) : Promise.resolve(false),
+    (catalogueInput.articles?.length ?? 0) > 0 && !hasLegacyArticleHeaders(input.sheets.articles?.headers ?? [])
+      ? readAllRows(() => supabase.from("labor_roles").select("id, name, is_active, user_id", { count: "exact" }).eq("tenant_id", tenantId))
+      : { data: [], error: null },
   ]);
   if (families.error) readFailed(families.error as PostgrestError, "Impossible de lire les familles.");
   if (suppliers.error) readFailed(suppliers.error as PostgrestError, "Impossible de lire les fournisseurs.");
   if (byId.error) readFailed(byId.error as PostgrestError, "Impossible de lire les articles du fichier.");
   if (byReference.error) readFailed(byReference.error as PostgrestError, "Impossible de lire les articles du fichier.");
+  if (roles.error) readFailed(roles.error as PostgrestError, "Impossible de lire les rôles de main-d’œuvre des articles.");
 
   const products = new Map<string, ProductRow>();
   for (const product of [...(byId.data ?? []), ...(byReference.data ?? [])] as unknown as ProductRow[]) products.set(product.id, product);
@@ -157,12 +165,15 @@ async function loadSnapshot(input: MergeOneWorkbookImportInput) {
     today: new Date().toISOString().slice(0, 10),
     families: byIdOrder((families.data ?? []) as Array<{ id: string; name: string }>),
     suppliers: byIdOrder((suppliers.data ?? []) as Array<{ id: string; name: string; is_active: boolean }>),
+    laborRoles: byIdOrder((roles.data ?? []) as Array<{ id: string; name: string; is_active: boolean; user_id: string }>)
+      .map(({ id, name, is_active, user_id }) => ({ id, name, is_active, own: user_id === userId })),
     products: byIdOrder(products.values()).map((product) => ({
       id: product.id, reference: product.reference, designation: product.designation, supply_type_id: product.supply_type_id,
       product_type: product.product_type, material: product.material, grade: product.grade, dimensions: product.dimensions,
       standard: product.standard, unit: product.unit, unit_price_cents: product.unit_price_cents,
       reference_price_validated: product.reference_price_validation_id !== null, has_packagings: withPackagings.has(product.id),
       is_active: product.is_active, updated_at: product.updated_at, can_edit: canEditCatalogueRecord(access, product.created_by),
+      ...readArticleLayingValues(product),
     })),
     // Any admin or engineer updates a tariff (policy « Tenant editors can update supplier pricebook »).
     prices: byIdOrder(prices.values()).map((price) => ({ ...price, min_quantity: Number(price.min_quantity), can_edit: true })),
@@ -244,13 +255,16 @@ type FullPlan = {
 async function planWorkbook(input: MergeOneWorkbookImportInput, newId: () => string): Promise<FullPlan> {
   checkFile(input);
   const { context, catalogue: catalogueSnapshot, kits: kitSnapshot } = await loadSnapshot(input);
-  const catalogue = planCatalogueSheets(
-    { articles: sheetRows(input, "articles"), tariffs: sheetRows(input, "tariffs") }, catalogueSnapshot, newId);
+  const catalogue = planCatalogueSheets({
+    articles: sheetRows(input, "articles"),
+    legacyArticles: hasLegacyArticleHeaders(input.sheets.articles?.headers ?? []),
+    tariffs: sheetRows(input, "tariffs"),
+  }, catalogueSnapshot, newId);
   const kits = planKitSheets(
     { kits: sheetRows(input, "kits"), kitLines: sheetRows(input, "kitLines") }, kitSnapshot, catalogue, catalogueSnapshot, newId);
   const fingerprint = createHash("sha256").update(JSON.stringify([
     context.tenantId,
-    MERGEONE_DATA_SHEETS.map((key) => input.sheets[key]?.rows ?? null),
+    MERGEONE_DATA_SHEETS.map((key) => input.sheets[key] ?? null),
     catalogueSnapshot,
     { ...kitSnapshot, productsById: [...kitSnapshot.productsById.values()].sort((a, b) => a.id.localeCompare(b.id)) },
   ])).digest("hex");
@@ -306,6 +320,10 @@ export async function importMergeOneWorkbook(rawInput: MergeOneWorkbookImportInp
 
 function mapImportError(error: PostgrestError): CatalogueApiError {
   const message = error.message ?? "";
+  if (message === "MERGEONE_WORKBOOK_LABOR_ROLE_INVALID" || (error.code === "23503" && message.includes("products_labor_role_tenant_fkey"))) {
+    return new CatalogueApiError({ status: 409, code: "MERGEONE_WORKBOOK_LABOR_ROLE_INVALID",
+      message: `${NOTHING_WRITTEN} Un rôle de main-d’œuvre du fichier est indisponible pour cette entreprise. Comparez à nouveau le fichier.` });
+  }
   if (message === "MERGEONE_WORKBOOK_CHANGED" || error.code === "23505" || error.code === "40P01" ||
       message === "SUPPLIER_CATALOG_REFERENCE_CONFLICT" || message === "SUPPLIER_CATALOG_URL_CONFLICT") {
     return new CatalogueApiError({ status: 409, code: "MERGEONE_WORKBOOK_CHANGED",

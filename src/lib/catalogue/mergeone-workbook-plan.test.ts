@@ -10,6 +10,7 @@ import {
   type PlanSnapshot,
 } from "@/lib/catalogue/mergeone-workbook-plan";
 import { PRICE_VALIDITY_ERROR } from "@/lib/catalogue/price-validity";
+import { EMPTY_ARTICLE_LAYING } from "@/lib/catalogue/mergeone-workbook.test-fixtures";
 
 // Fictional company: one family, two suppliers, two articles, one tariff.
 const ID = {
@@ -27,7 +28,7 @@ function product(overrides: Partial<PlanProduct> = {}): PlanProduct {
     id: ID.tube, reference: "DEMO-TUBE-20", designation: "Tube démo 20", supply_type_id: ID.family, product_type: null,
     material: "Acier", grade: null, dimensions: "20", standard: null, unit: "ml", unit_price_cents: 190,
     reference_price_validated: true, has_packagings: false, is_active: true, updated_at: "2026-12-01T10:00:00Z",
-    can_edit: true, ...overrides,
+    can_edit: true, ...EMPTY_ARTICLE_LAYING, ...overrides,
   };
 }
 
@@ -47,6 +48,7 @@ function snapshot(overrides: Partial<PlanSnapshot> = {}): PlanSnapshot {
       { id: ID.supplier, name: "Comptoir Démo", is_active: true },
       { id: ID.archivedSupplier, name: "Ancien Négoce", is_active: false },
     ],
+    laborRoles: [],
     products: [product(), product({ id: ID.coude, reference: "DEMO-COUDE", designation: "Coude démo", unit: "u",
       unit_price_cents: 0, reference_price_validated: false })],
     prices: [price()],
@@ -102,6 +104,53 @@ describe("planCatalogueSheets: articles", () => {
       material: null, is_active: false,
     })]);
     expect(plan.products[0]).not.toHaveProperty("unit_price_cents");
+  });
+
+  it("shows the full precision and role names in the preview and clears a blank laying value", () => {
+    const plan = planCatalogueSheets({ articles: [article(2, {
+      ...TUBE_AS_EXPORTED, labor_hours_per_unit: "0,3125", labor_role: " POSEUR ", default_k_fo: "1,123456", default_k_mo: null,
+    })] }, snapshot({
+      products: [product({ labor_hours_per_unit: 0, labor_role_id: "old", default_k_fo: 1, default_k_mo: 1.125 })],
+      laborRoles: [{ id: "old", name: "Monteur", is_active: false, own: true },
+        { id: "new", name: "Poseur", is_active: true, own: true }, { id: "other", name: "Poseur", is_active: true, own: false }],
+    }), newId);
+    expect(plan.sheets[0].rows[0].changes).toEqual([
+      { field: "Temps de pose (h par unité)", before: "0", after: "0,3125" },
+      { field: "Rôle de main-d’œuvre", before: "Monteur", after: "Poseur" },
+      { field: "K FO", before: "1", after: "1,123456" },
+      { field: "K MO", before: "1,125", after: "" },
+    ]);
+    expect(plan.products[0]).toMatchObject({ labor_hours_per_unit: 0.3125, labor_role_id: "new", default_k_fo: 1.123456, default_k_mo: null });
+  });
+
+  it.each([
+    ["labor_hours_per_unit", "0,00001", "4 décimales"],
+    ["labor_hours_per_unit", 1e-15, "4 décimales"],
+    ["default_k_fo", "1,0000001", "6 décimales"],
+    ["default_k_mo", 1.0001, "3 décimales"],
+    ["default_k_mo", -1, "0 inclus"],
+    ["default_k_fo", 1e9, "exclu"],
+    ["labor_role", "Inconnu", "inconnu ou inactif"],
+    ["labor_role", "Archivé", "inconnu ou inactif"],
+    ["labor_role", "Doublon", "Plusieurs rôles"],
+  ] as const)("refuses %s = %s", (key, value, error) => {
+    const plan = planCatalogueSheets({ articles: [article(2, { ...TUBE_AS_EXPORTED, [key]: value })] }, snapshot({
+      laborRoles: [{ id: "archived", name: "Archivé", is_active: false, own: true },
+        { id: "a", name: "Doublon", is_active: true, own: false }, { id: "b", name: "Doublon", is_active: true, own: false }],
+    }), newId);
+    expect(plan.sheets[0].rows[0]).toMatchObject({ status: "error", errors: [expect.stringContaining(error)] });
+    expect(plan.products).toEqual([]);
+  });
+
+  it.each(["Rôle actuel (hors de votre liste)", "Archivé"])("keeps the exported current role %s when editing another field", (name) => {
+    const plan = planCatalogueSheets({ articles: [article(2, {
+      ...TUBE_AS_EXPORTED, designation: "Tube révisé", labor_role: name,
+    })] }, snapshot({
+      products: [product({ labor_role_id: name === "Archivé" ? "archived" : "hidden" })],
+      laborRoles: [{ id: "archived", name: "Archivé", is_active: false, own: true }],
+    }), newId);
+    expect(plan.sheets[0].rows[0].changes).toEqual([{ field: "Désignation", before: "Tube démo 20", after: "Tube révisé" }]);
+    expect(plan.products[0]).not.toHaveProperty("labor_role_id");
   });
 
   it("matches a line without ID to the article of the same reference (any case)", () => {

@@ -3,6 +3,8 @@ import { maxPriceValidTo, PRICE_VALIDITY_ERROR } from "@/lib/catalogue/price-val
 import { PRODUCT_UNIT_HAS_PACKAGINGS_MESSAGE } from "@/lib/catalogue/packagings";
 import {
   ARTICLE_COLUMNS,
+  HIDDEN_ARTICLE_LABOR_ROLE,
+  LEGACY_ARTICLE_COLUMNS,
   MERGEONE_SHEETS,
   TARIFF_COLUMNS,
   NO,
@@ -20,6 +22,7 @@ import {
   type TariffColumnKey,
 } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneRawCell, MergeOneRawRow } from "@/lib/catalogue/mergeone-workbook-read";
+import type { ArticleLayingValues } from "@/lib/estimates/assembly-article-link";
 
 /**
  * Re-import of the MergeOne workbook, Articles and Tarifs fournisseurs sheets: what each line of the file does to the
@@ -61,7 +64,7 @@ export type MergeOneSheetPreview = {
 // Snapshot: the company's rows the file can reach, read by the server scoped to the active company.
 // ---------------------------------------------------------------------------------------------------------------
 
-export type PlanProduct = {
+export type PlanProduct = ArticleLayingValues & {
   id: string;
   reference: string | null;
   designation: string;
@@ -111,6 +114,8 @@ export type PlanSnapshot = {
   families: Array<{ id: string; name: string }>;
   /** Every supplier of the company (an inactive one is named but cannot receive a new tariff). */
   suppliers: Array<{ id: string; name: string; is_active: boolean }>;
+  /** Roles visible to the member in the active company, including archived roles already on an article. */
+  laborRoles: Array<{ id: string; name: string; is_active: boolean; own: boolean }>;
   products: PlanProduct[];
   prices: PlanPrice[];
   supplierItems: PlanSupplierItem[];
@@ -122,7 +127,7 @@ export type PlanSnapshot = {
 // Payload of public.import_mergeone_workbook_batch (articles and tariffs).
 // ---------------------------------------------------------------------------------------------------------------
 
-export type ProductPayload = {
+export type ProductPayload = Partial<ArticleLayingValues> & {
   id: string;
   is_new: boolean;
   expected_updated_at?: string;
@@ -177,6 +182,7 @@ export type CataloguePlan = {
 
 export type CataloguePlanInput = {
   articles?: readonly MergeOneRawRow[];
+  legacyArticles?: boolean;
   tariffs?: readonly MergeOneRawRow[];
 };
 
@@ -186,6 +192,11 @@ export type CataloguePlanInput = {
 
 const euros = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const quantities = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
+const layingNumbers = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
+
+function displayLayingNumber(value: number | null): string {
+  return value === null ? "" : layingNumbers.format(value);
+}
 
 export function displayCents(cents: number | null): string {
   return cents === null ? "" : `${euros.format(cents / 100)} €`;
@@ -277,6 +288,20 @@ class LineReader<Key extends string> {
     return parsed.value;
   }
 
+  layingNumber(key: Key, decimals: number, below: number): number | null {
+    const value = this.number(key, decimals);
+    const raw = this.raw(key);
+    if (value !== null && (value < 0 || value >= below)) {
+      this.errors.push(`« ${this.header(key)} » doit être compris entre 0 inclus et ${below.toLocaleString("fr-FR")} exclu.`);
+      return null;
+    }
+    if (value === 0 && typeof raw === "number" && raw !== 0) {
+      this.errors.push(`« ${this.header(key)} » doit avoir au plus ${decimals} décimales.`);
+      return null;
+    }
+    return value;
+  }
+
   date(key: Key): string | null {
     const parsed = parseWorkbookDate(this.raw(key));
     if (!parsed.ok) {
@@ -331,6 +356,7 @@ type ArticleOutcome = { id: string; reference: string; designation: string; unit
 
 function planArticles(
   rows: readonly MergeOneRawRow[],
+  legacy: boolean,
   snapshot: PlanSnapshot,
   newId: () => string,
   out: CataloguePlan,
@@ -344,13 +370,23 @@ function planArticles(
     familiesByKey.set(key, familiesByKey.has(key) ? null : family);
   }
   const familyName = new Map(snapshot.families.map((family) => [family.id, family.name]));
+  const roleNames = new Map(snapshot.laborRoles.map((role) => [role.id, role.name]));
+  const activeRolesByName = new Map<string, string | null>();
+  const ownActiveRolesByName = new Map<string, string | null>();
+  for (const role of snapshot.laborRoles) {
+    if (!role.is_active) continue;
+    const key = workbookKey(role.name);
+    activeRolesByName.set(key, activeRolesByName.has(key) ? null : role.id);
+    if (role.own) ownActiveRolesByName.set(key, ownActiveRolesByName.has(key) ? null : role.id);
+  }
+  const columns = legacy ? LEGACY_ARTICLE_COLUMNS : ARTICLE_COLUMNS;
   const seenIds = new Map<string, number>();
   const seenReferences = new Map<string, number>();
   const previews: MergeOnePreviewRow[] = [];
   let unchanged = 0;
 
   for (const line of rows) {
-    const read = new LineReader<ArticleColumnKey>(ARTICLE_COLUMNS, line.cells);
+    const read = new LineReader<ArticleColumnKey>(columns, line.cells);
     const id = read.id("id");
     const reference = read.required("reference", 255);
     const designation = read.required("designation", 500);
@@ -395,6 +431,29 @@ function planArticles(
       else seenReferences.set(key, line.row);
     }
 
+    const previousRoleId = existing?.labor_role_id ?? null;
+    const previousRoleName = previousRoleId ? roleNames.get(previousRoleId) ?? HIDDEN_ARTICLE_LABOR_ROLE : "";
+    const roleText = legacy ? null : read.text("labor_role", 255);
+    let roleId: string | null = null;
+    if (roleText) {
+      const key = workbookKey(roleText);
+      if (previousRoleId && key === workbookKey(previousRoleName)) {
+        roleId = previousRoleId;
+      } else {
+        // The dropdown offers the member's roles. Prefer such a choice when a colleague's role shares the name.
+        const role = ownActiveRolesByName.has(key) ? ownActiveRolesByName.get(key) : activeRolesByName.get(key);
+        if (role === undefined) errors.push(`Rôle de main-d’œuvre inconnu ou inactif : « ${roleText} ». Choisissez un rôle actif dans l’onglet Listes.`);
+        else if (role === null) errors.push(`Plusieurs rôles de main-d’œuvre s’appellent « ${roleText} ».`);
+        else roleId = role;
+      }
+    }
+    const laying = legacy ? null : {
+      labor_hours_per_unit: read.layingNumber("labor_hours_per_unit", 4, 1e8),
+      labor_role_id: roleId,
+      default_k_fo: read.layingNumber("default_k_fo", 6, 1e9),
+      default_k_mo: read.layingNumber("default_k_mo", 3, 1e9),
+    };
+
     const resolvedId = existing?.id ?? (id && !errors.length ? id : null);
     const finish = (preview: Omit<MergeOnePreviewRow, "row" | "label" | "notes">, outcome?: ArticleOutcome) => {
       previews.push({ row: line.row, label, notes, ...preview });
@@ -419,6 +478,7 @@ function planArticles(
       out.products.push({
         id: createdId, is_new: true, reference, designation, supply_type_id: familyId, product_type: productType,
         material, grade, dimensions, standard, unit, unit_price_cents: referencePrice ?? 0, is_active: !archived,
+        ...laying,
       });
       finish({ status: "create", changes: [], errors: [] }, {
         id: createdId, reference, designation, unit_price_cents: referencePrice ?? 0, unit, inError: false,
@@ -435,6 +495,12 @@ function planArticles(
       { header: header(ARTICLE_COLUMNS, "dimensions"), before: existing.dimensions ?? "", after: dimensions ?? "" },
       { header: header(ARTICLE_COLUMNS, "standard"), before: existing.standard ?? "", after: standard ?? "" },
       { header: header(ARTICLE_COLUMNS, "unit"), before: existing.unit, after: unit },
+      ...(laying ? [
+        { header: read.header("labor_hours_per_unit"), before: displayLayingNumber(existing.labor_hours_per_unit), after: displayLayingNumber(laying.labor_hours_per_unit) },
+        { header: read.header("labor_role"), before: previousRoleName, after: roleId === previousRoleId ? previousRoleName : roleId ? roleNames.get(roleId) ?? "" : "" },
+        { header: read.header("default_k_fo"), before: displayLayingNumber(existing.default_k_fo), after: displayLayingNumber(laying.default_k_fo) },
+        { header: read.header("default_k_mo"), before: displayLayingNumber(existing.default_k_mo), after: displayLayingNumber(laying.default_k_mo) },
+      ] : []),
       { header: header(ARTICLE_COLUMNS, "archived"), before: displayYesNo(!existing.is_active), after: displayYesNo(archived) },
     ]);
 
@@ -467,6 +533,12 @@ function planArticles(
       id: existing.id, is_new: false, expected_updated_at: existing.updated_at, reference: existing.reference ?? reference,
       designation, supply_type_id: familyId, product_type: productType, material, grade, dimensions, standard, unit,
       is_active: !archived,
+      ...(laying && {
+        labor_hours_per_unit: laying.labor_hours_per_unit,
+        default_k_fo: laying.default_k_fo,
+        default_k_mo: laying.default_k_mo,
+        ...(roleId !== previousRoleId && { labor_role_id: roleId }),
+      }),
     });
     finish({ status: "update", changes, errors: [] }, { ...outcome, unit });
   }
@@ -683,7 +755,7 @@ function planTariffs(
  */
 export function planCatalogueSheets(input: CataloguePlanInput, snapshot: PlanSnapshot, newId: () => string): CataloguePlan {
   const plan: CataloguePlan = { sheets: [], products: [], price_creates: [], price_updates: [], articleIdsByReference: new Map() };
-  if (input.articles) plan.sheets.push(planArticles(input.articles, snapshot, newId, plan));
+  if (input.articles) plan.sheets.push(planArticles(input.articles, input.legacyArticles ?? false, snapshot, newId, plan));
   if (input.tariffs) plan.sheets.push(planTariffs(input.tariffs, snapshot, plan));
   return plan;
 }

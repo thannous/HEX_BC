@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { mergeOneExportRequestFromSearchParams, mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-contract";
+import { EMPTY_ARTICLE_LAYING } from "@/lib/catalogue/mergeone-workbook.test-fixtures";
 import {
   articleExportRow,
   kitLineExportRow,
@@ -13,16 +14,28 @@ const product = {
   id: "11111111-1111-4111-8111-111111111111", reference: "DEMO-1", designation: "Article démo", supply_type_id: null,
   product_type: null, material: "Acier", grade: null, dimensions: null, standard: null, unit: "u",
   unit_price_cents: 0, reference_price_validation_id: null, is_active: true,
+  ...EMPTY_ARTICLE_LAYING,
 };
 
 describe("MergeOne export rows", () => {
   it("writes a reference price never validated as empty, and a validated 0 € as 0", () => {
-    expect(articleExportRow(product, null).reference_price).toBeNull();
-    expect(articleExportRow({ ...product, reference_price_validation_id: "v" }, null).reference_price).toBe(0);
-    expect(articleExportRow({ ...product, unit_price_cents: 190 }, "Démo Tube")).toMatchObject({
+    expect(articleExportRow(product, null, null).reference_price).toBeNull();
+    expect(articleExportRow({ ...product, reference_price_validation_id: "v" }, null, null).reference_price).toBe(0);
+    expect(articleExportRow({ ...product, unit_price_cents: 190 }, "Démo Tube", null)).toMatchObject({
       reference_price: 190, family: "Démo Tube", archived: false,
     });
-    expect(articleExportRow({ ...product, is_active: false }, null).archived).toBe(true);
+    expect(articleExportRow({ ...product, is_active: false }, null, null).archived).toBe(true);
+  });
+
+  it("writes the laying values, displaying the role by name and preserving zero", () => {
+    const withLaying = { ...product, labor_hours_per_unit: 0, labor_role_id: "r", default_k_fo: 1.123456, default_k_mo: 1.001 };
+    expect(articleExportRow(withLaying, null, "Monteur")).toMatchObject({
+      labor_hours_per_unit: 0, labor_role: "Monteur", default_k_fo: 1.123456, default_k_mo: 1.001,
+    });
+    expect(articleExportRow(product, null, null)).toMatchObject({
+      labor_hours_per_unit: null, labor_role: null, default_k_fo: null, default_k_mo: null,
+    });
+    expect(articleExportRow(withLaying, null, null).labor_role).toBe("Rôle actuel (hors de votre liste)");
   });
 
   it("writes a tariff with its state label and its supplier reference", () => {

@@ -1,5 +1,6 @@
 import {
   cellText,
+  hasLegacyArticleHeaders,
   headersOf,
   MERGEONE_COLUMNS,
   MERGEONE_DATA_SHEETS,
@@ -41,7 +42,7 @@ export type MergeOneReadIssue = {
 
 export type MergeOneReadResult =
   | { format: "legacy-template" }
-  | { format: "mergeone"; version: string; sheets: MergeOneRawSheets; present: MergeOneDataSheetKey[]; issues: MergeOneReadIssue[] }
+  | { format: "mergeone"; version: string; sheets: MergeOneRawSheets; headers: Record<MergeOneDataSheetKey, string[]>; present: MergeOneDataSheetKey[]; issues: MergeOneReadIssue[] }
   | { format: "unknown"; issues: MergeOneReadIssue[] };
 
 const LEGACY_INSTRUCTIONS_SHEET = "Mode d'emploi";
@@ -132,24 +133,25 @@ export function readMergeOneSheets(
   }
 
   const sheets: MergeOneRawSheets = { articles: [], tariffs: [], kits: [], kitLines: [] };
+  const headers: Record<MergeOneDataSheetKey, string[]> = { articles: [], tariffs: [], kits: [], kitLines: [] };
   const present: MergeOneDataSheetKey[] = [];
   for (const key of MERGEONE_DATA_SHEETS) {
     const name = MERGEONE_SHEETS[key];
     if (!sheetNames.includes(name)) continue;
     present.push(key);
     const rows = rowsOf(name);
-    const expected = headersOf(key);
     const found = (rows[0] ?? []).map((cell) => cellText(cell));
     while (found.length > 0 && found.at(-1) === "") found.pop();
-    const mismatch = describeHeaderMismatch(name, found, expected);
+    const mismatch = key === "articles" && hasLegacyArticleHeaders(found) ? null : describeHeaderMismatch(name, found, headersOf(key));
     if (mismatch) {
       issues.push({ sheet: name, row: 1, code: "INVALID_HEADERS", message: mismatch });
       continue;
     }
+    headers[key] = found;
     const dateColumns = new Set(MERGEONE_COLUMNS[key].flatMap((definition, index) => definition.kind === "date" ? [index] : []));
     const dataRows: MergeOneRawRow[] = [];
     rows.slice(1).forEach((cells, index) => {
-      const values = expected.map((_, column) => rawCell(cells[column], dateColumns.has(column)));
+      const values = found.map((_, column) => rawCell(cells[column], dateColumns.has(column)));
       if (values.every((value) => value === null || (typeof value === "string" && value.trim() === ""))) return;
       dataRows.push({ row: index + 2, cells: values });
     });
@@ -166,5 +168,5 @@ export function readMergeOneSheets(
   if (issues.length === 0 && MERGEONE_DATA_SHEETS.every((key) => sheets[key].length === 0)) {
     issues.push({ sheet: null, row: null, code: "NO_ROWS", message: "Le classeur ne contient aucune ligne à importer." });
   }
-  return { format: "mergeone", version, sheets, present, issues };
+  return { format: "mergeone", version, sheets, headers, present, issues };
 }

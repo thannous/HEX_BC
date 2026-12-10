@@ -67,6 +67,14 @@ const column = <Key extends string>(definition: MergeOneColumn<Key>) => definiti
 
 export const ID_HEADER = "ID MergeOne";
 export const KIT_ID_HEADER = "ID kit MergeOne";
+export const HIDDEN_ARTICLE_LABOR_ROLE = "Rôle actuel (hors de votre liste)";
+
+const ARTICLE_LAYING_COLUMNS = [
+  column({ key: "labor_hours_per_unit", header: "Temps de pose (h par unité)", kind: "number", width: 28 }),
+  column({ key: "labor_role", header: "Rôle de main-d’œuvre", kind: "text", list: "laborRoles", strictList: true, width: 34 }),
+  column({ key: "default_k_fo", header: "K FO", kind: "number", width: 18 }),
+  column({ key: "default_k_mo", header: "K MO", kind: "number", width: 15 }),
+] as const;
 
 export const ARTICLE_COLUMNS = [
   column({ key: "id", header: ID_HEADER, kind: "id", readOnly: true, width: 38 }),
@@ -80,8 +88,17 @@ export const ARTICLE_COLUMNS = [
   column({ key: "standard", header: "Norme", kind: "text", width: 14 }),
   column({ key: "unit", header: "Unité", kind: "text", list: "units", width: 10 }),
   column({ key: "reference_price", header: "Prix de référence HT", kind: "money", width: 18 }),
+  ...ARTICLE_LAYING_COLUMNS,
   column({ key: "archived", header: "Archiver", kind: "yesno", list: "yesNo", strictList: true, width: 10 }),
 ] as const;
+
+export const LEGACY_ARTICLE_COLUMNS = ARTICLE_COLUMNS.filter((column) => !ARTICLE_LAYING_COLUMNS.some((laying) => laying.key === column.key));
+const LEGACY_ARTICLE_HEADERS = LEGACY_ARTICLE_COLUMNS.map((column) => column.header);
+
+export function hasLegacyArticleHeaders(headers: readonly string[]): boolean {
+  return headers.length === LEGACY_ARTICLE_HEADERS.length &&
+    LEGACY_ARTICLE_HEADERS.every((header, index) => header === headers[index]);
+}
 
 export const TARIFF_COLUMNS = [
   column({ key: "id", header: ID_HEADER, kind: "id", readOnly: true, width: 38 }),

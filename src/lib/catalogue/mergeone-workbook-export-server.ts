@@ -5,6 +5,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { getAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import {
+  HIDDEN_ARTICLE_LABOR_ROLE,
   KIT_LINE_TYPES,
   MERGEONE_WORKBOOK_MAX_ROWS,
   type KitLineCostType,
@@ -20,6 +21,7 @@ import {
 import type { MergeOneExportRequest } from "@/lib/catalogue/mergeone-workbook-contract";
 import type { CataloguePageQueryInput, PricesPageQueryInput } from "@/lib/catalogue/schemas";
 import { SUPPLIER_OFFER_VALIDITY_LABELS, isSupplierOfferValidityState } from "@/lib/catalogue/supplier-offer-validity";
+import type { ArticleLayingValues } from "@/lib/estimates/assembly-article-link";
 import { ApiError, mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { MEASUREMENT_UNITS } from "@/lib/units/normalize";
@@ -93,17 +95,17 @@ async function pagedIds(fetchPage: (page: number) => PromiseLike<{ data: unknown
   return rows;
 }
 
-type ProductRow = {
+type ProductRow = ArticleLayingValues & {
   id: string; reference: string | null; designation: string; supply_type_id: string | null; product_type: string | null;
   material: string | null; grade: string | null; dimensions: string | null; standard: string | null; unit: string;
   unit_price_cents: number; reference_price_validation_id: string | null; is_active: boolean;
 };
 
 export const PRODUCT_EXPORT_COLUMNS =
-  "id, reference, designation, supply_type_id, product_type, material, grade, dimensions, standard, unit, unit_price_cents, reference_price_validation_id, is_active";
+  "id, reference, designation, supply_type_id, product_type, material, grade, dimensions, standard, unit, unit_price_cents, reference_price_validation_id, is_active, labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo";
 
 /** An article as « Articles » writes it. A reference price never validated (0 €, no validation) is written empty. */
-export function articleExportRow(product: ProductRow, familyName: string | null): MergeOneExportRow {
+export function articleExportRow(product: ProductRow, familyName: string | null, roleName: string | null): MergeOneExportRow {
   const hasReferencePrice = product.unit_price_cents > 0 || product.reference_price_validation_id !== null;
   return {
     id: product.id,
@@ -117,6 +119,10 @@ export function articleExportRow(product: ProductRow, familyName: string | null)
     standard: product.standard,
     unit: product.unit,
     reference_price: hasReferencePrice ? product.unit_price_cents : null,
+    labor_hours_per_unit: product.labor_hours_per_unit,
+    labor_role: product.labor_role_id ? roleName ?? HIDDEN_ARTICLE_LABOR_ROLE : null,
+    default_k_fo: product.default_k_fo,
+    default_k_mo: product.default_k_mo,
     archived: !product.is_active,
   };
 }
@@ -147,10 +153,19 @@ async function exportArticles(ctx: Context, query: CataloguePageQueryInput) {
   if (products.error) throw mapSupabaseError(products.error, "Impossible de lire les articles à exporter.");
   if (families.error) throw mapSupabaseError(families.error, "Impossible de lire les familles.");
   const familyName = new Map(((families.data ?? []) as Array<{ id: string; name: string }>).map((row) => [row.id, row.name]));
-  const byId = new Map(((products.data ?? []) as ProductRow[]).map((row) => [row.id, row]));
+  const productRows = (products.data ?? []) as ProductRow[];
+  const roleIds = [...new Set(productRows.flatMap((product) => product.labor_role_id ? [product.labor_role_id] : []))];
+  const roles = await readAllRowsInChunks(roleIds, (chunk) => supabase.from("labor_roles").select("id, name", { count: "exact" })
+    .eq("tenant_id", tenantId).in("id", chunk));
+  if (roles.error) throw mapSupabaseError(roles.error, "Impossible de lire les rôles de main-d’œuvre des articles.");
+  const roleNames = new Map(((roles.data ?? []) as Array<{ id: string; name: string }>).map((role) => [role.id, role.name]));
+  const byId = new Map(productRows.map((row) => [row.id, row]));
   return ids.flatMap((id) => {
     const product = byId.get(id);
-    return product ? [articleExportRow(product, product.supply_type_id ? familyName.get(product.supply_type_id) ?? null : null)] : [];
+    if (!product) return [];
+    return [articleExportRow(product,
+      product.supply_type_id ? familyName.get(product.supply_type_id) ?? null : null,
+      product.labor_role_id ? roleNames.get(product.labor_role_id) ?? null : null)];
   });
 }
 

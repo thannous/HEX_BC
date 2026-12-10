@@ -1,6 +1,7 @@
 import { cleanup,render,screen,within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
+import { LEGACY_ARTICLE_COLUMNS } from "@/lib/catalogue/mergeone-workbook-format";
 
 const mocks = vi.hoisted(() => ({
   parseWorkbook: vi.fn(),
@@ -374,6 +375,7 @@ describe("ProductPriceTemplateImport", () => {
       version: "4.0",
       present: ["articles"],
       issues: [],
+      headers: { articles: LEGACY_ARTICLE_COLUMNS.map((column) => column.header) },
       sheets: {
         articles: [{ row: 2, cells: [ARTICLE_ID, "DEMO-TUBE", "Tube démo galva", null, null, null, null, null, null, "ml", 1.9, "non"] }],
         tariffs: [], kits: [], kitLines: [],
@@ -412,7 +414,7 @@ describe("ProductPriceTemplateImport", () => {
       expect(request.mock.calls[0][0]).toBe("/api/catalogue/mergeone-workbook/preview");
       expect(JSON.parse(String((request.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({
         version: "4.0",
-        sheets: { articles: { headers: expect.arrayContaining(["ID MergeOne", "Référence"]), rows: mergeOneFile.sheets.articles } },
+        sheets: { articles: { headers: mergeOneFile.headers.articles, rows: mergeOneFile.sheets.articles } },
         source_name: "export-mergeone.xlsx",
       });
 

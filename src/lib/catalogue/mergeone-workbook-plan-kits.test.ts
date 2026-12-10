@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { KIT_COLUMNS, KIT_LINE_COLUMNS, type KitColumnKey, type KitLineColumnKey } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneRawCell, MergeOneRawRow } from "@/lib/catalogue/mergeone-workbook-read";
+import { EMPTY_ARTICLE_LAYING } from "@/lib/catalogue/mergeone-workbook.test-fixtures";
 import { planCatalogueSheets, type PlanProduct, type PlanSnapshot } from "@/lib/catalogue/mergeone-workbook-plan";
 import {
   kitSheetsLookups,
@@ -29,10 +30,11 @@ const product = (id: string, reference: string, cents: number): PlanProduct => (
   id, reference, designation: `Article ${reference}`, supply_type_id: null, product_type: null, material: null, grade: null,
   dimensions: null, standard: null, unit: "u", unit_price_cents: cents, reference_price_validated: true, has_packagings: false,
   is_active: true, updated_at: "2026-12-01T10:00:00Z", can_edit: true,
+  ...EMPTY_ARTICLE_LAYING,
 });
 
 const catalogueSnapshot: PlanSnapshot = {
-  today: "2026-12-09", families: [], suppliers: [], prices: [], supplierItems: [], canAdd: true,
+  today: "2026-12-09", families: [], suppliers: [], prices: [], supplierItems: [], laborRoles: [], canAdd: true,
   products: [product(ID.tube, "DEMO-TUBE", 190), product(ID.coude, "DEMO-COUDE", 320)],
 };
 

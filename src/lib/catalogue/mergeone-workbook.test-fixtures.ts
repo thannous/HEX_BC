@@ -1,5 +1,7 @@
 import type { MergeOneWorkbookContent } from "@/lib/catalogue/mergeone-workbook-write";
 
+export const EMPTY_ARTICLE_LAYING = { labor_hours_per_unit: null, labor_role_id: null, default_k_fo: null, default_k_mo: null };
+
 /** A fictional company's catalogue, as an export writes it. No customer data. */
 export const SAMPLE_IDS = {
   article: "11111111-1111-4111-8111-111111111111",
@@ -25,7 +27,8 @@ export function sampleWorkbookContent(): MergeOneWorkbookContent {
         {
           id: SAMPLE_IDS.article, reference: "DEMO-TUBE-20", designation: "Tube démo Ø20", family: "Démo Tube",
           product_type: "Tube", material: "Acier", grade: null, dimensions: "Ø20", standard: null, unit: "ml",
-          reference_price: 190, archived: false,
+          reference_price: 190, labor_hours_per_unit: 0.3125, labor_role: "Monteur démo",
+          default_k_fo: 999_999_999.999999, default_k_mo: 0, archived: false,
         },
         {
           id: SAMPLE_IDS.article2, reference: "-DEMO-NEG", designation: "=HYPERLINK(\"http://exemple.test\")", family: null,

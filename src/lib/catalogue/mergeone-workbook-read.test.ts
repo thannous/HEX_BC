@@ -4,6 +4,8 @@ import { headersOf, type WorkbookCellValue } from "@/lib/catalogue/mergeone-work
 import { readMergeOneSheets } from "@/lib/catalogue/mergeone-workbook-read";
 
 const readme: WorkbookCellValue[][] = [["Classeur MergeOne"], ["Version du modèle", "4.0"]];
+const legacyArticleHeaders = ["ID MergeOne", "Référence", "Désignation", "Famille", "Type", "Matière", "Nuance",
+  "Dimensions", "Norme", "Unité", "Prix de référence HT", "Archiver"];
 
 function read(sheets: Record<string, WorkbookCellValue[][]>) {
   return readMergeOneSheets(Object.keys(sheets), (name) => sheets[name]);
@@ -13,7 +15,7 @@ describe("readMergeOneSheets", () => {
   it("accepts a file with only one data sheet filled", () => {
     const result = read({
       "Lisez-moi": readme,
-      Articles: [headersOf("articles"), ["", "DEMO-1", "Article démo", "", "", "", "", "", "", "u", "1,90", ""]],
+      Articles: [headersOf("articles"), ["", "DEMO-1", "Article démo", "", "", "", "", "", "", "u", "1,90", null, null, null, null, ""]],
       "Tarifs fournisseurs": [headersOf("tariffs")],
     });
     expect(result.format).toBe("mergeone");
@@ -21,9 +23,16 @@ describe("readMergeOneSheets", () => {
     expect(result.issues).toEqual([]);
     expect(result.present).toEqual(["articles", "tariffs"]);
     expect(result.sheets.articles).toEqual([
-      { row: 2, cells: ["", "DEMO-1", "Article démo", "", "", "", "", "", "", "u", "1,90", ""] },
+      { row: 2, cells: ["", "DEMO-1", "Article démo", "", "", "", "", "", "", "u", "1,90", null, null, null, null, ""] },
     ]);
     expect(result.sheets.kits).toEqual([]);
+  });
+
+  it("recognises the original Articles layout and keeps Archiver in its original position", () => {
+    const cells = [null, "DEMO-1", "Article démo", null, null, null, null, null, null, "u", 1.9, "oui"];
+    const result = read({ "Lisez-moi": readme, Articles: [legacyArticleHeaders, cells] });
+    expect(result).toMatchObject({ format: "mergeone", version: "4.0", issues: [],
+      headers: { articles: legacyArticleHeaders }, sheets: { articles: [{ row: 2, cells }] } });
   });
 
   it("skips empty rows and keeps the Excel row number", () => {

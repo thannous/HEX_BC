@@ -12,7 +12,7 @@ import {
   type MergeOneImportResult,
   type MergeOneWorkbookImportInput,
 } from "@/lib/catalogue/mergeone-workbook-contract";
-import { headersOf, MERGEONE_SHEETS } from "@/lib/catalogue/mergeone-workbook-format";
+import { MERGEONE_SHEETS } from "@/lib/catalogue/mergeone-workbook-format";
 import type { MergeOneReadIssue, MergeOneReadResult } from "@/lib/catalogue/mergeone-workbook-read";
 
 export type MergeOneReadFile = Extract<MergeOneReadResult, { format: "mergeone" }>;
@@ -24,7 +24,7 @@ export function mergeOneImportRequest(
   previewFingerprint?: string,
 ): MergeOneWorkbookImportInput {
   const sheets: MergeOneWorkbookImportInput["sheets"] = {};
-  for (const key of file.present) sheets[key] = { headers: headersOf(key), rows: file.sheets[key] };
+  for (const key of file.present) sheets[key] = { headers: file.headers[key], rows: file.sheets[key] };
   return {
     version: file.version,
     sheets,

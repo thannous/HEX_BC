@@ -131,9 +131,14 @@ insert into public.suppliers (id, tenant_id, name) values (pg_temp.u('a1'), pg_t
 insert into public.supply_types (id, tenant_id, code, name) values
   (pg_temp.u('d1'), pg_temp.fx('tenant_a'), 'DEMO_TUBE', 'Démo Tube'),
   (pg_temp.u('d2'), pg_temp.fx('tenant_a'), 'DEMO_RACCORD', 'Démo Raccord');
-insert into public.products (id, tenant_id, reference, designation, material, unit, unit_price_cents, supply_type_id, created_by)
+insert into public.labor_roles (id, tenant_id, user_id, name, hourly_rate_cents) values
+  (pg_temp.u('b1'), pg_temp.fx('tenant_a'), pg_temp.fx('engineer_1'), 'Monteur A', 4500),
+  (pg_temp.u('b2'), pg_temp.fx('tenant_a'), pg_temp.fx('engineer_1'), 'Préparateur A', 4500),
+  (pg_temp.u('b3'), pg_temp.fx('tenant_b'), pg_temp.fx('engineer_1'), 'Monteur B', 4500);
+insert into public.products (id, tenant_id, reference, designation, material, unit, unit_price_cents, supply_type_id, created_by,
+  labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo)
 values (pg_temp.u('101'), pg_temp.fx('tenant_a'), 'DEMO-EXISTANT', 'Article existant', 'Acier', 'u', 1200,
-  pg_temp.u('d1'), pg_temp.fx('engineer_1'));
+  pg_temp.u('d1'), pg_temp.fx('engineer_1'), 0.25, pg_temp.u('b1'), 1.1, 1);
 select pg_temp.mw_touch('public.products', pg_temp.u('101'), now() - interval '1 day');
 select is((select public.bulk_create_supplier_prices(jsonb_build_array(jsonb_build_object(
     'supplier_id', pg_temp.u('a1'), 'product_id', pg_temp.u('101'), 'unit', 'u', 'unit_price_cents', 1100,
@@ -173,11 +178,13 @@ begin
   return jsonb_build_object(
     'products', jsonb_build_array(
       jsonb_build_object('id', pg_temp.u(p_new_suffix), 'is_new', true, 'reference', 'DEMO-NEW-' || p_new_suffix,
-        'designation', 'Article créé', 'unit', 'ml', 'unit_price_cents', 450, 'supply_type_id', pg_temp.u('d2'), 'is_active', true),
+        'designation', 'Article créé', 'unit', 'ml', 'unit_price_cents', 450, 'supply_type_id', pg_temp.u('d2'), 'is_active', true,
+        'labor_hours_per_unit', 0, 'labor_role_id', pg_temp.u('b1'), 'default_k_fo', 1.123456, 'default_k_mo', 1.001),
       -- Archived by the file; its reference price in the payload is ignored.
       jsonb_build_object('id', existing.id, 'is_new', false, 'expected_updated_at', existing.updated_at,
         'designation', 'Désignation importée', 'supply_type_id', pg_temp.u('d1'), 'material', null, 'unit', 'u',
-        'unit_price_cents', 99999, 'is_active', false)
+        'unit_price_cents', 99999, 'is_active', false,
+        'labor_hours_per_unit', 0.3125, 'labor_role_id', pg_temp.u('b2'), 'default_k_fo', 1.234567, 'default_k_mo', 1.125)
     ),
     'price_creates', jsonb_build_array(
       jsonb_build_object('supplier_id', pg_temp.u('a1'), 'product_id', pg_temp.u(p_new_suffix), 'unit', 'ml',
@@ -234,6 +241,14 @@ select is(pg_temp.mw_json('engineer_1', pg_temp.mw_import_sql('tenant_a', jsonb_
   'P0001 MERGEONE_WORKBOOK_CHANGED', 'T: an article id of the other company is unknown in the active one');
 select is((select designation from public.products where id = pg_temp.u('901')), 'Article de B',
   'T: and the other company''s article is unchanged');
+select is(pg_temp.mw_json('engineer_1', pg_temp.mw_import_sql('tenant_a',
+    jsonb_set(pg_temp.mw_payload('401'), '{products,1,labor_role_id}', to_jsonb(pg_temp.u('b3')))))->>'error',
+  '22023 MERGEONE_WORKBOOK_LABOR_ROLE_INVALID', 'T: a role of another company is refused, even for a member of both');
+select is((select count(*)::integer from public.products where id = pg_temp.u('401')), 0,
+  'T: the rejected role rolls back the full import');
+select is(pg_temp.mw_json('engineer_1', pg_temp.mw_import_sql('tenant_a',
+    jsonb_set(pg_temp.mw_payload('402'), '{products,0,default_k_fo}', '1.1234567')))->>'error',
+  '22023 MERGEONE_WORKBOOK_LAYING_NUMBER_INVALID', 'T: the RPC refuses extra precision without rounding');
 select is(pg_temp.mw_json('engineer_1', pg_temp.mw_import_sql('tenant_a', jsonb_build_object('price_updates', jsonb_build_array(
     jsonb_build_object('id', pg_temp.u('999'), 'expected_updated_at', now(), 'unit_price_cents', 1, 'unit', 'u',
       'currency', 'EUR', 'min_quantity', 1, 'valid_from', '2026-11-01', 'valid_to', '2026-12-01', 'is_active', true)))))->>'error',
@@ -279,6 +294,12 @@ select is((select jsonb_build_object('reference', reference, 'unit_price_cents',
     from public.products where id = pg_temp.u('201')),
   jsonb_build_object('reference', 'DEMO-NEW-201', 'unit_price_cents', 450, 'supply_type_id', pg_temp.u('d2')),
   'I: the new article is created with the file''s reference price');
+select is((select jsonb_build_array(labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo)
+    from public.products where id = pg_temp.u('201')),
+  jsonb_build_array(0, pg_temp.u('b1'), 1.123456, 1.001), 'I: the new article has all its laying defaults, including zero');
+select is((select jsonb_build_array(labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo)
+    from public.products where id = pg_temp.u('101')),
+  jsonb_build_array(0.3125, pg_temp.u('b2'), 1.234567, 1.125), 'I: all laying defaults on the existing article are updated');
 select is((select jsonb_build_object('unit_price_cents', unit_price_cents, 'notes', notes) from public.supplier_pricebook
     where id = pg_temp.fx('price_existing')),
   '{"unit_price_cents": 1150, "notes": "remise chantier"}'::jsonb, 'I: the existing tariff is updated');
@@ -303,7 +324,8 @@ select is((select jsonb_build_object('kind', kind, 'source_name', source_name, '
 select is((select e->'before' from public.catalogue_import_batches b, jsonb_array_elements(b.template_changes->'products') e
     where b.id = pg_temp.mw_batch() and (e->>'id')::uuid = pg_temp.u('101')),
   jsonb_build_object('designation', 'Article existant', 'supply_type_id', pg_temp.u('d1'), 'product_type', null,
-    'material', 'Acier', 'grade', null, 'dimensions', null, 'standard', null, 'unit', 'u', 'is_active', true),
+    'material', 'Acier', 'grade', null, 'dimensions', null, 'standard', null, 'unit', 'u', 'is_active', true,
+    'labor_hours_per_unit', 0.25, 'labor_role_id', pg_temp.u('b1'), 'default_k_fo', 1.1, 'default_k_mo', 1),
   'I: the article''s overwritten values are recorded');
 select is((select e->'before'->>'unit_price_cents' from public.catalogue_import_batches b,
     jsonb_array_elements(b.template_changes->'prices') e
@@ -371,6 +393,9 @@ select is((select jsonb_build_object('designation', designation, 'material', mat
     'unit_price_cents', unit_price_cents) from public.products where id = pg_temp.u('101')),
   '{"designation": "Article existant", "material": "Acier", "is_active": true, "unit_price_cents": 1200}'::jsonb,
   'U: the updated article gets its previous values back, reactivated');
+select is((select jsonb_build_array(labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo)
+    from public.products where id = pg_temp.u('101')),
+  jsonb_build_array(0.25, pg_temp.u('b1'), 1.1, 1), 'U: all four previous laying defaults are restored');
 select is((select jsonb_build_object('unit_price_cents', unit_price_cents, 'notes', notes) from public.supplier_pricebook
     where id = pg_temp.fx('price_existing')),
   '{"unit_price_cents": 1100, "notes": null}'::jsonb, 'U: the updated tariff gets its previous price back');
@@ -384,6 +409,34 @@ select ok((select undone_at is not null and undone_by = pg_temp.fx('engineer_1')
 select is(pg_temp.mw_json('engineer_1', pg_temp.mw_undo_sql(pg_temp.mw_batch())),
   '{"status": "done", "deleted_products": 0, "restored_products": 0, "deleted_prices": 0, "restored_prices": 0, "deleted_kits": 0, "restored_kits": 0}'::jsonb,
   'U: a second undo changes nothing');
+
+-- Omitted keys preserve values, both for an older workbook and when undoing a batch recorded before this migration.
+select pg_temp.mw_touch('public.products', pg_temp.u('101'), now() - interval '1 day');
+insert into mw_out values ('legacy', pg_temp.mw_json('engineer_1', pg_temp.mw_import_sql('tenant_a', jsonb_build_object(
+  'products', jsonb_build_array((pg_temp.mw_payload()->'products'->1)
+    - array['labor_hours_per_unit', 'labor_role_id', 'default_k_fo', 'default_k_mo'])))));
+select is((select value->>'updated_products' from mw_out where key = 'legacy'), '1', 'Legacy: the article is updated');
+select is((select jsonb_build_array(labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo)
+    from public.products where id = pg_temp.u('101')),
+  jsonb_build_array(0.25, pg_temp.u('b1'), 1.1, 1), 'Legacy: omitted keys preserve all four values');
+update public.catalogue_import_batches
+set template_changes = jsonb_set(template_changes, '{products,0,before}', (template_changes#>'{products,0,before}')
+  - array['labor_hours_per_unit', 'labor_role_id', 'default_k_fo', 'default_k_mo'])
+where id = (select (value->>'batch_id')::uuid from mw_out where key = 'legacy');
+select is(pg_temp.mw_json('engineer_1', pg_temp.mw_undo_sql(
+    (select (value->>'batch_id')::uuid from mw_out where key = 'legacy')))->>'status', 'done', 'Legacy: the old batch still undoes');
+select is((select jsonb_build_array(labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo)
+    from public.products where id = pg_temp.u('101')),
+  jsonb_build_array(0.25, pg_temp.u('b1'), 1.1, 1), 'Legacy: undo leaves the laying defaults intact');
+
+select pg_temp.mw_touch('public.products', pg_temp.u('101'), now() - interval '1 day');
+insert into mw_out values ('clear', pg_temp.mw_json('engineer_1', pg_temp.mw_import_sql('tenant_a', jsonb_build_object(
+  'products', jsonb_build_array((pg_temp.mw_payload()->'products'->1) || '{"labor_hours_per_unit": null,
+    "labor_role_id": null, "default_k_fo": null, "default_k_mo": null}'::jsonb)))));
+select is((select value->>'updated_products' from mw_out where key = 'clear'), '1', 'Blank: the article is updated');
+select is((select jsonb_build_array(labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo)
+    from public.products where id = pg_temp.u('101')),
+  '[null, null, null, null]'::jsonb, 'Blank: explicit null clears all four values');
 
 select * from finish();
 rollback;
