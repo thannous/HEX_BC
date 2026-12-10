@@ -327,6 +327,36 @@ describe("AssemblyEditorDialog", () => {
     );
   });
 
+  it.each([
+    { kept: 0.13, hours: 0.039 },
+    { kept: 0.12, hours: 0.02 },
+    { kept: 0.13001, hours: 0.02 },
+    { kept: "0.13", hours: 0.02 },
+  ])("reopens a line with a recorded rate of $kept and saves $hours h for 0.30 units", async ({ kept, hours }) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn<(input: AssemblyEditorInput) => void>();
+    const sourceMetadata = { hours_per_unit: kept, origin: "classeur" };
+    const line = {
+      ...ASSEMBLY.items[0], cost_type: "material" as const, product_id: VALVE_ARTICLE.id,
+      default_quantity: 0.15, h_mo: 0.020, source_metadata: sourceMetadata,
+    };
+    render(
+      <AssemblyEditorDialog
+        isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [line] }}
+        laborRoles={LABOR_ROLES} supplyTypes={SUPPLY_TYPES} onClose={() => undefined} onSubmit={onSubmit}
+      />
+    );
+
+    const quantity = screen.getByLabelText("Quantité par défaut");
+    await user.clear(quantity);
+    await user.type(quantity, "0.30");
+    expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(hours);
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({
+      defaultQuantity: 0.3, laborHours: hours, sourceMetadata,
+    });
+  });
+
   it("links the article picked in the catalogue search", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn<(input: AssemblyEditorInput) => Promise<void>>();
@@ -480,7 +510,9 @@ describe("AssemblyEditorDialog", () => {
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     // Hours at the thousandth (0,038 h) do not block the form.
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
-    expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({ laborHours: 0.038, sourceMetadata: { hours_per_unit: 0.0125 } });
+    expect(onSubmit.mock.calls[0][0].items[0]).toMatchObject({
+      kFo: 1.4, laborHours: 0.038, sourceMetadata: { k_fo_manual: true, hours_per_unit: 0.0125 },
+    });
   });
 
   it("starts one linked line per article given, at quantity 1, with its reference price and laying values (kits, lot B)", async () => {
@@ -494,7 +526,7 @@ describe("AssemblyEditorDialog", () => {
         isSubmitting={false}
         initialValue={null}
         initialArticles={[
-          { ...VALVE_ARTICLE, labor_hours_per_unit: 0.5, labor_role_id: LABOR_ROLE_ID, default_k_fo: 1.1, default_k_mo: null },
+          { ...VALVE_ARTICLE, labor_hours_per_unit: 0.5, labor_role_id: LABOR_ROLE_ID, default_k_fo: 1, default_k_mo: null },
           { ...UNPRICED_ARTICLE },
         ]}
         supplyTypes={SUPPLY_TYPES}
@@ -518,11 +550,13 @@ describe("AssemblyEditorDialog", () => {
     expect(onSubmit.mock.calls[0][0].items).toEqual([
       expect.objectContaining({
         productId: VALVE_ARTICLE.id, title: "Vanne fictive DN15", unit: "u", defaultQuantity: 1, unitCostHtCents: 2150,
-        laborHours: 0.5, laborRoleId: LABOR_ROLE_ID, kFo: 1.1, kMo: 1, position: 1,
+        laborHours: 0.5, laborRoleId: LABOR_ROLE_ID, kFo: 1, kMo: 1, position: 1,
+        sourceMetadata: { k_fo_manual: true, hours_per_unit: 0.5 },
       }),
       expect.objectContaining({
         productId: UNPRICED_ARTICLE.id, title: "Collier fictif DN20", unit: "u", defaultQuantity: 1, unitCostHtCents: 0,
         laborHours: 0, laborRoleId: null, kFo: 1, kMo: 1, position: 2,
+        sourceMetadata: {},
       }),
     ]);
   });

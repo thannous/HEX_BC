@@ -20,6 +20,7 @@ import {
   LINE_HOURS_PER_UNIT_KEY,
   laborHoursForQuantity,
   readArticleLayingValues,
+  readLineHoursPerUnit,
   roundedLaborHoursNote,
   withLineHoursPerUnit,
   type ArticleLayingValues,
@@ -78,8 +79,8 @@ type AssemblyDraftItem = {
   productId: string | null;
   linkedArticle: AssemblyLinkedArticle | null;
   /**
-   * The linked article's hours per unit while the line's hours are their copy: they then follow the quantity.
-   * Null once the hours are typed, or without a copy. Not saved: the line stores its hours (h_mo).
+   * Hours per unit from the article or the saved line, while they still determine the line's hours.
+   * Typing the hours clears this rate.
    */
   laborHoursPerUnit: number | null;
   /** The linked article names a labour role of another member: it was not copied, the line says so. Not saved. */
@@ -195,7 +196,7 @@ function toDraftItems(
       sourceMetadata: item.source_metadata ?? {},
       productId: item.product_id ?? null,
       linkedArticle: item.linked_article ?? null,
-      laborHoursPerUnit: null,
+      laborHoursPerUnit: readLineHoursPerUnit(metadataRecord(item.source_metadata), defaultQuantity ?? 1, laborHours),
       articleRoleNotTaken: false,
     };
   });
@@ -249,7 +250,10 @@ function copyLayingValues(
   const roleTaken = Boolean(laying.labor_role_id) && laborRoles.some((role) => role.id === laying.labor_role_id);
   if (roleTaken && laying.labor_role_id) patch.laborRoleId = laying.labor_role_id;
   patch.articleRoleNotTaken = Boolean(laying.labor_role_id) && !roleTaken;
-  if (laying.default_k_fo !== null) patch.kFo = String(laying.default_k_fo);
+  if (laying.default_k_fo !== null) {
+    patch.kFo = String(laying.default_k_fo);
+    patch.sourceMetadata = { ...metadataRecord(item.sourceMetadata), k_fo_manual: true };
+  }
   if (laying.default_k_mo !== null) patch.kMo = String(laying.default_k_mo);
   return patch;
 }
@@ -1351,7 +1355,10 @@ export function AssemblyEditorDialog({
                         step="any"
                         value={item.kFo}
                         onChange={(event) =>
-                          updateItem(index, { kFo: event.target.value })
+                          updateItem(index, {
+                            kFo: event.target.value,
+                            sourceMetadata: { ...metadataRecord(item.sourceMetadata), k_fo_manual: event.target.value !== "" },
+                          })
                         }
                       />
                     </div>

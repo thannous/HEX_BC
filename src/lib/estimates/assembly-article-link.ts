@@ -139,6 +139,14 @@ export function roundedLaborHoursNote(hoursPerUnit: number, quantity: number) {
  */
 export const LINE_HOURS_PER_UNIT_KEY = "hours_per_unit";
 
+export function readLineHoursPerUnit(sourceMetadata: Record<string, unknown>, quantity: number, hours: number) {
+  const kept = sourceMetadata[LINE_HOURS_PER_UNIT_KEY];
+  if (typeof kept !== "number" || !Number.isFinite(kept) || kept < 0 || Math.round(kept * 10000) / 10000 !== kept) {
+    return null;
+  }
+  return laborHoursForQuantity(kept, quantity).hours === hours ? kept : null;
+}
+
 export function withLineHoursPerUnit(sourceMetadata: Record<string, unknown>, hoursPerUnit: number) {
   return { ...sourceMetadata, [LINE_HOURS_PER_UNIT_KEY]: hoursPerUnit };
 }
