@@ -20,6 +20,9 @@ Une ligne non chiffrée peut partir avec une réserve écrite dans l'offre. L'ad
 Pour une quantité provisionnelle, préciser ce qui fonde la mesure et ce qui permettra de la confirmer. Retirer à la main une mention devenue sans objet.
 L'émission manuelle et l'email doivent appliquer les mêmes blocages non forçables aux réserves, mentions provisionnelles et exclusions, et préserver le caractère interne de leurs bases et motifs.
 
+Une mention importante reste une ligne « Pour mémoire », « Non chiffrée » réservée ou « Hors lot » dans sa rubrique, et les précisions la rappellent sous « Non compris ». Le bouton « Rappeler les lignes PM, NC et HL » ajoute les lignes que le texte ne cite pas encore. Avant l'envoi, une ligne « Pour mémoire » ou « Hors lot » non rappelée et une désignation qui répète l'unité donnent un avertissement, jamais un blocage.
+Sur la page « Conditions, précisions et accord », une ligne réduite à « Conditions », « Compris » ou « Non compris » s'imprime en sous-titre. Quand le devis imprime les montants de rubrique, chaque rubrique de premier niveau se ferme sur son sous-total, et un récapitulatif par rubrique précède le récapitulatif financier. Le portail n'affiche ni ces sous-titres, ni ces sous-totaux, ni ce récapitulatif.
+
 Le motif d'exclusion explique pourquoi une ligne précédemment non chiffrée sort du chiffrage. Un statut déjà fourni par le DPGF ne demande pas le même arbitrage.
 Annuler une suppression recrée la ligne sans son motif ni le souvenir de son ancien statut « Non chiffrée ». Seul le passage enregistré par la base fait foi pour l'exigence de motif.
 

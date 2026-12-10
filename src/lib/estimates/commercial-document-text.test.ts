@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  formatOfferDate, offerLimitBlocks, offerRunningHeader, offerValidUntil,
+  formatOfferDate, offerLimitBlocks, offerLimitRubric, offerRunningHeader, offerValidUntil,
 } from "@/lib/estimates/commercial-document-text";
 
 describe("commercial document text", () => {
@@ -47,5 +47,20 @@ describe("commercial document text", () => {
         { kind: "paragraph", text: "-" },
         { kind: "paragraph", text: "-sans espace" },
       ]);
+  });
+
+  it("reads a line holding only Conditions, Compris or Non compris as a rubric subtitle, whatever its case and colon", () => {
+    expect(offerLimitBlocks("CONDITIONS :\n- Prix ferme\n  compris\nnon   compris:\n- Compte prorata\nNon compris en option\n- Non compris"))
+      .toEqual([
+        { kind: "heading", text: "Conditions" },
+        { kind: "bullet", text: "Prix ferme" },
+        { kind: "heading", text: "Compris" },
+        { kind: "heading", text: "Non compris" },
+        { kind: "bullet", text: "Compte prorata" },
+        { kind: "paragraph", text: "Non compris en option" },
+        { kind: "bullet", text: "Non compris" },
+      ]);
+    expect(offerLimitRubric("Non compris :")).toBe("Non compris");
+    expect(offerLimitRubric("Conditions générales")).toBeNull();
   });
 });

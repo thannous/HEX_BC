@@ -48,17 +48,36 @@ export function offerRunningHeader(input: {
     formatOfferDate(input.dateDevis), input.projectName.replace(/\s+/gu, " ").trim()].join(" – ");
 }
 
-export type OfferLimitBlock = { kind: "bullet" | "paragraph"; text: string };
+export type OfferLimitBlock = { kind: "heading" | "bullet" | "paragraph"; text: string };
+
+/** Les trois rubriques de la page « Conditions, précisions et accord », dans leur ordre d'impression. */
+export const OFFER_LIMIT_RUBRICS = ["Conditions", "Compris", "Non compris"] as const;
+export type OfferLimitRubric = (typeof OFFER_LIMIT_RUBRICS)[number];
 
 const BULLET = /^\s*[-•*]\s+/u;
+const RUBRIC_LINE = /^\s*(conditions|compris|non\s+compris)\s*:?\s*$/iu;
 
 /**
- * Précisions et limites de prestation : une ligne qui commence par « - », « • » ou « * » devient une puce, toute
- * autre ligne un paragraphe ; les lignes vides séparent seulement.
+ * La rubrique qu'une ligne des précisions ouvre : la ligne ne contient que son nom, en majuscules ou non, suivi ou non
+ * de « : » (« Non compris », « NON COMPRIS : »). Toute autre ligne n'ouvre rien.
+ */
+export function offerLimitRubric(line: string): OfferLimitRubric | null {
+  const match = RUBRIC_LINE.exec(line);
+  if (!match) return null;
+  const name = match[1].toLowerCase().replace(/\s+/gu, " ");
+  return OFFER_LIMIT_RUBRICS.find((rubric) => rubric.toLowerCase() === name) ?? null;
+}
+
+/**
+ * Précisions et limites de prestation : une ligne qui ne contient qu'une rubrique (« Conditions », « Compris »,
+ * « Non compris ») devient un sous-titre, une ligne qui commence par « - », « • » ou « * » une puce, toute autre ligne
+ * un paragraphe ; les lignes vides séparent seulement.
  */
 export function offerLimitBlocks(text: string): OfferLimitBlock[] {
   return text.split(/\r\n|\r|\n/u).flatMap((line): OfferLimitBlock[] => {
     if (line.trim().length === 0) return [];
+    const rubric = offerLimitRubric(line);
+    if (rubric) return [{ kind: "heading", text: rubric }];
     if (BULLET.test(line)) {
       const item = line.replace(BULLET, "").trim();
       return item ? [{ kind: "bullet", text: item }] : [];

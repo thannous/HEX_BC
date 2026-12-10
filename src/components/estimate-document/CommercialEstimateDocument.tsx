@@ -10,7 +10,8 @@ import {
   formatOfferDate, offerLimitBlocks, offerRunningHeader, offerValidUntil,
 } from "@/lib/estimates/commercial-document-text";
 import {
-  ESTIMATE_ACCORD_INSTRUCTION, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_FINANCIAL_SUMMARY_TITLE, ESTIMATE_SERVICE_LIMITS_TITLE,
+  ESTIMATE_ACCORD_INSTRUCTION, ESTIMATE_CONDITIONS_PAGE_TITLE, ESTIMATE_FINANCIAL_SUMMARY_TITLE, ESTIMATE_RUBRIC_RECAP_TITLE,
+  ESTIMATE_SERVICE_LIMITS_TITLE,
   ESTIMATE_VAT_REVERSE_CHARGE_NOTICE,
 } from "@/lib/estimates/document-copy";
 import { poseOnlyDesignation } from "@/lib/estimates/line-nature";
@@ -328,6 +329,11 @@ const pdfStyles = StyleSheet.create({
   section1: { backgroundColor: colors.brandBlue, color: colors.white, fontWeight: 700 },
   section2: { backgroundColor: colors.brandBlueLight, color: colors.brandBlue, fontWeight: 700 },
   section3: { color: colors.brandBlue, fontWeight: 700 },
+  /** Sous-total d'une rubrique de premier niveau, sous sa dernière rangée. */
+  subtotal: { color: colors.brandBlue, fontWeight: 700, borderTop: `1px solid ${colors.brandBlue}` },
+  limitHeading: { fontSize: 9.5, fontWeight: 700, color: colors.brandBlue, marginTop: 6, marginBottom: 4 },
+  recapRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderBottom: `1px solid ${colors.border}` },
+  recapLabel: { flexGrow: 1, flexBasis: 0, paddingRight: 12 },
   pageTitle: { fontSize: 18, lineHeight: 1.25, fontWeight: 700, color: colors.brandBlue, marginBottom: 14 },
   block: { marginBottom: 16 },
   blockTitle: { fontSize: 11, fontWeight: 700, color: colors.brandBlue, marginBottom: 7 },
@@ -465,7 +471,45 @@ function sectionStyle(row: CommercialRow) {
   return [row.depth === 0 ? pdfStyles.section1 : row.depth === 1 ? pdfStyles.section2 : pdfStyles.section3];
 }
 
-type MeasuredRow = { row: CommercialRow; values: string[]; heightPt: number };
+/** Une rangée du tableau, ou le sous-total qui ferme une rubrique de premier niveau (`subtotal`). */
+type MeasuredRow = { key: string; row: CommercialRow; subtotal: boolean; values: string[]; heightPt: number };
+type TableEntry = { row: CommercialRow; subtotal: boolean };
+
+/**
+ * Rangées du tableau PDF : le montant d'une rubrique de premier niveau (hors kit) passe de son titre à une rangée
+ * « Sous-total » sous sa dernière rangée visible. Sans rangée visible sous elle (synthèse au premier niveau), ou sans
+ * montants de rubrique, le titre garde son montant. Les rubriques plus profondes gardent le leur sur leur titre.
+ */
+function tableEntries(model: OfferPresentation): TableEntry[] {
+  const entries: TableEntry[] = [];
+  let open: { section: CommercialRow; hasRows: boolean } | null = null;
+  const close = () => {
+    if (open?.hasRows) entries.push({ row: open.section, subtotal: true });
+    open = null;
+  };
+  for (const row of visibleRows(model)) {
+    if (row.depth === 0) {
+      close();
+      if (closesWithSubtotal(row, model)) open = { section: row, hasRows: false };
+    } else if (open) {
+      open.hasRows = true;
+    }
+    entries.push({ row, subtotal: false });
+  }
+  close();
+  return entries;
+}
+
+function closesWithSubtotal(row: CommercialRow, model: OfferPresentation): boolean {
+  return row.kind === "section" && row.depth === 0 && model.layout.showSectionSubtotals && !("kitMetier" in row && row.kitMetier === true);
+}
+
+/** Les cellules d'une entrée : le titre d'une rubrique fermée par un sous-total perd ses montants, le sous-total les porte. */
+function entryValues({ row, subtotal }: TableEntry, model: OfferPresentation, closed: ReadonlySet<string>): string[] {
+  const values = rowValues(row, model);
+  if (subtotal) return [`Sous-total ${values[0]}`, ...values.slice(1)];
+  return closed.has(row.id) ? [values[0]!, ...values.slice(1).map(() => "")] : values;
+}
 type TableBlock = { rows: MeasuredRow[]; presencePt: number };
 
 /**
@@ -480,9 +524,9 @@ function tableBlocks(rows: MeasuredRow[], rowPadding: number): TableBlock[] {
     const block = [rows[index]!];
     let heightPt = rows[index]!.heightPt;
     let presencePt = 0;
-    while (block.at(-1)!.row.kind === "section" && heightPt <= UNBREAKABLE_MAX_PT) {
+    while (block.at(-1)!.row.kind === "section" && !block.at(-1)!.subtotal && heightPt <= UNBREAKABLE_MAX_PT) {
       const next = rows[index + 1];
-      if (!next || next.row.depth <= block.at(-1)!.row.depth) break;
+      if (!next || next.subtotal || next.row.depth <= block.at(-1)!.row.depth) break;
       if (heightPt + next.heightPt <= UNBREAKABLE_MAX_PT) {
         block.push(next);
         heightPt += next.heightPt;
@@ -495,6 +539,8 @@ function tableBlocks(rows: MeasuredRow[], rowPadding: number): TableBlock[] {
       if (heightPt + (nextBreaks ? part : next.heightPt) <= KEEP_WITH_NEXT_MAX_PT) presencePt = nextBreaks ? part : KEEP_WITH_NEXT_PT;
       break;
     }
+    // A subtotal never opens a page alone: the row or block above it keeps it on its page (minimal window).
+    if (rows[index + 1]?.subtotal && presencePt === 0) presencePt = KEEP_WITH_NEXT_PT;
     blocks.push({ rows: block, presencePt });
   }
   return blocks;
@@ -506,16 +552,20 @@ function PdfTable({ model }: { model: OfferPresentation }) {
     : layout.priceMode === "unit_and_total" ? [51, 9, 8, 14, 18] : [64, 10, 8, 18];
   const rowPadding = layout.density === "compact" ? 4 : layout.density === "comfortable" ? 8 : 6;
   const cellPadding = (row: CommercialRow, index: number) => index === 0 ? 5 + row.depth * 9 : 5;
-  const measured = visibleRows(model).map((row): MeasuredRow => {
-    const values = rowValues(row, model).map(pdfText);
+  const entries = tableEntries(model);
+  const closed = new Set(entries.filter((entry) => entry.subtotal).map((entry) => entry.row.id));
+  const measured = entries.map((entry): MeasuredRow => {
+    const { row, subtotal } = entry;
+    const values = entryValues(entry, model, closed).map(pdfText);
     const lines = Math.max(...values.map((value, index) =>
       maxPdfTextLines(value, (widths[index]! / 100) * CONTENT_WIDTH_PT - cellPadding(row, index) - 5, ROW_FONT_PT)));
-    return { row, values, heightPt: lines * ROW_LINE_PT + 2 * rowPadding + 1 };
+    return { key: subtotal ? `${row.id}:subtotal` : row.id, row, subtotal, values, heightPt: lines * ROW_LINE_PT + 2 * rowPadding + 1 };
   });
   const presence = (presencePt: number) => presencePt > 0 ? { minPresenceAhead: presencePt } : {};
   // Une rangée reste entière tant que son majorant tient dans une demi-page ; plus haute, elle se coupe entre deux lignes.
-  const pdfRow = ({ row, values, heightPt }: MeasuredRow, presencePt = 0) => <View key={row.id}
-    style={[pdfStyles.row, ...sectionStyle(row), { paddingVertical: rowPadding }]} wrap={heightPt > UNBREAKABLE_MAX_PT}
+  const pdfRow = ({ key, row, subtotal, values, heightPt }: MeasuredRow, presencePt = 0) => <View key={key}
+    style={[pdfStyles.row, ...(subtotal ? [pdfStyles.subtotal] : sectionStyle(row)), { paddingVertical: rowPadding }]}
+    wrap={heightPt > UNBREAKABLE_MAX_PT}
     {...presence(presencePt)}>
     {values.map((value, index) => <Text key={index} style={{ width: `${widths[index]}%`, paddingHorizontal: 5,
       paddingLeft: cellPadding(row, index), textAlign: index === 0 ? "left" : "right" }}>{value}</Text>)}
@@ -525,7 +575,7 @@ function PdfTable({ model }: { model: OfferPresentation }) {
     <View style={pdfStyles.heading} wrap={false} fixed>{headings(layout).map((label, index) =>
       <Text key={label} style={{ width: `${widths[index]}%`, paddingHorizontal: 5, textAlign: index === 0 ? "left" : "right" }}>{label}</Text>)}</View>
     {tableBlocks(measured, rowPadding).map(({ rows, presencePt }) => rows.length === 1 ? pdfRow(rows[0]!, presencePt)
-      : <View key={rows[0]!.row.id} wrap={false} {...presence(presencePt)}>{rows.map((entry) => pdfRow(entry))}</View>)}
+      : <View key={rows[0]!.key} wrap={false} {...presence(presencePt)}>{rows.map((entry) => pdfRow(entry))}</View>)}
   </View>;
 }
 
@@ -538,9 +588,35 @@ function PdfLimits({ text }: { text: string }) {
   return <>
     <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{ESTIMATE_SERVICE_LIMITS_TITLE}</Text>
     <View style={pdfStyles.block}>
-      {offerLimitBlocks(text).map((entry, index) => entry.kind === "bullet"
-        ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText}>{entry.text}</Text></View>
-        : <Text key={index} style={pdfStyles.paragraph}>{entry.text}</Text>)}
+      {offerLimitBlocks(text).map((entry, index) => entry.kind === "heading"
+        ? <Text key={index} style={pdfStyles.limitHeading} minPresenceAhead={KEEP_WITH_NEXT_PT}>{entry.text}</Text>
+        : entry.kind === "bullet"
+          ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText}>{entry.text}</Text></View>
+          : <Text key={index} style={pdfStyles.paragraph}>{entry.text}</Text>)}
+    </View>
+  </>;
+}
+
+/**
+ * Récapitulatif par rubrique : le montant HT figé de chaque rubrique de premier niveau (hors kit), avant le
+ * récapitulatif financier. Seulement quand le devis imprime les montants de rubrique, compte au moins deux rubriques
+ * et détaille plus que le premier niveau (sinon le tableau est déjà ce récapitulatif). Aucune somme : remises et
+ * arrondis restent au récapitulatif financier.
+ */
+function PdfRubricRecap({ model }: { model: OfferPresentation }) {
+  const { contract: c, layout } = model;
+  if (!layout.showSectionSubtotals || layout.detailLevel === 1) return null;
+  const rubrics = visibleRows(model).filter((row) => closesWithSubtotal(row, model));
+  if (rubrics.length < 2) return null;
+  // Le titre tel que le tableau l'imprime, numéro compris quand la mise en page numérote.
+  const label = (row: CommercialRow) => pdfText(rowValues(row, model)[0]!);
+  return <>
+    <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{ESTIMATE_RUBRIC_RECAP_TITLE}</Text>
+    <View style={pdfStyles.block}>
+      {rubrics.map((row) => <View key={row.id} style={pdfStyles.recapRow} wrap={false}>
+        <Text style={pdfStyles.recapLabel}>{label(row)}</Text>
+        <Text>{pdfText(formatCurrency(row.saleHtCents, c.version.currency))}</Text>
+      </View>)}
     </View>
   </>;
 }
@@ -566,13 +642,15 @@ function PdfField({ label }: { label: string }) {
  * deux dernières (Total TVA, Total TTC) restent avec l'accord. L'autoliquidation (quatre lignes au plus) ne se coupe
  * jamais.
  */
-function pdfConditionsAndAccord(c: ClientContract1 | ClientContract2) {
+function pdfConditionsAndAccord(model: OfferPresentation) {
+  const c = model.contract;
   const limits = c.exclusions?.trim() || null;
   const footer = c.schemaVersion === 2 ? footerFromClientContract2(c.totals) : null;
   const cardBreaks = footer !== null && buildEstimateV3FooterRows(footer, c.version.currency).length > PDF_V3_TOTALS_UNBREAKABLE_ROWS;
   return <>
     <Text style={pdfStyles.pageTitle}>{ESTIMATE_CONDITIONS_PAGE_TITLE}</Text>
     {limits ? <PdfLimits text={limits} /> : null}
+    <PdfRubricRecap model={model} />
     <Text style={pdfStyles.blockTitle} minPresenceAhead={cardBreaks ? TOTALS_CARD_EDGE_PT + 2 * TOTALS_ROW_PT : KEEP_WITH_NEXT_PT}>
       {ESTIMATE_FINANCIAL_SUMMARY_TITLE}</Text>
     {footer && cardBreaks
@@ -612,7 +690,7 @@ export function buildCommercialEstimatePdfDocument(input: CommercialEstimateDocu
       <PdfChrome contract={c} /><PdfRunningHeader contract={c} /><PdfTable model={model} />
     </Page>
     <Page size="A4" style={runningPage} wrap experimentalPagination>
-      <PdfChrome contract={c} /><PdfRunningHeader contract={c} />{pdfConditionsAndAccord(c)}
+      <PdfChrome contract={c} /><PdfRunningHeader contract={c} />{pdfConditionsAndAccord(model)}
     </Page>
     {layout.includeTerms && terms ? <Page size="A4" style={runningPage} wrap experimentalPagination>
       <PdfChrome contract={c} /><PdfRunningHeader contract={c} /><PdfBrand contract={c} logoDataUri={input.logoDataUri} />

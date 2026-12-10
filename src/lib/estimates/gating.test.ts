@@ -1113,6 +1113,54 @@ describe("estimate send gating", () => {
   // TI-682, lot C, PR 5: the provisional quantity. A priced line whose quantity rests on a takeoff hypothesis leaves
   // priced; once an administrator declared it provisional, the offer's limits text carries the sentence written from the
   // line as it is now. An hypothesis nobody declared is listed for the issuer, never blocked.
+  describe("exclusion_recall_missing and designation_repeats_unit", () => {
+    const statusLine = (id: string, title: string, pricingStatus: string) => ({
+      ...createLineItem({ id, quantity: 1, unitPriceHtCents: 0, laborHours: 0, laborRoleId: null }),
+      title, pricing_status: pricingStatus, was_not_priced: false, status_reason: null, offer_choice: null,
+    });
+    const priced = (id: string, title: string) => ({ ...createLineItem({ id, quantity: 2, unitPriceHtCents: 1500 }), title,
+      unit_code: "ml", pricing_status: "priced" });
+    const evaluate = (items: unknown[], options: { engine?: number; exclusions?: string | null } = {}) =>
+      evaluateEstimateSendGating({
+        supabase: createSupabaseGatingMock({ items, marginTiers: [], documents: [{ id: "doc-1" }] }) as never,
+        tenantId: TENANT_ID,
+        version: {
+          id: VERSION_ID, margin_mode: "fixed", margin_multiplier: 1, total_ht_cents: 3000,
+          project_id: "55555555-5555-4555-8555-555555555555", calc_engine_version: options.engine ?? 3,
+          exclusions: options.exclusions ?? null,
+        },
+        project: { id: "55555555-5555-4555-8555-555555555555", client_name: "Client A", notes: null },
+      });
+    const warned = (result: Awaited<ReturnType<typeof evaluate>>, key: string) =>
+      result.warningFlags.find((flag) => flag.key === key)?.item_ids ?? [];
+
+    it("warns about the PM and HL lines the limits do not recall, never blocking the send", async () => {
+      const items = [priced("line-priced", "Tube inox Ø22"), statusLine("line-pm", "Réseaux sous dallage", "for_memory"),
+        statusLine("line-hl", "Fosse hydrocarbures existante", "out_of_scope"), statusLine("line-in", "Essais", "included")];
+      const missing = await evaluate(items, { exclusions: "Non compris\n- Réseaux sous dallage (Pour mémoire)" });
+      expect(missing.canSend).toBe(true);
+      expect(missing.blockingFlags).toEqual([]);
+      expect(warned(missing, "exclusion_recall_missing")).toEqual(["line-hl"]);
+      expect(missing.warningFlags.find((flag) => flag.key === "exclusion_recall_missing")).toMatchObject({
+        severity: "warning", label: "Lignes PM ou HL à rappeler dans les précisions" });
+      const recalled = await evaluate(items, { exclusions: "Non compris\n- réseaux sous dallage\n- FOSSE HYDROCARBURES EXISTANTE" });
+      expect(warned(recalled, "exclusion_recall_missing")).toEqual([]);
+    });
+
+    it("warns about a designation that ends with a unit", async () => {
+      const result = await evaluate([priced("line-a", "Tube cuivre 14/16 (ml)"), priced("line-b", "Calorifuge, le ml"),
+        priced("line-c", "Tube PER Ø16"), priced("line-d", "Débit 25 m³/h")]);
+      expect(warned(result, "designation_repeats_unit")).toEqual(["line-a", "line-b"]);
+      expect(result.canSend).toBe(true);
+    });
+
+    it("raises neither warning outside engine 3", async () => {
+      const result = await evaluate([priced("line-a", "Tube cuivre 14/16 (ml)")], { engine: 1 });
+      expect(result.warningFlags.map((flag) => flag.key)).not.toContain("designation_repeats_unit");
+      expect(result.warningFlags.map((flag) => flag.key)).not.toContain("exclusion_recall_missing");
+    });
+  });
+
   describe("provisional_quantity_mention_missing and takeoff_hypothesis_without_mention", () => {
     const marker = (cause: string | null = "estimated") => ({ takeoff_provision: { version: 1, job_id: "job-1", sources: [
       { takeoff_item_id: "takeoff-1", forced: false, forced_reason: null, entry_category: null, hypothesis_cause: cause },

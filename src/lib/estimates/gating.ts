@@ -48,6 +48,8 @@ import {
 } from "@/lib/estimates/provisional-quantity";
 import { requiresStatusReason } from "@/lib/estimates/status-reason";
 import { readTakeoffProvision } from "@/lib/estimates/takeoff-provision";
+import { isRecalledInLimits, listExclusionRecallLines } from "@/lib/estimates/offer-limits-recall";
+import { unitFromDesignationEnd } from "@/lib/units/stated-unit";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { loadCanonicalFixedDiscountEvidence } from "./fixed-discount-evidence-server";
 import { reportError } from "@/lib/observability/error-reporter";
@@ -545,6 +547,29 @@ function flagOfferLimitsText(input: {
   return { itemIdsByFlag, mentionsOverflow };
 }
 
+/**
+ * Engine 3 only (two warnings, never blocking by default):
+ * - a « Pour mémoire » or « Hors lot » line keeps its mention in its rubric, and the offer's limits text recalls it
+ *   (by its title, under « Non compris »). A reserved « Non chiffrée » line is left to offer_reserve_declared and
+ *   offer_limits_required, which already ask its sentence;
+ * - a designation that ends with a unit (« (ml) », « le ml », « (forfait) ») repeats what the Unit column prints.
+ */
+function flagOfferRecallAndDesignations(input: { version: EstimateGatingVersion; isEngine3: boolean; items: GatingItem[] }) {
+  const { version, isEngine3, items } = input;
+  const itemIdsByFlag: FlaggedItemIds<"exclusion_recall_missing" | "designation_repeats_unit"> = {
+    exclusion_recall_missing: new Set(),
+    designation_repeats_unit: new Set(),
+  };
+  if (!isEngine3) return itemIdsByFlag;
+  for (const line of listExclusionRecallLines(items.filter((item) => item.pricing_status !== "not_priced"))) {
+    if (!isRecalledInLimits(version.exclusions, line.title)) itemIdsByFlag.exclusion_recall_missing.add(line.id);
+  }
+  for (const item of items) {
+    if (item.item_type === "line" && unitFromDesignationEnd(item.title) !== null) itemIdsByFlag.designation_repeats_unit.add(item.id);
+  }
+  return itemIdsByFlag;
+}
+
 /** The version-wide conditions: tiered margin configured, budget ceiling kept, a PDF generated, no V0 left to review. */
 function flagVersionWideConditions(input: {
   version: EstimateGatingVersion;
@@ -946,6 +971,7 @@ async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, reuseI
   const offerLimits = flagOfferLimitsText({
     version, isEngine3, reservedItemIds: lineStatuses.offer_reserve_declared, provisionalMentions: pricedLines.provisionalMentions,
   });
+  const offerRecall = flagOfferRecallAndDesignations({ version, isEngine3, items });
 
   const budgetCeilingHtCents = parseProjectBudgetCeilingHtCents(project.notes);
   const versionConditions = flagVersionWideConditions({
@@ -957,7 +983,7 @@ async function evaluateSendGating(input: EvaluateEstimateSendGatingInput, reuseI
   });
 
   const itemIdsByFlag = mergeFlaggedItemIds(lineQuality.itemIdsByFlag, [
-    lineStatuses, pricedLines.itemIdsByFlag, offerLimits.itemIdsByFlag, versionConditions,
+    lineStatuses, pricedLines.itemIdsByFlag, offerLimits.itemIdsByFlag, versionConditions, offerRecall,
   ]);
 
   const rulesEvaluation = await evaluateSendRules({ ...input, items }, reuseItemsForDiscount);
