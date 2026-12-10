@@ -26,6 +26,7 @@ import {
   type VerticalLevel,
 } from "@/lib/takeoff/vertical-register";
 import { RUBRIC_POSTE_SENTENCES } from "@/lib/takeoff/vertical-register-poste";
+import { VerticalExportMenu } from "./reperage/VerticalExportMenu";
 import { VerticalSendDialog } from "./VerticalSendDialog";
 import { cn } from "@/lib/utils";
 
@@ -61,7 +62,7 @@ function plural(count: number, one: string, many: string) {
  * shows its calculation; the totals (per gaine, then for the affaire) say how many tronçons they leave out and why, and
  * copy as a table. Saved as a whole (« Enregistrer les liaisons verticales »); leaving with changes asks first.
  */
-export function TakeoffVerticalRegister({ projectId, initial, markCounts }: Readonly<{ projectId: string; markCounts?: Record<string,number>; initial: StoredVerticalRegister & { can_write: boolean } }>) {
+export function TakeoffVerticalRegister({ projectId, projectName, initial, markCounts }: Readonly<{ projectId: string; projectName?: string; markCounts?: Record<string,number>; initial: StoredVerticalRegister & { can_write: boolean } }>) {
   const id = useId();
   const [levels, setLevels] = useState<VerticalLevel[]>(initial.levels);
   const [register, setRegister] = useState<EditableRegister>(() => editableRegister(initial));
@@ -254,6 +255,8 @@ export function TakeoffVerticalRegister({ projectId, initial, markCounts }: Read
         {!readOnly && <Button size="sm" disabled={busy !== null || !dirty} onClick={() => void save()}>
           {busy === "save" ? "Enregistrement…" : "Enregistrer les liaisons verticales"}
         </Button>}
+        {markCounts && projectName && <VerticalExportMenu projectId={projectId} projectName={projectName} buildings={buildings}
+          revision={loaded.revision} stackRevision={loaded.stackRevision} disabled={dirty || busy !== null || invalidTexts.length > 0} />}
         <VerticalSendDialog projectId={projectId} readOnly={readOnly} disabled={dirty || busy !== null} />
         {register.verticals.length > 0 && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void copyTable()}>
           <ClipboardCopy aria-hidden="true" /> Copier le tableau
