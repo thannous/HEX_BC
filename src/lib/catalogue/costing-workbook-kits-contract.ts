@@ -87,8 +87,8 @@ export const costingWorkbookKitsReportSchema = z.object({
   /** Supply types of the lines the company has no supply type for (by code): the lines are kept without one. */
   supply_types_unmatched: z.array(z.object({ code: z.string(), lines: z.number().int().positive() })),
   /**
-   * Lines whose hours for their quantity do not fit three decimals: rounded, each keeping its workbook hours per unit
-   * (source_metadata.hours_per_unit), which an engine 3 estimate takes; with a zero quantity, the hours are lost.
+   * Lines with rounded total hours or a zero quantity and a positive rate. In both cases an engine 3 estimate
+   * takes the workbook's recorded hours per unit (source_metadata.hours_per_unit).
    */
   hours_inexact: z.array(z.object({
     kit_code: z.string(), row: z.number().int().positive(), title: z.string(),

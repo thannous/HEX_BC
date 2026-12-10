@@ -69,12 +69,13 @@ export type WorkbookKitLine = {
   supply_type_code: string | null;
   labor_type: string | null;
   k_fo: number;
+  k_fo_manual: boolean;
   k_mo: number;
   /** « h MO »: hours per unit of the component, four decimals. */
   hours_per_unit: number;
   /** Hours for the line's quantity, as an ouvrage line stores them (three decimals). */
   h_mo: number;
-  /** h_mo divided by the quantity is not the workbook's hours per unit: an engine 3 estimate refuses the line. */
+  /** Total hours alone cannot reproduce the workbook rate (rounding or zero quantity). */
   hours_inexact: boolean;
   comment: string | null;
 };
@@ -201,7 +202,9 @@ export function readWorkbookKits(input: {
     const priceCell = lineCell(cells, "price");
     const price = text(priceCell) === "" ? { cents: 0, rounded_from: null } : workbookPriceCents(priceCell);
     const hours = text(lineCell(cells, "hours")) === "" ? 0 : numberOf(lineCell(cells, "hours"));
-    const kFo = text(lineCell(cells, "kFo")) === "" ? 1 : numberOf(lineCell(cells, "kFo"));
+    const kFoCell = lineCell(cells, "kFo");
+    const kFoManual = text(kFoCell) !== "";
+    const kFo = kFoManual ? numberOf(kFoCell) : 1;
     const kMo = text(lineCell(cells, "kMo")) === "" ? 1 : numberOf(lineCell(cells, "kMo"));
     if (!price || hours === null || hours < 0 || kFo === null || kFo < 0 || kMo === null || kMo < 0) {
       return issue(WORKBOOK_KIT_LINES_SHEET, row, kitCode, "number_unreadable",
@@ -219,9 +222,9 @@ export function readWorkbookKits(input: {
       row, component_code: component, title: title.slice(0, 500), unit: unitOf(lineCell(cells, "unit")),
       quantity: thousandths / 1000, unit_cost_cents: price.cents, rounded_from: price.rounded_from,
       supply_type_code: orNull(text(lineCell(cells, "supplyType"))), labor_type: orNull(text(lineCell(cells, "laborType"))),
-      k_fo: Math.round(kFo * 1e6) / 1e6, k_mo: Math.round(kMo * 1000) / 1000, hours_per_unit: tenThousandths / 10000,
+      k_fo: Math.round(kFo * 1e6) / 1e6, k_fo_manual: kFoManual,
+      k_mo: Math.round(kMo * 1000) / 1000, hours_per_unit: tenThousandths / 10000,
       h_mo: Math.round(product / 10000) / 1000,
-      // Hours without a quantity are lost to an ouvrage line, as hours finer than its three decimals are rounded.
       hours_inexact: product % 10000 !== 0 || (thousandths === 0 && tenThousandths > 0),
       comment: orNull(text(lineCell(cells, "comment")).slice(0, 500)),
     });

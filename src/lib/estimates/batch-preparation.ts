@@ -31,7 +31,7 @@ import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { resolveEstimateLineNature, resolvePromotedEstimateLineNature } from "@/lib/estimates/line-nature";
 import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
 import { ESTIMATE_V3_ITEM_CONVERSION_REASON } from "@/lib/estimates/v3-editor";
-import { resolveKitLineTariffPrice } from "@/lib/estimates/item-write-context";
+import { resolveKitLineTariffPrice, selectedKitLineTariff } from "@/lib/estimates/item-write-context";
 import { estimateLineUnit } from "@/lib/estimates/supplier-offer-units";
 import {
   DEFAULT_ESTIMATE_ITEM_AID_REGEX_PATTERN, ESTIMATE_ITEM_AID_REGEX_FEATURE_FLAG_KEY,
@@ -731,9 +731,8 @@ export async function prepareEstimateBatch(input: {
         validateAid(patch);
         await references(patch, current.source_job_id);
         const proposed = { ...current, ...patch };
-        const tariffId = proposed.selected_supplier_price_id;
-        if (targetType === "line" && current.source_provider === "assembly_library" && tariffId &&
-          tariffId !== current.selected_supplier_price_id) {
+        const tariffId = selectedKitLineTariff(current, operation.data);
+        if (targetType === "line" && tariffId) {
           const currentPrice = await resolveKitLineTariffPrice({
             supabase, tenantId, supplierPriceId: tariffId, productId: proposed.product_id,
             lineUnit: estimateLineUnit(proposed, engine), currency: version.currency,

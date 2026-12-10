@@ -438,7 +438,7 @@ export function proposeDimensionVariants(input: {
   };
 }
 
-/** The line's hours, the hours per unit they come from when it keeps them, and what it says when they are lost. */
+/** The line's total hours, their recorded rate and the note shown for a zero quantity. */
 type HoursFor = { hours: number; perUnit: number | null; note: string | null };
 
 /** Hours per unit × quantity (an empty quantity reads 1), with what the line says when they were rounded. */

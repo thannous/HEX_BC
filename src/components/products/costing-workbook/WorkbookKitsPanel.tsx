@@ -144,7 +144,7 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
   const lineCount = filledRows(sheets.kitLines);
   const failed = result?.not_imported.filter(({ reason }) => reason === "write_failed" || reason === "name_taken") ?? [];
   const renamed = report?.proposed.filter((entry) => entry.renamed) ?? [];
-  const hoursLost = report?.hours_inexact.filter((entry) => entry.quantity === 0) ?? [];
+  const zeroQuantityLines = report?.hours_inexact.filter((entry) => entry.quantity === 0) ?? [];
 
   return (
     <section aria-labelledby="workbook-kits-title" className="mt-8 space-y-4 rounded-control border border-border bg-surface p-4 sm:p-6">
@@ -237,20 +237,18 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
             </p>
           ) : null}
 
-          {/* Hours rounded for a quantity keep the workbook's hours per unit, which an estimate takes: only hours
-              without a quantity are lost. */}
-          {hoursLost.length > 0 ? (
+          {zeroQuantityLines.length > 0 ? (
             <details className="text-sm">
               <summary className="cursor-pointer">
-                {`${formatCount(hoursLost.length)} ${plural(hoursLost.length, "ligne sans quantité perd ses heures : renseignez sa quantité dans le kit", "lignes sans quantité perdent leurs heures : renseignez leur quantité dans le kit")}`}
+                {`${formatCount(zeroQuantityLines.length)} ${plural(zeroQuantityLines.length, "ligne à quantité nulle", "lignes à quantité nulle")} (0 h au total, heures par unité conservées)`}
               </summary>
               <ul className="mt-2 space-y-1 text-muted-foreground">
-                {hoursLost.slice(0, LISTED).map((entry) => (
+                {zeroQuantityLines.slice(0, LISTED).map((entry) => (
                   <li key={`${entry.kit_code}-${entry.row}`} className="wrap-anywhere">
                     {`${entry.kit_code} · ${entry.title} : ${decimal(entry.hours_per_unit)} h par unité`}
                   </li>
                 ))}
-                {hoursLost.length > LISTED ? <li>{`Et ${formatCount(hoursLost.length - LISTED)} autres.`}</li> : null}
+                {zeroQuantityLines.length > LISTED ? <li>{`Et ${formatCount(zeroQuantityLines.length - LISTED)} autres.`}</li> : null}
               </ul>
             </details>
           ) : null}

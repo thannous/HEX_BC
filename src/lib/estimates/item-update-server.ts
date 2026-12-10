@@ -29,6 +29,7 @@ import {
   ensureSupplierPriceIsValid,
   ensureProductIsValid,
   resolveKitLineTariffPrice,
+  selectedKitLineTariff,
   resolveLaborRateCents,
 } from "@/lib/estimates/item-write-context";
 import {
@@ -230,8 +231,7 @@ export async function updateEstimateItem(
   }
 
   const supplierPriceId = fields.selected_supplier_price_id?.toLowerCase() ?? null;
-  const newKitTariff = currentItem.source_provider === "assembly_library" && supplierPriceId &&
-    supplierPriceId !== currentItem.selected_supplier_price_id;
+  const kitTariffId = selectedKitLineTariff(currentItem, input);
 
   const [
     laborRateLegacyCents,
@@ -264,9 +264,9 @@ export async function updateEstimateItem(
       context,
       project.user_id
     ),
-    newKitTariff
+    kitTariffId
       ? resolveKitLineTariffPrice({
-        supabase, tenantId, supplierPriceId, productId: fields.product_id,
+        supabase, tenantId, supplierPriceId: kitTariffId, productId: fields.product_id,
         lineUnit: estimateLineUnit(fields, engine), currency: version.currency ?? null,
       })
       : ensureSupplierPriceIsValid(supabase, supplierPriceId, context),

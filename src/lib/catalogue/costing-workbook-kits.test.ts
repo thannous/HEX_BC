@@ -29,6 +29,15 @@ const LINES = [
 ];
 
 describe("readWorkbookKits", () => {
+  it("distinguishes an explicit K FO from the default for an empty cell", () => {
+    const header = ["ID_kit", "ID_comp", "Désignation", "Qte", "K FO"];
+    const lines = [1, null, " ", "1,05", 0].map((cell) => ["K_TUB_15", "TUB.F.15", "Tube fictif", 1, cell]);
+    const { kits } = readWorkbookKits({ kits: KITS, kitLines: [header, ...lines] });
+    expect(kits[0].lines.map((line) => [line.k_fo, line.k_fo_manual])).toEqual([
+      [1, true], [1, false], [1, false], [1.05, true], [0, true],
+    ]);
+  });
+
   it("reads a kit and its lines as an ouvrage holds them (1, 4)", () => {
     const { kits } = readWorkbookKits({ kits: KITS, kitLines: LINES });
     expect(kits).toHaveLength(1);

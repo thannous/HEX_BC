@@ -221,24 +221,30 @@ describe("executeEstimateBatch", () => {
       expect(db.commit).not.toHaveBeenCalled();
     });
 
-    it("refuses a different submitted price when the tariff's current price has changed", async () => {
+    it.each(["new tariff", "held tariff", "fresh supplier origin"] as const)("refuses a stale price submitted with a %s", async (selection) => {
+      if (selection !== "new tariff") {
+        Object.assign(db.rows.estimate_items[1], { unit_price_ht_cents: 480, selected_supplier_price_id: tariffId });
+      }
       db.kitTariffs.mockResolvedValue({ data: { line_price_cents: 493 }, error: null });
 
       const result = await executeEstimateBatch(VERSION_ID, [{ op: "update", id: ITEM_ID,
-        data: { unit_price_ht_cents: 500, selected_supplier_price_id: tariffId } }], OPTIONS);
+        data: { unit_price_ht_cents: 500, ...(selection === "fresh supplier origin"
+          ? { fo_price_origin: { kind: "supplier", source_id: tariffId, selection_id: OPERATION_KEY, transport_mode: null } }
+          : { selected_supplier_price_id: tariffId }) } }], OPTIONS);
 
-      expect(result).toMatchObject({ committed: false, results: [{ status: "error", code: "ESTIMATE_KIT_LINE_TARIFF_PRICE_CHANGED" }] });
+      expect(result).toMatchObject({ committed: false, results: [{ status: "error", code: "ESTIMATE_KIT_LINE_TARIFF_PRICE_CHANGED",
+        message: expect.stringContaining("Rouvrez la source du prix") }] });
       expect(db.commit).not.toHaveBeenCalled();
     });
 
-    it("does not revalidate the tariff a kit line already holds on a quantity edit", async () => {
-      Object.assign(db.rows.estimate_items[1], { selected_supplier_price_id: tariffId });
+    it("keeps the frozen cost on a quantity and title edit", async () => {
+      Object.assign(db.rows.estimate_items[1], { selected_supplier_price_id: tariffId, unit_price_ht_cents: 480 });
 
-      await expect(executeEstimateBatch(VERSION_ID, [{ op: "update", id: ITEM_ID,
-        data: { quantity: 2, selected_supplier_price_id: tariffId } }], OPTIONS)).rejects.toMatchObject({ code: "ESTIMATE_BATCH_STALE" });
+      const result = await executeEstimateBatch(VERSION_ID, [{ op: "update", id: ITEM_ID,
+        data: { quantity: 2, title: "Tube adapté" } }], { ...OPTIONS, dryRun: true });
 
       expect(db.kitTariffs).not.toHaveBeenCalled();
-      expect(db.commit).toHaveBeenCalledOnce();
+      expect(result).toMatchObject({ preview: { lines: [{ item_id: ITEM_ID, after: { cost_ht_cents: 960 } }] } });
     });
   });
 
@@ -905,14 +911,18 @@ describe("executeEstimateBatch", () => {
       }
     });
 
-    it("writes the current converted tariff price in PATCH /items", async () => {
+    it.each(["new", "held"] as const)("writes the current converted price in PATCH /items when selecting a %s tariff", async (selection) => {
       kitLine();
+      if (selection === "held") {
+        Object.assign(db.rows.estimate_items[1], { unit_price_ht_cents: 480, selected_supplier_price_id: KIT_TARIFF_ID });
+      }
       db.kitTariffs.mockResolvedValue({ data: { line_price_cents: 493 }, error: null });
 
       const result = await patchItems({ id: ITEM_ID, selected_supplier_price_id: KIT_TARIFF_ID, unit_price_ht_cents: 500 });
 
       expect(result.status).toBe(200);
       expect(result.payload.data?.item).toMatchObject({ selected_supplier_price_id: KIT_TARIFF_ID, unit_price_ht_cents: 493 });
+      expect(db.rows.estimate_items[1].unit_price_ht_cents).toBe(493);
     });
 
     it("keeps the saved price when PATCH /items edits a kit line holding an expired tariff", async () => {

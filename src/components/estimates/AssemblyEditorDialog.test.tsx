@@ -126,6 +126,46 @@ describe("AssemblyEditorDialog", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([
+    { quantity: 1.005, hours: 0, expected: "1,01" },
+    // Both supply and labour contribute 0.4 cents. The combined line rounds to one cent.
+    { quantity: 0.004, hours: 0.004, expected: "0,01" },
+  ])("shows the stored line cost and total for $quantity units and $hours hours", ({ quantity, hours, expected }) => {
+    const item = { ...ASSEMBLY.items[0], cost_type: "material" as const, default_quantity: quantity, h_mo: hours,
+      k_fo: 1, unit_cost_ht_cents: 100, title: "Fourniture fictive" };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={[{ ...LABOR_ROLES[0], hourly_rate_cents: 100 }]}
+      onClose={() => undefined} onSubmit={() => undefined} />);
+    expect(screen.getByTestId("assembly-item-row").querySelector("output")).toHaveTextContent(expected);
+    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent(expected);
+  });
+
+  it("adds the rounded cost of each child assembly to the total", () => {
+    const members = ["A", "B"].map((name, index) => ({
+      id: name, tenant_id: ASSEMBLY.items[0].tenant_id, parent_assembly_id: ASSEMBLY.id, child_assembly_id: name,
+      created_at: ASSEMBLY.createdAt, updated_at: ASSEMBLY.updatedAt, position: index + 1, quantity: 1.005,
+      child_assembly: { id: name, name, reference_code: null, unit: "u", ds_cents: 100, avg_time_hours: null },
+    }));
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [], members }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={[]} onClose={() => undefined} onSubmit={() => undefined} />);
+    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("2,02");
+    expect(screen.getAllByText(/1,01/)).toHaveLength(2);
+  });
+
+  it("keeps the editor open while a draft quantity exceeds the calculation range", async () => {
+    const user = userEvent.setup();
+    const item = { ...ASSEMBLY.items[0], cost_type: "material" as const, k_fo: 1, unit_cost_ht_cents: 100, h_mo: 0 };
+    render(<AssemblyEditorDialog isSubmitting={false} initialValue={{ ...ASSEMBLY, items: [item] }}
+      supplyTypes={SUPPLY_TYPES} laborRoles={[]} onClose={() => undefined} onSubmit={() => undefined} />);
+    const field = screen.getByLabelText("Quantité par défaut");
+    await user.clear(field);
+    await user.type(field, "100000000000000000000");
+    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("Hors limite");
+    await user.clear(field);
+    await user.type(field, "1");
+    expect(screen.getByText("Coût direct estimé").nextElementSibling).toHaveTextContent("1,00");
+  });
+
   it("links the article named by the exact designation when an older replacement erased every stored cost", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -500,11 +540,11 @@ describe("AssemblyEditorDialog", () => {
     expect(screen.getByLabelText("Rôle de main-d’œuvre")).toHaveValue("");
     // 0.0125 h × 3 = 0.0375 h, kept at 0.038 h on the line, which keeps its 0.0125 h per unit: nothing to say.
     expect(screen.getByLabelText("Temps MO (h)")).toHaveValue(0.038);
-    expect(screen.queryByText(/Temps MO arrondi|n’est pas repris/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Temps MO arrondi|Les heures par unité sont conservées/)).not.toBeInTheDocument();
 
     await user.clear(screen.getByLabelText("Quantité par défaut"));
     await user.type(screen.getByLabelText("Quantité par défaut"), "0");
-    expect(screen.getByText("Quantité 0 : le temps de pose de l’article n’est pas repris.")).toBeInTheDocument();
+    expect(screen.getByText("Avec une quantité nulle, le temps de pose total est de 0 h. Les heures par unité sont conservées.")).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Quantité par défaut"));
     await user.type(screen.getByLabelText("Quantité par défaut"), "3");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));

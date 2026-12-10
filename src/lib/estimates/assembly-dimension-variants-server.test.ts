@@ -275,7 +275,7 @@ describe("createDimensionVariants", () => {
     expect(createEstimateAssembly).not.toHaveBeenCalled();
   });
 
-  it("writes the size the proposal spells, and reports hours lost without quantity", async () => {
+  it("writes the size the proposal spells, and reports the zero total for a zero quantity", async () => {
     const result = await createDimensionVariants(MODEL, {
       kits: [{ ...kit("dn 25", "Réseau fictif DN25", TUBE_25), lines: [
         { model_item_id: LINE_TUBE, product_id: TUBE_25, quantity: 0 },
@@ -289,7 +289,7 @@ describe("createDimensionVariants", () => {
       rounded_hours: [{
         position: 1,
         title: "Tube fictif DN25",
-        message: "Quantité 0 : le temps de pose de l’article n’est pas repris.",
+        message: "Avec une quantité nulle, le temps de pose total est de 0 h. Les heures par unité sont conservées.",
       }],
     }]);
     expect(vi.mocked(createEstimateAssembly).mock.calls[0][1]).toEqual({ sourceMetadata: { dimension_family: { key: MODEL, dimension: "DN25" } } });

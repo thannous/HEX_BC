@@ -111,6 +111,25 @@ describe("POST /api/catalogue/workbook-import/kits", () => {
     vi.clearAllMocks();
   });
 
+  it("stores manual K FO provenance only for an explicitly filled cell", async () => {
+    const fake = seed();
+    const family = fake.tables.supply_types[0];
+    family.default_fo_provision = 1.10;
+    const rows = [
+      ["ID_kit", "ID_comp", "Désignation", "Qte", "PR. FO", "Type FO", "K FO"],
+      ["K_TUB_20", "", "Fourniture imposée", 1, 100, "I4L", 1],
+      ["K_TUB_20", "", "Fourniture automatique", 1, 100, "I4L", null],
+    ];
+    const body = { kits: KITS, kit_lines: rows };
+    const preview = await send({ ...body, confirm: false });
+    const confirmed = await send({ ...body, confirm: true, preview_token: preview.data?.preview_token });
+    expect(confirmed.status).toBe(200);
+    const [manual, automatic] = fake.tables.estimate_assembly_items;
+    expect(manual).toMatchObject({ supply_type_id: family.id, k_fo: 1, unit_cost_ht_cents: 10000, source_metadata: { k_fo_manual: true } });
+    expect(automatic).toMatchObject({ supply_type_id: family.id, k_fo: 1, unit_cost_ht_cents: 10000 });
+    expect(automatic.source_metadata).not.toHaveProperty("k_fo_manual");
+  });
+
   it("proposes the kits as ouvrages with their unresolved components and labour roles, and writes nothing (1, 2, 3, 4)", async () => {
     const fake = seed();
 

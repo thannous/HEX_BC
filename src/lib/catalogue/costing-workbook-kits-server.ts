@@ -204,6 +204,7 @@ async function planKits(context: AuthenticatedTenantContext, reading: WorkbookKi
           supply_type_code: line.supply_type_code,
           labor_type: line.labor_type,
           hours_per_unit: line.hours_per_unit,
+          ...(line.k_fo_manual ? { k_fo_manual: true } : {}),
           workbook_unit_cost_cents: line.unit_cost_cents,
           ...(line.rounded_from !== null ? { workbook_unit_cost: line.rounded_from } : {}),
           ...(line.comment ? { comment: line.comment } : {}),

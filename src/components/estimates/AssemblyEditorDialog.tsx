@@ -11,7 +11,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { formatEUR } from "@/lib/money";
+import { formatEUR, quantityAmountCents } from "@/lib/money";
+import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
+import { EstimateV3Error } from "@/lib/estimates/engine-v3/errors";
 import { cn } from "@/lib/utils";
 import {
   countLinesWithoutReferencePrice,
@@ -295,7 +297,6 @@ function isBlankItem(item: AssemblyDraftItem) {
   );
 }
 
-/** The article's hours per unit are lost (a zero quantity): says so. Null otherwise. */
 function roundedArticleHoursNote(item: AssemblyDraftItem) {
   if (item.productId === null || item.laborHoursPerUnit === null) return null;
   return roundedLaborHoursNote(item.laborHoursPerUnit, readLineQuantity(item));
@@ -348,33 +349,18 @@ function formatHourlyRate(cents: number) {
   return `${formatEUR(cents)}/h`;
 }
 
-function computeDraftDirectCost(
-  item: AssemblyDraftItem,
-  laborRoles: EstimateAssemblyLaborRole[]
-) {
-  const quantity = Math.max(readFiniteNumber(item.defaultQuantity, 0), 0);
-  const laborHours = Math.max(readFiniteNumber(item.laborHours, 0), 0);
-  const unitCostCents = Math.round(
-    Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100
-  );
-  const supplyCostCents =
-    item.costType === "labor"
-      ? 0
-      : Math.round(
-          quantity *
-            unitCostCents *
-            Math.max(readFiniteNumber(item.kFo, 1), 0)
-        );
-  const selectedLaborRateCents =
-    laborRoles.find((role) => role.id === item.laborRoleId)?.hourly_rate_cents ??
-    (item.costType === "labor" ? unitCostCents : 0);
-  const laborCostCents = Math.round(
-    laborHours *
-      selectedLaborRateCents *
-      Math.max(readFiniteNumber(item.kMo, 1), 0)
-  );
+// A draft input may temporarily exceed the decimal bounds while the user is editing it.
+function draftCost(calculate: () => number) {
+  try {
+    return calculate();
+  } catch (error) {
+    if (error instanceof EstimateV3Error || error instanceof RangeError) return Number.NaN;
+    throw error;
+  }
+}
 
-  return supplyCostCents + laborCostCents;
+function formatDraftCost(cents: number) {
+  return Number.isSafeInteger(cents) ? formatEUR(cents) : "Hors limite";
 }
 
 /** Under a linked line's designation: its article, « Prix de référence » or « Sans prix de référence », « Délier ». */
@@ -855,23 +841,23 @@ export function AssemblyEditorDialog({
     return metrics;
   }, [availableAssemblies, initialValue]);
 
-  const directCostCents = useMemo(
-    () =>
-      items.reduce(
-        (total, item) => total + computeDraftDirectCost(item, laborRoles),
-        0
-      ) +
-      members.reduce((total, member) => {
-        const quantity = Math.max(readFiniteNumber(member.quantity, 0), 0);
-        return (
-          total +
-          quantity *
-            (assemblyMetricsById.get(member.childAssemblyId)
-              ?.directCostCents ?? 0)
-        );
-      }, 0),
-    [assemblyMetricsById, items, laborRoles, members]
-  );
+  const lineCosts = useMemo(() => {
+    const rates = new Map(laborRoles.map((role) => [role.id, role.hourly_rate_cents]));
+    return items.map((item) => draftCost(() => computeAssemblyMetrics([{
+      default_quantity: readFiniteNumber(item.defaultQuantity, 0),
+      unit_cost_ht_cents: Math.round(readFiniteNumber(item.unitCostEuros, 0) * 100),
+      cost_type: item.costType,
+      h_mo: readFiniteNumber(item.laborHours, 0),
+      k_fo: readFiniteNumber(item.kFo, 1),
+      k_mo: readFiniteNumber(item.kMo, 1),
+      labor_role_id: item.laborRoleId || null,
+    }], rates).directCostCents));
+  }, [items, laborRoles]);
+  const memberCosts = members.map((member) => draftCost(() => quantityAmountCents(
+    Math.max(readFiniteNumber(member.quantity, 0), 0),
+    assemblyMetricsById.get(member.childAssemblyId)?.directCostCents ?? 0
+  )));
+  const directCostCents = [...lineCosts, ...memberCosts].reduce((total, cost) => total + cost, 0);
   const laborHours = useMemo(
     () =>
       items.reduce(
@@ -1121,7 +1107,7 @@ export function AssemblyEditorDialog({
                 Coût direct estimé
               </dt>
               <dd className="text-base font-semibold tabular-nums text-foreground">
-                {formatEUR(directCostCents)}
+                {formatDraftCost(directCostCents)}
               </dd>
             </div>
             <div>
@@ -1425,7 +1411,7 @@ export function AssemblyEditorDialog({
                         Coût direct de la ligne
                       </span>
                       <output className="flex h-9 items-center justify-end whitespace-nowrap rounded-control bg-surface-subtle px-2 text-right text-sm font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border lg:h-10 lg:rounded-none lg:ring-0">
-                        {formatEUR(computeDraftDirectCost(item, laborRoles))}
+                        {formatDraftCost(lineCosts[index])}
                       </output>
                     </div>
                     <Button
@@ -1510,14 +1496,6 @@ export function AssemblyEditorDialog({
                     !availableAssemblies.some(
                       (candidate) => candidate.id === storedChild.id
                     );
-                  const metrics = assemblyMetricsById.get(
-                    member.childAssemblyId
-                  );
-                  const memberCost = Math.round(
-                    Math.max(readFiniteNumber(member.quantity, 0), 0) *
-                      (metrics?.directCostCents ?? 0)
-                  );
-
                   return (
                     <div
                       key={member.key}
@@ -1586,7 +1564,7 @@ export function AssemblyEditorDialog({
                       <div className="grid gap-2">
                         <span className="text-sm font-medium">Coût intégré</span>
                         <output className="flex h-(--density-input-h) items-center justify-end rounded-control bg-surface-subtle px-4 font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border">
-                          {formatEUR(memberCost)}
+                          {formatDraftCost(memberCosts[index])}
                         </output>
                       </div>
                       <Button

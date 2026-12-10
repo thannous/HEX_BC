@@ -1,4 +1,6 @@
 import { badRequest, mapSupabaseError } from "@/lib/http/api-response";
+import { readFoPriceOrigin } from "@/lib/estimates/fo-price-origin";
+import type { UpdateEstimateItemInput } from "@/lib/estimates/schemas";
 import { getFeatureFlagValueForTenant } from "@/lib/feature-flags";
 import {
   ESTIMATE_ITEM_AID_REGEX_FEATURE_FLAG_KEY,
@@ -109,6 +111,20 @@ export async function ensureSupplierPriceIsValid(
   if (error || !data) {
     throw badRequest("selected_supplier_price_id invalide.");
   }
+}
+
+export function selectedKitLineTariff(
+  current: { source_provider: string | null; selected_supplier_price_id: string | null; fo_price_origin: unknown },
+  patch: Pick<UpdateEstimateItemInput, "selected_supplier_price_id" | "fo_price_origin">
+) {
+  if (current.source_provider !== "assembly_library") return null;
+  if (patch.selected_supplier_price_id !== undefined) return patch.selected_supplier_price_id?.toLowerCase() ?? null;
+  // A sparse v3 write may carry only the fresh selection token when the tariff id is unchanged.
+  if (patch.fo_price_origin?.kind === "supplier" &&
+      patch.fo_price_origin.selection_id !== readFoPriceOrigin(current.fo_price_origin)?.selection_id) {
+    return current.selected_supplier_price_id;
+  }
+  return null;
 }
 
 export async function resolveKitLineTariffPrice(input: {

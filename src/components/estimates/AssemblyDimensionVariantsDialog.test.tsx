@@ -191,7 +191,7 @@ describe("AssemblyDimensionVariantsDialog", () => {
       ]);
     });
 
-    it("says the sub-ouvrages are repeated as they are and left out of the cost, and flags hours lost on the cell", async () => {
+    it("says the sub-ouvrages are repeated as they are and left out of the cost, and explains the zero hours in the cell", async () => {
       const user = userEvent.setup();
       vi.mocked(fetchDimensionVariantProposal).mockResolvedValue({
         ...proposal,
@@ -202,9 +202,9 @@ describe("AssemblyDimensionVariantsDialog", () => {
       await screen.findByRole("table", { name: /Lignes du kit par dimension/ });
 
       expect(screen.getByText("Sous-ouvrages repris tels quels dans chaque kit : Calorifuge fictif DN20 (× 2). Le déboursé affiché ne les compte pas.")).toBeTruthy();
-      const note = "Quantité 0 : le temps de pose de l’article n’est pas repris.";
+      const note = "Avec une quantité nulle, le temps de pose total est de 0 h. Les heures par unité sont conservées.";
       const quantity = screen.getByRole("textbox", { name: "Quantité, ligne 1, DN25" });
-      // Rounded for 2,5, the hours keep their hours per unit: nothing to say. At 0 they are lost.
+      // Rounded for 2,5, the hours keep their hours per unit: nothing to say. At 0 the total is zero and the rate is kept.
       await user.clear(quantity);
       await user.type(quantity, "2,5");
       expect(quantity.closest("td")?.textContent).not.toContain("Temps MO");
