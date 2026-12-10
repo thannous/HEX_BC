@@ -129,7 +129,7 @@ describe("arrival of a line whose network a rule or a model classed", () => {
     expect(arrival(["SCALE_NOT_CHECKED", "DASHED_STROKE"])).toMatchObject({ arrival_evidence: true });
     // A branch that took the DN of the pipe it leaves is retained: the estimator confirms it (TI-788).
     expect(arrival(["DN_INHERITED_AT_BRANCH"])).toMatchObject({ arrival_evidence: false, confidence: { doubts: ["DN_INHERITED_AT_BRANCH"] } });
-    for (const doubt of ["CLASS_FROM_RULE", "CLASS_FROM_MODEL"]) {
+    for (const doubt of ["CLASS_FROM_RULE", "CLASS_FROM_MODEL", "CLASS_FROM_MEMBER"]) {
       expect(arrival([doubt])).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: true },
         confidence: { doubts: [doubt] } });
     }

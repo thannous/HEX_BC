@@ -11,6 +11,7 @@ import {
 import { kitPriceChoicesSchema } from "@/lib/estimates/schemas";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
+import { userCorrespondenceAnswerSchema, userCorrespondenceCommandSchema, userCorrespondenceListSchema } from "@/lib/takeoff/vectors/user-correspondence-contracts";
 import { roomOutlineCommandSchema, roomOutlineResponseSchema } from "@/lib/takeoff/room-outline-contracts";
 import { surfaceDeductionCommandSchema, surfaceDeductionResponseSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema } from "@/lib/takeoff/vectors/calibration-check";
@@ -3571,6 +3572,27 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       schemaName: "TakeoffVectorPageIdPathParameter", schema: uuidSchema })],
     requestBody: jsonBody({ name: "TakeoffPipeTraceCommand", description: "Départ, choix aux bifurcations et révision contrôlée.", schema: pipeTraceCommandSchema }),
     responses: { "200": jsonResponse("Preuve du parcours sur la feuille.", successResponseSchemaDefinition("ApiTakeoffPipeTraceValidation", pipeTraceValidationSchema)), ...takeoffJobsErrorResponses },
+  },
+  {
+    method: "get",
+    path: "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/correspondences",
+    summary: "Relire les couleurs associées à un réseau sur une page",
+    description: "Liste les associations en cours de la page, couleur et réseau, saisies par les membres de l’entreprise active.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter, pathParameter({ name: "pageId", description: "Identifiant de la feuille lue.",
+      schemaName: "TakeoffVectorPageIdPathParameter", schema: uuidSchema })],
+    responses: { "200": jsonResponse("Associations en cours sur la page.", successResponseSchemaDefinition("ApiTakeoffVectorCorrespondences", userCorrespondenceListSchema)), ...takeoffJobsErrorResponses },
+  },
+  {
+    method: "post",
+    path: "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/correspondences",
+    summary: "Associer une couleur du plan à un réseau",
+    description: "Relit la page avec la couleur touchée associée au réseau et donne la longueur mesurée (preview), l’enregistre si la longueur n’a pas changé (save) ou retire une association (remove). La longueur ne va au devis que par la saisie confirmée du membre.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter, pathParameter({ name: "pageId", description: "Identifiant de la feuille lue.",
+      schemaName: "TakeoffVectorPageIdPathParameter", schema: uuidSchema })],
+    requestBody: jsonBody({ name: "TakeoffVectorCorrespondenceCommand", description: "Aperçu, enregistrement ou retrait d’une association.", schema: userCorrespondenceCommandSchema }),
+    responses: { "200": jsonResponse("Aperçu, refus motivé, association enregistrée ou retirée.", successResponseSchemaDefinition("ApiTakeoffVectorCorrespondenceAnswer", userCorrespondenceAnswerSchema)), ...takeoffJobsErrorResponses },
   },
   {
     method: "post",

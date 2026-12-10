@@ -46,6 +46,7 @@ import { isRasterExtraction, readVectorPage, type VectorPageReading } from "@/li
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import { calibrationDenominator, toLengthMetres, type PageCalibration } from "@/lib/takeoff/vectors/scale";
+import type { PlanCorrespondences } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
 import { pageAnchors, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import { isTakeoffRulesEnabled } from "@/lib/takeoff/rules/recompute-server";
 
@@ -424,6 +425,11 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
    * of the dossier's pages, allotted in the request's recorded order (its manifest's `vector_pages`).
    */
   maxPages?: number;
+  /**
+   * The pens members said of the plan files' pages (readPlanCorrespondences): a page of a plan file is read with its
+   * plan page's, as source « user », over the keywords and the classification.
+   */
+  correspondences?: PlanCorrespondences;
 } = {}): Promise<VectorPageOutcome[]> {
   const maxPages = Math.max(0, Math.min(options.maxPages ?? TAKEOFF_VECTOR_MAX_PAGES, TAKEOFF_VECTOR_MAX_PAGES));
   const extract = options.extract ?? ((bytes: Uint8Array, page: number) => extractVectorPage(bytes, page));
@@ -465,7 +471,10 @@ export async function readTakeoffVectorPages(source: DownloadedTakeoffFile, opti
           drawing = startPageDrawing(run, bytes, page, allowance);
           await drawing?.ready;
         }
-        const readOptions = { calibration: preparationCalibration(source.preparationSnapshot, documentId, page) };
+        const said = original.document.kind === "plan_file"
+          ? options.correspondences?.get(original.document.plan_file_id)?.get(page) : undefined;
+        const readOptions = { calibration: preparationCalibration(source.preparationSnapshot, documentId, page),
+          ...(said?.size ? { correspondences: said, correspondenceSource: "user" as const } : {}) };
         let reading = readVectorPage(extraction, readOptions);
         let decisions: VectorPageDecisions | undefined;
         let render: GroupRenderOmissions | undefined;

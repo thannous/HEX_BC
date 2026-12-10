@@ -364,8 +364,36 @@ describe("ci-main-proof cryptographic reuse", () => {
     expect((await check([jobs[0], { ...jobs[1], run_id: 502 }])).reused).toBe(false);
   });
 
-  it("computes deterministic digests across all 5 real repository scopes without closure errors", () => {
-    for (const scope of ["rls-matrix", "build", "smoke", "tests-jsdom", "tests-node"] as const) {
+  it("reuses only the receipt-independent shard of the exact green base and runner image", async () => {
+    const { root, base, prHead, merge } = createRlsFixtureRepo();
+    for (const file of ["vitest.critical.config.ts", "next.config.ts", "postcss.config.mjs", "eslint.config.mjs", "e2e.config.ts",
+      "openapi.json", "docs/testing/shared-supabase-applications.json"]) writeFixtureFile(root, file, "{}");
+    const scope = "tests-node-code";
+    const workflow = ".github/workflows/quality-gate.yml";
+    const env = { PATH: process.env.PATH, GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "github-hosted", GITHUB_REPOSITORY: REPOSITORY,
+      ImageOS: "ubuntu24", ImageVersion: "1", GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/99/merge", SHARD: "1/2",
+      GITHUB_WORKFLOW_REF: `${REPOSITORY}/${workflow}@refs/pull/99/merge`, GITHUB_SHA: merge, PR_HEAD_SHA: prHead };
+    const proof = computeScopeDigest(scope, { root, runnerImage: ["ubuntu24", "1"], env });
+    const green = { status: "completed", conclusion: "success" };
+    const run = { ...green, id: 501, run_attempt: 1, head_branch: "main", head_sha: base, event: "push",
+      path: workflow, head_repository: { full_name: REPOSITORY } };
+    const job = { ...green, name: proof.jobName, head_sha: base, run_id: 501, steps: [
+      { ...green, number: 1, name: "Unit tests (Node)" },
+      { ...green, number: 2, name: `Tests Node receipt-independent inputs ${proof.digest}` },
+    ] };
+    const check = (entries = [run], imageVersion = "1") => evaluateMainProof(scope, { root, env: { ...env, ImageVersion: imageVersion },
+      request: async (url) => Response.json(String(url).includes("/jobs?") ? { jobs: [job] } : { workflow_runs: entries }) });
+    writeFixtureFile(root, "docs/testing/shared-supabase-applications.json", '{"applications":[]}');
+    expect((await check()).reused).toBe(true);
+    expect((await check([])).reused).toBe(false);
+    expect((await check([{ ...run, conclusion: "failure" }])).reused).toBe(false);
+    expect((await check([run], "2")).reused).toBe(false);
+    writeFixtureFile(root, "src/test/new-reader.test.ts", "export {};");
+    expect((await check()).reused).toBe(false);
+  });
+
+  it("computes deterministic digests across all real repository scopes without closure errors", () => {
+    for (const scope of ["rls-matrix", "build", "smoke", "tests-jsdom", "tests-node", "tests-node-code"] as const) {
       const result = computeScopeDigest(scope, {
         root: process.cwd(),
         runnerImage: ["ubuntu24", "20261201.1"],

@@ -28,8 +28,10 @@ import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabul
 // - LABEL_CROSSING_AMBIGUOUS: a run in this total has a size leader on an unjoined crossing;
 // - CLASS_FROM_MODEL: a measured group of class n holds its class from a model;
 // - CLASS_FROM_RULE: a measured group of class n holds its class from a geometric rule (group-rules.ts: same colour,
-//   band, propagation).
-// The three doubts read on the groups (dashes, a model's class, a rule's) are those of the page's network n, on every
+//   band, propagation);
+// - CLASS_FROM_MEMBER: a measured group of class n holds its class from a member's correspondence on the plan page
+//   (source « user »: user-correspondence.ts).
+// The four doubts read on the groups (dashes, a model's class, a rule's) are those of the page's network n, on every
 // total of it: a run does not keep the groups its centreline comes from.
 // « More than » is strict: a share exactly at the threshold is no doubt.
 
@@ -121,6 +123,7 @@ export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | 
     LABEL_CROSSING_AMBIGUOUS: mine.some((run) => run.reviewDiameterCrossing),
     CLASS_FROM_MODEL: measured.some((group) => isModelSource(group.source)),
     CLASS_FROM_RULE: measured.some((group) => group.source === "rule"),
+    CLASS_FROM_MEMBER: measured.some((group) => group.source === "user"),
   };
   return CONFIDENCE_DOUBT_CODES.filter((code) => present[code]);
 }

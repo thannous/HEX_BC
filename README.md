@@ -72,6 +72,16 @@ existant, utilisez `npm run start:build`.
 
 ## Vérifier une modification
 
+Pendant les corrections, lancez `npm run verify:fast` puis regroupez les changements avant le push.
+Une PR en brouillon exécute ce même contrôle. Son passage en revue déclenche les six contrôles requis
+sur la révision proposée, comme chaque push ultérieur sur la PR prête.
+
+Lorsqu’une PR ajoute uniquement des reçus au registre des migrations, la CI vérifie leur contenu,
+les fichiers SQL et leurs empreintes, puis rejoue les tests qui lisent le registre. Chaque groupe
+Node peut reprendre les autres résultats d’une exécution réussie de `main` sur les mêmes entrées
+et la même image de runner. Une preuve absente relance le groupe entier. Le label `army-full`
+permet de demander la campagne habituelle.
+
 Après `npm ci`, activer le hook une fois par clone avec
 `git config --local core.hooksPath .githooks`. Lors de `git push`, il vérifie
 les espaces fautifs et les marqueurs de conflit du patch. ESLint contrôle les

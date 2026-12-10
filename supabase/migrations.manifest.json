@@ -496,6 +496,7 @@
     "20261209200341_takeoff_vertical_quote.sql": "22f044a7791b6894b4ff3436b97dcad6ee1d5e97beddc83d8ffe2b90fd923c47",
     "20261210020918_takeoff_vertical_send_fk_indexes.sql": "f33e3feecdc50dd5dcac380a7649ee4aff96030a4740c618ad04330cae02767d",
     "20261210024553_takeoff_plan_shapes.sql": "549ed71b7ced99e6a8fd896574e58ddebb458b5a48b54d100a24711546099c60",
+    "20261210025135_takeoff_vector_user_correspondences.sql": "a00ed2115ed00b9325c64e3bc979e61bad13c7cd8beb33d45dab841ee23eb56d",
     "20261210034239_seed_supply_types_for_companies_without_any.sql": "b47e95c597fa37c28b71e50d04f8f4359344320f4b88b8ab86b669df8004701e",
     "20261210034240_catalogue_summary_quick_filter_counts.sql": "387143e867cd86fe703ea92dd3b98931a53188a9b08d99c0a9c3edbbfd7851ff",
     "20261210034241_catalogue_page_header_sorts.sql": "eb76a923272f44061e10a20d00c6f25058a93872acac173f8e954002e5316152",
