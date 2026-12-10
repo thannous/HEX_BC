@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFileParser, type ParsedImportRow } from "@/hooks/useFileParser";
 import { MAX_PDF_ZONE_REVIEW_BYTES, type ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import type { TabularPdfImportReview } from "@/lib/imports/tabular-pdf";
-import { EMPTY_IMPORT_MESSAGE } from "@/lib/imports/empty-import";
 
 type RefreshOptions = {
   silent?: boolean;
@@ -61,11 +60,21 @@ export type TabularPdfReviewPayload = {
 
 const CLIENT_PARSE_MAX_SIZE_BYTES = 5 * 1024 * 1024;
 
-/** A file read in the browser without any line: refused there, with the server's reason (N13). */
-class EmptyImportFileError extends Error {
-  constructor() {
-    super(EMPTY_IMPORT_MESSAGE);
-  }
+/** A file the browser read without any line: the server reads it again and decides (N13). Its own parser reads some
+ * CSV files the browser's does not, such as carriage-return line ends; a file it finds empty is refused with the reason. */
+class NoRowReadInBrowserError extends Error {}
+
+/**
+ * The reason a MergeOne API gives for a refusal: `{ error: { code, message } }`, or an older flat shape. An expired
+ * session (« Unauthorized ») and a server failure (« Une erreur interne… ») say nothing about this request: the caller
+ * keeps its own message for them.
+ */
+function apiErrorMessage(body: unknown, status: number): string | null {
+  if (status === 401 || status >= 500 || !body || typeof body !== "object") return null;
+  const record = body as Record<string, unknown>;
+  const error = record.error;
+  const nested = error && typeof error === "object" ? coerceString((error as Record<string, unknown>).message) : null;
+  return coerceString(error) ?? nested ?? coerceString(record.message) ?? coerceString(record.detail);
 }
 const POLLING_INTERVAL_MS = 3000;
 const ACTIVE_IMPORT_STATUSES = new Set(["pending", "parsing", "processing"]);
@@ -191,14 +200,8 @@ async function extractErrorMessage(
     responseBody = null;
   }
 
-  if (responseBody && typeof responseBody === "object") {
-    const record = responseBody as Record<string, unknown>;
-    const detailedMessage =
-      coerceString(record.error) ??
-      coerceString(record.message) ??
-      coerceString(record.detail);
-    if (detailedMessage) return detailedMessage;
-  }
+  const detailedMessage = apiErrorMessage(responseBody, response.status);
+  if (detailedMessage) return detailedMessage;
 
   return `${fallbackMessage} (HTTP ${response.status})`;
 }
@@ -359,8 +362,7 @@ async function postIntakeDpgfAction(projectId: string, documentId: string, body:
   });
   if (!response.ok) {
     // This route answers { ok: false, error: { code, message } }, such as a Drive file changed since its link.
-    const payload = await response.clone().json().catch(() => null) as { error?: { message?: unknown } } | null;
-    throw new Error(coerceString(payload?.error?.message) ?? await extractErrorMessage(response, "Impossible de traiter la DPGF du dossier."));
+    throw new Error(await extractErrorMessage(response, "Impossible de traiter la DPGF du dossier."));
   }
   return response;
 }
@@ -457,8 +459,7 @@ async function postServerFallback(
         } else {
           let message = `Création de l'import impossible. (HTTP ${xhr.status})`;
           try {
-            const body = JSON.parse(xhr.responseText) as Record<string, unknown>;
-            message = coerceString(body.error) ?? coerceString(body.message) ?? coerceString(body.detail) ?? message;
+            message = apiErrorMessage(JSON.parse(xhr.responseText), xhr.status) ?? message;
           } catch { /* keep default */ }
           reject(new Error(message));
         }
@@ -553,7 +554,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
         } else if (shouldTryWorker) {
           try {
             const parsed = await parseFile(file, { headerRowNumber });
-            if (parsed.rows.length === 0) throw new EmptyImportFileError();
+            if (parsed.rows.length === 0) throw new NoRowReadInBrowserError();
             createdImportId = await postWorkerImport(
               file,
               parsed.rows,
@@ -567,20 +568,25 @@ export function useImportFlow(options?: UseImportFlowOptions) {
             );
             setLastMode("worker");
           } catch (workerFailure) {
-            // The file was read and has no line: the server would read the same, so nothing is sent.
-            if (workerFailure instanceof EmptyImportFileError) throw workerFailure;
-            const workerFailureMessage =
-              workerFailure instanceof Error
+            const workerFailureMessage = workerFailure instanceof NoRowReadInBrowserError
+              ? null
+              : workerFailure instanceof Error
                 ? workerFailure.message
                 : "L'analyse locale du fichier a échoué.";
-            setWorkerError(workerFailureMessage);
-            createdImportId = await postServerFallback(
-              file,
-              "worker_error",
-              headerRowNumber,
-              projectId,
-              setUploadProgress
-            );
+            if (workerFailureMessage) setWorkerError(workerFailureMessage);
+            try {
+              createdImportId = await postServerFallback(
+                file,
+                "worker_error",
+                headerRowNumber,
+                projectId,
+                setUploadProgress
+              );
+            } catch (serverRefusal) {
+              // The server refused the file for the reason the browser gave: it is shown once, as the refusal.
+              if (serverRefusal instanceof Error && serverRefusal.message === workerFailureMessage) setWorkerError(null);
+              throw serverRefusal;
+            }
             setModeMessage(
               "Fichier envoyé au serveur pour traitement."
             );

@@ -19,6 +19,7 @@ import {
   validateTabularPdfReviewFile,
 } from "@/lib/imports/server";
 import { EMPTY_IMPORT_MESSAGE } from "@/lib/imports/empty-import";
+import { UNREADABLE_IMPORT_FILE_MESSAGE } from "@/lib/imports/parser";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -576,10 +577,27 @@ describe("an import without lines", () => {
     }));
     await expect(createImportFromMultipartFormData(formData))
       .rejects.toMatchObject({ status: 400, message: EMPTY_IMPORT_MESSAGE });
+    // Nothing is stored: a failed import would become the affaire's latest DPGF and hide the good one.
+    expect(state.storageUploads).toHaveLength(0);
+    expect(state.importInsertPayloads).toHaveLength(0);
     expect(state.rawRowBatches).toHaveLength(0);
-    expect(state.importUpdatePayloads).toContainEqual(expect.objectContaining({ status: "failed" }));
-    expect(state.importUpdatePayloads).not.toContainEqual(expect.objectContaining({ status: "completed" }));
   });
+
+  it("refuses a spreadsheet the reader cannot open in French, before anything is stored", async () => {
+    const { supabase, state } = createImportCreationSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    const workbook = new Workbook();
+    workbook.addWorksheet("DPGF").addRow(["Désignation", "Unité", "Quantité"]);
+    const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
+    const formData = new FormData();
+    formData.append("file", new File([bytes.slice(0, bytes.length - 50)], "abime.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }));
+    await expect(createImportFromMultipartFormData(formData))
+      .rejects.toMatchObject({ status: 400, message: UNREADABLE_IMPORT_FILE_MESSAGE });
+    expect(state.storageUploads).toHaveLength(0);
+    expect(state.importInsertPayloads).toHaveLength(0);
+  }, 20_000);
 });
 
 describe("createImportFromMultipartFormData", () => {
