@@ -76,7 +76,6 @@ export function PlanDeReperage({
       await writeReperage(project, building, kind, ops, data.stack_revision, data.register_revision),
     );
     setData(next);
-    refreshWorkspace((v) => v + 1);
     notice(kind === "marks" ? "Repérage enregistré." : "Calage enregistré.");
   }
   return (

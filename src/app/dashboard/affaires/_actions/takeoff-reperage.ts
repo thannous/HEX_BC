@@ -74,7 +74,10 @@ export async function writeReperage(
       result =
         kind === "marks"
           ? await ctx.supabase.rpc("apply_takeoff_vertical_marks", args)
-          : await ctx.supabase.rpc("apply_takeoff_page_calages", { ...args, p_building: building });
+          : await ctx.supabase.rpc("apply_takeoff_page_calages", {
+              ...args,
+              p_building: building,
+            });
     }
     const { error } = result;
     if (error) throw writeError(error);
@@ -97,7 +100,8 @@ export async function confirmDetectedVerticals(project: string, ops: Json) {
       });
     if (error?.message === "REPERAGE_ALLOWANCE_EXISTS" || error?.message === "REPERAGE_ROUTE")
       throw unprocessableEntity(
-        "Un tronçon de la rubrique occupe déjà cet intervalle ou porte un complément. Vérifiez-le dans la rubrique.",
+        (error.details ? error.details + " · " : "") +
+          "Un tronçon recouvre une partie de l’intervalle ou porte déjà un complément. Vérifiez-le dans la rubrique.",
       );
     if (error) throw writeError(error);
   });

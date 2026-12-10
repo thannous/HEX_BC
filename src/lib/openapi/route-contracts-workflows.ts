@@ -1257,7 +1257,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     body: {schema:detectionRequest,description:"Feuille validée liée au bâtiment."},
     success: [{status:"200",description:"Propositions éphémères ou page scannée.",schema:{schemaName:"ApiReperageDetection",
       schema:z.object({ok:z.literal(true),data:detectionResult}),io:"output"}}],
-    extraErrors:[{status:"409",description:"Calage périmé ou fichier remplacé."},{status:"503",description:"Lecture indisponible."}],
+    extraErrors:[{status:"422",description:"Feuille ou PDF illisible."},{status:"409",description:"Calage périmé ou fichier remplacé."},{status:"503",description:"Lecture indisponible."}],
   },
   {
     id: "propose-affaire-calage", method: "post", path: "/api/affaires/{projectId}/takeoff/reperage/propose-calage",
@@ -1266,7 +1266,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     body: {schema:proposalRequest,description:"Feuilles liées, appui validé et révisions vues."},
     success: [{status:"200",description:"Proposition présumée ou motif du calage manuel.",schema:{schemaName:"ApiReperageProposal",
       schema:z.object({ok:z.literal(true),data:proposalResult}),io:"output"}}],
-    extraErrors:[{status:"409",description:"Source remplacée ou révision périmée."},{status:"503",description:"Délai de lecture dépassé ou schéma indisponible."}],
+    extraErrors:[{status:"422",description:"Feuilles ou PDF illisibles."},{status:"409",description:"Source remplacée ou révision périmée."},{status:"503",description:"Délai de lecture dépassé ou schéma indisponible."}],
   },
   {
     id: "preview-affaire-takeoff-verticals", method: "post", path: "/api/affaires/{projectId}/takeoff/verticals/preview",

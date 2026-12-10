@@ -4,6 +4,10 @@ import type { Level, Calage } from "./model";
 
 export const STRAIGHT_LIMIT_M = 0.5;
 export const OFFSET_LIMIT_M = 3;
+// Keep the SQL writer's same_passage_radius_pt and tight_passage_radius_pt in sync.
+export function markRadiusPt(denominator: number | null, tight = false) {
+  return denominator ? (tight ? 0.06 : STRAIGHT_LIMIT_M) / pointsToMetres(1, denominator) : tight ? 1 : 6;
+}
 export type LocatedPassage = Passage & { level: Level; calage: Calage };
 export type PassageChain = {
   passages: LocatedPassage[];

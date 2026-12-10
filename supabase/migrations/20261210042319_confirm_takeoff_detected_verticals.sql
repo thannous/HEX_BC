@@ -11,7 +11,11 @@ create function private.confirm_detected_chain(t uuid,p uuid,bld text,frame publ
 declare
   v public.takeoff_verticals; m public.takeoff_vertical_marks; previous public.takeoff_vertical_marks;
   low public.takeoff_building_levels; lvl public.takeoff_building_levels; last_rank integer;
-  cal public.takeoff_page_calages; run public.takeoff_vertical_runs; existing boolean;
+  cal public.takeoff_page_calages; part record; covered integer:=0; gaps double precision[]:='{}';
+  part_extra numeric; part_offsets integer; default_note text;
+  -- Same point/scale conversion as markRadiusPt in chain-passages.ts.
+  same_passage_radius_pt constant double precision:=coalesce(0.50*72000/(25.4*frame.frame_denominator),6);
+  tight_passage_radius_pt constant double precision:=coalesce(0.06*72000/(25.4*frame.frame_denominator),1);
   mark jsonb; run_payload jsonb; route jsonb; vnum text:=op->>'number'; nat text:=op->>'nature';
   gap double precision; extra double precision:=0; offsets integer:=0; created_marks integer:=0;
   wanted_note text; run_pos integer; px double precision; py double precision;
@@ -62,19 +66,20 @@ begin
       if exists(select from public.takeoff_vertical_marks other where
         (other.tenant_id,other.project_id,other.level_id,other.frame_id)=(t,p,lvl.id,frame.id)
         and (other.x-(cal.a*px*cal.page_width_pt-cal.b*py*cal.page_height_pt+cal.tx))^2+
-          (other.y-(cal.b*px*cal.page_width_pt+cal.a*py*cal.page_height_pt+cal.ty))^2<=1)
+          (other.y-(cal.b*px*cal.page_width_pt+cal.a*py*cal.page_height_pt+cal.ty))^2<=tight_passage_radius_pt^2)
         then raise exception 'REPERAGE_CONFLICT' using errcode='40001'; end if;
       perform public.apply_takeoff_vertical_marks(p,jsonb_build_array(mark||jsonb_build_object('op','place','vertical_id',v.id)),s,r);
       update public.takeoff_vertical_marks set origin='detected' where (tenant_id,project_id,vertical_id,level_id)=(t,p,v.id,lvl.id) returning * into m;
       created_marks:=created_marks+1;
     elsif m.frame_id<>frame.id or
       (m.x-(cal.a*px*cal.page_width_pt-cal.b*py*cal.page_height_pt+cal.tx))^2+
-      (m.y-(cal.b*px*cal.page_width_pt+cal.a*py*cal.page_height_pt+cal.ty))^2>1 then
+      (m.y-(cal.b*px*cal.page_width_pt+cal.a*py*cal.page_height_pt+cal.ty))^2>same_passage_radius_pt^2 then
       raise exception 'REPERAGE_OCCUPIED' using errcode='22023';
     end if;
     if previous.id is not null then
       gap:=sqrt((m.x-previous.x)^2+(m.y-previous.y)^2)*25.4/72000*frame.frame_denominator;
       if gap is null or gap>3 then raise exception 'REPERAGE_DISTANCE' using errcode='22023'; end if;
+      gaps:=array_append(gaps,gap);
       if gap>0.50 then extra:=extra+gap; offsets:=offsets+1; end if;
     end if;
     previous:=m;
@@ -84,29 +89,37 @@ begin
     then raise exception 'REPERAGE_CONFLICT' using errcode='40001'; end if;
   if created_marks=0 then raise exception 'REPERAGE_CONFLICT' using errcode='40001'; end if;
   if low.id=lvl.id then return; end if;
-  -- A single run containing the chain keeps its ends and its manually entered facts.
-  -- A wholly new interval must satisfy the rubric writer's complete route validation.
-  begin
-    select x.* into strict run from public.takeoff_vertical_runs x
-      join public.takeoff_building_levels lo on (lo.id,lo.tenant_id,lo.project_id,lo.building)=(x.bottom_level_id,t,p,bld)
-      join public.takeoff_building_levels hi on (hi.id,hi.tenant_id,hi.project_id,hi.building)=(x.top_level_id,t,p,bld)
-      where (x.tenant_id,x.project_id,x.vertical_id)=(t,p,v.id) and lo.rank<=low.rank and hi.rank>=lvl.rank;
-    existing:=true;
-  exception when no_data_found then existing:=false;
-    when too_many_rows then raise exception 'REPERAGE_ROUTE' using errcode='22023';
-  end;
-  wanted_note:=case when offsets>0 then coalesce(nullif(btrim(op->>'extra_note'),''),format('Dévoiement · %s coudes',offsets*2)) end;
-  if existing and offsets>0 and (run.extra_length_m<>0 or run.extra_note is not null) then
-    raise exception 'REPERAGE_ALLOWANCE_EXISTS' using errcode='22023'; end if;
+  default_note:=format('%s dévoiement%s · %s coudes',offsets,case when offsets>1 then 's' else '' end,offsets*2);
+  wanted_note:=case when offsets>0 then coalesce(nullif(btrim(op->>'extra_note'),''),default_note) end;
   run_payload:=jsonb_build_object('bottom_level_id',low.id,'top_level_id',lvl.id,'crosses_top_slab',true,
     'extra_length_m',round(extra::numeric,2),'extra_note',wanted_note,'material',op->'material','diameter',op->'diameter');
   if not private.takeoff_vertical_payload_ok('[]',jsonb_build_array(jsonb_build_object('nature',nat,'number',vnum,'runs',jsonb_build_array(run_payload))))
     then raise exception 'REPERAGE_RUN' using errcode='22023'; end if;
-  if existing then
-    update public.takeoff_vertical_runs set material=coalesce(material,op->>'material'),diameter=coalesce(diameter,op->>'diameter'),
-      extra_length_m=case when offsets>0 then round(extra::numeric,2) else extra_length_m end,
-      extra_note=coalesce(extra_note,wanted_note) where id=run.id;
-  else
+  -- Each gap belongs to the existing run spanning this particular pair of floors.
+  -- Existing routes have ordered, non-overlapping intervals (lot 2 rubric validator).
+  for part in
+    select x.*,greatest(lo.rank,low.rank) as first_rank,least(hi.rank,lvl.rank) as last_rank
+      from public.takeoff_vertical_runs x
+      join public.takeoff_building_levels lo on (lo.id,lo.tenant_id,lo.project_id,lo.building)=(x.bottom_level_id,t,p,bld)
+      join public.takeoff_building_levels hi on (hi.id,hi.tenant_id,hi.project_id,hi.building)=(x.top_level_id,t,p,bld)
+      where (x.tenant_id,x.project_id,x.vertical_id)=(t,p,v.id) and lo.rank<lvl.rank and hi.rank>low.rank
+      order by lo.rank
+  loop
+    if part.first_rank<>low.rank+covered then raise exception 'REPERAGE_ROUTE' using errcode='22023'; end if;
+    covered:=covered+part.last_rank-part.first_rank;
+    select coalesce(sum(g),0),count(*) into part_extra,part_offsets
+      from unnest(gaps[part.first_rank-low.rank+1:part.last_rank-low.rank]) g where g>0.50;
+    if part_offsets>0 then
+      if part.extra_length_m<>0 or part.extra_note is not null then
+        raise exception 'REPERAGE_ALLOWANCE_EXISTS' using errcode='22023'; end if;
+      update public.takeoff_vertical_runs set extra_length_m=round(part_extra,2),
+        extra_note=case when wanted_note=default_note then format('%s dévoiement%s · %s coudes',part_offsets,
+            case when part_offsets>1 then 's' else '' end,part_offsets*2) else wanted_note end
+        where id=part.id;
+    end if;
+  end loop;
+  if covered>0 and covered<>lvl.rank-low.rank then raise exception 'REPERAGE_ROUTE' using errcode='22023'; end if;
+  if covered=0 then
     select coalesce(min(x.position) filter(where lo.rank>=low.rank),max(x.position)+1,0) into run_pos
       from public.takeoff_vertical_runs x left join public.takeoff_building_levels lo on (lo.id,lo.tenant_id,lo.project_id)=(x.bottom_level_id,t,p)
       where (x.tenant_id,x.project_id,x.vertical_id)=(t,p,v.id);
@@ -158,7 +171,11 @@ begin
   -- Reserve the names the estimator read before allocating the next numbers of unnamed passages.
   for op in select value from jsonb_array_elements(p_ops->'verticals') with ordinality
     order by (value->>'number' is null),ordinality loop
-    perform private.confirm_detected_chain(t,p,bld,frame,s,r,expected,op);
+    begin
+      perform private.confirm_detected_chain(t,p,bld,frame,s,r,expected,op);
+    exception when invalid_parameter_value then
+      raise exception using errcode=sqlstate,message=sqlerrm,detail=concat_ws('.',op->>'nature',op->>'number');
+    end;
   end loop;
   if (select count(*) from public.takeoff_verticals where (tenant_id,project_id)=(t,p))>400
     or (select count(*) from public.takeoff_vertical_runs where (tenant_id,project_id)=(t,p))>1200 then

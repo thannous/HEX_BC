@@ -10876,6 +10876,16 @@
               }
             }
           },
+          "422": {
+            "description": "Feuille ou PDF illisible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Erreur interne serveur.",
             "content": {
@@ -10981,6 +10991,16 @@
           },
           "409": {
             "description": "Source remplacée ou révision périmée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Feuilles ou PDF illisibles.",
             "content": {
               "application/json": {
                 "schema": {

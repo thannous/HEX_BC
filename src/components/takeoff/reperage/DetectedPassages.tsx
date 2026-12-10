@@ -10,6 +10,7 @@ import { normalizeVerticalNature, normalizeVerticalNumber } from "@/lib/takeoff/
 import { detectionResult } from "@/lib/takeoff/reperage/detection-model";
 import {
   chainPassages,
+  markRadiusPt,
   OFFSET_LIMIT_M,
   STRAIGHT_LIMIT_M,
   type LocatedPassage,
@@ -49,21 +50,36 @@ const offsetCount = (n: number) => n + (n > 1 ? " dévoiements" : " dévoiement"
 function describe(c: Suggestion, data: Reperage) {
   const name = c.number ? c.nature + "." + c.number : c.nature;
   const vertical = data.verticals.find((v) => v.name === name);
+  const scale = referenceOf(data, c.passages[0].level.building)?.frame_denominator ?? null;
+  const stale = c.passages.some((p) => {
+    const current = calageOf(data, p.level, p.calage);
+    return (
+      current?.revision !== p.calage.revision ||
+      current.id !== p.calage.id ||
+      current.review ||
+      current.status !== "validated"
+    );
+  });
   const marks = c.passages.map((p) => {
-    const marks = data.marks.filter(
+    const levelMarks = data.marks.filter(
       (m) => m.level_id === p.level.id && m.frame_id === referenceOf(data, p.level.building)?.id && !m.replace,
     );
-    const nearby = marks.filter((m) => Math.hypot(m.x - p.framePoint.x, m.y - p.framePoint.y) <= 1);
-    const same = nearby.find((m) => m.vertical_id === vertical?.id) ?? nearby[0];
+    const distance = (m: (typeof levelMarks)[number]) => Math.hypot(m.x - p.framePoint.x, m.y - p.framePoint.y);
+    const nearby = levelMarks
+      .filter((m) => distance(m) <= markRadiusPt(scale))
+      .sort((a, b) => distance(a) - distance(b));
+    const same = nearby.find((m) => m.vertical_id === vertical?.id);
+    const other = nearby.find((m) => m.vertical_id !== vertical?.id);
+    const occupied =
+      !same &&
+      ((!!other && distance(other) <= markRadiusPt(scale, true)) ||
+        (!!vertical && data.marks.some((m) => m.level_id === p.level.id && m.vertical_id === vertical.id)));
     return {
       same,
-      occupied:
-        (!!same && same.vertical_id !== vertical?.id) ||
-        (!!vertical &&
-          data.marks.some((m) => m.level_id === p.level.id && m.vertical_id === vertical.id && m.id !== same?.id)),
+      other: other && data.verticals.find((v) => v.id === other.vertical_id)?.name,
+      occupied,
     };
   });
-  const scale = referenceOf(data, c.passages[0].level.building)?.frame_denominator;
   const points = c.passages.map((passage, i) => marks[i].same ?? passage.framePoint);
   const gaps = points
     .slice(1)
@@ -73,13 +89,25 @@ function describe(c: Suggestion, data: Reperage) {
   const note = c.note ?? (offsets.length ? offsetCount(offsets.length) + " · " + offsets.length * 2 + " coudes" : "");
   const done = marks.every((m) => m.same);
   const blocked =
+    stale ||
     done ||
     gaps.some((g) => g > OFFSET_LIMIT_M) ||
     !normalizeVerticalNature(c.nature) ||
     (!!c.number && !normalizeVerticalNumber(c.number)) ||
     marks.some((m) => m.occupied) ||
     !!vertical?.buildings.some((b) => b !== c.passages[0].level.building);
-  return { name, vertical, marks, gaps, offsets, extra, note, done, blocked };
+  return {
+    name,
+    vertical,
+    marks,
+    gaps,
+    offsets,
+    extra,
+    note,
+    done,
+    stale,
+    blocked,
+  };
 }
 export function DetectedPassages({ project, data, level, plan, busy, run, reload, received, children }: Props) {
   const [scope, setScope] = useState("level");
@@ -112,23 +140,43 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
       }
     }
     const passages: LocatedPassage[] = [],
-      scans: string[] = [];
+      notices: string[] = [];
     let completed = 0;
     try {
       for (const { cal, levels } of sheets.values()) {
         setStatus("Lecture " + ++completed + "/" + sheets.size + " · " + levels.map((l) => l.level).join(", "));
-        const response = await fetch("/api/affaires/" + project + "/takeoff/reperage/detect", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            building: level.building,
-            page: identity(cal),
-          }),
-          signal: task.signal,
-        });
-        const body = await response.json();
-        if (!response.ok) throw Error(body.error?.message ?? "La détection a échoué.");
-        const answer = detectionResult.parse(body.data);
+        const sheetName = levels.map((l) => l.level).join(", ") + " · page " + cal.page;
+        let response: Response;
+        try {
+          response = await fetch("/api/affaires/" + project + "/takeoff/reperage/detect", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              building: level.building,
+              page: identity(cal),
+            }),
+            signal: task.signal,
+          });
+        } catch (error) {
+          if (task.signal.aborted) throw error;
+          notices.push(sheetName + " · lecture impossible : repérez à la main");
+          continue;
+        }
+        const body = await response.json().catch(() => null);
+        if (!response.ok) {
+          if (body?.error?.code === "REPERAGE_CONFLICT" || response.status === 401 || response.status === 403) {
+            await reload();
+            throw Error(body?.error?.message ?? "La rubrique a changé : relancez la détection.");
+          }
+          notices.push(sheetName + " · lecture impossible : repérez à la main");
+          continue;
+        }
+        const parsed = detectionResult.safeParse(body?.data);
+        if (!parsed.success) {
+          notices.push(sheetName + " · lecture impossible : repérez à la main");
+          continue;
+        }
+        const answer = parsed.data;
         if (
           answer.calage.id !== cal.id ||
           answer.calage.revision !== cal.revision ||
@@ -140,7 +188,9 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
           await reload();
           throw Error("Le repérage a changé entre-temps. Relancez la détection.");
         }
-        if (answer.status === "scan") scans.push(levels.map((l) => l.level).join(", ") + " · page " + cal.page);
+        if (answer.status === "scan")
+          notices.push(sheetName + " · plan scanné : détection impossible, repérez à la main");
+        else if (!answer.candidates.length) notices.push(sheetName + " · aucun passage détecté");
         for (const l of levels)
           for (const candidate of answer.candidates) passages.push({ ...candidate, level: l, calage: cal });
       }
@@ -151,7 +201,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
           sheets.size
             ? chains.length + (chains.length > 1 ? " propositions" : " proposition")
             : "Aucune feuille validée à détecter.",
-          ...scans.map((s) => s + " · plan scanné : détection impossible, repérez à la main"),
+          ...notices,
         ].join(" · "),
       );
     } catch (error) {
@@ -191,15 +241,18 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         })),
       };
     });
-    unwrapTakeoffActionResult(
-      await confirmDetectedVerticals(project, {
-        building: level.building,
-        frame: stamp(ref),
-        register_revision: data.register_revision,
-        stack_revision: data.stack_revision,
-        verticals,
-      }),
-    );
+    const result = await confirmDetectedVerticals(project, {
+      building: level.building,
+      frame: stamp(ref),
+      register_revision: data.register_revision,
+      stack_revision: data.stack_revision,
+      verticals,
+    });
+    if (!result.ok && result.error.code === "REPERAGE_CONFLICT") {
+      await reload();
+      throw Error("La rubrique a changé : relancez la détection.");
+    }
+    unwrapTakeoffActionResult(result);
     let next: Reperage | null;
     try {
       next = unwrapTakeoffActionResult(await loadReperage(project));
@@ -268,10 +321,13 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
             disabled={busy || !eligible.length}
             onClick={() =>
               setItems(
-                items.map((c) => ({
-                  ...c,
-                  checked: !describe(c, data).blocked,
-                })),
+                items.map((c) => {
+                  const { marks, blocked } = describe(c, data);
+                  return {
+                    ...c,
+                    checked: !blocked && !marks.some((m) => !m.same && m.other),
+                  };
+                }),
               )
             }
           >
@@ -294,7 +350,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
               </thead>
               <tbody>
                 {items.map((c) => {
-                  const { name, vertical, marks, done, blocked, gaps, offsets, extra, note } = describe(c, data);
+                  const { name, vertical, marks, done, stale, blocked, gaps, offsets, extra, note } = describe(c, data);
                   return (
                     <tr key={c.key}>
                       <td>
@@ -316,6 +372,10 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                             .join("")}
                           {offsets.length > 0 && " · " + offsetCount(offsets.length)}
                         </div>
+                        {c.passages.length === 1 && (
+                          <div>Un seul niveau : repère sans tronçon, diamètre à saisir dans la rubrique.</div>
+                        )}
+                        {stale && <div>Calage modifié : relancez la détection.</div>}
                         {vertical && <div>Correspond à {name} de la rubrique</div>}
                         {c.ambiguous && <div>Plusieurs voisins possibles · vérifier le numéro</div>}
                         <label>
@@ -358,14 +418,19 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                             {p.label && " · " + p.label}
                             {p.warning && " · " + p.warning}
                             {i > 0 && " · " + Math.round(gaps[i - 1] * 100) + " cm"}
-                            {marks[i].same && " · déjà repérée"}
+                            {marks[i].same
+                              ? " · déjà repérée"
+                              : marks[i].other && " · déjà repérée par " + marks[i].other}
                           </div>
                         ))}
                         {offsets.length > 0 && (
                           <label>
                             Complément proposé (
-                            {extra.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m à
-                            vol d’oiseau)
+                            {extra.toLocaleString("fr-FR", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}{" "}
+                            m à vol d’oiseau)
                             <Input
                               size="sm"
                               aria-label="Note du dévoiement"
