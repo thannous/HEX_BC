@@ -135,6 +135,13 @@ function formatContentCount(lineCount: number, memberCount: number) {
   return `${formatLineCount(lineCount)} · ${members}`;
 }
 
+/** The ouvrage's direct cost for one unit, « 47,14 € / ml ». */
+function formatDirectCost(assembly: EstimateAssemblySummary) {
+  if (assembly.directCostCents === undefined) return "-";
+  const unit = assembly.unit?.trim();
+  return unit ? `${formatCurrency(assembly.directCostCents)} / ${unit}` : formatCurrency(assembly.directCostCents);
+}
+
 function formatLinesWithoutReferencePrice(count: number) {
   return `${count} sans prix de référence`;
 }
@@ -448,6 +455,9 @@ export function AssemblyLibraryTable({
         <thead role="rowgroup">
           <tr role="row">
             <th scope="col" role="columnheader">Nom</th>
+            <th scope="col" role="columnheader">Code</th>
+            <th scope="col" role="columnheader">Unité</th>
+            <th scope="col" role="columnheader">Coût direct</th>
             <th scope="col" role="columnheader">Description</th>
             <th scope="col" role="columnheader">Contenu</th>
             <th scope="col" role="columnheader">Créé le</th>
@@ -459,7 +469,7 @@ export function AssemblyLibraryTable({
         <tbody role="rowgroup">
           {assemblies.length === 0 ? (
             <EmptyTableRow
-              colSpan={5}
+              colSpan={8}
               icon={<BoxesIcon />}
               title={<UiText value="Aucun ouvrage disponible" />}
               description={<UiText value="Créez un ouvrage pour réutiliser un groupe de lignes dans vos chiffrages." />}
@@ -503,6 +513,13 @@ export function AssemblyLibraryTable({
                           {assembly.name}
                         </div>
                       </div>
+                    </td>
+                    <td role="cell" data-label="Code" className="font-mono whitespace-nowrap">
+                      {assembly.referenceCode?.trim() || "-"}
+                    </td>
+                    <td role="cell" data-label="Unité">{assembly.unit?.trim() || "-"}</td>
+                    <td role="cell" data-label="Coût direct" className="tabular-nums whitespace-nowrap">
+                      {formatDirectCost(assembly)}
                     </td>
                     <td role="cell" className="text-foreground-secondary">
                       {assembly.description?.trim()
@@ -562,7 +579,7 @@ export function AssemblyLibraryTable({
                   </tr>
                   {isExpanded ? (
                     <tr id={previewId} className={reading.libraryExpanded} role="row">
-                      <td colSpan={5} role="cell">
+                      <td colSpan={8} role="cell">
                         <AssemblyContentPreview
                           assembly={assembly}
                           laborRoles={laborRoles}

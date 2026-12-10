@@ -229,4 +229,27 @@ describe("AssemblyLibraryTable", () => {
 
     expect(onDecline).toHaveBeenCalledWith(assembly);
   });
+
+  it("montre le code, l'unité et le coût direct de chaque ouvrage", () => {
+    const kit = { ...createAssemblySummary(), referenceCode: "K_Fictif_15", unit: "ml", directCostCents: 4714 };
+    const bare = { ...createAssemblySummary(), id: "assembly-bare", name: "Ouvrage sans code", unit: null, directCostCents: 0 };
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [kit, bare],
+      busyAssemblyId: null,
+      onEdit: vi.fn(),
+      onRename: vi.fn(),
+      laborRoles: [],
+      onDuplicate: vi.fn(),
+      onDelete: vi.fn(),
+      loadAssembly: vi.fn(),
+    }));
+
+    const [kitRow, bareRow] = screen.getAllByRole("row").slice(1);
+    const text = (row: HTMLElement, label: string) => row.querySelector(`td[data-label="${label}"]`)?.textContent?.replace(/\s/g, " ");
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(
+      ["Nom", "Code", "Unité", "Coût direct", "Description", "Contenu", "Créé le", "Actions"]
+    );
+    expect([text(kitRow, "Code"), text(kitRow, "Unité"), text(kitRow, "Coût direct")]).toEqual(["K_Fictif_15", "ml", "47,14 € / ml"]);
+    expect([text(bareRow, "Code"), text(bareRow, "Unité"), text(bareRow, "Coût direct")]).toEqual(["-", "-", "0,00 €"]);
+  });
 });

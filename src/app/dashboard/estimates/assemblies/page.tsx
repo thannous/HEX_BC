@@ -315,7 +315,7 @@ export default function EstimateAssembliesPage() {
                 id="assembly-search"
                 type="search"
                 className="pl-8"
-                placeholder="Nom ou description"
+                placeholder="Nom, code ou description"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
