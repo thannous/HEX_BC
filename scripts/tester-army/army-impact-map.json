@@ -891,7 +891,8 @@
         "e2e/army/takeoff/reperage-plan-fixture.ts"
       ],
       "journeys": [
-        "e2e/army/takeoff/reperage-vertical-links.e2e.ts"
+        "e2e/army/takeoff/reperage-vertical-links.e2e.ts",
+        "e2e/army/takeoff/vertical-exports.e2e.ts"
       ]
     },
     {
