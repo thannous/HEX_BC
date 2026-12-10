@@ -143,8 +143,10 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
       onDisabledPress={pickReason ? () => (onDisabledPress ? onDisabledPress(uiText(pickReason)) : scope?.inform(pickReason)) : undefined}
       icon={<SquarePen aria-hidden="true" />} onClick={pickReason || !scope ? () => {} : () => scope.setTool(pickOn ? null : "pick")} />
   ) : null;
+  // In the rail, the tools stand between two hidden marks, data-hand-tools and data-hand-tools-end: the button the card
+  // stands beside is found between them (ItemDetailPlanToolbar).
   if (!hand) {
-    if (!unavailable) return <><span ref={anchor} hidden />{pickTool}</>;
+    if (!unavailable) return <><span ref={anchor} hidden data-hand-tools="" />{pickTool}<span hidden data-hand-tools-end="" /></>;
     const reason = uiText(unavailable.reason);
     const notify = () => onDisabledPress?.(reason);
     const measure = unavailable.measure;
@@ -158,10 +160,10 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
         text={rail ? undefined : uiText("Tracer")} disabled onDisabledPress={notify}
         icon={<PenLine aria-hidden="true" />} onClick={() => {}} />
     );
-    if (rail) return <><span ref={anchor} hidden />{fallbackTools}{pickTool}</>;
+    if (rail) return <><span ref={anchor} hidden data-hand-tools="" />{fallbackTools}{pickTool}<span hidden data-hand-tools-end="" /></>;
     return (
       <>
-        <span ref={anchor} hidden />
+        <span ref={anchor} hidden data-hand-tools="" />
         <WorkspaceToolbarSeparator />
         <WorkspaceToolSet label={uiText("Mesure à la main")}>
           {fallbackTools}
@@ -185,10 +187,10 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
       onClick={reason ? () => {} : () => hand.setTool(on ? null : gesture)}
       contextMenu={<HandStrokeMenuContent gesture={gesture} tool={uiText(label(hand.measure))} />} description={uiText(HAND_STROKE_MENU_HINT)} />;
   });
-  if (rail) return <><span ref={anchor} hidden />{tools}{pickTool}</>;
+  if (rail) return <><span ref={anchor} hidden data-hand-tools="" />{tools}{pickTool}<span hidden data-hand-tools-end="" /></>;
   return (
     <>
-      <span ref={anchor} hidden />
+      <span ref={anchor} hidden data-hand-tools="" />
       <WorkspaceToolbarSeparator />
       <WorkspaceToolSet label={uiText("Mesure à la main")}>
         {tools}

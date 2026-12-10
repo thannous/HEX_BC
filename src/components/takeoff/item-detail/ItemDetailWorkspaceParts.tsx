@@ -11,7 +11,7 @@ import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/tak
 import { CountSymbolSearchTools, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import {
-  HAND_MEASURES_KEYS, HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable,
+  HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable,
 } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
 import { PlanShapesCard, PlanShapesToolButton } from "@/components/takeoff/plan-shapes/PlanShapesTools";
@@ -238,11 +238,15 @@ export function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPe
  */
 /** « Symboles identiques » in the start rail: its key names it (the tool's own way back to it, IdenticalSymbolsLayer). */
 const symbolToolButton: WorkspaceToolFlyoutAnchor = (rail) => rail.querySelector<HTMLElement>(`button[aria-keyshortcuts="${SYMBOL_TOOL_KEY}" i]`);
-/** The hand measure's tool pressed in the start rail, by its key; else its first tool (« Tracer puis choisir », a scale
- *  asked, a notice: the card still belongs to the hand measure). */
-const HAND_TOOL_BUTTONS = Object.values(HAND_MEASURES_KEYS).map((key) => `button[aria-keyshortcuts="${key}" i]`).join(", ");
+/** The hand measure's tool pressed in the start rail (« Tracer puis choisir » too, which has no key, and a gesture whose
+ *  scale is asked first); else its first tool (a notice: the card still belongs to the hand measure). Its tools are the
+ *  buttons between its two marks (HandMeasuresToolbarTools); a tool's tooltip may lay a part of its own beside it. */
 const handToolButton: WorkspaceToolFlyoutAnchor = (rail) => {
-  const tools = [...rail.querySelectorAll<HTMLElement>(HAND_TOOL_BUTTONS)];
+  const tools: HTMLElement[] = [];
+  for (let next = rail.querySelector("[data-hand-tools]")?.nextElementSibling; next && !next.hasAttribute("data-hand-tools-end");
+    next = next.nextElementSibling) {
+    if (next instanceof HTMLButtonElement) tools.push(next);
+  }
   return tools.find((tool) => tool.getAttribute("aria-pressed") === "true") ?? tools[0] ?? null;
 };
 
