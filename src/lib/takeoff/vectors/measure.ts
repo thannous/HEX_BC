@@ -1,7 +1,7 @@
 import { retainedExistingSegments } from "./retained-existing";
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
 import { isAirNetwork, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { airDuctBand, joinDuctEnds } from "@/lib/takeoff/vectors/air-ducts";
+import { airDuctBand, isAirDuct, joinDuctEnds } from "@/lib/takeoff/vectors/air-ducts";
 import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import {
   SegmentIndex,
@@ -240,7 +240,11 @@ export function measureNetworks(input: {
   excluded += retained.size;
   // An air duct's band is as wide as the widest duct the page prints (air-ducts.ts), a pipe's BAND_MAX_PT.
   const ductBand = airDuctBand(input.labels, input.denominator);
-  const isDuctSegment = (id: number) => isAirNetwork(classes[model.segmentGroup[id]].class);
+  // A legend colour shared by air networks only is a duct's too, before its labels tell the network (air-ducts.ts isAirDuct).
+  const isDuctSegment = (id: number) => {
+    const entry = classes[model.segmentGroup[id]];
+    return isAirNetwork(entry.class) || (!isMeasuredNetwork(entry) && isAirDuct(null, entry.candidates));
+  };
   // A closed outline is its band: the edges facing each other across its inside are its two sides, cut to its axis.
   const outlined = retained.size ? read.filter(id => !retained.has(id)) : read;
   const outlines = closedOutlineBands(model, new Set(outlined.filter(id => !isDuctSegment(id))), { angle: ANGLE_SPAN, width: BAND_MAX_PT });
@@ -270,7 +274,7 @@ export function measureNetworks(input: {
   // A duct's section alone (« 400x200 ») names no network: it would mark any pipe's rail. Only an air run takes it.
   const pipeSpecifications = input.labels.filter((block) => !isDuctSectionLabel(block.label));
   const independentlyMarked = railCallouts(raw, pipeSpecifications, width, LEADER_REACH_PT, block => (block.unlistedTarget?.retargeted ? [block.unlistedTarget.tip] : traceLeaderTips(block, leaders, "size").map(trace => trace.tip)), fitsNetwork);
-  const bandOf = (segments: readonly RawSegment[]) => (isAirNetwork(segments[0]?.network) ? ductBand : PIPE_BAND);
+  const bandOf = (segments: readonly RawSegment[]) => (segments[0] && isAirDuct(segments[0].network, segments[0].candidates) ? ductBand : PIPE_BAND);
   const bundleMarked = (segments: readonly RawSegment[]) => bundle(segments, independentlyMarked, retained.size ? scopeReview : undefined, bandOf(segments));
   const bands = [...byNetwork.keys()].sort().flatMap((key) => {
     const segments = byNetwork.get(key) ?? [];

@@ -17,7 +17,8 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 // - at an elbow a two-edge band keeps the half width it overshoots the corner by on each leg, or at a tee the main
 //   loses length to the branch, or two networks are joined;
 // - a duct classed by its legend and labelled with its size alone (« 400x200 ») keeps no size;
-// - one legend colour for two air networks (AS and AR) refuses the air labels that tell its ducts apart.
+// - one legend colour for two air networks (AS and AR) refuses the air labels that tell its ducts apart, or bundles its
+//   ducts' edges as pipes (each edge a run) and leaves their elbows unjoined.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -103,6 +104,14 @@ describe("air ducts meeting at an elbow or a tee (joinDuctEnds)", () => {
     expect(ends(stub)[2]).toEqual([100, 140]);
   });
 
+  it("joins the elbow of a duct whose legend colour two air networks share, before its labels tell which", () => {
+    const shared = (axis: { y: number } | { x: number }, a: number, b: number): Run => ({ ...run(null, axis, a, b, 20), candidates: ["AR", "AS"] });
+    expect(ends(joinDuctEnds([shared({ y: 100 }, 0, 210), shared({ x: 200 }, 90, 300)]))).toEqual([[0, 200], [100, 300]]);
+    // A colour a pipe shares stays a pipe's.
+    const mixed = [{ ...run(null, { y: 100 }, 0, 210, 20), candidates: ["AS", "EF"] }, { ...run(null, { x: 200 }, 90, 300, 20), candidates: ["AS", "EF"] }] as Run[];
+    expect(ends(joinDuctEnds(mixed))).toEqual(ends(mixed));
+  });
+
   it("joins neither two networks, nor pipes, nor a duct ending far from the other", () => {
     const pairs: Run[][] = [
       [run("AS", { y: 100 }, 0, 400, 20), run("AR", { x: 200 }, 110, 300, 10)],
@@ -125,9 +134,9 @@ function text(str: string, x: number, y: number, height = 6): VectorText {
 
 /**
  * One A3 page at 1/50 with a legend row per air code (its sample in the given colour; a column of two rows at least, as
- * a legend of air codes is read), the given strokes and labels.
+ * a legend of air codes is read), the given strokes (5 m long, a duct drawn as its two edges `band` apart) and labels.
  */
-function ductPage(rows: readonly { code: string; color: string }[], strokes: readonly { color: string; y: number }[],
+function ductPage(rows: readonly { code: string; color: string }[], strokes: readonly { color: string; y: number; band?: number }[],
   labels: readonly VectorText[]): VectorPageExtraction {
   const colors = [...new Set([...rows, ...strokes].map(({ color }) => color))];
   const groups: VectorGroupKey[] = colors.map((color) => ({ layer: null, color, width: 0.5, dash: null }));
@@ -135,7 +144,8 @@ function ductPage(rows: readonly { code: string; color: string }[], strokes: rea
   const lines = [
     ...rows.map(({ color }, index) => ({ color, points: [legend[index].x + legend[index].width + 10, legend[index].y - 4,
       legend[index].x + legend[index].width + 50, legend[index].y - 4] })),
-    ...strokes.map(({ color, y }) => ({ color, points: [100, y, 100 + FIVE_M, y] })),
+    ...strokes.flatMap(({ color, y, band }) => (band ? [y - band / 2, y + band / 2] : [y])
+      .map((at) => ({ color, points: [100, at, 100 + FIVE_M, at] }))),
   ];
   const paths: VectorPath[] = [];
   const coordinates: number[] = [];
@@ -152,10 +162,9 @@ function ductPage(rows: readonly { code: string; color: string }[], strokes: rea
   };
 }
 
-const readDucts = (extraction: VectorPageExtraction) => {
-  const reading = readVectorPage(extraction, { calibration: { page: 1, denominator: 50, source: "test" }, clock: () => 0 });
-  return (reading.networks?.totals ?? []).map(({ network, dn, notation, length_m }) => ({ network, dn, notation, length_m: Math.round((length_m ?? 0) * 10) / 10 }));
-};
+const readAt50 = (extraction: VectorPageExtraction) => readVectorPage(extraction, { calibration: { page: 1, denominator: 50, source: "test" }, clock: () => 0 });
+const readDucts = (extraction: VectorPageExtraction) => (readAt50(extraction).networks?.totals ?? [])
+  .map(({ network, dn, notation, length_m }) => ({ network, dn, notation, length_m: Math.round((length_m ?? 0) * 10) / 10 }));
 
 describe("the size and network of an air duct on its label", () => {
   it("sizes a duct classed by its legend from a label printing its section alone", () => {
@@ -171,5 +180,15 @@ describe("the size and network of an air duct on its label", () => {
       { network: "AS", dn: 400, notation: "x200", length_m: 5 },
       { network: "AR", dn: 250, notation: "x200", length_m: 5 },
     ]);
+    // Each duct drawn as its two edges (400 and 250 mm at 1/50: 22.7 and 14.2 pt apart) is one duct at its axis.
+    const edges = ductPage([{ code: "AS", color: BLUE }, { code: "AR", color: BLUE }],
+      [{ color: BLUE, y: 300, band: 22.68 }, { color: BLUE, y: 500, band: 14.17 }], [text("AS 400x200", 150, 302), text("AR 250x200", 150, 502)]);
+    expect(readDucts(edges)).toEqual([
+      { network: "AS", dn: 400, notation: "x200", length_m: 5 },
+      { network: "AR", dn: 250, notation: "x200", length_m: 5 },
+    ]);
+    // One run per duct at its axis, its section wide: never each edge a run, one of them left without its network.
+    expect((readAt50(edges).networks?.runs ?? []).map(({ network, width_pt, segment }) => [network, Math.round(width_pt), Math.round(segment.y0)]))
+      .toEqual([["AS", 23, 300], ["AR", 14, 500]]);
   });
 });

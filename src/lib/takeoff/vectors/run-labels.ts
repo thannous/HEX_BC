@@ -1,4 +1,5 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isAirDuct } from "@/lib/takeoff/vectors/air-ducts";
 import { SegmentIndex, boxContains, distanceToSegment, type Point } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
@@ -14,17 +15,13 @@ import { foldSubNetwork, isRectangularNotation, subNetworkOfLabel, type PipeLabe
 export const fitsNetwork = (run: Pick<Run, "network" | "candidates">, network: NetworkCode | null) => network === null || run.network === network
   || run.candidates.includes(network) || (run.network !== null && commonNetwork([run.network, network]) === run.network);
 
-/** An air duct's run: of an air network, or of a legend colour shared by air networks only (« AS » and « AR »). */
-const isAirRun = (run: Pick<Run, "network" | "candidates">) => isAirNetwork(run.network)
-  || (run.network === null && run.candidates.length > 0 && run.candidates.every(isAirNetwork));
-
 /**
  * Whether a label's size may be a run's (lot 1 of the air ducts): an air duct's run takes an air label, or a size
  * printed without a network that is no DN (« 400x200 », « Ø 200 »); a pipe's run, or a run of no network, never takes
  * an air label nor a rectangular section.
  */
 export function sizeFitsRun(label: Pick<PipeLabel, "network" | "notation">, run: Pick<Run, "network" | "candidates">) {
-  if (isAirRun(run)) return label.network === null ? label.notation !== null && label.notation !== "DN" : isAirNetwork(label.network);
+  if (isAirDuct(run.network, run.candidates)) return label.network === null ? label.notation !== null && label.notation !== "DN" : isAirNetwork(label.network);
   return !isAirNetwork(label.network) && !isRectangularNotation(label.notation);
 }
 

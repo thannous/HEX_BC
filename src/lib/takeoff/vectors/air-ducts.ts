@@ -1,4 +1,4 @@
-import { isAirNetwork } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { BAND_MAX_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { BandTolerance, Run } from "@/lib/takeoff/vectors/run-bundling";
@@ -8,6 +8,15 @@ import { isDuctSectionLabel } from "@/lib/takeoff/vectors/vocabulary";
 // its joints across them, sometimes its axis), or as a filled outline, a whole section wide; it is measured at its axis,
 // as a pipe is. Only the band its strokes are bundled in, and the meeting of two ducts at an elbow or a tee, differ
 // from a pipe's (run-bundling.ts, measure.ts).
+
+/**
+ * Whether strokes or a run are an air duct's: of an air network, or of a legend colour shared by air networks only
+ * (« AS » and « AR » in one colour), which their labels tell apart once measured (measure.ts). Their band, their outline
+ * and their elbows are a duct's from the start.
+ */
+export function isAirDuct(network: NetworkCode | null | undefined, candidates: readonly NetworkCode[]) {
+  return isAirNetwork(network) || (!network && candidates.length > 0 && candidates.every(isAirNetwork));
+}
 
 const PT_PER_MM = 72 / 25.4;
 /** The band of a page whose ducts print no section, or of a page without a scale: the hand tool's widest pair (36 pt). */
@@ -49,12 +58,15 @@ function crossing(left: Run, right: Run) {
  */
 export function joinDuctEnds(runs: readonly Run[]): Run[] {
   const ends = runs.map((run) => ({ a: run.a, b: run.b, moveA: Number.POSITIVE_INFINITY, moveB: Number.POSITIVE_INFINITY }));
-  const ducts = runs.flatMap((run, id) => (isAirNetwork(run.network) ? [id] : []));
+  const ducts = runs.flatMap((run, id) => (isAirDuct(run.network, run.candidates) ? [id] : []));
+  // One network, or one shared colour of the same air networks, its labels not yet read.
+  const sameDuct = (run: Run, other: Run) => other.network === run.network
+    && (run.network !== null || other.candidates.join() === run.candidates.join());
   for (const id of ducts) {
     const run = runs[id];
     for (const otherId of ducts) {
       const other = runs[otherId];
-      if (otherId === id || other.network !== run.network) continue;
+      if (otherId === id || !sameDuct(run, other)) continue;
       const at = crossing(run, other);
       if (!at) continue;
       const slack = RUN_GAP_PT + 0.25 * Math.max(run.width, other.width);
