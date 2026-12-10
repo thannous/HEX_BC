@@ -369,6 +369,14 @@ describe("Recherche de symboles par exemple", () => {
         await expect(ui.locator('[data-testid="symbol-search-rectangle"]')).toHaveCount(0);
       }
 
+      // From 64rem the search's card stands beside « Symboles identiques », across the top of the sheet where the example
+      // and the legend are printed: the sheet is dragged down, clear of it, as one would before framing a symbol there.
+      const blank = await screenPoint({ x: 320, y: 300 }), example = await screenPoint(EXAMPLE);
+      await browser.mouse.move(blank.x, blank.y);
+      await browser.mouse.down();
+      for (const step of [30, 90, 160]) await browser.mouse.move(blank.x, blank.y + step);
+      await browser.mouse.up();
+      await expect.poll(async () => (await screenPoint(EXAMPLE)).y - example.y).toBeGreaterThan(120);
       await screen.getByRole("button", "Encadrer le symbole", { exact: true }).click();
       await drawRectangle(EXAMPLE);
       if (digital) {
