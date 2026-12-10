@@ -110,10 +110,19 @@ describe("KitLinePriceSource", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Source du prix de Tube" }));
     const form = await screen.findByRole("form", { name: "Source du prix de Tube" });
-    expect((await within(form).findByTestId("kit-line-current-tariff-expired")).textContent).toContain("a expiré le 05/12/2026");
+    expect((await within(form).findByTestId("kit-line-current-tariff-expired")).textContent).toContain("est expiré depuis le 06/12/2026");
     expect(within(form).getAllByRole("radio").some((radio) => (radio as HTMLInputElement).checked)).toBe(false);
     expect((within(form).getByRole("button", { name: "Appliquer" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(form).getByRole("button", { name: "Annuler" }));
     expect(onPatchItem).not.toHaveBeenCalled();
+  });
+
+  it("does not announce a tariff the line no longer holds while its change is not saved yet", async () => {
+    // The editor already took the reference price; the server still reads the saved line, with the expired tariff.
+    renderSource({ selected: null, current: expiredCurrent });
+    fireEvent.click(screen.getByRole("button", { name: "Source du prix de Tube" }));
+    const form = await screen.findByRole("form", { name: "Source du prix de Tube" });
+    expect(((await within(form).findAllByRole("radio"))[0] as HTMLInputElement).checked).toBe(true);
+    expect(within(form).queryByTestId("kit-line-current-tariff-expired")).toBeNull();
   });
 });

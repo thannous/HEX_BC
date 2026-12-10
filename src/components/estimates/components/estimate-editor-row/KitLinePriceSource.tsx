@@ -132,8 +132,12 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
 
   const currency = normalizeEstimateCurrency(sources?.currency) ?? "EUR";
   const price = (cents: number) => formatCurrency(cents, currency);
-  const current = sources?.current ?? null;
-  const currentExpired = current?.validity_state === "expired";
+  // The server reads the saved line, which lags the editor until its autosave: the tariff the line holds now is the
+  // one that counts, so a tariff already replaced on screen is never announced as the line's.
+  const current = sources?.current && sources.current.supplier_price_id === item.selected_supplier_price_id
+    ? sources.current
+    : null;
+  const currentExpiredSince = current && sources ? selectedTariffExpiredSince(current, sources.day) : null;
 
   const apply = () => {
     if (!sources || !choice) return;
@@ -158,11 +162,11 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
             {!sources && !loadError ? <p>Chargement des tarifs…</p> : null}
             {sources ? (
               <>
-                {current && currentExpired ? (
+                {current && currentExpiredSince ? (
                   <p className="text-warning" data-testid="kit-line-current-tariff-expired">
-                    Le tarif retenu ({current.supplier_name ?? "fournisseur"}) a expiré
-                    {current.validity_end ? ` le ${formatKitTariffDay(current.validity_end)}` : ""}. La ligne garde son
-                    prix tant que vous ne choisissez pas une autre source.
+                    Le tarif retenu ({current.supplier_name ?? "fournisseur"}) est expiré depuis le{" "}
+                    {formatKitTariffDay(currentExpiredSince)}. La ligne garde son prix tant que vous ne choisissez pas
+                    une autre source.
                   </p>
                 ) : null}
                 <fieldset className="flex flex-col gap-2">

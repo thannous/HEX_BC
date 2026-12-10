@@ -17,6 +17,7 @@ vi.mock("@/lib/estimates/assemblies-client", () => ({
 }));
 
 const { AssemblyPicker } = await import("@/components/estimates/AssemblyPicker");
+const { fetchEstimateAssemblies } = await import("@/lib/estimates/assemblies-client");
 
 const kit = (assemblyId: string, name: string, tariffs: boolean) => ({
   assembly_id: assemblyId, name,
@@ -104,5 +105,27 @@ describe("AssemblyPicker, kits lot B", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ajouter « Kit tube » — sans prix cible aux prix de référence" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(onInsert).toHaveBeenCalledWith(id("401"), []);
+  });
+});
+
+describe("AssemblyPicker, search", () => {
+  it("asks the server for an ouvrage the recent list does not hold, and inserts it", async () => {
+    const older = { id: id("409"), name: "Tuyauterie inox 304L sertie - 18,0x1,0", description: null, unit: "ml",
+      itemCount: 9, targetPriceCents: null };
+    (fetchEstimateAssemblies as Mock).mockImplementation(async (query?: { search?: string }) =>
+      query?.search ? [older] : [
+        { id: id("401"), name: "Kit tube", description: null, unit: "u", itemCount: 2, targetPriceCents: null },
+      ]);
+    const { onInsert, loadPriceOptions } = renderPicker({ tariffs: false });
+    await screen.findByRole("button", { name: /Kit tube/ });
+    loadPriceOptions.mockResolvedValue(parseKitPriceOptions({ day: "2026-12-09", currency: "EUR", kits: [] }));
+
+    fireEvent.change(screen.getByLabelText("Rechercher"), { target: { value: "18,0x1,0" } });
+
+    fireEvent.click(await screen.findByRole("button", { name: /Tuyauterie inox 304L sertie/ }));
+    expect(fetchEstimateAssemblies).toHaveBeenCalledWith({ search: "18,0x1,0", limit: 100, order: "recent" });
+    expect(screen.queryByRole("button", { name: /Kit tube/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Ajouter « Tuyauterie inox 304L sertie/ }));
+    await waitFor(() => expect(onInsert).toHaveBeenCalledWith(id("409"), []));
   });
 });

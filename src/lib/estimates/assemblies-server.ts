@@ -59,6 +59,7 @@ import { listTemplateLinesConvertedForV3 } from "@/lib/estimates/template-v3-hou
 import type { Database, Json } from "@/types/database";
 import { parseEstimateLinePriceSources, parseKitPriceOptions, type KitPriceChoice } from "@/lib/estimates/kit-price-sources";
 import { toNonEmptyString } from "@/lib/value-guards";
+import { assemblyLibrarySearchFilter } from "@/lib/estimates/assembly-library-search";
 
 type Supabase = SupabaseClient<Database>;
 type EstimateAssemblyRow =
@@ -102,11 +103,9 @@ export async function listEstimateAssemblies(
     .select("*")
     .eq("tenant_id", tenantId);
 
-  const search = toNonEmptyString(query.search);
-  if (search) {
-    assembliesQuery = assembliesQuery.or(
-      `name.ilike.%${search}%,description.ilike.%${search}%`
-    );
+  const searchFilter = assemblyLibrarySearchFilter(toNonEmptyString(query.search) ?? "");
+  if (searchFilter) {
+    assembliesQuery = assembliesQuery.or(searchFilter);
   }
 
   const { data, error } = await assembliesQuery

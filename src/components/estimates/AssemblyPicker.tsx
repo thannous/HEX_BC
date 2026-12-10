@@ -100,6 +100,17 @@ export function AssemblyPicker({
       revalidateOnFocus: false,
     }
   );
+  // The server searches the whole library by name, description and code: the recent list above holds 100 ouvrages
+  // only, and a library imported from a costing workbook holds several hundred.
+  const {
+    data: searchResults = [],
+    isLoading: isSearching,
+    error: searchError,
+  } = useSWR<EstimateAssemblySummary[]>(
+    isOpen && debouncedSearch ? ["assembly-picker-search", debouncedSearch] : null,
+    () => fetchEstimateAssemblies({ search: debouncedSearch, limit: 100, order: "recent" }),
+    { revalidateOnFocus: false, keepPreviousData: true }
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -125,7 +136,9 @@ export function AssemblyPicker({
   useEffect(() => {
     if (!isOpen || !debouncedSearch) return;
 
+    const foundIds = new Set(searchResults.map((assembly) => assembly.id));
     const candidates = assemblies.filter((assembly) => {
+      if (foundIds.has(assembly.id)) return false;
       const name = normalizedText(assembly.name);
       const description = normalizedText(assembly.description);
       if (name.includes(debouncedSearch) || description.includes(debouncedSearch)) {
@@ -162,12 +175,16 @@ export function AssemblyPicker({
     return () => {
       active = false;
     };
-  }, [assemblies, debouncedSearch, detailById, isOpen]);
+  }, [assemblies, debouncedSearch, detailById, isOpen, searchResults]);
 
   const filteredAssemblies = useMemo(() => {
     if (!debouncedSearch) return assemblies;
 
-    return assemblies.filter((assembly) => {
+    // The server's matches first, then the recent ouvrages whose component matches (a component title is searched
+    // in the recent list only).
+    const foundIds = new Set(searchResults.map((assembly) => assembly.id));
+    const byComponent = assemblies.filter((assembly) => {
+      if (foundIds.has(assembly.id)) return false;
       const name = normalizedText(assembly.name);
       const description = normalizedText(assembly.description);
       if (name.includes(debouncedSearch) || description.includes(debouncedSearch)) {
@@ -180,7 +197,13 @@ export function AssemblyPicker({
         normalizedText(item.title).includes(debouncedSearch)
       );
     });
-  }, [assemblies, debouncedSearch, detailById]);
+    return [...searchResults, ...byComponent];
+  }, [assemblies, debouncedSearch, detailById, searchResults]);
+  const knownAssemblies = useMemo(() => {
+    const byId = new Map(assemblies.map((assembly) => [assembly.id, assembly]));
+    searchResults.forEach((assembly) => byId.set(assembly.id, assembly));
+    return [...byId.values()];
+  }, [assemblies, searchResults]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -209,7 +232,7 @@ export function AssemblyPicker({
   const selectedDetail =
     selectedAssemblyId ? detailById[selectedAssemblyId] ?? null : null;
   const selectedAssembly = selectedAssemblyId
-    ? assemblies.find((assembly) => assembly.id === selectedAssemblyId) ?? null
+    ? knownAssemblies.find((assembly) => assembly.id === selectedAssemblyId) ?? null
     : null;
 
   function toggleAssembly(assemblyId: string) {
@@ -337,10 +360,10 @@ export function AssemblyPicker({
               />
             </div>
             <div className="max-h-[calc(100vh-220px)] overflow-auto px-2 pb-4">
-              {isLoading ? (
+              {isLoading || (isSearching && filteredAssemblies.length === 0) ? (
                 <LoadingState className="py-4" />
-              ) : loadError ? (
-                <Alert variant="danger" className="mx-2">{loadError.message}</Alert>
+              ) : loadError || searchError ? (
+                <Alert variant="danger" className="mx-2">{(loadError ?? searchError).message}</Alert>
               ) : filteredAssemblies.length === 0 ? (
                 <p className="px-4 py-4 text-sm text-muted-foreground">
                   Aucun ouvrage trouvé.

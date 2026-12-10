@@ -1,4 +1,5 @@
 import "server-only";
+import { assemblyLibrarySearchFilter } from "@/lib/estimates/assembly-library-search";
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
@@ -243,7 +244,8 @@ async function exportKits({ supabase, tenantId }: Context, search: string) {
       .select("id, name, reference_code, unit, description, ds_cents, updated_at", { count: "exact" })
       .eq("tenant_id", tenantId);
     // The ouvrage list's own search (listEstimateAssemblies), so that the export is the list the page shows.
-    if (search) request = request.or(`name.ilike.%${search}%,description.ilike.%${search}%`);
+    const searchFilter = assemblyLibrarySearchFilter(search);
+    if (searchFilter) request = request.or(searchFilter);
     return request.order("updated_at", { ascending: false }).order("id");
   }, { limit: MERGEONE_WORKBOOK_MAX_ROWS + 1 });
   if (kits.error) throw mapSupabaseError(kits.error, "Impossible de lire les ouvrages à exporter.");
