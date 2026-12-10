@@ -2015,6 +2015,23 @@
     },
     {
       "date": "2026-12-10",
+      "title": "Métré · correspondances de couleurs des réseaux",
+      "migrations": [
+        "20261210025135_takeoff_vector_user_correspondences"
+      ],
+      "checks": [
+        "Le SQL appliqué provient de la PR #1223, fusionnée dans main au commit 292b98307d251198b4d2d02bc5c9fdec9a69a443. https://github.com/thannous/HEX_BC/pull/1223",
+        "Le projet de la configuration de production était ACTIVE_HEALTHY avant et après l’application. Les 496 fichiers de migration et le manifeste étaient identiques à ceux du rapprochement des formes. Le registre comptait 549 entrées et son empreinte correspondait à celle du reçu précédent. En tenant compte de la décision d’abandon de 20261201083015, la migration des correspondances était la seule en attente. Le registre ne contenait ni son nom, ni sa version, ni son empreinte SQL au précontrôle et juste avant l’appel.",
+        "Au précontrôle et juste avant l’appel, la table, la vue, les six index et les trois fonctions à créer étaient absents. Les six tables, les 25 colonnes et les trois clés référencées étaient présentes, ainsi que le schéma takeoff_internal et la fonction public.current_tenant_id(). Le catalogue confirmait la RLS et une politique de lecture pour authenticated sur public.takeoff_vector_pages. Aucun verrou détenu ou en attente ni aucune transaction de plus de 30 secondes n’a été observé sur les six tables référencées.",
+        "La migration a été appliquée seule au premier essai via apply_migration sous son nom complet. Le même appel a fixé lock_timeout à 5 s avant le fichier et l’a réinitialisé après. Le registre est passé de 549 à 550 entrées. La version distante 20261210040931 contient un bloc SQL de 11 178 octets dont le SHA-256 est 880f64a81d68df1c970e41f1465a88ad15829576c78263141c1f568a13a03a93. Après retrait des deux instructions de réglage, les 11 133 octets de SQL ont le même SHA-256 que le fichier fusionné et le manifeste, a00ed2115ed00b9325c64e3bc979e61bad13c7cd8beb33d45dab841ee23eb56d.",
+        "Le SHA-256 des empreintes des 549 entrées antérieures, concaténées dans l’ordre des versions, est resté cbaf9934c889ac3f66963ec212c17a3aa776ebdad289badfcb525cdbf5711857. L’empreinte du registre complet après application est 2d4ce1f10b7b19736c5511083807a10f14970edf293e3d067b2d431939e4a381.",
+        "Les contrôles après application ont été menés en lecture seule. La table takeoff_internal.vector_correspondences a la RLS activée et forcée. Son unique politique accorde la lecture à authenticated pour l’entreprise active et une page de plan visible via la RLS de public.takeoff_vector_pages. La vue public.takeoff_vector_correspondences est security_invoker et lit cette table. PUBLIC et anon n’ont aucun droit sur ces deux objets. authenticated a uniquement SELECT sur les deux. service_role a SELECT, INSERT et UPDATE sur la table et SELECT sur la vue.",
+        "Les contrôles d’ACL et has_function_privilege confirment que les deux RPC publiques save_takeoff_vector_correspondence et remove_takeoff_vector_correspondence et la fonction privée vector_correspondence_page sont SECURITY INVOKER, avec EXECUTE réservé à service_role parmi les rôles vérifiés. Les trois clés étrangères sont validées et les six index sont valides et prêts, dont l’index partiel sur public.takeoff_vector_pages.",
+        "La comparaison des conseillers par catégorie, sévérité, détail et objet donne les mêmes 199 avis de sécurité. Les avis de performance passent de 760 à 764, avec quatre nouveaux INFO unused_index. Au relevé qui a suivi leur création, Supabase n’avait encore relevé aucune utilisation de takeoff_vector_correspondences_plan_page, takeoff_vector_correspondences_tenant, takeoff_vector_correspondences_vector_page et takeoff_vector_pages_plan_page_idx. Les 760 avis antérieurs sont toujours présents."
+      ]
+    },
+    {
+      "date": "2026-12-10",
       "title": "Métré · calage et repérage des liaisons verticales",
       "migrations": [
         "20261210040607_takeoff_reperage"
@@ -2039,7 +2056,7 @@
         "20261210045152_confirm_takeoff_detected_verticals"
       ],
       "checks": [
-        "La PR #1235 a été revue et fusionnée dans main au commit 738d8a4f3. https://github.com/thannous/HEX_BC/pull/1235",
+        "La PR #1235 a été revue et fusionnée dans main au commit 738d8a4f3bfb14db8daf4ab279c0899f34c4ce16. https://github.com/thannous/HEX_BC/pull/1235",
         "Le précontrôle a confirmé que la version 20261210045649 du lot 3 était appliquée avec son empreinte exacte. Depuis ce lot, 13 entrées du catalogue (#1230) avaient été ajoutées au registre avec les SHA-256 de main. L’empreinte des 551 entrées précédentes était identique. Le rapprochement des 512 fichiers de main avec le registre laisse en attente 20261210055241_custom_takeoff_plan_reading (#1232), en plus de la décision d’abandon #807 et des deux écarts historiques d’octobre déjà consignés. https://github.com/thannous/HEX_BC/pull/1230 https://github.com/thannous/HEX_BC/pull/1232",
         "Avant application, takeoff_vertical_marks comptait zéro ligne, sa contrainte validée acceptait hand et propagated, les deux nouvelles fonctions étaient absentes et toutes les fonctions référencées étaient présentes. Le SQL prend un verrou ACCESS EXCLUSIVE NOWAIT avec lock_timeout à 2 s et remplace la contrainte du lot 3 en y ajoutant detected. Les écritures applicatives figurent dans les corps des fonctions. La nouvelle RPC utilise le même droit d’écriture par affaire que le registre vertical existant.",
         "Le connecteur apply_migration a appliqué le fichier seul sous son nom complet. Le registre est passé de 564 à 565 entrées. La version distante 20261210085050 contient un seul bloc SQL de 14 143 octets dont le SHA-256 a49390466f1e5ee2ff7761b3070d0b68b2fcf3b583b78b2bf45ee0961c220b33 correspond au fichier fusionné et au manifeste. Le SHA-256 des empreintes des 564 entrées antérieures, concaténées dans l’ordre des versions, est resté 75f5b761fbddf63bc40d94f9071bdb5b5e8416ab74c2aacfc552814ed13a874f.",
