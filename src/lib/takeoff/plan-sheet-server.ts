@@ -9,7 +9,8 @@ import { readTakeoffAnalysisReview } from "./analysis-review-preview-server";
 import { isTakeoffEnabled, getTakeoffLevelCProcessingConfigForTenant } from "./feature-flags";
 import { readHandAnalysisPlans } from "./hand-analysis-server";
 import { readStoredItemList } from "./item-list-server";
-import { sealedPlanSetId } from "./launch-request-server";
+import { hasSkippedPlan, readPlanPreparationSnapshot } from "./plan-preparation-snapshot-server";
+import { readAffaireTakeoffLaunchState, sealedPlanSetId } from "./launch-request-server";
 import { loadTakeoffLevelStack } from "./level-stack-server";
 import { getPlanFileDisplayName } from "./plan-file-display-name";
 import { manifestReadingFiles, tracedReadingFiles, type ReadingFile } from "./plan-reading-provenance";
@@ -38,8 +39,9 @@ export async function readPlanSheet(
   const { supabase, tenantId } = context;
   if (!(await isTakeoffEnabled(tenantId, { supabase }))) return null;
   const scope = { tenantId, projectId };
-  const { marker } = await readTakeoffActivityMarker(context, projectId);
-  const [record, lists, stack, hand, config, history] = await Promise.all([
+  const { marker, facts } = await readTakeoffActivityMarker(context, projectId);
+  const shown = facts?.shown;
+  const [record, lists, stack, hand, config, history, launch] = await Promise.all([
     supabase
       .from("takeoff_preparations")
       .select("revision,confirmed_at,confirmed_snapshot,draft")
@@ -61,9 +63,14 @@ export async function readPlanSheet(
         .eq("project_id", projectId)
         .order("created_at", { ascending: false }),
     ),
+    shown && (shown.action === "take_on" || shown.action === "resume")
+      ? readAffaireTakeoffLaunchState(context, projectId, { active: true, shown }) : null,
   ]);
   if (record.error || history.error) throw mapSupabaseError((record.error ?? history.error)!, READ_ERROR);
-  const snapshot = record.data?.confirmed_snapshot as unknown as TakeoffPreparationSnapshot | null;
+  const prepared = record.data;
+  const saved = prepared?.confirmed_at ? prepared.confirmed_snapshot as unknown as TakeoffPreparationSnapshot : null;
+  const snapshot = prepared && history.data?.length && (!saved || hasSkippedPlan(saved))
+    ? await readPlanPreparationSnapshot(tenantId, projectId, prepared.revision) ?? saved : saved;
   const draft = record.data?.draft as unknown as TakeoffPreparationSnapshot["preparation"] | null;
   const sources = snapshot?.preparation?.sources ?? draft?.sources ?? [];
   const planSetId =
@@ -71,7 +78,12 @@ export async function readPlanSheet(
   const sortedJobs = (history.data ?? []).sort(
     (a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
   );
+  const held = launch?.request;
   const result: PlanSheet = {
+    ...(held && !held.admittedAt && held.actionLabel && { held: { requestId: held.id,
+      reason: held.reason && held.message ? { code: held.reason, message: held.message } : null,
+      action: { kind: held.action, label: held.actionLabel, mandateRevision: held.mandateRevision },
+    } }),
     marker,
     planSetId,
     revision: record.data?.revision ?? null,
@@ -263,7 +275,7 @@ export async function readPlanSheet(
   const placed = files
     .flatMap((file, index) => {
       const source = sources.find((s) => s.document_id === file.id);
-      if (!active.has(file.id) || source?.active === false) return [];
+      if (!active.has(file.id) || (source?.active === false && !source.selected_in_plan_set)) return [];
       const key = logical(file.id);
       const name = getPlanFileDisplayName({
         ...file,
@@ -286,7 +298,7 @@ export async function readPlanSheet(
         attempts: attempts.get(key) ?? [],
         pages: source?.pages ?? [],
         pageCount: source?.sealed_page_count ?? file.page_count,
-        confirmed: !!record.data?.confirmed_at && !!snapshot && source?.active === true,
+        confirmed: !!snapshot && source?.active === true,
         hand: hand.plans.find((p) => p.plan_file_id === file.id) ?? null,
         pending: null,
         proposals: [],
@@ -313,10 +325,10 @@ export async function readPlanSheet(
     (chunk) =>
       supabase
         .from("takeoff_item_answers")
-        .select("id,item_id,job_id,plan_logical_id,quantity,unit,searched_pages", { count: "exact" })
+        .select("id,item_id,job_id,plan_logical_id,quantity,unit,searched_pages,comparison_only,reading_revision", { count: "exact" })
         .eq("tenant_id", tenantId)
         .eq("project_id", projectId)
-        .eq("comparison_only", true)
+        .or("comparison_only.eq.true,replaces_answer_id.not.is.null")
         .in("job_id", chunk),
   );
   if (proposals.error) throw mapSupabaseError(proposals.error, READ_ERROR);
@@ -335,7 +347,16 @@ export async function readPlanSheet(
         .in("item_id", chunk),
   );
   if (decisions.error) throw mapSupabaseError(decisions.error, READ_ERROR);
-  const byJob = Map.groupBy(proposals.data ?? [], (answer) => answer.job_id);
+  // An adoption can leave older comparisons in history. Only propose readings newer than the retained one.
+  const retainedRevisions = new Map<string, number>();
+  for (const answer of proposals.data ?? []) {
+    if (answer.comparison_only) continue;
+    const key = [answer.item_id, answer.plan_logical_id].join("/");
+    retainedRevisions.set(key, Math.max(retainedRevisions.get(key) ?? 0, answer.reading_revision));
+  }
+  const byJob = Map.groupBy((proposals.data ?? []).filter((answer) => answer.comparison_only &&
+    answer.reading_revision > (retainedRevisions.get([answer.item_id, answer.plan_logical_id].join("/")) ?? 0)),
+    (answer) => answer.job_id);
   const accepted = new Set(
     (decisions.data ?? []).map((entry) =>
       [entry.plan_logical_id, entry.item_id, entry.note?.split(" · réponse ").at(-1)].join("/"),

@@ -469,6 +469,45 @@ $$;
 select is(pg_temp.attempt(pg_temp.manual_sql(520, pg_temp.list(310, array[300]))), '22023 TAKEOFF_LAUNCH_SEAL_INVALID',
   'a manual launch naming one item of three is refused');
 select is(pg_temp.attempt(pg_temp.manual_sql(520, pg_temp.list(310))), 'admitted', 'without it, the same launch is admitted');
+-- Preserve this measured pair for the rest of the file; collect the adoption results before rollback.
+savepoint adopt_comparison;
+select pg_temp.manual_sql(9878,pg_temp.list(310)) \gexec
+select pg_temp.claim(pg_temp.job(9,pg_temp.plan(0)),9879);
+select answer_count from pg_temp.publish(pg_temp.job(9,pg_temp.plan(0)),9879,
+  jsonb_build_array(pg_temp.measured(300,9883,3),pg_temp.not_found(301),pg_temp.not_found(302)),
+  jsonb_build_array(pg_temp.row_(9883,3,'plan-a.pdf')));
+select id as proposal from public.takeoff_item_answers where job_id=pg_temp.job(9,pg_temp.plan(0)) and item_id=pg_temp.f(300) \gset
+select id as retained from public.takeoff_item_answers where job_id=pg_temp.job(1,pg_temp.plan(0)) and item_id=pg_temp.f(300) \gset
+select id as wrong_item from public.takeoff_item_answers where job_id=pg_temp.job(1,pg_temp.plan(0)) and item_id=pg_temp.f(301) \gset
+select id as wrong_plan from public.takeoff_item_answers where job_id=pg_temp.job(1,pg_temp.plan(1)) and item_id=pg_temp.f(300) \gset
+select tenant_id as other_tenant from public.tenant_memberships where user_id=pg_temp.f(1) and tenant_id<>pg_temp.f(10) limit 1 \gset
+select pg_temp.sign_in(1);
+set local role authenticated;
+select pg_temp.attempt(format('select public.adopt_takeoff_plan_proposal(%L,%L,%L,%L,0,0,0,5)',
+  :'other_tenant',pg_temp.f(20),:'proposal',:'retained')) as outside \gset
+select public.adopt_takeoff_plan_proposal(pg_temp.f(10),pg_temp.f(20),:'proposal',:'wrong_item',0,0,0,5) as wrong_item_status,
+  public.adopt_takeoff_plan_proposal(pg_temp.f(10),pg_temp.f(20),:'proposal',:'wrong_plan',0,0,0,5) as wrong_plan_status \gset
+select pg_temp.sign_in(2);
+select pg_temp.attempt(format('select public.adopt_takeoff_plan_proposal(%L,%L,%L,%L,0,0,0,5)',
+  pg_temp.f(10),pg_temp.f(20),:'proposal',:'retained')) as forbidden_status \gset
+select pg_temp.sign_in(1);
+select public.adopt_takeoff_plan_proposal(pg_temp.f(10),pg_temp.f(20),:'proposal',:'retained',0,0,0,5) as adoption_status \gset
+select public.adopt_takeoff_plan_proposal(pg_temp.f(10),pg_temp.f(20),:'proposal',:'retained',0,0,0,9) as stale_status \gset
+reset role;
+select exists (select from public.takeoff_item_answers a join public.takeoff_item_answers old on old.id=a.replaces_answer_id
+  join public.takeoff_item_entries e on (e.tenant_id,e.project_id,e.item_id,e.plan_logical_id)=(a.tenant_id,a.project_id,a.item_id,a.plan_logical_id)
+  where a.id=:'proposal' and old.id=:'retained' and a.quantity=3 and old.quantity=2 and e.quantity=5
+    and not a.comparison_only and private.takeoff_count_answer_is_current(a) and not private.takeoff_count_answer_is_current(old))
+  as kept_history \gset
+rollback to adopt_comparison;
+select is(:'outside'::text,'42501 TAKEOFF_ITEM_REVIEW_FORBIDDEN','even a second membership cannot adopt outside the active tenant');
+select is(:'forbidden_status'::text,'42501 TAKEOFF_ITEM_REVIEW_FORBIDDEN','a member without the review role cannot adopt');
+select is(:'wrong_item_status'::text,'stale','a proposal cannot replace the retained answer of a different item');
+select is(:'wrong_plan_status'::text,'stale','a proposal cannot replace the retained answer of a different plan');
+select is(:'adoption_status'::text,'applied','the operator adopts the measured proposal over a measured answer');
+select is(:'stale_status'::text,'stale','a competing confirmation cannot overwrite the adopted total');
+select ok(:'kept_history'::boolean,'the confirmed whole-plan total, raw proposal and linked earlier measure are preserved');
+
 -- Two previously opened hand postes, only one of which the estimator filled in.
 select lives_ok($test$
 do $pilot$
@@ -515,11 +554,12 @@ $pilot$;
 $test$,'the first reading replaces an empty hand placeholder and preserves a hand entry as current');
 
 -- The affaire's automatic request, waiting for its seal under its evaluation's lease.
-create function pg_temp.automatic_sql(list jsonb) returns text language sql stable as $$
-  select format($admit$select outcome || ':' || coalesce(reason_code, '') from public.admit_takeoff_launch_request(%L, %L, %s,
+create function pg_temp.automatic_sql(list jsonb, revision integer default 1) returns text language sql stable as $$
+  select format($admit$select outcome || ':' || coalesce(reason_code, '') from public.admit_takeoff_launch_request(%L, %L,
+    private.takeoff_launch_mark_position(pg_temp.f(10), pg_temp.f(20)),
     %L::jsonb, %L::jsonb, %L::jsonb)$admit$, pg_temp.f(95), pg_temp.f(96),
-    private.takeoff_launch_mark_position(pg_temp.f(10), pg_temp.f(20)), pg_temp.manifest(list, array[pg_temp.plan(0)]),
-    pg_temp.snapshot(array[pg_temp.plan(0)]), pg_temp.jobs(9, array[pg_temp.plan(0)]))
+    jsonb_set(pg_temp.manifest(list, array[pg_temp.plan(0)]),'{preparation,revision}',to_jsonb(revision)),
+    jsonb_set(pg_temp.snapshot(array[pg_temp.plan(0)]),'{preparation_revision}',to_jsonb(revision)), pg_temp.jobs(9, array[pg_temp.plan(0)]))
 $$;
 create function pg_temp.automatic_request() returns text[] language sql immutable as $$
   select array['set local session_replication_role = replica', format($request$insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, intent, intent_key, state,
@@ -532,6 +572,36 @@ select is(pg_temp.attempt(pg_temp.automatic_sql(pg_temp.list(310, array[300])), 
   '22023 TAKEOFF_LAUNCH_SEAL_INVALID', 'an automatic admission naming one item of three is refused');
 select is(pg_temp.attempt(pg_temp.automatic_sql(pg_temp.list(310)), pg_temp.automatic_request()), 'admitted:',
   'without it, the same admission is admitted');
+
+select is(pg_temp.attempt($query$select (
+  public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),2) = jsonb_set(pg_temp.snapshot(array[pg_temp.plan(0)]),'{preparation_revision}','2')
+  and public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),1) is null
+  and public.read_takeoff_plan_preparation(pg_temp.f(11),pg_temp.f(20),2) is null
+  and not has_function_privilege('authenticated','public.read_takeoff_plan_preparation(uuid,uuid,integer)','execute')
+)::text$query$, pg_temp.automatic_request() || array[
+  $step$update public.takeoff_preparations set revision=revision+1,confirmed_at=null,confirmed_by=null,confirmed_snapshot=null
+    where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20)$step$,
+  $step$update public.takeoff_launch_requests set brief_framing='{"preparationRevision":2}' where id=pg_temp.f(95)$step$,
+  pg_temp.automatic_sql(pg_temp.list(310),2)
+]), 'true', 'the admitted brief confirms only its own plans, tenant and saved revision');
+
+-- The options confirmed a new revision for A alone. B is still a plan of the dossier.
+-- Its old attestation may be reused only when it describes exactly the copy omitted here.
+create function pg_temp.skipped_plan_options(changed boolean) returns text language sql stable as $$
+  with seal as (select jsonb_set(pg_temp.snapshot(array[pg_temp.plan(0),pg_temp.plan(1)]),'{preparation_revision}','2') s),
+  skipped as (select jsonb_set(s,'{preparation,sources,1}',(s#>'{preparation,sources,1}')
+    || jsonb_build_object('active',false,'selected_in_plan_set',true)
+    || case when changed then jsonb_build_object('content_hash',repeat('c',64)) else '{}'::jsonb end) s from seal)
+  select format('update public.takeoff_preparations set revision=2,draft=%L::jsonb,confirmed_snapshot=%L::jsonb,
+    confirmed_at=%L::timestamptz where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20)',
+    s->'preparation',s,s->>'confirmed_at') from skipped
+$$;
+select is(pg_temp.attempt($q$select public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),2)
+  #>>'{preparation,sources,1,active}'$q$,array[pg_temp.skipped_plan_options(false)]),'true',
+  'a confirmed PDF omitted only from the last launch can be read from its row');
+select is(pg_temp.attempt($q$select public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),2)
+  #>>'{preparation,sources,1,active}'$q$,array[pg_temp.skipped_plan_options(true)]),'false',
+  'a copy with different bytes cannot inherit the earlier confirmation');
 
 -- 3. The admission's refusals: each writes nothing.
 create temp table requests_before as select count(*)::integer as n from public.takeoff_launch_requests;

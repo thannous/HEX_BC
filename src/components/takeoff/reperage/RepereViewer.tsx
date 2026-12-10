@@ -14,7 +14,9 @@ import {
 import { useRepereSheet } from "./useRepereSheet";
 
 export type Picked = { point: Point; vertical?: string };
+import type { DetectionOverlay } from "./DetectedPassages";
 type Props = {
+  detected?: DetectionOverlay[];
   project: string;
   building: string;
   plan: Plan;
@@ -38,6 +40,7 @@ export function RepereViewer({
   data,
   marks,
   proposals,
+  detected,
   ghost,
   opacity,
   disabled,
@@ -49,11 +52,20 @@ export function RepereViewer({
   const [zoom, setZoom] = useState(0.85);
   const sheet = useRepereSheet(project, building, plan, zoom, calage);
   const other = useRepereSheet(project, building, ghost?.plan, 1, ghost?.calage);
-  const drag = useRef<{ vertical?: string; startX: number; startY: number } | null>(null);
+  const drag = useRef<{
+    vertical?: string;
+    startX: number;
+    startY: number;
+  } | null>(null);
   useEffect(() => {
     onReady?.(sheet.ready ? sheet.size : null);
   }, [sheet.ready, sheet.size, onReady]);
-  const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const pan = useRef<{
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+  } | null>(null);
   const size = sheet.size;
   const labels = calage
     ? marks
@@ -77,7 +89,10 @@ export function RepereViewer({
     }
     if (!gesture.vertical && moved) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const point = { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
+    const point = {
+      x: (e.clientX - rect.left) / rect.width,
+      y: (e.clientY - rect.top) / rect.height,
+    };
     const original = labels.find((label) => label.mark.vertical_id === gesture.vertical);
     if (original) {
       point.x = original.point.x + (e.clientX - gesture.startX) / rect.width;
@@ -154,7 +169,10 @@ export function RepereViewer({
       >
         <div
           className="relative isolate overflow-hidden bg-paper"
-          style={{ width: size ? size.width * zoom : undefined, height: size ? size.height * zoom : undefined }}
+          style={{
+            width: size ? size.width * zoom : undefined,
+            height: size ? size.height * zoom : undefined,
+          }}
         >
           <canvas
             aria-label="Plan PDF"
@@ -191,7 +209,11 @@ export function RepereViewer({
                 if (disabled || event.button !== 0) return;
                 const vertical =
                   (event.target as Element).closest("[data-vertical]")?.getAttribute("data-vertical") ?? undefined;
-                drag.current = { vertical, startX: event.clientX, startY: event.clientY };
+                drag.current = {
+                  vertical,
+                  startX: event.clientX,
+                  startY: event.clientY,
+                };
                 event.currentTarget.setPointerCapture(event.pointerId);
               }}
               onPointerCancel={() => {
@@ -228,6 +250,26 @@ export function RepereViewer({
                   </g>
                 );
               })}
+              {detected?.map(({ point, name }, i) => (
+                <g
+                  key={i}
+                  transform={"translate(" + point.x + " " + point.y + ")"}
+                  className="text-info"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onPointerUp={(e) => e.stopPropagation()}
+                >
+                  <ellipse
+                    rx={Math.max(20, name.length * 4)}
+                    ry="11"
+                    fill="white"
+                    stroke="currentColor"
+                    strokeDasharray="3 2"
+                  />
+                  <text textAnchor="middle" dy="4" fill="currentColor" fontSize="11">
+                    {name}
+                  </text>
+                </g>
+              ))}
               {manual?.map((pt, i) => (
                 <g key={i} transform={"translate(" + pt.x * size.width + " " + pt.y * size.height + ")"}>
                   <circle r="4" fill="currentColor" />

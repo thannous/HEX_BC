@@ -2,6 +2,86 @@
 begin;
 set local lock_timeout = '10s';
 
+-- The brief confirms its saved revision on the automatic request. Use only its admitted,
+-- complete snapshot, never a job's single-plan projection or a more recent unconfirmed draft.
+create function public.read_takeoff_plan_preparation(p_tenant_id uuid, p_project_id uuid, p_revision integer)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  prep public.takeoff_preparations;
+  seal jsonb;
+  restored jsonb;
+begin
+  select * into prep from public.takeoff_preparations p
+    where p.tenant_id=p_tenant_id and p.project_id=p_project_id and p.revision=p_revision;
+  if not found then return null; end if;
+  if prep.confirmed_at is null then
+    select r.preparation_snapshot into seal from public.takeoff_launch_requests r
+      where r.tenant_id=p_tenant_id and r.project_id=p_project_id and r.origin='automatic' and r.admitted_at is not null
+        and r.brief_framing->'preparationRevision'=to_jsonb(p_revision)
+        and r.preparation_snapshot->'preparation_revision'=to_jsonb(p_revision)
+        and r.preparation_snapshot#>'{readiness,can_launch}'='true'::jsonb
+      order by r.admitted_at desc, r.id desc limit 1;
+    return seal;
+  end if;
+  seal := prep.confirmed_snapshot;
+  if not (seal#>'{preparation,sources}' @> '[{"selected_in_plan_set":true}]') then return seal; end if;
+
+  -- The options remember a plan skipped for one launch as selected_in_plan_set. Restore only
+  -- a previously attested copy of that exact file and source version. Keep today's pages and settings.
+  select jsonb_agg(case when proof.source is null then s.source else
+    (s.source - 'selected_in_plan_set') || jsonb_build_object('active',true,'content_hash',proof.source->'content_hash')
+      || jsonb_strip_nulls(jsonb_build_object('sealed_page_count',proof.source->'sealed_page_count')) end order by s.ord)
+    into restored
+  from jsonb_array_elements(seal#>'{preparation,sources}') with ordinality s(source,ord)
+  left join lateral (
+    select prior.source from public.takeoff_launch_requests r
+    cross join lateral jsonb_array_elements(r.preparation_snapshot#>'{preparation,sources}') prior(source)
+    where s.source->'selected_in_plan_set'='true' and s.source->>'kind'='plan'
+      and r.tenant_id=p_tenant_id and r.project_id=p_project_id and r.admitted_at is not null and r.intent<>'hand_measure'
+      and prior.source->'active'='true' and prior.source->>'kind'='plan'
+      and prior.source->>'document_id'=s.source->>'document_id' and prior.source->>'plan_set_id'=s.source->>'plan_set_id'
+      and prior.source->>'file_path'=s.source->>'file_path'
+      and prior.source->>'source_version' is not distinct from s.source->>'source_version'
+      and prior.source->>'content_hash' ~ '^[0-9a-f]{64}$'
+      and (s.source->>'content_hash' is null or s.source->>'content_hash'=prior.source->>'content_hash')
+    order by r.admitted_at desc,r.id desc limit 1
+  ) proof on true;
+  return jsonb_set(seal,'{preparation,sources}',restored);
+end;
+$$;
+revoke all on function public.read_takeoff_plan_preparation(uuid,uuid,integer) from public,anon,authenticated;
+grant execute on function public.read_takeoff_plan_preparation(uuid,uuid,integer) to service_role;
+
+-- Both existing commands still compare the selected files against the confirmed sources, under
+-- their original locks. An explicitly scoped rereading also recognises confirmation via the brief.
+do $patch$
+declare
+  proc regprocedure;
+  body text;
+  anchor text;
+begin
+  proc := 'private.assert_takeoff_command_plans(uuid,uuid,integer,jsonb,boolean)'::regprocedure;
+  body := pg_get_functiondef(proc);
+  anchor := '  select coalesce(array_agg(s.value ->> ''document_id''';
+  if strpos(body, anchor)=0 then raise exception 'Missing plan scope check'; end if;
+  body := overlay(body placing $insert$  if p_named_plans and
+      nullif(current_setting('mergeone.takeoff_item_remeasure',true),'') is not null then
+    confirmed := coalesce(public.read_takeoff_plan_preparation(p_tenant_id,p_project_id,p_preparation_revision),confirmed);
+  end if;
+$insert$ from strpos(body,anchor) for 0);
+  execute body;
+
+  proc := 'public.launch_takeoff_item_remeasure(uuid,uuid,uuid,uuid,uuid,text,jsonb,jsonb,jsonb,jsonb,uuid,integer,uuid[],jsonb,jsonb,boolean)'::regprocedure;
+  body := pg_get_functiondef(proc);
+  anchor := '  if prepared.project_id is null or prepared.confirmed_snapshot is null';
+  if strpos(body,anchor)=0 then raise exception 'Missing remeasurement scope check'; end if;
+  execute replace(body,anchor,$insert$  if prepared.revision=p_preparation_revision then
+    prepared.confirmed_snapshot := coalesce(public.read_takeoff_plan_preparation(p_tenant_id,p_project_id,p_preparation_revision),prepared.confirmed_snapshot);
+  end if;
+$insert$ || anchor);
+end
+$patch$;
+
 create function public.custom_takeoff_plan_command(p_tenant_id uuid, p_project_id uuid, p_actor uuid,
   p_intent_key uuid, p_command jsonb, p_payload jsonb default null)
 returns table(outcome text, request_id uuid, job_id uuid)
@@ -13,6 +93,7 @@ declare
   predecessor uuid := (p_command->>'predecessorJobId')::uuid;
   digest text := private.takeoff_sha256(jsonb_build_array('plan_reading',p_actor,p_command - 'predecessorJobId' - 'expectedPlanRequests'));
   receipt record;
+  confirmed jsonb;
 begin
   if not private.takeoff_launch_payer_eligible(p_tenant_id,p_project_id,p_actor) then
     raise exception 'TAKEOFF_LAUNCH_PAYER_INELIGIBLE' using errcode = '42501';
@@ -38,6 +119,9 @@ begin
     return;
   end loop;
   if p_payload is null then return; end if;
+  select public.read_takeoff_plan_preparation(p_tenant_id,p_project_id,p.revision) into confirmed
+  from public.takeoff_preparations p where p.tenant_id=p_tenant_id and p.project_id=p_project_id
+    and p.revision=(p_command->>'preparationRevision')::integer for share nowait;
   if manifest->'format_version' is distinct from '2'::jsonb
     or jsonb_typeof(p_command->'expectedPlanRequests') is distinct from 'object'
     or exists (select from jsonb_array_elements_text(p_command->'planFileIds') f(id)
@@ -60,10 +144,8 @@ begin
     or exists (
       select 1 from jsonb_array_elements(manifest->'plans') plan
       where not exists (
-        select from public.takeoff_preparations preparation
-        cross join lateral jsonb_array_elements(preparation.confirmed_snapshot#>'{preparation,sources}') source
-        where preparation.tenant_id=p_tenant_id and preparation.project_id=p_project_id and preparation.confirmed_at is not null
-          and source->>'document_id'=plan->>'plan_file_id' and source->'active'='true'::jsonb
+        select from jsonb_array_elements(confirmed#>'{preparation,sources}') source
+        where source->>'document_id'=plan->>'plan_file_id' and source->'active'='true'::jsonb
           and (plan->'pages')=coalesce(choices->'pages'->(plan->>'plan_file_id'),source->'pages','[]'::jsonb)
           and not exists (select from jsonb_array_elements_text(plan->'pages') page
             where page::integer < 1 or page::integer > coalesce((source->>'sealed_page_count')::integer,
@@ -176,5 +258,92 @@ language sql stable security definer set search_path = '' as $$
       and h.plan_logical_id = a.logical_id and not h.comparison_only
     order by h.reading_revision desc limit 1) head on true
 $$;
+
+-- Adoption changes only the reading's place in the chain. Its published quantity,
+-- pages, observations and digest stay intact, including for a partial reading.
+create or replace function private.refuse_takeoff_item_answer_update()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if tg_table_name = 'takeoff_item_answers' then
+    if old.replaces_answer_id is not null and new.replaces_answer_id is null
+      and to_jsonb(new) - 'replaces_answer_id' = to_jsonb(old) - 'replaces_answer_id' then
+      return new;
+    end if;
+    if old.comparison_only and not new.comparison_only and old.replaces_answer_id is null
+      and new.replaces_answer_id is not null
+      and to_jsonb(new) - array['comparison_only','replaces_answer_id'] =
+          to_jsonb(old) - array['comparison_only','replaces_answer_id']
+      and exists (select from public.takeoff_item_review_commands c
+        where c.id = nullif(current_setting('mergeone.takeoff_plan_adoption',true),'')::uuid
+          and (c.tenant_id,c.project_id,c.actor_id) = (new.tenant_id,new.project_id,auth.uid())
+          and c.outcome->>'adopted_proposal_id' = new.id::text
+          and c.outcome->>'replaces_answer_id' = new.replaces_answer_id::text) then
+      return new;
+    end if;
+  end if;
+  raise exception 'TAKEOFF_ANSWERS_IMMUTABLE' using errcode = '42501';
+end;
+$$;
+
+create function public.adopt_takeoff_plan_proposal(p_tenant_id uuid, p_project_id uuid, p_proposal_id uuid,
+  p_retained_id uuid, p_entry_revision integer, p_decision_revision integer, p_marks_revision integer,
+  p_plan_total numeric)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  proposal public.takeoff_item_answers;
+  retained public.takeoff_item_answers;
+  receipt uuid := gen_random_uuid();
+  decided timestamptz := clock_timestamp();
+  result jsonb;
+begin
+  if actor is null or p_tenant_id is distinct from public.current_tenant_id()
+    or private.can_access_takeoff_scope(p_tenant_id,p_project_id,null,false) is not true
+    or private.takeoff_item_list_writer(p_tenant_id,p_project_id,actor) is not true then
+    raise exception 'TAKEOFF_ITEM_REVIEW_FORBIDDEN' using errcode = '42501';
+  end if;
+  if (p_plan_total > 0 and p_plan_total < 1000000000) is not true then
+    raise exception 'TAKEOFF_ITEM_REVIEW_INVALID' using errcode = '22023';
+  end if;
+
+  -- Same ordering as individual retention. No estimate or contribution row is written.
+  perform 1 from public.estimate_projects where (tenant_id,id)=(p_tenant_id,p_project_id) for share;
+  perform pg_advisory_xact_lock(hashtextextended('takeoff-item-review:' || p_project_id,0));
+  perform private.lock_takeoff_item_list(p_project_id);
+  select * into proposal from public.takeoff_item_answers where (tenant_id,project_id,id)=(p_tenant_id,p_project_id,p_proposal_id);
+  select * into retained from public.takeoff_item_answers where (tenant_id,project_id,id)=(p_tenant_id,p_project_id,p_retained_id);
+  if proposal.id is null or retained.id is null or not proposal.comparison_only or proposal.origin <> 'reading'
+    or proposal.outcome <> 'measured' or (proposal.item_id,proposal.plan_logical_id) <> (retained.item_id,retained.plan_logical_id)
+    or proposal.reading_revision <= retained.reading_revision then return 'stale'; end if;
+
+  if private.lock_takeoff_count_marks_revision(retained.id) is distinct from p_marks_revision
+    or not private.takeoff_count_answer_is_current(retained)
+    or coalesce((select e.revision from public.takeoff_item_entries e
+      where (e.tenant_id,e.project_id,e.item_id,e.plan_logical_id) =
+        (p_tenant_id,p_project_id,retained.item_id,retained.plan_logical_id)),0) is distinct from p_entry_revision
+    or coalesce((select d.revision from public.takeoff_item_answer_decisions d
+      where (d.tenant_id,d.project_id,d.answer_id)=(p_tenant_id,p_project_id,retained.id)),0) is distinct from p_decision_revision
+    then return 'stale'; end if;
+  if private.lock_takeoff_measure_reviewer(p_tenant_id,p_project_id,actor) is not true then
+    raise exception 'TAKEOFF_ITEM_REVIEW_FORBIDDEN' using errcode = '42501';
+  end if;
+
+  result := jsonb_build_object('adopted_proposal_id',proposal.id,'replaces_answer_id',retained.id,'plan_total',p_plan_total);
+  insert into public.takeoff_item_review_commands(id,tenant_id,project_id,intent_key,actor_id,gesture,command_sha256,outcome)
+    values(receipt,p_tenant_id,p_project_id,receipt,actor,'enter_quantity',private.takeoff_sha256(result),result);
+  perform set_config('mergeone.takeoff_plan_adoption',receipt::text,true);
+  update public.takeoff_item_answers set comparison_only=false,replaces_answer_id=retained.id
+    where (tenant_id,project_id,id)=(p_tenant_id,p_project_id,proposal.id);
+  perform set_config('mergeone.takeoff_plan_adoption','',true);
+  perform private.write_takeoff_plan_entries(p_tenant_id,p_project_id,proposal.plan_logical_id,actor,decided,receipt,
+    jsonb_build_object('apply',jsonb_build_array(proposal.item_id),'values',jsonb_build_array(
+      jsonb_build_object('item_id',proposal.item_id,'quantity',p_plan_total,'unit',proposal.unit)),
+      'entry',jsonb_build_object('category','documented_calculation','note','Relecture du plan · réponse ' || proposal.id)));
+  return 'applied';
+end;
+$$;
+revoke all on function public.adopt_takeoff_plan_proposal(uuid,uuid,uuid,uuid,integer,integer,integer,numeric)
+  from public,anon,authenticated,service_role;
+grant execute on function public.adopt_takeoff_plan_proposal(uuid,uuid,uuid,uuid,integer,integer,integer,numeric) to authenticated;
 
 commit;

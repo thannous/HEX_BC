@@ -485,6 +485,32 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         [ids[WC], planA, next.result!.requestId!]]) {
         expect(await readReceipt(item, plan, requested)).toMatchObject({ status: 200, body: { ok: true, data: null } });
       }
+      // A one-page proposal over the lavabo's measured answer is adopted as a confirmed whole-plan total.
+      await runOwnedPlanDispatch(ui, owner, dossier.projectId);
+      const lavaboRead = await runOwnedTakeoffCommand(owner, ["measure-item", dossier.projectId, ids[LAVABO],
+        randomUUID(), planA, dossier.plans[0].hash, "1"]);
+      expect(lavaboRead).toMatchObject({ result: { outcome: "admitted" } });
+      const lavaboJob = lavaboRead.result!.receipt!.jobId;
+      await runOwnedPlanDispatch(ui, owner, dossier.projectId, {
+        itemAnswers: { [lavaboJob]: { items: { [LAVABO]: { quantity: 4, unit: "u", page: 1 } } } },
+      });
+      await ui.app.open(`/dashboard/affaires/${dossier.projectId}/takeoff`);
+      const planRow = screen.getByRole("table", "Plans du métré").getByRole("row").filter({ hasText: "plan-a.pdf" });
+      await planRow.getByText(/^Propositions \(/).click();
+      const offered = planRow.getByRole("listitem").filter({ hasText: LAVABO });
+      await offered.getByRole("button", "Retenir cette proposition", { exact: true }).click();
+      const adoption = screen.getByRole("dialog", "Retenir cette proposition");
+      await expect(adoption).toContainText("Quantité actuelle · 3 u");
+      await expect(adoption).toContainText("Quantité proposée · 4 u · Pages 1");
+      await expect(adoption.getByRole("button", "Confirmer le total")).toBeDisabled();
+      await adoption.getByLabel(/Total de ce poste sur le plan/).fill("6");
+      await adoption.getByRole("button", "Confirmer le total").click();
+      await expect(adoption).not.toBeVisible();
+      await expect(offered).not.toBeVisible();
+      const priorLavabo = before.find((answer) => answer.job_id === jobA.id && answer.item_id === ids[LAVABO])!;
+      expect((await ownedAnswers(dossier.projectId)).find((answer) => answer.job_id === lavaboJob))
+        .toMatchObject({ item_id: ids[LAVABO], outcome: "measured", comparison: false, replaces: priorLavabo.id });
+      await expect(row(LAVABO)).toContainText("6");
       // Another member of the same affaire can open the item but cannot follow the payer's receipt.
       const colleague = await signUpWorkerOwner(ui, "TKPR3R");
       await querySql(`update public.tenant_memberships set is_default = false where user_id = '${colleague.userId}';

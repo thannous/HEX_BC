@@ -174,7 +174,8 @@ type RelaunchInput = Parameters<typeof launchTakeoffRelaunch>[0];
 async function relaunchSeal(service: Service, input: RelaunchInput) {
   const { context } = input;
   const snapshot = await assertConfirmedTakeoffPreparation({ context, estimateVersionId: null, projectId: input.projectId,
-    preparationRevision: input.preparationRevision, planSetId: input.planSetId, level: "C", provider: "chatgpt" });
+    preparationRevision: input.preparationRevision, planSetId: input.planSetId, level: "C", provider: "chatgpt",
+    ...(input.choices && { planReading: true }) });
   // The member's own subscription, as pinned at the confirmation of the preparation (its connection included), and the
   // same on this Mac now.
   const explicit = input.paymentChoice

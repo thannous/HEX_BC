@@ -261,7 +261,7 @@ describe("Paid takeoff request settings", () => {
   // fails (its provider times out); the member relaunches that plan with their key from the options of the takeoff, which
   // confirms their preparation: the plan is read against the affaire's list of two items, both « not found ». The member
   // then asks a new measure of one of them from the table: the dialog recalls the key, model and effort after reload.
-  // Its request is sealed for that item alone, and the table shows the item measured.
+  // Its request is sealed for that item alone. The table shows its new measure once the member retains the proposal.
   // The plan is a page of text: nothing of it goes to the vector classifier, whose calls the fixture does not answer.
   test("PAIDMETRE05 a new measure of one item is previewed, sealed and read with the member's key", options, async ({ app, screen, browser }) => {
     await activateOwnedPlanDispatch();
@@ -349,6 +349,16 @@ describe("Paid takeoff request settings", () => {
       expect(await querySql(`select r.mandate_selection ->> 'source' || '|' || jsonb_array_length(r.manifest #> '{order,list,asked_item_ids}')
         from public.takeoff_launch_requests r where r.project_id = '${ids.projectId}' order by r.created_at desc limit 1;`)).toEqual(["personal_api_key|1"]);
       await ui.browser.reload();
+      await expect(row).toContainText("Non trouvé", DEV_SERVER_WORK);
+      const plan = ui.screen.getByRole("table", "Plans du métré").getByRole("row").filter({ hasText: PLAN_NAME });
+      await plan.getByText(/^Propositions \(/).click();
+      const proposed = plan.getByRole("listitem").filter({ hasText: WC });
+      await proposed.getByRole("button", "Retenir cette proposition", { exact: true }).click();
+      const adoption = ui.screen.getByRole("dialog", "Retenir cette proposition", { exact: true });
+      await expect(adoption).toContainText("Quantité proposée · 2 u · Pages 1");
+      await expect(adoption.getByLabel(/Total de ce poste sur le plan/)).toHaveValue("2");
+      await adoption.getByRole("button", "Confirmer le total", { exact: true }).click();
+      await expect(adoption).toBeHidden();
       await expect(row).toContainText("Mesuré", DEV_SERVER_WORK);
       expect((await readProfile(ui.browser)).analysisPreferences).toMatchObject(defaultSettings);
       await recordEvidence(army, "paidmetre05-remesure", { screenshot, observed: { ceilingUsd: 25, items: 1, unchangedProfile: true, settingsRestoredAfterReload: true } });

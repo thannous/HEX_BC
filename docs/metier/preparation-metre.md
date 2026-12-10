@@ -31,13 +31,11 @@ concordante peut retenir l’échelle de sa feuille.
 Un lien peut ouvrir la page sur une étape : `metreEtape=plans`, `quantities`,
 `postes`, `questions` ou `launch`.
 
-Si un métré déjà lancé attend, la dernière étape indique **Déjà lancé**. Elle
-explique aussi pourquoi le métré attend, par exemple la liste des postes à
-choisir. Les options restent enregistrées pour ce métré.
+Si le métré attend, **Déjà lancé** en donne la raison. Les options restent enregistrées. Si la demande attend son payeur, il peut la reprendre depuis **Métrés** avec sa source IA.
 
 ## Lire ou relire un plan
 
-**Métrés** classe les plans par niveau croissant puis par zone. **Ouvrir le plan** garde la dernière analyse réussie, malgré une relance en cours ou en échec. Un nouveau plan apparaît « Jamais analysé ». Confirmez son périmètre dans **Paramètres du métré** avant sa première lecture.
+**Métrés** classe les plans par niveau puis par zone. **Ouvrir le plan** garde la dernière lecture réussie. **Préparer le métré** permet de confirmer un nouveau plan, marqué « Jamais analysé ». Un plan confirmé dans le brief peut être relancé même si sa lecture n’a pas démarré.
 
 **Analyser ce plan** et **Relancer ce plan** règlent l’objectif, les postes et les pages de cette lecture. La **Consigne du chiffreur** (2 000 caractères maximum) complète les règles de mesure de MergeOne sans les contredire. L’historique conserve ces choix et préremplit la prochaine relance. **Repartir des réglages de l’affaire** restaure la préparation. **Tout relire** demande confirmation. Ajouter un plan ou modifier la préparation ne lance rien.
 

@@ -138,7 +138,7 @@ Le recadrage entoure les tronçons pour rendre les libellés lisibles. Un total 
 
 ## Liaisons verticales
 
-La rubrique « Liaisons verticales » des métrés de l’affaire déclare à la main les chutes, colonnes montantes et colonnes sèches (`EU.1`, `CS.B1`), rangées par gaine (« GT n ») ou hors gaine. Une liaison se découpe en tronçons entre deux niveaux du bâtiment validés au cadrage.
+La rubrique « Liaisons verticales » des métrés de l’affaire regroupe les chutes, colonnes montantes et colonnes sèches (`EU.1`, `CS.B1`), rangées par gaine (« GT n ») ou hors gaine. Une liaison se découpe en tronçons entre deux niveaux du bâtiment validés au cadrage.
 
 - Hauteur : la différence des deux altitudes, dans le même bâtiment et le même référentiel ; sinon « à compléter », ou la hauteur saisie. Des natures différentes (fini, brut) sont signalées.
 - Longueur : hauteur plus complément, arrondie une fois au centimètre (demi vers le haut) ; les totaux additionnent ces longueurs arrondies. Dalles traversées : écart des rangs, une de moins quand le tronçon s’arrête sous la dalle haute.
@@ -155,13 +155,19 @@ Dans « Liaisons verticales » → « Plan de repérage », choisissez la feuill
 
 À échelle connue, MergeOne compare textes et traits des deux PDF et propose une translation. Vérifiez l’écart, le nombre de correspondances et la superposition, puis validez. En cas de rotation, de dessin différent ou d’échelle inconnue, pointez A et B sur chaque feuille et contrôlez l’écart en C. Un écart d’échelle supérieur à 2 % est signalé.
 
-Posez le repère d’une verticale sur une feuille validée. Aux autres niveaux traversés, confirmez les pointillés, arbitrez les positions divergentes ou pointez un dévoiement. Chaque repère exige confirmation et ne crée aucune quantité.
+Posez le repère d’une verticale sur une feuille validée. Aux autres niveaux traversés, confirmez les pointillés, arbitrez les positions divergentes ou pointez un dévoiement. Chaque repère exige confirmation et préserve les quantités.
 
 Un nouvel indice se recale sur une feuille validée. Les positions restent dans le cadre. La référence retirée figure en historique. Renommer le bâtiment laisse ses autres calages orphelins et peut laisser des repères à replacer. « Recommencer le calage du bâtiment » dénombre les calages et repères à retirer avant confirmation.
 
 ## Décider après une relecture
 
-Quantités saisies ou retenues, repères retenus et tracés restent acquis sur le plan. La relecture propose une mesure à accepter par poste. Un poste inédit ou ouvert à la main sans mesure reçoit sa première lecture. Le total retenu couvre tout le plan, même relu en partie.
+Saisies, quantités retenues, repères et tracés sont conservés. Un poste neuf ou ouvert à la main sans mesure reçoit sa première lecture. **Retenir cette proposition** montre les mesures et leurs pages. Le chiffreur confirme le total du plan entier. L’ancienne réponse reste dans l’historique.
+
+**Détecter les verticales.** Sur le plan de repérage, le chiffreur lance la lecture du niveau courant ou de toutes les feuilles validées du bâtiment. Les flèches obliques et leur libellé, ainsi que les anneaux avec croisillon, proposent des passages en pointillé. Une flèche en couleur est admise. Un libellé absent, partagé avec une conduite horizontale ou placé du côté de la pointe demande vérification. Pour un scan, le repérage reste manuel.
+
+Sur deux niveaux consécutifs, un seul voisin de même nature et de numéro compatible peut prolonger la liaison jusqu’à 0,50 m. De 0,50 m exclu à 3 m inclus, il faut aussi le même numéro lu. L’écart horizontal donne le complément proposé du tronçon. Deux coudes par dévoiement figurent dans sa note modifiable, à compter séparément du ratio des raccords. Le tracé réel peut être plus long que cette distance à vol d’oiseau. Une échelle inconnue ou des voisins ambigus laissent les passages séparés.
+
+Rien n’est coché d’office. Le chiffreur peut ignorer un passage, choisir une nature inconnue, rattacher une proposition ou ajouter explicitement une sélection. Un rechargement efface les propositions. La confirmation enregistre ensemble les repères et le tronçon entre les niveaux extrêmes. Un seul niveau donne un repère sans tronçon. Le diamètre et le matériau sont alors à saisir dans la rubrique. L’origine « detected » désigne la confirmation d’une proposition par le chiffreur. Elle ne constitue pas une attestation de lecture vectorielle. Si les tronçons existants couvrent la liaison, chacun garde ses bornes et reçoit uniquement ses propres dévoiements. Un chevauchement partiel ou un complément déjà renseigné se traite dans la rubrique. Les prises palières et les autres ouvrages attachés aux traversées restent à traiter dans un lot suivant.
 
 ### Exporter les liaisons verticales
 

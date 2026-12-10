@@ -78,7 +78,7 @@ async function readMeasurePreparation(context: Context, projectId: string, detai
   let confirmed: TakeoffPreparationSnapshot;
   try {
     confirmed = await assertConfirmedTakeoffPreparation({ context, estimateVersionId: null, projectId,
-      preparationRevision: record.revision, level: "C", provider: "chatgpt" });
+      preparationRevision: record.revision, level: "C", provider: "chatgpt", planReading: true });
   } catch (caught) {
     if (caught instanceof TakeoffError) return { refusal: caught.message };
     throw caught;

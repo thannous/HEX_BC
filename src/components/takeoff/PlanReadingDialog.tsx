@@ -20,6 +20,8 @@ import { useOptionalUserContext } from "@/lib/auth/user-context";
 import {
   beginTakeoffLaunch,
   readOutstandingTakeoffLaunch,
+  isSameTakeoffLaunch,
+  type TakeoffLaunchCommand,
   settleTakeoffLaunch,
   sha256Hex,
 } from "@/lib/takeoff/launch-intent-key";
@@ -80,7 +82,7 @@ export function PlanReadingDialog({
     tenantId: user?.tenantId ?? null,
     userId: user?.profile?.id ?? null,
   };
-  const [unanswered, setUnanswered] = useState(() => readOutstandingTakeoffLaunch(scope)?.intentKey ?? null);
+  const [unanswered, setUnanswered] = useState(() => readOutstandingTakeoffLaunch(scope));
   const payment = useTakeoffPaymentSettings(projectId, "relance-par-plan", true);
   const parsed = rows.map((row) => ({
     row,
@@ -132,7 +134,7 @@ export function PlanReadingDialog({
     sending.current = true;
     setBusy(true);
     try {
-      if (!(await recover(unanswered))) setError("Aucun reçu pour le moment. Une nouvelle confirmation reprendra la même demande.");
+      if (!(await recover(unanswered.intentKey))) setError("Aucun reçu pour le moment. Une nouvelle confirmation reprendra la même demande.");
     } catch {
       setError("Le reçu de la lecture est indisponible. Réessayez pour le retrouver.");
     } finally {
@@ -140,41 +142,62 @@ export function PlanReadingDialog({
       setBusy(false);
     }
   }
-  async function submit() {
-    if (!canLaunch || !sheet.planSetId || !sheet.revision || sending.current) return;
-    const choices: PlanReadingChoices = {
-      objective,
-      itemIds: items?.toSorted() ?? null,
-      listRevisionId: sheet.listRevisionId,
-      pages: Object.fromEntries(parsed.map(({ row, selected }) => [row.id, selected])),
-      instruction: instruction.trim(),
-    };
-    const intent = {
-      planSetId: sheet.planSetId,
-      preparationRevision: sheet.revision,
-      predecessorJobId: sheet.predecessor,
-      expectedPlanRequests: Object.fromEntries(rows.map((r) =>
-        [r.id, r.attempts.find((a) => a.state !== "hand" && a.requestId)?.requestId ?? null])),
-      planFileIds: rows.map((r) => r.id).sort(),
-      paymentFingerprint: sha256Hex(JSON.stringify([payment.choice, choices])),
-    };
+  const choices: PlanReadingChoices = {
+    objective,
+    itemIds: items?.toSorted() ?? null,
+    listRevisionId: sheet.listRevisionId,
+    pages: Object.fromEntries(parsed.map(({ row, selected }) => [row.id, selected])),
+    instruction: instruction.trim(),
+  };
+  const draft = sheet.planSetId && sheet.revision && payment.choice ? {
+    projectId, planSetId: sheet.planSetId, preparationRevision: sheet.revision,
+    predecessorJobId: sheet.predecessor,
+    expectedPlanRequests: Object.fromEntries(rows.map((r) =>
+      [r.id, r.attempts.find((a) => a.state !== "hand" && a.requestId)?.requestId ?? null])),
+    planFileIds: rows.map((r) => r.id).sort(), choices, paymentChoice: payment.choice,
+  } : null;
+  const fingerprint = sha256Hex(JSON.stringify([payment.choice, choices]));
+  function matchesChoices(command: TakeoffLaunchCommand) {
+    return draft !== null && isSameTakeoffLaunch(command, {
+      ...draft, predecessorJobId: command.predecessorJobId, paymentFingerprint: fingerprint,
+    });
+  }
+  const differs = unanswered !== null && !matchesChoices(unanswered);
+  async function submit(retryOriginal = false) {
+    if (sending.current) return;
     const previous = readOutstandingTakeoffLaunch(scope);
+    if (!previous && (!canLaunch || !draft || retryOriginal)) {
+      setUnanswered(null);
+      return;
+    }
     sending.current = true;
     setBusy(true);
     setError("");
     try {
-      if (previous && await recover(previous.intentKey)) return;
-      // Even if the first HTTP request is still in flight, both admissions contend on the same key.
-      const command = previous ?? beginTakeoffLaunch(scope, { ...intent, planReading: true });
-      setUnanswered(command.intentKey);
-      const result = await relaunchTakeoffAction({
-        ...intent,
-        projectId,
-        intentKey: command.intentKey,
-        choices,
-        paymentChoice: payment.choice,
+      if (previous) {
+        setUnanswered(previous);
+        if (await recover(previous.intentKey)) return;
+        if (!previous.originalReading || previous.originalReading.projectId !== projectId) {
+          setError("Une demande attend encore son reçu. Retrouvez-le avant de confirmer une nouvelle lecture.");
+          return;
+        }
+        // A retry explicitly confirms the displayed outstanding key, even if another tab acts meanwhile.
+        if (!matchesChoices(previous) && !(retryOriginal && previous.intentKey === unanswered?.intentKey)) return;
+      }
+      const payload = previous ? previous.originalReading : draft;
+      if (!payload) return;
+      const command = previous ?? beginTakeoffLaunch(scope, {
+        planSetId: payload.planSetId, preparationRevision: payload.preparationRevision,
+        predecessorJobId: payload.predecessorJobId, planFileIds: payload.planFileIds,
+        planReading: true, paymentFingerprint: fingerprint, originalReading: payload,
       });
+      setUnanswered(command);
+      const result = await relaunchTakeoffAction({ ...payload, intentKey: command.intentKey });
       if (!result.ok) {
+        if (!previous && result.error.status < 500 && !result.error.retryable) {
+          settleTakeoffLaunch(scope, command.intentKey);
+          setUnanswered(null);
+        }
         setError(result.error.message);
         return;
       }
@@ -301,6 +324,7 @@ export function PlanReadingDialog({
               .
             </p>
           )}
+          {differs && <p role="status">Les choix affichés diffèrent de la demande en attente. Réessayez la demande initiale ou attendez son reçu avant de confirmer ces changements.</p>}
           {error && <p role="alert">{error}</p>}
           {planChanged && (
             <Button variant="link" onClick={() => {
@@ -322,8 +346,8 @@ export function PlanReadingDialog({
           <Button variant="outline" disabled={busy} onClick={onClose}>
             Annuler
           </Button>
-          <Button disabled={!canLaunch || busy} onClick={() => void submit()}>
-            Confirmer la lecture
+          <Button disabled={busy || (unanswered ? !unanswered.originalReading : !canLaunch)} onClick={() => void submit(differs)}>
+            {differs ? "Réessayer la demande initiale" : "Confirmer la lecture"}
           </Button>
         </DialogFooter>
       </DialogContent>

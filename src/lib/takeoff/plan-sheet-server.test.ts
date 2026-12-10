@@ -51,3 +51,29 @@ it("charge le manifeste privé avec le service, pour les seules demandes visible
     { kind: "in", column: "id", value: [request] },
   ] }]);
 });
+
+it("reconnaît le plan non démarré du brief sans confirmer le PDF ajouté depuis", async () => {
+  const confirmed = "aaaaaaaa-2222-4333-8444-555555555555";
+  const added = "bbbbbbbb-2222-4333-8444-555555555555";
+  const member = createSupabaseFake({ tables: {
+    takeoff_preparations: () => ({ data: { revision: 3, confirmed_at: null, confirmed_snapshot: null }, error: null }),
+    takeoff_jobs: () => ({ data: [{ id: M3_JOB_ID, plan_set_id: M3_PLAN_SET_ID, created_at: "2026-03-03",
+      status: "failed", error_code: "TAKEOFF_USAGE_UNRECORDED", launch_unit_key: "plan:" + confirmed }], count: 1, error: null }),
+    plan_files: () => ({ data: [confirmed, added].map((id, i) => ({ id, file_name: "Feuille " + i + ".pdf", created_at: "2026-03-01" })), count: 2, error: null }),
+  } });
+  const service = createSupabaseFake({ rpc: {
+    read_takeoff_plan_preparation: (args) => {
+      expect(args).toEqual({ p_tenant_id: M3_TENANT_ID, p_project_id: M3_PROJECT_ID, p_revision: 3 });
+      return { data: { preparation_revision: 3, preparation: { objective: "count", sources: [
+        { document_id: confirmed, kind: "plan", active: true, plan_set_id: M3_PLAN_SET_ID, pages: [2] },
+      ] } }, error: null };
+    },
+  } });
+  vi.mocked(requireAffaireAccess).mockResolvedValue({ context: { tenantId: M3_TENANT_ID, supabase: member.client } } as never);
+  vi.mocked(createServiceRoleClient).mockReturnValue(service.client as never);
+  const sheet = await readPlanSheet(M3_PROJECT_ID, M3_PLAN_SET_ID, false);
+  expect(sheet).toMatchObject({ revision: 3, objective: "count", rows: [
+    { id: confirmed, confirmed: true, pages: [2], attempts: [{ id: M3_JOB_ID }] },
+    { id: added, confirmed: false, attempts: [] },
+  ] });
+});

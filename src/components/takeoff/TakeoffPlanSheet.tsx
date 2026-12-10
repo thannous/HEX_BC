@@ -1,15 +1,12 @@
 "use client";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useContext, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import useSWR from "swr";
-import { Input } from "@/components/ui/input";
+import useSWR, { useSWRConfig } from "swr";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cancelTakeoffJob, fetchTakeoffActivityCenter, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/takeoff/client";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
-import { fetchItemLine } from "@/lib/takeoff/item-table-client";
-import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_FILE, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import {
@@ -17,11 +14,13 @@ import {
   type PlanAttempt,
   type PlanSheet,
   type PlanSheetRow,
-  type ReadingProposal,
 } from "@/lib/takeoff/plan-sheet";
-import { takeoffItemDetailHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { HandAnalysisOpenControl } from "./HandAnalysisOpenControl";
-import { EntryDialog } from "./item-table/EntryDialog";
+import { PlanReadingProposal } from "./PlanReadingProposal";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { TakeoffZoneShown } from "./takeoff-zone-shown";
+import { WaitingReading } from "./WaitingReading";
 import { PlanReadingDialog } from "./PlanReadingDialog";
 import { useTakeoffActivityFeed, useFollowTakeoffActivity, viewerOfKey } from "./useTakeoffActivityFeed";
 import { TakeoffJobActions, TakeoffJobResumeDetails, type ActionKind } from "./TakeoffJobActions";
@@ -117,107 +116,6 @@ function AttemptDetails({
   );
 }
 
-function Proposal({
-  projectId,
-  row,
-  proposal,
-  refresh,
-}: {
-  projectId: string;
-  row: PlanSheetRow;
-  proposal: ReadingProposal;
-  refresh: () => void;
-}) {
-  const [line, setLine] = useState<ItemTableResponseLine | null>(null);
-  const [message, setMessage] = useState("");
-  const partial = row.pageCount === null || proposal.pages.length < row.pageCount;
-  const [total, setTotal] = useState("");
-  const [verifying, setVerifying] = useState(false);
-  const number = Number(total.trim().replace(",", "."));
-  async function review() {
-    try {
-      const current = await fetchItemLine(projectId, proposal.itemId, true);
-      if (current.canReview) {
-        setLine(current.line);
-        setVerifying(partial);
-      } else setMessage("Vous n’avez pas accès à la saisie de ce poste.");
-    } catch {
-      setMessage("La lecture du poste a échoué. Réessayez.");
-    }
-  }
-  const prior = line?.readings.find((r) => r.planKey === row.key);
-  return (
-    <li>
-      {proposal.label} · {proposal.quantity ?? "Quantité à vérifier"} {proposal.unit}
-      <span> · Pages {proposal.pages.join(", ")}</span>
-      <Link
-        className="underline"
-        href={takeoffItemDetailHref({
-          projectId,
-          itemId: proposal.itemId,
-          planKey: row.key,
-          jobId: proposal.jobId,
-          answerId: proposal.id,
-        })}
-      >
-        Vérifier cette lecture du poste
-      </Link>
-      {proposal.quantity !== null && proposal.unit && (
-        <Button variant="link" size="sm" onClick={() => void review()}>
-          Retenir cette proposition
-        </Button>
-      )}
-      {line && verifying && (
-        <div>
-          {prior?.entry && (
-            <p>
-              Dernière saisie sur ce plan · {prior.entry.quantity} {prior.entry.unit}
-            </p>
-          )}
-          {prior?.answer?.quantity && (
-            <p>
-              Lecture en vigueur · {prior.answer.quantity.quantity} {prior.answer.quantity.unit}
-            </p>
-          )}
-          <label>
-            Total de ce poste sur le plan, toutes pages comprises
-            <Input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} />
-          </label>
-          <p>La proposition porte sur une partie des pages. Incluez les autres pages dans le total à retenir.</p>
-          <Button
-            size="sm"
-            disabled={!total.trim() || !Number.isFinite(number) || number <= 0}
-            onClick={() => setVerifying(false)}
-          >
-            Vérifier le total
-          </Button>
-        </div>
-      )}
-      {line && !verifying && proposal.quantity !== null && proposal.unit && (
-        <EntryDialog
-          projectId={projectId}
-          viewScope={{ kind: "plan", planKey: row.key }}
-          fixedPlan={row.key}
-          values={[{ line, quantity: partial ? number : proposal.quantity, unit: proposal.unit }]}
-          initial={{
-            planKey: row.key,
-            category: "documented_calculation",
-            note: `Relecture de ${row.name} · réponse ${proposal.id}`,
-          }}
-          onClose={() => setLine(null)}
-          onRefused={() => false}
-          onFinished={(result) => {
-            setLine(null);
-            setMessage(result.applied.length ? "Quantité enregistrée." : "Le poste a changé. Vérifiez la proposition.");
-            refresh();
-          }}
-        />
-      )}
-      {message && <p role="status">{message}</p>}
-    </li>
-  );
-}
-
 export function TakeoffPlanSheet({
   projectId,
   viewerKey,
@@ -233,6 +131,8 @@ export function TakeoffPlanSheet({
 }) {
   const router = useRouter();
   const search = useSearchParams();
+  const zoneShown = useContext(TakeoffZoneShown);
+  const { mutate } = useSWRConfig();
   const [dialog, setDialog] = useState<{ rows: PlanSheetRow[]; openedWith: PlanSheet; title: string; all: boolean } | null>(() => {
     if (!canLaunch) return null;
     const selection = search.get("relire");
@@ -262,6 +162,7 @@ export function TakeoffPlanSheet({
     busy,
     refresh: () => startTransition(() => router.refresh()),
   });
+  const canLaunchPrepared = canLaunch && sheet.rows.some((row) => row.confirmed);
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
   const returnedFile = search.get(PLAN_REVIEW_RETURN_FILE);
   useEffect(() => {
@@ -290,7 +191,7 @@ export function TakeoffPlanSheet({
         <h2 className="text-lg font-semibold" id="plans-metre-titre">
           Plans du métré
         </h2>
-        {canLaunch && sheet.rows.length > 0 && (
+        {canLaunchPrepared && (
           <Button
             variant="outline"
             size="sm"
@@ -300,6 +201,11 @@ export function TakeoffPlanSheet({
           </Button>
         )}
       </header>
+      {sheet.held && !zoneShown && <WaitingReading projectId={projectId} requestId={sheet.held.requestId}
+        held={sheet.held} waiting={null} onRequestChanged={() => router.refresh()} />}
+      {sheet.rows.length > 0 && (!canLaunch || sheet.rows.some((row) => !row.confirmed)) && (emptyAction ??
+        (sheet.canPrepare && <Link className={buttonVariants({ variant: "primary" })}
+          href={affaireTakeoffZoneHref(projectId, { openOptions: true })}>Préparer le métré</Link>))}
       {notice && <p role="status">{notice}</p>}
       {!sheet.rows.length ? (
         <>
@@ -374,12 +280,17 @@ export function TakeoffPlanSheet({
                           <summary>Propositions ({row.proposals.length})</summary>
                           <ul>
                             {row.proposals.map((p) => (
-                              <Proposal
+                              <PlanReadingProposal
                                 key={p.id}
                                 projectId={projectId}
                                 row={row}
                                 proposal={p}
-                                refresh={() => router.refresh()}
+                                refresh={() => {
+                                  void mutate((key) => Array.isArray(key) && (
+                                    (key[0] === "item-table" && key[1] === viewerKey && key[2] === projectId) ||
+                                    (key[0] === "item-history" && key[1] === projectId && key[2] === p.itemId)));
+                                  router.refresh();
+                                }}
                               />
                             ))}
                           </ul>
@@ -441,7 +352,7 @@ export function TakeoffPlanSheet({
                             {send.sendAction === "redistribute" ? "Redistribuer" : "Envoyer ce plan au devis"}
                           </Button>
                         )}
-                        {canLaunch && (
+                        {canLaunchPrepared ? (
                           <Button
                             variant="outline"
                             size="sm"
@@ -449,7 +360,9 @@ export function TakeoffPlanSheet({
                           >
                             {title}
                           </Button>
-                        )}
+                        ) : (!review && !send && <span className="text-sm text-muted-foreground">
+                          {sheet.canPrepare || emptyAction ? "La lecture attend la préparation du métré." : "La lecture est réservée aux membres habilités."}
+                        </span>)}
                         {!sheet.handOffered ? null : row.hand?.state === "analysed" && row.hand.job_id ? (
                           <Link
                             className={buttonVariants({ variant: "link", size: "sm" })}

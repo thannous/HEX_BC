@@ -31,6 +31,24 @@ export async function levelPdf(upper: boolean, denominator = 50) {
   }
   for (const [i, name] of ["Atelier", "Local commun", "Hall central", "Escalier"].entries())
     page.drawText(name, { font, x: 188 + 16 * i + dx, y: 205 + 38 * i + dy, size: 8 });
+  for (const [i, name] of ["EP.2 PVC DN 80", "EV.3 Ø100"].entries()) {
+    const x = 420 + i * 160 + dx + (upper && i === 0 ? 45 : 0),
+      y = 450 + i * 40 + dy;
+    const color = i === 0 ? rgb(0.8, 0, 0.65) : rgb(0, 0, 0);
+    for (const [a, b] of [
+      [15, 15],
+      [6, 1],
+      [1, 6],
+    ]) {
+      page.drawLine({
+        start: { x, y },
+        end: { x: x + a, y: y + b },
+        color,
+        thickness: 0.6,
+      });
+    }
+    page.drawText(name, { font, x: x + 18, y: y + 15, size: 7 });
+  }
   page.pushOperators(popGraphicsState());
   page.drawText(upper ? "Niveau R+2" : "Niveau R+1", { font, x: 900, y: 95, size: 12 });
   page.drawText("Echelle 1/" + denominator, { font, x: 900, y: 75, size: 10 });

@@ -4,6 +4,10 @@ import type { PlanReadingChoices } from "./plan-reading-choices";
 import type { TakeoffObjective } from "./preparation";
 import type { HandAnalysisPlan } from "./hand-analysis-contracts";
 
+import type { TakeoffRequestActivity } from "./request-activity-contracts";
+
+export type HeldReading = { reason: TakeoffRequestActivity["reason"]; action: NonNullable<TakeoffRequestActivity["action"]> };
+
 export type PlanAttempt = {
   id: string;
   anchor?: PlanAnchor | null;
@@ -44,6 +48,7 @@ export type PlanSheetRow = {
   proposals: ReadingProposal[];
 };
 export type PlanSheet = {
+  held?: HeldReading & { requestId: string };
   planSetId: string | null;
   revision: number | null;
   objective: TakeoffObjective;

@@ -3,9 +3,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { PlanReadingDialog } from "./PlanReadingDialog";
 import type { PlanAttempt, PlanSheet, PlanSheetRow } from "@/lib/takeoff/plan-sheet";
 
-const { launch, receipt } = vi.hoisted(() => ({
+const { launch, receipt, payer } = vi.hoisted(() => ({
   launch: vi.fn(),
   receipt: vi.fn(),
+  payer: { personal: false },
 }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   relaunchTakeoffAction: launch,
@@ -20,13 +21,15 @@ vi.mock("@/lib/auth/user-context", () => ({
 vi.mock("./useTakeoffPaymentSettings", () => ({
   useTakeoffPaymentSettings: () => ({
     ready: true,
-    choice: { source: "chatgpt_plan" },
+    choice: payer.personal ? { source: "personal_api_key", expectedConnectionId: "clé-fictive", expectedMaxCostCents: 25 }
+      : { source: "chatgpt_plan", expectedConnectionId: "forfait-fictif" },
     value: { source: "chatgpt_plan" },
   }),
 }));
 vi.mock("./TakeoffPaymentFields", () => ({ TakeoffPaymentFields: () => null }));
 afterEach(() => {
   cleanup();
+  payer.personal = false;
   sessionStorage.clear();
   localStorage.clear();
   vi.clearAllMocks();
@@ -256,4 +259,28 @@ it("conserve la demande vue à l’ouverture et propose de rouvrir après la rel
   expect(done).not.toHaveBeenCalled();
   expect(button).toBeDisabled();
   expect(screen.getByRole("button", { name: "Rouvrir la lecture" })).toBeEnabled();
+});
+
+
+it("réessaie le contenu initial après rechargement même quand les pages, le plan, la consigne et le paiement ont changé", async () => {
+  const props = { projectId: plan, all: false, title: "Relancer ce plan", onClose: vi.fn(), onDone: vi.fn() };
+  launch.mockRejectedValueOnce(new Error("réponse perdue"));
+  const first = render(<PlanReadingDialog {...props} rows={[row]} sheet={sheet} />);
+  fireEvent.click(screen.getByRole("button", { name: "Confirmer la lecture" }));
+  await screen.findByText(/Le reçu de la lecture est indisponible/);
+  const original = launch.mock.calls[0][0];
+  first.unmount();
+  payer.personal = true;
+  const other = { ...row, id: item, attempts: [], pages: [3] };
+  render(<PlanReadingDialog {...props} rows={[other]} sheet={{ ...sheet, predecessor: plan }} />);
+  fireEvent.change(screen.getByLabelText(/Consigne du chiffreur/), { target: { value: "Autre consigne" } });
+  expect(screen.getByText(/Les choix affichés diffèrent/)).toBeVisible();
+  receipt.mockResolvedValue({ ok: true, data: null });
+  fireEvent.click(screen.getByRole("button", { name: "Retrouver le reçu" }));
+  await screen.findByText(/Aucun reçu/);
+  expect(launch).toHaveBeenCalledTimes(1);
+  launch.mockResolvedValueOnce({ ok: true, data: { outcome: "replayed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Réessayer la demande initiale" }));
+  await waitFor(() => expect(props.onDone).toHaveBeenCalledOnce());
+  expect(launch.mock.calls[1][0]).toEqual(original);
 });
