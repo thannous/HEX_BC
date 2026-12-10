@@ -237,7 +237,7 @@ describe("Recherche de symboles par exemple", () => {
       await screen.getByRole("button", "Retenir le comptage vérifié (10 u)", { exact: true }).click();
       const retention = screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
       await expect(retention).toContainText("Comptage vérifié · 10 u");
-      await expect(retention).toContainText("Écart à la DPGF · 2 u");
+      await expect(retention).toContainText("Écart à la DPGF · 2 u de plus · +25 %");
       const retain = retention.getByRole("button", "Retenir cette mesure", { exact: true });
       await expect(retain).toBeDisabled();
       await retention.getByRole("checkbox", /écart/i).check();

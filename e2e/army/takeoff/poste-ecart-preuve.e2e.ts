@@ -59,7 +59,7 @@ describe("Preuve d’un écart DPGF", () => {
       const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
       await expect(evidence.getByRole("heading", label, { exact: true })).toBeVisible();
       for (const [term, value] of [["Mesuré sur plan", "3 u"], ["Prévu à la DPGF", "1 u (réf. 3.1.2)"],
-        ["Écart", "2 u de plus (+200 %)"], ["Quantité retenue", "À décider"]]) {
+        ["Écart", "2 u de plus · +200 %"], ["Quantité retenue", "À décider"]]) {
         await expect(await posteFigure(browser, term)).toBeVisible();
         await expect(await posteFigure(browser, term)).toHaveText(value);
       }

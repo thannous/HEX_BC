@@ -1,6 +1,6 @@
 import { sameTakeoffDpgfUnit } from "./dpgf-unit";
 import type { ItemTableLine } from "./item-table";
-import { formatItemPercent, formatItemQuantity } from "./item-table-labels";
+import { describeDpgfGap, formatItemPercent, formatItemQuantity } from "./item-table-labels";
 
 /**
  * What the takeoff measured on the plans, set beside what the DPGF planned, in Affaire → Métrés (TI-775): the plan
@@ -87,8 +87,12 @@ export function hasItemGapToExamine(line: Pick<ItemTableLine, "gap">, comparison
 
 /** « 10 m de plus », « 20 m de moins », « Aucun écart »: the quantity first. */
 export function describeItemGap(gap: NonNullable<ItemComparison["gap"]>) {
-  if (gap.quantity === 0) return "Aucun écart";
-  return `${formatItemQuantity(Math.abs(gap.quantity), gap.unit)} de ${gap.quantity > 0 ? "plus" : "moins"}`;
+  return describeDpgfGap(gap.quantity, gap.unit, null);
+}
+
+/** The gap whole, « 10 m de plus · +100 % », as the table's « Écart » column and the poste's detail say it. */
+export function describeItemGapFigure(gap: NonNullable<ItemComparison["gap"]>) {
+  return describeDpgfGap(gap.quantity, gap.unit, gap.percent);
 }
 
 /** The gap's percentage, said after its quantity; null without a DPGF quantity to divide by, or without a gap. */

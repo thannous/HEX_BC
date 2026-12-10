@@ -644,8 +644,8 @@ describe("TakeoffItemTable", () => {
     // The quantity to retain above 1 % of the DPGF and the anomaly keep the line out of the acceptance: said in the
     // reasons and, for when « Motifs » folds, under the designation with how many reasons more; a remark is not.
     const blockedBy = (label: string) => within(row(label)).getByRole("rowheader");
-    expect(cellUnder("Évacuation EU", "Motifs")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(\+6 ml, \+\d/);
-    expect(blockedBy("Évacuation EU")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(\+6 ml, \+\d/);
+    expect(cellUnder("Évacuation EU", "Motifs")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(6 ml de plus · \+\d/);
+    expect(blockedBy("Évacuation EU")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(6 ml de plus · \+\d/);
     expect(cellUnder("Évier", "Motifs")).toHaveTextContent("Hypothèse");
     expect(blockedBy("Évier")).toHaveTextContent(/Hypothèse( · \d+ autres? motifs?)?$/);
     // The row's header is the designation alone: each cell of the row is not announced with the reason.
@@ -875,8 +875,8 @@ describe("TakeoffItemTable", () => {
     const retainedGap = /Quantité à retenir : écart à la DPGF à vérifier/;
     // Read 10 m, corrected to 20 m: no gap on the reading, but the quantity to retain is 10 m over the DPGF.
     await waitFor(() => expect(cell("en hausse", "Écart")).toHaveTextContent(/^Aucun écartExaminer l’écart$/));
-    expect(cellUnder("en hausse", "Motifs")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (+10 m, +100 %)");
-    expect(within(row("en hausse")).getByRole("rowheader")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (+10 m, +100 %)");
+    expect(cellUnder("en hausse", "Motifs")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (10 m de plus · +100 %)");
+    expect(within(row("en hausse")).getByRole("rowheader")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (10 m de plus · +100 %)");
     // Read 20 m, corrected to 10 m: the reading is 10 m over the DPGF, said neutrally; nothing to retain is out of line.
     expect(cell("en baisse", "Écart")).toHaveTextContent(/^10 m de plus · \+100 %Examiner l’écart$/);
     expect(row("en baisse")).not.toHaveTextContent(retainedGap);
@@ -933,7 +933,7 @@ describe("TakeoffItemTable", () => {
     expect(cell("Mesuré sur plan")).toHaveTextContent(/^À vérifier$/);
     // No gap on a reading to verify; the quantity entered, 18 u against 4 u, is the one to examine.
     expect(cell("Écart")).toHaveTextContent(/^—Examiner l’écart$/);
-    expect(cellUnder("Robinet", "Motifs")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (+14 u, +350 %)");
+    expect(cellUnder("Robinet", "Motifs")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (14 u de plus · +350 %)");
   });
 
   it("says the retained quantity holds the poste's vertical part, and not when a whole-affaire entry replaces it", async () => {
