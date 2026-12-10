@@ -1,4 +1,4 @@
-import type { NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { SegmentIndex, boxContains, distanceToSegment, type Point } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
@@ -9,10 +9,20 @@ import { runLabelTargets } from "@/lib/takeoff/vectors/pipe-callouts";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
 import { runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
-import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabulary";
+import { foldSubNetwork, isRectangularNotation, subNetworkOfLabel, type PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 export const fitsNetwork = (run: Pick<Run, "network" | "candidates">, network: NetworkCode | null) => network === null || run.network === network
   || run.candidates.includes(network) || (run.network !== null && commonNetwork([run.network, network]) === run.network);
+
+/**
+ * Whether a label's size may be a run's (lot 1 of the air ducts): an air duct's run takes an air label, or a size
+ * printed without a network that is no DN (« 400x200 », « Ø 200 »); a pipe's run, or a run of no network, never takes
+ * an air label nor a rectangular section.
+ */
+export function sizeFitsRun(label: Pick<PipeLabel, "network" | "notation">, run: Pick<Run, "network">) {
+  if (isAirNetwork(run.network)) return label.network === null ? label.notation !== null && label.notation !== "DN" : isAirNetwork(label.network);
+  return !isAirNetwork(label.network) && !isRectangularNotation(label.notation);
+}
 
 export type Attachment = { block: LabelBlock; t: number; ambiguousLeader: boolean };
 
@@ -44,7 +54,8 @@ export function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels:
     const heldTint = block.heldTint;
     const accepts = (id: number, style?: number) =>
       (!target || (style === undefined ? runs[id].styles : [style]).some(pen => target.groups.includes(groupOf[pen])))
-      && (block.label.network !== null || runs[id].network === null) && fitsNetwork(runs[id], block.label.network)
+      && (block.label.network !== null || runs[id].network === null || isAirNetwork(runs[id].network))
+      && fitsNetwork(runs[id], block.label.network) && sizeFitsRun(block.label, runs[id])
       && (!heldTint || ownNetworkRun(runs[id], block.label.network));
     const tips = heldTint ? [heldTint.tip] : target ? [target.tip] : traceLeaderTips(block, leaders, "size").flatMap(({ tip, subpathJoins }) => {
       // Two separately printed arrows can meet on the pipe. Following the second arrow backwards

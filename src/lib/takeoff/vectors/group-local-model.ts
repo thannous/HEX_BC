@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { NETWORK_CODES, NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { NETWORKS, PIPE_NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { GROUP_DECISIONS_DEVELOPER } from "@/lib/takeoff/vectors/group-decisions";
 import { groupJson, OTHER_ANSWERS, type CandidateEvidence, type PageEvidence } from "@/lib/takeoff/vectors/group-evidence";
 import { classOfAnswer, horsListeProposal, rejectsModelNetwork } from "@/lib/takeoff/vectors/group-rules";
@@ -70,7 +70,7 @@ export function readLocalModelEntries(value: unknown): LocalModelEntries | null 
 /** The answers offered, with the plan's codes and legend rows that lead to each network (measured wording). */
 export function localModelChoices(evidence: Pick<PageEvidence, "plan_codes" | "legend_blocks">) {
   return [
-    ...NETWORK_CODES.map((code) => {
+    ...PIPE_NETWORK_CODES.map((code) => {
       const codes = evidence.plan_codes.filter((entry) => entry.class === code).map((entry) => `${entry.code} (${entry.count} libellés)`);
       const rows = evidence.legend_blocks.flatMap((block) => block.rows.filter((row) => row.samples.some((sample) => sample.keywordClass === code))
         .map((row) => `« ${row.texts.join(" ")} »`));

@@ -1,0 +1,85 @@
+import { isAirNetwork } from "@/lib/takeoff/trade-keys";
+import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
+import { BAND_MAX_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
+import type { BandTolerance, Run } from "@/lib/takeoff/vectors/run-bundling";
+import { isDuctSectionLabel } from "@/lib/takeoff/vectors/vocabulary";
+
+// The air ducts' measure (lot 1, docs/metier/regles-metre.md « Gaines d’air »): a duct is drawn as its two edges (with
+// its joints across them, sometimes its axis), or as a filled outline, a whole section wide; it is measured at its axis,
+// as a pipe is. Only the band its strokes are bundled in, and the meeting of two ducts at an elbow or a tee, differ
+// from a pipe's (run-bundling.ts, measure.ts).
+
+const PT_PER_MM = 72 / 25.4;
+/** The band of a page whose ducts print no section, or of a page without a scale: the hand tool's widest pair (36 pt). */
+export const DUCT_BAND_FALLBACK_PT = 36;
+/** The widest band a duct takes, whatever its section (1 inch): a wider pair of strokes is two things. */
+const DUCT_BAND_MAX_PT = 72;
+/** A duct is drawn a little wider than its section: its pen, and the insulation or the flange a drawing may add. */
+const DUCT_DRAWN_MARGIN = 1.15;
+const DUCT_PEN_PT = 2;
+
+/**
+ * The band an air duct's strokes are bundled in: the widest duct the page's labels print (a section's width, a round
+ * duct's diameter) at the page's scale, with its margin, never narrower than a pipe's. Without a printed size or a
+ * scale, DUCT_BAND_FALLBACK_PT. The page's widest duct sets it for all its ducts: two ducts side by side, a narrow one
+ * beside a wide one, may then be one band (a limit of lot 1, said in regles-metre.md).
+ */
+export function airDuctBand(labels: readonly LabelBlock[], denominator: number | null): BandTolerance {
+  const widest = Math.max(0, ...labels.flatMap(({ label }) => (label.dn !== null && (isAirNetwork(label.network) || isDuctSectionLabel(label))
+    ? [label.dn] : [])));
+  if (denominator === null || denominator <= 0 || widest === 0) return { gap: DUCT_BAND_FALLBACK_PT, width: DUCT_BAND_FALLBACK_PT };
+  const width = Math.min(DUCT_BAND_MAX_PT, Math.max(BAND_MAX_PT, (widest / denominator) * PT_PER_MM * DUCT_DRAWN_MARGIN + DUCT_PEN_PT));
+  return { gap: width, width };
+}
+
+/** Where two axes cross, or null when they are parallel within 30°. */
+function crossing(left: Run, right: Run) {
+  const det = left.n.x * right.n.y - left.n.y * right.n.x;
+  if (Math.abs(det) < Math.sin(Math.PI / 6)) return null;
+  return { x: (left.offset * right.n.y - right.offset * left.n.y) / det, y: (left.n.x * right.offset - right.n.x * left.offset) / det };
+}
+
+/**
+ * Two air ducts of one network meeting at an elbow or a tee, measured to the crossing of their axes (regles-metre.md
+ * « Gaines d’air »): a duct whose end lies within half the other's width (and a little more) of that crossing, the
+ * crossing within the other's extent, ends at it. At an elbow both ends move there (a band of two edges overshoots it
+ * by half a width on each leg, its outer edge's corner); at a tee only the branch's does (it stops on the main's
+ * edge). A duct the crossing lies inside of (the main, or two ducts crossing at two heights) keeps its ends. Pipes,
+ * and ducts of two networks, are left as they are.
+ */
+export function joinDuctEnds(runs: readonly Run[]): Run[] {
+  const ends = runs.map((run) => ({ a: run.a, b: run.b, moveA: Number.POSITIVE_INFINITY, moveB: Number.POSITIVE_INFINITY }));
+  const ducts = runs.flatMap((run, id) => (isAirNetwork(run.network) ? [id] : []));
+  for (const id of ducts) {
+    const run = runs[id];
+    for (const otherId of ducts) {
+      const other = runs[otherId];
+      if (otherId === id || other.network !== run.network) continue;
+      const at = crossing(run, other);
+      if (!at) continue;
+      const slack = RUN_GAP_PT + 0.25 * Math.max(run.width, other.width);
+      const station = at.x * other.u.x + at.y * other.u.y;
+      if (station < other.a - run.width / 2 - slack || station > other.b + run.width / 2 + slack) continue;
+      const t = at.x * run.u.x + at.y * run.u.y;
+      const reach = other.width / 2 + slack;
+      const end = ends[id];
+      // Only the end nearer the crossing may move, when it lies within reach; the nearer of two crossings wins.
+      const fromA = Math.abs(t - run.a), fromB = Math.abs(t - run.b);
+      if (fromA <= fromB) {
+        if (fromA <= reach && fromA < end.moveA) {
+          end.a = t;
+          end.moveA = fromA;
+        }
+      } else if (fromB <= reach && fromB < end.moveB) {
+        end.b = t;
+        end.moveB = fromB;
+      }
+    }
+  }
+  return runs.map((run, id) => {
+    const { a, b } = ends[id];
+    // A duct too short for both its ends to move apart keeps them.
+    if (b <= a) return run;
+    return a === run.a && b === run.b ? run : { ...run, a, b, breaks: run.breaks.filter((value) => value > a && value < b) };
+  });
+}

@@ -14,6 +14,7 @@ import {
 import { quantityReductionTargetSchema, type QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { quantityEntryError, quantityEntryNote, quantityEntrySchema } from "@/lib/takeoff/quantity-entry";
 import { pruneJustification, verificationError, verificationJustificationSchema } from "@/lib/takeoff/rules/verification";
+import { AIR_DUCT_EVIDENCE_PATCH_ERROR, isAirDuctEvidence } from "@/lib/takeoff/vectors/alternatives";
 
 const takeoffItemPatchFieldSchema = z
   .object({
@@ -69,11 +70,13 @@ export const takeoffItemBatchPatchSchema = z
 
 export const TAKEOFF_ITEM_CONCURRENCY_ERROR =
   "Conflit de concurrence: l'item a été modifié depuis votre dernière lecture.";
+export { AIR_DUCT_EVIDENCE_PATCH_ERROR } from "@/lib/takeoff/vectors/alternatives";
 
 type TakeoffItemPatchCurrent = Pick<
   TakeoffJobItem,
   Exclude<keyof TakeoffItemPatchField, "quantity_entry" | "reduction_target"> | "updated_at"
-> & Pick<TakeoffJobItem, "rule_results" | "rules_stale" | "rules_evaluated_at" | "quantity_entered_by" | "quantity_entry_category" | "quantity_entry_note">;
+> & Pick<TakeoffJobItem, "rule_results" | "rules_stale" | "rules_evaluated_at" | "quantity_entered_by" | "quantity_entry_category" | "quantity_entry_note">
+  & { metadata?: unknown };
 
 /**
  * Whether the request changes an input the rules read, as enforce_authenticated_takeoff_item_fields compares them
@@ -119,6 +122,10 @@ export function prepareTakeoffItemPatch(input: {
 
   if (currentItem.updated_at !== entry.updated_at) {
     return { success: false, error: TAKEOFF_ITEM_CONCURRENCY_ERROR };
+  }
+  // An air duct's length is evidence only (lot 1 of the air ducts): it stays excluded and unaccepted.
+  if (isAirDuctEvidence(currentItem) && (fields.is_excluded === false || fields.is_verified === true)) {
+    return { success: false, error: AIR_DUCT_EVIDENCE_PATCH_ERROR };
   }
   const equipped = requiresEquippedSurface({ designation: fields.designation ?? currentItem.designation,
     unit: fields.unit ?? currentItem.unit, rule_results: currentItem.rule_results });

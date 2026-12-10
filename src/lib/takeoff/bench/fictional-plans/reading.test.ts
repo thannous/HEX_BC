@@ -12,7 +12,7 @@ import { runVectorBench, type VectorReadingSummary } from "@/lib/takeoff/bench/v
 import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 import { classifyVectorGroups, decisionsOfOutcome } from "@/lib/takeoff/vectors/group-decisions-server";
-import { vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
+import { AIR_DUCT_CATEGORY, vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 
 // What the vector reading does today with the sheets of the fictional plumbing set (TI-747), by keywords alone and
@@ -200,6 +200,33 @@ describe("the vector reading of the fictional plumbing set", () => {
     const { reading, score } = sheet("calques");
     expect(reading.mode).toBe("layers");
     expectRead("calques", ["EF DN 22", "ECS DN 16", "EU DN 100"]);
+    expect(score.false_positives).toEqual([]);
+  });
+
+  // Air ducts, lot 1: each duct once at its axis within ±10 % of the generator's length, as evidence only (never a
+  // scored key, never at high confidence), and the pipes beside them as before.
+  it.each([
+    ["gaines-rectangulaires", ["EF DN 22", "ECS DN 16", "EU DN 100"]],
+    ["gaines-circulaires", ["EF DN 22"]],
+  ])("measures the air ducts of « %s » once at their axis, as evidence beside unchanged pipes", (name, pipes) => {
+    const { entry, score, run } = sheet(name);
+    const ducts = entry.ducts ?? [];
+    expect(ducts.length).toBeGreaterThan(0);
+    const lines = run.items.map((item, index) => ({ item, doubts: run.item_doubts?.[index] ?? [] }))
+      .filter(({ item }) => item.category === AIR_DUCT_CATEGORY);
+    expect(lines).toHaveLength(ducts.length);
+    for (const duct of ducts) {
+      const found = lines.filter(({ item }) => item.designation.split(" ")[0] === duct.network && item.designation.endsWith(duct.section));
+      expect(found.map(({ item }) => item.designation), `${duct.label}`).toHaveLength(1);
+      const [{ item, doubts }] = found;
+      expect(Math.abs(item.quantity - duct.length_m) / duct.length_m, `${duct.label}: ${item.quantity} m read`).toBeLessThanOrEqual(0.1);
+      expect(item.confidence, duct.label).toBeLessThan(0.8);
+      expect(doubts, duct.label).toContain("AIR_DUCT_EVIDENCE");
+      expect(doubts, duct.label).not.toContain("AIR_DUCT_WIDTH_MISMATCH");
+    }
+    expect(score.out_of_score_items.filter((item) => item.reason === "evidence_only")).toHaveLength(ducts.length);
+    expectRead(name, pipes);
+    expect(score.keys).toHaveLength(pipes.length);
     expect(score.false_positives).toEqual([]);
   });
 

@@ -231,15 +231,20 @@ describe("Decisions candidate filter (TI-704, group-decisions.ts selectDecisionC
     const id = (color: string, width = 0.5) => model.groups[groupIndex(model, color, width)].id;
     expect([...sent].sort()).toEqual([id(NETWORK_RED), id(NETWORK_PALE), id(NETWORK_TEAL)].sort());
     const reasons = filteredReasons(model, selection);
-    expect(reasons.get(id(AIR_BLUE, 0.57))).toBe("air_duct");
+    // Air ducts, lot 1: a duct in the exact ink of an air row is classed by the legend (measured as evidence, never
+    // asked); its tints are no legend ink and stay filtered.
+    expect(reading.groups[groupIndex(model, AIR_BLUE, 0.57)]).toMatchObject({ class: "AN", source: "legend" });
+    expect(reasons.has(id(AIR_BLUE, 0.57))).toBe(false);
     expect(reasons.get(id(AIR_BLUE_TINT))).toBe("air_duct");
     expect(reasons.get(id(AIR_RED_TINT))).toBe("air_duct");
     expect(reasons.get(id(GREY, 1))).toBe("grey");
     expect(reasons.get(id("#000000", 0.3))).toBe("grey");
     expect(reasons.get(id("pattern", 0.2))).toBe("pattern");
     expect(reasons.get(id(GREEN))).toBe("legend_sample");
-    // The air legend's own samples (AN, AEX, AS at 0.5) are legend samples too, never sent.
-    for (const color of [AIR_BLUE, AIR_RED, AIR_CYAN]) expect(["legend_sample", "air_duct"]).toContain(reasons.get(id(color)));
+    // The air legend's own samples (AN, AEX, AS at 0.5) are classed by their rows, never sent (the measure leaves the
+    // legend's box out).
+    expect([AIR_BLUE, AIR_RED, AIR_CYAN].map((color) => reading.groups[groupIndex(model, color)].class)).toEqual(["AN", "AEX", "AS"]);
+    for (const color of [AIR_BLUE, AIR_RED, AIR_CYAN]) expect(sent.has(id(color))).toBe(false);
     // Filtered groups stay « à revoir »: no class, and counted by the reading as before.
     for (const entry of selection.filtered) expect(reading.groups[entry.group].class).toBeNull();
     expect(reading.counts.to_review).toBe(selection.eligible + selection.filtered.length);
@@ -301,8 +306,8 @@ describe("Decisions candidate filter (TI-704, group-decisions.ts selectDecisionC
     expect(loneSent.has(first.model.groups[groupIndex(first.model, AIR_BLUE, 0.57)].id)).toBe(true);
     expect(loneSelection.filtered.some((entry) => entry.reason === "air_duct")).toBe(false);
 
-    // Two air codes (AN, AEX): a band pipe classed on its tinted fill keeps its outline in the air blue; a short run of
-    // pipe beside its label is no legend sample; the duct in the air red is filtered.
+    // Two air codes (AN, AEX): a short run of pipe beside its label is no legend sample and is asked; an outline in the
+    // exact air blue and the duct in the exact air red are classed by their rows (air ducts, lot 1), never asked.
     const rows = [legendRow("AN", 0, [AIR_BLUE]), legendRow("AEX", 1, [AIR_RED])];
     const fill = "#8080ff";
     const strokes: Stroke[] = [...rows.flatMap((row) => row.strokes), ...long(fill, 300, 700, { width: 2 }), ...long(AIR_BLUE, 305, 700, { width: 0.3 }),
@@ -312,9 +317,10 @@ describe("Decisions candidate filter (TI-704, group-decisions.ts selectDecisionC
     const { model, reading } = prepared(extraction, new Map<string, VectorClass>([[fillId, "EF"]]));
     const selection = selectDecisionCandidates(model, reading);
     const sent = new Set(selection.candidates.map((candidate) => candidate.id));
-    expect(sent.has(model.groups[groupIndex(model, AIR_BLUE, 0.3)].id)).toBe(true);
     expect(sent.has(model.groups[groupIndex(model, NETWORK_TEAL)].id)).toBe(true);
-    expect(filteredReasons(model, selection).get(model.groups[groupIndex(model, AIR_RED, 0.57)].id)).toBe("air_duct");
+    expect(reading.groups[groupIndex(model, AIR_BLUE, 0.3)]).toMatchObject({ class: "AN", source: "legend" });
+    expect(reading.groups[groupIndex(model, AIR_RED, 0.57)]).toMatchObject({ class: "AEX", source: "legend" });
+    expect(sent.has(model.groups[groupIndex(model, AIR_BLUE, 0.3)].id)).toBe(false);
   });
 
   it("keeps a short pipe beside its label split into pieces or lines, as beside the label in one piece", () => {

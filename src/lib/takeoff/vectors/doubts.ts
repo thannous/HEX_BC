@@ -1,5 +1,5 @@
 import { CONFIDENCE_DOUBT_CODES, type ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
-import type { NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import { BAND_MAX_PT, type MeasuredNetwork, type NetworkRun } from "@/lib/takeoff/vectors/measure";
@@ -29,6 +29,9 @@ import { foldSubNetwork, subNetworkOfLabel } from "@/lib/takeoff/vectors/vocabul
 // - CLASS_FROM_MODEL: a measured group of class n holds its class from a model;
 // - CLASS_FROM_RULE: a measured group of class n holds its class from a geometric rule (group-rules.ts: same colour,
 //   band, propagation).
+// - AIR_DUCT_EVIDENCE: n is an air duct's network (lot 1: its length is evidence only, never at high confidence);
+// - AIR_DUCT_WIDTH_MISMATCH: n is an air duct's, T has a section, and a run of `mine` drawn as a band strays from it at
+//   the scale (ductWidthMismatch).
 // The three doubts read on the groups (dashes, a model's class, a rule's) are those of the page's network n, on every
 // total of it: a run does not keep the groups its centreline comes from.
 // « More than » is strict: a share exactly at the threshold is no doubt.
@@ -94,6 +97,21 @@ export function twinLength(mine: readonly NetworkRun[], family: readonly Network
   return twin;
 }
 
+const PT_PER_MM = 72 / 25.4;
+/** How far a duct's drawn width may stray from its section at the scale: a quarter of it, and a point for the pens. */
+export const DUCT_WIDTH_TOLERANCE = { share: 0.25, pt: 1 } as const;
+
+/**
+ * AIR_DUCT_WIDTH_MISMATCH: a run of `mine` drawn as a band (its two edges, an outline: 1 pt wide at least) whose width
+ * strays from the section's width at the scale (a rectangle's first side, a round duct's diameter, in mm) by more than
+ * DUCT_WIDTH_TOLERANCE: a section printed in centimetres, its sides swapped, another duct's label, or a wrong scale.
+ */
+function ductWidthMismatch(mine: readonly NetworkRun[], sectionMm: number, denominator: number | null | undefined) {
+  if (!denominator || denominator <= 0) return false;
+  const expected = (sectionMm / denominator) * PT_PER_MM;
+  return mine.some((run) => run.width_pt >= 1 && Math.abs(run.width_pt - expected) > DUCT_WIDTH_TOLERANCE.share * expected + DUCT_WIDTH_TOLERANCE.pt);
+}
+
 /** The doubts of one network total of a reading, in the order of CONFIDENCE_DOUBT_CODES. */
 export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | "groups" | "scale">, total: MeasuredNetwork): ConfidenceDoubtCode[] {
   const sourceRuns = reading.networks?.runs ?? [];
@@ -121,6 +139,9 @@ export function vectorTotalDoubts(reading: Pick<VectorPageReading, "networks" | 
     LABEL_CROSSING_AMBIGUOUS: mine.some((run) => run.reviewDiameterCrossing),
     CLASS_FROM_MODEL: measured.some((group) => isModelSource(group.source)),
     CLASS_FROM_RULE: measured.some((group) => group.source === "rule"),
+    AIR_DUCT_EVIDENCE: isAirNetwork(network),
+    AIR_DUCT_WIDTH_MISMATCH: isAirNetwork(network) && total.dn !== null && ductWidthMismatch(mine, total.dn,
+      total.scale_zone === undefined ? reading.scale.denominator : reading.scale.zones?.[total.scale_zone]?.denominator ?? null),
   };
   return CONFIDENCE_DOUBT_CODES.filter((code) => present[code]);
 }

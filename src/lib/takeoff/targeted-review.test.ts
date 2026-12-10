@@ -4,6 +4,7 @@ import type { ApplyGuardItem } from "@/lib/takeoff/guards";
 import type { TakeoffRuleResult } from "@/lib/takeoff/rules/types";
 import { acceptanceOf, duplicateExclusionReason, targetedReviewLines, zoneCoverageGuidance, zoneOverlapGuidance } from "@/lib/takeoff/targeted-review";
 import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS } from "@/lib/takeoff/hypothesis";
+import { AIR_DUCT_CATEGORY, AIR_DUCT_EVIDENCE_PATCH_ERROR, AIR_DUCT_EXCLUSION_REASON } from "@/lib/takeoff/vectors/alternatives";
 
 // TI-664 L5c, what the targeted review offers on a line. Ways it fails, written before the code:
 // - F1: it lists a line the apply guard neither blocks nor finds uncertain, or misses one it does (an excluded line, a
@@ -285,5 +286,13 @@ describe("zoneOverlapGuidance", () => {
     // With a peer still open, the pair with the peer is the line's to settle as before.
     expect(zoneOverlapGuidance(line({ quantity: 5, rule_results: [duplicate({ overlap_m: 1, partners: [partner({ overlap_m: 1 }), ...overviewCopy] })] })))
       .toMatchObject({ kind: "pair", overlap_m: 1, reduce_to: 4, remove_line: false });
+  });
+});
+
+describe("an air duct's length in the targeted review (air ducts, lot 1)", () => {
+  it("is never accepted, and says why", () => {
+    const duct = line({ is_excluded: true, exclusion_reason: AIR_DUCT_EXCLUSION_REASON, is_verified: false,
+      metadata: { category: AIR_DUCT_CATEGORY, vector: { schema_version: 1, kind: "network", key: "k" } } });
+    expect(acceptanceOf(duct, "C")).toEqual({ enabled: false, reason: AIR_DUCT_EVIDENCE_PATCH_ERROR });
   });
 });

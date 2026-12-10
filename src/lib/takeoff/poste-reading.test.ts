@@ -203,6 +203,21 @@ describe("posteVectorReadings and finishPlanReading", () => {
     expect(unattachedVectorReadings).toEqual([]);
   });
 
+  it("leaves an air duct's length out of the postes, the keys of the page's other lines unchanged (air ducts, lot 1)", () => {
+    const geometry = (network: string) => ({ schema_version: 1, kind: "network", network, material: "acier-galvanise", dn: 400, zone: null, level: null,
+      groups: [], segments_m: [], polygon_m: null, length_m: 3, area_m2: null, transform: null }) as never;
+    const page: VectorPageOutcome = {
+      document: { kind: "plan_file", plan_file_id: "plan-a" }, fileName: "Plan RDC.pdf", page: 7, record: {} as never, error: null,
+      items: [
+        { item: { designation: "AS acier galvanisé 400x200", quantity: 3, unit: "ml", confidence: 0.5, evidence: "Lecture vectorielle", category: "gaine" },
+          doubts: ["AIR_DUCT_EVIDENCE"], geometry: geometry("AS") },
+        { item: { designation: "EF cuivre DN 22", quantity: 5, unit: "ml", confidence: 0.9, evidence: "Lecture vectorielle", category: "réseau" },
+          doubts: [], geometry: geometry("EF") },
+      ],
+    };
+    expect(posteVectorReadings([page], "plan-a").map((entry) => [entry.key, entry.designation])).toEqual([["plan-a:7:1", "EF cuivre DN 22"]]);
+  });
+
   it("turns a refusal of the merged plan into the plan's explicit error", async () => {
     const reading = await read();
     expect(() => finishPlanReading({ ...reading, fragments: reading.fragments.slice(0, 2) }, ITEMS, []))

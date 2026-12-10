@@ -2,14 +2,14 @@ import { z } from "zod";
 
 import { CALIBRATION_CHECK_HISTORY_LIMIT, calibrationCheckSchema, calibrationLineSchema, storedCoteSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { CROSSING_PREVIEW_LIMIT, SCALE_ZONE_LIMIT, dimensionTolerance, parseCote } from "@/lib/takeoff/vectors/scale";
-import { NETWORK_CODES, MATERIAL_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, NETWORK_CODES, MATERIAL_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { takeoffTextPrintsLevel } from "@/lib/takeoff/page-triage";
 import { CANDIDATE_FILTER_REASONS } from "@/lib/takeoff/vectors/candidate-filter";
 import { pointsToGeometryMetres, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
-import { inheritedBranchEvidence, materialLegendEvidence, pricedSurfaceQuantity, surfaceWording, UNRESOLVED_EXTENT, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, vectorLineConfidence, vectorNetworkName } from "@/lib/takeoff/vectors/items";
+import { AIR_DUCT_CATEGORY, inheritedBranchEvidence, materialLegendEvidence, pricedSurfaceQuantity, surfaceWording, UNRESOLVED_EXTENT, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, VECTOR_NETWORK_CATEGORY, vectorLineConfidence, vectorNetworkName } from "@/lib/takeoff/vectors/items";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { OTHER_CLASSES, printedSize, SUB_NETWORK_MAX_LENGTH, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
@@ -343,7 +343,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
         ...(total.reviewExtent && { reviewExtent: true as const }),
         item: {
           designation: total.reviewExtent ? code + " · " + UNRESOLVED_EXTENT : [code, material, size].filter(Boolean).join(" "),
-          quantity: part.quantity, unit: "ml", category: "réseau (lecture vectorielle)", confidence,
+          quantity: part.quantity, unit: "ml", category: isAirNetwork(total.network) ? AIR_DUCT_CATEGORY : VECTOR_NETWORK_CATEGORY, confidence,
           evidence: `Lecture vectorielle : ${count} tronçon${count > 1 ? "s" : ""} d’axe${partOf(index, pipes.length)}, échelle ${scale}.${materialLegendEvidence(part.runs.find(run => run.materialLegend)?.materialLegend)}${inheritedBranchEvidence(part.runs, denominator)}`,
         },
         doubts: [...doubts],
@@ -351,7 +351,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
         ...notation,
       });
     });
-    if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null) {
+    if (total.insulated_m !== null && total.insulated_m >= 0.01 && total.dn !== null && !isAirNetwork(total.network)) {
       const insulated = lengthParts(runs.filter((run) => run.insulated), total.insulated_m, denominator);
       insulated.forEach((part, index) => records.push({
         item: {

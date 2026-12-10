@@ -1,4 +1,4 @@
-import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
+import type { AirNetworkCode, MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
 import { PT_PER_MM, type Pt, type Sheet, type Stroke } from "@/lib/takeoff/bench/fictional-plans/sheet";
 
 // The model of a fictional plumbing plan (TI-747) and how it is drawn. A pipe is its axis, in metres on site, inside
@@ -10,7 +10,8 @@ import { PT_PER_MM, type Pt, type Sheet, type Stroke } from "@/lib/takeoff/bench
 /** A part of the sheet drawn at one scale: `origin` is where the point (0, 0) of its metres lies on paper. */
 export type PlanView = { name: string; scale: number; origin: Pt; frame: readonly [number, number, number, number] };
 
-export const PIPE_STYLES = ["solid", "pdf_dash", "drawn_dash", "cased", "edges_and_core", "outline_and_fill", "insulated_five_strokes"] as const;
+export const PIPE_STYLES = ["solid", "pdf_dash", "drawn_dash", "cased", "edges_and_core", "outline_and_fill", "insulated_five_strokes",
+  "edges_and_joints", "edges_and_axis"] as const;
 export type PipeStyle = (typeof PIPE_STYLES)[number];
 
 /** A label of a pipe: along its run, above or below it (to its left or right on a vertical run), or at the end of a leader. */
@@ -20,6 +21,12 @@ export type PipeTag =
 
 export type TruthKey = { network: NetworkCode; material: MaterialCode; dn: number };
 
+/**
+ * An air duct (lot 1 of the air ducts): no truth key, its length is evidence only, checked against the control file
+ * (dataset.ts `ducts`). Its section as a label prints it (« 400x200 », « Ø 250 »).
+ */
+export type DuctKey = { network: AirNetworkCode; section: string };
+
 export type Pipe = {
   /** What the sheet prints on its labels (« EF - cuivre DN 22 »). */
   label: string;
@@ -27,6 +34,10 @@ export type Pipe = {
   key: TruthKey | null;
   /** Said in the control file of a pipe without key: what the reading should do with it. */
   expected?: string;
+  /** An air duct's network and section: its length goes to the control file's ducts, never to the truth. */
+  duct?: DuctKey;
+  /** Metres left undrawn at the start of the first run: a branch drawn from the main's edge, measured from its axis. */
+  drawnFrom?: number;
   /** Its row of the legend: the code and what it means. Pipes of one code share a row. */
   legend: { code: string; description: string };
   /** Labels of the pipes of another network it is meant to start on (a return loop on the end of its main). */
@@ -82,6 +93,28 @@ function offsetPolyline(line: readonly Pt[], offset: number): Pt[] {
   });
 }
 
+/** A duct's joints (its sections' flanges), one every JOINT_PT points of paper along each segment, away from its corners. */
+const JOINT_PT = 15;
+
+function ductJoints(line: readonly Pt[], band: number): Array<[Pt, Pt]> {
+  const joints: Array<[Pt, Pt]> = [];
+  for (let index = 1; index < line.length; index += 1) {
+    const from = line[index - 1], to = line[index], length = distance(from, to);
+    const ux = (to[0] - from[0]) / length, uy = (to[1] - from[1]) / length;
+    for (let along = JOINT_PT; along < length - band; along += JOINT_PT) {
+      const [x, y] = [from[0] + ux * along, from[1] + uy * along];
+      joints.push([[x - uy * band / 2, y + ux * band / 2], [x + uy * band / 2, y - ux * band / 2]]);
+    }
+  }
+  return joints;
+}
+
+/** The two ends of a band across its axis polyline. */
+function bandCaps(line: readonly Pt[], band: number): Array<[Pt, Pt]> {
+  const left = offsetPolyline(line, band / 2), right = offsetPolyline(line, -band / 2);
+  return [[left[0], right[0]], [left[left.length - 1], right[right.length - 1]]];
+}
+
 /** Dashes along one segment, a dash at each end: `count` dashes of the nominal length fill it with the nominal gaps. */
 function dashes(from: Pt, to: Pt): Array<[Pt, Pt]> {
   const length = distance(from, to);
@@ -127,6 +160,16 @@ export function drawAxis(sheet: Sheet, line: readonly Pt[], pipe: Pick<Pipe, "co
       sheet.polygon([...offsetPolyline(line, band / 2), ...offsetPolyline(line, -band / 2).reverse()],
         { fill: tint(pipe.color, 0.6), stroke: { color: pipe.color, width: 0.5 } });
       break;
+    case "edges_and_joints":
+      // An air duct seen from above: its two edges, its ends and a joint at each flange.
+      sheet.polylines([offsetPolyline(line, band / 2), offsetPolyline(line, -band / 2), ...bandCaps(line, band), ...ductJoints(line, band)],
+        { color: pipe.color, width: 0.5 });
+      break;
+    case "edges_and_axis":
+      // A round duct: its two edges and its axis, dash-dotted in a finer pen.
+      sheet.polylines([offsetPolyline(line, band / 2), offsetPolyline(line, -band / 2)], { color: pipe.color, width: 0.5 });
+      sheet.polyline(line, { color: pipe.color, width: 0.25, dash: [6, 2, 1, 2] });
+      break;
   }
 }
 
@@ -148,7 +191,14 @@ function drawTag(sheet: Sheet, view: PlanView, pipe: Pipe, tag: PipeTag) {
 }
 
 export function drawPipe(sheet: Sheet, view: PlanView, pipe: Pipe) {
-  for (const run of pipe.runs) drawAxis(sheet, run.map((vertex) => toPaper(view, vertex)), pipe);
+  pipe.runs.forEach((run, index) => {
+    let drawn = run;
+    if (index === 0 && pipe.drawnFrom) {
+      const [from, to] = run, share = pipe.drawnFrom / distance(from, to);
+      drawn = [[from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share], ...run.slice(1)];
+    }
+    drawAxis(sheet, drawn.map((vertex) => toPaper(view, vertex)), pipe);
+  });
 }
 
 export function drawPipeTags(sheet: Sheet, view: PlanView, pipe: Pipe) {

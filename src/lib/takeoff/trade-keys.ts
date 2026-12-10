@@ -8,8 +8,28 @@ export const NETWORK_CODES = [
   "EF", "EFA", "ECS", "RECS", "EU", "EV", "EUV", "EUG", "EP", "CS", "COND", "VP", "GAZ", "RIA", "SPK",
   "CHW", "CHW-S", "CHW-R", "HW", "HW-S", "HW-R", "GLY", "GLY-S", "GLY-R",
   "HRC", "HRC-S", "HRC-R", "CW", "CW-S", "CW-R",
+  "AN", "AS", "AR", "AEX", "AREJ", "VMC", "EXD", "AND",
 ] as const;
 export type NetworkCode = (typeof NETWORK_CODES)[number];
+
+/**
+ * The air-duct networks (lot 1 of the air ducts, docs/metier/regles-metre.md « Gaines d’air »): the vector reading
+ * measures their ducts at the axis, as evidence only. No designation of a poste names them yet (their aliases are their
+ * codes alone), and they are never matched to a poste nor sent to an estimate (lot 2).
+ */
+export const AIR_NETWORK_CODES = ["AN", "AS", "AR", "AEX", "AREJ", "VMC", "EXD", "AND"] as const satisfies readonly NetworkCode[];
+export type AirNetworkCode = (typeof AIR_NETWORK_CODES)[number];
+const AIR = new Set<string>(AIR_NETWORK_CODES);
+export function isAirNetwork(network: string | null | undefined): network is AirNetworkCode {
+  return network != null && AIR.has(network);
+}
+export type PipeNetworkCode = Exclude<NetworkCode, AirNetworkCode>;
+/**
+ * The networks of pipes, every code but the air ducts: the only ones the models are asked about and the only ones a
+ * designation (a DPGF line, a poste, a vector line's text) is read as naming, so that adding the air codes changed
+ * neither a prompt nor the reading of a designation.
+ */
+export const PIPE_NETWORK_CODES = NETWORK_CODES.filter((code): code is PipeNetworkCode => !isAirNetwork(code));
 
 export const NETWORKS: Record<NetworkCode, KeyInfo> = {
   EF: { label: "Eau froide", aliases: ["EF", "eau froide"] },
@@ -43,7 +63,17 @@ export const NETWORKS: Record<NetworkCode, KeyInfo> = {
   CW: { label: "Eau de condensation (tour, dry), départ et retour confondus", aliases: ["CW", "eau de condensation"] },
   "CW-S": { label: "Eau de condensation départ", aliases: ["CW-S", "CWS"] },
   "CW-R": { label: "Eau de condensation retour", aliases: ["CW-R", "CWR"] },
+  AN: { label: "Air neuf", aliases: ["AN"] },
+  AS: { label: "Air soufflé", aliases: ["AS"] },
+  AR: { label: "Air repris", aliases: ["AR"] },
+  AEX: { label: "Air extrait", aliases: ["AEX"] },
+  AREJ: { label: "Air rejeté", aliases: ["AREJ"] },
+  VMC: { label: "Ventilation mécanique contrôlée", aliases: ["VMC"] },
+  EXD: { label: "Extraction de désenfumage", aliases: ["EXD"] },
+  AND: { label: "Amenée d'air de désenfumage", aliases: ["AND"] },
 };
+/** NETWORKS without the air ducts (PIPE_NETWORK_CODES). */
+export const PIPE_NETWORKS = Object.fromEntries(PIPE_NETWORK_CODES.map((code) => [code, NETWORKS[code]])) as Record<PipeNetworkCode, KeyInfo>;
 
 export const MATERIAL_CODES = [
   "cuivre", "inox", "inox-304l", "inox-316l", "multicouche", "per", "pvc", "pvc-pression",

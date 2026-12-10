@@ -114,6 +114,24 @@ Deux pièces qui partagent un mur se touchent sans aire commune. Le seuil de che
 
 La surface nette se mesure hors pertes d’achat. Un contour historique peut être incomplet si la lecture a atteint le plafond des trous conservés.
 
+### Gaines d’air mesurées en preuve
+
+La lecture vectorielle mesure les gaines d’air à l’axe pour montrer leur
+longueur sur le plan. Cette longueur reste une preuve : elle ne rejoint ni un
+poste ni le devis, ne s’inclut pas, ne s’accepte pas et n’arrive jamais à
+confiance haute. Le chiffrage des gaines (au mètre ou au mètre carré, raccords
+et calorifuge) viendra dans un lot suivant.
+
+Une gaine se mesure entre les croisements de ses axes : au coude, à l’axe de
+chaque branche ; au piquage, depuis l’axe de la gaine principale. Une section
+imprimée en centimètres (« 40x20 ») se lit en millimètres. Une gaine dessinée
+à une autre largeur que sa section à l’échelle reste à vérifier.
+
+Limites connues : la plus large section de la page règle la bande de toutes
+ses gaines, et une gaine étroite près d’une large peut se fondre avec elle.
+Une gaine souple en zigzag se mesure à son tracé, sans section. Un piquage
+qu’aucun libellé n’atteint reprend la section de la gaine qu’il quitte.
+
 ### Quantités non observables
 
 Plan, relevé ou autre source doivent permettre de justifier la quantité du poste. Pour une hypothèse, consigner ce qui est supposé et ce qui reste à confirmer. Les catégories qui qualifient cette preuve restent provisoires jusqu’à validation métier.

@@ -127,3 +127,26 @@ describe("the doubts of a vector length (rule version 1)", () => {
     expect(doubtsOf([run()], total(), { groups: [group("EF"), group("ECS", { source: "rule" })] })).toEqual([]);
   });
 });
+
+describe("the doubts of an air duct's length (rule version 4, air ducts lot 1)", () => {
+  const duct = (input: RunInput = {}) => run({ network: "AS", dn: 400, notation: "x200", material: "acier-galvanise", label: "AS galva 400x200", ...input });
+  const ductTotal = total({ network: "AS", material: "acier-galvanise", dn: 400, notation: "x200" });
+  const at100 = (runs: NetworkRun[], of: MeasuredNetwork = ductTotal) => vectorTotalDoubts({ ...reading(runs, { groups: [group("AS")] }),
+    scale: { status: "verified", denominator: 100 } as VectorPageReading["scale"] }, of);
+  // 400 mm at 1/100: 11.34 pt on paper; a quarter of it and a point either way (3.83 pt) is the tolerance.
+  const drawn = 400 / 100 * (72 / 25.4);
+
+  it("doubts every air duct's length as evidence, and no pipe's", () => {
+    expect(at100([duct({ width_pt: drawn })])).toEqual(["AIR_DUCT_EVIDENCE"]);
+    expect(doubtsOf([run()])).toEqual([]);
+  });
+
+  it("doubts a duct drawn at another width than its section at the scale, not within a quarter and a point, nor a single line", () => {
+    expect(at100([duct({ width_pt: drawn + 3.7 })])).toEqual(["AIR_DUCT_EVIDENCE"]);
+    expect(at100([duct({ width_pt: drawn + 3.9 })])).toEqual(["AIR_DUCT_EVIDENCE", "AIR_DUCT_WIDTH_MISMATCH"]);
+    // Its sides swapped (200 wide), or its section printed in centimetres and read as millimetres.
+    expect(at100([duct({ width_pt: drawn / 2 })])).toContain("AIR_DUCT_WIDTH_MISMATCH");
+    expect(at100([duct({ width_pt: 0 })])).toEqual(["AIR_DUCT_EVIDENCE"]);
+    expect(vectorTotalDoubts(reading([duct({ width_pt: drawn / 2 })], { groups: [group("AS")] }), ductTotal)).toEqual(["AIR_DUCT_EVIDENCE"]);
+  });
+});

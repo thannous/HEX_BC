@@ -1,4 +1,4 @@
-import { NETWORK_CODES, NETWORKS } from "@/lib/takeoff/trade-keys";
+import { NETWORKS, PIPE_NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { getTakeoffPrompt, getTakeoffPromptVersion } from "@/lib/takeoff/prompts";
 import { DECISIONS_INSTRUCTIONS_MAX, EXTRACTION_PROMPT_MAX, LAB_VECTOR_TASK_ID, type LabTaskDescriptor } from "@/lib/takeoff/lab/contracts";
 import {
@@ -142,7 +142,7 @@ const vectorGroupClass: LabTask = {
     name: "classe_de_calque",
     label: "Classe de calque",
     choices: [
-      ...NETWORK_CODES.map((value) => ({ value, label: value, description: NETWORKS[value].label })),
+      ...PIPE_NETWORK_CODES.map((value) => ({ value, label: value, description: NETWORKS[value].label })),
       ...OTHER_CLASSES.map((value) => ({ value, label: OTHER_CLASS_LABELS[value] })),
     ],
   },

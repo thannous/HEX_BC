@@ -55,7 +55,12 @@ export type FictionalControlCase = {
   outside_truth: Array<{ label: string; length_m: number; color: string; expected: string }>;
   /** What the sheet draws that is no pipe (grid axes, background, air duct), by stroke colour: never a network. */
   decoys: Array<{ name: string; colors: string[] }>;
+  /** Air ducts (lot 1): measured at the axis as evidence only, never a key of the truth; absent from a sheet without one. */
+  ducts?: FictionalDuct[];
 };
+
+/** An air duct of a sheet: its network, its section as printed, its axis length from the model, how it is drawn. */
+export type FictionalDuct = { label: string; network: string; section: string; length_m: number; style: Pipe["style"]; view: string; color: string };
 
 export type FictionalControl = {
   generator: "fictional-plans"; version: number; seed: number; reference: string; cases: FictionalControlCase[];
@@ -84,6 +89,12 @@ function lengthsOf(entry: FictionalCase): FictionalLength[] {
       style: pipe.style, view: pipe.view, color: pipe.color });
   }
   return [...lengths.values()];
+}
+
+function ductsOf(entry: FictionalCase): { ducts?: FictionalDuct[] } {
+  const ducts = entry.pipes.flatMap((pipe): FictionalDuct[] => (pipe.duct ? [{ label: pipe.label, network: pipe.duct.network, section: pipe.duct.section,
+    length_m: millimetres(axisLength(pipe.runs)), style: pipe.style, view: pipe.view, color: pipe.color }] : []));
+  return ducts.length ? { ducts } : {};
 }
 
 function truthFiles(id: string, entry: FictionalCase, lengths: readonly FictionalLength[]) {
@@ -125,9 +136,10 @@ export async function buildFictionalPlans(seed: number = FICTIONAL_PLANS_SEED): 
       document: id, case: entry.slug, title: entry.title, isolates: entry.isolates, level: entry.level,
       views: entry.views.map((view, position) => ({ name: view.name, scale: scales[position], frame_mm: view.frame })),
       lengths,
-      outside_truth: entry.pipes.filter((pipe) => pipe.key === null)
+      outside_truth: entry.pipes.filter((pipe) => pipe.key === null && !pipe.duct)
         .map((pipe) => ({ label: pipe.label, length_m: millimetres(axisLength(pipe.runs)), color: pipe.color, expected: pipe.expected ?? "non mesuré" })),
       decoys: entry.decoys ?? [],
+      ...ductsOf(entry),
     });
     // Then the drawing, read back once to say what the manifest says of it.
     let layers = 0;

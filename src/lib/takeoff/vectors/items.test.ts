@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { readItemKey, type BenchItemKey } from "@/lib/takeoff/bench/item-keys";
-import { NETWORK_CODES, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { AIR_NETWORK_CODES, PIPE_NETWORK_CODES, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { TakeoffItemSchema } from "@/lib/takeoff/schemas";
 import type { TakeoffItem } from "@/lib/takeoff/types";
 import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { vectorItems, vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
+import { AIR_DUCT_CATEGORY, VECTOR_NETWORK_CATEGORY, vectorItems, vectorItemsWithDoubts } from "@/lib/takeoff/vectors/items";
 import type { MeasuredNetwork, NetworkRun } from "@/lib/takeoff/vectors/measure";
 import { vectorItemRecords } from "@/lib/takeoff/vectors/persistence";
 import { readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
@@ -114,7 +114,7 @@ describe("vectorItems", () => {
     expect(materials.every((entry) => entry.material !== null)).toBe(true);
     expect(new Set(materials.map((entry) => entry.material)).size).toBe(printed.length);
     const misread: string[] = [];
-    for (const network of NETWORK_CODES) {
+    for (const network of PIPE_NETWORK_CODES) {
       for (const { material, dn } of materials) {
         const [item] = vectorItems(reading({ denominator: 50, totals: [total(network, material, dn, 3)] }), "a-plan-01");
         const read = readItemKey({ designation: item.designation, unit: item.unit, category: item.category, evidence: item.evidence }, { rooms: [] });
@@ -133,12 +133,25 @@ describe("vectorItems", () => {
     ]);
     expect(keyOf(items[1])).toMatchObject({ kind: "network", network: "HW", material: "calorifuge", unit: "ml" });
     expect(dnEntries(keyOf(items[1]))).toContain("acier:42.4");
-    for (const network of NETWORK_CODES) {
+    for (const network of PIPE_NETWORK_CODES) {
       const insulation = vectorItems(reading({ denominator: 50, totals: [total(network, "cuivre", 22, 4, 4)] }), "a-plan-01")[1];
       expect(keyOf(insulation)).toMatchObject({ network, material: "calorifuge" });
     }
     const bare = vectorItems(reading({ denominator: 50, totals: [total("HW", "acier-noir", 32, 18.4, 0)] }), "a-plan-01");
     expect(bare.map((item) => item.designation)).toEqual(["HW acier noir DN 32"]);
+  });
+
+  it("gives an air duct's length as evidence, never a pipe line nor an insulation line, below high confidence (air ducts, lot 1)", () => {
+    for (const network of AIR_NETWORK_CODES) {
+      const { items, doubts } = vectorItemsWithDoubts(reading({ denominator: 50, totals: [{ ...total(network, "acier-galvanise", 400, 12.5, 12.5), notation: "x200" }] }), "a-plan-01");
+      expect(items.map(({ designation, quantity, unit, category }) => ({ designation, quantity, unit, category })), network).toEqual([
+        { designation: `${network} acier galvanisé 400x200`, quantity: 12.5, unit: "ml", category: AIR_DUCT_CATEGORY },
+      ]);
+      expect(items[0].confidence, network).toBeLessThan(0.8);
+      expect(doubts[0], network).toContain("AIR_DUCT_EVIDENCE");
+    }
+    const [pipe] = vectorItems(reading({ denominator: 50, totals: [total("EF", "cuivre", 22, 3)] }), "a-plan-01");
+    expect(pipe.category).toBe(VECTOR_NETWORK_CATEGORY);
   });
 
   it("gives no item for a total without measurable scale or of a few millimetres", () => {

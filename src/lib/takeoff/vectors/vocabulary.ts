@@ -1,4 +1,4 @@
-import { MATERIALS, NETWORKS, type KeyInfo, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { MATERIALS, PIPE_NETWORKS, type AirNetworkCode, type KeyInfo, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { stripAccents } from "@/lib/text/fold";
 
 // Classes and generic keywords of the vector reading (TI-662 step 3). Only
@@ -90,7 +90,37 @@ export function classOfLayerName(name: string): VectorClass | null {
   if (others.has("cotation")) return "cotation";
   const network = networkOfSegments(segments);
   if (network) return network;
+  if (others.size === 0) {
+    const air = airNetworkOfLayerSegments(segments);
+    if (air) return air;
+  }
   return OTHER_PRIORITY.find((candidate) => others.has(candidate)) ?? null;
+}
+
+// Air ducts (lot 1, docs/metier/regles-metre.md « Gaines d’air »): read on a layer, a legend or a label only where no
+// pipe network is (NETWORK_TOKENS are never extended), so that every pipe reading stays as it was. « ARJ » and « AX »
+// are spellings of AREJ and AEX.
+const AIR_NETWORK_TOKENS: Readonly<Record<string, AirNetworkCode>> = {
+  AN: "AN", AS: "AS", AR: "AR", ARJ: "AREJ", AREJ: "AREJ", AEX: "AEX", AX: "AEX", VMC: "VMC", EXD: "EXD", AND: "AND",
+};
+// On a layer, the codes of three letters or more name an air duct on their own (« VMC », « M_AEX »); the shorter ones
+// (« AS », « AN », « AR », « AX ») and the words of a duct's use only beside a word of the air trade (« CVC_GAINE_AS »,
+// « GAINES_SOUFFLAGE »): « AS » or « REPRISE » alone may mean anything.
+const AIR_LAYER_CODES = new Set(["AREJ", "ARJ", "AEX", "VMC", "EXD"]);
+const AIR_LAYER_WORDS: Readonly<Record<string, AirNetworkCode>> = {
+  SOUFFLAGE: "AS", SOUFFLE: "AS", REPRISE: "AR", REPRIS: "AR", EXTRACTION: "AEX", EXTRAIT: "AEX", REJET: "AREJ", REJETE: "AREJ", NEUF: "AN",
+};
+const AIR_TRADE_WORDS = new Set(["GAINE", "GAINES", "AIR", "AERAULIQUE", "AERAULIQUES", "VENT", "VENTIL", "VENTILATION", "CVC"]);
+
+/** The air network a layer's segments name (AIR_LAYER_CODES, or a code or word beside AIR_TRADE_WORDS), or null (none or two). */
+function airNetworkOfLayerSegments(segments: readonly string[]): AirNetworkCode | null {
+  const trade = segments.some((segment) => AIR_TRADE_WORDS.has(segment));
+  const found = new Set<AirNetworkCode>();
+  for (const segment of segments) {
+    if (AIR_LAYER_CODES.has(segment) || (trade && AIR_NETWORK_TOKENS[segment])) found.add(AIR_NETWORK_TOKENS[segment]);
+    else if (trade && AIR_LAYER_WORDS[segment]) found.add(AIR_LAYER_WORDS[segment]);
+  }
+  return found.size === 1 ? [...found][0] : null;
 }
 
 // Joinery and openings (doors, windows): no class of their own (the persisted
@@ -117,9 +147,8 @@ export function nonNetworkLayerKind(name: string): "frame" | "architecture" | nu
 }
 
 // Air-duct codes of a French ventilation legend (TI-704): fresh, supply, return, rejected and extract air, smoke
-// extraction and its make-up air, mechanical ventilation. None is a network code (NETWORK_TOKENS), and none a
-// plumbing code: « EA » (softened water), « AE » or « AT » are left out, as the English forms are.
-const AIR_DUCT_TOKENS = new Set(["AN", "AS", "AR", "ARJ", "AREJ", "AEX", "AX", "VMC", "EXD", "AND"]);
+// extraction and its make-up air, mechanical ventilation (AIR_NETWORK_TOKENS). None is a network code (NETWORK_TOKENS),
+// and none a plumbing code: « EA » (softened water), « AE » or « AT » are left out, as the English forms are.
 
 /**
  * The air-duct code a legend entry names (« AN », « AEX »), or null: the code alone, written in capitals, so that a
@@ -129,7 +158,27 @@ export function airDuctOfLegendCode(text: string): string | null {
   const trimmed = text.trim();
   if (trimmed !== trimmed.toUpperCase()) return null;
   const compact = normalizeToken(trimmed).replace(/\s+/g, "");
-  return AIR_DUCT_TOKENS.has(compact) && NETWORK_TOKENS[compact] === undefined ? compact : null;
+  return AIR_NETWORK_TOKENS[compact] !== undefined && NETWORK_TOKENS[compact] === undefined ? compact : null;
+}
+
+/** The air network a legend entry's code alone names (airDuctOfLegendCode: « AS », « ARJ » is AREJ), or null. */
+export function airNetworkOfLegendCode(text: string): AirNetworkCode | null {
+  const code = airDuctOfLegendCode(text);
+  return code === null ? null : AIR_NETWORK_TOKENS[code];
+}
+
+// Air ducts a legend row names in full, the whole row once its link words go, with « gaine » or « réseau » before it
+// or not (« Gaine de soufflage », « Air extrait »). « Désenfumage » alone (its extraction or its make-up air) is left out.
+const AIR_NAMES: Readonly<Record<string, AirNetworkCode>> = {
+  "AIR NEUF": "AN", "AIR SOUFFLE": "AS", SOUFFLAGE: "AS", "AIR REPRIS": "AR", REPRISE: "AR", "AIR EXTRAIT": "AEX", "AIR VICIE": "AEX",
+  EXTRACTION: "AEX", "AIR REJETE": "AREJ", REJET: "AREJ", "VENTILATION MECANIQUE CONTROLEE": "VMC",
+};
+
+/** The air network a legend row names in full (AIR_NAMES), or null. */
+function airNetworkOfName(text: string): AirNetworkCode | null {
+  const words = normalizeToken(text).replace(/['’‘ʼ`´]/g, " ").split(/[^A-Z0-9]+/).filter((word) => word.length > 0 && !NAME_LINK_WORDS.has(word));
+  const name = (["GAINE", "GAINES", "RESEAU"].includes(words[0]) ? words.slice(1) : words).join(" ");
+  return AIR_NAMES[name] ?? null;
 }
 
 /**
@@ -265,16 +314,24 @@ function networksNamedIn(text: string, codes: boolean) {
  * « Alimentation (EF) »), whose words, when they name a network, must name the code's (or combine with it as segments
  * do: « Eau glacée (EG-R) » is CHW-R). Null for anything else, and for a text naming two networks (« Eau froide et eau
  * chaude sanitaire », « Eau chaude sanitaire (EF) »): its colour stays « à revoir ».
+ * An air duct reads the same ways, only where no pipe network does: its code alone in capitals (airNetworkOfLegendCode),
+ * its name in full (« Soufflage », « Air extrait »), or a description with its code in brackets (« Air soufflé (AS) »).
  */
 export function networkOfLegendText(text: string): NetworkCode | null {
   const specification = legendPipeSpecification(text);
   if (specification) return specification.network;
-  const code = networkOfLegendCode(text);
+  const code = networkOfLegendCode(text) ?? airNetworkOfLegendCode(text);
   if (code) return code;
   const bracketed = /^(.*?)\(([^()]*)\)\s*$/.exec(text.trim());
   if (!bracketed) {
     const named = networkOfName(text);
-    return named === "two" ? null : named;
+    return named === "two" ? null : named ?? airNetworkOfName(text);
+  }
+  const air = networkOfLegendCode(bracketed[2]) ? null : airNetworkOfLegendCode(bracketed[2]);
+  if (air) {
+    const described = bracketed[1].trim() === "" ? null : networkOfName(bracketed[1]);
+    // A pipe network's name before an air code is two things: « Eau froide (AS) » stays « à revoir ».
+    return described === null ? air : null;
   }
   const inBrackets = networkOfLegendCode(bracketed[2]);
   if (!inBrackets) return null;
@@ -313,17 +370,60 @@ export function legendPipeSpecification(text: string) {
   return dn && notation ? { network, material: material.code, dn, notation } : null;
 }
 
-/** How a plan prints a size: a nominal DN (« DN 100 ») or an outer diameter (« Ø 110 »). */
-export type SizeNotation = "DN" | "Ø";
+/**
+ * The height of a rectangular air duct's section, in millimetres, as the notation of its size: « 400x200 » is the size
+ * 400 (its width, the one a plan draws) in the notation « x200 ». Two sections compare as two sizes do, by size and notation.
+ */
+export type RectangularNotation = `x${number}`;
+/** How a plan prints a size: a nominal DN (« DN 100 »), an outer diameter (« Ø 110 »), or a duct's width by its height. */
+export type SizeNotation = "DN" | "Ø" | RectangularNotation;
+
+export function isRectangularNotation(notation: SizeNotation | null | undefined): notation is RectangularNotation {
+  return typeof notation === "string" && notation.startsWith("x");
+}
 
 /**
  * A size as its plan label prints it (TI-683, D7): « DN 100 » and « Ø 110 » are never rewritten into one another, the
  * series of the material and of its usage tells what tube each names. A size whose notation was not kept (a reading
- * of before TI-683) prints « DN n », as it always was.
+ * of before TI-683) prints « DN n », as it always was. A rectangular duct prints its section, « 400x200 ».
  */
 export function printedSize(dn: number, notation: SizeNotation | null | undefined) {
-  return `${notation ?? "DN"} ${dn}`;
+  return isRectangularNotation(notation) ? `${dn}${notation}` : `${notation ?? "DN"} ${dn}`;
 }
+
+// A rectangular section (« 400x200 », « 400 x 200 », « L400xH200 », « 40x20 »): two whole numbers, never a tube's outer
+// diameter by its wall (« 16x2 », « 110x6,6 »), which a pipe label prints.
+const RECTANGULAR_SECTION = /(?<![\p{L}\p{N}.,])L?\s*(\d{2,4})\s*[x×]\s*H?\s*(\d{2,4})(?![\p{N}.,])/iu;
+/** The smallest side of a rectangular duct in millimetres: a section whose sides are both shorter is printed in centimetres. */
+const DUCT_SIDE_MIN_MM = 100;
+/** The widest duct a section reads (3 m): a longer side is no duct's. */
+const DUCT_SIDE_MAX_MM = 3000;
+
+/** The rectangular section a label prints, in millimetres (« 40x20 » is 400 by 200), or null. */
+function rectangularSection(text: string): { width: number; height: number } | null {
+  const found = RECTANGULAR_SECTION.exec(text);
+  if (!found) return null;
+  const sides = [Number(found[1]), Number(found[2])];
+  const millimetres = sides.every((side) => side < DUCT_SIDE_MIN_MM) ? sides.map((side) => side * 10) : sides;
+  if (millimetres.some((side) => side < DUCT_SIDE_MIN_MM || side > DUCT_SIDE_MAX_MM)) return null;
+  return { width: millimetres[0], height: millimetres[1] };
+}
+
+/**
+ * The air network a label's head prints in capitals as its first word (« AS 400x200 »), or right after a duct's word
+ * (« Gaine VMC Ø 160 »): never a capital word further on (« SUPPLY AND RETURN Ø 50 » names no AND).
+ */
+function airNetworkOfHead(head: string): AirNetworkCode | null {
+  const words = head.split(/[\s\-/.]+/).filter(Boolean);
+  const word = DUCT_WORDS.has(normalizeToken(words[0] ?? "")) ? words[1] : words[0];
+  if (!word || word !== word.toUpperCase()) return null;
+  const token = normalizeToken(word);
+  return NETWORK_TOKENS[token] === undefined ? AIR_NETWORK_TOKENS[token] ?? null : null;
+}
+
+const DUCT_WORDS = new Set(["GAINE", "GAINES"]);
+/** A label that prints a duct's section and nothing else (« 400x200 », « L400xH200 », « Gaine 600×300 », « 40x20 mm »). */
+const SECTION_ALONE = /^(?:gaines?\s+)?L?\s*\d{2,4}\s*[x×]\s*H?\s*\d{2,4}(?:\s*mm)?$/iu;
 
 export type PipeLabel = {
   /** Physical fluid printed on the pipe which has no class in the estimate vocabulary. */
@@ -344,7 +444,11 @@ export type PipeLabel = {
  * The network is read in the head of the label (before its first « - » followed by a space, or its first
  * two words), so that a material or a note never reads as a network.
  */
-export function parsePipeLabel(text: string): PipeLabel {
+/**
+ * `air`: also read an air duct's label (lot 1), for the vector reading's measure only (labels.ts readLabelBlocks); every
+ * other reader of pipe labels keeps the reading of before the air codes.
+ */
+export function parsePipeLabel(text: string, options: { air?: boolean } = {}): PipeLabel {
   const clean = text.replace(/[‐‑]/g, "-").replace(/\s+/g, " ").trim();
   const head = clean.split(/\s-\s|\s–\s/)[0] ?? clean;
   const headSegments = head.split(/[\s\-/.]+/).slice(0, 3).map(normalizeToken).filter(Boolean);
@@ -359,16 +463,34 @@ export function parsePipeLabel(text: string): PipeLabel {
   // An unfamiliar abbreviation needs the syntax of a pipe label: uppercase designator, material and size.
   // Ordinary notes, bare sizes and material headings are not names of fluids.
   const code = /^([A-Z][A-Z0-9]{1,5}(?:[-.][A-Z0-9]{1,4})*\.?)\s+[-–—]\s+(.+)$/.exec(clean);
+  // An air duct's code in capitals (« AEX - galva Ø 250 ») is no unlisted fluid's.
+  const air = options.air && network === null && nominal === null ? airNetworkOfHead(head) : null;
   let unlistedFluid: string | null = null;
   if (/^(?:EAU\s+MITIGEE|E[-.]M\.?)(?=$|[\s–—-])/u.test(normalizeToken(clean))) {
     unlistedFluid = "eau mitigée";
-  } else if (network === null && dn !== null && code && !/^(?:DN|AXE|TYPE|REP|NOTE|NOTA|VOIR|COUPE|DETAIL|TUBE)$/.test(code[1])
+  } else if (network === null && air === null && dn !== null && code && !/^(?:DN|AXE|TYPE|REP|NOTE|NOTA|VOIR|COUPE|DETAIL|TUBE)$/.test(code[1])
     && !MATERIAL_PATTERNS.some(({ pattern }) => pattern.test(code[1]))
     && MATERIAL_PATTERNS.some(({ pattern }) => pattern.exec(code[2])?.index === 0)) {
     unlistedFluid = code[1];
   }
-  return { ...(unlistedFluid ? { unlistedFluid } : {}), network, material: material?.code ?? null, materialLabel: material?.label ?? null, dn,
-    notation: dn === null ? null : nominal ? "DN" : "Ø", insulated };
+  const read = { material: material?.code ?? null, materialLabel: material?.label ?? null, insulated };
+  // An air duct (lot 1), only where the label reads no pipe network, no DN and no other fluid: its code in capitals at
+  // its head with a size (« AS 400x200 », « Gaine VMC Ø 160 »; a code without a size is no duct's), or a label printing
+  // a rectangular section and nothing else (« 400x200 »; never « Receveur 90x90 »), which only an air duct's run takes
+  // (run-labels.ts).
+  if (options.air && network === null && nominal === null && unlistedFluid === null) {
+    const section = rectangularSection(clean);
+    if (air && (section || dn !== null)) {
+      return { network: air, ...read, ...(section ? { dn: section.width, notation: `x${section.height}` as const } : { dn, notation: "Ø" as const }) };
+    }
+    if (!air && section && dn === null && SECTION_ALONE.test(clean)) return { network: null, ...read, dn: section.width, notation: `x${section.height}` };
+  }
+  return { ...(unlistedFluid ? { unlistedFluid } : {}), network, ...read, dn, notation: dn === null ? null : nominal ? "DN" : "Ø" };
+}
+
+/** Whether a label prints an air duct's size alone: a rectangular section without a network (parsePipeLabel). */
+export function isDuctSectionLabel(label: Pick<PipeLabel, "network" | "notation">) {
+  return label.network === null && isRectangularNotation(label.notation);
 }
 
 /** The longest sub-network kept (its head as printed): a longer head is a note, not a network's name. */
@@ -423,7 +545,7 @@ function aliasPatterns<T extends string>(vocabulary: Record<T, KeyInfo>) {
       pattern: new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, caseSensitive ? "gu" : "giu") };
   })).sort((left, right) => right.length - left.length);
 }
-const NETWORK_ALIAS_PATTERNS = aliasPatterns(NETWORKS);
+const NETWORK_ALIAS_PATTERNS = aliasPatterns(PIPE_NETWORKS);
 const MATERIAL_ALIAS_PATTERNS = aliasPatterns(MATERIALS);
 
 /** The codes a text names as that reader reads them: longest alias first, never two overlapping. */
@@ -444,7 +566,7 @@ function aliasCodes<T extends string>(text: string, patterns: ReadonlyArray<{ co
 
 /** Folded codes and aliases of the vocabulary (foldSubNetwork) to the networks they name: « EUEV » names EUV, « EGA » CHW-S. */
 const NAMED_BY = new Map<string, Set<NetworkCode>>();
-for (const [code, info] of Object.entries(NETWORKS) as Array<[NetworkCode, KeyInfo]>) {
+for (const [code, info] of Object.entries(PIPE_NETWORKS) as Array<[NetworkCode, KeyInfo]>) {
   for (const name of [code, ...info.aliases]) {
     const folded = foldSubNetwork(name);
     NAMED_BY.set(folded, (NAMED_BY.get(folded) ?? new Set<NetworkCode>()).add(code));

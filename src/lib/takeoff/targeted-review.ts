@@ -1,6 +1,6 @@
 import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
-import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
+import { AIR_DUCT_EVIDENCE_PATCH_ERROR, isAirDuctEvidence, isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import {
   checkApplyGuard,
   getTakeoffVerificationReadiness,
@@ -32,7 +32,7 @@ import { isUndecidedHypothesis } from "@/lib/takeoff/hypothesis";
 export type TargetedReviewTier = "rejected" | "uncertain";
 
 /** A line as the review reads it: the guard's fields, and the reason of its exclusion when it is loaded. */
-type ReviewItem = ApplyGuardItem & { exclusion_reason?: string | null };
+type ReviewItem = ApplyGuardItem & { exclusion_reason?: string | null; metadata?: unknown };
 
 export type TargetedReviewLine<T extends ApplyGuardItem> = {
   item: T;
@@ -96,6 +96,7 @@ const UNDECIDED_HYPOTHESIS_REASON = "Hypothèse non présélectionnée : V ne l�
 
 /** Whether V settles something on this line, and why not. */
 export function acceptanceOf(item: ReviewItem, level: string | null): Acceptance {
+  if (isAirDuctEvidence(item)) return { enabled: false, reason: AIR_DUCT_EVIDENCE_PATCH_ERROR };
   if (isUnselectedVectorReading(item)) return { enabled: false, reason: "Lecture vectorielle non retenue : comparez les tracés, puis incluez la ligne si elle doit rejoindre le devis." };
   if (isUndecidedHypothesis(item)) return { enabled: false, reason: UNDECIDED_HYPOTHESIS_REASON };
   if (takeoffArrivalReview(item)) return { enabled: false, reason: "Ligne à inclure dans le métré. Accepter (V) traite les contrôles de la ligne." };

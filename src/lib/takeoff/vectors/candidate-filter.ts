@@ -1,3 +1,4 @@
+import { isAirNetwork } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork } from "@/lib/takeoff/vectors/classify";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 import { boxContains, boxesOverlap, emptyBox, extendBox, type Box } from "@/lib/takeoff/vectors/geometry";
@@ -156,8 +157,9 @@ export function candidateFilterReasons(model: PageModel, reading: VectorPageRead
   const colourGroups = [...wanted].some((index) => model.groups[index].layer === null);
   const airLegend = colourGroups ? readAirDuctLegend(model) : null;
   const air = airLegend && airLegend.codes.length >= AIR_LEGEND_MIN_CODES ? airLegend.colors : [];
-  // The colours of the page's networks (keyword, legend, labels, rules, document; Decisions at its accepted margin).
-  const networkColours = [...new Set(reading.groups.flatMap((group) => (isMeasuredNetwork(group) ? group.colors : [])))];
+  // The colours of the page's pipe networks (keyword, legend, labels, rules, document; Decisions at its accepted margin).
+  // An air duct the reading measures (its legend or labels classed it) leaves its colour an air duct's here.
+  const networkColours = [...new Set(reading.groups.flatMap((group) => (isMeasuredNetwork(group) && !isAirNetwork(group.class) ? group.colors : [])))];
   // Its colour, a tint or shade of it, or the colour it is a tint of (a band pipe's outline beside its classed fill); never
   // the colour it is a shade of: the red of an extract duct beside a dark red heating pipe stays a duct.
   const ofNetwork = (color: string) => networkColours.some((network) => color === network || isTintOrShade(color, network) || isTint(network, color));

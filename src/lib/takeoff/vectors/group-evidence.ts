@@ -1,4 +1,4 @@
-import { NETWORK_CODES, NETWORKS, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isAirNetwork, NETWORKS, PIPE_NETWORK_CODES, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isNetworkClass } from "@/lib/takeoff/vectors/classify";
 import { isGrey, isNearWhite, isPaleColor, lightnessSaturation, PALE, parseHexColor } from "@/lib/takeoff/vectors/colors";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
@@ -387,7 +387,8 @@ export function buildGroupEvidence(model: PageModel, reading: VectorPageReading,
   const colourNetworks = new Map<string, NetworkCode[]>();
   reading.groups.forEach((group, index) => {
     const network = networkOf[index];
-    if (!network || model.groups[index]?.hidden) return;
+    // An air duct's colour is no hint for the models, which are asked about pipes only (PIPE_NETWORK_CODES).
+    if (!network || isAirNetwork(network) || model.groups[index]?.hidden) return;
     const keys = group.colors.filter((color) => !isNearWhite(color) && !isGrey(color));
     if (model.groups[index].layer !== null && keys.length !== 1) return;
     for (const color of keys) colourNetworks.set(color, [...(colourNetworks.get(color) ?? []), network]);
@@ -612,7 +613,7 @@ function codesOfNetwork(evidence: Pick<PageEvidence, "plan_codes" | "legend_bloc
 /** The answers of a group question: the networks with their label and the plan's codes that lead to them, then OTHER_ANSWERS. */
 export function groupAnswerChoices(evidence: Pick<PageEvidence, "plan_codes" | "legend_blocks">): Array<{ value: string; description: string }> {
   return [
-    ...NETWORK_CODES.map((code) => {
+    ...PIPE_NETWORK_CODES.map((code) => {
       const { own } = codesOfNetwork(evidence, code);
       return { value: code as string, description: `${NETWORKS[code].label}${own.length ? ` (${own.join(", ")})` : ""}` };
     }),
@@ -645,9 +646,9 @@ function pageJsonOf(evidence: PageEvidence, legendImages: number, rows: number, 
   const trimmed = legende.length > rows || evidence.layers.length > layers;
   return {
     classes: {
-      reseaux: Object.fromEntries(NETWORK_CODES.map((code) => [code, NETWORKS[code].label])),
+      reseaux: Object.fromEntries(PIPE_NETWORK_CODES.map((code) => [code, NETWORKS[code].label])),
       hors_reseau: Object.fromEntries(OTHER_ANSWERS.map((entry) => [entry.value, entry.description])),
-      codes_du_plan_par_reseau: Object.fromEntries(NETWORK_CODES.flatMap((code) => {
+      codes_du_plan_par_reseau: Object.fromEntries(PIPE_NETWORK_CODES.flatMap((code) => {
         const { own, rows } = codesOfNetwork(evidence, code);
         return own.length || rows.length ? [[code, [...own, ...rows]]] : [];
       })),

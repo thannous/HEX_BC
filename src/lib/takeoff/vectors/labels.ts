@@ -225,16 +225,17 @@ export function stackedLineGroups(lines: readonly VectorText[], startsAnother?: 
 /**
  * Another reader of the labels (« Postes compatibles » reads a network after the size, an ID/OD pair, « Cuivre 20/22 EF »)
  * may give `alsoKeeps`, a block the pipe label leaves out that it still takes, and `alsoStarts`, a line that starts
- * another label for it; the vector reading gives neither.
+ * another label for it; the vector reading gives neither. `air`: the vector reading's measure also reads the air ducts'
+ * labels (vocabulary.ts parsePipeLabel); the other readers do not.
  */
 export function readLabelBlocks(texts: readonly VectorText[],
-  reading: { alsoKeeps?: (text: string) => boolean; alsoStarts?: (line: string) => boolean } = {}): LabelBlock[] {
-  const { alsoKeeps, alsoStarts } = reading;
+  reading: { alsoKeeps?: (text: string) => boolean; alsoStarts?: (line: string) => boolean; air?: boolean } = {}): LabelBlock[] {
+  const { alsoKeeps, alsoStarts, air } = reading;
   const lines = mergeTextLines(texts);
   // A line that names its own network starts another label (two pipes labelled side by side).
   const starts = new Map<string, boolean>();
   const groups = stackedLineGroups(lines, (line) => {
-    const nextLabel = parsePipeLabel(line.str);
+    const nextLabel = parsePipeLabel(line.str, { air });
     if (nextLabel.network !== null || nextLabel.unlistedFluid) return true;
     if (!alsoStarts) return false;
     if (!starts.has(line.str)) starts.set(line.str, alsoStarts(line.str));
@@ -247,7 +248,7 @@ export function readLabelBlocks(texts: readonly VectorText[],
       return (-(left.x) * s + left.y * c) - (-(right.x) * s + right.y * c) || left.x - right.x;
     });
     const text = sorted.map((line) => line.str.trim()).join(" ").replace(/\s+/g, " ");
-    const label = parsePipeLabel(text);
+    const label = parsePipeLabel(text, { air });
     if (label.network === null && !label.unlistedFluid && label.dn === null && !alsoKeeps?.(text)) continue;
     const boxes = sorted.map(glyphBox);
     const box = emptyBox();

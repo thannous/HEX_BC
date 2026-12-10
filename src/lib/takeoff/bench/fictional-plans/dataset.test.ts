@@ -95,7 +95,7 @@ describe("the fictional plumbing set", () => {
     });
   });
 
-  it("publishes the proven TI-699 witness for the development seed only and records the fingerprint of the twelve-sheet set", async () => {
+  it("publishes the proven TI-699 witness for the development seed only and records the fingerprint of the fourteen-sheet set", async () => {
     await withTemporaryDirectory(async (directory) => {
       const generate = promisify(execFile);
       const command = ["--import", "tsx", "scripts/generate-takeoff-fictional-plans.ts", "--out", directory];
@@ -120,9 +120,10 @@ describe("the fictional plumbing set", () => {
       const pdfSha256 = async (file: string) => createHash("sha256").update(await readFile(path.join(directory, file))).digest("hex");
       expect(await pdfSha256(overview)).toBe("fe1fe6286f5093fe184bcafaa1d334d09d59967469ced87d15f49da37fc3a89c");
       expect(await pdfSha256(detail)).toBe("05a9fc708e3ca9b4de1467ebe778dbbac105bc6870926f390a460b09a86b0493");
-      // The insulated-pipe sheet, then the sheet of the out-of-list pipe along the hot water (TI-704), extend the original ten-sheet dataset.
-      expect(await datasetSha256(directory)).toBe("31ff4baaa4b2b5b7fe32ab0f37431716cb5e75ae2fc785a18e49fe417ba799f7");
-      expect(await checkTakeoffBenchDataset(directory)).toMatchObject({ ok: true, summary: { documents: 12, verifiedBinaries: 12 } });
+      // The insulated-pipe sheet, then the sheet of the out-of-list pipe along the hot water (TI-704), then the two air
+      // duct sheets (lot 1), extend the original ten-sheet dataset.
+      expect(await datasetSha256(directory)).toBe("7ba334e45fc7329cf16bb6122df422ed86015c81b9c38ab1691c302bf11e9476");
+      expect(await checkTakeoffBenchDataset(directory)).toMatchObject({ ok: true, summary: { documents: 14, verifiedBinaries: 14 } });
 
       const heldOut = await generate(process.execPath, [...command, "--seed", String(FICTIONAL_PLANS_SEED + 1)]);
       expect(heldOut.stdout).not.toContain(witness);
