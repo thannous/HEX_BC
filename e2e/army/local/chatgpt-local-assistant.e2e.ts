@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readOwnedEntries } from "../takeoff/item-table-support";
 import { launchPreparedPlanSet } from "../takeoff/prepared-takeoff";
-import { fictionalSendPlanPdf, readOwnedLines, seedItemSendAffaire, seedRetainDestination } from "../takeoff/poste-send-support";
+import {
+  closePosteDetails, fictionalSendPlanPdf, posteFigure, readOwnedLines, seedItemSendAffaire, seedRetainDestination,
+} from "../takeoff/poste-send-support";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -2183,8 +2185,9 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await expect(notice).toContainText("La référence DPGF a changé", work);
     expect(await readOwnedEntries(projectId)).toEqual([]);
 
-    // The post's evidence says its facts as terms and values: « Prévu à la DPGF » then « 30 u », side by side.
-    await expect(screen.getByTestId("poste-detail-evidence-panel")).toContainText(/Prévu à la DPGF\s*30 u/, work);
+    // The post's facts, in « Détails du poste » (its ⓘ): « Prévu à la DPGF » now says « 30 u ». Closed again before asking.
+    await expect(await posteFigure(ui.browser, "Prévu à la DPGF")).toHaveText("30 u", work);
+    await closePosteDetails(ui.browser);
     await ask("ASSIST14-DPGF Propose la nouvelle quantité de la DPGF pour ce poste.");
     await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
     await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("30");
