@@ -61,6 +61,7 @@ import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item
 import { ItemDetailHandAnalysis } from "@/components/takeoff/item-detail/ItemDetailHandAnalysis";
 import { useHandAnalysisPlans, type HandAnalysisOpened } from "@/components/takeoff/HandAnalysisOpenControl";
 import { useItemDetailWayBack } from "@/components/takeoff/item-detail/itemDetailWayBack";
+import { ItemDetailActionsMenu } from "@/components/takeoff/item-detail/ItemDetailActionsMenu";
 import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
@@ -1567,14 +1568,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan>}
                 endRail={mainWindows.length || contextWindows.length || showItem
                   ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows}
-                    actions={{ onNewPoste: addPoste, send: analysis ? reviewAction?.("rail") : null,
+                    actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} />, send: analysis ? reviewAction?.("rail") : null,
                       steps: blocked || hideItem || !position ? null : { ...position, previous: position.index > 0,
                         next: position.index + 1 < (analysis ? navigationTotal : position.total), onStep: (step) => void move(step) } }} /> : null}
                 onNarrowChange={setNarrow} keepPanels
                 bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan} surfaceHref={surfaceHref}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
-                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan> : null} />
+                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={<ItemDetailActionsMenu shown />} />}</WithItemPlan> : null} />
             </CountSymbolReviewReader>
               </PlanLayersScope>
               {showItem ? <PlanPickWindows trace={!hasPlanAreas} projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}

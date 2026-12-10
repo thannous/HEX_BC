@@ -246,9 +246,12 @@ export function ItemDetailPlanToolbar({
   symbolUnavailableReason = null,
   posteHighlightReason = null,
   onDisabledTool,
+  actions,
 }: {
   plan: ItemDetailPlan;
   surfaceHref: string | null;
+  /** Under 64rem, at the toolbar's end: « Actions » (ItemDetailActionsMenu), the end rail's own from 64rem. */
+  actions?: ReactNode;
   /** « Surbrillance du poste » is offered for the poste shown: its toggle stands beside « Symboles identiques ». */
   posteHighlight?: boolean;
   /** « Déjà pris » is offered on the copy shown: its toggle follows « Surbrillance du poste ». */
@@ -300,6 +303,7 @@ export function ItemDetailPlanToolbar({
           <PlanShapesToolButton onDisabledPress={onDisabledTool} />
           <CountMarksToolbarTools unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
           {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
+          {actions}
           <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
         </WorkspaceToolbar>
       ) : null}
@@ -508,6 +512,8 @@ export type ItemDetailRailActions = {
   onNewPoste?: (() => void) | null;
   /** The previous and the next item of the list, each offered or not (the ends of the list), and the item's place in it. */
   steps?: { index: number; total: number; previous: boolean; next: boolean; onStep: (step: -1 | 1) => void } | null;
+  /** « Actions » (ItemDetailActionsMenu): the screen's one-off actions, before the send. */
+  menu?: ReactNode;
   /** « Aperçu de l’envoi » in its rail look (AnalysisReviewSendButton `rail`), in a review whose items may be sent. */
   send?: ReactNode;
 };
@@ -516,8 +522,9 @@ export type ItemDetailRailActions = {
  * The end rail of the detail, from 64rem: one button per window, in the order the windows stack against it. The list and
  * the item first (`main`), then the poste's own actions (« Nouveau poste », « Poste précédent », « Poste suivant », the
  * item's place in their names: the list is a window closed at first, and these move as its keys do), the tools' own
- * windows where the item has them (« Mesures à la main », « Repères du poste »), what frames the reading (`context`), and
- * last, apart, the review's send, the screen's one ink action. A window the item shown does not have has no button.
+ * windows where the item has them (« Mesures à la main », « Repères du poste »), what frames the reading (`context`),
+ * « Actions » (the one-off actions with no place of their own), and last, apart, the review's send, the screen's one ink
+ * action. A window the item shown does not have has no button.
  */
 export function ItemDetailWindowsRail({ main, tools, calques, context, actions }: {
   main: readonly ItemDetailWindow[];
@@ -546,6 +553,7 @@ export function ItemDetailWindowsRail({ main, tools, calques, context, actions }
         {calques ? <PlanLayersRailWindow {...calques} /> : null}
         {context.map(button)}
       </WorkspaceRailGroup>
+      <WorkspaceRailGroup>{actions?.menu}</WorkspaceRailGroup>
       <WorkspaceRailGroup>{actions?.send}</WorkspaceRailGroup>
     </WorkspaceRail>
   );

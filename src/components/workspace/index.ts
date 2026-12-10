@@ -29,6 +29,7 @@ export {
   WorkspaceToolButton,
   WorkspaceToolGroup,
   WorkspaceToolLink,
+  WorkspaceToolMenuTrigger,
   WorkspaceToolSet,
 } from "./WorkspaceToolbar";
 export { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";

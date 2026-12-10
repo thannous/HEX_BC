@@ -5,7 +5,7 @@ import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarLink, ToolbarSeparator } from "@ui-sdk/react/toolbar";
 import { TooltipShortcut } from "@ui-sdk/react/tooltip";
 
-import { DropdownMenu, DropdownMenuContextTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContextTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -103,6 +103,14 @@ export function WorkspaceTool({ value, label, icon, shortcut, disabled }: Readon
       trigger={<Toggle value={value} disabled={disabled} className={styles.tool} />}
     />
   );
+}
+
+/**
+ * A tool that opens a menu (« Actions »): the trigger of the DropdownMenu it stands in, its content beside it. One item
+ * of the toolbar or the rail as any tool, named by its tooltip; Entrée, Espace (and ↓ in a horizontal bar) open it.
+ */
+export function WorkspaceToolMenuTrigger({ label, icon }: Readonly<{ label: string; icon: React.ReactNode }>) {
+  return <ToolTooltip label={label} icon={icon} trigger={<ToolbarButton render={<DropdownMenuTrigger />} className={styles.tool} />} />;
 }
 
 /** A one-off action of the toolbar: fit to view, undo… With `pressed`, a toggle the screen keeps (the assistant
