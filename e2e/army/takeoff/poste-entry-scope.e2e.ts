@@ -45,8 +45,8 @@ async function prepare(ui: NativeUi, names: string[]) {
    * A scope gesture proven twice, apart: its outcome is said to the member at once, without opening anything (where the
    * screen says its last gesture's outcome), and the item's history lists the recorded event (read inside the history).
    */
-  const told = async (outcome: string, where = ui.screen.getByTestId("poste-notice")) => {
-    await expect(where).toContainText(`${outcome}.`);
+  const told = async (outcome: string, where: ReturnType<typeof ui.screen.getByTestId> | null = ui.screen.getByTestId("poste-notice")) => {
+    if (where) await expect(where).toContainText(`${outcome}.`);
     const history = ui.screen.getByTestId(`poste-historique-${seeded.items[label]}`);
     await expect(history.getByText(new RegExp(`^${outcome}`))).toBeVisible();
   };
@@ -130,11 +130,11 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await f.button(withdraw).click();
   await expect(f.dialog).toContainText("5 u");
   await f.dialog.getByRole("button", "Retirer", { exact: true }).click();
-  // Said where the last gesture's outcome is said, over the plan, at once; then the history, in « Détails du poste »
-  // (ⓘ in the window's heading) under « Historique », opened to read the recorded withdrawal.
+  // Said where the last gesture's outcome is said, over the plan, at once (a success goes after a few seconds); then the
+  // history, in « Détails du poste » (ⓘ in the window's heading) under « Historique », opened to read the recorded withdrawal.
   await expect(ui.screen.getByTestId("poste-detail-decision")).toContainText("Saisie de l’affaire retirée.");
   await openPosteDetails(ui.browser, "Historique");
-  await f.told("Saisie de l’affaire retirée", ui.screen.getByTestId("poste-detail-decision"));
+  await f.told("Saisie de l’affaire retirée", null);
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([]);
 });
 

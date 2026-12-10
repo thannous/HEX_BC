@@ -81,7 +81,7 @@ window.history.pushState = (data: unknown, unused: string, url?: string | URL | 
 window.addEventListener("popstate", () => { for (const listener of address.listeners) listener(); });
 
 import { APP_SWR_CONFIG } from "@/app/providers";
-import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
+import { DECISION_SUCCESS_SHOWN_MS, TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import { AssistantDockContext } from "@/components/assistant/dock-context";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { itemTableDetailSource, type ItemDetailQueueRequest } from "@/lib/takeoff/item-detail-client";
@@ -230,6 +230,44 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       scope: { kind: "plan", planKey: PLAN_R1 }, filter: {}, focusItemId: ITEMS.homonym }), true);
     expect(client.fetchItemLine).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  // Dogfood N63: « Poste accepté. » stayed over the plan for minutes. A success says what just happened, then goes; the
+  // poste's own tag keeps saying it is accepted.
+  it("withdraws a success's notice after a few seconds", async () => {
+    client.sendItemReviewCommand.mockResolvedValue(
+      { outcome: "applied", applied: [{ itemId: ITEMS.homonym, label: "Lavabo céramique", answers: 1 }], skipped: [] });
+    open(ITEMS.homonym, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
+    await settle();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      fireEvent.click(evidence().getByRole("button", { name: /^Valider/ }));
+      fireEvent.click(dialog().getByRole("button", { name: "Accepter 1 poste" }));
+      await settle();
+      expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent("Poste accepté.");
+      await act(async () => { await vi.advanceTimersByTimeAsync(DECISION_SUCCESS_SHOWN_MS - 1_000); });
+      expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent("Poste accepté.");
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(screen.queryByTestId("poste-detail-decision")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps saying why nothing was applied until the member's next gesture", async () => {
+    client.sendItemReviewCommand.mockResolvedValue({ outcome: "applied", applied: [], skipped: [] });
+    open(ITEMS.homonym, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
+    await settle();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      fireEvent.click(evidence().getByRole("button", { name: /^Valider/ }));
+      fireEvent.click(dialog().getByRole("button", { name: "Accepter 1 poste" }));
+      await settle();
+      await act(async () => { await vi.advanceTimersByTimeAsync(10 * DECISION_SUCCESS_SHOWN_MS); });
+      expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent(/^Rien n’a été appliqué/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sets aside with the reason chosen in the table's dialog, and enters a quantity through its confirmation", async () => {
