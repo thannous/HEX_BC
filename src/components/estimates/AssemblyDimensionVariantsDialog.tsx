@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { AssemblyCatalogueInput } from "@/components/estimates/AssemblyEditorDialog";
+import { AssemblyCatalogueInput } from "@/components/estimates/AssemblyCatalogueSearch";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

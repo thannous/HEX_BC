@@ -13,87 +13,53 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatEUR, quantityAmountCents } from "@/lib/money";
 import { computeAssemblyMetrics } from "@/lib/estimates/assembly-metrics";
-import { EstimateV3Error } from "@/lib/estimates/engine-v3/errors";
 import { cn } from "@/lib/utils";
 import {
+  AssemblyArticlesPicker,
+  AssemblyCatalogueInput,
+  toCatalogueRecoveryQuery,
+} from "@/components/estimates/AssemblyCatalogueSearch";
+import {
+  createEmptyItem,
+  draftCost,
+  formatDraftCost,
+  formatHourlyRate,
+  isBlankItem,
+  linkToArticle,
+  linkToCatalogueItem,
+  MAX_ASSEMBLY_LINES,
+  metadataRecord,
+  readFiniteNumber,
+  readLineQuantity,
+  roundedArticleHoursNote,
+  toArticleLine,
+  toCountedLine,
+  toDraftItems,
+  toDraftMembers,
+  toLinkedArticle,
+  UNLINKED,
+  withoutLineHoursPerUnit,
+  type AssemblyCostType,
+  type AssemblyDraftItem,
+  type AssemblyDraftMember,
+  type AssemblyEditorArticle,
+  type AssemblyEditorInput,
+} from "@/components/estimates/assembly-editor-draft";
+import {
   countLinesWithoutReferencePrice,
-  hasArticleReferencePrice,
   isArticleToChooseLine,
-  LINE_HOURS_PER_UNIT_KEY,
   laborHoursForQuantity,
-  readArticleLayingValues,
-  readLineHoursPerUnit,
-  roundedLaborHoursNote,
   withLineHoursPerUnit,
-  type ArticleLayingValues,
   type AssemblyLinkedArticle,
 } from "@/lib/estimates/assembly-article-link";
 import type {
-  CreateEstimateAssemblyPayload,
   EstimateAssemblyDetail,
-  EstimateAssemblyItem,
   EstimateAssemblyLaborRole,
   EstimateAssemblySummary,
   EstimateAssemblySupplyType,
 } from "@/lib/estimates/assemblies-client";
 
-export type AssemblyEditorInput = {
-  name: string;
-  description?: string | null;
-  referenceCode?: string | null;
-  unit?: string | null;
-  items: CreateEstimateAssemblyPayload["items"];
-  members: NonNullable<CreateEstimateAssemblyPayload["members"]>;
-};
-
-type AssemblyCostType = EstimateAssemblyItem["cost_type"];
-
-/**
- * An article a line starts from: a row of the catalogue search or of the Produits page, with its reference price
- * and its laying values (kits, lots 0 and B).
- */
-export type AssemblyEditorArticle = {
-  id: string;
-  reference?: string | null;
-  designation: string;
-  unit?: string | null;
-  unit_price_cents?: number | null;
-  is_active?: boolean;
-  [key: string]: unknown;
-};
-
-type AssemblyDraftItem = {
-  key: string;
-  title: string;
-  unit: string;
-  kFo: string;
-  kMo: string;
-  laborRoleId: string;
-  supplyTypeId: string;
-  defaultQuantity: string;
-  laborHours: string;
-  costType: AssemblyCostType;
-  unitCostEuros: string;
-  yieldValue: string;
-  yieldUnit: string;
-  sourceMetadata: unknown;
-  /** The line's article: its cost is then the article's reference price, not typed. */
-  productId: string | null;
-  linkedArticle: AssemblyLinkedArticle | null;
-  /**
-   * Hours per unit from the article or the saved line, while they still determine the line's hours.
-   * Typing the hours clears this rate.
-   */
-  laborHoursPerUnit: number | null;
-  /** The linked article names a labour role of another member: it was not copied, the line says so. Not saved. */
-  articleRoleNotTaken: boolean;
-};
-
-type AssemblyDraftMember = {
-  key: string;
-  childAssemblyId: string;
-  quantity: string;
-};
+export type { AssemblyEditorArticle, AssemblyEditorInput } from "@/components/estimates/assembly-editor-draft";
 
 type AssemblyEditorDialogProps = {
   isSubmitting: boolean;
@@ -134,235 +100,6 @@ function CellLabel({ htmlFor, children }: { htmlFor: string; children: React.Rea
   );
 }
 
-function createEmptyItem(sequence: number): AssemblyDraftItem {
-  return {
-    key: `item-${Date.now()}-${sequence}`,
-    title: "",
-    unit: "",
-    kFo: "1",
-    kMo: "1",
-    laborRoleId: "",
-    supplyTypeId: "",
-    defaultQuantity: "1",
-    laborHours: "0",
-    costType: "material",
-    unitCostEuros: "0",
-    yieldValue: "",
-    yieldUnit: "",
-    sourceMetadata: {},
-    productId: null,
-    linkedArticle: null,
-    laborHoursPerUnit: null,
-    articleRoleNotTaken: false,
-  };
-}
-
-function toDraftItems(
-  initialValue: EstimateAssemblyDetail | null | undefined
-): AssemblyDraftItem[] {
-  if (!initialValue) {
-    return [createEmptyItem(1)];
-  }
-
-  return initialValue.items.map((item, index) => {
-    const hasStoredLaborHours = typeof item.h_mo === "number";
-    const isLegacyLaborItem =
-      item.cost_type === "labor" && !hasStoredLaborHours;
-    const defaultQuantity = isLegacyLaborItem ? 1 : item.default_quantity;
-    const laborHours = hasStoredLaborHours
-      ? item.h_mo
-      : item.cost_type === "labor"
-        ? (item.default_quantity ?? 0)
-        : 0;
-
-    return {
-      key: `${item.id}-${index}`,
-      title: item.title ?? "",
-      unit: item.unit ?? "",
-      kFo: String(item.k_fo ?? 1),
-      kMo: String(item.k_mo ?? 1),
-      laborRoleId: item.labor_role_id ?? "",
-      supplyTypeId: item.supply_type_id ?? "",
-      defaultQuantity:
-        defaultQuantity === null || defaultQuantity === undefined
-          ? ""
-          : String(defaultQuantity),
-      laborHours: String(laborHours),
-      costType: item.cost_type ?? "material",
-      unitCostEuros: String((item.unit_cost_ht_cents ?? 0) / 100),
-      yieldValue:
-        item.yield_value === null || item.yield_value === undefined
-          ? ""
-          : String(item.yield_value),
-      yieldUnit: item.yield_unit ?? "",
-      sourceMetadata: item.source_metadata ?? {},
-      productId: item.product_id ?? null,
-      linkedArticle: item.linked_article ?? null,
-      laborHoursPerUnit: readLineHoursPerUnit(metadataRecord(item.source_metadata), defaultQuantity ?? 1, laborHours),
-      articleRoleNotTaken: false,
-    };
-  });
-}
-
-/** The article a catalogue suggestion stands for (the search returns validated articles of the company). */
-function toLinkedArticle(item: AssemblyEditorArticle): AssemblyLinkedArticle {
-  const unitPriceCents = typeof item.unit_price_cents === "number" ? item.unit_price_cents : 0;
-  const validationId = typeof item.reference_price_validation_id === "string" ? item.reference_price_validation_id : null;
-  return {
-    id: item.id,
-    reference: item.reference?.trim() || null,
-    designation: item.designation,
-    unit: item.unit?.trim() || null,
-    unit_price_cents: unitPriceCents,
-    has_reference_price: hasArticleReferencePrice({ unit_price_cents: unitPriceCents, reference_price_validation_id: validationId }),
-    is_active: item.is_active !== false,
-  };
-}
-
-/** Links the line to the article (or replaces its article): its cost becomes the reference price. */
-function linkToArticle(item: AssemblyDraftItem, article: AssemblyLinkedArticle): Partial<AssemblyDraftItem> {
-  return {
-    title: article.designation,
-    unit: article.unit || item.unit,
-    unitCostEuros: String(article.unit_price_cents / 100),
-    productId: article.id,
-    linkedArticle: article,
-  };
-}
-
-/** The quantity a line's hours are for: an empty quantity is saved as none, which an estimate reads as 1. */
-function readLineQuantity(item: Pick<AssemblyDraftItem, "defaultQuantity">) {
-  return Math.max(readFiniteNumber(item.defaultQuantity, 1), 0);
-}
-
-/**
- * Kits, lot 0: the line takes the laying values the article carries (hours = hours per unit × the line's quantity,
- * role, K FO, K MO) and keeps its own where the article has none. A copy at link, editable on the line. Labour roles
- * belong to each member: a role outside the editor's list is not taken.
- */
-function copyLayingValues(
-  item: AssemblyDraftItem,
-  laying: ArticleLayingValues,
-  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>
-): Partial<AssemblyDraftItem> {
-  const patch: Partial<AssemblyDraftItem> = { laborHoursPerUnit: laying.labor_hours_per_unit };
-  if (laying.labor_hours_per_unit !== null) {
-    patch.laborHours = String(laborHoursForQuantity(laying.labor_hours_per_unit, readLineQuantity(item)).hours);
-  }
-  const roleTaken = Boolean(laying.labor_role_id) && laborRoles.some((role) => role.id === laying.labor_role_id);
-  if (roleTaken && laying.labor_role_id) patch.laborRoleId = laying.labor_role_id;
-  patch.articleRoleNotTaken = Boolean(laying.labor_role_id) && !roleTaken;
-  if (laying.default_k_fo !== null) {
-    patch.kFo = String(laying.default_k_fo);
-    patch.sourceMetadata = { ...metadataRecord(item.sourceMetadata), k_fo_manual: true };
-  }
-  if (laying.default_k_mo !== null) patch.kMo = String(laying.default_k_mo);
-  return patch;
-}
-
-/** A catalogue suggestion picked for the line: linked to its article, with the article's laying values. */
-function linkToCatalogueItem(
-  item: AssemblyDraftItem,
-  suggestion: AssemblyEditorArticle,
-  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>
-): Partial<AssemblyDraftItem> {
-  return {
-    ...linkToArticle(item, toLinkedArticle(suggestion)),
-    ...copyLayingValues(item, readArticleLayingValues(suggestion), laborRoles),
-  };
-}
-
-/** A new line linked to the article, at quantity 1: its designation, unit, reference price and laying values. */
-function toArticleLine(
-  article: AssemblyEditorArticle,
-  sequence: number,
-  laborRoles: ReadonlyArray<Pick<EstimateAssemblyLaborRole, "id">>
-): AssemblyDraftItem {
-  const empty = { ...createEmptyItem(sequence), key: `article-${article.id}-${Date.now()}-${sequence}` };
-  return { ...empty, ...linkToCatalogueItem(empty, article, laborRoles) };
-}
-
-/** The empty line a new ouvrage opens with, untouched: articles added at once take its place. */
-function isBlankItem(item: AssemblyDraftItem) {
-  return (
-    item.title.trim() === "" &&
-    item.productId === null &&
-    item.unit.trim() === "" &&
-    item.laborRoleId === "" &&
-    item.supplyTypeId === "" &&
-    readFiniteNumber(item.kFo, 1) === 1 &&
-    readFiniteNumber(item.kMo, 1) === 1 &&
-    readFiniteNumber(item.unitCostEuros, 0) === 0 &&
-    readFiniteNumber(item.laborHours, 0) === 0
-  );
-}
-
-function roundedArticleHoursNote(item: AssemblyDraftItem) {
-  if (item.productId === null || item.laborHoursPerUnit === null) return null;
-  return roundedLaborHoursNote(item.laborHoursPerUnit, readLineQuantity(item));
-}
-
-/** A draft line as the « sans prix de référence » count and the « à choisir » mark read it. */
-function toCountedLine(item: AssemblyDraftItem) {
-  return {
-    linked_article: item.linkedArticle,
-    product_id: item.productId,
-    unit_cost_ht_cents: Math.round(Math.max(readFiniteNumber(item.unitCostEuros, 0), 0) * 100),
-    source_metadata: item.sourceMetadata,
-  };
-}
-
-function metadataRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
-function withoutLineHoursPerUnit(value: unknown) {
-  const record = metadataRecord(value);
-  if (!(LINE_HOURS_PER_UNIT_KEY in record)) return value;
-  const rest = { ...record };
-  delete rest[LINE_HOURS_PER_UNIT_KEY];
-  return rest;
-}
-
-/** « Délier »: a free line that keeps the values it had. */
-const UNLINKED: Partial<AssemblyDraftItem> = { productId: null, linkedArticle: null, laborHoursPerUnit: null, articleRoleNotTaken: false };
-
-function toDraftMembers(
-  initialValue: EstimateAssemblyDetail | null | undefined
-): AssemblyDraftMember[] {
-  return (initialValue?.members ?? []).map((member, index) => ({
-    key: `${member.id}-${index}`,
-    childAssemblyId: member.child_assembly_id,
-    quantity: String(member.quantity),
-  }));
-}
-
-
-function readFiniteNumber(value: string, fallback: number) {
-  const normalized = value.trim().replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-
-function formatHourlyRate(cents: number) {
-  return `${formatEUR(cents)}/h`;
-}
-
-// A draft input may temporarily exceed the decimal bounds while the user is editing it.
-function draftCost(calculate: () => number) {
-  try {
-    return calculate();
-  } catch (error) {
-    if (error instanceof EstimateV3Error || error instanceof RangeError) return Number.NaN;
-    throw error;
-  }
-}
-
-function formatDraftCost(cents: number) {
-  return Number.isSafeInteger(cents) ? formatEUR(cents) : "Hors limite";
-}
-
 /** Under a linked line's designation: its article, « Prix de référence » or « Sans prix de référence », « Délier ». */
 function LinkedArticleNote({
   article,
@@ -399,307 +136,6 @@ function LinkedArticleNote({
         Délier
       </Button>
     </div>
-  );
-}
-
-type AssemblyCatalogueInputProps = {
-  id: string;
-  className: string;
-  value: string;
-  searchEnabled: boolean;
-  onChange: (value: string) => void;
-  onSelect: (item: CatalogueItem) => void;
-};
-
-function formatCatalogueOptionLabel(item: CatalogueItem) {
-  const details = [item.reference, item.unit]
-    .filter((value): value is string => Boolean(value?.trim()))
-    .join(" · ");
-  const price =
-    typeof item.unit_price_cents === "number"
-      ? formatEUR(item.unit_price_cents)
-      : null;
-  return [details, price].filter(Boolean).join(" · ");
-}
-
-function toCatalogueRecoveryQuery(title: string) {
-  return title
-    .replace(/[%_,]/g, " ")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 3)
-    .join(" ");
-}
-
-/** The catalogue search of a line (validated articles of the company), also used by the size variants' grid. */
-export function AssemblyCatalogueInput({
-  id,
-  className,
-  value,
-  searchEnabled,
-  onChange,
-  onSelect,
-}: AssemblyCatalogueInputProps) {
-  const [suggestions, setSuggestions] = useState<CatalogueItem[]>([]);
-  const [resolvedQuery, setResolvedQuery] = useState("");
-  const [isFocused, setIsFocused] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const listId = `${id}-catalogue-list`;
-  const hintId = `${id}-catalogue-hint`;
-  const normalizedQuery = value.trim();
-  const canSearch = searchEnabled && isFocused && normalizedQuery.length >= 2;
-  const visibleSuggestions =
-    canSearch && resolvedQuery === normalizedQuery ? suggestions : [];
-  const visibleError =
-    canSearch && resolvedQuery === normalizedQuery ? searchError : null;
-
-  useEffect(() => {
-    if (!canSearch) return;
-
-    const query = normalizedQuery;
-    const abortController = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      setIsLoading(true);
-      setSearchError(null);
-      const searchParams = new URLSearchParams({
-        search: query,
-        limit: "8",
-        // TI-690: an exact match prices the component without a click; a draft article must not.
-        validated_only: "true",
-      });
-
-      void fetchApi<{ items: CatalogueItem[] }>(
-        `/api/catalogue?${searchParams.toString()}`,
-        { signal: abortController.signal }
-      )
-        .then((payload) => {
-          setSuggestions(payload.items ?? []);
-          setResolvedQuery(query);
-        })
-        .catch((error: unknown) => {
-          if (abortController.signal.aborted) return;
-          setSuggestions([]);
-          setResolvedQuery(query);
-          setSearchError(
-            error instanceof Error
-              ? error.message
-              : "Impossible de rechercher dans le catalogue."
-          );
-        })
-        .finally(() => {
-          if (!abortController.signal.aborted) setIsLoading(false);
-        });
-    }, 300);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-      abortController.abort();
-    };
-  }, [canSearch, normalizedQuery]);
-
-  return (
-    <>
-      <Input
-        id={id}
-        size="sm"
-        className={className}
-        value={value}
-        list={searchEnabled ? listId : undefined}
-        aria-describedby={searchEnabled ? hintId : undefined}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => setIsFocused(false)}
-        onChange={(event) => {
-          const nextValue = event.target.value;
-          onChange(nextValue);
-          const exactMatch = visibleSuggestions.find(
-            (suggestion) =>
-              suggestion.designation.trim().toLocaleLowerCase("fr") ===
-              nextValue.trim().toLocaleLowerCase("fr")
-          );
-          if (exactMatch) onSelect(exactMatch);
-        }}
-        placeholder={
-          searchEnabled ? "Rechercher une désignation" : "Désignation"
-        }
-        autoComplete="off"
-      />
-      {searchEnabled ? (
-        <>
-          <datalist id={listId}>
-            {visibleSuggestions.map((suggestion) => (
-              <option
-                key={suggestion.id}
-                value={suggestion.designation}
-                label={formatCatalogueOptionLabel(suggestion)}
-              />
-            ))}
-          </datalist>
-          <span id={hintId} className="sr-only">
-            Saisissez au moins 2 caractères pour rechercher dans le catalogue.
-          </span>
-          <span className="sr-only" aria-live="polite">
-            {canSearch && isLoading
-              ? "Recherche catalogue en cours."
-              : visibleError
-                ? visibleError
-                : visibleSuggestions.length > 0
-                  ? `${visibleSuggestions.length} suggestion${visibleSuggestions.length > 1 ? "s" : ""} catalogue.`
-                  : ""}
-          </span>
-        </>
-      ) : null}
-    </>
-  );
-}
-
-const MAX_ASSEMBLY_LINES = 50;
-
-function plural(count: number, one: string, many: string) {
-  return `${count.toLocaleString("fr-FR")} ${count > 1 ? many : one}`;
-}
-
-/**
- * « Ajouter plusieurs articles » (kits, lot B): searches the company's validated articles, as the line search does,
- * and adds the articles ticked as linked lines at once. The ticks are kept from one search to the next.
- */
-function AssemblyArticlesPicker({
-  room,
-  disabled,
-  onAdd,
-  onClose,
-}: {
-  room: number;
-  disabled: boolean;
-  onAdd: (articles: CatalogueItem[]) => void;
-  onClose: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<CatalogueItem[]>([]);
-  const [resolvedQuery, setResolvedQuery] = useState("");
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [chosen, setChosen] = useState<ReadonlyMap<string, CatalogueItem>>(new Map());
-  const normalizedQuery = query.trim();
-  const canSearch = normalizedQuery.length >= 2;
-  const visibleResults = canSearch && resolvedQuery === normalizedQuery ? results : [];
-
-  useEffect(() => {
-    if (!canSearch) return;
-    const abortController = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      setIsLoading(true);
-      setSearchError(null);
-      const searchParams = new URLSearchParams({ search: normalizedQuery, limit: "20", validated_only: "true" });
-      void fetchApi<{ items: CatalogueItem[] }>(`/api/catalogue?${searchParams.toString()}`, {
-        signal: abortController.signal,
-      })
-        .then((payload) => {
-          setResults(payload.items ?? []);
-          setResolvedQuery(normalizedQuery);
-        })
-        .catch((error: unknown) => {
-          if (abortController.signal.aborted) return;
-          setResults([]);
-          setResolvedQuery(normalizedQuery);
-          setSearchError(error instanceof Error ? error.message : "Impossible de rechercher dans le catalogue.");
-        })
-        .finally(() => {
-          if (!abortController.signal.aborted) setIsLoading(false);
-        });
-    }, 300);
-    return () => {
-      window.clearTimeout(timeoutId);
-      abortController.abort();
-    };
-  }, [canSearch, normalizedQuery]);
-
-  function toggle(article: CatalogueItem, checked: boolean) {
-    setChosen((previous) => {
-      const next = new Map(previous);
-      if (checked) next.set(article.id, article);
-      else next.delete(article.id);
-      return next;
-    });
-  }
-
-  const tooMany = chosen.size > room;
-  return (
-    <section
-      aria-labelledby="assembly-articles-picker-title"
-      className="grid gap-4 rounded-control border border-border bg-surface-subtle p-4"
-    >
-      <h3 id="assembly-articles-picker-title" className="text-sm font-semibold text-foreground">
-        Ajouter plusieurs articles
-      </h3>
-      <div className="grid gap-2">
-        <FieldLabel htmlFor="assembly-articles-picker-search">Rechercher des articles du catalogue</FieldLabel>
-        <Input
-          id="assembly-articles-picker-search"
-          value={query}
-          autoComplete="off"
-          placeholder="Désignation ou référence, 2 caractères au moins"
-          onChange={(event) => setQuery(event.target.value)}
-          // Enter searches as typing does; it must not save the ouvrage.
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.preventDefault();
-          }}
-        />
-      </div>
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        {canSearch && isLoading
-          ? "Recherche catalogue en cours."
-          : searchError && canSearch
-            ? searchError
-            : canSearch && resolvedQuery === normalizedQuery && visibleResults.length === 0
-              ? "Aucun article validé ne correspond."
-              : "Seuls les articles validés de l’entreprise sont proposés."}
-      </p>
-      {visibleResults.length > 0 ? (
-        <ul className="grid max-h-72 gap-1 overflow-y-auto rounded-control border border-border bg-surface p-2">
-          {visibleResults.map((article) => {
-            const linked = toLinkedArticle(article);
-            const label = linked.reference ? `${article.designation} (${linked.reference})` : article.designation;
-            return (
-              <li key={article.id}>
-                <label className="flex items-center gap-4 rounded-control px-2 py-1 text-sm hover:bg-surface-subtle">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-primary"
-                    aria-label={`Choisir ${label}`}
-                    checked={chosen.has(article.id)}
-                    disabled={disabled}
-                    onChange={(event) => toggle(article, event.currentTarget.checked)}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{article.designation}</span>
-                  <span className="font-mono text-xs text-muted-foreground">{linked.reference ?? ""}</span>
-                  <span className={cn("whitespace-nowrap text-xs tabular-nums", !linked.has_reference_price && "text-warning")}>
-                    {linked.has_reference_price ? formatEUR(linked.unit_price_cents) : "Sans prix de référence"}
-                  </span>
-                </label>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      {tooMany ? (
-        <p className="text-xs font-medium text-warning">
-          {`${MAX_ASSEMBLY_LINES} lignes au plus par ouvrage : ${plural(room, "place restante", "places restantes")}.`}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          disabled={disabled || chosen.size === 0 || tooMany}
-          onClick={() => onAdd(Array.from(chosen.values()))}
-        >
-          {`Ajouter ${plural(chosen.size, "article", "articles")}`}
-        </Button>
-        <Button variant="ghost" size="sm" disabled={disabled} onClick={onClose}>
-          Fermer
-        </Button>
-      </div>
-    </section>
   );
 }
 
