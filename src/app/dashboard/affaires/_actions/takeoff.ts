@@ -23,6 +23,7 @@ import { cancelTakeoffLaunchRequest } from "@/lib/takeoff/launch-cancel-server";
 import { takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffPaymentMatches, readTakeoffPaymentOptions } from "@/lib/takeoff/payment-server";
 import { takeoffPaymentSettingsChanged, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
+import { planReadingChoicesSchema } from "@/lib/takeoff/plan-reading-choices";
 import { readRelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
 
 // Identifiers are compared as text by the replay of a launch (its copy receipt is JSON): one spelling, lower case.
@@ -194,6 +195,7 @@ const relaunchTakeoffSchema = z.object({
   predecessorJobId: uuidSchema.nullable(),
   /** One analysis per plan (lot 3): the plans it reads; by default the plans of the analysis it replaces. */
   planFileIds: z.array(uuidSchema).min(1).max(20).nullish(),
+  choices: planReadingChoicesSchema.optional(),
   paymentChoice: takeoffPaymentChoiceSchema.optional(),
 });
 const readTakeoffPaymentOptionsSchema = z.object({

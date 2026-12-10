@@ -149,6 +149,10 @@ La rubrique « Liaisons verticales » des métrés de l’affaire déclare à la
 - L’envoi d’un plan et celui d’une verticale vérifient la même base de mesure, le réseau, le matériau et le diamètre. Si deux valeurs connues divergent, le poste est omis. Un poste neuf démarre en « Ensemble ». Pour un poste découpé par niveau, le renvoi de la verticale conserve la ligne « Non réparti » et les lignes des étages.
 - Une copie de devis conserve la preuve des apports historiques DPGF déjà remplacés. Si le poste quitte la liste, le retrait de sa verticale recompose la ligne avec les apports restants lorsque leurs unités concordent. La fiche affiche l’unité envoyée et l’unité actuelle de la ligne.
 
+## Décider après une relecture
+
+Une relecture personnalisée d’un poste déjà lu produit une proposition. La quantité en vigueur, ses corrections et les mesures à la main restent consultables. Dans **Métrés**, ouvrez les **Propositions** de la ligne du plan. Vérifiez le poste, l’unité et les pages avant de retenir la valeur. Si la relecture porte sur une partie du plan, indiquez le total à retenir pour ce poste sur l’ensemble du plan. La saisie se confirme poste par poste. Un envoi ou une mise à jour du devis suit ensuite le circuit habituel.
+
 ## Règles à couvrir par des tests
 
 - La confirmation de structure atteste le même ensemble ordonné de lignes pendant une réécriture, y compris pour un import historique.

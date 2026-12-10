@@ -1,0 +1,292 @@
+"use client";
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { relaunchTakeoffAction } from "@/app/dashboard/affaires/_actions/takeoff";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
+import { useOptionalUserContext } from "@/lib/auth/user-context";
+import {
+  beginTakeoffLaunch,
+  isSameTakeoffLaunch,
+  readOutstandingTakeoffLaunch,
+  settleTakeoffLaunch,
+  sha256Hex,
+} from "@/lib/takeoff/launch-intent-key";
+import { readingObjectives, type PlanReadingChoices } from "@/lib/takeoff/plan-reading-choices";
+import type { PlanSheet, PlanSheetRow } from "@/lib/takeoff/plan-sheet";
+import { formatTakeoffObjectives, TAKEOFF_PREPARATION_OBJECTIVES } from "@/lib/takeoff/preparation";
+import { useTakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
+import { TakeoffPaymentFields } from "./TakeoffPaymentFields";
+
+function pagesFromText(text: string) {
+  if (!text.trim()) return [];
+  const pages = text
+    .trim()
+    .split(/[ ,]+/)
+    .map((token) => (/^\d+$/.test(token) ? Number(token) : NaN));
+  return [...new Set(pages)].sort((a, b) => a - b);
+}
+
+export function PlanReadingDialog({
+  projectId,
+  sheet,
+  rows,
+  all,
+  title,
+  onClose,
+  onDone,
+}: {
+  projectId: string;
+  sheet: PlanSheet;
+  rows: PlanSheetRow[];
+  all: boolean;
+  title: string;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const prior = (!all && rows[0]?.attempts.find((a) => a.state !== "hand")?.choices) || null;
+  const [objective, setObjective] = useState(prior?.objective ?? null);
+  const [items, setItems] = useState<string[] | null>(prior?.itemIds ?? null);
+  const [pages, setPages] = useState<Record<string, string>>(() =>
+    Object.fromEntries(rows.map((r) => [r.id, (prior?.pages[r.id] ?? r.pages).join(", ")])),
+  );
+  const [instruction, setInstruction] = useState(prior?.instruction ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const [outstanding, setOutstanding] = useState<string | null>(null);
+  const user = useOptionalUserContext();
+  const scope = { projectId, tenantId: user?.tenantId ?? null, userId: user?.profile?.id ?? null };
+  const payment = useTakeoffPaymentSettings(projectId, "relance-par-plan", true);
+  const parsed = rows.map((row) => ({ row, selected: pagesFromText(pages[row.id] ?? "") }));
+  const invalidPages = parsed.some(({ row, selected }) =>
+    selected.some(
+      (p) =>
+        !Number.isInteger(p) ||
+        p < 1 ||
+        p > (row.pageCount ?? 2000) ||
+        (row.pages.length > 0 && !row.pages.includes(p)),
+    ),
+  );
+  const canLaunch =
+    sheet.revision &&
+    sheet.planSetId &&
+    rows.every((r) => r.confirmed) &&
+    payment.ready &&
+    payment.choice &&
+    !invalidPages &&
+    (!items || (items.length && items.every((id) => sheet.items.some((i) => i.id === id))));
+  function reset() {
+    setObjective(null);
+    setItems(null);
+    setPages(Object.fromEntries(rows.map((r) => [r.id, r.pages.join(", ")])));
+    setInstruction("");
+    setError("");
+  }
+  async function submit() {
+    if (!canLaunch || !sheet.planSetId || !sheet.revision || sending.current) return;
+    const choices: PlanReadingChoices = {
+      objective,
+      itemIds: items?.toSorted() ?? null,
+      listRevisionId: sheet.listRevisionId,
+      pages: Object.fromEntries(
+        parsed.filter(({ selected }) => selected.length).map(({ row, selected }) => [row.id, selected]),
+      ),
+      instruction: instruction.trim(),
+    };
+    const intent = {
+      planSetId: sheet.planSetId,
+      preparationRevision: sheet.revision,
+      predecessorJobId: sheet.predecessor,
+      planFileIds: rows.map((r) => r.id).sort(),
+      paymentFingerprint: sha256Hex(JSON.stringify([payment.choice, choices])),
+    };
+    const previous = readOutstandingTakeoffLaunch(scope);
+    if (previous && !isSameTakeoffLaunch(previous, intent)) {
+      setOutstanding(previous.intentKey);
+      setError("Une autre demande attend son reçu. Vérifiez son état dans la liste des plans.");
+      return;
+    }
+    const command = previous ?? beginTakeoffLaunch(scope, intent);
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await relaunchTakeoffAction({
+        ...intent,
+        projectId,
+        intentKey: command.intentKey,
+        choices,
+        paymentChoice: payment.choice,
+      });
+      if (!result.ok) {
+        if (!result.error.retryable) settleTakeoffLaunch(scope, command.intentKey);
+        setError(result.error.message);
+        return;
+      }
+      settleTakeoffLaunch(scope, command.intentKey);
+      onDone(
+        result.data.outcome === "already_running"
+          ? "Une analyse est déjà en cours."
+          : "Demande de lecture enregistrée.",
+      );
+    } catch {
+      setError("Le reçu de la lecture est indisponible. Réessayez pour le retrouver.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>
+            {all ? `Les ${rows.length} plans du dossier seront relus.` : rows[0].name} Ces réglages s’appliquent à cette
+            demande.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <fieldset disabled={busy} className="space-y-4">
+            <label className="grid gap-1">
+              Que mesurer ?
+              <NativeSelect
+                className="rounded border p-2"
+                value={objective ?? ""}
+                onChange={(e) => setObjective((e.target.value as PlanReadingChoices["objective"]) || null)}
+              >
+                <option value="">
+                  Réglage de l’affaire · {formatTakeoffObjectives(sheet.objective) || "À confirmer"}
+                </option>
+                {readingObjectives.map((o) => (
+                  <option key={o} value={o}>
+                    {TAKEOFF_PREPARATION_OBJECTIVES[o]}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            {sheet.items.length > 0 && (
+              <fieldset>
+                <legend>Postes à mesurer</legend>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={items === null}
+                    onChange={(e) => setItems(e.target.checked ? null : [])}
+                  />{" "}
+                  Toute la liste
+                </label>
+                {items && (
+                  <div className="max-h-48 overflow-auto rounded border p-2">
+                    {sheet.items.map((item) => (
+                      <label key={item.id} className="block">
+                        <input
+                          type="checkbox"
+                          checked={items.includes(item.id)}
+                          onChange={(e) =>
+                            setItems(e.target.checked ? [...items, item.id] : items.filter((id) => id !== item.id))
+                          }
+                        />{" "}
+                        {item.label}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
+            )}
+            <fieldset>
+              <legend>Pages à lire</legend>
+              <p className="text-sm text-muted-foreground">
+                Séparez les pages par des virgules. Un champ vide reprend toutes les pages confirmées.
+              </p>
+              {rows.map((r) => (
+                <label key={r.id} className="grid gap-1">
+                  {r.name}
+                  {r.pageCount ? ` · ${r.pageCount} page(s)` : ""}
+                  <Input
+                    className="rounded border p-2"
+                    value={pages[r.id] ?? ""}
+                    onChange={(e) => setPages({ ...pages, [r.id]: e.target.value })}
+                  />
+                </label>
+              ))}
+              {invalidPages && <p role="alert">Choisissez des numéros de page du périmètre confirmé.</p>}
+            </fieldset>
+            <label className="grid gap-1">
+              Consigne du chiffreur
+              <Textarea
+                className="rounded border p-2"
+                rows={3}
+                maxLength={2000}
+                value={instruction}
+                onChange={(e) => setInstruction(e.target.value)}
+              />
+              <span className="text-sm text-muted-foreground">
+                Elle complète les règles de mesure de MergeOne et ne peut pas les contredire. 2 000 caractères maximum.
+              </span>
+            </label>
+            <Button type="button" variant="link" onClick={reset}>
+              Repartir des réglages de l’affaire
+            </Button>
+            <TakeoffPaymentFields settings={payment} disabled={busy} />
+            {payment.value.source === "chatgpt_plan" && (
+              <p>
+                Cette demande utilise votre forfait ChatGPT. Coût facturé par clé API : 0 €.
+                {!sheet.listRevisionId &&
+                  ` Plafond de la demande : ${sheet.tokenCeiling.toLocaleString("fr-FR")} jetons.`}
+              </p>
+            )}
+          </fieldset>
+          {rows.some((r) => !r.confirmed) && (
+            <p>
+              Confirmez les nouveaux plans dans les{" "}
+              <Link className="underline" href={affaireTakeoffZoneHref(projectId, { openOptions: true })}>
+                paramètres du métré
+              </Link>
+              .
+            </p>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {outstanding && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                settleTakeoffLaunch(scope, outstanding);
+                setOutstanding(null);
+                setError("");
+              }}
+            >
+              Écarter la demande en attente de reçu
+            </Button>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            Annuler
+          </Button>
+          <Button disabled={!canLaunch || busy || !!outstanding} onClick={() => void submit()}>
+            Confirmer la lecture
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

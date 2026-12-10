@@ -1,0 +1,296 @@
+import "server-only";
+import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import { mapSupabaseError } from "@/lib/http/api-response";
+import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { asRecord } from "@/lib/value-guards";
+import { readTakeoffActivityMarker } from "./activity-marker-server";
+import { readTakeoffAnalysisReview } from "./analysis-review-preview-server";
+import { isTakeoffEnabled, getTakeoffLevelCProcessingConfigForTenant } from "./feature-flags";
+import { readHandAnalysisPlans } from "./hand-analysis-server";
+import { readStoredItemList } from "./item-list-server";
+import { sealedPlanSetId } from "./launch-request-server";
+import { loadTakeoffLevelStack } from "./level-stack-server";
+import { getPlanFileDisplayName } from "./plan-file-display-name";
+import { planReadingChoicesSchema } from "./plan-reading-choices";
+import { planReadingState, planSheetOrder, type PlanAttempt, type PlanSheet, type PlanSheetRow } from "./plan-sheet";
+import type { TakeoffPreparationSnapshot } from "./preparation";
+import { currentPlanCopies, recordedCopySources } from "./relaunch-plan-copies-server";
+import { resolveTakeoffRequestUnitState } from "./request-activity";
+import { describeTakeoffJobFailure } from "./visible-status";
+
+const READ_ERROR = "Impossible de charger les plans du métré.";
+export async function readPlanSheet(
+  projectId: string,
+  defaultPlanSetId: string | null,
+  listActive: boolean,
+): Promise<PlanSheet | null> {
+  const { context } = await requireAffaireAccess(projectId, "read");
+  const { supabase, tenantId } = context;
+  if (!(await isTakeoffEnabled(tenantId, { supabase }))) return null;
+  const scope = { tenantId, projectId };
+  const { marker } = await readTakeoffActivityMarker(context, projectId);
+  const [record, lists, stack, hand, config, history] = await Promise.all([
+    supabase
+      .from("takeoff_preparations")
+      .select("revision,confirmed_at,confirmed_snapshot,draft")
+      .eq("tenant_id", tenantId)
+      .eq("project_id", projectId)
+      .maybeSingle(),
+    listActive ? readStoredItemList(supabase, scope) : null,
+    loadTakeoffLevelStack({ projectId }),
+    readHandAnalysisPlans(projectId),
+    getTakeoffLevelCProcessingConfigForTenant(tenantId),
+    readAllRows(() =>
+      supabase
+        .from("takeoff_jobs")
+        .select(
+          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,sources:preparation_snapshot->preparation->sources,choices:preparation_snapshot->plan_reading_choices,request:takeoff_launch_requests!takeoff_jobs_launch_request_fkey(item_list_revision_id)",
+          { count: "exact" },
+        )
+        .eq("tenant_id", tenantId)
+        .eq("project_id", projectId)
+        .order("created_at", { ascending: false }),
+    ),
+  ]);
+  if (record.error || history.error) throw mapSupabaseError((record.error ?? history.error)!, READ_ERROR);
+  const snapshot = record.data?.confirmed_snapshot as unknown as TakeoffPreparationSnapshot | null;
+  const draft = record.data?.draft as unknown as TakeoffPreparationSnapshot["preparation"] | null;
+  const sources = snapshot?.preparation?.sources ?? draft?.sources ?? [];
+  const planSetId =
+    sealedPlanSetId(snapshot) ?? sources.find((s) => s.kind === "plan" && s.active)?.plan_set_id ?? defaultPlanSetId;
+  const sortedJobs = (history.data ?? []).sort(
+    (a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
+  );
+  const result: PlanSheet = {
+    marker,
+    planSetId,
+    revision: record.data?.revision ?? null,
+    objective: snapshot?.preparation?.objective ?? null,
+    predecessor: sortedJobs.find((job) => job.execution_provider !== "hand")?.id ?? null,
+    tokenCeiling: config.maxTotalTokens,
+    listRevisionId: lists?.row.id ?? null,
+    items: lists?.entries.map((item) => ({ id: item.item_id, label: item.label })) ?? [],
+    rows: [],
+    canPrepare: stack.can_write,
+  };
+  if (!planSetId) return result;
+  const { data: files, error } = await readAllRows(() =>
+    supabase
+      .from("plan_files")
+      .select("id,file_name,file_path,page_count,metadata,created_at,plan_sets!inner(project_id)", { count: "exact" })
+      .eq("tenant_id", tenantId)
+      .eq("plan_sets.project_id", projectId)
+      .eq("plan_set_id", planSetId)
+      .order("created_at"),
+  );
+  if (error) throw mapSupabaseError(error, READ_ERROR);
+  if (!files?.length) return result;
+  const attempts = new Map<string, PlanAttempt[]>();
+  const fileAtPath = new Map(files.map((file) => [file.file_path, file.id]));
+  const service = createServiceRoleClient();
+  const ids = new Set(files.map((file) => file.id));
+  const jobFiles = sortedJobs.map((job) => {
+    const jobSources = (Array.isArray(job.sources) ? job.sources : []) as unknown as typeof sources;
+    const plans = jobSources.filter((s) => s.kind === "plan" && s.active && s.plan_set_id === planSetId);
+    const unit = job.launch_unit_key?.startsWith("plan:") ? job.launch_unit_key.slice(5) : null;
+    const direct = job.source_file_path ? fileAtPath.get(job.source_file_path) : undefined;
+    const scoped =
+      unit && job.plan_set_id === planSetId
+        ? [{ id: unit, pages: plans.find((p) => p.document_id === unit)?.pages ?? [] }]
+        : plans.length
+          ? plans.map((p) => ({ id: p.document_id, pages: p.pages }))
+          : direct
+            ? [{ id: direct, pages: [] }]
+            : [];
+    scoped.forEach((p) => ids.add(p.id));
+    return { job, scoped };
+  });
+  const [copies, origins] = await Promise.all([
+    currentPlanCopies(
+      service,
+      context,
+      projectId,
+      planSetId,
+      files.map((f) => f.id),
+      "exact",
+    ),
+    recordedCopySources(service, tenantId, projectId, [...ids]),
+  ]);
+  const logical = (id: string) => origins.get(id)?.id ?? id;
+  for (const { job, scoped } of jobFiles) {
+    const state = resolveTakeoffRequestUnitState(job);
+    const failed = state === "failed" || state === "not_started" || (job.status === "failed" && !job.next_retry_at);
+    const choices = planReadingChoicesSchema.safeParse(job.choices);
+    for (const plan of scoped) {
+      const key = logical(plan.id);
+      const entries = attempts.get(key) ?? [];
+      if (entries.at(-1)?.id === job.id) continue;
+      entries.push({
+        itemLabels: [],
+        id: job.id,
+        requestId: job.launch_request_id,
+        versionId: job.estimate_version_id,
+        listRevisionId: job.request?.item_list_revision_id ?? null,
+        createdAt: job.created_at,
+        endedAt: job.analysis_finished_at ?? job.completed_at,
+        state:
+          job.execution_provider === "hand"
+            ? "hand"
+            : failed
+              ? "failed"
+              : state === "succeeded" || state === "canceled"
+                ? state
+                : "running",
+        reason: failed ? describeTakeoffJobFailure(job.error_code) : null,
+        revision: typeof job.revision === "number" ? job.revision : null,
+        objective: job.objective as PlanAttempt["objective"],
+        choices: choices.success ? choices.data : null,
+        pages: plan.pages,
+      });
+      attempts.set(key, entries);
+    }
+  }
+  const customized = [...attempts.values()].flat().filter((a) => a.choices?.itemIds?.length && a.listRevisionId);
+  for (const [revision, group] of Map.groupBy(customized, (a) => a.listRevisionId!)) {
+    const historicItems = await readAllRowsInChunks(
+      group.flatMap((a) => a.choices!.itemIds!),
+      (chunk) =>
+        supabase
+          .from("takeoff_list_revision_entries")
+          .select("item_id,label", { count: "exact" })
+          .eq("tenant_id", tenantId)
+          .eq("project_id", projectId)
+          .eq("revision_id", revision)
+          .in("item_id", chunk),
+      { primaryKey: "item_id" },
+    );
+    if (historicItems.error) throw mapSupabaseError(historicItems.error, READ_ERROR);
+    const labels = new Map((historicItems.data ?? []).map((item) => [item.item_id, item.label]));
+    for (const attempt of group) attempt.itemLabels = attempt.choices!.itemIds!.map((id) => labels.get(id) ?? id);
+  }
+  const active = new Set(copies.scope);
+  const placed = files
+    .flatMap((file, index) => {
+      const source = sources.find((s) => s.document_id === file.id);
+      if (!active.has(file.id) || source?.active === false) return [];
+      const key = logical(file.id);
+      const name = getPlanFileDisplayName({ ...file, metadata: asRecord(file.metadata) });
+      const level = stack.levels.find((l) => l.plans.some((p) => p.source_id === key || p.source_id === file.id));
+      const area = level?.plans.find((p) => p.source_id === key || p.source_id === file.id);
+      const order = planSheetOrder(name, level?.level ?? source?.plan_identity?.level, area?.zone);
+      const row: PlanSheetRow = {
+        id: file.id,
+        key,
+        name,
+        attempts: attempts.get(key) ?? [],
+        pages: source?.pages ?? [],
+        pageCount: source?.sealed_page_count ?? file.page_count,
+        confirmed: !!record.data?.confirmed_at && !!snapshot && source?.active === true,
+        hand: hand.plans.find((p) => p.plan_file_id === file.id) ?? null,
+        pending: null,
+        proposals: [],
+      };
+      return [{ row, index, rank: order.rank ?? level?.rank ?? Infinity, zone: order.zone }];
+    })
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (a.zone && b.zone ? a.zone.localeCompare(b.zone, "fr", { numeric: true }) : 0) ||
+        a.index - b.index,
+    );
+  result.rows = placed.map(({ row }) => row);
+  const effective = result.rows.flatMap((row) => {
+    const { effective: job } = planReadingState(row.attempts);
+    return job ? [{ row, job }] : [];
+  });
+  const proposals = await readAllRowsInChunks(
+    effective.flatMap(({ row }) => row.attempts.filter((a) => a.choices && a.state === "succeeded").map((a) => a.id)),
+    (chunk) =>
+      supabase
+        .from("takeoff_item_answers")
+        .select("id,item_id,job_id,plan_logical_id,quantity,unit,searched_pages", { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .eq("project_id", projectId)
+        .eq("comparison_only", true)
+        .in("job_id", chunk),
+  );
+  if (proposals.error) throw mapSupabaseError(proposals.error, READ_ERROR);
+  const entries = await readAllRowsInChunks(
+    (proposals.data ?? []).map((p) => p.item_id),
+    (chunk) =>
+      supabase
+        .from("takeoff_item_entries")
+        .select("id,item_id,plan_logical_id,note", { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .eq("project_id", projectId)
+        .in("item_id", chunk),
+  );
+  if (entries.error) throw mapSupabaseError(entries.error, READ_ERROR);
+  const labels = new Map(result.items.map((item) => [item.id, item.label]));
+  await Promise.all(
+    effective.map(async ({ row, job }) => {
+      const pending = new Set<string>();
+      const offered = new Set<string>();
+      // Keep the most recent proposal for each poste, even when the last request asked for other postes.
+      for (const attempt of row.attempts) {
+        for (const answer of proposals.data ?? []) {
+          if (answer.job_id !== attempt.id || answer.plan_logical_id !== row.key || offered.has(answer.item_id))
+            continue;
+          offered.add(answer.item_id);
+          if (
+            entries.data?.some(
+              (entry) =>
+                entry.plan_logical_id === row.key &&
+                entry.item_id === answer.item_id &&
+                entry.note?.endsWith(` · réponse ${answer.id}`),
+            )
+          )
+            continue;
+          row.proposals.push({
+            id: answer.id,
+            itemId: answer.item_id,
+            label: labels.get(answer.item_id) ?? "Poste de la liste précédente",
+            quantity: answer.quantity,
+            unit: answer.unit,
+            pages: answer.searched_pages,
+          });
+          pending.add(answer.item_id);
+        }
+      }
+      if (!job.listRevisionId) {
+        const origin = jobFiles.find(entry => entry.job.id === job.id);
+        const sources = (Array.isArray(origin?.job.sources) ? origin.job.sources : []) as unknown as TakeoffPreparationSnapshot["preparation"]["sources"];
+        const sourceName = origin && origin.scoped.length > 1
+          ? sources.find(source => logical(source.document_id) === row.key)?.document_name ?? row.name : undefined;
+        const review = await readTakeoffAnalysisReview(supabase, { ...scope, jobIds: [job.id], sourceName }, null);
+        row.pending = (review?.pending ?? 0) + pending.size;
+        return;
+      }
+      // Ask the same scoped table as the review. Previous successes still own items omitted from a partial relaunch.
+      let offset = 0;
+      for (;;) {
+        const { data, error } = await supabase
+          .rpc("read_takeoff_item_table", {
+            p_tenant_id: tenantId,
+            p_project_id: projectId,
+            p_plan_logical_id: row.key,
+            p_states: ["measured", "uncertain"],
+            p_decisions: ["pending"],
+            p_offset: offset,
+            p_limit: 100,
+          })
+          .select("item_id,matching_items,readings");
+        if (error) throw mapSupabaseError(error, READ_ERROR);
+        for (const record of data ?? []) {
+          if (Array.isArray(record.readings) && record.readings.some((v) => asRecord(v)?.sent !== true))
+            pending.add(record.item_id);
+        }
+        offset += data?.length ?? 0;
+        if (!data?.length || offset >= data[0].matching_items) break;
+      }
+      row.pending = pending.size;
+    }),
+  );
+  return result;
+}

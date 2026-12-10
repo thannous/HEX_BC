@@ -328,6 +328,66 @@ select is((select answer_count from pg_temp.publish(pg_temp.job(1, pg_temp.plan(
 update public.takeoff_items set rules_stale = false, rules_evaluated_at = now(), rule_results = '[]'::jsonb
 where job_id in (pg_temp.job(1, pg_temp.plan(0)), pg_temp.job(1, pg_temp.plan(1)));
 
+-- Exercise an independent customized relaunch against the same published answers, then restore this fixture.
+select lives_ok($test$
+do $pilot$
+declare
+  plan uuid := pg_temp.plan(0);
+  choices jsonb := jsonb_build_object('instruction','Vérifier les gaines.','objective',null,
+    'itemIds',jsonb_build_array(pg_temp.f(300)),'listRevisionId',pg_temp.f(310),'pages','{}'::jsonb);
+  command jsonb := jsonb_build_object('choices',choices,'planFileIds',jsonb_build_array(plan),'planSetId',pg_temp.f(40),
+    'preparationRevision',1,'predecessorJobId',pg_temp.job(1,plan));
+  payload jsonb := jsonb_build_object('p_manifest',pg_temp.manifest(pg_temp.list(310,array[300]),array[plan])
+      ||jsonb_build_object('intent','reread_plans','plan_reading_choices',choices),
+    'p_snapshot',pg_temp.snapshot(array[plan])||jsonb_build_object('plan_reading_choices',choices),
+    'p_jobs',pg_temp.jobs(30,array[plan]),'p_host',pg_temp.host(),'p_selection',pg_temp.selection(),'p_module_default',true);
+  result text;
+begin
+  -- The confirmed source retains pages 2 and 7. A single-page request also binds the new objective to its snapshot.
+  begin
+    choices := choices || jsonb_build_object('pages',jsonb_build_object(plan,'[2]'::jsonb),'objective','count');
+    command := jsonb_set(command,'{choices}',choices);
+    payload := jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(payload,
+      '{p_manifest,plan_reading_choices}',choices),'{p_snapshot,plan_reading_choices}',choices),
+      '{p_snapshot,preparation,objective}','"count"'),'{p_snapshot,preparation,sources,0,pages}','[2]'),
+      '{p_manifest,plans,0,pages}','[2]'),'{p_manifest,units,0,pages}','[2]');
+    select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+      pg_temp.f(9869),command,payload);
+    if result <> 'admitted' or not exists (select from public.takeoff_jobs where id=pg_temp.job(30,plan)
+      and preparation_snapshot#>'{plan_reading_choices,pages}'=choices->'pages') then raise exception 'missing page seal'; end if;
+    raise exception using errcode='ZX002';
+  exception when sqlstate 'ZX002' then null;
+  end;
+  choices := choices || '{"pages":{},"objective":null}';
+  command := jsonb_set(command,'{choices}',choices);
+  payload := jsonb_build_object('p_manifest',pg_temp.manifest(pg_temp.list(310,array[300]),array[plan])
+      ||jsonb_build_object('intent','reread_plans','plan_reading_choices',choices),
+    'p_snapshot',pg_temp.snapshot(array[plan])||jsonb_build_object('plan_reading_choices',choices),
+    'p_jobs',pg_temp.jobs(30,array[plan]),'p_host',pg_temp.host(),'p_selection',pg_temp.selection(),'p_module_default',true);
+  select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+    pg_temp.f(9870),command,payload);
+  if result <> 'admitted' then raise exception 'expected admission: %',result; end if;
+  begin
+    perform public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),pg_temp.f(9870),
+      jsonb_set(command,'{choices,instruction}','"Autre consigne"'));
+    raise exception 'changed instruction replayed';
+  exception when others then
+    if sqlerrm <> 'TAKEOFF_LAUNCH_INTENT_CONFLICT' then raise; end if;
+  end;
+  perform pg_temp.claim(pg_temp.job(30,plan),9871);
+  perform pg_temp.publish(pg_temp.job(30,plan),9871,jsonb_build_array(pg_temp.measured(300,9872,3)),
+    jsonb_build_array(pg_temp.row_(9872,3,'plan-a.pdf')));
+  if not exists (select from public.takeoff_item_answers where job_id=pg_temp.job(30,plan) and comparison_only)
+    or not exists (select from public.takeoff_item_answers where job_id=pg_temp.job(1,plan)
+      and item_id=pg_temp.f(300) and private.takeoff_count_answer_is_current(takeoff_item_answers)) then
+    raise exception 'the proposal displaced its predecessor';
+  end if;
+  raise exception using errcode='ZX001';
+exception when sqlstate 'ZX001' then null;
+end
+$pilot$;
+$test$,'a custom selection seals its instruction, rejects changed replay and publishes beside the retained answer');
+
 -- 1. A request without asked_item_ids asks every entry of its revision, as before.
 select results_eq($$select item_id from private.takeoff_request_asked_items(pg_temp.request_of(pg_temp.job(1, pg_temp.plan(0))))
   order by item_id$$, $$values (pg_temp.f(300)), (pg_temp.f(301)), (pg_temp.f(302))$$,

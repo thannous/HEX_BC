@@ -15,7 +15,7 @@ import type { Database } from "@/types/database";
 
 import type { TakeoffAnalysisPlanReview, TakeoffAnalysisReview } from "./analysis-settings-contract";
 
-type Scope = { tenantId: string; projectId: string; jobIds: readonly string[] };
+type Scope = { tenantId: string; projectId: string; jobIds: readonly string[]; sourceName?: string };
 const PREVIEW_SIZE = 3;
 const READ_FAILURE = "Impossible de lire les postes de cette analyse.";
 const REVIEW_READ_CONCURRENCY = 2;
@@ -72,14 +72,16 @@ async function readListReview(client: SupabaseClient<Database>, scope: Scope, re
   };
 }
 
-async function readFreeReview(client: SupabaseClient<Database>, { tenantId, jobIds }: Scope): Promise<TakeoffAnalysisReview | null> {
+async function readFreeReview(client: SupabaseClient<Database>, { tenantId, jobIds, sourceName }: Scope): Promise<TakeoffAnalysisReview | null> {
+  const measuredQuery = client.from("takeoff_items").select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId).eq("is_excluded", false).in("job_id", jobIds).eq("is_verified", true).eq("rules_stale", false);
+  const pendingQuery = client.from("takeoff_items").select("id, job_id, designation, quantity, unit, rules_stale, metadata, is_excluded, exclusion_reason", { count: "exact" })
+    .eq("tenant_id", tenantId).in("job_id", jobIds)
+    .or("and(is_excluded.eq.false,or(is_verified.eq.false,rules_stale.eq.true)),and(is_excluded.eq.true,metadata->arrival_review.not.is.null)")
+    .order("id").limit(PREVIEW_SIZE);
   const [measured, pending] = await Promise.all([
-    client.from("takeoff_items").select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId).eq("is_excluded", false).in("job_id", jobIds).eq("is_verified", true).eq("rules_stale", false),
-    client.from("takeoff_items").select("id, job_id, designation, quantity, unit, rules_stale, metadata, is_excluded, exclusion_reason", { count: "exact" })
-      .eq("tenant_id", tenantId).in("job_id", jobIds)
-      .or("and(is_excluded.eq.false,or(is_verified.eq.false,rules_stale.eq.true)),and(is_excluded.eq.true,metadata->arrival_review.not.is.null)")
-      .order("id").limit(PREVIEW_SIZE),
+    sourceName ? measuredQuery.eq("source_file_name",sourceName) : measuredQuery,
+    sourceName ? pendingQuery.eq("source_file_name",sourceName) : pendingQuery,
   ]);
   const error = measured.error ?? pending.error;
   if (error) throw mapSupabaseError(error, READ_FAILURE);

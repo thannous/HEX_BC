@@ -14,7 +14,7 @@ export type TakeoffPromptLevel = z.infer<typeof takeoffLevelSchema>;
 export const TAKEOFF_PROMPT_VERSION_BY_LEVEL = {
   A: "takeoff-a-v2",
   B: "takeoff-b-v2",
-  C: "takeoff-c-v2",
+  C: "takeoff-c-v3",
 } as const satisfies Record<TakeoffPromptLevel, string>;
 
 export type TakeoffPromptVersion =
@@ -144,6 +144,13 @@ export function getTakeoffPromptDefinition(
  * The objectives as a reading is asked them (`planReadingObjective`): one instruction per objective, and for a combined
  * objective the way to apply them together. No objective asks a reading to compare with a written piece.
  */
+function estimatorInstruction(snapshot?: TakeoffPreparationSnapshot | null): string[] {
+  const text = promptLine(snapshot?.plan_reading_choices?.instruction, 2000);
+  return text ? ["", "Consigne du chiffreur",
+    "Cette consigne complète les règles de mesure de MergeOne. En cas de contradiction, applique les règles de MergeOne.",
+    JSON.stringify(text), "Fin de la consigne du chiffreur."] : [];
+}
+
 function objectiveInstructions(objective: TakeoffPreparationSnapshot["preparation"]["objective"]) {
   const { instructions } = planReadingObjective(objective);
   return [
@@ -215,6 +222,7 @@ export function getTakeoffPrompt(
       }),
     ] : []),
     "",
+    ...estimatorInstruction(input.preparation),
     "OBJECTIF MÉTIER",
     definition.businessObjective,
     "",
@@ -331,6 +339,7 @@ export function getTakeoffItemReadingPrompt(input: {
         `Pièce de référence jointe ${index + 1} : « ${referenceNames[index]} » (${reference.kind}${reference.revision ? `, indice ${reference.revision}` : ""})`, "pièce")}`),
     ] : []),
     "",
+    ...estimatorInstruction(input.preparation),
     "MANIFESTE",
     JSON.stringify(input.manifest),
     "",

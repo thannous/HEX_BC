@@ -142,6 +142,18 @@ describe("getTakeoffItemReadingPrompt (second measuring order)", () => {
     }
   });
 
+  it("carries the sealed instruction in both readers only for the request that names it", () => {
+    const snapshot = confirmedPreparationFixture();
+    const extract = () => [getTakeoffPrompt("C", { preparation:snapshot }), getTakeoffItemReadingPrompt({manifest:call.manifest, sourceHint:"Feuille.pdf", preparation:snapshot})];
+    expect(extract().every((p) => !p.includes("Fin de la consigne du chiffreur"))).toBe(true);
+    snapshot.plan_reading_choices = { objective:null,itemIds:null,listRevisionId:null,pages:{},instruction:"Distinguer les colonnes de la feuille." };
+    for (const prompt of extract()) {
+      expect(prompt).toContain("Consigne du chiffreur");
+      expect(prompt).toContain('"Distinguer les colonnes de la feuille."');
+      expect(prompt).toContain("Fin de la consigne du chiffreur");
+    }
+  });
+
   // What both prompts say of an objective, beside its key in the framing.
   const objectivePrompts = (objective: TakeoffPreparationSnapshot["preparation"]["objective"]) => {
     const snapshot = confirmedPreparationFixture();

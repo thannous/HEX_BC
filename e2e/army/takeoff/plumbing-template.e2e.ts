@@ -332,7 +332,7 @@ async function switchFixtureTenant(userId: string, tenantId: string) {
 }
 
 async function openTemplateDossier(ui: NativeUi, projectId: string) {
-  await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff&metreDetails=1&postes=liste`);
+  await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff&postes=liste`);
   return ui.screen.getByRole("table", "Postes à mesurer", exact);
 }
 

@@ -1,0 +1,395 @@
+"use client";
+import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import useSWR from "swr";
+import { Input } from "@/components/ui/input";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { fetchTakeoffActivityCenter } from "@/lib/takeoff/client";
+import { fetchItemLine } from "@/lib/takeoff/item-table-client";
+import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
+import { planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
+import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
+import {
+  planReadingState,
+  type PlanAttempt,
+  type PlanSheet,
+  type PlanSheetRow,
+  type ReadingProposal,
+} from "@/lib/takeoff/plan-sheet";
+import { takeoffItemDetailHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { HandAnalysisOpenControl } from "./HandAnalysisOpenControl";
+import { EntryDialog } from "./item-table/EntryDialog";
+import { PlanReadingDialog } from "./PlanReadingDialog";
+import { useTakeoffActivityFeed, useFollowTakeoffActivity, viewerOfKey } from "./useTakeoffActivityFeed";
+import { TakeoffJobResumeDetails } from "./TakeoffJobActions";
+
+const date = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
+const when = (value: string) => date.format(new Date(value));
+const states = {
+  succeeded: "Analysé",
+  failed: "Échoué",
+  running: "En cours",
+  canceled: "Arrêté",
+  hand: "Mesure à la main",
+};
+
+function AttemptDetails({
+  projectId,
+  viewerKey,
+  attempt,
+}: {
+  projectId: string;
+  viewerKey: string;
+  attempt: PlanAttempt;
+}) {
+  const [open, setOpen] = useState(false);
+  const { data, error } = useSWR(
+    open ? ["suivi-tentative", viewerKey, projectId, attempt.id, attempt.state] : null,
+    () => fetchTakeoffActivityCenter(projectId, { jobId: attempt.id, view: "tracking", limit: 1 }),
+  );
+  const job = data?.jobs.find((j) => j.jobId === attempt.id);
+  return (
+    <li className="py-2">
+      <p>
+        {when(attempt.createdAt)} · {states[attempt.state]}
+        {attempt.reason && ` · ${attempt.reason}`}
+      </p>
+      <p>
+        {formatTakeoffObjectives(attempt.objective)} ·{" "}
+        {attempt.pages.length ? `Pages ${attempt.pages.join(", ")}` : "Toutes les pages retenues"}
+        {attempt.choices &&
+          (attempt.choices.itemIds ? ` · Postes sélectionnés · ${attempt.itemLabels.join(", ")}` : " · Toute la liste")}
+      </p>
+      {attempt.choices?.instruction && (
+        <p className="whitespace-pre-wrap break-words">Consigne du chiffreur · {attempt.choices.instruction}</p>
+      )}
+      <Link
+        className="underline"
+        href={`/dashboard/affaires/${projectId}?view=takeoff&lectureAnalyse=${encodeURIComponent(attempt.requestId ? `request:${attempt.requestId}` : `job:${attempt.id}`)}`}
+      >
+        Consulter cette lecture
+      </Link>
+      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>Détails de la lecture</summary>
+        {job ? (
+          <div>
+            {job.model && <p>Modèle · {job.model}</p>}
+            {job.reasoningEffort && <p>Effort · {job.reasoningEffort}</p>}
+            <p>{job.itemCount} ligne(s) extraite(s)</p>
+            <p>Couverture DPGF · {job.coveragePercent === null ? "Non évaluée" : `${job.coveragePercent} %`}</p>
+            <TakeoffJobResumeDetails job={job} />
+          </div>
+        ) : (
+          <p>{error ? "Détails indisponibles." : "Chargement…"}</p>
+        )}
+      </details>
+    </li>
+  );
+}
+
+function Proposal({
+  projectId,
+  row,
+  proposal,
+  refresh,
+}: {
+  projectId: string;
+  row: PlanSheetRow;
+  proposal: ReadingProposal;
+  refresh: () => void;
+}) {
+  const [line, setLine] = useState<ItemTableResponseLine | null>(null);
+  const [message, setMessage] = useState("");
+  const partial = row.pageCount === null || proposal.pages.length < row.pageCount;
+  const [total, setTotal] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const number = Number(total.trim().replace(",", "."));
+  async function review() {
+    try {
+      const current = await fetchItemLine(projectId, proposal.itemId, true);
+      if (current.canReview) {
+        setLine(current.line);
+        setVerifying(partial);
+      } else setMessage("Vous n’avez pas accès à la saisie de ce poste.");
+    } catch {
+      setMessage("La lecture du poste a échoué. Réessayez.");
+    }
+  }
+  return (
+    <li>
+      {proposal.label} · {proposal.quantity ?? "Quantité à vérifier"} {proposal.unit}
+      <span> · Pages {proposal.pages.join(", ")}</span>
+      {proposal.quantity !== null && proposal.unit ? (
+        <Button variant="link" size="sm" onClick={() => void review()}>
+          Retenir cette proposition
+        </Button>
+      ) : (
+        <Link
+          className="underline"
+          href={takeoffItemDetailHref({ projectId, itemId: proposal.itemId, planKey: row.key })}
+        >
+          {partial ? "Vérifier la part des pages et le total du poste" : "Vérifier ce poste"}
+        </Link>
+      )}
+      {line && verifying && (
+        <div>
+          <label>
+            Total de ce poste sur le plan, toutes pages comprises
+            <Input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} />
+          </label>
+          <p>La proposition porte sur une partie des pages. Incluez les autres pages dans le total à retenir.</p>
+          <Button
+            size="sm"
+            disabled={!total.trim() || !Number.isFinite(number) || number < 0}
+            onClick={() => setVerifying(false)}
+          >
+            Vérifier le total
+          </Button>
+        </div>
+      )}
+      {line && !verifying && proposal.quantity !== null && proposal.unit && (
+        <EntryDialog
+          projectId={projectId}
+          viewScope={{ kind: "plan", planKey: row.key }}
+          fixedPlan={row.key}
+          values={[{ line, quantity: partial ? number : proposal.quantity, unit: proposal.unit }]}
+          initial={{
+            planKey: row.key,
+            category: "documented_calculation",
+            note: `Relecture de ${row.name} · réponse ${proposal.id}`,
+          }}
+          onClose={() => setLine(null)}
+          onRefused={() => false}
+          onFinished={(result) => {
+            setLine(null);
+            setMessage(result.applied.length ? "Quantité enregistrée." : "Le poste a changé. Vérifiez la proposition.");
+            refresh();
+          }}
+        />
+      )}
+      {message && <p role="status">{message}</p>}
+    </li>
+  );
+}
+
+export function TakeoffPlanSheet({
+  projectId,
+  viewerKey,
+  sheet,
+  canLaunch,
+  emptyAction,
+}: {
+  projectId: string;
+  viewerKey: string;
+  sheet: PlanSheet;
+  canLaunch: boolean;
+  emptyAction?: React.ReactNode;
+}) {
+  const router = useRouter();
+  const search = useSearchParams();
+  const [dialog, setDialog] = useState<{ rows: PlanSheetRow[]; title: string; all: boolean } | null>(null);
+  const [notice, setNotice] = useState("");
+  const table = useRef<HTMLTableElement>(null);
+  const [busy, startTransition] = useTransition();
+  const activity = useTakeoffActivityFeed({ ...viewerOfKey(viewerKey), projectId });
+  useFollowTakeoffActivity({
+    state: activity,
+    marker: sheet.marker,
+    busy,
+    refresh: () => startTransition(() => router.refresh()),
+  });
+  const returned = search.get(PLAN_REVIEW_RETURN_JOB);
+  useEffect(() => {
+    if (returned)
+      Array.from(table.current?.querySelectorAll<HTMLAnchorElement>("a[data-job]") ?? [])
+        .find((a) => a.dataset.job === returned)
+        ?.focus();
+  }, [returned]);
+  return (
+    <section className="space-y-3" aria-labelledby="plans-metre-titre">
+      <header className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold" id="plans-metre-titre">
+          Plans du métré
+        </h2>
+        {canLaunch && sheet.rows.length > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setDialog({ rows: sheet.rows, title: "Tout relire", all: true })}
+          >
+            Tout relire
+          </Button>
+        )}
+      </header>
+      {notice && <p role="status">{notice}</p>}
+      {!sheet.rows.length ? (
+        <>
+          <p>Aucun plan dans le jeu de plans du métré.</p>
+          {emptyAction}
+        </>
+      ) : (
+        <div className="max-w-full overflow-x-auto">
+          <table ref={table} className="sheet-table w-full text-left text-sm" aria-labelledby="plans-metre-titre">
+            <thead>
+              <tr>
+                <th scope="col">Plan</th>
+                <th scope="col">État</th>
+                <th scope="col">Postes à vérifier</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sheet.rows.map((row) => {
+                const { effective, failures, running, attempted } = planReadingState(row.attempts);
+                const title = attempted ? "Relancer ce plan" : "Analyser ce plan";
+                const selectionKey = effective ? `job:${effective.id}` : "";
+                const review = effective
+                  ? planReviewHref({
+                      projectId,
+                      jobId: effective.id,
+                      versionId: effective.versionId,
+                      selectionKey,
+                      returnQuery: search.toString(),
+                    })
+                  : null;
+                return (
+                  <tr key={row.id}>
+                    <th scope="row" className="align-top font-medium">
+                      {row.name}
+                      {row.attempts.length > 0 && (
+                        <details className="mt-1 text-xs font-normal">
+                          <summary>Tentatives ({row.attempts.length})</summary>
+                          <ol className="divide-y">
+                            {row.attempts.map((a) => (
+                              <AttemptDetails key={a.id} projectId={projectId} viewerKey={viewerKey} attempt={a} />
+                            ))}
+                          </ol>
+                        </details>
+                      )}
+                    </th>
+                    <td className="align-top">
+                      {running && <p>En cours</p>}
+                      {failures.length > 0 && (
+                        <p>
+                          Échoué {failures.length} fois · {failures[0].reason}
+                        </p>
+                      )}
+                      {effective ? (
+                        <p>Analysé le {when(effective.endedAt ?? effective.createdAt)}</p>
+                      ) : (
+                        !failures.length && !running && <p>Jamais analysé</p>
+                      )}
+                      {effective?.revision && sheet.revision && sheet.revision > effective.revision && (
+                        <p>Réglages modifiés depuis cette analyse</p>
+                      )}
+                    </td>
+                    <td className="align-top">
+                      {effective ? (row.pending ?? "Indéterminé") : "—"}
+                      {row.proposals.length > 0 && (
+                        <details>
+                          <summary>Propositions ({row.proposals.length})</summary>
+                          <ul>
+                            {row.proposals.map((p) => (
+                              <Proposal
+                                key={p.id}
+                                projectId={projectId}
+                                row={row}
+                                proposal={p}
+                                refresh={() => router.refresh()}
+                              />
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap gap-2">
+                        {review && effective && (
+                          <Link
+                            className={buttonVariants({ size: "sm", variant: "primary" })}
+                            data-job={effective.id}
+                            href={review}
+                            onClick={(event) => {
+                              const progress = readPlanReviewProgress(viewerKey, projectId, selectionKey);
+                              if (
+                                progress?.jobId === effective.id &&
+                                !event.metaKey &&
+                                !event.ctrlKey &&
+                                !event.shiftKey &&
+                                !event.altKey
+                              ) {
+                                event.preventDefault();
+                                router.push(
+                                  planReviewHref({
+                                    projectId,
+                                    jobId: effective.id,
+                                    versionId: effective.versionId,
+                                    selectionKey,
+                                    returnQuery: search.toString(),
+                                    itemId: progress.itemId,
+                                  }),
+                                );
+                              }
+                            }}
+                          >
+                            Ouvrir le plan
+                          </Link>
+                        )}
+                        {canLaunch && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDialog({ rows: [row], title, all: false })}
+                          >
+                            {title}
+                          </Button>
+                        )}
+                        {row.hand?.job_id || review ? (
+                          <Link
+                            className={buttonVariants({ variant: "link", size: "sm" })}
+                            href={review ?? takeoffReviewHref({ projectId, jobId: row.hand!.job_id! })}
+                          >
+                            Mesurer ce plan à la main
+                          </Link>
+                        ) : row.hand?.state === "open" ? (
+                          <HandAnalysisOpenControl
+                            projectId={projectId}
+                            plan={row.hand}
+                            onOpened={({ jobId }) => router.push(takeoffReviewHref({ projectId, jobId }))}
+                          />
+                        ) : (
+                          <span>
+                            <Button variant="link" size="sm" disabled>
+                              Mesurer ce plan à la main
+                            </Button>
+                            <span className="block text-xs">
+                              {row.hand?.reason ?? "Mesure à la main indisponible pour ce plan."}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {dialog && (
+        <PlanReadingDialog
+          {...dialog}
+          projectId={projectId}
+          sheet={sheet}
+          onClose={() => setDialog(null)}
+          onDone={(message) => {
+            setDialog(null);
+            setNotice(message);
+            router.refresh();
+          }}
+        />
+      )}
+    </section>
+  );
+}

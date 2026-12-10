@@ -3569,7 +3569,7 @@ describe("an attempt of the second measuring order", () => {
     expect(processItemListLevelC).toHaveBeenCalledTimes(1);
     expect(vi.mocked(processItemListLevelC).mock.calls[0][0]).toMatchObject({ order: ORDER, job: expect.objectContaining({ id: JOB_ID,
       status: "processing" }), sourceFile: expect.objectContaining({ mimeType: "application/pdf" }) });
-    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v8" });
+    expect(mock.state.job).toMatchObject({ prompt_version: "takeoff-c-postes-v9" });
     // The first order's reading and end are never used for it.
     expect(call).not.toHaveBeenCalled();
     expect(mock.state.takeoffResults).toEqual([]);
@@ -3612,7 +3612,7 @@ describe("an attempt of the second measuring order", () => {
     const call = vi.fn();
     await expect(processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW,
       resolveProvider: localProvider(call) })).rejects.toMatchObject({ code: TakeoffErrorCode.INTERNAL_ERROR });
-    expect(mock.state.job).toMatchObject({ status: "failed", error_code: "INTERNAL_ERROR", prompt_version: "takeoff-c-v2" });
+    expect(mock.state.job).toMatchObject({ status: "failed", error_code: "INTERNAL_ERROR", prompt_version: "takeoff-c-v3" });
     expect(call).not.toHaveBeenCalled();
     expect(processItemListLevelC).not.toHaveBeenCalled();
   });
@@ -3626,7 +3626,7 @@ describe("an attempt of the second measuring order", () => {
     expect(vi.mocked(readTakeoffItemListOrder).mock.calls[0][1].launch_request_id ?? null).toBeNull();
     expect(processItemListLevelC).not.toHaveBeenCalled();
     expect(call).toHaveBeenCalled();
-    expect(mock.state.job.prompt_version).toBe("takeoff-c-v2");
+    expect(mock.state.job.prompt_version).toBe("takeoff-c-v3");
   });
 });
 
