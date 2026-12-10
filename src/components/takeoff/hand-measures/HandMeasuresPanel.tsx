@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 import { HandMeasuresStart } from "./HandMeasuresStart";
+import { HAND_MEASURES_WINDOW_ICON } from "./HandMeasuresTools";
 import { cardOffersScale, HandScaleChoice, HandScaleLengthForm } from "./HandScaleParts";
 import { handRetainState } from "./handRetainState";
 import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue,
@@ -45,7 +46,7 @@ export function HandMeasuresPanel({ className }: { className?: string }) {
   const total = hand.total && !("refused" in hand.total) ? hand.total : null;
   const count = total ? formatHandQuantity(total.total, HAND_MEASURE_UNIT[hand.measure]) : undefined;
   return (
-    <WorkspacePanel title={uiText("Mesures à la main")} control={control} count={count} className={className} bodyClassName={workspaceContent.body}>
+    <WorkspacePanel title={uiText("Mesures à la main")} icon={HAND_MEASURES_WINDOW_ICON} control={control} count={count} className={className} bodyClassName={workspaceContent.body}>
       <div id={HAND_MEASURES_PANEL_ID} data-testid="mesures-main-panneau" className="flex min-w-0 flex-col gap-4">
         <PanelBody hand={hand} />
       </div>

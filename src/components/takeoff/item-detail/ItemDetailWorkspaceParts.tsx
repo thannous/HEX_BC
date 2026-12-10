@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useId, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup } from "@ui-sdk/react/toolbar";
 import {
-  ChevronDown, ChevronUp, Hand, Highlighter, Layers, ListFilter, Maximize2, Minus, Plus, Shapes,
+  ChevronDown, ChevronUp, Hand, Highlighter, ListFilter, Maximize2, Minus, Plus, Shapes,
 } from "lucide-react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -36,6 +36,7 @@ import { ITEM_UNIT_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-t
 import { POSTE_HIGHLIGHT_WORDS } from "@/lib/takeoff/poste-highlight";
 import { cn } from "@/lib/utils";
 
+import { ITEM_DETAIL_WINDOW_ICONS } from "./itemDetailWindowIcons";
 import styles from "./item-detail.module.css";
 
 /** A plan of the item and how it opens: its current reading, or the dossier's copy when nothing read it yet. */
@@ -484,7 +485,7 @@ function PlanLayersRailWindow({ id, open, onToggle }: { id: string; open: boolea
     <WorkspaceRailWindow
       controls={id}
       label="Calques du plan"
-      icon={<Layers />}
+      icon={ITEM_DETAIL_WINDOW_ICONS.calques}
       open={open}
       onToggle={onToggle}
       dot={layers?.hasActiveOverlay}

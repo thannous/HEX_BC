@@ -10,7 +10,8 @@ import {
   nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, useWorkspaceSheetGivesWay, useWorkspaceWindowed, WORKSPACE_PANE_ATTRIBUTE,
 } from "./Workspace";
 import { workspaceGivesFocusBack } from "./WorkspaceKeptPanels";
-import { focusWindowButton, WorkspaceWindowClose } from "./WorkspaceRail";
+import { focusWindowButton, WorkspaceWindowClose, WorkspaceWindowIcon } from "./WorkspaceRail";
+import { useWorkspaceWindowLink } from "./WorkspaceWindowLink";
 import { WorkspaceWindowGrip } from "./WorkspaceResizeGrip";
 import type { WorkspacePanelControl } from "./useWorkspacePanels";
 import styles from "./workspace.module.css";
@@ -18,6 +19,9 @@ import styles from "./workspace.module.css";
 export type WorkspacePanelProps = {
   /** The heading: it names the panel's region and its collapse button. */
   title: string;
+  /** As a window (from 64rem), the icon of its button in the end rail, shown before its title (WorkspaceWindowIcon).
+   *  Under 64rem the heading keeps its title alone. */
+  icon?: React.ReactNode;
   /** The panel's id in the page: what the rail button of a window names (`aria-controls`). */
   id?: string;
   /** Stable identifier for keyboard navigation, independent of the displayed heading. */
@@ -108,10 +112,11 @@ function useStoredCollapsed(key: string | undefined): boolean | null {
  * In a workspace that shows its end column as windows (an `endRail`, from 64rem), the panel is a window: its heading is
  * a title with a cross, its rail button (WorkspaceRailWindow) is its disclosure, and closed it leaves the screen whole,
  * no heading kept over the plan; still mounted, as when collapsed. A grip along its foot gives it the height the member
- * drags, kept in this browser under its `id`.
+ * drags, kept in this browser under its `id`. Hovered, a window is linked to its rail button (WorkspaceWindowLink).
  */
 export function WorkspacePanel({
   title,
+  icon,
   id,
   panelKey,
   closeOnEscape,
@@ -205,6 +210,7 @@ export function WorkspacePanel({
   // A window closed under the focus (by the screen, or a key): the focus goes to its button in the rail, never to a
   // part no longer shown.
   const closedWindow = windowed && isCollapsed;
+  const link = useWorkspaceWindowLink();
   React.useLayoutEffect(() => {
     const panel = panelRef.current;
     if (closedWindow && panel?.contains(document.activeElement)) focusWindowButton(panel);
@@ -231,11 +237,13 @@ export function WorkspacePanel({
       tabIndex={-1}
       onPointerDownCapture={touch}
       onFocusCapture={focusTouch}
+      {...(windowed ? link : null)}
       className={cn(styles.panel, className)}
       {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}
     >
       <div className={styles.panelClip}>
         <div className={styles.panelHeader}>
+          {windowed && icon ? <WorkspaceWindowIcon icon={icon} /> : null}
           <Heading id={headingId} className={styles.panelHeading}>
             {windowed ? <span className={cn(styles.panelTitle, styles.windowTitle)}>{title}</span> : (
               <CollapsibleTrigger ref={toggleRef} className={styles.panelToggle} aria-describedby={describedBy}>

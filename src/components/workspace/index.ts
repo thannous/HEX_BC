@@ -6,7 +6,10 @@ export {
   WORKSPACE_KEPT_ATTRIBUTE, workspaceSlotOf, workspaceSlotPartSelector, workspaceSlotParts,
 } from "./WorkspaceKeptPanels";
 export { WORKSPACE_RESIZING_ATTRIBUTE, WorkspaceResizeGrip, WorkspaceWindowGrip } from "./WorkspaceResizeGrip";
-export { focusWindowButton, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceWindowClose } from "./WorkspaceRail";
+export {
+  focusWindowButton, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceWindowClose, WorkspaceWindowIcon,
+} from "./WorkspaceRail";
+export { useWorkspaceWindowLink, WORKSPACE_LINKED_ATTRIBUTE } from "./WorkspaceWindowLink";
 export { bareKeyMayDecide } from "./bareKey";
 export { WorkspaceCanvasBar, WorkspaceCanvasBarButton } from "./WorkspaceCanvasBar";
 export { workspaceContent } from "./WorkspaceContent";

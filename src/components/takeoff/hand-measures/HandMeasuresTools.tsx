@@ -194,7 +194,7 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
         {tools}
         {pickTool}
         {hand.status !== "refused" ? (
-          <WorkspaceToolButton label={uiText("Mesures à la main")} text={uiText("Mesures")} icon={<Ruler />} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
+          <WorkspaceToolButton label={uiText("Mesures à la main")} text={uiText("Mesures")} icon={HAND_MEASURES_WINDOW_ICON} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
             onClick={() => hand.panel.set(!hand.panel.open)} />
         ) : null}
       </WorkspaceToolSet>
@@ -202,12 +202,15 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
   );
 }
 
+/** The icon of « Mesures à la main »: its buttons (toolbar, end rail) and its window's heading (HandMeasuresPanel). */
+export const HAND_MEASURES_WINDOW_ICON = <Ruler />;
+
 /** « Mesures à la main » in the detail's end rail: the button of the measures' window, where the toolbar offers it. */
 export function HandMeasuresWindowButton() {
   const hand = useHandMeasures();
   const { text: uiText } = useUiLanguage();
   if (!hand || hand.status === "refused") return null;
-  return <WorkspaceRailWindow label={uiText("Mesures à la main")} icon={<Ruler />} open={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
+  return <WorkspaceRailWindow label={uiText("Mesures à la main")} icon={HAND_MEASURES_WINDOW_ICON} open={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
     onToggle={() => hand.panel.set(!hand.panel.open)} />;
 }
 

@@ -73,8 +73,10 @@ function PosteActionsMenu({ entries }: { entries: readonly PosteMenuEntry[] }) {
   );
 }
 
-export function ItemDetailPosteWindow({ id, control, bodyClassName, children }: {
+export function ItemDetailPosteWindow({ id, icon, control, bodyClassName, children }: {
   id: string; control: WorkspacePanelControl; bodyClassName?: string; children: ReactNode;
+  /** As a window, the icon of its rail button (ITEM_DETAIL_WINDOW_ICONS). */
+  icon?: ReactNode;
 }) {
   const [infoSlot, setInfoSlot] = useState<HTMLElement | null>(null);
   const [entries, setEntries] = useState<readonly PosteMenuEntry[]>([]);
@@ -86,7 +88,7 @@ export function ItemDetailPosteWindow({ id, control, bodyClassName, children }: 
   const shown = ORDER.flatMap((name) => entries.filter((entry) => entry.id === name));
   return (
     <PosteWindowContext.Provider value={value}>
-      <WorkspacePanel id={id} title="Poste sélectionné" control={control} bodyClassName={bodyClassName}
+      <WorkspacePanel id={id} icon={icon} title="Poste sélectionné" control={control} bodyClassName={bodyClassName}
         actions={<>
           <span ref={setInfoSlot} className="contents" />
           {shown.length ? <PosteActionsMenu entries={shown} /> : null}

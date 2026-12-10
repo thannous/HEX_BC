@@ -1246,6 +1246,21 @@ a.tab {
   background: var(--foreground);
 }
 
+/* A window and its rail button linked (WorkspaceWindowLink): the pointer rests on one of them, or the keyboard on the
+   button. The window is drawn round in ink with a faint ring; the button's mark thickens and runs longer. Only an open
+   window is linked, and only from 64rem (no rail under it). */
+.end > [data-workspace-window][data-workspace-linked],
+.end > :where([data-workspace-kept]) > [data-workspace-window][data-workspace-linked] {
+  outline: 2px solid var(--foreground);
+  outline-offset: 0;
+  box-shadow: var(--shadow-md), 0 0 0 6px color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.rail .tool[data-window][aria-expanded="true"][data-workspace-linked]::before {
+  inset-block: var(--space-1);
+  inline-size: 4px;
+}
+
 /* The screen's one ink action (« Aperçu de l’envoi »): ink at rest, whichever bar holds it. */
 .tool[data-primary] {
   background: var(--action-primary);
@@ -1334,6 +1349,29 @@ a.tab {
 
 .panel[data-workspace-window] {
   overflow: visible;
+}
+
+/* A window's icon before its title (WorkspaceWindowIcon): its rail button's icon on the same sand. */
+.windowIcon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin-inline-start: var(--space-1);
+  border-radius: var(--radius-tag);
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.windowIcon > svg {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+}
+
+.windowIcon + .panelHeading .windowTitle,
+.windowHeader > .windowIcon + :is(h2, h3) {
+  padding-inline-start: var(--space-1);
 }
 
 .windowTitle {
@@ -1431,5 +1469,16 @@ a.tab {
     transition:
       background-color 120ms ease,
       color 120ms ease;
+  }
+
+  .end > [data-workspace-window],
+  .end > :where([data-workspace-kept]) > [data-workspace-window] {
+    transition: box-shadow 120ms ease;
+  }
+
+  .rail .tool[data-window]::before {
+    transition:
+      inline-size 120ms ease,
+      inset-block 120ms ease;
   }
 }

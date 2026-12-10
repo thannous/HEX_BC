@@ -11,6 +11,7 @@ import { useWorkspaceKeptHosts, WorkspaceKeptPanels, workspaceKeptParts } from "
 import { usePlanOnlyKey, WorkspacePlanOnlyToggle } from "./WorkspacePlanOnly";
 import { WorkspaceResizeGrip } from "./WorkspaceResizeGrip";
 import { useWorkspaceStoredSize } from "./useWorkspaceSizes";
+import { WorkspaceWindowLinkScope } from "./WorkspaceWindowLink";
 import styles from "./workspace.module.css";
 
 /** Marks an element F6 and Shift+F6 cycle through: the canvas, each panel, the tabs and the toolbar. Custom slot
@@ -396,6 +397,7 @@ export function Workspace({
   startSlot, endSlot, ...(keptPanels ? [keptPanels] : []), bottomSlot, assistantSlot);
   return (
     <WorkspaceContext.Provider value={context}>
+      <WorkspaceWindowLinkScope>
       <div
         ref={rootRef}
         className={cn(styles.root, className)}
@@ -424,6 +426,7 @@ export function Workspace({
           </div>
         ) : overlay}
       </div>
+      </WorkspaceWindowLinkScope>
     </WorkspaceContext.Provider>
   );
 }

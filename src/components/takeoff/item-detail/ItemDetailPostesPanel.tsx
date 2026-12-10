@@ -61,6 +61,8 @@ type Props = {
   id?: string;
   /** Beside the heading: « Périmètre », which scopes the list, and under 64rem the poste's own actions. */
   actions?: ReactNode;
+  /** As a window, the icon of its rail button (ITEM_DETAIL_WINDOW_ICONS). */
+  icon?: ReactNode;
 };
 
 /**
@@ -71,14 +73,14 @@ type Props = {
  * in « Raccourcis clavier » (KeyboardShortcutsModal); it stands at most at the height its class `postesWindow` gives.
  */
 export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, preselection, notFound, steps,
-  control, id, actions }: Props) {
+  control, id, actions, icon }: Props) {
   const { text: uiText } = useUiLanguage();
   const selected = rows.some((row) => row.itemId === itemId);
   // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
   const keys = ["↑ ↓ poste", "Entrée preuve", "Échap tableau"];
   const windowed = useWorkspaceWindowed();
   return (
-    <WorkspacePanel title="Liste des postes" id={id} count={count ?? undefined} control={control} actions={actions}
+    <WorkspacePanel title="Liste des postes" id={id} icon={icon} count={count ?? undefined} control={control} actions={actions}
       className={styles.postesWindow}
       footer={windowed ? null : steps ? (steps.hidden ? null : (
         <>

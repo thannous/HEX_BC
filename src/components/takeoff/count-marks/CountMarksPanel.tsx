@@ -14,12 +14,15 @@ import { CountMarksFoot, VerifyPage } from "@/components/takeoff/count-marks/Cou
 import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHistory";
 import { CountMarksList, listedCountMarks, removedOnPage } from "@/components/takeoff/count-marks/CountMarksList";
 import { CountMarksSummary, noMarkYet, type CountMarksMeasure } from "@/components/takeoff/count-marks/CountMarksSummary";
-import { COUNT_MARKS_HOLD, COUNT_MARKS_PANEL_ID, CountMarksWindowTools, useCountMarksWaiting } from "@/components/takeoff/count-marks/CountMarksTools";
+import {
+  COUNT_MARKS_HOLD, COUNT_MARKS_PANEL_ID, COUNT_MARKS_WINDOW_ICON, CountMarksWindowTools, useCountMarksWaiting,
+} from "@/components/takeoff/count-marks/CountMarksTools";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  focusWindowButton, useWorkspaceToolSheet, useWorkspaceWindowed, WORKSPACE_PANE_ATTRIBUTE, WorkspaceWindowClose, WorkspaceWindowGrip,
+  focusWindowButton, useWorkspaceToolSheet, useWorkspaceWindowed, useWorkspaceWindowLink, WORKSPACE_PANE_ATTRIBUTE, WorkspaceWindowClose,
+  WorkspaceWindowGrip, WorkspaceWindowIcon,
   workspaceContent,
 } from "@/components/workspace";
 import {
@@ -91,6 +94,8 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const windowed = useWorkspaceWindowed() && Boolean(sheet);
+  // As a window, hovered, it is linked to its button in the end rail (WorkspaceWindowLink).
+  const link = useWorkspaceWindowLink();
   const holdId = useId();
   // A window closed under the focus by another way than its cross (the screen, another item): the focus goes to its
   // button in the rail, never to a part no longer shown. As WorkspacePanel does for its own windows.
@@ -146,6 +151,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
       {windowed ? (
         <div className={workspaceContent.windowHeader}>
+          <WorkspaceWindowIcon icon={COUNT_MARKS_WINDOW_ICON} />
           <h2 ref={heading} tabIndex={-1}>Repères du poste</h2>
           <WorkspaceWindowClose title="Repères du poste" onClose={() => marks.panel.set(false)} disabled={armed}
             describedBy={armed ? holdId : undefined} />
@@ -244,7 +250,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   return (
     <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panel.open}
       className={cn("flex flex-col border-t border-border bg-surface", !windowed && "max-h-[28rem] shrink-0", className)}
-      data-testid="reperes-panneau" {...(windowed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1, "data-workspace-window": "" } : {})}>
+      data-testid="reperes-panneau" {...(windowed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1, "data-workspace-window": "", ...link } : {})}>
       {/* A panel of its own (a sheet, a window) scrolls under its heading in a box of its own, clipped to its corners: the
           window's grip stands outside it, in the gap under the window, and the foot under that scroll, beside it. */}
       {head}

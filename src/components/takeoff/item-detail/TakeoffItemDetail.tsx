@@ -10,7 +10,7 @@ import { AddManualPosteDialog, type AddedManualPoste, type ManualPostePlan } fro
 import { MeasureRetention } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, itemPlansRetained, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
-import { ClipboardList, Info, ListChecks, Plus, ReceiptText, ScanSearch, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { BreadcrumbItem } from "@/components/layout/breadcrumbs";
@@ -62,6 +62,7 @@ import { ItemDetailHandAnalysis } from "@/components/takeoff/item-detail/ItemDet
 import { useHandAnalysisPlans, type HandAnalysisOpened } from "@/components/takeoff/HandAnalysisOpenControl";
 import { useItemDetailWayBack } from "@/components/takeoff/item-detail/itemDetailWayBack";
 import { ItemDetailActionsMenu } from "@/components/takeoff/item-detail/ItemDetailActionsMenu";
+import { ITEM_DETAIL_WINDOW_ICONS as ICONS } from "@/components/takeoff/item-detail/itemDetailWindowIcons";
 import { ItemDetailPosteWindow } from "@/components/takeoff/item-detail/ItemDetailPosteWindow";
 import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
@@ -1280,7 +1281,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // « Nouveau poste »: the detail's one « Ajouter un poste » dialog, for a member who reviews, on a poste shown.
   const addPoste = canReview && !hideItem ? () => setPosteDialog(true) : null;
   const postesPanel = blocked ? null : (
-    <ItemDetailPostesPanel key="postes" id={WINDOW_IDS.postes} rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
+    <ItemDetailPostesPanel key="postes" id={WINDOW_IDS.postes} icon={ICONS.postes} rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
       control={panels.control("postes")}
       actions={perimeterChoice || (narrow && (addPoste || (analysis && reviewAction))) ? <>
         {perimeterChoice ? <ItemDetailPerimeterMenu perimeter={perimeterChoice} /> : null}
@@ -1325,19 +1326,19 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   ), [blocked, hideItem, opening.page, view]);
   const handPanel = blocked ? null : <HandMeasuresPanel key="mesures" />;
   const calquesPanel = showItem && layersSheet ? (
-    <WorkspacePanel key="calques" id={WINDOW_IDS.calques} title="Calques du plan" control={panels.control("calques")} bodyClassName={workspaceContent.body}>
+    <WorkspacePanel key="calques" id={WINDOW_IDS.calques} icon={ICONS.calques} title="Calques du plan" control={panels.control("calques")} bodyClassName={workspaceContent.body}>
       <PlanLayersPanel onOpenItem={openItemOnSheet} />
     </WorkspacePanel>
   ) : null;
   // What frames the review, read whatever the item shown (a not-found one, a refused one), as on its page.
   const cadrePanel = analysis ? (
-    <WorkspacePanel key="cadre" id={WINDOW_IDS.cadre} title="Cadre de cette analyse" control={panels.control("cadre")} bodyClassName={workspaceContent.body}>
+    <WorkspacePanel key="cadre" id={WINDOW_IDS.cadre} icon={ICONS.cadre} title="Cadre de cette analyse" control={panels.control("cadre")} bodyClassName={workspaceContent.body}>
       <p className="text-sm text-muted-foreground">{["Lecture par poste", analysis.method, analysis.listSource,
         analysis.listRevision === null ? null : `Liste des postes · révision ${analysis.listRevision}`].filter(Boolean).join(" · ")}</p>
     </WorkspacePanel>
   ) : null;
   const postePanel = showItem && line ? (
-    <ItemDetailPosteWindow key="poste" id={WINDOW_IDS.poste} control={panels.control("poste")} bodyClassName={styles.ownBody}>
+    <ItemDetailPosteWindow key="poste" id={WINDOW_IDS.poste} icon={ICONS.poste} control={panels.control("poste")} bodyClassName={styles.ownBody}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
           neverReadMessage={neverReadMessage}
@@ -1402,7 +1403,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     </ItemDetailPosteWindow>
   ) : null;
   const apportPanel = showItem && line && revisionShown ? (
-    <WorkspacePanel key="apport" id={WINDOW_IDS.apport} title="Apport au devis" control={panels.control("apport")} bodyClassName={workspaceContent.body}>
+    <WorkspacePanel key="apport" id={WINDOW_IDS.apport} icon={ICONS.apport} title="Apport au devis" control={panels.control("apport")} bodyClassName={workspaceContent.body}>
       {versions && versions.length > 1 ? <label className="flex flex-col gap-1 text-sm">Devis à consulter ou corriger
         <NativeSelect size="sm" value={destination?.version_id ?? ""} onChange={(e) => go({ versionId: e.target.value || null })}>
           <option value="">Choisir un devis</option>{versions.map((v) => <option key={v.version_id} value={v.version_id}>V{v.version_number} · {v.status === "draft" ? "brouillon" : "lecture seule"}</option>)}
@@ -1422,25 +1423,25 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onToggle: () => panels.set(name, panels.open[name] !== true) });
   const findingsCount = reviewFindingsCount ?? 0;
   const contextWindows: ItemDetailWindow[] = [
-    ...(cadrePanel ? [{ ...toggles("cadre"), label: "Cadre de cette analyse", icon: <Info /> }] : []),
-    ...(apportPanel ? [{ ...toggles("apport"), label: "Apport au devis", icon: <ReceiptText /> }] : []),
+    ...(cadrePanel ? [{ ...toggles("cadre"), label: "Cadre de cette analyse", icon: ICONS.cadre }] : []),
+    ...(apportPanel ? [{ ...toggles("apport"), label: "Apport au devis", icon: ICONS.apport }] : []),
   ];
 
   function renderWorkspace({ search: planSearch, pageCount, planAreasVerified, planAreasWrongCopy }: ItemPlanWorkspace) {
     const planAreas = planAreasVerified ? handPlan?.planAreas : undefined;
     const scopedHandTarget = !hasPlanAreas || planAreasVerified ? handTarget : null;
     const searchPanel = planSearch.panel ? (
-      <WorkspacePanel key="recherche" id={WINDOW_IDS.recherche} title="Rechercher dans le plan" control={panels.control("recherche")}
+      <WorkspacePanel key="recherche" id={WINDOW_IDS.recherche} icon={ICONS.recherche} title="Rechercher dans le plan" control={panels.control("recherche")}
         count={planSearch.count}>{planSearch.panel}</WorkspacePanel>
     ) : null;
     const mainWindows: ItemDetailWindow[] = [
-      ...(postesPanel ? [{ ...toggles("postes"), label: "Liste des postes", icon: <ListChecks />, badge: toDecide > 0 ? toDecide : undefined,
+      ...(postesPanel ? [{ ...toggles("postes"), label: "Liste des postes", icon: ICONS.postes, badge: toDecide > 0 ? toDecide : undefined,
         attention: toDecide > 0, detail: toDecide > 0 ? `${toDecide} à décider` : undefined }] : []),
-      ...(postePanel ? [{ ...toggles("poste"), label: "Poste sélectionné", icon: <ClipboardList />, dot: posteTag?.variant === "warning",
+      ...(postePanel ? [{ ...toggles("poste"), label: "Poste sélectionné", icon: ICONS.poste, dot: posteTag?.variant === "warning",
         detail: posteTag?.variant === "warning" ? posteTag.label : undefined }] : []),
-      ...(findingsPanel ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: <ScanSearch />,
+      ...(findingsPanel ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: ICONS.findings,
         badge: findingsCount > 0 ? findingsCount : undefined, detail: findingsCount > 0 ? String(findingsCount) : undefined }] : []),
-      ...(searchPanel ? [{ ...toggles("recherche"), label: "Rechercher dans le plan", icon: <Search />, badge: planSearch.count }] : []),
+      ...(searchPanel ? [{ ...toggles("recherche"), label: "Rechercher dans le plan", icon: ICONS.recherche, badge: planSearch.count }] : []),
     ];
     return (
       <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
