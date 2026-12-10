@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
-import { Workbook } from "exceljs";
+import ExcelJS from "exceljs";
 import { buildPlanFileStoragePath } from "@/lib/takeoff/plan-file-display-name";
 import { recordEvidence, resolveDownload } from "../critical/fixtures";
 import { requireLocalPlansBackend } from "../critical/plans-support";
@@ -156,7 +156,7 @@ test(
     }
     await app.open(rubricUrl);
     const { data, name } = await download("Nomenclature (Excel)");
-    const book = new Workbook();
+    const book = new ExcelJS.Workbook();
     await book.xlsx.load(new Uint8Array(data).buffer);
     expect(book.worksheets.map((s) => s.name)).toEqual(["Par verticale", "Par gaine", "Par niveau"]);
     for (const sheet of book.worksheets.slice(0, 2)) {

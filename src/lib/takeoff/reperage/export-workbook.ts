@@ -1,4 +1,4 @@
-import { Workbook, type Worksheet } from "exceljs";
+import ExcelJS, { type Worksheet } from "exceljs";
 import { buildingLabel, type VerticalExport, type ExportTitle } from "./export-model";
 
 const columns = [
@@ -30,7 +30,7 @@ function styleSheet(sheet: Worksheet) {
 }
 
 export async function makeVerticalWorkbook(model: VerticalExport, title: ExportTitle) {
-  const book = new Workbook();
+  const book = new ExcelJS.Workbook();
   book.title = [title.project, buildingLabel(title.building), title.date].join(" · ");
   const rows = model.verticals.flatMap((v) =>
     (v.runs.length ? v.runs : [null]).map((r) => ({

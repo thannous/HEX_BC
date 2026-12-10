@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Workbook } from "exceljs";
+import ExcelJS from "exceljs";
 import { PDFDocument, PDFName, PDFNumber, PageSizes, degrees } from "pdf-lib";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it, vi } from "vitest";
@@ -248,7 +248,7 @@ describe("Livrables des verticales", () => {
       diameter: "DN 100 / DN 80",
       state: "Repérée",
     });
-    const book = new Workbook();
+    const book = new ExcelJS.Workbook();
     await book.xlsx.load(new Uint8Array(await makeVerticalWorkbook(model, title)).buffer);
     expect(book.worksheets[0].rowCount).toBe(3);
     expect(book.worksheets[2].rowCount).toBe(4);
@@ -259,7 +259,7 @@ describe("Livrables des verticales", () => {
     const { data, stored } = await fixture();
     const q = registerQuantities(editableRegister(stored), stored.levels).verticals.get("v")!.runs[0];
     const model = buildVerticalExport(data, stored, title.building);
-    const book = new Workbook();
+    const book = new ExcelJS.Workbook();
     await book.xlsx.load(new Uint8Array(await makeVerticalWorkbook(model, title)).buffer);
     expect(book.worksheets.map((s) => s.name)).toEqual(["Par verticale", "Par gaine", "Par niveau"]);
     for (const sheet of book.worksheets) {
