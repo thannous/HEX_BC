@@ -2032,6 +2032,35 @@
     },
     {
       "date": "2026-12-10",
+      "title": "Bible de chiffrage · catalogue, tarifs, classeur MergeOne et ouvrages",
+      "migrations": [
+        "20261210045329_seed_supply_types_for_companies_without_any",
+        "20261210045330_catalogue_summary_quick_filter_counts",
+        "20261210045331_catalogue_page_header_sorts",
+        "20261210045332_product_price_template_import_batches",
+        "20261210045333_catalogue_products_page_import_batch",
+        "20261210045334_catalogue_reference_price_filter",
+        "20261210045335_estimate_assembly_items_article_link",
+        "20261210045336_supplier_offer_validity_state",
+        "20261210045337_kit_insertion_price_sources",
+        "20261210045338_estimate_line_price_sources",
+        "20261210045339_mergeone_workbook_import_batches",
+        "20261210045340_products_article_labor_defaults",
+        "20261210045341_mergeone_workbook_article_labor_defaults"
+      ],
+      "checks": [
+        "La PR #1230 a été relue puis fusionnée dans main au commit 5080ef4d97005fc9dc34302278a459a6ad1a5d94. https://github.com/thannous/HEX_BC/pull/1230",
+        "Le projet de la configuration de production était ACTIVE_HEALTHY avant et après l’application. Le rapprochement a comparé 511 fichiers de origin/main aux 551 entrées du registre par empreinte SQL exacte ou normalisée, nom et version. L’empreinte des entrées antérieures au lot est restée 6ade7488ed230d7f92d802dede84cdbe8a67ec67873cdd814cff29aae1f04d65.",
+        "Les objets historiques associés à 20261012030743_atomic_estimate_batch et 20261014114943_estimate_fixed_discount_and_template_parent_integrity ont été retrouvés au catalogue. 20261201083015_postgrest_schema_cache_load_timeout reste abandonnée selon sharedMigrationDecisions. Au précontrôle de 5080ef4d9, la seule migration en attente hors lot était 20261210045152_confirm_takeoff_detected_verticals. Ses objets sont distincts et la migration restait absente du registre et du catalogue après l’application. Le contrôle ultérieur de main à 15eb23b3b a relevé un second fichier hors lot, 20261210055241_custom_takeoff_plan_reading, également absent du registre.",
+        "Le précontrôle a confirmé les dépendances SQL, les deux ancrages de la fonction de matérialisation des ouvrages, les droits sur les fonctions remplacées et l’absence de verrou en attente ou de transaction ouverte depuis plus de 30 secondes.",
+        "Le SQL fusionné a été exécuté dans l’ordre approuvé, une transaction par migration, avec insertion de son nom complet, de sa version d’origine et de son bloc SQL dans le registre au sein de la même transaction. Les 13 SHA-256 du SQL enregistré correspondent aux fichiers et au manifeste. Le registre est passé de 551 à 564 entrées.",
+        "La comparaison des comptages agrégés avant et après le premier fichier confirme sept familles ajoutées par société qui en était dépourvue. Le catalogue confirme les sept colonnes attendues dans estimate_assembly_items, products et catalogue_import_batches, les huit contraintes validées, les trois index valides et les deux déclencheurs actifs. Le journal d’import accepte product_price_template et mergeone_workbook.",
+        "Les signatures, attributs SECURITY DEFINER et droits EXECUTE des 21 RPC contrôlées correspondent à ceux attendus. Chacune est exécutable par authenticated et fermée à anon. Les trois fonctions privées contrôlées sont fermées à ces deux rôles. Les fonctions de préparation, d’écriture et d’annulation du classeur intègrent les paramètres de pose. Les sept cas de validité fournisseur exécutés avec des dates fictives ont retourné les états attendus.",
+        "Les conseillers Supabase passent de 201 à 209 avis de sécurité. Les huit nouveaux WARN authenticated_security_definer_function_executable concernent estimate_line_price_sources, kit_line_valid_tariffs, start_product_price_template_import, finish_product_price_template_import, undo_product_price_template_batch, start_mergeone_workbook_import, finish_mergeone_workbook_import et undo_mergeone_workbook_batch. Le contrôle des droits confirme les restrictions à authenticated face à anon. https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable"
+      ]
+    },
+    {
+      "date": "2026-12-10",
       "title": "Métré · calage et repérage des liaisons verticales",
       "migrations": [
         "20261210040607_takeoff_reperage"
