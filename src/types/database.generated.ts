@@ -7368,6 +7368,9 @@ isOneToOne: false
 "edit_takeoff_count_marks":
 { Args: { "p_gestures": Json,"p_intent_key": string,"p_project_id": string,"p_revisions": Json,"p_tenant_id": string }; Returns: Json
                            },
+"edit_takeoff_plan_shapes":
+{ Args: { "p_command": Json,"p_project_id": string }; Returns: Json
+                           },
 "edit_takeoff_plan_traces":
 { Args: { "p_command": Json,"p_project_id": string }; Returns: Json
                            },
@@ -8650,6 +8653,9 @@ isOneToOne: false
 { Args: { "p_plan_file_id": string,"p_project_id": string }; Returns: {
               "can_write": boolean,"current_copy": boolean,"plan_file_id": string,"source_id": string,"source_kind": string
             }[]
+                           },
+"read_takeoff_plan_shapes":
+{ Args: { "p_plan_content_sha256": string,"p_plan_logical_id": string,"p_project_id": string }; Returns: Json
                            },
 "read_takeoff_plan_traces":
 { Args: { "p_item_id"?: string,"p_plan_content_sha256": string,"p_plan_logical_id": string,"p_project_id": string }; Returns: Json
