@@ -211,6 +211,40 @@ describe("useColorNetwork", () => {
     expect(prefill.note).toMatch(/14,03 ml exclus : bande commune comptée sur Z1\.$/);
   });
 
+  it("proposes no length where the drawing leaves runs out on a sheet with a shared band (its share cannot be measured)", async () => {
+    writeSharedBands(PROJECT, (state) => ({ ...state, bands: [{ id: "6f1c1c55-4b7a-4a43-9a3c-2d3c3d4e5f60",
+      sides: [{ name: "Z2", key: sharedBandSheetKey(SHA, 2), outline: rectangleOutline({ x: 0.8, y: 0 }, { x: 0.9, y: 1 }) },
+        { name: "Z1", key: null, outline: null }], counted: 1, createdAt: "2026-12-09T10:00:00.000Z" }] }));
+    render(<Harness onRetain={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+    answers.push({ status: 200, body: { data: { ...PREVIEW, segments_cut: true } } });
+    await act(async () => tapPlan(119, 168.4));
+    expect((await screen.findByTestId("couleur-reseau-bande")).textContent)
+      .toBe("Trop de traits pour mesurer la part dans la bande commune comptée sur Z1 : tracez la longueur à la main.");
+    expect(screen.queryByTestId("couleur-reseau-retenir")).toBeNull();
+    expect(calls.some((call) => call.body?.action === "save")).toBe(false);
+  });
+
+  it("withdraws nothing while a save waits for its answer, which then opens the entry", async () => {
+    kept = [{ ...SAVED.correspondence, id: "b0000000-0000-4000-8000-000000000008", group_id: "c:#ff0000|w:0.7|d:", mine: false }];
+    const onRetain = vi.fn();
+    render(<Harness onRetain={onRetain} />);
+    await screen.findByText(/saisi par un membre/);
+    fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+    answers.push({ status: 200, body: { data: PREVIEW } });
+    await act(async () => tapPlan(119, 168.4));
+    await screen.findByTestId("couleur-reseau-apercu");
+    let release: (value: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+    fireEvent.click(screen.getByTestId("couleur-reseau-retenir"));
+    const withdraw = screen.getByRole("button", { name: "Retirer" }) as HTMLButtonElement;
+    expect(withdraw.disabled).toBe(true);
+    fireEvent.click(withdraw);
+    expect(calls.some((call) => call.body?.action === "remove")).toBe(false);
+    await act(async () => release(new Response(JSON.stringify({ data: SAVED }), { status: 200 })));
+    await waitFor(() => expect(onRetain).toHaveBeenCalledTimes(1));
+  });
+
   it("drops an answer asked for another poste of the same plan, never opening its entry", async () => {
     const onRetain = vi.fn();
     const view = render(<Harness onRetain={onRetain} />);

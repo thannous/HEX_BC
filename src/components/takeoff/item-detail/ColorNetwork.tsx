@@ -120,11 +120,20 @@ async function vectorPageId(target: ColorNetworkTarget, page: number) {
   return places?.find((entry) => entry.plan_file_id === target.planFileId && entry.source_page === page)?.id ?? null;
 }
 
-/** The share of the preview's runs inside the shared bands this sheet does not count, as the entry's length and note say it. */
+/**
+ * The share of the preview's runs inside the shared bands this sheet does not count, as the entry's length and note say
+ * it. Where the drawing leaves runs out (segments_cut) on a sheet with such a band, the share cannot be measured: no
+ * length is proposed (quantity null), the sentence says to trace it by hand.
+ */
 export function colorNetworkBand(bands: SharedBandsState["bands"], planContentSha256: string | null, page: number,
-  result: Pick<UserCorrespondencePreviewView, "segments" | "page_size_pt">, quantity: number, unit: string) {
+  result: Pick<UserCorrespondencePreviewView, "segments" | "segments_cut" | "page_size_pt">, quantity: number, unit: string):
+  { quantity: number | null; sentence: string } | null {
   if (!planContentSha256) return null;
   const zones = exclusionZones(bands, sharedBandSheetKey(planContentSha256, page));
+  if (zones.length && result.segments_cut) {
+    return { quantity: null, sentence: `Trop de traits pour mesurer la part dans la bande commune comptée sur ${
+      joinNames(zones.map((zone) => zone.countedOn))} : tracez la longueur à la main` };
+  }
   const segments = result.segments.map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1 }));
   const size = { width: result.page_size_pt[0], height: result.page_size_pt[1] };
   const share = segmentsShareInBands(segments, zones, size);
@@ -149,6 +158,7 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
   const [shownPage, setShownPage] = useState<number | null>(null);
   // Each request names the target and its turn: an answer for another poste, plan or a later tap is dropped.
   const turn = useRef(0);
+  const removing = useRef(false);
   const latest = useRef({ key, onRetain });
   latest.current = { key, onRetain };
   const chosen = network.key === key ? network.value : target ? defaultNetwork(target.designation) : null;
@@ -193,8 +203,12 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
   }, [chosen, preview]);
 
   const retain = useCallback(async () => {
-    if (!target || current.kind !== "preview" || current.saving) return;
+    if (!target || current.kind !== "preview" || current.saving || removing.current) return;
     const { preview: shown } = current;
+    // A length whose share in a shared band cannot be measured is never kept nor proposed.
+    const shownQuantity = quantityInUnit(shown.result.length_m, target.unit);
+    if (shownQuantity !== null
+      && colorNetworkBand(bands, target.planContentSha256, shown.page, shown.result, shownQuantity, target.unit.trim())?.quantity === null) return;
     const mine = ++turn.current, asked = key;
     set({ kind: "preview", preview: shown, saving: true });
     const answer = await post(target.jobId, shown.pageId, { action: "save", network: shown.result.network, group_id: shown.result.pen.group_id,
@@ -212,6 +226,7 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
     const band = colorNetworkBand(bands, target.planContentSha256, shown.page, shown.result, quantity, target.unit.trim());
     const note = userCorrespondenceNote({ network: shown.result.network, page: shown.page, colors: shown.result.pen.colors, length,
       scaleDenominator: shown.result.scale_denominator });
+    if (band?.quantity === null) return;
     latest.current.onRetain({
       quantity: formatHandFigure(band?.quantity ?? quantity), unit: target.unit.trim(),
       note: band ? noteWithBandSentence(note, band.sentence) : note,
@@ -219,9 +234,9 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
     });
   }, [bands, current, key, refreshKept, set, target]);
 
-  const removing = useRef(false);
   const remove = useCallback(async (row: UserCorrespondenceRow) => {
-    if (!target || !keptNow || removing.current) return;
+    // One change at a time: a withdrawal never supersedes a save still waiting for its answer.
+    if (!target || !keptNow || removing.current || (current.kind === "preview" && current.saving)) return;
     removing.current = true;
     const mine = ++turn.current, asked = key;
     try {
@@ -326,7 +341,7 @@ export function ColorNetworkLayer({ frame, state, active, onTap, onPage, onDisar
 }
 
 function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwork, onArm, onRetain, onCancel, onRemove, onShow }: {
-  state: State; network: NetworkCode | null; kept: Kept | null; unit: string; band: { quantity: number; sentence: string } | null;
+  state: State; network: NetworkCode | null; kept: Kept | null; unit: string; band: { quantity: number | null; sentence: string } | null;
   onShown: (shown: boolean) => void;
   onNetwork: (network: NetworkCode | null) => void; onArm: () => void; onRetain: () => void; onCancel: () => void;
   onRemove: (row: UserCorrespondenceRow) => void; onShow: (row: UserCorrespondenceRow) => void;
@@ -340,7 +355,8 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
   const picking = isArmed(state);
   const shown = state.kind === "preview" ? state.preview : null;
   const measured = shown ? quantityInUnit(shown.result.length_m, unit) : null;
-  const quantity = measured === null ? null : band?.quantity ?? measured;
+  const quantity = measured === null || band?.quantity === null ? null : band?.quantity ?? measured;
+  const saving = state.kind === "preview" && state.saving === true;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="couleur-reseau">
       <h3 id={headingId} className="typo-meta">Couleur du réseau</h3>
@@ -404,8 +420,8 @@ function ColorNetworkPanel({ state, network, kept, unit, band, onShown, onNetwor
                   <PenSwatch colors={penColors(row.group_id)} width={penWidth(row.group_id)} /> = {row.network}
                   <span className="text-foreground-secondary"> · saisi par {row.mine ? "vous" : "un membre"} le {formatDay(row.created_at)}</span>
                 </span>
-                <Button size="xs" variant="ghost" onClick={() => onShow(row)}>Voir</Button>
-                <Button size="xs" variant="ghost" onClick={() => onRemove(row)}>Retirer</Button>
+                <Button size="xs" variant="ghost" disabled={saving} onClick={() => onShow(row)}>Voir</Button>
+                <Button size="xs" variant="ghost" disabled={saving} onClick={() => onRemove(row)}>Retirer</Button>
               </li>
             ))}
           </ul>
