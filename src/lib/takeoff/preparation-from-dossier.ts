@@ -163,7 +163,7 @@ export function resolveDeducedPlanVersions(preparation: TakeoffPreparation, {
     }
     return plan?.active ? plan : null;
   };
-  if (draft.scope.plan_areas?.length) {
+  if (draft.scope?.plan_areas?.length) {
     draft.scope.plan_areas = draft.scope.plan_areas.map((area) => {
       const original = byId.get(area.document_id);
       const kept = representative(area.document_id);
