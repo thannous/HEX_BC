@@ -86,7 +86,8 @@ function crossing(left: Run, right: Run) {
  * « Gaines d’air »): a duct whose end lies within half the other's width (and a little more) of that crossing, the
  * crossing within the other's extent, ends at it. At an elbow both ends move there (a band of two edges overshoots it
  * by half a width on each leg, its outer edge's corner); at a tee only the branch's does (it stops on the main's
- * edge). A duct the crossing lies inside of (the main, or two ducts crossing at two heights) keeps its ends. Pipes,
+ * edge). An end is cut back by that overshoot only, a pen's width more: a main continuing past a tee near its end keeps
+ * its tail. A duct the crossing lies inside of (the main, or two ducts crossing at two heights) keeps its ends. Pipes,
  * and ducts of two networks, are left as they are. In a colour air networks share, `named[id]` lists the networks the
  * labels on run `id` name (sorted): two ducts whose labels name different networks are two networks.
  */
@@ -113,16 +114,17 @@ export function joinDuctEnds(runs: readonly Run[], named: readonly (readonly Net
       const station = at.x * other.u.x + at.y * other.u.y;
       if (station < other.a - run.width / 2 - slack || station > other.b + run.width / 2 + slack) continue;
       const t = at.x * run.u.x + at.y * run.u.y;
-      const reach = other.width / 2 + slack;
+      // An end short of the crossing reaches it from the other's edge; one past it is cut back by an elbow's overshoot.
+      const reach = (past: boolean) => other.width / 2 + (past ? RUN_GAP_PT + DUCT_PEN_PT : slack);
       const end = ends[id];
       // Only the end nearer the crossing may move, when it lies within reach; the nearer of two crossings wins.
       const fromA = Math.abs(t - run.a), fromB = Math.abs(t - run.b);
       if (fromA <= fromB) {
-        if (fromA <= reach && fromA < end.moveA) {
+        if (fromA <= reach(t > run.a) && fromA < end.moveA) {
           end.a = t;
           end.moveA = fromA;
         }
-      } else if (fromB <= reach && fromB < end.moveB) {
+      } else if (fromB <= reach(t < run.b) && fromB < end.moveB) {
         end.b = t;
         end.moveB = fromB;
       }

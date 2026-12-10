@@ -22,7 +22,8 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 // - a duct labelled with its diameter alone (« Ø 1000 ») keeps a pipe's band, while a diameter printed away from any
 //   duct widens every duct's band;
 // - a legend row naming one air network and coding another (« Air repris (AS) ») is taken for the code;
-// - two ducts of a shared colour whose labels name two networks are joined at an elbow, and neither is measured.
+// - two ducts of a shared colour whose labels name two networks are joined at an elbow, and neither is measured;
+// - a main continuing past a tee near its end is cut back to the branch, as an elbow's overshooting leg is.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -101,6 +102,13 @@ describe("air ducts meeting at an elbow or a tee (joinDuctEnds)", () => {
   it("extends a branch drawn from the main's edge to the main's axis, the main keeping its length", () => {
     const joined = joinDuctEnds([run("AS", { y: 100 }, 0, 400, 20), run("AS", { x: 200 }, 110, 300, 10)]);
     expect(ends(joined)).toEqual([[0, 400], [100, 300]]);
+  });
+
+  it("keeps the tail of a main continuing past a tee near its end, cutting only an elbow's overshoot", () => {
+    // 1000 mm ducts at 1/50 (57 pt): a branch 33.5 pt before the main's end leaves the main whole, the branch reaching
+    // its axis; the same leg ending half a width past the other's axis is an elbow's outer corner, cut back.
+    expect(ends(joinDuctEnds([run("AS", { y: 100 }, 0, 400, 57), run("AS", { x: 366.5 }, 128.5, 400, 57)]))).toEqual([[0, 400], [100, 400]]);
+    expect(ends(joinDuctEnds([run("AS", { y: 100 }, 0, 395, 57), run("AS", { x: 366.5 }, 71.5, 400, 57)]))).toEqual([[0, 366.5], [100, 400]]);
   });
 
   it("moves only the end nearer a crossing, and keeps a duct too short for its ends to move apart", () => {
@@ -236,6 +244,15 @@ describe("the band of a duct sized by its diameter alone, and a wide duct of a s
     expect(readDucts(elbow(BLUE, true))).toHaveLength(2);
     // Its leg without a label is the labelled leg's, joined at their elbow.
     expect(readDucts(elbow(BLUE, false))).toEqual([{ network: "AS", dn: 350, notation: "x200", length_m: 10.4 }]);
+  });
+
+  it("measures the whole main of a tee printed near its end, the branch from the main's axis", () => {
+    // Codex's case: a 5 m main 1000 mm wide, its branch's axis 33.46 pt before its end, drawn from its edge.
+    const page = ductPage(legend, [{ color: BLUE, y: 300, band: METRE_WIDE }], [text("AS Ø 1000", 150, 302)],
+      [{ color: BLUE, x: 100 + FIVE_M - 33.46, from: 300 + METRE_WIDE / 2, band: METRE_WIDE }]);
+    const runs = (readAt50(page).networks?.runs ?? []).map(({ network, length_pt }) => [network, Math.round(length_pt)]);
+    expect(runs).toEqual(expect.arrayContaining([["AS", Math.round(FIVE_M)], ["AS", Math.round(FIVE_M + METRE_WIDE / 2)]]));
+    expect(runs).toHaveLength(2);
   });
 
   it("attaches a label printed beside a wide duct of a colour two air networks share", () => {
