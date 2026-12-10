@@ -21,7 +21,8 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 //   ducts' edges as pipes (each edge a run) and leaves their elbows unjoined, or its edges for a label printed beside;
 // - a duct labelled with its diameter alone (« Ø 1000 ») keeps a pipe's band, while a diameter printed away from any
 //   duct widens every duct's band;
-// - a legend row naming one air network and coding another (« Air repris (AS) ») is taken for the code.
+// - a legend row naming one air network and coding another (« Air repris (AS) ») is taken for the code;
+// - two ducts of a shared colour whose labels name two networks are joined at an elbow, and neither is measured.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -114,6 +115,11 @@ describe("air ducts meeting at an elbow or a tee (joinDuctEnds)", () => {
     // A colour a pipe shares stays a pipe's.
     const mixed = [{ ...run(null, { y: 100 }, 0, 210, 20), candidates: ["AS", "EF"] }, { ...run(null, { x: 200 }, 90, 300, 20), candidates: ["AS", "EF"] }] as Run[];
     expect(ends(joinDuctEnds(mixed))).toEqual(ends(mixed));
+    // Their labels read before the join: one network named on each leg, or on one leg only, joins them; two do not.
+    const elbow = [shared({ y: 100 }, 0, 210), shared({ x: 200 }, 90, 300)];
+    expect(ends(joinDuctEnds(elbow, [["AS"], ["AS"]]))).toEqual([[0, 200], [100, 300]]);
+    expect(ends(joinDuctEnds(elbow, [["AS"], []]))).toEqual([[0, 200], [100, 300]]);
+    expect(ends(joinDuctEnds(elbow, [["AS"], ["AR"]]))).toEqual(ends(elbow));
   });
 
   it("joins neither two networks, nor pipes, nor a duct ending far from the other", () => {
@@ -141,8 +147,8 @@ function text(str: string, x: number, y: number, height = 6): VectorText {
  * a legend of air codes is read), the given strokes (5 m long, a duct drawn as its two edges `band` apart) and labels.
  */
 function ductPage(rows: readonly { code: string; color: string }[], strokes: readonly { color: string; y: number; band?: number }[],
-  labels: readonly VectorText[]): VectorPageExtraction {
-  const colors = [...new Set([...rows, ...strokes].map(({ color }) => color))];
+  labels: readonly VectorText[], verticals: readonly { color: string; x: number; from: number; band: number }[] = []): VectorPageExtraction {
+  const colors = [...new Set([...rows, ...strokes, ...verticals].map(({ color }) => color))];
   const groups: VectorGroupKey[] = colors.map((color) => ({ layer: null, color, width: 0.5, dash: null }));
   const legend = rows.map(({ code }, index) => text(code, 40, 60 + index * 20, 8));
   const lines = [
@@ -150,6 +156,8 @@ function ductPage(rows: readonly { code: string; color: string }[], strokes: rea
       legend[index].x + legend[index].width + 50, legend[index].y - 4] })),
     ...strokes.flatMap(({ color, y, band }) => (band ? [y - band / 2, y + band / 2] : [y])
       .map((at) => ({ color, points: [100, at, 100 + FIVE_M, at] }))),
+    ...verticals.flatMap(({ color, x, from, band }) => [x - band / 2, x + band / 2]
+      .map((at) => ({ color, points: [at, from, at, from + FIVE_M] }))),
   ];
   const paths: VectorPath[] = [];
   const coordinates: number[] = [];
@@ -213,6 +221,21 @@ describe("the band of a duct sized by its diameter alone, and a wide duct of a s
     const page = ductPage(legend, [{ color: BLUE, y: 300, band: 11.34 }, { color: BLUE, y: 335, band: 11.34 }],
       [text("AS 200x200", 150, 302), text("AS 200x200", 150, 337), text("Ø 1000", 800, 700)]);
     expect((readAt50(page).networks?.runs ?? []).map(({ network, segment }) => [network, Math.round(segment.y0)])).toEqual([["AS", 300], ["AS", 335]]);
+  });
+
+  it("keeps apart two ducts of a shared colour ending near each other, their labels naming two networks", () => {
+    // A 20 pt AS duct ending 15 pt before the axis of an AR duct starting 10 pt below its own: joined at the crossing of
+    // their axes, one component would carry both labels and neither would be measured.
+    const elbow = (arColor: string, arLabel: boolean) => ductPage([{ code: "AS", color: BLUE }, { code: "AR", color: arColor }],
+      [{ color: BLUE, y: 300, band: 20 }],
+      [text("AS 350x200", 150, 302), ...(arLabel ? [{ ...text("AR 350x200", 396, 400), angle: Math.PI / 2 }] : [])],
+      [{ color: arColor, x: 100 + FIVE_M + 15, from: 310, band: 20 }]);
+    const apart = [{ network: "AS", dn: 350, notation: "x200", length_m: 5 }, { network: "AR", dn: 350, notation: "x200", length_m: 5 }];
+    expect(readDucts(elbow(RED, true))).toEqual(expect.arrayContaining(apart));
+    expect(readDucts(elbow(BLUE, true))).toEqual(expect.arrayContaining(apart));
+    expect(readDucts(elbow(BLUE, true))).toHaveLength(2);
+    // Its leg without a label is the labelled leg's, joined at their elbow.
+    expect(readDucts(elbow(BLUE, false))).toEqual([{ network: "AS", dn: 350, notation: "x200", length_m: 10.4 }]);
   });
 
   it("attaches a label printed beside a wide duct of a colour two air networks share", () => {

@@ -58,6 +58,22 @@ export function airDuctBand(labels: readonly LabelBlock[], denominator: number |
   return { gap: width, width };
 }
 
+/**
+ * For each run of a colour air networks share, the networks its labels name among its candidates, sorted (joinDuctEnds);
+ * empty elsewhere. The labels are attached (`attach`) only when the page has such a run.
+ */
+export function labelledSharedDucts(runs: readonly Run[], attach: (runs: readonly Run[]) => readonly (readonly { block: LabelBlock }[])[]) {
+  const shared = (run: Run) => run.network === null && isAirDuct(null, run.candidates);
+  if (!runs.some(shared)) return [];
+  const labels = attach(runs);
+  return runs.map((run, id) => (shared(run)
+    ? [...new Set(labels[id].flatMap(({ block }) => {
+      const network = block.label.network;
+      return network !== null && run.candidates.includes(network) ? [network] : [];
+    }))].sort()
+    : []));
+}
+
 /** Where two axes cross, or null when they are parallel within 30°. */
 function crossing(left: Run, right: Run) {
   const det = left.n.x * right.n.y - left.n.y * right.n.x;
@@ -71,19 +87,26 @@ function crossing(left: Run, right: Run) {
  * crossing within the other's extent, ends at it. At an elbow both ends move there (a band of two edges overshoots it
  * by half a width on each leg, its outer edge's corner); at a tee only the branch's does (it stops on the main's
  * edge). A duct the crossing lies inside of (the main, or two ducts crossing at two heights) keeps its ends. Pipes,
- * and ducts of two networks, are left as they are.
+ * and ducts of two networks, are left as they are. In a colour air networks share, `named[id]` lists the networks the
+ * labels on run `id` name (sorted): two ducts whose labels name different networks are two networks.
  */
-export function joinDuctEnds(runs: readonly Run[]): Run[] {
+export function joinDuctEnds(runs: readonly Run[], named: readonly (readonly NetworkCode[])[] = []): Run[] {
   const ends = runs.map((run) => ({ a: run.a, b: run.b, moveA: Number.POSITIVE_INFINITY, moveB: Number.POSITIVE_INFINITY }));
   const ducts = runs.flatMap((run, id) => (isAirDuct(run.network, run.candidates) ? [id] : []));
-  // One network, or one shared colour of the same air networks, its labels not yet read.
-  const sameDuct = (run: Run, other: Run) => other.network === run.network
-    && (run.network !== null || other.candidates.join() === run.candidates.join());
+  // One network, or one shared colour of the same air networks whose labels name no two networks (a leg without a
+  // label takes the other's at its elbow).
+  const sameDuct = (id: number, otherId: number) => {
+    const run = runs[id], other = runs[otherId];
+    if (other.network !== run.network) return false;
+    if (run.network !== null) return true;
+    const left = named[id] ?? [], right = named[otherId] ?? [];
+    return other.candidates.join() === run.candidates.join() && (!left.length || !right.length || left.join() === right.join());
+  };
   for (const id of ducts) {
     const run = runs[id];
     for (const otherId of ducts) {
       const other = runs[otherId];
-      if (otherId === id || !sameDuct(run, other)) continue;
+      if (otherId === id || !sameDuct(id, otherId)) continue;
       const at = crossing(run, other);
       if (!at) continue;
       const slack = RUN_GAP_PT + 0.25 * Math.max(run.width, other.width);

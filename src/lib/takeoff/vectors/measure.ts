@@ -1,7 +1,7 @@
 import { retainedExistingSegments } from "./retained-existing";
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
 import { isAirNetwork, type MaterialCode, type NetworkCode } from "@/lib/takeoff/trade-keys";
-import { airDuctBand, isAirDuct, joinDuctEnds } from "@/lib/takeoff/vectors/air-ducts";
+import { airDuctBand, isAirDuct, joinDuctEnds, labelledSharedDucts } from "@/lib/takeoff/vectors/air-ducts";
 import { isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import {
   SegmentIndex,
@@ -301,11 +301,13 @@ export function measureNetworks(input: {
   const repeated = removeRepeatedPipeStrokes(bands, model.extraction.groups, width, tolerance, bundleMarked, independentlyLabelled);
   // Dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (pipe-dashes.ts).
   const distinct = joinDashSeries(repeated, width, { ...tolerance, edge: BAND_GAP_PT });
-  // Ducts meeting at an elbow or a tee end at the crossing of their axes (air-ducts.ts).
-  const bundled = joinDuctEnds(dropParentDoubles(distinct, width));
   // The labels held at a detached tint are attached and counted with the others, as fallback evidence of a run's size
   // (splitAtLabelChanges, the seeds below); no other rule sees them.
   const readLabels = input.tintHeldLabels?.length ? [...input.labels, ...input.tintHeldLabels] : input.labels;
+  // Ducts meeting at an elbow or a tee end at the crossing of their axes (air-ducts.ts); in a colour air networks share,
+  // only when their labels name one network.
+  const undoubled = dropParentDoubles(distinct, width);
+  const bundled = joinDuctEnds(undoubled, labelledSharedDucts(undoubled, (runs) => attachLabels(runs, leaders, readLabels, width, model.groupOf).labels));
   const attached = attachLabels(bundled, leaders, readLabels, width, model.groupOf);
   const pieces = splitAtLabelChanges(bundled, attached.labels, attached.crossings);
   const runs = pieces.map((piece) => piece.run);
