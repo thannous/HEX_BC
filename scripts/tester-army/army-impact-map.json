@@ -692,6 +692,7 @@
         "e2e/army/takeoff/poste-reading.e2e.ts",
         "e2e/army/takeoff/quantity-rules.e2e.ts",
         "e2e/army/takeoff/targeted-policy.e2e.ts",
+        "e2e/army/takeoff/vertical-exports.e2e.ts",
         "e2e/army/takeoff/worker-lifecycle.e2e.ts"
       ]
     },
