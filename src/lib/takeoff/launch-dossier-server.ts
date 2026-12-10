@@ -12,7 +12,7 @@ import { BRIEF_PLAN_CHANGED, type BriefPlanSelection } from "./brief-plan-choice
 import { buildBriefTakeoffFraming, scopeBriefTakeoffDraft, type BriefTakeoffChoice } from "./brief-takeoff-framing";
 import { selectProjectImportPlanSet } from "./default-import-plan-set";
 import { databaseError } from "./launch-payer-server";
-import { evaluateTakeoffPreparation } from "./preparation";
+import { evaluateTakeoffPreparation, scopeForSelectedPlans } from "./preparation";
 import { resolveDeducedPlanVersions } from "./preparation-from-dossier";
 import { loadPreparation } from "./preparation-server";
 
@@ -65,6 +65,7 @@ export async function readBriefTakeoffFraming(context: Context, projectId: strin
     const preparation = resolveDeducedPlanVersions(loaded.draft, { combineIdenticalPlans: false });
     const selected = new Set(plans.map(({ id }) => id));
     preparation.sources = preparation.sources.filter((source) => source.kind !== "plan" || (source.active && selected.has(source.document_id)));
+    preparation.scope = scopeForSelectedPlans(preparation.scope, preparation.sources);
     if (preparation.sources.filter((source) => source.kind === "plan").length !== plans.length) {
       return { ready: false as const, messages: [BRIEF_PLAN_CHANGED] };
     }
