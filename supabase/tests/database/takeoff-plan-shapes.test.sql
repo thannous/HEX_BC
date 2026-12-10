@@ -1,4 +1,4 @@
--- Shapes on a plan, storage (20261210003947_takeoff_plan_shapes.sql): the circles, diamonds and rectangles an estimator
+-- Shapes on a plan, storage (20261210024553_takeoff_plan_shapes.sql): the circles, diamonds and rectangles an estimator
 -- poses on a page of a plan, with a short label, linked to a poste or « à rattacher ».
 -- 1. Who may read and write: the readers of the affaire read the shapes; an operator of the affaire (its admin, or the
 --    engineer who owns it; never on an archived affaire) writes through the one command; nobody writes a table directly.
