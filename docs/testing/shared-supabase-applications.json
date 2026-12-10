@@ -2031,6 +2031,22 @@
         "Les conseillers de sécurité passent de 199 à 201 avis (52 INFO, 147 puis 149 WARN). Les nouveaux avis authenticated_security_definer_function_executable concernent public.apply_takeoff_page_calages et public.apply_takeoff_vertical_marks. Les 199 avis précédents sont toujours présents.",
         "Les conseillers de performance passent de 764 à 769 avis (758 puis 763 INFO, 6 WARN). Les trois nouveaux avis unindexed_foreign_keys concernent takeoff_page_calages_project_id_tenant_id_fkey, takeoff_vertical_marks_project_id_tenant_id_fkey et takeoff_vertical_marks_vertical_id_tenant_id_project_id_fkey. Les deux avis unused_index concernent takeoff_vertical_marks_level_idx et takeoff_vertical_marks_frame_idx. Les 764 avis précédents sont toujours présents."
       ]
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Métré · confirmation des verticales détectées",
+      "migrations": [
+        "20261210045152_confirm_takeoff_detected_verticals"
+      ],
+      "checks": [
+        "La PR #1235 a été revue et fusionnée dans main au commit 738d8a4f3. https://github.com/thannous/HEX_BC/pull/1235",
+        "Le précontrôle a confirmé que la version 20261210045649 du lot 3 était appliquée avec son empreinte exacte. Depuis ce lot, 13 entrées du catalogue (#1230) avaient été ajoutées au registre avec les SHA-256 de main. L’empreinte des 551 entrées précédentes était identique. Le rapprochement des 512 fichiers de main avec le registre laisse en attente 20261210055241_custom_takeoff_plan_reading (#1232), en plus de la décision d’abandon #807 et des deux écarts historiques d’octobre déjà consignés. https://github.com/thannous/HEX_BC/pull/1230 https://github.com/thannous/HEX_BC/pull/1232",
+        "Avant application, takeoff_vertical_marks comptait zéro ligne, sa contrainte validée acceptait hand et propagated, les deux nouvelles fonctions étaient absentes et toutes les fonctions référencées étaient présentes. Le SQL prend un verrou ACCESS EXCLUSIVE NOWAIT avec lock_timeout à 2 s et remplace la contrainte du lot 3 en y ajoutant detected. Les écritures applicatives figurent dans les corps des fonctions. La nouvelle RPC utilise le même droit d’écriture par affaire que le registre vertical existant.",
+        "Le connecteur apply_migration a appliqué le fichier seul sous son nom complet. Le registre est passé de 564 à 565 entrées. La version distante 20261210085050 contient un seul bloc SQL de 14 143 octets dont le SHA-256 a49390466f1e5ee2ff7761b3070d0b68b2fcf3b583b78b2bf45ee0961c220b33 correspond au fichier fusionné et au manifeste. Le SHA-256 des empreintes des 564 entrées antérieures, concaténées dans l’ordre des versions, est resté 75f5b761fbddf63bc40d94f9071bdb5b5e8416ab74c2aacfc552814ed13a874f.",
+        "Après application, takeoff_vertical_marks_origin_check est validée et accepte hand, propagated et detected. La table compte toujours zéro ligne. Les deux fonctions ont un search_path vide. Les ACL et has_function_privilege confirment que private.confirm_detected_chain n’est exécutable par aucun des quatre rôles contrôlés. public.confirm_takeoff_detected_verticals est SECURITY DEFINER et exécutable par authenticated seulement parmi PUBLIC, anon, authenticated et service_role.",
+        "La sonde HEAD de PostgREST a reconnu la nouvelle signature et renvoyé 401 avec SQLSTATE 42501 pour le rôle anonyme. La route témoin inexistante a répondu 404 PGRST202. Aucun rechargement manuel du cache n’a été envoyé.",
+        "Les conseillers de sécurité passent de 209 à 210 avis (52 INFO, 157 puis 158 WARN). Le seul ajout est authenticated_security_definer_function_executable pour public.confirm_takeoff_detected_verticals. Les 773 avis de performance (767 INFO, 6 WARN) sont identiques avant et après. Les avis ont été comparés par catégorie, sévérité, détail et objet."
+      ]
     }
   ]
 }
