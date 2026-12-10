@@ -111,6 +111,28 @@ export async function ensureSupplierPriceIsValid(
   }
 }
 
+export async function resolveKitLineTariffPrice(input: {
+  supabase: Supabase;
+  tenantId: string;
+  supplierPriceId: string;
+  productId: string | null;
+  lineUnit: string | null;
+  currency: string | null;
+}) {
+  if (input.productId) {
+    const { data, error } = await input.supabase.rpc("kit_line_valid_tariffs", {
+      p_tenant_id: input.tenantId,
+      p_product_id: input.productId,
+      p_line_unit: input.lineUnit ?? "",
+      p_currency: input.currency ?? "EUR",
+      p_on: new Date().toISOString().slice(0, 10),
+    }).eq("supplier_price_id", input.supplierPriceId).maybeSingle();
+    if (error) throw mapSupabaseError(error, "Impossible de vérifier le tarif fournisseur de la ligne.");
+    if (data) return data.line_price_cents;
+  }
+  throw badRequest("Ce tarif fournisseur n’est plus valable pour cette ligne.", undefined, "ESTIMATE_KIT_LINE_TARIFF_INVALID");
+}
+
 export async function ensureProductIsValid(
   supabase: Supabase,
   productId: string | null,
