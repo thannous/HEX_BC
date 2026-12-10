@@ -98,6 +98,12 @@ type Pending = {
 
 type Notice = { tone: "success" | "info" | "danger"; text: string };
 
+/**
+ * How long a success stays said over the plan (« Poste accepté. »): it tells what just happened, and the poste's own tag
+ * keeps saying it after. What was not applied, or failed, stays until the member's next gesture.
+ */
+export const DECISION_SUCCESS_SHOWN_MS = 5_000;
+
 const newIntent = () => crypto.randomUUID();
 
 /**
@@ -453,6 +459,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   /** The confirmations whose command is under way: each waits for its own answer. */
   const [inFlight, setInFlight] = useState<readonly Pending[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // A success goes after a few seconds; each one counts from its own start (another success replaces it, timer and all).
+  useEffect(() => {
+    if (notice?.tone !== "success") return;
+    const timer = setTimeout(() => setNotice((current) => (current === notice ? null : current)), DECISION_SUCCESS_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
   // A decision's notice belongs to the perimeter it was said in: another perimeter (or analysis) starts without it.
   const perimeterKey = `${scopeKey}|${analysis?.jobId ?? ""}`;
   const [noticePerimeter, setNoticePerimeter] = useState(perimeterKey);
