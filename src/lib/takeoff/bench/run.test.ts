@@ -108,7 +108,7 @@ describe("takeoff bench run", () => {
       expect(options.prompt).not.toContain("Fictional original title");
       expect(options.schema).toBe(TakeoffExchangeSchema);
       expect(options.timeoutMs).toBe(300_000);
-      expect(options.context).toEqual({ level: "C", promptVersion: "takeoff-c-v2" });
+      expect(options.context).toEqual({ level: "C", promptVersion: "takeoff-c-v3" });
       expect(options).not.toHaveProperty("thinkingLevel");
       expect(options).not.toHaveProperty("maxRetries");
       expect(options).not.toHaveProperty("deliveryMode");
