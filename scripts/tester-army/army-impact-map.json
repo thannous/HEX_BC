@@ -1297,8 +1297,11 @@
     },
     {
       "id": "takeoff-trace-pick",
-      "note": "TPC01 trace sans poste puis ajoute le tracé à un autre poste, efface et rétablit un tracé sans rien écrire, crée un poste en mètres depuis le tracé et retient son total sur le plan.",
+      "note": "TPC01 trace sans poste puis ajoute le tracé à un autre poste, efface et rétablit un tracé sans rien écrire, crée un poste en mètres depuis le tracé et retient son total sur le plan. TPC02 vérifie puis applique un tracé de conduite et retrouve ses preuves après rechargement.",
       "paths": [
+        "src/components/takeoff/item-detail/PipeProposalLayer.tsx",
+        "src/lib/assistant/pipe-proposal-contract.ts",
+        "src/workers/pipe-proposal.worker.ts",
         "src/components/takeoff/trace-pick/**",
         "src/components/takeoff/hand-measures/**",
         "src/components/takeoff/item-detail/TakeoffItemDetail.tsx",

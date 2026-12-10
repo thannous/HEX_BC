@@ -102,7 +102,7 @@ function pageTools(context: AssistantSessionContext, request: Parameters<typeof 
   const projectId = context.kind === "materials" ? undefined : AFFAIRE;
   const reads = projectId ? buildAssistantTools({ context: member as never, projectId }) : [];
   return { requests, ...buildAssistantPageTools({
-    member: member as never, projectId, selection: scope.selection, materialProjectId: scope.materialProjectId, materialBlocked: scope.materialBlocked,
+    member: member as never, projectId, pipeSheet: scope.pipeSheet, selection: scope.selection, materialProjectId: scope.materialProjectId, materialBlocked: scope.materialBlocked,
     materialDraft: scope.materialDraft,
     readLine: toolForMember(member as never, reads.find(({ name }) => name === "lire_ligne_devis")), question: options.question ?? "Une question",
     today: "2026-12-01", output: "text", publish: options.publish ?? vi.fn(),
@@ -825,5 +825,19 @@ describe("the takeoff's deduction and symbol count proposals", () => {
         expect({ why, parsed: assistantWorkflowSchema.safeParse(workflow).success }).toEqual({ why, parsed: false });
       }
     });
+  });
+});
+
+describe("Tracé de conduite proposé depuis le dock", () => {
+  it("transmet la recherche à la feuille active de l’affaire", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS", "1");
+    try {
+      const context = { kind: "project", projectId: AFFAIRE, screen: { screen: "takeoff_review" } } as const;
+      const publish = vi.fn();
+      expect(pageTools(context, { page: "takeoff" }).tools.some(t => t.name === "proposer_trace_conduite")).toBe(false);
+      const { tools } = pageTools(context, { page: "takeoff", pipeSheet: ITEM }, { publish });
+      await run(tools, "proposer_trace_conduite", { dn: 20, network: "EF" });
+      expect(publish).toHaveBeenCalledWith({type:"workflow", id:expect.any(String), workflow:{kind:"pipe_trace_proposal", sheet:ITEM, search:{dn:20,network:"EF"}}});
+    } finally { vi.unstubAllEnvs(); }
   });
 });

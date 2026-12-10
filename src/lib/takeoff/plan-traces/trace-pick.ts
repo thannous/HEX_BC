@@ -1,3 +1,5 @@
+import { foldSubNetwork, parsePipeLabel, subNetworkOfLabel } from "../vectors/vocabulary";
+import type { NetworkCode } from "../trade-keys";
 import type { ItemTracesSeen } from "@/lib/takeoff/item-table-contracts";
 import type { PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
@@ -13,7 +15,7 @@ import {
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { sumPlanTraceValues, type PlanTraceSum, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { MANUAL_POSTE_LABEL_MAX } from "@/lib/takeoff/manual-poste-contracts";
-import { rankPostesForClue, type PlanClue, type PreselectionPoste } from "@/lib/takeoff/poste-preselection";
+import { clueFromLabel, rankPostesForClue, readPosteKey, type PlanClue, type PreselectionPoste } from "@/lib/takeoff/poste-preselection";
 import {
   exclusionSentence,
   flaggedSentence,
@@ -23,6 +25,20 @@ import {
   type SharedBandExclusionZone,
 } from "@/lib/takeoff/shared-bands/bands";
 import { plural } from "@/lib/text/plural";
+
+export type PickedPipe = { action: "apply" | "retain"; dn: number; network: NetworkCode; labels: string[] };
+export function pipePosteMatches(poste: PreselectionPoste, pipe: PickedPipe) {
+  const key = readPosteKey(poste);
+  if (key.networks.length !== 1 || key.networks[0] !== pipe.network || parsePipeLabel(poste.label).unlistedFluid) return false;
+  if (key.sizes.length !== 1 || key.sizes[0].printed.replace(/\s/g, "").toUpperCase() !== `DN${pipe.dn}`) return false;
+  const posteSub = [poste.label, ...poste.sectionPath].map(text => subNetworkOfLabel(text, pipe.network)).find(Boolean);
+  return pipe.labels.every(label => {
+    const source = clueFromLabel(label, { measure: "length", places: [] });
+    const sub = subNetworkOfLabel(label, pipe.network);
+    return (!posteSub || !sub || foldSubNetwork(posteSub) === foldSubNetwork(sub))
+      && (!key.material || !source.material || key.material === source.material);
+  });
+}
 
 /**
  * « Tracer puis choisir » (#1198): a length or a surface traced on the plan for no poste yet, kept on the page until the
@@ -36,7 +52,9 @@ import { plural } from "@/lib/text/plural";
  */
 
 /** The stroke finished, the member to choose: its page, its measure, its points and its value on the page (null: unknown). */
-export type TracePicked = { page: number; kind: HandMeasure; points: PlanTracePoint[]; value: PlanTraceValue | null };
+
+
+export type TracePicked = { pipe?: PickedPipe; page: number; kind: HandMeasure; points: PlanTracePoint[]; value: PlanTraceValue | null };
 
 export const TRACE_PICK_SENTENCES = {
   /** The tool's name, wherever it is offered. */

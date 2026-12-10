@@ -527,6 +527,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     if (from !== "selection" && from !== "screen") return {};
     const blocked = interaction?.materialDraftOnPage ? interaction.materialDraftBlocked?.() : undefined;
     const open = blocked === "open" ? interaction?.materialDraftView?.() : undefined;
+    const pipeSheet = context.kind === "project" ? interaction?.pipeSheet?.() : undefined;
     const roomOutlineSheet = context.kind === "project" ? interaction?.roomOutlineSheet?.() : undefined;
     const deductionSurface = context.kind === "project" ? interaction?.deductionSurface?.() : undefined;
     const countSymbolSheet = context.kind === "project" ? interaction?.countSymbolSheet?.() : undefined;
@@ -536,6 +537,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
       ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(open ? { materialDraft: open } : {}),
       ...(cards.takeoff ? { takeoffItemId: cards.takeoffItemId } : {}),
+      ...(pipeSheet ? { pipeSheet } : {}),
       ...(roomOutlineSheet ? { roomOutlineSheet } : {}),
       ...(deductionSurface ? { deductionSurface } : {}),
       ...(countSymbolSheet ? { countSymbolSheet } : {}),

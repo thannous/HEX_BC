@@ -149,3 +149,54 @@ describe("Tracer puis choisir", () => {
         screenshots: [chosen, created] });
     });
 });
+
+describe("Proposition de conduite", () => {
+  test("TPC02 vérifie la preuve, applique le DN imprimé et retrouve ses preuves après rechargement",
+    { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
+      const { app, army, screen } = ui;
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "TPC2" });
+      const wrong = "EF - Cuivre DN20", actual = "EF - Cuivre DN25";
+      const document = await PDFDocument.load(await tracePickPlanPdf());
+      const sheet = document.getPage(0);
+      sheet.drawText(actual, { x: 180, y: 460, size: 8 });
+      sheet.drawLine({ start: { x: 183, y: 457 }, end: { x: 165, y: 420 }, color: rgb(0,0,0), thickness: 0.6 });
+      sheet.drawLine({ start: { x: 80, y: 420 }, end: { x: 400, y: 420 }, color: rgb(0,0.5,1), thickness: 1 });
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-TPC2`, labels: [actual,wrong], unit: "m",
+        plans: [{ name: "Réseau fictif.pdf", pdf: Buffer.from(await document.save()),
+          measures: Object.fromEntries([actual,wrong].map(label => [label, {quantity:null, page:null, outcome:"uncertain" as const}])) }] });
+      const plan = seeded.plans[0];
+      const url = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[actual]}&plan=${plan.fileId}&lecture=${plan.jobId}`;
+      const open = async () => {
+        await app.open(url);
+        await waitForHydration(ui.browser);
+        await expect(screen.getByTestId("mesures-main-calque")).toBeVisible({timeout:60_000});
+      };
+      const ask = async () => {
+        await screen.getByRole("button","Actions",exact).click();
+        await screen.getByRole("menuitem","Proposer un tracé de conduite",exact).click();
+      };
+      await open();
+      await ask();
+      await screen.getByLabel("Diamètre nominal recherché (DN)").fill("20");
+      await screen.getByRole("button","Chercher le tracé",exact).click();
+      await expect(screen.getByText("Le PDF indique DN25.", {exact:false})).toBeVisible({timeout:60_000});
+      await screen.getByRole("button",/^Repère 1/).click();
+      await screen.getByRole("button","Revoir la proposition",exact).click();
+      await screen.getByRole("button","Appliquer au plan",exact).click();
+      const dialog = screen.getByRole("dialog", /^Longueur tracée/);
+      await expect(dialog.getByRole("radio", /^EF - Cuivre DN25/)).toBeChecked();
+      await expect(dialog.getByRole("radio", /^EF - Cuivre DN20/)).toHaveCount(0);
+      expect(await traces(seeded.projectId)).toEqual([]);
+      await dialog.getByRole("button","Appliquer au plan",exact).click();
+      await expect.poll(() => traces(seeded.projectId)).toEqual([seeded.items[actual]]);
+      expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
+      await open();
+      await screen.getByRole("toolbar","Fenêtres",exact).getByRole("button","Mesures à la main",exact).click();
+      const panel = screen.getByTestId("mesures-main-panneau");
+      await panel.getByRole("button", /^Tracé 1 :/).click();
+      await ask();
+      await screen.getByRole("button","Revoir les preuves du tracé sélectionné",exact).click();
+      await expect(screen.getByRole("button",/^Repère 1/)).toBeVisible({timeout:60_000});
+      expect(await traces(seeded.projectId)).toEqual([seeded.items[actual]]);
+    });
+});

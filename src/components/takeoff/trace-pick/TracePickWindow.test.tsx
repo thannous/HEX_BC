@@ -1,10 +1,14 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { createRef } from "react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  at, card, COLLEAGUE, double, ITEM, mount, OTHER_ITEM, OTHER_ITEM_LABEL, page, PLAN, PROJECT, setUpHandMeasuresTests, tap, trace,
+  at, card, COLLEAGUE, double, frame, ITEM, mount, OTHER_ITEM, OTHER_ITEM_LABEL, page, PLAN, PROJECT, setUpHandMeasuresTests, tap, trace,
 } from "@/components/takeoff/hand-measures/HandMeasures.test-utils";
+import { desktopProposalTools } from "@/lib/webmcp/desktop-tools";
+import { TakeoffBrowserToolsEnabledContext } from "../takeoff-tool-view";
+import { PipeProposalLayer } from "../item-detail/PipeProposalLayer";
 import { SharedBandsScope } from "@/components/takeoff/shared-bands/SharedBandsScope";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { HAND_MEASURE_SENTENCES } from "@/lib/takeoff/plan-traces/hand-measures";
@@ -379,5 +383,64 @@ describe("« Tracer puis choisir » on a page without a scale", () => {
     await waitFor(() => expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue."));
     expect(within(card()).queryByRole("button", { name: "Tracer sans échelle" })).not.toBeInTheDocument();
     expect(state.commands).toHaveLength(0);
+  });
+});
+
+describe("Tracé de conduite proposé", () => {
+  it("explique l’absence de repère sur un scan et refuse une demande tardive pour une page démontée", async () => {
+    const { client, state } = double({ pages: [page()] });
+    const shown = frame({ overlay: document.body, printedLabels: async () => ({ status: "none", reason: "no_text" }) });
+    const view = mount(client, { frame: shown, children: <TakeoffBrowserToolsEnabledContext.Provider value>
+      <PipeProposalLayer frame={shown} /></TakeoffBrowserToolsEnabledContext.Provider> });
+    const tool = desktopProposalTools().find(t => t.name === "proposer_trace_conduite")!;
+    const context = { signal: new AbortController().signal };
+    await act(async () => { expect(await tool.execute({ dn: 20 }, context)).toEqual({ recherche_demandee: true }); });
+    expect(await screen.findByText("Aucun repère textuel lisible sur cette page.")).toBeVisible();
+    expect(state.commands).toHaveLength(0);
+    view.unmount();
+    const before = vi.mocked(shown.drawnStrokes!).mock.calls.length;
+    expect(await tool.execute({ dn: 20 }, context)).toHaveProperty("erreur");
+    expect(shown.drawnStrokes).toHaveBeenCalledTimes(before);
+  });
+
+  it.each(["Appliquer au plan", "Retenir au métré"])("vérifie la preuve et confirme %s au poste du diamètre imprimé", async (action) => {
+    const source = "EF - Cuivre DN25", box = {x0:0.1,y0:0.2,x1:0.17,y1:0.22};
+    list.read.mockResolvedValue({canWrite:true,current:{ revision:3,items:[
+      {...items[0],label:source}, {...items[1],label:"Canalisation ECS DN25"}, {...items[1],id:NEW_ITEM,label:"EF - Cuivre DN20"},
+    ]}});
+    vi.stubGlobal("Worker", class {
+      onmessage?: (event: unknown) => void;
+      postMessage() { queueMicrotask(() => this.onmessage?.({data:[{dn:25, network:"EF",
+        points:[at(100,100),at(300,100)],proof:[{text:source,box}]}]})); }
+      terminate() {}
+    });
+    try {
+      const open = createRef<() => void>();
+      const shown = frame({ overlay:document.body, printedLabels:async () => ({status:"read",labels:[],lines:[]}) });
+      const {client,state} = double({pages:[page()]});
+      mount(client,{ frame:shown,children:<><PipeProposalLayer frame={shown} openRef={open}/>
+        <TracePickWindow projectId={PROJECT} planName="Plan fictif" planKey="plan-rdc" canReview createJob="job-rdc" onDone={vi.fn()} /></> });
+      act(() => open.current!());
+      fireEvent.change(screen.getByLabelText("Diamètre nominal recherché (DN)"),{target:{value:"20"}});
+      fireEvent.click(screen.getByRole("button",{name:"Chercher le tracé"}));
+      await screen.findByText(/Le PDF indique DN25/);
+      fireEvent.click(screen.getByRole("button",{name:/Repère 1/}));
+      expect(shown.bring).toHaveBeenCalledWith(box,{outline:true});
+      fireEvent.click(screen.getByRole("button",{name:"Revoir la proposition"}));
+      await waitFor(() => expect(screen.getByRole("button",{name:action})).toBeEnabled());
+      fireEvent.click(screen.getByRole("button",{name:action}));
+      const dialog=await screen.findByRole("dialog",{name:/Longueur tracée/});
+      await within(dialog).findByRole("radio",{name:/EF - Cuivre DN25/});
+      expect(within(dialog).getAllByRole("radio")).toHaveLength(1);
+      expect(state.commands).toHaveLength(0);
+      expect(entry.retain).not.toHaveBeenCalled();
+      const retain = action === "Retenir au métré";
+      fireEvent.click(await within(dialog).findByRole("button",{name:retain ? "Ajouter et retenir":"Appliquer au plan"}));
+      await waitFor(() => expect(state.commands).toHaveLength(1));
+      expect(state.commands[0].gestures).toMatchObject([{type:"add",item_id:ITEM,origin:"drawing",kind:"length"}]);
+      if (retain) await waitFor(() => expect(entry.retain.mock.calls.flat()).toEqual(expect.arrayContaining([
+        expect.objectContaining({note:expect.stringContaining(source)})])));
+      else expect(entry.retain).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
 });

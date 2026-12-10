@@ -17,9 +17,10 @@ import { useWorkspaceNarrow, WorkspaceToolMenuTrigger } from "@/components/works
  *   its room tool armed; offered from 64rem where the workshop can open on this proof.
  * - « Déductions de surface »: a link to the targeted review of the poste's surface, when the plan has one.
  */
-export function ItemDetailActionsMenu({ shown, roomHref = null, surfaceHref = null }: {
+export function ItemDetailActionsMenu({ shown, roomHref = null, surfaceHref = null, onPipe }: {
   /** An item is shown on its plan: the plan's actions are offered. */
   shown: boolean;
+  onPipe?: () => void;
   /** Where « Mesurer une pièce dans l’atelier » leads; null where it is not offered. */
   roomHref?: string | null;
   /** Where « Déductions de surface » leads; null where the plan has none. */
@@ -27,12 +28,13 @@ export function ItemDetailActionsMenu({ shown, roomHref = null, surfaceHref = nu
 }) {
   const narrow = useWorkspaceNarrow();
   const declareBand = useDeclareSharedBand();
-  if (!shown || (!declareBand && !roomHref && !surfaceHref)) return null;
+  if (!shown || (!declareBand && !roomHref && !surfaceHref && !onPipe)) return null;
   const item = "pointer-coarse:min-h-11";
   return (
     <DropdownMenu>
       <WorkspaceToolMenuTrigger label="Actions" icon={<Ellipsis />} />
       <DropdownMenuContent side={narrow ? "top" : "left"} align={narrow ? "end" : "start"} className="w-auto! min-w-56">
+        {onPipe && <DropdownMenuItem className={item} onSelect={onPipe}>Proposer un tracé de conduite</DropdownMenuItem>}
         {declareBand ? (
           <DropdownMenuItem className={item} data-testid="bande-commune-declarer" onSelect={declareBand}>
             Déclarer une bande commune
