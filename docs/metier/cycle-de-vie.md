@@ -38,7 +38,3 @@ Une confirmation du fournisseur d'envoi ne vaut pas confirmation de livraison au
 
 La décision d'accepter ou de refuser l'offre doit reposer sur une capacité liée au document émis, à son destinataire et à son échéance.
 Une variante est une alternative de chiffrage avant émission, hors avenant contractuel.
-
-## Retrouver la lecture d’un plan
-
-Dans **Métrés**, **Ouvrir le plan** conduit à sa dernière analyse réussie, même si d’autres plans ont été lus depuis. Une relance en cours ou en échec laisse cette revue accessible. La ligne indique les échecs depuis la dernière réussite et signale les réglages de l’affaire modifiés depuis cette analyse. Dépliez **Tentatives** pour retrouver la date, le résultat, les choix et la consigne de chaque lecture. **Mesurer ce plan à la main** donne accès à la saisie manuelle selon vos droits.

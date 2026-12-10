@@ -151,7 +151,7 @@ La rubrique « Liaisons verticales » des métrés de l’affaire déclare à la
 
 ## Décider après une relecture
 
-Toute nouvelle lecture d’un poste déjà lu sur le même plan produit une proposition. Si la même lecture porte aussi sur un poste ajouté depuis, sa première mesure apparaît dans les postes à vérifier. La quantité en vigueur, ses corrections et les mesures à la main restent consultables. Dans **Métrés**, ouvrez les **Propositions** de la ligne du plan. Vérifiez le poste, l’unité et les pages avant de retenir la valeur. Si la relecture porte sur une partie du plan, indiquez le total à retenir pour ce poste sur l’ensemble du plan. La saisie se confirme poste par poste. Un envoi ou une mise à jour du devis suit ensuite le circuit habituel.
+Une nouvelle lecture d’un poste déjà établi sur le même plan produit une proposition. La quantité en vigueur, ses corrections et les mesures à la main restent en place jusqu’à ce que le chiffreur retienne la proposition, poste par poste. Un poste est établi dès qu’il porte une quantité retenue ou saisie, un repère retenu ou un tracé. Une ouverture à la main sans mesure ne compte pas. Un poste lu pour la première fois dans la même relecture reçoit sa mesure normalement. Si la relecture ne couvre qu’une partie du plan, le total retenu vaut pour l’ensemble du plan.
 
 ## Règles à couvrir par des tests
 

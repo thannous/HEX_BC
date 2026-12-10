@@ -37,11 +37,9 @@ choisir. Les options restent enregistrées pour ce métré.
 
 ## Lire ou relire un plan
 
-Dans **Métrés**, chaque ligne correspond à un plan du jeu retenu. Les niveaux vont du plus bas au plus haut, puis les zones se suivent. Un plan ajouté apparaît avec **Jamais analysé**. Confirmez son périmètre dans **Paramètres du métré** pour pouvoir lancer sa première lecture.
+Dans **Métrés**, chaque ligne correspond à un plan du jeu retenu, du niveau le plus bas au plus haut, puis par zone. **Ouvrir le plan** mène à sa dernière analyse réussie. Une relance en cours ou en échec la laisse en vigueur. Un plan ajouté apparaît avec **Jamais analysé**. Confirmez son périmètre dans **Paramètres du métré** pour lancer sa première lecture.
 
-**Analyser ce plan** et **Relancer ce plan** ouvrent les réglages de la demande. Choisissez ce qu’il faut mesurer, les postes et les pages à lire. Vous pouvez choisir d’autres pages du même PDF ou vider le champ pour toutes les lire. La **Consigne du chiffreur** peut préciser un détail en 2 000 caractères au maximum. Les règles de mesure de MergeOne restent prioritaires. Vérifiez le moyen de paiement et le plafond avant de confirmer.
-
-À la prochaine relance, le dialogue reprend les choix de ce plan. Si un collègue confirme de nouveaux réglages pendant que le dialogue est ouvert, rouvrez-le pour les vérifier. Si le reçu se perd, confirmez de nouveau pour retrouver la demande déjà enregistrée. **Repartir des réglages de l’affaire** rétablit les valeurs de la préparation. **Tout relire** demande une confirmation distincte et applique les choix aux plans affichés. Modifier la préparation ou ajouter un plan ne déclenche aucune de ces relectures.
+**Analyser ce plan** et **Relancer ce plan** règlent cette seule demande : objectif, postes, pages et **Consigne du chiffreur** de 2 000 caractères au plus. La consigne complète les règles de mesure de MergeOne sans jamais les contredire. Les choix restent dans l’historique du plan et préremplissent sa prochaine relance. **Repartir des réglages de l’affaire** rétablit la préparation. **Tout relire** demande une confirmation distincte. Modifier la préparation ou ajouter un plan ne relance rien.
 
 ## Inconnues et états
 

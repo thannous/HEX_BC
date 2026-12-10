@@ -285,8 +285,8 @@ export function TakeoffPlanSheet({
     };
   }, [returned, returnedFile]);
   return (
-    <section className="space-y-3" aria-labelledby="plans-metre-titre">
-      <header className="flex items-center justify-between gap-3">
+    <section className="space-y-4" aria-labelledby="plans-metre-titre">
+      <header className="flex items-center justify-between gap-4">
         <h2 className="text-lg font-semibold" id="plans-metre-titre">
           Plans du métré
         </h2>
