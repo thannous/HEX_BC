@@ -1,3 +1,4 @@
+import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -265,6 +266,32 @@ function armyRouteContinueSites(): RouteContinueSite[] {
 }
 
 describe("CI and local quality guardrails", () => {
+  it("reserves the six protected check names for qualifying revisions and runs verify:fast in draft", () => {
+    const drafts = read(".github/workflows/pr-draft.yml");
+    expect(drafts).toContain("if: github.event.pull_request.draft == true");
+    expect(drafts).toContain("run: npm run verify:fast -- --base HEAD^1");
+    for (const [file, names] of Object.entries({
+      "quality-gate": ["quality-gate"], "e2e-rls-matrix": ["rls-matrix"], "e2e-army-smoke": ["smoke"],
+      "e2e-army-critical": ["army-critical", "army-takeoff", "calc-pr-result"],
+    })) {
+      const flow = read(`.github/workflows/${file}.yml`);
+      expect(flow).toContain("types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]");
+      const jobs = workflowJobs(flow);
+      for (const id of names) {
+        const job = jobs[id];
+        const expected = id === "calc-pr-result" ? "army-calc-v3" : id;
+        const expression = /^ {4}name: \$\{\{ (.+) \}\}$/mu.exec(job)?.[1];
+        expect(expression).toBeDefined();
+        for (const draft of [true, false]) {
+          const github = { event_name: "pull_request", event: { pull_request: { draft } } };
+          const name = vm.runInNewContext(expression!, { github });
+          expect(name === expected).toBe(!draft);
+        }
+        expect(job).toMatch(/^ {4}if: .*github\.event\.pull_request\.draft != true/mu);
+      }
+    }
+  });
+
   it("pins every third-party action to an immutable commit", () => {
     const workflowDirectory = path.join(root, ".github", "workflows");
     const actionLines = fs
@@ -659,9 +686,11 @@ describe("CI and local quality guardrails", () => {
       // The aggregate needs every job it vouches for and runs after their
       // failure, never after a cancelled run; its name is the stable check.
       const job = jobs[aggregate];
-      expect(job, file).toContain(`\n    name: ${name}\n`);
+      const draftAware = suite === "critical" || suite === "takeoff";
+      const expectedName = draftAware ? "${{ github.event.pull_request.draft && 'Brouillon · " + name + "' || '" + name + "' }}" : name;
+      expect(job, file).toContain(`\n    name: ${expectedName}\n`);
       expect(job, file).toContain(`\n    needs: [${[...needed, ...prUnits].join(", ")}]\n`);
-      expect(job, file).toContain("\n    if: ${{ !cancelled() }}\n");
+      expect(job, file).toContain(draftAware ? "\n    if: ${{ !cancelled() && github.event.pull_request.draft != true }}\n" : "\n    if: ${{ !cancelled() }}\n");
       const step = stepNamed(job, "Aggregate the");
       const results = [...step.matchAll(/^\s+([A-Z_]+_RESULT): \$\{\{ needs\.([a-z0-9-]+)\.result \}\}$/gmu)];
       const script = runValues(step).map((value) => value.script).join("\n");

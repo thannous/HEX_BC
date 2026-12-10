@@ -126,7 +126,8 @@ function handTraces(laid: boolean) {
 const metres = (points: number) => points * 0.0254 / 72 * 50;
 type RunLine = { is_excluded?: boolean; pipe_trace_excluded?: true; current_quantity?: { quantity: number; unit: string };
   confidence_doubts?: string[] };
-const vectorPagesWith = (line: RunLine) => ({ pages: [{ plan_file_id: COPY_RDC, source_page: 3,
+const VECTOR_PAGE = "a7000000-0000-4000-8000-000000000003";
+const vectorPagesWith = (line: RunLine) => ({ pages: [{ id: VECTOR_PAGE, plan_file_id: COPY_RDC, source_page: 3,
   reading: { size_pt: [SHEET.width, SHEET.height], scale: { status: "verified", denominator: 50, reason: null } },
   items: [
     { takeoff_item_id: RUN_ITEM, dxf_label: LABEL, geometry: { segments_m: [[metres(100), metres(400), metres(500), metres(400)],
@@ -137,6 +138,8 @@ const vectorPagesWith = (line: RunLine) => ({ pages: [{ plan_file_id: COPY_RDC, 
   ] }] });
 const INCLUDED: RunLine = { is_excluded: false, current_quantity: { quantity: 12.4, unit: "ml" }, confidence_doubts: [] };
 let vectorPages = vectorPagesWith(INCLUDED);
+/** The pens the plan page keeps (« Couleur du réseau »), as its correspondences route lists them. */
+let keptPens: unknown[] = [];
 
 let fetched: string[] = [];
 let laid = false;
@@ -144,6 +147,7 @@ let laid = false;
 let held: Promise<void> | null = null;
 beforeEach(() => {
   vectorPages = vectorPagesWith(INCLUDED);
+  keptPens = [];
   // A length poste (« ml »), as written in its list.
   scenario = { readings: withAnswer(vectorAnswer([run("v-1", 12.4)], 12.4)), canReview: true,
     items: DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound ? { ...item, label: "Tube cuivre EF-Nord DN 22", expectedUnit: "ml" } : item)) };
@@ -165,6 +169,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://app.test");
     fetched.push(url.pathname);
+    if (url.pathname.endsWith("/correspondences")) return Response.json({ ok: true, data: { correspondences: keptPens } });
     if (url.pathname.endsWith("/vector-pages")) {
       const answered = Response.json({ ok: true, data: vectorPages });
       return held ? held.then(() => answered) : answered;
@@ -245,7 +250,19 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     expect(evidence().getByRole("heading", { name: "Observations (2)" })).toBeInTheDocument();
     expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
     expect(runOnPlan()).not.toBeInTheDocument();
-    expect(fetched.filter((path) => path.endsWith("/vector-pages"))).toEqual([]);
+    // The vector pages are read only to see whether the page keeps a pen; it keeps none, so the tool stays hidden.
+    expect(screen.queryByTestId("couleur-reseau")).not.toBeInTheDocument();
+  });
+
+  it("offers « Couleur du réseau » instead where the vector reading measured no length for the poste", async () => {
+    scenario.readings = withAnswer(vectorAnswer([], null));
+    open();
+    await settle();
+    const panel = within(await screen.findByTestId("couleur-reseau"));
+    expect(panel.getByRole("heading", { name: "Couleur du réseau" })).toBeInTheDocument();
+    expect(panel.getByLabelText("Réseau")).toHaveValue("EF");
+    expect(panel.getByRole("button", { name: "Toucher une couleur" })).toBeEnabled();
+    expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
   });
 
   it("offers nothing in one tap for one group on two pages", async () => {
@@ -338,6 +355,19 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     await settle();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  it("keeps « Couleur du réseau » where a later reading measured the poste with a pen the plan page keeps, to withdraw it", async () => {
+    // The member's pen classes the line: it stays excluded until reviewed (CLASS_FROM_MEMBER), so no one-tap offer.
+    vectorPages = vectorPagesWith({ is_excluded: true, current_quantity: { quantity: 12.4, unit: "ml" }, confidence_doubts: ["CLASS_FROM_MEMBER"] });
+    keptPens = [{ id: "a7000000-0000-4000-8000-000000000009", group_id: "c:#0000ff|w:0.7|d:", network: "EF",
+      created_at: "2026-12-10T08:00:00Z", mine: false }];
+    open();
+    await settle();
+    const panel = within(await screen.findByTestId("couleur-reseau"));
+    expect(await panel.findByText(/saisi par un membre le 10\/12\/2026/)).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "Retirer" })).toBeInTheDocument();
+    expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
   });
 
   it("shows the doubts of the run's line in place of « Retenir », the run still shown on the plan", async () => {

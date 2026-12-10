@@ -11,6 +11,8 @@
 // CLASS_FROM_RULE (TI-704, 4/12/2026) is computed and not retained: no key judged on the drawing or on the generator
 // carries it (on the development plans the keys that do are judged on the devis, and each of their lines already has
 // a retained doubt). The retained set is unchanged, and so is the version.
+// CLASS_FROM_MEMBER (TI-662, 10/12/2026) is computed and not retained: a member said the network of the pen on this plan
+// page (« Couleur du réseau »), and the line shows it; the retained set is unchanged, and so is the version.
 // Version 4 (air ducts, lot 1): retain AIR_DUCT_EVIDENCE on every air duct's length, which is evidence only and never at
 // high confidence, and AIR_DUCT_WIDTH_MISMATCH, a duct drawn at another width than the section its labels print.
 
@@ -32,6 +34,7 @@ export const CONFIDENCE_DOUBT_CODES = [
   "LABEL_CROSSING_AMBIGUOUS",
   "CLASS_FROM_MODEL",
   "CLASS_FROM_RULE",
+  "CLASS_FROM_MEMBER",
   "AIR_DUCT_EVIDENCE",
   "AIR_DUCT_WIDTH_MISMATCH",
 ] as const;
@@ -63,6 +66,7 @@ export const CONFIDENCE_DOUBT_LABELS: Record<ConfidenceReasonCode, string> = {
   LABEL_CROSSING_AMBIGUOUS: "Une flèche de diamètre aboutit au croisement de deux conduites. Vérifiez le tronçon qu’elle désigne.",
   CLASS_FROM_MODEL: "Réseau classé par un modèle.",
   CLASS_FROM_RULE: "Réseau classé par une règle de dessin : même couleur qu’un réseau reconnu, ou tracé le long de lui.",
+  CLASS_FROM_MEMBER: "Couleur du réseau associée par un membre sur cette page du plan.",
   AIR_DUCT_EVIDENCE: "Gaine d’air mesurée à l’axe, en preuve seulement : cette longueur ne rejoint ni les postes ni le devis.",
   AIR_DUCT_WIDTH_MISMATCH: "La gaine est dessinée à une autre largeur que la section lue : vérifiez la section, son unité ou l’échelle.",
   RULE_NOT_APPLIED: "Lecture antérieure à la règle de confiance : relisez le plan pour établir son niveau.",

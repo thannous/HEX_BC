@@ -34,10 +34,11 @@ function hasArrivalEvidence(record: VectorPageOutcome["items"][number]) {
     ? unit === "m2" && (geometry.polygon_m?.length ?? 0) >= 6
     : unit === "ml" && geometry.segments_m.length > 0
       && geometry.network !== null && geometry.material !== null && geometry.dn !== null;
-  // A class a model or a geometric rule gave is measured and shown, never selected without the estimator (TI-704).
+  // A class a model or a geometric rule gave is measured and shown, never selected without the estimator (TI-704); a
+  // class a member said reaches the estimate only through that member's own entry (TI-662).
   return Boolean(record.item.evidence?.trim()) && localizable && !hasRetainedDoubt(doubts)
     && !doubts.some(doubt => doubt === "DN_FROM_NEIGHBOUR_ONLY" || doubt === "LABEL_CONFLICT" || doubt === "CLASS_FROM_MODEL"
-      || doubt === "CLASS_FROM_RULE");
+      || doubt === "CLASS_FROM_RULE" || doubt === "CLASS_FROM_MEMBER");
 }
 
 /** Result warnings use the existing exchange channel so older clients can still open the vector page. */

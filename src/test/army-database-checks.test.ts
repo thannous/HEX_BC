@@ -101,10 +101,10 @@ describe("the check the Army jobs of a pull request delegate to", () => {
   // A naive path scope that skipped the database checks for "documentation only" let Army jobs delegate to a check
   // that ran nothing. Only the cryptographic main-proof check (ci-main-proof.mjs, verifying SHA-256 of every DB input
   // against a completed green push run on main) may reuse a prior main verdict; every other condition is forbidden.
-  it("runs the complete database checks on every event unless a verified main proof matches byte-for-byte", () => {
-    expect(workflow).toMatch(/\n {2}pull_request:\n {4}branches: \["main"\]\n/u);
+  it("runs the complete database checks on every qualifying event unless a verified main proof matches byte-for-byte", () => {
+    expect(workflow).toMatch(/\n {2}pull_request:\n {4}types: \[opened, synchronize, reopened, ready_for_review, converted_to_draft\]\n {4}branches: \["main"\]\n/u);
     expect(workflow).not.toMatch(/\n {2}pull_request:\n(?: {4}.*\n)* {4}paths(?:-ignore)?:/u);
-    expect(job).not.toMatch(/^ {4}if:/mu);
+    expect([...job.matchAll(/^ {4}if: (.+)$/gmu)].map((match) => match[1])).toEqual(["github.event.pull_request.draft != true"]);
     expect(job).not.toContain("steps.scope");
     const proofStep = steps(job).find((step) => step.includes("run: node scripts/ci-main-proof.mjs rls-matrix"));
     expect(proofStep).toBeDefined();
