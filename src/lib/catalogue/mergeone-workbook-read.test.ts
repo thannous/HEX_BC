@@ -105,4 +105,25 @@ describe("readMergeOneWorkbook", () => {
     expect(cells[headers.indexOf("Heures MO")]).toBe("#N/A");
     expect(cells[headers.indexOf("Coût unitaire HT")]).toBe("#ERREUR");
   });
+
+  it("keeps a reference typed as a number formatted with zeros as the cell shows it, and quantities as numbers", async () => {
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(readme), "Lisez-moi");
+    const headers = headersOf("kitLines");
+    const sheet = XLSX.utils.aoa_to_sheet([headers, ["", "KIT-1", 1, "Fourniture", 42, "", 1.5, "u", "", "", "", "", ""]]);
+    const referenceColumn = XLSX.utils.encode_col(headers.indexOf("Référence article"));
+    const quantityColumn = XLSX.utils.encode_col(headers.indexOf("Quantité par unité de kit"));
+    sheet[`${referenceColumn}2`] = { t: "n", v: 42, z: "000000" };
+    sheet[`${quantityColumn}2`] = { t: "n", v: 1.5, z: "0.000" };
+    XLSX.utils.book_append_sheet(book, sheet, "Lignes de kit");
+    const bytes = XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+
+    const result = await readMergeOneWorkbook(bytes);
+
+    expect(result.format).toBe("mergeone");
+    if (result.format !== "mergeone") return;
+    const cells = result.sheets.kitLines[0]?.cells ?? [];
+    expect(cells[headers.indexOf("Référence article")]).toBe("000042");
+    expect(cells[headers.indexOf("Quantité par unité de kit")]).toBe(1.5);
+  });
 });

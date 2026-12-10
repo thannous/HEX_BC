@@ -351,7 +351,11 @@ const header = <Key extends string>(columns: readonly MergeOneColumn<Key>[], key
 
 const NOT_IN_COMPANY = "Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne.";
 
-type ArticleOutcome = { id: string; reference: string | null; designation: string; unit_price_cents: number; unit: string; inError: boolean };
+/** `supply_type_id`: the article's family after the import, which a kit line linked to it takes. */
+type ArticleOutcome = {
+  id: string; reference: string | null; designation: string; unit_price_cents: number; unit: string;
+  supply_type_id: string | null; inError: boolean;
+};
 
 function planArticles(
   rows: readonly MergeOneRawRow[],
@@ -463,7 +467,8 @@ function planArticles(
       previews.push({ row: line.row, label, notes, ...preview });
       if (reference) {
         out.articleIdsByReference.set(normalizedReference(reference), outcome ?? {
-          id: resolvedId ?? "", reference, designation: designation ?? "", unit_price_cents: 0, unit: unit ?? "", inError: true,
+          id: resolvedId ?? "", reference, designation: designation ?? "", unit_price_cents: 0, unit: unit ?? "",
+          supply_type_id: null, inError: true,
         });
       }
     };
@@ -485,7 +490,7 @@ function planArticles(
         ...laying,
       });
       finish({ status: "create", changes: [], errors: [] }, {
-        id: createdId, reference, designation, unit_price_cents: referencePrice ?? 0, unit, inError: false,
+        id: createdId, reference, designation, unit_price_cents: referencePrice ?? 0, unit, supply_type_id: familyId, inError: false,
       });
       continue;
     }
@@ -514,7 +519,10 @@ function planArticles(
         storedPrice === null ? "aucun" : displayCents(storedPrice)} enregistré. Le prix de référence se valide sur la fiche article.`);
     }
 
-    const outcome = { id: existing.id, reference, designation, unit_price_cents: existing.unit_price_cents, unit: existing.unit, inError: false };
+    const outcome = {
+      id: existing.id, reference, designation, unit_price_cents: existing.unit_price_cents, unit: existing.unit,
+      supply_type_id: familyId, inError: false,
+    };
     if (changes.length === 0) {
       unchanged += 1;
       if (notes.length > 0) previews.push({ row: line.row, label, status: "unchanged", changes, errors: [], notes });

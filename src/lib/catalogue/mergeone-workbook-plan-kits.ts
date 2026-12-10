@@ -484,7 +484,7 @@ export function planKitSheets(
       if (lineTypeText && !costType) errors.push(`« ${read.header("line_type")} » attend : ${Object.values(KIT_LINE_TYPES).join(", ")}.`);
       if (!lineTypeText) errors.push(`« ${read.header("line_type")} » est obligatoire.`);
       const currentProduct = current?.product_id ? snapshot.productsById.get(current.product_id) : undefined;
-      let product: { id: string; designation: string; unit_price_cents: number } | null = null;
+      let product: { id: string; designation: string; unit_price_cents: number; supply_type_id: string | null } | null = null;
       if (productReference) {
         const key = normalizedReference(productReference);
         const inFile = catalogue.articleIdsByReference.get(key);
@@ -495,6 +495,7 @@ export function planKitSheets(
             id: inFile?.id ?? stored!.id,
             designation: inFile?.designation ?? stored?.designation ?? productReference,
             unit_price_cents: inFile?.unit_price_cents ?? stored?.unit_price_cents ?? 0,
+            supply_type_id: inFile ? inFile.supply_type_id : stored?.supply_type_id ?? null,
           };
         } else errors.push(`Article inconnu : « ${productReference} ». Ajoutez-le dans l’onglet Articles.`);
         if (costType === "labor") errors.push("Une ligne de main-d’œuvre ne se lie pas à un article : videz « Référence article ».");
@@ -541,7 +542,9 @@ export function planKitSheets(
         k_fo: kFo ?? 1,
         k_mo: current?.k_mo ?? 1,
         labor_role_id: roleId,
-        supply_type_id: current?.supply_type_id ?? null,
+        // A line newly linked to an article takes its family, which sets its K FO in an estimate; a line that keeps
+        // its article keeps its own.
+        supply_type_id: product && !sameArticle ? product.supply_type_id ?? current?.supply_type_id ?? null : current?.supply_type_id ?? null,
         default_quantity: quantity,
         h_mo: hMo ?? 0,
         position,

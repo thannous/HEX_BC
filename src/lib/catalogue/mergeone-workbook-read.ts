@@ -1,4 +1,5 @@
 import { errorText } from "@/lib/catalogue/costing-workbook-file";
+import { workbookNumericReferenceText } from "@/lib/spreadsheet-number-format";
 import {
   cellText,
   hasLegacyArticleHeaders,
@@ -55,7 +56,11 @@ type XlsxWorkSheet = import("xlsx").WorkSheet;
  * The sheet's rows. An error cell (#N/A) or a formula saved without its value comes as its text, never as a blank:
  * the server then refuses an hour or a cost « #N/A » instead of reading 0 and erasing the value in place.
  */
-function sheetRows(sheet: XlsxWorkSheet, xlsx: XlsxModule): WorkbookCellValue[][] {
+function sheetRows(
+  sheet: XlsxWorkSheet,
+  xlsx: XlsxModule,
+  formats: { sheet: XlsxWorkSheet | undefined; key: MergeOneDataSheetKey | null; date1904: boolean },
+): WorkbookCellValue[][] {
   const rows = xlsx.utils.sheet_to_json<WorkbookCellValue[]>(sheet, {
     header: 1,
     defval: null,
@@ -65,6 +70,26 @@ function sheetRows(sheet: XlsxWorkSheet, xlsx: XlsxModule): WorkbookCellValue[][
     UTC: true,
   });
   const reference = typeof sheet["!ref"] === "string" ? xlsx.utils.decode_range(sheet["!ref"]) : null;
+  // A code typed as a number keeps what the cell shows: 42 formatted « 000000 » is the reference « 000042 ».
+  const header = (rows[0] ?? []).map((cell) => cellText(cell));
+  const { key, date1904 } = formats;
+  const textColumns = new Set(key ? MERGEONE_COLUMNS[key].flatMap((definition) => {
+    const index = header.indexOf(definition.header);
+    return definition.kind === "text" && index >= 0 ? [index] : [];
+  }) : []);
+  for (const address of Object.keys(textColumns.size > 0 ? formats.sheet ?? {} : {})) {
+    const cell = formats.sheet?.[address];
+    if (!address.startsWith("!") && reference && cell?.t === "n" && typeof cell.v === "number" && typeof cell.z === "string") {
+      const { r, c } = xlsx.utils.decode_cell(address);
+      const row = rows[r - reference.s.r];
+      if (r > reference.s.r && row && textColumns.has(c - reference.s.c)) {
+        const value = cell.v;
+        const code = workbookNumericReferenceText(value, cell.z, (format) => String(xlsx.SSF.format(format, value, { date1904 })),
+          typeof cell.w === "string" ? cell.w : undefined);
+        if (code !== String(value)) row[c - reference.s.c] = code;
+      }
+    }
+  }
   for (const address of Object.keys(sheet)) {
     if (address.startsWith("!") || !reference) continue;
     const text = errorText(sheet[address]);
@@ -108,8 +133,15 @@ export function describeHeaderMismatch(sheetName: string, found: readonly string
 export async function readMergeOneWorkbook(input: ArrayBuffer): Promise<MergeOneReadResult> {
   const xlsx = await import("xlsx");
   // Stubs keep the formulas saved without their value, which SheetJS drops otherwise.
-  const workbook = xlsx.read(new Uint8Array(input), { type: "array", cellDates: true, sheetStubs: true });
-  return readMergeOneSheets(workbook.SheetNames, (name) => sheetRows(workbook.Sheets[name], xlsx));
+  const bytes = new Uint8Array(input);
+  const workbook = xlsx.read(bytes, { type: "array", cellDates: true, sheetStubs: true });
+  // The number formats say which codes are padded with zeros. Read apart: they change how SheetJS reads other cells.
+  const keys = new Map(MERGEONE_DATA_SHEETS.map((key) => [MERGEONE_SHEETS[key] as string, key]));
+  const dataSheets = workbook.SheetNames.filter((name) => keys.has(name));
+  const formats = dataSheets.length > 0 ? xlsx.read(bytes, { type: "array", sheets: dataSheets, cellNF: true }) : null;
+  const date1904 = Boolean(workbook.Workbook?.WBProps?.date1904);
+  return readMergeOneSheets(workbook.SheetNames, (name) =>
+    sheetRows(workbook.Sheets[name], xlsx, { sheet: formats?.Sheets[name], key: keys.get(name) ?? null, date1904 }));
 }
 
 /** The recognition itself, on the sheets' rows (tested without a file). */

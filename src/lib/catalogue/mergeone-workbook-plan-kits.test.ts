@@ -144,6 +144,17 @@ describe("planKitSheets", () => {
     ]);
   });
 
+  it("gives a line newly linked to an article the article's family, and keeps the family of a line that keeps its article", () => {
+    const family = "1f000000-0000-4000-8000-000000000001";
+    const withFamily: PlanSnapshot = { ...catalogueSnapshot, products: catalogueSnapshot.products.map((entry) => ({ ...entry, supply_type_id: family })) };
+    const run = (input: KitPlanInput, kitSnapshot = snapshot()) =>
+      planKitSheets(input, kitSnapshot, planCatalogueSheets({}, withFamily, newId), withFamily, newId);
+    const added = run({ kitLines: [line(2, { ...LINKED_AS_EXPORTED, position: 4, product_reference: "DEMO-COUDE", quantity: 1 })] });
+    expect(added.kits[0].items.find((entry) => entry.position === 4)).toMatchObject({ product_id: ID.coude, supply_type_id: family });
+    const kept = run({ kitLines: [line(2, { ...LINKED_AS_EXPORTED, quantity: 3 })] }, snapshot({ items: [item({ supply_type_id: null })] }));
+    expect(kept.kits[0].items[0]).toMatchObject({ product_id: ID.tube, default_quantity: 3, supply_type_id: null });
+  });
+
   it("adds a line at a new number, removes one with « Retirer la ligne », and assigns one of the member's roles", () => {
     const result = plan({ kitLines: [
       line(2, { ...LINKED_AS_EXPORTED, remove: "oui" }),
