@@ -7,7 +7,7 @@ import { editableRegister, registerQuantities, type StoredVerticalRegister } fro
 import { pointsToMetres } from "../vectors/geometry";
 import { buildVerticalExport, VerticalExportError } from "./export-model";
 import { makePlanPdf } from "./export-plan-pdf";
-import { makeSectionPdf, sectionLevels, sectionRun } from "./export-section-pdf";
+import { columnStrokes, makeSectionPdf, sectionLevels, sectionRun } from "./export-section-pdf";
 import { makeVerticalWorkbook } from "./export-workbook";
 import type { Calage, Mark, Plan, Reperage } from "./model";
 
@@ -253,6 +253,53 @@ describe("Livrables des verticales", () => {
     expect(book.worksheets[0].rowCount).toBe(3);
     expect(book.worksheets[2].rowCount).toBe(4);
     expect(book.worksheets[2].getCell("E3").value).toBe(model.sheets[1].rows[0].material);
+  });
+
+  it("garde le décalage d’un dévoiement d’un tronçon au suivant", async () => {
+    const { data, stored } = await fixture();
+    const [first] = stored.verticals[0].runs;
+    stored.verticals[0].runs.push({ ...first, id: "suivant", position: 1, bottom_level_id: "1", diameter: "DN 80" });
+    Object.assign(first, { top_level_id: "1", crosses_top_slab: true });
+    data.marks.push({ ...data.marks[1], id: "milieu", level_id: "1" });
+    const model = buildVerticalExport(data, stored, title.building);
+    expect(model.verticals[0].runs.map((r) => r.offsets.length)).toEqual([1, 0]);
+    const layout = sectionLevels(model.levels).levels;
+    const [low, mid] = layout;
+    const { strokes } = columnStrokes(model.verticals[0], layout);
+    const risers = strokes.filter((s) => s.x1 === s.x2 && s.y1 !== s.y2);
+    expect(risers.map((s) => [s.x1, s.y1])).toEqual([
+      [0, low.y],
+      [13, (low.y + mid.y) / 2],
+      [13, mid.y],
+    ]);
+    expect(strokes).toContainEqual({ x1: 8, y1: mid.y, x2: 18, y2: mid.y });
+  });
+
+  it("laisse au bâtiment d’arrivée les quantités d’une verticale déplacée, l’ancien repère restant à replacer", async () => {
+    const { data, stored } = await fixture();
+    const annexe = (id: string, level: string, rank: number) => ({
+      ...stored.levels[0],
+      id,
+      level,
+      rank,
+      building: "Annexe",
+      altitude_m: rank * 3,
+    });
+    stored.levels.push(annexe("a0", "RDC", 0), annexe("a1", "R+1", 1));
+    Object.assign(stored.verticals[0].runs[0], { bottom_level_id: "a0", top_level_id: "a1" });
+    data.verticals[0].buildings = ["Annexe"];
+    for (const mark of data.marks) mark.replace = true;
+    const q = registerQuantities(editableRegister(stored), stored.levels).verticals.get("v")!.runs[0];
+    expect(q.length).toBeGreaterThan(0);
+    const old = buildVerticalExport(data, stored, title.building);
+    expect(old.verticals[0].runs).toEqual([]);
+    expect(old.verticals[0].marked.map((l) => l.level)).toEqual(["RDC", "Étage"]);
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(new Uint8Array(await makeVerticalWorkbook(old, title)).buffer);
+    expect(book.worksheets[0].getCell("J2").value).toBeNull();
+    expect(book.worksheets[0].getCell("N2").value).toBe("RDC (à replacer), Étage (à replacer)");
+    expect(book.worksheets[0].getCell("P2").value).toBe("Sans tronçon");
+    expect(buildVerticalExport(data, stored, "Annexe").verticals[0].runs[0].length).toBe(q.length);
   });
 
   it("relit dans Excel les mesures de la rubrique, les trois vues, les états au niveau et les formats français", async () => {

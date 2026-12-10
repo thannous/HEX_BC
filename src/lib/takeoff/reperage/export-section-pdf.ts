@@ -48,31 +48,40 @@ export function sectionRun(run: ExportRun, levels: SectionLevel[]) {
   return { start, top, underSlab, ticks, offsets };
 }
 
-function drawColumn(writer: PdfWriter, page: PDFPage, column: Column, levels: SectionLevel[], x: number) {
-  writer.text(page, column.name, x - 14, 764, 13, 98);
-  const line = (x1: number, y1: number, x2: number, y2: number, thickness = 2) =>
-    page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, color: blue, thickness });
+type Stroke = { x1: number; y1: number; x2: number; y2: number; thickness?: number };
+/** Strokes from the column axis. The shift left by an offset carries into the next run, so a junction stays continuous. */
+export function columnStrokes(column: Column, levels: SectionLevel[]) {
+  const strokes: Stroke[] = [];
+  const labels: { text: string; y: number }[] = [];
+  let dx = 0;
   for (const run of column.runs) {
     const path = sectionRun(run, levels);
     if (!path) continue;
-    let dx = 0,
-      y = path.start;
-    const steps = path.offsets;
-    for (const offset of steps) {
-      line(x + dx, y, x + dx, offset);
+    const shifted = dx ? 1 : 0;
+    let y = path.start;
+    for (const offset of path.offsets) {
       const next = dx ? 0 : 13;
-      line(x + dx, offset, x + next, offset);
+      strokes.push({ x1: dx, y1: y, x2: dx, y2: offset }, { x1: dx, y1: offset, x2: next, y2: offset });
       dx = next;
       y = offset;
     }
-    line(x + dx, y, x + dx, path.top);
+    strokes.push({ x1: dx, y1: y, x2: dx, y2: path.top });
     for (const tick of path.ticks) {
-      const centre = x + (steps.filter((s) => s < tick).length % 2) * 13;
-      line(centre - 5, tick, centre + 5, tick);
+      const centre = ((shifted + path.offsets.filter((s) => s < tick).length) % 2) * 13;
+      strokes.push({ x1: centre - 5, y1: tick, x2: centre + 5, y2: tick });
     }
-    if (path.underSlab) line(x + dx - 4, path.top, x + dx + 4, path.top, 1);
-    writer.text(page, run.diameter || "DN non précisé", x + 20, (path.start + path.top) / 2, 9, 77);
+    if (path.underSlab) strokes.push({ x1: dx - 4, y1: path.top, x2: dx + 4, y2: path.top, thickness: 1 });
+    labels.push({ text: run.diameter || "DN non précisé", y: (path.start + path.top) / 2 });
   }
+  return { strokes, labels };
+}
+
+function drawColumn(writer: PdfWriter, page: PDFPage, column: Column, levels: SectionLevel[], x: number) {
+  writer.text(page, column.name, x - 14, 764, 13, 98);
+  const { strokes, labels } = columnStrokes(column, levels);
+  for (const s of strokes)
+    page.drawLine({ start: { x: x + s.x1, y: s.y1 }, end: { x: x + s.x2, y: s.y2 }, color: blue, thickness: s.thickness ?? 2 });
+  for (const label of labels) writer.text(page, label.text, x + 20, label.y, 9, 77);
 }
 
 export async function makeSectionPdf(model: VerticalExport, title: ExportTitle) {

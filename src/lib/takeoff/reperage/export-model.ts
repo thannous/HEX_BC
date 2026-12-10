@@ -56,6 +56,9 @@ export function buildVerticalExport(data: Reperage, stored: StoredVerticalRegist
     const runs = v.runs.map((r, i) => {
       const bottom = byId.get(r.bottom.level_id ?? ""),
         top = byId.get(r.top.level_id ?? "");
+      // A run without an end here belongs to another building's quantities, e.g. after a vertical moved away from its old marks.
+      const ends = [bottom, top].filter((l) => l !== undefined);
+      if (ends.length && ends.every((l) => l.building !== building)) return null;
       const crossed =
         q.route || bottom?.building !== building || top?.building !== building
           ? []
@@ -93,7 +96,7 @@ export function buildVerticalExport(data: Reperage, stored: StoredVerticalRegist
         slabs: q.route ? null : measured.slabs,
         issue: q.route ?? measured.missing.join(", "),
       };
-    });
+    }).filter((run) => run !== null);
     return [
       {
         name: verticalName(v),
