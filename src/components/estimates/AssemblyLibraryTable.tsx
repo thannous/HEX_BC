@@ -6,6 +6,7 @@ import {
   ChevronRightIcon,
   CopyIcon,
   EllipsisIcon,
+  LayersIcon,
   PencilIcon,
   Trash2Icon,
   TypeIcon,
@@ -30,6 +31,7 @@ import type {
   EstimateAssemblyLaborRole,
   EstimateAssemblySummary,
 } from "@/lib/estimates/assemblies-client";
+import { isArticleToChooseLine } from "@/lib/estimates/assembly-article-link";
 import { formatAssemblyTargetPrice } from "@/lib/estimates/assembly-target-price";
 import { formatEUR } from "@/lib/money";
 
@@ -41,6 +43,8 @@ type AssemblyLibraryTableProps = {
   onEdit: (assembly: EstimateAssemblySummary) => void;
   onRename: (assembly: EstimateAssemblySummary) => void;
   onDuplicate: (assembly: EstimateAssemblySummary) => void;
+  /** « Décliner sur d'autres dimensions »: the kits of the model's family in other sizes. */
+  onDecline?: (assembly: EstimateAssemblySummary) => void;
   onDelete: (assembly: EstimateAssemblySummary) => void;
   loadAssembly: (assemblyId: string) => Promise<EstimateAssemblyDetail>;
 };
@@ -307,6 +311,11 @@ function AssemblyContentPreview({
                             "Prix de référence"
                           )}
                         </span>
+                      ) : isArticleToChooseLine(item) ? (
+                        <span className="block text-xs font-normal">
+                          <span className="font-medium text-warning">Article à choisir</span>
+                          {" · Sans prix de référence"}
+                        </span>
                       ) : null}
                     </td>
                     <td role="cell" data-label="Type">
@@ -326,7 +335,7 @@ function AssemblyContentPreview({
                       )} h`}
                     </td>
                     <td role="cell" data-label="Coût unitaire" className="font-mono">
-                      {item.linked_article && !item.linked_article.has_reference_price
+                      {(item.linked_article && !item.linked_article.has_reference_price) || isArticleToChooseLine(item)
                         ? "Sans prix"
                         : formatCurrency(item.unit_cost_ht_cents)}
                     </td>
@@ -362,6 +371,7 @@ export function AssemblyLibraryTable({
   onEdit,
   onRename,
   onDuplicate,
+  onDecline,
   onDelete,
   loadAssembly,
 }: AssemblyLibraryTableProps) {
@@ -522,7 +532,7 @@ export function AssemblyLibraryTable({
                         >
                           <EllipsisIcon aria-hidden="true" />
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMenuContent align="end" className="w-64">
                           <DropdownMenuItem onSelect={() => onEdit(assembly)}>
                             <PencilIcon aria-hidden="true" />
                             Éditer
@@ -535,6 +545,12 @@ export function AssemblyLibraryTable({
                             <CopyIcon aria-hidden="true" />
                             Dupliquer
                           </DropdownMenuItem>
+                          {onDecline ? (
+                            <DropdownMenuItem onSelect={() => onDecline(assembly)}>
+                              <LayersIcon aria-hidden="true" />
+                              Décliner sur d’autres dimensions
+                            </DropdownMenuItem>
+                          ) : null}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem variant="destructive" onSelect={() => onDelete(assembly)}>
                             <Trash2Icon aria-hidden="true" />

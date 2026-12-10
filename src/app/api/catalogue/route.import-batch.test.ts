@@ -81,6 +81,39 @@ describe("GET /api/catalogue?view=page&import_batch=…", () => {
     expect(body.data.items[0]).toMatchObject({ designation: "Flexible inox", _supplierCount: 3 });
   });
 
+  it("gives each article its laying values, read beside the page in the active company (kits, lot 0)", async () => {
+    const { fetch } = installClient();
+    const ARTICLE = "a0000000-0000-4000-8000-000000000001";
+    const ROLE = "c0000000-0000-4000-8000-000000000001";
+    fetch.mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.pathname === "/rest/v1/tenant_memberships") return Response.json([{ tenant_id: ACTIVE, role: "engineer" }]);
+      if (url.pathname === "/rest/v1/rpc/catalogue_products_summary") return Response.json([{ active_count: 1 }]);
+      if (url.pathname === "/rest/v1/rpc/catalogue_products_page") {
+        return Response.json([{ id: ARTICLE, designation: "Flexible inox", unit_price_cents: 544, total_count: 1 }]);
+      }
+      if (url.pathname === "/rest/v1/products") {
+        return Response.json([{
+          id: ARTICLE, created_from_material_request: false, labor_hours_per_unit: 0.0125, labor_role_id: ROLE,
+          default_k_fo: 1.1, default_k_mo: null,
+        }]);
+      }
+      void init;
+      return Response.json([]);
+    });
+
+    const response = await GET(new Request(`${BASE}/api/catalogue?view=page`));
+    const body = await response.json() as { data: { items: Array<Record<string, unknown>> } };
+
+    expect(body.data.items[0]).toMatchObject({
+      id: ARTICLE, labor_hours_per_unit: 0.0125, labor_role_id: ROLE, default_k_fo: 1.1, default_k_mo: null,
+    });
+    const read = fetch.mock.calls.map(([input]) => new URL(input instanceof Request ? input.url : input))
+      .find((url) => url.pathname === "/rest/v1/products");
+    expect(read?.searchParams.get("select")).toContain("labor_hours_per_unit");
+    expect(read?.searchParams.get("tenant_id")).toBe(`eq.${ACTIVE}`);
+  });
+
   it("refuses a reference price state it does not know before reading anything", async () => {
     const { fetch } = installClient();
 

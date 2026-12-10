@@ -3,6 +3,11 @@ import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
 import { estimateLinePriceSourcesSchema, kitPriceOptionsSchema } from "@/lib/estimates/kit-price-sources";
+import {
+  createDimensionVariantsSchema,
+  dimensionVariantProposalSchema,
+  dimensionVariantsCreationSchema,
+} from "@/lib/estimates/assembly-dimension-variants-contract";
 import { kitPriceChoicesSchema } from "@/lib/estimates/schemas";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
@@ -894,7 +899,7 @@ const estimateAssemblySummarySchema = z
     item_count: z.number().int(),
     member_count: z.number().int(),
     items_without_reference_price: z.number().int().nonnegative()
-      .describe("Lignes directes liées à un article sans prix de référence (chiffrées à 0)."),
+      .describe("Lignes directes sans prix de référence, chiffrées à 0 : liées à un article sans prix de référence, ou lignes libres à 0 laissées « à choisir » par une déclinaison de dimensions (source_metadata.article_to_choose)."),
   })
   .passthrough();
 
@@ -1758,6 +1763,12 @@ const apiKitPriceOptionsSchemaDefinition = successResponseSchemaDefinition(
 );
 const apiEstimateLinePriceSourcesSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateLinePriceSourcesResponse", estimateLinePriceSourcesSchema
+);
+const apiDimensionVariantProposalSchemaDefinition = successResponseSchemaDefinition(
+  "ApiDimensionVariantProposalResponse", dimensionVariantProposalSchema
+);
+const apiDimensionVariantsCreationSchemaDefinition = successResponseSchemaDefinition(
+  "ApiDimensionVariantsCreationResponse", dimensionVariantsCreationSchema
 );
 const apiEstimateAssemblyInsertSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateAssemblyInsertResponse", estimateAssemblyInsertDataSchema
@@ -2899,6 +2910,12 @@ const updateAssemblyBody = jsonBody({
   schema: updateEstimateAssemblySchema,
 });
 
+const createDimensionVariantsBody = jsonBody({
+  name: "CreateDimensionVariantsRequest",
+  description: "Kits à créer depuis un kit modèle, un par dimension : nom, et pour chaque ligne du modèle l'article retenu et la quantité.",
+  schema: createDimensionVariantsSchema,
+});
+
 const insertAssemblyBody = jsonBody({
   name: "InsertAssemblyIntoVersionBodyRequest",
   description: "Position optionnelle d'insertion de l'ouvrage.",
@@ -3186,7 +3203,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "post",
     path: "/api/catalogue/workbook-import",
     summary: "Importer un classeur d’articles en articles brouillons",
-    description: `Lit les lignes d’un onglet d’articles (telles que SheetJS les lit, ${COSTING_WORKBOOK_MAX_ROWS} au plus, corps de 4 Mio au plus) : l’onglet All_data du classeur de chiffrage, ou toute liste d’articles. Seules les colonnes « ID » (référence) et « Caractéristique » (désignation) sont requises, sous ces noms, dans une des dix premières lignes ; les autres colonnes lues sont facultatives (« Unité », « PR. FO » pour le prix, « Type FO » pour la famille, « F1_nom » et « F1_ref » pour un fournisseur…). L’écran d’import renomme lui-même les en-têtes usuels d’une liste (« Référence », « Désignation », « Prix HT »…) avant l’envoi ; un autre client envoie les noms attendus. Un onglet qui nomme une colonne « Type_ligne » est lu comme le classeur de chiffrage : seules ses lignes « Art » sont des articles, un code de type de fourniture est inféré de la famille et du libellé, et le préfixe « DB_<onglet>__ » d’un import antérieur est ignoré quand les références sont comparées ; un onglet qui nomme trois au moins de « Fiabilité (/10) », « F1_URL », « F2_nom », « F2_ref », « F2_URL », « F3_nom », « F3_ref », « F3_URL » sans nommer « Type_ligne » est refusé (422) plutôt que lu comme une liste ; layout=costing, que l’écran envoie quand l’onglet a la forme du classeur (onglet All_data, ou deux en-têtes propres au classeur), fait aussi refuser (422, ${COSTING_WORKBOOK_FORMAT}) des lignes sans « Type_ligne » ; layout=list ou absent laisse les lignes seules décider, comme avant ce champ. Sans cette colonne, toute ligne qui a une référence ou une désignation est un article, aucun type de fourniture n’est inféré et les références sont comparées telles qu’écrites ; une colonne nommée par son propre nom et aussi par un en-tête usuel (« ID » et « Référence ») n’est pas lue, et l’onglet est refusé si c’est la référence ou la désignation. Crée en brouillon les seuls articles dont la référence manque au catalogue de l’entreprise active (un article importé puis renommé reste reconnu par sa référence d’origine) ; un article présent n’est jamais modifié. Chaque brouillon porte le prix lu dans « PR. FO » (unit_price_cents, arrondi au centime) ; son type de fourniture peut être choisi par ligne (supply_type_rows), par famille de l’onglet (supply_type_families), ou par code inféré (supply_types), dans cet ordre. Par défaut, il reçoit le type de l’entreprise qui porte le code inféré, ou aucun quand rien n’est inféré. L’aperçu donne les types de fourniture de l’entreprise, les articles déjà présents dont le prix de référence ou l’unité diffère du classeur (catalogue_differences), et les lignes d’articles déjà présents reconnues par le code sous lequel l’article a été importé, et non par sa référence, qui a changé depuis (catalogue_matches, avec l’article de l’entreprise active qu’elles désignent), sans les modifier. Les références fournisseur des nouveaux articles sont comptées. La reprise des références a sa propre action. confirm=false : aperçu, rien n’est écrit. À la confirmation, expected_tenant_id reprend le review_tenant_id de l’aperçu : s’il diffère de l’entreprise active, rien n’est écrit (409). selected_rows limite le lot aux lignes Excel sélectionnées et requiert expected_tenant_id. Une ligne de la sélection devenue indisponible refuse le lot avant toute écriture. Réservé à qui ajoute des articles (administrateurs, ingénieurs). Écrit par lots de 500, sans transaction d’ensemble : un lot refusé n’écrit rien et arrête l’import ; quand des lots précédents ont créé des brouillons, la réponse porte le statut du lot refusé (400, 403 ou 409), le code ${COSTING_WORKBOOK_IMPORT_INCOMPLETE} et details.report (ce qui a été créé). Relancer le même classeur crée le reste.`,
+    description: `Lit les lignes d’un onglet d’articles (telles que SheetJS les lit, ${COSTING_WORKBOOK_MAX_ROWS} au plus, corps de 4 Mio au plus) : l’onglet All_data du classeur de chiffrage, ou toute liste d’articles. Seules les colonnes « ID » (référence) et « Caractéristique » (désignation) sont requises, sous ces noms, dans une des dix premières lignes ; les autres colonnes lues sont facultatives (« Unité », « PR. FO » pour le prix, « Type FO » pour la famille, « F1_nom » et « F1_ref » pour un fournisseur…). L’écran d’import renomme lui-même les en-têtes usuels d’une liste (« Référence », « Désignation », « Prix HT »…) avant l’envoi ; un autre client envoie les noms attendus. Un onglet qui nomme une colonne « Type_ligne » est lu comme le classeur de chiffrage : seules ses lignes « Art » sont des articles, un code de type de fourniture est inféré de la famille et du libellé, et le préfixe « DB_<onglet>__ » d’un import antérieur est ignoré quand les références sont comparées ; un onglet qui nomme trois au moins de « Fiabilité (/10) », « F1_URL », « F2_nom », « F2_ref », « F2_URL », « F3_nom », « F3_ref », « F3_URL » sans nommer « Type_ligne » est refusé (422) plutôt que lu comme une liste ; layout=costing, que l’écran envoie quand l’onglet a la forme du classeur (onglet All_data, ou deux en-têtes propres au classeur), fait aussi refuser (422, ${COSTING_WORKBOOK_FORMAT}) des lignes sans « Type_ligne » ; layout=list ou absent laisse les lignes seules décider, comme avant ce champ. Sans cette colonne, toute ligne qui a une référence ou une désignation est un article, aucun type de fourniture n’est inféré et les références sont comparées telles qu’écrites ; une colonne nommée par son propre nom et aussi par un en-tête usuel (« ID » et « Référence ») n’est pas lue, et l’onglet est refusé si c’est la référence ou la désignation. Crée en brouillon les seuls articles dont la référence manque au catalogue de l’entreprise active (un article importé puis renommé reste reconnu par sa référence d’origine) ; un article présent n’est jamais modifié. Chaque brouillon porte le prix lu dans « PR. FO » (unit_price_cents, arrondi au centime) ; ses valeurs de pose lues dans « h MO » (heures par unité, quatre décimales), « K FO » et « K MO », vides si la cellule l’est (une valeur illisible est signalée et laissée vide), et le rôle de main-d’œuvre du membre (actif, de l’entreprise active) dont le nom ou l’abréviation est le « Type MO » de la ligne (un type qui n’en désigne pas un seul est signalé et laissé vide) ; son type de fourniture peut être choisi par ligne (supply_type_rows), par famille de l’onglet (supply_type_families), ou par code inféré (supply_types), dans cet ordre. Par défaut, il reçoit le type de l’entreprise qui porte le code inféré, ou aucun quand rien n’est inféré. L’aperçu donne les types de fourniture de l’entreprise, les articles déjà présents dont le prix de référence ou l’unité diffère du classeur (catalogue_differences), et les lignes d’articles déjà présents reconnues par le code sous lequel l’article a été importé, et non par sa référence, qui a changé depuis (catalogue_matches, avec l’article de l’entreprise active qu’elles désignent), sans les modifier. Les références fournisseur des nouveaux articles sont comptées. La reprise des références a sa propre action. confirm=false : aperçu, rien n’est écrit. À la confirmation, expected_tenant_id reprend le review_tenant_id de l’aperçu : s’il diffère de l’entreprise active, rien n’est écrit (409). selected_rows limite le lot aux lignes Excel sélectionnées et requiert expected_tenant_id. Une ligne de la sélection devenue indisponible refuse le lot avant toute écriture. Réservé à qui ajoute des articles (administrateurs, ingénieurs). Écrit par lots de 500, sans transaction d’ensemble : un lot refusé n’écrit rien et arrête l’import ; quand des lots précédents ont créé des brouillons, la réponse porte le statut du lot refusé (400, 403 ou 409), le code ${COSTING_WORKBOOK_IMPORT_INCOMPLETE} et details.report (ce qui a été créé). Relancer le même classeur crée le reste.`,
     tags: ["Catalogue"],
     requestBody: jsonBody({ name: "CostingWorkbookImport", description: "Lignes de l’onglet lu, confirmation et types de fourniture choisis à l’écran.", schema: costingWorkbookArticlesSchema }),
     responses: {
@@ -5216,6 +5233,31 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     parameters: [assemblyPriceOptionsVersionIdQueryParameter, assemblyPriceOptionsAssemblyIdsQueryParameter],
     responses: {
       "200": jsonResponse("Lignes d'articles et tarifs valables.", apiKitPriceOptionsSchemaDefinition),
+    },
+  },
+  {
+    method: "get",
+    path: "/api/estimates/assemblies/{assemblyId}/dimension-variants",
+    summary: "Proposer la déclinaison d'un kit sur d'autres dimensions",
+    description:
+      "Lit le kit modèle et propose ses déclinaisons, sans rien écrire. La dimension du modèle est la plus fréquente parmi les articles de ses lignes (première partie de products.dimensions), une égalité étant tranchée par la seule de ces dimensions que son nom écrit ; sinon, ou sans article dimensionné, unavailable_reason l'explique. Le frère d'un article dans une autre dimension est cherché parmi les articles actifs et validés de l'entreprise active, dans la même unité : d'abord ceux dont le code d'origine (workbook_source_reference, forme « radical.dimension », le suffixe ayant les chiffres de la dimension de l'article) a le même radical, sinon ceux de même matériau, renseigné des deux côtés, et de même désignation une fois la dimension retirée. Les dimensions proposées sont celles où une ligne liée à un article de la dimension du modèle a un frère. Pour chaque ligne et dimension : found (un seul frère), to_choose (aucun ou plusieurs, jamais deviné ; aussi une ligne libre laissée « à choisir » par une déclinaison précédente), other_dimension (article du modèle dans une autre dimension que le kit, gardé par défaut et à vérifier, jamais remplacé automatiquement) ou same (ligne sans article, ou article sans dimension, reprise telle quelle). members liste les sous-ouvrages, repris tels quels. Le nom proposé remplace la dimension du modèle dans son nom (sinon « nom – dimension ») ; name_taken signale un nom déjà pris. Réservé aux administrateurs et aux chiffreurs.",
+    tags: ["Estimate Assemblies"],
+    parameters: [assemblyIdPathParameter],
+    responses: {
+      "200": jsonResponse("Proposition de déclinaison.", apiDimensionVariantProposalSchemaDefinition),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/estimates/assemblies/{assemblyId}/dimension-variants",
+    summary: "Créer les kits déclinés d'un kit modèle",
+    description:
+      "Crée un ouvrage indépendant par kit demandé, un à un, comme la création d'ouvrage (replace_estimate_assembly_contents) : unité, description et sous-ouvrages du modèle, sans son code. Les dimensions proposées sont recalculées : une dimension hors de cette liste, celle du modèle ou deux fois la même donne 400 et rien n'est créé. Chaque article envoyé est relu dans l'entreprise active ; un article autre que celui de la ligne du modèle doit être actif et validé, sinon 400 et rien n'est créé. Une ligne liée à un autre article prend sa désignation, son unité, son prix de référence et ses valeurs de pose quand il les porte (heures = heures par unité × quantité, au millième ; rôle seulement s'il est un rôle de l'utilisateur), sinon celles de la ligne modèle (heures du modèle rapportées à la quantité). Une ligne liée du modèle envoyée sans article, ou une ligne libre « à choisir » du modèle, devient une ligne libre à 0 € « titre – dimension », marquée source_metadata.article_to_choose et comptée sans prix de référence. rounded_hours liste, par kit créé, les lignes dont le temps MO a été arrondi au millième d'heure. Chaque kit porte seulement l'étiquette source_metadata.dimension_family { key, dimension }, key étant celle du modèle ou son identifiant ; le modèle la reçoit à la première création s'il n'en a pas (relu juste avant l'écriture ; un échec est journalisé, les kits restent créés). Un nom déjà pris ou une écriture refusée est rapporté dans not_created, les autres kits restent créés. Réservé aux administrateurs et aux chiffreurs.",
+    tags: ["Estimate Assemblies"],
+    parameters: [assemblyIdPathParameter],
+    requestBody: createDimensionVariantsBody,
+    responses: {
+      "200": jsonResponse("Kits créés et kits non créés.", apiDimensionVariantsCreationSchemaDefinition),
     },
   },
   {

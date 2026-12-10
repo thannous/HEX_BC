@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
@@ -171,5 +172,61 @@ describe("AssemblyLibraryTable", () => {
     expect(await screen.findByText("Sans prix de référence")).toBeVisible();
     expect(screen.getByText("Sans prix")).toBeVisible();
     expect(screen.getByText("TUB-020").parentElement).toHaveTextContent("Prix de référence");
+  });
+
+  it("marque dans le détail la ligne libre qu'une déclinaison a laissée « à choisir »", async () => {
+    const assembly = { ...createAssemblySummary(), itemCount: 2, itemsWithoutReferencePrice: 1 };
+    const detail: EstimateAssemblyDetail = {
+      ...assembly,
+      items: [
+        createAssemblyItem({
+          id: "item-free",
+          title: "Collier fictif DN20 – DN25",
+          source_metadata: { kind: "assembly_dimension_variant_line", dimension: "DN25", article_to_choose: true },
+        }),
+        createAssemblyItem({ id: "item-typed", title: "Joint fictif", position: 2, unit_cost_ht_cents: 0 }),
+      ],
+    };
+
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [assembly],
+      busyAssemblyId: null,
+      onEdit: vi.fn(),
+      onRename: vi.fn(),
+      laborRoles: [],
+      onDuplicate: vi.fn(),
+      onDelete: vi.fn(),
+      loadAssembly: vi.fn().mockResolvedValue(detail),
+    }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Afficher le contenu de Faux plafond/i }));
+    const marker = await screen.findByText("Article à choisir");
+    expect(marker).toBeVisible();
+    expect(marker.closest("td")).toHaveTextContent("Collier fictif DN20 – DN25");
+    expect(marker.closest("td")).toHaveTextContent("Sans prix de référence");
+    expect(screen.getAllByText("Article à choisir")).toHaveLength(1);
+    expect(screen.getByText("Sans prix")).toBeVisible();
+  });
+
+  it("propose de décliner un kit sur d'autres dimensions depuis le menu de la ligne", async () => {
+    const user = userEvent.setup();
+    const assembly = createAssemblySummary();
+    const onDecline = vi.fn();
+    render(createElement(AssemblyLibraryTable, {
+      assemblies: [assembly],
+      busyAssemblyId: null,
+      onEdit: vi.fn(),
+      onRename: vi.fn(),
+      laborRoles: [],
+      onDuplicate: vi.fn(),
+      onDecline,
+      onDelete: vi.fn(),
+      loadAssembly: vi.fn(),
+    }));
+
+    await user.click(screen.getByRole("button", { name: "Actions pour Faux plafond" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Décliner sur d’autres dimensions" }));
+
+    expect(onDecline).toHaveBeenCalledWith(assembly);
   });
 });

@@ -158,7 +158,7 @@ export async function attachLinkedArticles<Item extends { product_id: string | n
   }));
 }
 
-/** Per ouvrage: its direct lines, and those linked to an article without reference price. */
+/** Per ouvrage: its direct lines, and those without reference price (linked article without one, or left « à choisir »). */
 export async function loadAssemblyItemCountsByAssemblyId(input: {
   supabase: Supabase;
   tenantId: string;
@@ -172,7 +172,7 @@ export async function loadAssemblyItemCountsByAssemblyId(input: {
 
   const { data, error } = await readAllRowsInChunks(input.assemblyIds, (pageIds) => input.supabase
     .from("estimate_assembly_items")
-    .select("assembly_id, id, product_id", { count: "exact" })
+    .select("assembly_id, id, product_id, unit_cost_ht_cents, source_metadata", { count: "exact" })
     .eq("tenant_id", input.tenantId)
     .in("assembly_id", pageIds));
 
@@ -183,7 +183,7 @@ export async function loadAssemblyItemCountsByAssemblyId(input: {
   const items = await attachLinkedArticles({
     supabase: input.supabase,
     tenantId: input.tenantId,
-    items: (data ?? []) as Array<{ assembly_id: string; product_id: string | null }>,
+    items: (data ?? []) as Array<{ assembly_id: string; product_id: string | null; unit_cost_ht_cents: number; source_metadata: unknown }>,
   });
   const itemsByAssemblyId = Map.groupBy(items, (item) => item.assembly_id);
   for (const [assemblyId, assemblyItems] of itemsByAssemblyId) {

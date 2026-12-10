@@ -13,8 +13,9 @@ import { normalizeMeasurementUnit } from "@/lib/units/normalize";
  * What the sheet does not say is never invented: an empty price is 0 (to be filled), an empty mark has no
  * reliability. The costing workbook's own rules (its row types, its family codes, « divers » for an article it
  * does not classify, an earlier import's reference prefix) apply to a sheet of its layout only
- * (`CostingWorkbookLayout`). The labour columns (h MO, K MO) and the per-line FO coefficient have no place in
- * the catalogue and are not read.
+ * (`CostingWorkbookLayout`). The article's laying values (« h MO » per unit, « Type MO », « K FO », « K MO ») are
+ * the article's own, as a kit line of the workbook takes them from it: they are read, and an empty one stays
+ * unfilled (null).
  */
 
 /** The costing workbook's sheet: read whenever a workbook has it. */
@@ -101,6 +102,13 @@ export type CostingWorkbookArticle = {
   unit_from_designation: boolean;
   /** Neither its family, its wording nor its material classify the article: « divers » is a default. */
   supply_type_defaulted: boolean;
+  /** « h MO »: laying hours per unit of the article, four decimals (engine 3's precision). Null: not filled in. */
+  labor_hours_per_unit: number | null;
+  /** « Type MO »: the workbook's labour type (« MON », « PLB »…); the server matches it to a labour role. */
+  labor_type: string | null;
+  /** « K FO », six decimals as an ouvrage line's; « K MO », three. Null: not filled in. */
+  k_fo: number | null;
+  k_mo: number | null;
 };
 
 /**
@@ -137,6 +145,7 @@ const REQUIRED = ["ID", "Caractéristique"] as const;
 const OPTIONAL = [
   "Matériau", "Type_ligne", "Fiabilité (/10)", "Dimension", "Précision", "norme", "Unité", "PR. FO", "Type FO",
   "F1_nom", "F1_ref", "F1_URL", "F2_nom", "F2_ref", "F2_URL", "F3_nom", "F3_ref", "F3_URL",
+  "h MO", "Type MO", "K FO", "K MO",
 ] as const;
 type Column = (typeof REQUIRED)[number] | (typeof OPTIONAL)[number];
 export type CostingWorkbookColumn = Column;
@@ -159,6 +168,7 @@ export const COSTING_WORKBOOK_COLUMN_LABELS: Record<Column, string> = {
   "F1_nom": "Fournisseur", "F1_ref": "Référence fournisseur", "F1_URL": "Lien fournisseur",
   "F2_nom": "Fournisseur 2", "F2_ref": "Référence fournisseur 2", "F2_URL": "Lien fournisseur 2",
   "F3_nom": "Fournisseur 3", "F3_ref": "Référence fournisseur 3", "F3_URL": "Lien fournisseur 3",
+  "h MO": "Temps de pose (h par unité)", "Type MO": "Type de main-d’œuvre", "K FO": "K FO", "K MO": "K MO",
 };
 
 /**
@@ -268,7 +278,17 @@ const ERROR_TOKENS = new Set([
   "#ERREUR", "#ERREUR!",
 ]);
 /** Text columns where an error is read as empty, and reported. */
-const SECONDARY_TEXT_COLUMNS = ["Matériau", "Dimension", "Précision", "norme", "Unité", "Type FO"] as const;
+const SECONDARY_TEXT_COLUMNS = ["Matériau", "Dimension", "Précision", "norme", "Unité", "Type FO", "Type MO"] as const;
+/**
+ * The article's laying numbers, with the decimals the database keeps for them (products, 20261209233000) and what
+ * the row says when one is unreadable.
+ */
+const LAYING_NUMBERS = [
+  // numeric(12,4), (15,6), (12,3): a larger value would fail its whole chunk of drafts.
+  { column: "h MO", field: "labor_hours_per_unit", decimals: 4, below: 1e8, without: "temps de pose" },
+  { column: "K FO", field: "k_fo", decimals: 6, below: 1e9, without: "K FO" },
+  { column: "K MO", field: "k_mo", decimals: 3, below: 1e9, without: "K MO" },
+] as const;
 
 const headerKey = (value: Cell) => foldText(text(value)).replace(/\s+/g, " ").trim();
 
@@ -897,6 +917,19 @@ function priceOf(value: Cell): { cents: number; unreadable: boolean } {
   return cents === null || cents < 0 || cents > MAX_PRICE_CENTS ? { cents: 0, unreadable: true } : { cents, unreadable: false };
 }
 
+/**
+ * A laying number (`LAYING_NUMBERS`): empty is null (not filled in, never 0 nor 1), a native number or a decimal
+ * text (« 1,2 ») is rounded half up to the column's decimals; anything else, negative or too large is unreadable.
+ */
+function layingNumberOf(value: Cell, decimals: number, below: number): { value: number | null; unreadable: boolean } {
+  if (value === null || value === undefined || text(value) === "") return { value: null, unreadable: false };
+  const written = text(value).replace(/\s/g, "").replace(",", ".");
+  const number = typeof value === "number" ? value : /^\d+(?:\.\d+)?$/.test(written) ? Number(written) : Number.NaN;
+  if (!Number.isFinite(number) || number < 0 || number >= below) return { value: null, unreadable: true };
+  const scale = 10 ** decimals;
+  return { value: Math.round(number * scale) / scale, unreadable: false };
+}
+
 function reliabilityOf(value: Cell): { score: number | null; invalid: boolean } {
   if (value === null || value === undefined || text(value) === "") return { score: null, invalid: false };
   const score = typeof value === "number" ? value : Number(text(value).replace(",", "."));
@@ -1068,6 +1101,14 @@ function readRow(values: readonly Cell[], sheetRow: number, { columns, layout }:
   if (reliability.invalid) {
     issues.push({ row: sheetRow, reference, message: `Fiabilité « ${text(cell("Fiabilité (/10)"))} » hors de 0 à 10 : ignorée.` });
   }
+  const laying = { labor_hours_per_unit: null, k_fo: null, k_mo: null } as Record<(typeof LAYING_NUMBERS)[number]["field"], number | null>;
+  for (const { column, field, decimals, below, without } of LAYING_NUMBERS) {
+    const read = layingNumberOf(cell(column), decimals, below);
+    laying[field] = read.value;
+    if (read.unreadable) {
+      issues.push({ row: sheetRow, reference, message: `${named(column)} « ${text(cell(column))} » illisible : article importé sans ${without}.` });
+    }
+  }
   const rawUnit = secondary.get("Unité") ?? "";
   // Without a unit cell, the wording as the sheet writes it may end with its unit; the designation stays the source's.
   const statedUnit = rawUnit ? null : unitFromDesignationEnd(wording);
@@ -1102,6 +1143,8 @@ function readRow(values: readonly Cell[], sheetRow: number, { columns, layout }:
         unit_defaulted: !rawUnit && !statedUnit,
         unit_from_designation: Boolean(statedUnit),
         supply_type_defaulted: supplyTypeDefaulted,
+        ...laying,
+        labor_type: (secondary.get("Type MO") ?? "").slice(0, 255) || null,
       },
     },
   };

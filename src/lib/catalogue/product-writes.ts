@@ -88,6 +88,10 @@ export function catalogueStatusError(error: { message: string; details?: string 
   if (error.message.includes(PRODUCT_SUPPLY_TYPE_INVALID)) {
     return badRequest("Cette famille n’existe pas dans votre référentiel.");
   }
+  // The composite foreign key (labor_role_id, tenant_id): a role of another company, or one deleted meanwhile.
+  if (error.message.includes("products_labor_role_tenant_fkey")) {
+    return badRequest("Ce rôle de main-d’œuvre n’existe pas dans votre entreprise.");
+  }
   // The database refuses a draft of an import whose undo has started and not ended, whatever the path (TI-711).
   if (error.message.includes(CATALOGUE_IMPORT_UNDO_IN_PROGRESS)) {
     return conflict(CATALOGUE_IMPORT_UNDO_IN_PROGRESS_MESSAGE, undefined, CATALOGUE_IMPORT_UNDO_IN_PROGRESS);
@@ -139,6 +143,10 @@ export async function createProduct(input: CreateProductInput) {
     unit_price_cents: input.unit_price_cents,
     is_active: input.is_active,
     supply_type_id: input.supply_type_id,
+    labor_hours_per_unit: input.labor_hours_per_unit,
+    labor_role_id: input.labor_role_id,
+    default_k_fo: input.default_k_fo,
+    default_k_mo: input.default_k_mo,
     catalogue_status: input.catalogue_status,
   });
 

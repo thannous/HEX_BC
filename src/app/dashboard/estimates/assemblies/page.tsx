@@ -9,6 +9,7 @@ import {
   AssemblyEditorDialog,
   type AssemblyEditorInput,
 } from "@/components/estimates/AssemblyEditorDialog";
+import { AssemblyDimensionVariantsDialog } from "@/components/estimates/AssemblyDimensionVariantsDialog";
 import { AssemblyLibraryTable } from "@/components/estimates/AssemblyLibraryTable";
 import { LibraryNameDialog } from "@/components/estimates/LibraryNameDialog";
 import { useConfirm } from "@/components/feedback/confirm-provider";
@@ -34,6 +35,24 @@ import {
   type EstimateAssemblyDetail,
   type EstimateAssemblySummary,
 } from "@/lib/estimates/assemblies-client";
+import type { DimensionVariantsCreation } from "@/lib/estimates/assembly-dimension-variants-contract";
+
+/** What the library says after « Décliner sur d'autres dimensions »: the kits created, then those that were not. */
+function describeDimensionVariants(outcome: DimensionVariantsCreation) {
+  const rounded = outcome.created.flatMap((kit) =>
+    kit.rounded_hours.map((line) => `${kit.name}, ligne ${line.position} « ${line.title} »`)
+  );
+  const created = outcome.created.length > 0
+    ? `${outcome.created.length} ${outcome.created.length > 1 ? "kits créés" : "kit créé"} : ${outcome.created.map((kit) => kit.name).join(", ")}.${
+      rounded.length > 0 ? ` Temps MO arrondi au millième d’heure : ${rounded.join(", ")} ; ajustez la quantité ou les heures dans ces kits.` : ""
+    }`
+    : null;
+  const notCreated = outcome.not_created.length > 0
+    ? `${outcome.not_created.length > 1 ? "Non créés" : "Non créé"} : ${outcome.not_created
+      .map((kit) => `${kit.name} (${kit.reason === "name_taken" ? "nom déjà pris" : kit.message})`).join(", ")}.`
+    : null;
+  return { created, notCreated };
+}
 
 export default function EstimateAssembliesPage() {
   const confirm = useConfirm();
@@ -51,6 +70,7 @@ export default function EstimateAssembliesPage() {
   >({});
   const [renamingAssembly, setRenamingAssembly] = useState<{ id: string; name: string } | null>(null);
   const [duplicatingAssembly, setDuplicatingAssembly] = useState<{ id: string; name: string } | null>(null);
+  const [decliningAssembly, setDecliningAssembly] = useState<{ id: string; name: string } | null>(null);
 
   const swrKey = useMemo(
     () => ["estimate-assemblies", search.trim().toLowerCase()],
@@ -207,6 +227,23 @@ export default function EstimateAssembliesPage() {
     [duplicatingAssembly, mutate]
   );
 
+  const handleDecline = useCallback((assembly: EstimateAssemblySummary) => {
+    setActionError(null);
+    setSuccessMessage(null);
+    setDecliningAssembly({ id: assembly.id, name: assembly.name });
+  }, []);
+
+  const handleDimensionVariantsCreated = useCallback(
+    async (outcome: DimensionVariantsCreation) => {
+      setDecliningAssembly(null);
+      const { created, notCreated } = describeDimensionVariants(outcome);
+      setSuccessMessage(created);
+      setActionError(notCreated);
+      await mutate();
+    },
+    [mutate]
+  );
+
   const handleDelete = useCallback(
     async (assembly: EstimateAssemblySummary) => {
       const confirmed = await confirm({
@@ -306,6 +343,7 @@ export default function EstimateAssembliesPage() {
             onEdit={handleEdit}
             onRename={handleRename}
             onDuplicate={handleDuplicate}
+            onDecline={handleDecline}
             onDelete={(assembly) => void handleDelete(assembly)}
             loadAssembly={fetchEstimateAssembly}
           />
@@ -322,6 +360,16 @@ export default function EstimateAssembliesPage() {
           availableAssemblies={availableAssemblies}
           onClose={closeModal}
           onSubmit={handleSubmitModal}
+        />
+      ) : null}
+
+      {decliningAssembly ? (
+        <AssemblyDimensionVariantsDialog
+          key={decliningAssembly.id}
+          assembly={decliningAssembly}
+          laborRoles={laborRoles}
+          onClose={() => setDecliningAssembly(null)}
+          onCreated={(outcome) => void handleDimensionVariantsCreated(outcome)}
         />
       ) : null}
 
