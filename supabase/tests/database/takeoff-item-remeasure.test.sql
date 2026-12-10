@@ -328,6 +328,95 @@ select is((select answer_count from pg_temp.publish(pg_temp.job(1, pg_temp.plan(
 update public.takeoff_items set rules_stale = false, rules_evaluated_at = now(), rule_results = '[]'::jsonb
 where job_id in (pg_temp.job(1, pg_temp.plan(0)), pg_temp.job(1, pg_temp.plan(1)));
 
+-- Exercise an independent customized relaunch against the same published answers, then restore this fixture.
+select lives_ok($test$
+do $pilot$
+declare
+  plan uuid := pg_temp.plan(0);
+  choices jsonb := jsonb_build_object('instruction','Vérifier les gaines.','objective',null,
+    'itemIds',jsonb_build_array(pg_temp.f(300)),'listRevisionId',pg_temp.f(310),'pages','{}'::jsonb);
+  command jsonb := jsonb_build_object('choices',choices,'planFileIds',jsonb_build_array(plan),'planSetId',pg_temp.f(40),
+    'preparationRevision',1,'predecessorJobId',pg_temp.job(1,plan),
+    'expectedPlanRequests',jsonb_build_object(plan,(pg_temp.request_of(pg_temp.job(1,plan))).id));
+  payload jsonb := jsonb_build_object('p_manifest',pg_temp.manifest(pg_temp.list(310,array[300]),array[plan])
+      ||jsonb_build_object('intent','reread_plans','plan_reading_choices',choices),
+    'p_snapshot',pg_temp.snapshot(array[plan])||jsonb_build_object('plan_reading_choices',choices),
+    'p_jobs',pg_temp.jobs(30,array[plan]),'p_host',pg_temp.host(),'p_selection',pg_temp.selection(),'p_module_default',true);
+  result text;
+begin
+  -- The confirmed source retains pages 2 and 7. The operator instead requests page 3 of the same PDF.
+  begin
+    choices := choices || jsonb_build_object('pages',jsonb_build_object(plan,'[3]'::jsonb),'objective','count');
+    command := jsonb_set(command,'{choices}',choices);
+    payload := jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(payload,
+      '{p_manifest,plan_reading_choices}',choices),'{p_snapshot,plan_reading_choices}',choices),
+      '{p_snapshot,preparation,objective}','"count"'),'{p_snapshot,preparation,sources,0,pages}','[3]'),
+      '{p_manifest,plans,0,pages}','[3]'),'{p_manifest,units,0,pages}','[3]');
+    select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+      pg_temp.f(9869),command,payload);
+    if result <> 'admitted' or not exists (select from public.takeoff_jobs where id=pg_temp.job(30,plan)
+      and preparation_snapshot#>'{plan_reading_choices,pages}'=choices->'pages') then raise exception 'missing page seal'; end if;
+    raise exception using errcode='ZX002';
+  exception when sqlstate 'ZX002' then null;
+  end;
+  choices := choices || '{"pages":{},"objective":null}';
+  command := jsonb_set(command,'{choices}',choices);
+  payload := jsonb_build_object('p_manifest',pg_temp.manifest(pg_temp.list(310,array[300]),array[plan])
+      ||jsonb_build_object('intent','reread_plans','plan_reading_choices',choices),
+    'p_snapshot',pg_temp.snapshot(array[plan])||jsonb_build_object('plan_reading_choices',choices),
+    'p_jobs',pg_temp.jobs(30,array[plan]),'p_host',pg_temp.host(),'p_selection',pg_temp.selection(),'p_module_default',true);
+  select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+    pg_temp.f(9870),command,payload);
+  if result <> 'admitted' then raise exception 'expected admission: %',result; end if;
+  if not exists (select from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+      pg_temp.f(9870),null) r where r.job_id=pg_temp.job(30,plan) and r.outcome='replayed')
+    or not exists (select from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+      pg_temp.f(9870),jsonb_set(command,'{predecessorJobId}',to_jsonb(pg_temp.job(30,plan)))) r
+      where r.job_id=pg_temp.job(30,plan) and r.outcome='replayed') then
+    raise exception 'missing original receipt after predecessor refresh';
+  end if;
+  update public.tenant_memberships set role='admin' where tenant_id=pg_temp.f(10) and user_id=pg_temp.f(2);
+  if exists (select from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(2),pg_temp.f(9870),null)) then
+    raise exception 'receipt disclosed to another payer';
+  end if;
+  begin
+    perform public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),pg_temp.f(9870),
+      jsonb_set(command,'{choices,instruction}','"Autre consigne"'));
+    raise exception 'changed instruction replayed';
+  exception when others then
+    if sqlerrm <> 'TAKEOFF_LAUNCH_INTENT_CONFLICT' then raise; end if;
+  end;
+  perform pg_temp.claim(pg_temp.job(30,plan),9871);
+  perform pg_temp.publish(pg_temp.job(30,plan),9871,jsonb_build_array(pg_temp.measured(300,9872,3)),
+    jsonb_build_array(pg_temp.row_(9872,3,'plan-a.pdf')));
+  select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+    pg_temp.f(9870),jsonb_set(command,'{predecessorJobId}',to_jsonb(pg_temp.job(30,plan))),payload);
+  if result <> 'replayed' or (select count(*) from public.takeoff_launch_requests
+      where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20) and intent_key=pg_temp.f(9870)) <> 1 then
+    raise exception 'a completed command with a lost receipt must replay its only admission';
+  end if;
+  -- A second tab opened on the same request confirms after the first tab's reading ended.
+  select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+    pg_temp.f(9873),command,payload);
+  if result <> 'stale' or exists (select from public.takeoff_launch_requests
+      where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20) and intent_key=pg_temp.f(9873)) then
+    raise exception 'the second tab admitted another reading after the first one ended';
+  end if;
+  select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+    pg_temp.f(9870),command || jsonb_build_object('expectedPlanRequests',
+      jsonb_build_object(plan,(pg_temp.request_of(pg_temp.job(30,plan))).id)),payload);
+  if result <> 'replayed' then raise exception 'the original receipt must precede the stale check'; end if;
+  if not exists (select from public.takeoff_item_answers where job_id=pg_temp.job(30,plan) and comparison_only)
+    or not exists (select from public.takeoff_item_answers where job_id=pg_temp.job(1,plan)
+      and item_id=pg_temp.f(300) and private.takeoff_count_answer_is_current(takeoff_item_answers)) then
+    raise exception 'the proposal displaced its predecessor';
+  end if;
+  raise exception using errcode='ZX001';
+exception when sqlstate 'ZX001' then null;
+end
+$pilot$;
+$test$,'a custom selection seals its instruction, rejects changed replay and publishes beside the retained answer');
+
 -- 1. A request without asked_item_ids asks every entry of its revision, as before.
 select results_eq($$select item_id from private.takeoff_request_asked_items(pg_temp.request_of(pg_temp.job(1, pg_temp.plan(0))))
   order by item_id$$, $$values (pg_temp.f(300)), (pg_temp.f(301)), (pg_temp.f(302))$$,
@@ -380,12 +469,97 @@ $$;
 select is(pg_temp.attempt(pg_temp.manual_sql(520, pg_temp.list(310, array[300]))), '22023 TAKEOFF_LAUNCH_SEAL_INVALID',
   'a manual launch naming one item of three is refused');
 select is(pg_temp.attempt(pg_temp.manual_sql(520, pg_temp.list(310))), 'admitted', 'without it, the same launch is admitted');
+-- Preserve this measured pair for the rest of the file; collect the adoption results before rollback.
+savepoint adopt_comparison;
+select pg_temp.manual_sql(9878,pg_temp.list(310)) \gexec
+select pg_temp.claim(pg_temp.job(9,pg_temp.plan(0)),9879);
+select answer_count from pg_temp.publish(pg_temp.job(9,pg_temp.plan(0)),9879,
+  jsonb_build_array(pg_temp.measured(300,9883,3),pg_temp.not_found(301),pg_temp.not_found(302)),
+  jsonb_build_array(pg_temp.row_(9883,3,'plan-a.pdf')));
+select id as proposal from public.takeoff_item_answers where job_id=pg_temp.job(9,pg_temp.plan(0)) and item_id=pg_temp.f(300) \gset
+select id as retained from public.takeoff_item_answers where job_id=pg_temp.job(1,pg_temp.plan(0)) and item_id=pg_temp.f(300) \gset
+select id as wrong_item from public.takeoff_item_answers where job_id=pg_temp.job(1,pg_temp.plan(0)) and item_id=pg_temp.f(301) \gset
+select id as wrong_plan from public.takeoff_item_answers where job_id=pg_temp.job(1,pg_temp.plan(1)) and item_id=pg_temp.f(300) \gset
+select tenant_id as other_tenant from public.tenant_memberships where user_id=pg_temp.f(1) and tenant_id<>pg_temp.f(10) limit 1 \gset
+select pg_temp.sign_in(1);
+set local role authenticated;
+select pg_temp.attempt(format('select public.adopt_takeoff_plan_proposal(%L,%L,%L,%L,0,0,0,5)',
+  :'other_tenant',pg_temp.f(20),:'proposal',:'retained')) as outside \gset
+select public.adopt_takeoff_plan_proposal(pg_temp.f(10),pg_temp.f(20),:'proposal',:'wrong_item',0,0,0,5) as wrong_item_status,
+  public.adopt_takeoff_plan_proposal(pg_temp.f(10),pg_temp.f(20),:'proposal',:'wrong_plan',0,0,0,5) as wrong_plan_status \gset
+select pg_temp.sign_in(2);
+select pg_temp.attempt(format('select public.adopt_takeoff_plan_proposal(%L,%L,%L,%L,0,0,0,5)',
+  pg_temp.f(10),pg_temp.f(20),:'proposal',:'retained')) as forbidden_status \gset
+select pg_temp.sign_in(1);
+select public.adopt_takeoff_plan_proposal(pg_temp.f(10),pg_temp.f(20),:'proposal',:'retained',0,0,0,5) as adoption_status \gset
+select public.adopt_takeoff_plan_proposal(pg_temp.f(10),pg_temp.f(20),:'proposal',:'retained',0,0,0,9) as stale_status \gset
+reset role;
+select exists (select from public.takeoff_item_answers a join public.takeoff_item_answers old on old.id=a.replaces_answer_id
+  join public.takeoff_item_entries e on (e.tenant_id,e.project_id,e.item_id,e.plan_logical_id)=(a.tenant_id,a.project_id,a.item_id,a.plan_logical_id)
+  where a.id=:'proposal' and old.id=:'retained' and a.quantity=3 and old.quantity=2 and e.quantity=5
+    and not a.comparison_only and private.takeoff_count_answer_is_current(a) and not private.takeoff_count_answer_is_current(old))
+  as kept_history \gset
+rollback to adopt_comparison;
+select is(:'outside'::text,'42501 TAKEOFF_ITEM_REVIEW_FORBIDDEN','even a second membership cannot adopt outside the active tenant');
+select is(:'forbidden_status'::text,'42501 TAKEOFF_ITEM_REVIEW_FORBIDDEN','a member without the review role cannot adopt');
+select is(:'wrong_item_status'::text,'stale','a proposal cannot replace the retained answer of a different item');
+select is(:'wrong_plan_status'::text,'stale','a proposal cannot replace the retained answer of a different plan');
+select is(:'adoption_status'::text,'applied','the operator adopts the measured proposal over a measured answer');
+select is(:'stale_status'::text,'stale','a competing confirmation cannot overwrite the adopted total');
+select ok(:'kept_history'::boolean,'the confirmed whole-plan total, raw proposal and linked earlier measure are preserved');
+
+-- Two previously opened hand postes, only one of which the estimator filled in.
+select lives_ok($test$
+do $pilot$
+declare
+  plan uuid := pg_temp.plan(0);
+  before_job uuid := pg_temp.job(1,plan);
+  next_job uuid := pg_temp.job(9,plan);
+  command_id uuid := pg_temp.f(9877);
+  admitted text;
+begin
+  -- Seed the two pre-existing hand placeholders. Published answers are immutable.
+  set local session_replication_role = replica;
+  update public.takeoff_item_answers set origin='manual',outcome='uncertain',reason_code='HAND_MEASURE',
+    reasons='[{"code":"HAND_MEASURE","by":"member"}]'
+    where job_id=before_job and item_id in (pg_temp.f(301),pg_temp.f(302));
+  set local session_replication_role = origin;
+  insert into public.takeoff_item_review_commands(id,tenant_id,project_id,intent_key,actor_id,gesture,command_sha256,outcome)
+    values(command_id,pg_temp.f(10),pg_temp.f(20),command_id,pg_temp.f(1),'enter_quantity',repeat('1',64),'{}');
+  insert into public.takeoff_item_entries(tenant_id,project_id,item_id,plan_logical_id,quantity,unit,category,included,
+      revision,actor_id,entered_at,command_id)
+    values(pg_temp.f(10),pg_temp.f(20),pg_temp.f(302),plan,7,'u','site_survey',true,1,pg_temp.f(1),now(),command_id);
+  execute pg_temp.manual_sql(9874,pg_temp.list(310)) into strict admitted;
+  if admitted <> 'admitted' then raise exception 'reading refused: %', admitted; end if;
+  perform pg_temp.claim(next_job,9875);
+  perform pg_temp.publish(next_job,9875,jsonb_build_array(pg_temp.not_found(300),
+      pg_temp.measured(301,9881,2),pg_temp.measured(302,9882,9)),
+    jsonb_build_array(pg_temp.row_(9881,2,'plan-a.pdf'),pg_temp.row_(9882,9,'plan-a.pdf')));
+  if not exists (select from public.takeoff_item_answers a join public.takeoff_item_answers previous on previous.id=a.replaces_answer_id
+      where a.job_id=next_job and a.item_id=pg_temp.f(301) and not a.comparison_only and a.quantity=2
+        and previous.job_id=before_job and previous.reason_code='HAND_MEASURE') then
+    raise exception 'first reading did not supersede an untouched hand placeholder';
+  end if;
+  if not exists (select from public.takeoff_item_answers a where a.job_id=next_job and a.item_id=pg_temp.f(302)
+      and a.comparison_only and a.replaces_answer_id is null and a.quantity=9)
+    or not exists (select from pg_temp.pairs() p join public.takeoff_item_answers previous on previous.id=p.answer
+      join public.takeoff_item_entries e on e.item_id=p.item and e.plan_logical_id=p.plan
+      where p.plan=pg_temp.plan(0) and p.item=pg_temp.f(302) and previous.job_id=before_job and e.quantity=7) then
+    raise exception 'first reading displaced the quantity entered by hand';
+  end if;
+  raise exception using errcode='ZX004';
+exception when sqlstate 'ZX004' then null;
+end
+$pilot$;
+$test$,'the first reading replaces an empty hand placeholder and preserves a hand entry as current');
+
 -- The affaire's automatic request, waiting for its seal under its evaluation's lease.
-create function pg_temp.automatic_sql(list jsonb) returns text language sql stable as $$
-  select format($admit$select outcome || ':' || coalesce(reason_code, '') from public.admit_takeoff_launch_request(%L, %L, %s,
+create function pg_temp.automatic_sql(list jsonb, revision integer default 1) returns text language sql stable as $$
+  select format($admit$select outcome || ':' || coalesce(reason_code, '') from public.admit_takeoff_launch_request(%L, %L,
+    private.takeoff_launch_mark_position(pg_temp.f(10), pg_temp.f(20)),
     %L::jsonb, %L::jsonb, %L::jsonb)$admit$, pg_temp.f(95), pg_temp.f(96),
-    private.takeoff_launch_mark_position(pg_temp.f(10), pg_temp.f(20)), pg_temp.manifest(list, array[pg_temp.plan(0)]),
-    pg_temp.snapshot(array[pg_temp.plan(0)]), pg_temp.jobs(9, array[pg_temp.plan(0)]))
+    jsonb_set(pg_temp.manifest(list, array[pg_temp.plan(0)]),'{preparation,revision}',to_jsonb(revision)),
+    jsonb_set(pg_temp.snapshot(array[pg_temp.plan(0)]),'{preparation_revision}',to_jsonb(revision)), pg_temp.jobs(9, array[pg_temp.plan(0)]))
 $$;
 create function pg_temp.automatic_request() returns text[] language sql immutable as $$
   select array['set local session_replication_role = replica', format($request$insert into public.takeoff_launch_requests (id, tenant_id, project_id, origin, intent, intent_key, state,
@@ -398,6 +572,36 @@ select is(pg_temp.attempt(pg_temp.automatic_sql(pg_temp.list(310, array[300])), 
   '22023 TAKEOFF_LAUNCH_SEAL_INVALID', 'an automatic admission naming one item of three is refused');
 select is(pg_temp.attempt(pg_temp.automatic_sql(pg_temp.list(310)), pg_temp.automatic_request()), 'admitted:',
   'without it, the same admission is admitted');
+
+select is(pg_temp.attempt($query$select (
+  public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),2) = jsonb_set(pg_temp.snapshot(array[pg_temp.plan(0)]),'{preparation_revision}','2')
+  and public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),1) is null
+  and public.read_takeoff_plan_preparation(pg_temp.f(11),pg_temp.f(20),2) is null
+  and not has_function_privilege('authenticated','public.read_takeoff_plan_preparation(uuid,uuid,integer)','execute')
+)::text$query$, pg_temp.automatic_request() || array[
+  $step$update public.takeoff_preparations set revision=revision+1,confirmed_at=null,confirmed_by=null,confirmed_snapshot=null
+    where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20)$step$,
+  $step$update public.takeoff_launch_requests set brief_framing='{"preparationRevision":2}' where id=pg_temp.f(95)$step$,
+  pg_temp.automatic_sql(pg_temp.list(310),2)
+]), 'true', 'the admitted brief confirms only its own plans, tenant and saved revision');
+
+-- The options confirmed a new revision for A alone. B is still a plan of the dossier.
+-- Its old attestation may be reused only when it describes exactly the copy omitted here.
+create function pg_temp.skipped_plan_options(changed boolean) returns text language sql stable as $$
+  with seal as (select jsonb_set(pg_temp.snapshot(array[pg_temp.plan(0),pg_temp.plan(1)]),'{preparation_revision}','2') s),
+  skipped as (select jsonb_set(s,'{preparation,sources,1}',(s#>'{preparation,sources,1}')
+    || jsonb_build_object('active',false,'selected_in_plan_set',true)
+    || case when changed then jsonb_build_object('content_hash',repeat('c',64)) else '{}'::jsonb end) s from seal)
+  select format('update public.takeoff_preparations set revision=2,draft=%L::jsonb,confirmed_snapshot=%L::jsonb,
+    confirmed_at=%L::timestamptz where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20)',
+    s->'preparation',s,s->>'confirmed_at') from skipped
+$$;
+select is(pg_temp.attempt($q$select public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),2)
+  #>>'{preparation,sources,1,active}'$q$,array[pg_temp.skipped_plan_options(false)]),'true',
+  'a confirmed PDF omitted only from the last launch can be read from its row');
+select is(pg_temp.attempt($q$select public.read_takeoff_plan_preparation(pg_temp.f(10),pg_temp.f(20),2)
+  #>>'{preparation,sources,1,active}'$q$,array[pg_temp.skipped_plan_options(true)]),'false',
+  'a copy with different bytes cannot inherit the earlier confirmation');
 
 -- 3. The admission's refusals: each writes nothing.
 create temp table requests_before as select count(*)::integer as n from public.takeoff_launch_requests;
@@ -595,14 +799,14 @@ select throws_ok($$select * from pg_temp.publish(pg_temp.job(2, pg_temp.plan(0))
   '22023', 'TAKEOFF_ANSWERS_ITEM_MISSING', 'and so is a publication without the item it asked');
 select is((select answer_count from pg_temp.publish(pg_temp.job(2, pg_temp.plan(0)), 903, jsonb_build_array(pg_temp.measured(300, 831, 3)),
     jsonb_build_array(pg_temp.row_(831, 3, 'plan-a.pdf')))), 1, 'one answer, the lavabo''s');
--- The new answer replaces the lavabo's reading on plan A, undecided; nothing else changes.
+-- The new answer is an undecided proposal. Both earlier acceptances remain current.
 select results_eq($$select a.plan_file_id, a.plan_logical_id from public.takeoff_item_answers a
     where a.job_id = pg_temp.job(2, pg_temp.plan(0))$$, $$values (pg_temp.plan(0), pg_temp.plan(0))$$,
   'published as a reading of plan A''s file, as plan A');
 select results_eq($$select a.reading_revision, a.replaces_answer_id from public.takeoff_item_answers a
     where a.job_id = pg_temp.job(2, pg_temp.plan(0))$$,
-  $$select 2, b.id from before_remeasure b where b.item_id = pg_temp.f(300) and b.plan_logical_id = pg_temp.plan(0)$$,
-  'it replaces the earlier reading of the lavabo on plan A');
+  $$values (2, null::uuid)$$,
+  'a reread from the item selection also preserves the earlier answer on plan A');
 select results_eq($$select item, plan, answer from pg_temp.pairs() where not (item = pg_temp.f(300) and plan = pg_temp.plan(0))
     order by item, plan$$,
   $$select b.item_id, b.plan_logical_id, b.id from before_remeasure b
@@ -615,18 +819,18 @@ select results_eq($$select d.kind from public.takeoff_item_answer_decisions d jo
     where b.item_id = pg_temp.f(300) order by b.plan_logical_id$$, $$values ('accepted'::text), ('accepted')$$,
   'the earlier decisions stay, on the readings they were taken on');
 select results_eq($$select l.decision from private.takeoff_item_table_lines(pg_temp.f(10), pg_temp.f(20), null) l
-    where l.item_id = pg_temp.f(300)$$, $$values ('pending'::text)$$, 'the table shows the new reading to decide');
+    where l.item_id = pg_temp.f(300)$$, $$values ('accepted'::text)$$, 'the table keeps the accepted quantity until the proposal is chosen');
 select results_eq($$select quantity, revision from public.takeoff_item_entries where item_id = pg_temp.f(302)$$,
   $$values (1::numeric, 1)$$, 'the entered quantity is untouched');
 select is(pg_temp.state(300), 'measured', 'the lavabo is measured again');
 
 create function pg_temp.peer_context(source_plan integer) returns jsonb language sql stable as $$
-select private.takeoff_send_context(pg_temp.f(10),pg_temp.f(20),pg_temp.job(case when source_plan = 0 then 2 else 1 end,pg_temp.plan(source_plan)),null)
+select private.takeoff_send_context(pg_temp.f(10),pg_temp.f(20),pg_temp.job(1,pg_temp.plan(source_plan)),null)
 $$;
 create temp table peer_before as select pg_temp.peer_context(1) as context;
 -- A second member compares one admitted page to the existing two-page reading.
 create temp table prior_stamp as select public.takeoff_rule_job_stamp(pg_temp.f(10), pg_temp.f(20),
-  pg_temp.job(2,pg_temp.plan(0))) as value;
+  pg_temp.job(1,pg_temp.plan(0))) as value;
 update public.tenant_memberships set role = 'admin' where tenant_id = pg_temp.f(10) and user_id = pg_temp.f(2);
 create function pg_temp.detail_confirm(page_no integer) returns jsonb language sql stable as $$
   select jsonb_build_object('preview_digest', repeat('a',64), 'page', page_no, 'shown_sha256', repeat('c', 64),
@@ -677,8 +881,8 @@ select is(pg_temp.publish_one(8, 300, 0), 1,
 select results_eq($$select comparison_only, replaces_answer_id, searched_pages, quantity from public.takeoff_item_answers
   where job_id=pg_temp.job(8,pg_temp.plan(0))$$,$$values (true,null::uuid,array[2],5::numeric)$$,'the comparison replaces nothing');
 select is((select a.job_id from pg_temp.pairs() p join public.takeoff_item_answers a on a.id=p.answer
-  where p.item=pg_temp.f(300) and p.plan=pg_temp.plan(0)),pg_temp.job(2,pg_temp.plan(0)),'the complete reading remains current');
-select is(public.takeoff_rule_job_stamp(pg_temp.f(10), pg_temp.f(20), pg_temp.job(2,pg_temp.plan(0))),
+  where p.item=pg_temp.f(300) and p.plan=pg_temp.plan(0)),pg_temp.job(1,pg_temp.plan(0)),'the complete reading remains current');
+select is(public.takeoff_rule_job_stamp(pg_temp.f(10), pg_temp.f(20), pg_temp.job(1,pg_temp.plan(0))),
   (select value from prior_stamp), 'a comparison leaves the earlier job’s dependency stamp intact');
 -- An included plan entry makes the current answer sendable, independently of the answer’s decision.
 insert into public.takeoff_item_entries (tenant_id, project_id, item_id, plan_logical_id, quantity, unit, category,
@@ -686,11 +890,11 @@ insert into public.takeoff_item_entries (tenant_id, project_id, item_id, plan_lo
 select tenant_id, project_id, pg_temp.f(300), pg_temp.plan(0), 5, 'u', 'site_survey', true, 1, actor_id, now(), id
 from public.takeoff_item_review_commands where intent_key = pg_temp.f(601);
 select is((select quantity from private.takeoff_item_send_job_parts(pg_temp.f(10),pg_temp.f(20),
-  pg_temp.job(2,pg_temp.plan(0)),array[2])),5::numeric,'the current reading can send the included entry');
+  pg_temp.job(1,pg_temp.plan(0)),array[2])),5::numeric,'the current reading can send the included entry');
 select is((select count(*)::integer from private.takeoff_item_send_job_parts(pg_temp.f(10),pg_temp.f(20),
   pg_temp.job(8,pg_temp.plan(0)),array[2])),0,'the comparison supplies no sendable part');
 select results_eq($$select p->>'kind',(p->>'quantity')::numeric from private.takeoff_item_send_resolved_parts(
-  pg_temp.f(10),pg_temp.f(20),pg_temp.job(2,pg_temp.plan(0)),array[2]) p$$,$$values ('entered'::text,5::numeric)$$,
+  pg_temp.f(10),pg_temp.f(20),pg_temp.job(1,pg_temp.plan(0)),array[2]) p$$,$$values ('entered'::text,5::numeric)$$,
   'confirmation retains the original reading and its plan entry');
 select is((select count(*) from private.takeoff_item_send_resolved_parts(pg_temp.f(10),pg_temp.f(20),
   pg_temp.job(8,pg_temp.plan(0)),array[2])),0::bigint,'confirmation enumerates no retained part for the comparison');
@@ -698,7 +902,7 @@ select is((select count(*) from private.takeoff_item_send_resolved_parts(pg_temp
 delete from public.takeoff_item_entries where item_id = pg_temp.f(300) and plan_logical_id = pg_temp.plan(0);
 
 select is((select p.job from pg_temp.pairs() p where p.item = pg_temp.f(300) and p.plan = pg_temp.plan(0)),
-  pg_temp.job(2,pg_temp.plan(0)), 'the table names the current analysis of A after the comparison');
+  pg_temp.job(1,pg_temp.plan(0)), 'the table names the current analysis of A after the comparison');
 select is(pg_temp.peer_context(1)->'peers', (select context->'peers' from peer_before),
   'comparison must preserve the current job used by the send of plan B');
 select is(private.takeoff_send_context_stamps(pg_temp.peer_context(1)), (select private.takeoff_send_context_stamps(context) from peer_before),
@@ -777,6 +981,46 @@ union all
 select pg_temp.f(320), pg_temp.f(10), pg_temp.f(20), pg_temp.f(303), 3, 'manual:poste-3', 'Évier (fictif)', 'u', 'manual',
   '{"kind":"manual"}';
 set local session_replication_role = origin;
+-- An old bookmarked client sends an ordinary complete plan command, with no custom choices.
+select lives_ok($mixed$
+do $case$
+declare
+  previous uuid;
+  job uuid := pg_temp.job(9, pg_temp.plan(0));
+  admitted text;
+begin
+  select answer into strict previous from pg_temp.pairs() where item=pg_temp.f(300) and plan=pg_temp.plan(0);
+  insert into public.takeoff_item_entries
+      (tenant_id,project_id,item_id,plan_logical_id,quantity,unit,category,included,revision,actor_id,entered_at,command_id)
+    select tenant_id,project_id,pg_temp.f(300),pg_temp.plan(0),7,'u','site_survey',true,1,actor_id,now(),id
+    from public.takeoff_item_review_commands where intent_key=pg_temp.f(601);
+  execute pg_temp.manual_sql(9878,pg_temp.list(320)) into strict admitted;
+  if admitted <> 'admitted' then raise exception 'legacy launch: %', admitted; end if;
+  perform pg_temp.claim(job,9890);
+  perform pg_temp.publish(job,9890,jsonb_build_array(pg_temp.measured(300,9891,9),pg_temp.not_found(301),
+      pg_temp.not_found(302),pg_temp.measured(303,9892,7)),
+    jsonb_build_array(pg_temp.row_(9891,9,'plan-a.pdf'),pg_temp.row_(9892,7,'plan-a.pdf')));
+  if not exists (select from pg_temp.pairs() p join public.takeoff_item_answer_decisions d on d.answer_id=p.answer
+      where p.item=pg_temp.f(300) and p.plan=pg_temp.plan(0) and p.answer=previous and d.kind='accepted') then
+    raise exception 'the previously accepted answer is no longer current';
+  end if;
+  if not exists (select from public.takeoff_item_answers a where a.job_id=job and a.item_id=pg_temp.f(300)
+      and a.comparison_only and a.quantity=9) then
+    raise exception 'the new quantity of nine was not published as a proposal';
+  end if;
+  if not exists (select from public.takeoff_item_entries e where e.item_id=pg_temp.f(300) and e.plan_logical_id=pg_temp.plan(0)
+      and e.quantity=7 and e.included) then
+    raise exception 'the operator no longer retains seven units';
+  end if;
+  if not exists (select from private.takeoff_item_table_lines(pg_temp.f(10),pg_temp.f(20),pg_temp.plan(0)) l
+      where l.item_id=pg_temp.f(303) and l.decision='pending' and l.state='measured') then
+    raise exception 'the first measurement of the new item is missing from pending review';
+  end if;
+  raise exception using errcode='ZX003';
+exception when sqlstate 'ZX003' then null;
+end
+$case$;
+$mixed$, 'legacy plan reread keeps the acceptance and exposes the new measured item in the same plan table');
 select results_eq($$select outcome, stale from pg_temp.remeasure(703, array[300], array[pg_temp.plan(0)], 5)$$,
   $$values ('stale'::text, array[pg_temp.f(300)])$$, 'a selection on a revision the list has left is stale');
 select throws_ok($$select * from pg_temp.remeasure(703, array[303], array[pg_temp.plan(0)], 5)$$, '22023',
@@ -802,7 +1046,7 @@ select results_eq($$select s.state, s.expected from private.takeoff_item_reading
 select results_eq($$select pg_temp.state(i) from unnest(array[300, 301, 302]) i$$,
   $$values ('measured'::text), ('not_found'), ('not_found')$$, 'the other items keep their states on the latest revision');
 
--- The new item has no reading on B. Its first single-page answer can become current, and the same scope can replace it.
+-- The new item has no reading on B. Its first single-page answer can become current, and a further reading of the same scope becomes a proposal.
 select is((select outcome from pg_temp.detail_measure(2, 9, 303, 1, 320)), 'admitted', 'the first page of a new item is admitted');
 select is(pg_temp.claim(pg_temp.job(9, pg_temp.plan(1)), 911), 1, 'its first page starts');
 select is(pg_temp.publish_one(9, 303, 1), 1, 'its first page publishes');
@@ -812,13 +1056,12 @@ select is((select outcome from pg_temp.detail_measure(2, 10, 303, 1, 320)), 'adm
 select is(pg_temp.claim(pg_temp.job(10, pg_temp.plan(1)), 912), 1, 'the replacement starts');
 select is(pg_temp.publish_one(10, 303, 1), 1, 'the same page publishes');
 select results_eq($$select comparison_only, replaces_answer_id from public.takeoff_item_answers
-  where job_id = pg_temp.job(10, pg_temp.plan(1))$$, $$select false, id from public.takeoff_item_answers
-  where job_id = pg_temp.job(9, pg_temp.plan(1))$$, 'an exact page replaces its predecessor');
+  where job_id = pg_temp.job(10, pg_temp.plan(1))$$, $$values (true, null::uuid)$$, 'an exact page also preserves its predecessor');
 select is((select outcome from pg_temp.detail_measure(2, 11, 303, 1, 320)), 'admitted', 'a further page is admitted');
 select is(pg_temp.claim(pg_temp.job(11, pg_temp.plan(1)), 913), 1, 'it starts');
 -- Simulate the committed edit while the worker is reading. Human edits increment this revision under the row lock.
 insert into public.takeoff_count_answer_states (answer_id, tenant_id, project_id, revision, member_edited)
-  select id, tenant_id, project_id, 1, true from public.takeoff_item_answers where job_id = pg_temp.job(10, pg_temp.plan(1))
+  select id, tenant_id, project_id, 1, true from public.takeoff_item_answers where job_id = pg_temp.job(9, pg_temp.plan(1))
   on conflict (answer_id) do update set revision = 1, member_edited = true;
 select is(pg_temp.publish_one(11, 303, 1), 1, 'the changed predecessor still allows comparison');
 select results_eq($$select comparison_only, replaces_answer_id from public.takeoff_item_answers
@@ -930,7 +1173,7 @@ create function pg_temp.machine_result() returns jsonb language sql immutable as
     'state','proposed','method','tile','method_version','1','source_key','tile-1:1','source_ref','tile:1'))))))
 $$;
 -- A real member corrects the current answer between admission and terminal publication.
-select id as current_answer from public.takeoff_item_answers where job_id=pg_temp.job(10,pg_temp.plan(1)) \gset
+select id as current_answer from public.takeoff_item_answers where job_id=pg_temp.job(9,pg_temp.plan(1)) \gset
 select pg_temp.sign_in(1);
 set local role authenticated;
 select is(public.edit_takeoff_count_marks(pg_temp.f(10),pg_temp.f(20),pg_temp.f(950),
@@ -960,7 +1203,7 @@ select is((select comparison_only from public.takeoff_item_answers where job_id=
 select results_eq($$select a.job_id,t.state,m.x,m.y from public.takeoff_count_mark_attributions t
   join public.takeoff_item_answers a on a.id=t.answer_id join public.takeoff_count_marks m on m.id=t.mark_id
   where a.item_id=pg_temp.f(303) order by a.reading_revision$$,
-  $$values (pg_temp.job(10,pg_temp.plan(1)),'retained'::text,0.1,0.2),
+  $$values (pg_temp.job(9,pg_temp.plan(1)),'retained'::text,0.1,0.2),
     (pg_temp.job(14,pg_temp.plan(1)),'proposed'::text,0.5,0.25)$$,
   'the current answer keeps the member’s coordinates and only the comparison carries the proposed pin');
 -- The verified-count choice and send consume the member's decision on the current answer.
@@ -975,6 +1218,18 @@ $$;
 select is(pg_temp.count_choice(14),'{"comparison":true,"measured":null,"count":null,"choice":null,"send_parts":0}'::jsonb,
   'a comparison with a proposed mark contributes neither a count, an acceptance choice nor a sendable part');
 
+-- Start independent first-reading fixtures for the mark editor and the location commands below.
+-- Keep earlier observations and decisions for their own assertions, but give each new case no authoritative predecessor.
+create function pg_temp.unread_fixture(item_no integer) returns void language plpgsql as $$
+begin
+  set local session_replication_role = replica;
+  update public.takeoff_item_answers set comparison_only=true, replaces_answer_id=null
+    where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20) and item_id=pg_temp.f(item_no)
+      and plan_logical_id=pg_temp.plan(1) and not comparison_only;
+  set local session_replication_role = origin;
+end;
+$$;
+select pg_temp.unread_fixture(303);
 select is((select outcome from pg_temp.detail_measure(2,15,303,1,320,pg_temp.mark_option(array[700],array[2],4))),
   'admitted','the next single-page reading sees the member’s current revision');
 select is(pg_temp.claim(pg_temp.job(15,pg_temp.plan(1)),917),1,'the new reading starts');
@@ -1095,6 +1350,7 @@ create function pg_temp.label_answer(round_no integer) returns uuid language sql
 $$;
 -- The member's daily allowance of readings is not what this section checks: their earlier admissions are a day old.
 update public.takeoff_job_admissions set admitted_at = admitted_at - interval '25 hours' where created_by = pg_temp.f(2);
+select pg_temp.unread_fixture(302);
 select is((select outcome from pg_temp.detail_measure(null, 18, 302, 1, 320)), 'admitted', 'a reading without the tile option is admitted');
 select is(pg_temp.claim(pg_temp.job(18, pg_temp.plan(1)), 920), 1, 'it starts');
 select is(private.takeoff_confirmed_count_mark_schedule(j), null::jsonb, 'no member confirmed any paid localisation for it')
@@ -1131,6 +1387,7 @@ select is(pg_temp.publish_labels(18, pg_temp.labels()), 1, 'a lost response repl
 select is((select count(*) from public.takeoff_count_mark_proposals where answer_id = pg_temp.label_answer(18)), 2::bigint,
   'the replay writes no second proposal');
 
+select pg_temp.unread_fixture(302);
 select is((select outcome from pg_temp.detail_measure(null, 19, 302, 1, 320)), 'admitted', 'the poste is measured again');
 select is(pg_temp.claim(pg_temp.job(19, pg_temp.plan(1)), 921), 1, 'that reading starts');
 select is(pg_temp.publish_labels(19, pg_temp.labels(width => 900)), 1,
@@ -1181,6 +1438,7 @@ select is((select count(*) from public.takeoff_count_mark_proposals where answer
 select is((select private.takeoff_count_mark_summary(pg_temp.label_answer(19)) ->> 'quantity'), null::text,
   'located proposals give no counted quantity');
 
+select pg_temp.unread_fixture(302);
 select is((select outcome from pg_temp.detail_measure(null, 20, 302, 1, 320)), 'admitted', 'a third reading is admitted');
 select is(pg_temp.claim(pg_temp.job(20, pg_temp.plan(1)), 922), 1, 'it starts');
 select is(pg_temp.publish_labels(20, null), 1, 'it publishes without labels');
@@ -1195,6 +1453,7 @@ select results_eq($$select (select count(*) from public.takeoff_count_mark_attri
   'the proposals wait unattributed, the member''s revision unchanged');
 
 -- An answer read before, accepted at its marks revision 0: locating never moves that revision, so the acceptance stands.
+select pg_temp.unread_fixture(302);
 select is((select outcome from pg_temp.detail_measure(null, 21, 302, 1, 320)), 'admitted', 'a fourth reading is admitted');
 select is(pg_temp.claim(pg_temp.job(21, pg_temp.plan(1)), 923), 1, 'it starts');
 select is(pg_temp.publish_labels(21, null), 1, 'it publishes without labels');
@@ -1247,6 +1506,7 @@ select ok(not private.takeoff_count_mark_labels_only(pg_temp.labels(method => 'l
 select ok(not private.takeoff_count_mark_labels_only(pg_temp.labels(method => 'label_ocr')
     #- '{marks,0,proposals,0,observation_ordinal}'), 'a label read in an image names the observation it locates');
 
+select pg_temp.unread_fixture(302);
 select is((select outcome from pg_temp.detail_measure(null, 23, 302, 1, 320)), 'admitted', 'a fifth reading is admitted');
 select is(pg_temp.claim(pg_temp.job(23, pg_temp.plan(1)), 925), 1, 'it starts');
 select is(pg_temp.publish_labels(23, pg_temp.labels(method => 'label_ocr')), 1,
@@ -1268,6 +1528,7 @@ select is((select count(*) from public.takeoff_count_mark_proposals where answer
 -- TI-798: a reading published while the command waits for the marks state's lock. A trigger on that state's insert (the
 -- statement just before the lock, after every earlier check) makes the answer history, as a concurrent publication would:
 -- the earlier reading of the same poste becomes the latest one (written in replica mode, past the answers' update guard).
+select pg_temp.unread_fixture(302);
 select is((select outcome from pg_temp.detail_measure(null, 24, 302, 1, 320)), 'admitted', 'a sixth reading is admitted');
 select is(pg_temp.claim(pg_temp.job(24, pg_temp.plan(1)), 926), 1, 'it starts');
 select is(pg_temp.publish_labels(24, null), 1, 'it publishes without labels');
@@ -1275,7 +1536,11 @@ create function pg_temp.replace_while_waiting() returns trigger language plpgsql
 begin
   if new.answer_id = pg_temp.label_answer(24) then
     set local session_replication_role = replica;
-    update public.takeoff_item_answers set reading_revision = 1000 where id = pg_temp.label_answer(23);
+    -- unread_fixture set the earlier row aside. Simulate an authoritative successor
+    -- arriving under the lock, with the current answer as its predecessor.
+    update public.takeoff_item_answers
+      set reading_revision = 1000, comparison_only = false, replaces_answer_id = new.answer_id
+      where id = pg_temp.label_answer(23);
     set local session_replication_role = origin;
   end if;
   return new;

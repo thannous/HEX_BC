@@ -19,7 +19,7 @@ export const POSTE_EXCHANGE_SCHEMA_VERSION = "v4";
 // v7: each call's manifest carries the scale the confirmed preparation retained for each page (`page_scales`), and the rule
 // makes a length or a surface measured on such a page a measure on a verifiable scale. v8: measurement_basis repeats the
 // item's basis word for word, the description of the run goes in evidence. Earlier versions stay as stored.
-export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v8";
+export const POSTE_EXCHANGE_PROMPT_VERSION = "takeoff-c-postes-v9";
 
 /**
  * The bounds of one call. A batch holds at most `itemsPerCall` items and `batchBytes` of their entries (an item longer than

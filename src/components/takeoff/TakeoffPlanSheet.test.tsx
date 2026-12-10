@@ -1,0 +1,124 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { PlanSheet } from "@/lib/takeoff/plan-sheet";
+import { TakeoffPlanSheet } from "./TakeoffPlanSheet";
+
+import { TakeoffZoneShown } from "./takeoff-zone-shown";
+
+const { readLine, adopt, refresh, resume } = vi.hoisted(() => ({ readLine: vi.fn(), adopt: vi.fn(), refresh: vi.fn(), resume: vi.fn() }));
+vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ adoptPlanProposalAction: adopt, assumeTakeoffLaunchRequestAction: resume }));
+vi.mock("./useTakeoffPaymentSettings", () => ({ useTakeoffPaymentSettings: () => ({
+  ready: true, choice: { source: "personal_api_key" }, value: { source: "personal_api_key" },
+}) }));
+vi.mock("./TakeoffPaymentFields", () => ({ TakeoffPaymentFields: () => null }));
+vi.mock("@/lib/takeoff/item-table-client", () => ({ fetchItemLine: readLine }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("./useTakeoffActivityFeed", () => ({
+  useTakeoffActivityFeed: () => ({}), useFollowTakeoffActivity: () => {}, viewerOfKey: () => ({}),
+}));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+function openProposal(pages: number[]) {
+  const sheet: PlanSheet = {
+    planSetId: null, revision: 1, objective: "count", predecessor: null, items: [],
+    listRevisionId: null, marker: null, tokenCeiling: 10000, handOffered: false, canPrepare: false,
+    rows: [{ id: "copie", key: "plan-a", name: "Feuille fictive", pages: [], pageCount: 2,
+      confirmed: true, attempts: [], pending: 1, hand: null,
+      proposals: [{ jobId: "job", id: "réponse", itemId: "poste", label: "Robinet", quantity: 3, unit: "u", pages }],
+    }],
+  };
+  render(<TakeoffPlanSheet sheet={sheet} projectId="affaire" viewerKey="membre" canLaunch={false} />);
+  fireEvent.click(screen.getByText("Propositions (1)"));
+  fireEvent.click(screen.getByRole("button", { name: "Retenir cette proposition" }));
+}
+
+const measured = {
+  canReview: true, line: { readings: [
+    { planKey: "plan-a", answer: { answerId: "ancienne", outcome: "measured", quantity: { quantity: 7, unit: "u" },
+      searchedPages: [1, 2], observations: [] } },
+  ], targets: { answers: [{ answerId: "ancienne", entryRevision: 0, decisionRevision: 2, marksRevision: 1 }] } },
+};
+
+it("confirme le total de toutes les pages quand la proposition porte sur une seule", async () => {
+  readLine.mockResolvedValue(measured);
+  adopt.mockResolvedValue({ ok: true, data: "applied" });
+  openProposal([2]);
+  expect(await screen.findByText("Quantité actuelle · 7 u · Pages 1, 2")).toBeVisible();
+  expect(screen.getByText("Quantité proposée · 3 u · Pages 2")).toBeVisible();
+  const confirm = screen.getByRole("button", { name: "Confirmer le total" });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/Total de ce poste sur le plan/), { target: { value: "9" } });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(adopt).toHaveBeenCalledWith({ projectId: "affaire", proposalId: "réponse", retainedId: "ancienne",
+    planTotal: 9, entryRevision: 0, decisionRevision: 2, marksRevision: 1 });
+});
+
+it("préremplit le total du plan entier et demande de recharger un poste qui a changé", async () => {
+  readLine.mockResolvedValue(measured);
+  adopt.mockResolvedValue({ ok: true, data: "stale" });
+  openProposal([1, 2]);
+  expect(await screen.findByLabelText(/Total de ce poste sur le plan/)).toHaveValue("3");
+  fireEvent.click(screen.getByRole("button", { name: "Confirmer le total" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Le poste a changé");
+  expect(screen.queryByRole("button", { name: "Confirmer le total" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Recharger le poste" }));
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it("respecte les droits de saisie au moment de retenir la proposition", async () => {
+  readLine.mockResolvedValue({ canReview: false });
+  openProposal([1, 2]);
+  expect(await screen.findByText("Vous n’avez pas accès à la saisie de ce poste.")).toBeVisible();
+  expect(screen.queryByText(/Quantité à confirmer/)).toBeNull();
+});
+
+it("la mesure manuelle d’un plan analysé suit l’autorisation de l’entreprise", () => {
+  const job = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const sheet: PlanSheet = {
+    planSetId: null, revision: 1, objective: "count", predecessor: job, items: [],
+    listRevisionId: null, marker: null, tokenCeiling: 10000, handOffered: true, canPrepare: false,
+    rows: [{ id: "copie", key: "plan-a", name: "Feuille fictive", pages: [], pageCount: 2,
+      confirmed: true, pending: 0, proposals: [], hand: {state:"analysed",job_id:job,plan_file_id:"copie",plan_key:"plan-a",
+        name:"Feuille fictive",page_count:2,pages:null,reason:null},
+      attempts: [{id:job, createdAt:"2026-10-12", endedAt:null, state:"succeeded", versionId:null, requestId:null,
+        listRevisionId:null,reason:null,revision:1,objective:"count",sendAction:null,itemLabels:[],choices:null,pages:[]}]
+    }],
+  };
+  const display = (data: PlanSheet) => <TakeoffPlanSheet sheet={data} projectId="affaire" viewerKey="membre" canLaunch={false} />;
+  const view = render(display(sheet));
+  expect(screen.getByRole("link", { name: "Mesurer ce plan à la main" })).toHaveAttribute("href",expect.stringContaining(job));
+  view.rerender(display({...sheet, handOffered:false}));
+  expect(screen.queryByText("Mesurer ce plan à la main")).toBeNull();
+  expect(screen.getByRole("link", { name:"Ouvrir le plan" })).toBeVisible();
+});
+
+const fresh: PlanSheet = {
+  planSetId: "jeu", revision: 1, objective: null, predecessor: null, items: [],
+  listRevisionId: null, marker: null, tokenCeiling: 10000, handOffered: false, canPrepare: true,
+  rows: [{ id: "copie", key: "plan-a", name: "Feuille fictive", pages: [], pageCount: 2,
+    confirmed: false, attempts: [], pending: null, hand: null, proposals: [] }],
+};
+
+it("propose de préparer la première lecture et explique les actions en lecture seule", () => {
+  const view = render(<TakeoffPlanSheet sheet={fresh} projectId="affaire" viewerKey="membre" canLaunch />);
+  expect(screen.getByRole("link", { name: "Préparer le métré" })).toHaveAttribute("href", "/dashboard/affaires/affaire?view=takeoff&metreOptions=1#metre");
+  expect(screen.queryByRole("button", { name: "Analyser ce plan" })).toBeNull();
+  view.rerender(<TakeoffPlanSheet sheet={{ ...fresh, rows: [{ ...fresh.rows[0], confirmed: true }] }} projectId="affaire" viewerKey="membre" canLaunch />);
+  expect(screen.getByRole("button", { name: "Analyser ce plan" })).toBeVisible();
+  view.rerender(<TakeoffPlanSheet sheet={{ ...fresh, canPrepare: false }} projectId="affaire" viewerKey="membre" canLaunch={false} />);
+  expect(screen.getByText("La lecture est réservée aux membres habilités.")).toBeVisible();
+});
+
+it("reprend la demande du payeur avec sa clé et laisse la commande à la zone lorsqu’elle est affichée", async () => {
+  const held = { requestId: "demande", action: { kind: "resume" as const, label: "Reprendre avec mon forfait", mandateRevision: 7 },
+    reason: { code: "CHATGPT_NOT_CONNECTED", message: "Forfait ChatGPT non connecté." } };
+  const page = <TakeoffPlanSheet sheet={{ ...fresh, held }} projectId="affaire" viewerKey="membre" canLaunch />;
+  const view = render(page);
+  resume.mockResolvedValue({ ok: true, data: null });
+  fireEvent.click(screen.getByRole("button", { name: "Reprendre avec ma clé API" }));
+  await waitFor(() => expect(resume).toHaveBeenCalledWith({ projectId: "affaire", requestId: "demande", seenRevision: 7,
+    action: "resume", paymentChoice: { source: "personal_api_key" } }));
+  view.rerender(<TakeoffZoneShown.Provider value>{page}</TakeoffZoneShown.Provider>);
+  expect(screen.queryByRole("button", { name: "Reprendre avec ma clé API" })).toBeNull();
+});

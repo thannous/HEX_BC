@@ -28,7 +28,11 @@ import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "@/lib/take
 import { takeoffPaymentChoiceRequired, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
 import { resolveTakeoffPayment, sealTakeoffPayment } from "@/lib/takeoff/payment-server";
 import { itemListReadingTooLarge, sealItemListReading } from "@/lib/takeoff/poste-reading-admission-server";
-import { createTakeoffPreparationSnapshot, scopeForSelectedPlans, TakeoffPreparationNotReadyError, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
+import { planReadingReceipt } from "./plan-reading-receipt-server";
+import { scopePlanReading } from "./plan-reading-scope";
+import type { PlanReadingChoices } from "./plan-reading-choices";
+import { postesAskedBy } from "./poste-reading-bounds";
+import { createTakeoffPreparationSnapshot, TakeoffPreparationNotReadyError, type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
 import { assertConfirmedTakeoffPreparation, confirmedReferenceCoverage } from "@/lib/takeoff/preparation-server";
 import {
@@ -50,7 +54,7 @@ type Context = AuthenticatedTenantContext;
  * and the member chooses which of its other plans to read (`choice`), by a command that names them.
  */
 export type TakeoffRelaunchResult = {
-  outcome: "admitted" | "replayed" | "already_running" | "plans_to_choose"; requestId: string | null; jobId: string | null;
+  outcome: "admitted" | "replayed" | "already_running" | "plans_to_choose" | "stale"; requestId: string | null; jobId: string | null;
   choice?: TakeoffRelaunchChoice;
 };
 
@@ -71,6 +75,8 @@ export async function launchTakeoffRelaunch(input: {
   context: Context; projectId: string; planSetId: string; preparationRevision: number; intentKey: string;
   predecessorJobId: string | null; planFileIds?: string[] | null; host?: string | null;
   paymentChoice?: TakeoffPaymentChoice;
+  choices?: PlanReadingChoices;
+  expectedPlanRequests?: Record<string, string | null>;
 }): Promise<TakeoffRelaunchResult> {
   const { context } = input;
   await assertPreparationProjectAccess(context, input.projectId, true);
@@ -98,7 +104,9 @@ export async function launchTakeoffRelaunch(input: {
   // can have had since (the copies the dossier's replacements of those plans went through). Another selection of plans
   // under the same key is a conflict.
   const commandPlans = await relaunchCommandPlans(service, input);
-  const replay = (planFileIds: string[] | null) => service.rpc("replay_manual_takeoff_plan_request",
+  if (input.choices && !input.planFileIds?.length) throw conflict("Nommez les plans à analyser.");
+  const replay = (planFileIds: string[] | null) => input.choices
+    ? customPlanCommand(service, input) : service.rpc("replay_manual_takeoff_plan_request",
     { ...command, p_plan_file_ids: planFileIds as string[], p_plans_named: Boolean(input.planFileIds?.length) });
   let { data: replayed, error: replayError } = await replay(commandPlans.ids);
   if (replayError?.message === "TAKEOFF_LAUNCH_INTENT_CONFLICT" && commandPlans.derived) {
@@ -108,6 +116,9 @@ export async function launchTakeoffRelaunch(input: {
       ({ data: replayed, error: replayError } = answer);
       break;
     }
+  }
+  if (input.choices && (replayError?.code === "PGRST202" || replayError?.code === "42883")) {
+    throw conflict("La relecture personnalisée sera disponible après la mise à jour de la base.");
   }
   if (replayError) launchError(replayError, "Impossible de relancer le métré.");
   const recorded = (replayed as Array<{ outcome: string; request_id: string; job_id: string | null }> | null)?.[0];
@@ -124,7 +135,7 @@ export async function launchTakeoffRelaunch(input: {
     return launchTakeoffPlanCommand(service, input, command, current?.scope ?? commandPlans.ids, current, commandPlans.names);
   }
   // Plans are named one by one only by one analysis per plan.
-  if (input.planFileIds?.length) {
+  if (input.planFileIds?.length || input.choices) {
     throw new TakeoffError({ status: 422, code: TakeoffErrorCode.VALIDATION_ERROR, retryable: false,
       message: "Une analyse groupée lit tous les plans de sa préparation : relancez-la sans choisir de plans." });
   }
@@ -163,7 +174,8 @@ type RelaunchInput = Parameters<typeof launchTakeoffRelaunch>[0];
 async function relaunchSeal(service: Service, input: RelaunchInput) {
   const { context } = input;
   const snapshot = await assertConfirmedTakeoffPreparation({ context, estimateVersionId: null, projectId: input.projectId,
-    preparationRevision: input.preparationRevision, planSetId: input.planSetId, level: "C", provider: "chatgpt" });
+    preparationRevision: input.preparationRevision, planSetId: input.planSetId, level: "C", provider: "chatgpt",
+    ...(input.choices && { planReading: true }) });
   // The member's own subscription, as pinned at the confirmation of the preparation (its connection included), and the
   // same on this Mac now.
   const explicit = input.paymentChoice
@@ -304,10 +316,9 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   }
   let snapshot: TakeoffPreparationSnapshot;
   try {
-    const sources = confirmed.preparation.sources.map((source) =>
-      source.kind === "plan" && source.active && !scope.includes(source.document_id) ? { ...source, active: false } : source);
+    const preparation = scopePlanReading(confirmed.preparation, scope, input.choices);
     snapshot = createTakeoffPreparationSnapshot({
-      preparation: { ...confirmed.preparation, sources, scope: scopeForSelectedPlans(confirmed.preparation.scope, sources) },
+      preparation, reviewPlanAreas: confirmed.preparation.scope.plan_areas,
       confirmedBy: confirmed.confirmed_by, confirmedAt: confirmed.confirmed_at, revision: confirmed.preparation_revision,
       executionSelection: confirmed.execution_selection, referenceCoverage: confirmed.reference_coverage,
     });
@@ -318,6 +329,7 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
     }
     throw error;
   }
+  if (input.choices) snapshot.plan_reading_choices = input.choices;
   // Read plan by plan, each plan within the page limit of a reading now, on its stored count or its pages counted on its
   // bytes (the count its sizing weighs): a plan past it is named.
   const countedPages = await countUnstoredPlanPages(service, snapshot.preparation.sources);
@@ -335,6 +347,23 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   // A plan read before is one of the plan set now (a plan whose copy and piece left it is not left out by this command,
   // and its removal is not told again); a revision the member set aside in the confirmed preparation stays set aside.
   const order = await relaunchOrder(service, context, input.projectId, true, snapshot);
+  if (input.choices) {
+    const { itemIds, listRevisionId } = input.choices;
+    const revision = order.order.kind === "item_list" ? order.order.list.revision_id : null;
+    const selected = postesAskedBy(order.items, itemIds);
+    if (listRevisionId !== revision || !selected || (itemIds && order.order.kind !== "item_list")) {
+      throw conflict("La liste des postes a changé. Rouvrez la sélection.");
+    }
+    if (order.order.kind === "item_list" && itemIds) {
+      order.items = selected;
+      order.order = { ...order.order, list: { ...order.order.list, asked_item_ids: itemIds } };
+    }
+    for (const source of snapshot.preparation.sources) {
+      const pages = input.choices.pages[source.document_id];
+      const count = source.sealed_page_count ?? source.page_count ?? countedPages.get(source.document_id);
+      if (pages && (!count || pages.some((page) => page > count))) throw conflict("Une page choisie est absente du plan.");
+    }
+  }
   const { manifest: grouped, held } = await relaunchManifest(service, context, input.planSetId, snapshot, config, intent,
     planSetCopiesSetAside(confirmed.preparation.sources, input.planSetId), order.order);
   const reading = new Set(grouped.plans.map((plan) => logicalPlanKey({ id: plan.plan_file_id, intake_document_id: plan.intake_document_id })));
@@ -360,15 +389,19 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   const units = await planUnitJobs(service, { tenantId: context.tenantId, planSetId: input.planSetId, jobKey,
     hostId: owner.execution_host_id, manifest: split });
   const admission = { ...command, p_host: owner.execution_host_id, p_selection: snapshot.execution_selection as unknown as Json,
-    p_manifest: units.manifest as unknown as Json, p_snapshot: snapshot as unknown as Json, p_module_default: takeoffModuleDefault() };
+    p_manifest: { ...units.manifest, ...(input.choices && { plan_reading_choices: input.choices }) } as unknown as Json, p_snapshot: snapshot as unknown as Json, p_module_default: takeoffModuleDefault() };
   const checkCopies = () => checkCurrentCommandCopies(service, input, scope, confirmed);
   // A new named relaunch can only spend on the exact copies the member selected.
   // Replay was resolved first and an older unnamed command can still resolve its replacement copies.
   if (input.predecessorJobId && input.planFileIds?.length) await checkCopies();
+  if (!input.choices && input.predecessorJobId && order.order.kind === "item_list") {
+    await planReadingReceipt(service, context, input.projectId, input.intentKey);
+  }
   await sealTakeoffPayment({ ...context, projectId: input.projectId }, payment, service);
   // A first analysis that names no plan keeps M4's identity (every plan of the preparation), its units as its jobs; a
   // command naming plans, its own.
-  const { data, error } = named
+  const { data, error } = input.choices
+    ? await customPlanCommand(service, input, { ...admission, p_jobs: units.jobs }) : named
     ? await service.rpc("launch_manual_takeoff_plan_request", { ...admission, p_plan_file_ids: named, p_jobs: units.jobs as unknown as Json } as never)
     : await service.rpc("launch_manual_takeoff_request", { ...admission, p_job: units.jobs as unknown as Json } as never);
   if (error?.message === "TAKEOFF_LAUNCH_PLAN_COPY_STALE") await checkCopies();
@@ -379,4 +412,22 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
     await dispatchLaunchRequestJobs({ jobIds: units.jobs.map((job) => job.id), host: input.host ?? null });
   }
   return { outcome: row.outcome as TakeoffRelaunchResult["outcome"], requestId: row.request_id, jobId: row.job_id };
+}
+
+/** Recover a lost response by its original key. This read has no admission payload and cannot dispatch a job. */
+export async function readPlanReadingReceipt(context: Context, projectId: string, intentKey: string) {
+  await assertPreparationProjectAccess(context, projectId, true);
+  return planReadingReceipt(createServiceRoleClient(), context, projectId, intentKey);
+}
+
+/** The receipt binds the member's choices as well as the plan copies, list revision and payment they saw. */
+function customPlanCommand(service: Service, input: RelaunchInput, payload?: Record<string, unknown>) {
+  return service.rpc("custom_takeoff_plan_command", {
+    p_tenant_id: input.context.tenantId, p_project_id: input.projectId, p_actor: input.context.userId,
+    p_intent_key: input.intentKey,
+    p_command: { planSetId: input.planSetId, preparationRevision: input.preparationRevision,
+      predecessorJobId: input.predecessorJobId, planFileIds: [...new Set(input.planFileIds)].sort(),
+      expectedPlanRequests: input.expectedPlanRequests, choices: input.choices, payment: input.paymentChoice } as Json,
+    ...(payload && { p_payload: payload as Json }),
+  });
 }

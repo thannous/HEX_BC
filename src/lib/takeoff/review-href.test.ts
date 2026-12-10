@@ -52,6 +52,12 @@ describe("takeoffDpgfExceptionsHref", () => {
 describe("contextual plan review", () => {
   const selectionKey = `request:${VERSION_ID}`;
 
+  it("keeps the PDF selected when opening and returning from a grouped reading", () => {
+    const url = new URL(planReviewHref({...ids, selectionKey, returnQuery:"view=takeoff", file:{id:LINE_ID,name:"Feuille Ouest.pdf"}}), "http://localhost");
+    expect(url.searchParams.get("planLu")).toBe(LINE_ID);
+    expect(url.searchParams.get("nomPlanLu")).toBe("Feuille Ouest.pdf");
+    expect(readPlanReviewContext(PROJECT_ID, JOB_ID, url.searchParams)?.returnHref).toContain(`copieSuivie=${LINE_ID}`);
+  });
   it("returns to the same affaire and preserves the embedded follow-up filters", () => {
     const url = new URL(planReviewHref({ ...ids, selectionKey, itemId: LINE_ID,
       returnQuery: "view=takeoff&metreDetails=1&status=action_required&tab=jobs&offset=20&next=https%3A%2F%2Fexample.org&launch=1" }), "http://localhost");

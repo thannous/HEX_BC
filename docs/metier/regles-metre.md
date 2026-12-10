@@ -151,13 +151,17 @@ La rubrique « Liaisons verticales » des métrés de l’affaire regroupe les c
 
 ### Plan de repérage
 
-Dans « Liaisons verticales », ouvrez « Plan de repérage ». Choisissez la feuille de référence du bâtiment. Une feuille utilisée pour plusieurs niveaux partage le même calage. La position d’un repère appartient au cadre du bâtiment.
+Dans « Liaisons verticales » → « Plan de repérage », choisissez la feuille de référence. Une feuille commune à plusieurs niveaux garde son calage. Les repères suivent le cadre du bâtiment.
 
-La proposition automatique compare les textes et les traits du bâti des deux PDF à une échelle connue. Elle propose une translation. L’écart et le nombre de correspondances accompagnent le calage présumé. Vous pouvez le voir en transparence avant de le valider. Pour une rotation, une différence de dessin ou une échelle inconnue, pointez A et B sur les deux feuilles puis contrôlez l’écart en C. Un écart d’échelle supérieur à 2 % est signalé.
+À échelle connue, MergeOne compare textes et traits des deux PDF et propose une translation. Vérifiez l’écart, le nombre de correspondances et la superposition, puis validez. En cas de rotation, de dessin différent ou d’échelle inconnue, pointez A et B sur chaque feuille et contrôlez l’écart en C. Un écart d’échelle supérieur à 2 % est signalé.
 
-Choisissez une verticale et posez son repère sur une feuille validée. Les autres niveaux traversés proposent la position en pointillés. Confirmez-la, choisissez une position quand les sources divergent ou cliquez ailleurs pour signaler un dévoiement. Seul un geste explicite enregistre un repère. La pose manuelle et la propagation préservent les quantités de la rubrique.
+Posez le repère d’une verticale sur une feuille validée. Aux autres niveaux traversés, confirmez les pointillés, arbitrez les positions divergentes ou pointez un dévoiement. Chaque repère exige confirmation et préserve les quantités.
 
-Un nouvel indice demande un nouveau calage sur une feuille validée. Les positions restent dans le cadre. Le retrait de la feuille de référence conserve une référence historique. Renommer un bâtiment rend orphelins ses autres calages et peut laisser des repères à replacer. « Recommencer le calage du bâtiment » indique combien de calages et de repères seront retirés avant de demander confirmation.
+Un nouvel indice se recale sur une feuille validée. Les positions restent dans le cadre. La référence retirée figure en historique. Renommer le bâtiment laisse ses autres calages orphelins et peut laisser des repères à replacer. « Recommencer le calage du bâtiment » dénombre les calages et repères à retirer avant confirmation.
+
+## Décider après une relecture
+
+Saisies, quantités retenues, repères et tracés sont conservés. Un poste neuf ou ouvert à la main sans mesure reçoit sa première lecture. **Retenir cette proposition** montre les mesures et leurs pages. Le chiffreur confirme le total du plan entier. L’ancienne réponse reste dans l’historique.
 
 **Détecter les verticales.** Sur le plan de repérage, le chiffreur lance la lecture du niveau courant ou de toutes les feuilles validées du bâtiment. Les flèches obliques et leur libellé, ainsi que les anneaux avec croisillon, proposent des passages en pointillé. Une flèche en couleur est admise. Un libellé absent, partagé avec une conduite horizontale ou placé du côté de la pointe demande vérification. Pour un scan, le repérage reste manuel.
 

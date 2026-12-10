@@ -524,6 +524,15 @@ describe("TakeoffVectorViewer, the middle button", () => {
   });
 });
 
+it("ne propose que les pages du PDF ouvert depuis la ligne d’une lecture groupée", async () => {
+  stubFetch({pages:[page(1, FILE_A, 1, "Est.pdf"), page(2, FILE_B, 1, "Ouest.pdf"), page(3, FILE_B, 2, "Ouest.pdf")],
+    source_download_url: null}, {});
+  render(<TakeoffVectorViewer jobId={JOB} planSetId={PLAN_SET} sourcePlanFileId={FILE_B} sourceName="Ouest.pdf" />);
+  expect(await screen.findByRole("option", {name: "Ouest.pdf · page 1"})).toBeInTheDocument();
+  expect(screen.getByRole("option", {name: "Ouest.pdf · page 2"})).toBeInTheDocument();
+  expect(screen.queryByRole("option", {name: /Est.pdf/})).toBeNull();
+});
+
 it("opens the caller’s source reader when the vector payload is too large", async () => {
   vi.stubGlobal("fetch", async () => new Response(null, { status: 413 }));
   render(<TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={2} sourceName="P-202.pdf"

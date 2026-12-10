@@ -28,12 +28,11 @@ import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
 import { fetchItemLine } from "@/lib/takeoff/item-table-client";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import { PLAN_REVIEW_RETURN_JOB, planReviewHref, readPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
-import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request";
 import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { cn } from "@/lib/utils";
 
-import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
+import { WaitingReading } from "./WaitingReading";
 import { shownTakeoffReading, takeoffReadings, type StandaloneJob, type TakeoffReading } from "./TakeoffAnalysisOverviewReadings";
 import { TakeoffLaunchCancelControl } from "./TakeoffLaunchCancelControl";
 import { TakeoffPlanReviewChooser } from "./TakeoffPlanReviewChooser";
@@ -484,37 +483,6 @@ function preparedFacts(projectId: string, prepared: TakeoffAnalysisPreparation) 
   });
 }
 
-/**
- * A reading that has not started: why it waits and, where the page shows the request through this card alone, the gesture
- * that starts it (« Reprendre », « Prendre en charge »), so that the member does not have to look for it in the estimate.
- * Beside a gesture that reads « avec ma clé API », the reason names no plan to resume with.
- */
-function WaitingReading({ projectId, analysis, waiting, onRequestChanged, cancel }: {
-  projectId: string; analysis: TakeoffReading; waiting: string | null; onRequestChanged?: () => void;
-  /** « Annuler ce lancement », for a member who may cancel it. */
-  cancel?: ReactNode;
-}) {
-  const [viaKey, setViaKey] = useState(false);
-  const held = onRequestChanged ? analysis.held : undefined;
-  const action = held?.action;
-  const assumes = action && (action.kind === "take_on" || action.kind === "resume") && action.label ? { kind: action.kind, label: action.label } : null;
-  // The request's own reason first, read with its gesture: the settings' sentence may still be the one of before a gesture.
-  const reason = (assumes && viaKey ? describeTakeoffLaunchReasonWithKey(held?.reason?.code) : null) ?? held?.reason?.message ?? waiting;
-  return (
-    <div className="takeoff-reading-figure">
-      <p className="takeoff-reading-legend" role="status">{reason ?? "La lecture n’a pas encore démarré."}</p>
-      {action && assumes && onRequestChanged ? (
-        <TakeoffAssumeControls key={`${analysis.id}:${action.mandateRevision}`} projectId={projectId} requestId={analysis.id}
-          revision={action.mandateRevision} action={assumes.kind} label={assumes.label} busyLabel="Enregistrement…"
-          className="pointer-coarse:min-h-11" onChanged={onRequestChanged} onSource={setViaKey} />
-      ) : action?.kind === "open_mac" ? (
-        <p className="takeoff-reading-legend">Ouvrez MergeOne sur le Mac connecté pour reprendre ce métré avec votre forfait.</p>
-      ) : null}
-      {cancel}
-    </div>
-  );
-}
-
 function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads, settings, query, pilotage, error, reread,
   onChanged, onRequestChanged }: {
   projectId: string; viewerKey: string; analysis: TakeoffReading; canManageTemplate: boolean; reviewLeads: boolean;
@@ -539,7 +507,7 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
         query={query} leads={reviewLeads} /> : prepared || (onRequestChanged && analysis.held) ? (
         // Not started: why it waits, where the reading's progress will be, and its cancel for a member who may. A request
         // held for a member says so with its gesture whether or not its preparation was read.
-        <WaitingReading projectId={projectId} analysis={analysis} waiting={prepared?.waiting ?? null} onRequestChanged={onRequestChanged}
+        <WaitingReading projectId={projectId} requestId={analysis.id} held={analysis.held} waiting={prepared?.waiting ?? null} onRequestChanged={onRequestChanged}
           cancel={prepared?.canCancel && analysis.kind === "request" ? <TakeoffLaunchCancelControl projectId={projectId}
             requestId={analysis.id} className="justify-self-start" onCanceled={() => { reread(); onChanged?.(); }} /> : null} />
       ) : <ReviewProgress analysis={analysis} review={settings?.review ?? null} />}

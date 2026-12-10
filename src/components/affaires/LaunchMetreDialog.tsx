@@ -455,6 +455,10 @@ function LaunchMetreDialogContent({
     // plans the member ticks are sent as ticked: an unanswered command of other content (another tab's) is never sent in
     // their place. Setting it aside sends nothing. A new click confirms the selection then on screen.
     const outstanding = readOutstandingTakeoffLaunch(launchScope);
+    if (outstanding?.planReading) {
+      setOtherTabCommand(outstanding);
+      return;
+    }
     if (outstanding && ((planFileIds?.length || outstanding.planFileIds) && !isSameTakeoffLaunch(outstanding, content)
       || outstanding.paymentFingerprint !== content.paymentFingerprint)) {
       setOtherTabCommand(outstanding);
@@ -716,6 +720,8 @@ function LaunchMetreDialogContent({
               {otherTabCommand && (
                 <Alert variant="warning">
                   <AlertDescription>
+                    {otherTabCommand.planReading ? <>Une lecture de plan attend son reçu. Rouvrez ce plan dans les{" "}
+                      <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff`}>Métrés</Link> pour retrouver la demande.</> : <>
                     Un lancement envoyé depuis un autre onglet attend encore sa réponse. Mettez-le de côté,
                     puis confirmez les plans que vous souhaitez lancer.
                     <Button type="button" variant="ghost" size="sm" disabled={pageNavigating || isSubmitting} onClick={() => {
@@ -723,7 +729,7 @@ function LaunchMetreDialogContent({
                       setOtherTabCommand(null);
                     }}>
                       Le mettre de côté
-                    </Button>
+                    </Button></>}
                   </AlertDescription>
                 </Alert>
               )}

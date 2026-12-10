@@ -242,6 +242,7 @@ test("POSTE-PORTEE08 chaque valeur sur son plan, même avec une lecture mesurée
       name, pdf: await fictionalSendPlanPdf(name), measures: { [labels[index]]: { quantity: 1, page: 2 } },
     }))) });
   await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+  await expect(ui.screen.getByRole("table","Plans du métré",{exact:true})).toBeVisible();
   for (const [index, item] of labels.entries()) {
     await ui.screen.getByRole("textbox", `Quantité saisie pour « ${item} »`).fill(String(index + 2));
   }

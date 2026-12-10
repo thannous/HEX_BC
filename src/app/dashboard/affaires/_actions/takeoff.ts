@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
+import { mapSupabaseError } from "@/lib/http/api-response";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { getConfirmedTakeoffExecutionOwner, requireDetailedTakeoffProcessing } from "@/lib/ai/chatgpt-takeoff";
 import { duplicateEstimateVersion } from "@/lib/estimates/version-variant-server";
@@ -23,6 +24,8 @@ import { cancelTakeoffLaunchRequest } from "@/lib/takeoff/launch-cancel-server";
 import { takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffPaymentMatches, readTakeoffPaymentOptions } from "@/lib/takeoff/payment-server";
 import { takeoffPaymentSettingsChanged, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
+import { planReadingChoicesSchema } from "@/lib/takeoff/plan-reading-choices";
+import { readPlanReadingReceipt } from "@/lib/takeoff/relaunch-command-server";
 import { readRelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
 
 // Identifiers are compared as text by the replay of a launch (its copy receipt is JSON): one spelling, lower case.
@@ -194,6 +197,8 @@ const relaunchTakeoffSchema = z.object({
   predecessorJobId: uuidSchema.nullable(),
   /** One analysis per plan (lot 3): the plans it reads; by default the plans of the analysis it replaces. */
   planFileIds: z.array(uuidSchema).min(1).max(20).nullish(),
+  choices: planReadingChoicesSchema.optional(),
+  expectedPlanRequests: z.record(uuidSchema, uuidSchema.nullable()).optional(),
   paymentChoice: takeoffPaymentChoiceSchema.optional(),
 });
 const readTakeoffPaymentOptionsSchema = z.object({
@@ -253,6 +258,11 @@ export async function assumeTakeoffLaunchRequestAction(input: z.input<typeof ass
 }
 
 /** A relaunch from the takeoff's options: a new request and a new job, on the subscription of the member who clicks. */
+export async function readPlanReadingReceiptAction(projectId: string, intentKey: string) {
+  return runSafeTakeoffAction(async () => readPlanReadingReceipt(await getAuthenticatedContext(),
+    uuidSchema.parse(projectId), uuidSchema.parse(intentKey)), "Impossible de retrouver le reçu de lecture.");
+}
+
 export async function relaunchTakeoffAction(input: z.input<typeof relaunchTakeoffSchema>) {
   return runSafeTakeoffAction(async () => {
     const parsed = relaunchTakeoffSchema.parse(input);
@@ -286,4 +296,25 @@ export async function cancelTakeoffLaunchRequestAction(input: z.input<typeof sto
     revalidatePath(`/dashboard/affaires/${parsed.projectId}/takeoff`);
     return result;
   }, "Impossible d'annuler le lancement du métré. Rechargez l'affaire avant de réessayer.");
+}
+
+const adoptProposalSchema = z.object({
+  projectId: uuidSchema, proposalId: uuidSchema, retainedId: uuidSchema,
+  entryRevision: z.number().int().nonnegative(), decisionRevision: z.number().int().nonnegative(),
+  marksRevision: z.number().int().nonnegative(), planTotal: z.number().positive().lt(1_000_000_000),
+});
+
+export async function adoptPlanProposalAction(input: z.input<typeof adoptProposalSchema>) {
+  return runSafeTakeoffAction(async () => {
+    const command = adoptProposalSchema.parse(input);
+    const { supabase, tenantId } = await getAuthenticatedContext();
+    const { data, error } = await supabase.rpc("adopt_takeoff_plan_proposal", {
+      p_tenant_id: tenantId, p_project_id: command.projectId, p_proposal_id: command.proposalId,
+      p_retained_id: command.retainedId, p_entry_revision: command.entryRevision,
+      p_decision_revision: command.decisionRevision, p_marks_revision: command.marksRevision,
+      p_plan_total: command.planTotal,
+    });
+    if (error) throw mapSupabaseError(error, "Impossible de retenir cette proposition.");
+    return z.enum(["applied", "stale"]).parse(data);
+  }, "Impossible de retenir cette proposition.");
 }
