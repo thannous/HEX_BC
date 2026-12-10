@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { ApiError, unprocessableEntity } from "@/lib/http/api-response";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import { pageIdentity, type Page } from "@/lib/takeoff/reperage/model";
@@ -78,5 +79,26 @@ export async function writeReperage(
     const { error } = result;
     if (error) throw writeError(error);
     return readReperage(project, ctx);
+  });
+}
+
+export async function confirmDetectedVerticals(project: string, ops: Json) {
+  return runReperageAction(async () => {
+    const ctx = await getAuthenticatedContext();
+    const { error } = await ctx.supabase.rpc("confirm_takeoff_detected_verticals", {
+      p_project_id: z.uuid().parse(project),
+      p_ops: ops,
+    });
+    if (error?.code === "PGRST202")
+      throw new ApiError({
+        status: 503,
+        code: "SCHEMA_REQUIRED",
+        message: "La confirmation des verticales détectées est temporairement indisponible.",
+      });
+    if (error?.message === "REPERAGE_ALLOWANCE_EXISTS" || error?.message === "REPERAGE_ROUTE")
+      throw unprocessableEntity(
+        "Un tronçon de la rubrique occupe déjà cet intervalle ou porte un complément. Vérifiez-le dans la rubrique.",
+      );
+    if (error) throw writeError(error);
   });
 }

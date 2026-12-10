@@ -6,7 +6,12 @@ import type { RepereViewer } from "./RepereViewer";
 import { candidates, type Calage, type Reperage } from "@/lib/takeoff/reperage/model";
 import { PlanDeReperage } from "./PlanDeReperage";
 
-const actions = vi.hoisted(() => ({ loadReperage: vi.fn(), writeReperage: vi.fn(), inspectReperageSheet: vi.fn() }));
+const actions = vi.hoisted(() => ({
+  confirmDetectedVerticals: vi.fn(),
+  loadReperage: vi.fn(),
+  writeReperage: vi.fn(),
+  inspectReperageSheet: vi.fn(),
+}));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-reperage", () => actions);
 vi.mock("./RepereViewer", async () => {
   const { useEffect } = await import("react");
@@ -122,7 +127,11 @@ it("n’écrit qu’au clic, recharge sur conflit et exige un nouveau clic", asy
   actions.loadReperage.mockResolvedValue({ ok: true, data });
   actions.writeReperage.mockResolvedValue({
     ok: false,
-    error: { status: 409, code: "REPERAGE_CONFLICT", message: "Le repérage a changé entre-temps." },
+    error: {
+      status: 409,
+      code: "REPERAGE_CONFLICT",
+      message: "Le repérage a changé entre-temps.",
+    },
   });
   render(<PlanDeReperage project="p" initial={data} />);
   await user.click(screen.getByRole("button", { name: /Feuille 2/ }));
@@ -217,3 +226,51 @@ it.each(["TIMEOUT", "VECTOR_UNAVAILABLE"])(
     );
   },
 );
+it("la détection est éphémère, rien ne s’enregistre en cochant tout ou en rechargeant", async () => {
+  const data = structuredClone(base()),
+    user = userEvent.setup();
+  const c = data.calages[0];
+  c.id = "8ef0c521-7aca-4bf8-94b6-ae6d53634da6";
+  const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        data: {
+          status: "vector",
+          calage: { id: c.id, revision: c.revision },
+          frame: { id: c.id, revision: c.revision },
+          register_revision: data.register_revision,
+          stack_revision: data.stack_revision,
+          candidates: [
+            {
+              point: { x: 10, y: 15 },
+              framePoint: { x: 10, y: 15 },
+              kind: "arrow",
+              label: "EP.2",
+              nature: "EP",
+              number: "2",
+              diameter: null,
+              material: null,
+              warning: null,
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  try {
+    const view = render(<PlanDeReperage project="affaire" initial={data} />);
+    await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
+    const box = await screen.findByRole("checkbox", {
+      name: "Sélectionner EP.2",
+    });
+    expect(box).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Tout cocher" }));
+    expect(box).toBeChecked();
+    view.unmount();
+    render(<PlanDeReperage project="affaire" initial={data} />);
+    expect(screen.queryByRole("checkbox", { name: "Sélectionner EP.2" })).toBeNull();
+    expect(actions.confirmDetectedVerticals).not.toHaveBeenCalled();
+  } finally {
+    f.mockRestore();
+  }
+});

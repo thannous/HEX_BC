@@ -159,6 +159,12 @@ Choisissez une verticale et posez son repère sur une feuille validée. Les autr
 
 Un nouvel indice demande un nouveau calage sur une feuille validée. Les positions restent dans le cadre. Le retrait de la feuille de référence conserve une référence historique. Renommer un bâtiment rend orphelins ses autres calages et peut laisser des repères à replacer. « Recommencer le calage du bâtiment » indique combien de calages et de repères seront retirés avant de demander confirmation.
 
+**Détecter les verticales.** Sur le plan de repérage, le chiffreur lance la lecture du niveau courant ou de toutes les feuilles validées du bâtiment. Les flèches obliques et leur libellé, ainsi que les anneaux avec croisillon, proposent des passages en pointillé. Une flèche en couleur est admise. Un libellé absent, partagé avec une conduite horizontale ou placé du côté de la pointe demande vérification. Pour un scan, le repérage reste manuel.
+
+Sur deux niveaux consécutifs, un seul voisin de même nature et de numéro compatible peut prolonger la liaison jusqu’à 0,50 m. De 0,50 m exclu à 3 m inclus, il faut aussi le même numéro lu. L’écart horizontal donne le complément proposé du tronçon. Deux coudes par dévoiement figurent dans sa note modifiable, à compter séparément du ratio des raccords. Le tracé réel peut être plus long que cette distance à vol d’oiseau. Une échelle inconnue ou des voisins ambigus laissent les passages séparés.
+
+Rien n’est coché d’office. Le chiffreur peut ignorer un passage, choisir une nature inconnue, rattacher une proposition ou ajouter explicitement une sélection. Un rechargement efface les propositions. La confirmation enregistre ensemble les repères et le tronçon entre les niveaux extrêmes. Un seul niveau donne un repère sans longueur. Les prises palières et les autres ouvrages attachés aux traversées restent à traiter dans un lot suivant.
+
 ## Règles à couvrir par des tests
 
 - La confirmation de structure atteste le même ensemble ordonné de lignes pendant une réécriture, y compris pour un import historique.
