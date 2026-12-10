@@ -84,6 +84,8 @@ niveaux et leur altitude. Elle ne change pas ce que le lancement du métré atte
   pas lue. La hauteur entre deux niveaux est affichée, jamais enregistrée, et
   seulement dans un même référentiel.
 
+Après avoir lié les feuilles aux niveaux, ouvrez le [plan de repérage des liaisons verticales](regles-metre.md#plan-de-repérage) pour les caler et positionner les verticales.
+
 ## Reprise après duplication
 
 Examiner un brouillon supplémentaire laissé sans analyse après une

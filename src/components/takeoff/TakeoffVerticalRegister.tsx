@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { ClipboardCopy, CopyPlus, Plus, Trash2 } from "lucide-react";
 
@@ -61,7 +61,7 @@ function plural(count: number, one: string, many: string) {
  * shows its calculation; the totals (per gaine, then for the affaire) say how many tronçons they leave out and why, and
  * copy as a table. Saved as a whole (« Enregistrer les liaisons verticales »); leaving with changes asks first.
  */
-export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ projectId: string; initial: StoredVerticalRegister & { can_write: boolean } }>) {
+export function TakeoffVerticalRegister({ projectId, initial, markCounts }: Readonly<{ projectId: string; markCounts?: Record<string,number>; initial: StoredVerticalRegister & { can_write: boolean } }>) {
   const id = useId();
   const [levels, setLevels] = useState<VerticalLevel[]>(initial.levels);
   const [register, setRegister] = useState<EditableRegister>(() => editableRegister(initial));
@@ -293,7 +293,10 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
                   : "Elle ne contient aucune liaison. Rien n’est enregistré avant « Enregistrer les liaisons verticales »." })} />}
           </div>
           {!verticals.length && <p className="text-muted-foreground">Aucune liaison dans cette gaine.</p>}
-          {verticals.map((vertical) => <VerticalBlock key={vertical.key} id={id} vertical={vertical} register={register} options={options} byId={byId}
+          {verticals.map((vertical) => <Fragment key={vertical.key}>
+            {markCounts && vertical.id && <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales/reperage?vertical=${vertical.id}`}>
+              {verticalName(vertical)} · Repérée sur {markCounts[vertical.id]??0} niveau{(markCounts[vertical.id]??0)>1?"x":""}</Link>}
+            <VerticalBlock id={id} vertical={vertical} register={register} options={options} byId={byId}
             manyBuildings={manyBuildings} readOnly={readOnly} locked={locked} texts={texts} route={quantities.verticals.get(vertical.key)?.route ?? null}
             refused={refused.has(vertical.key)}
             runs={quantities.verticals.get(vertical.key)?.runs ?? []}
@@ -302,7 +305,7 @@ export function TakeoffVerticalRegister({ projectId, initial }: Readonly<{ proje
             onRemove={() => askRemoval({ kind: "vertical", key: vertical.key, title: `Supprimer la liaison ${verticalName(vertical)} ?`,
               description: `${vertical.runs.length > 1 ? `Ses ${vertical.runs.length} tronçons sont supprimés avec elle.` : vertical.runs.length ? "Son tronçon est supprimé avec elle." : "Elle n’a aucun tronçon."} Rien n’est enregistré avant « Enregistrer les liaisons verticales ».` })}
             onRun={(key, change) => changeRun(vertical, key, change)}
-            onMetres={(run, field, text) => typeMetres(vertical, run, field, text)} />)}
+            onMetres={(run, field, text) => typeMetres(vertical, run, field, text)} /></Fragment>)}
           {lines.length > 0 && <QuantityLines label={`Sous-total ${title}`} lines={lines} />}
         </section>;
       })}
