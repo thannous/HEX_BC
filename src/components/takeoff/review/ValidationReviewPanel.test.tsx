@@ -187,7 +187,6 @@ describe("ValidationReviewPanel", () => {
     expect(within(row).queryByTitle(refusal)).toBeNull();
   });
 
-  // The same review: « Revoir les écarts DPGF » had moved to the end of the aside, under both tables below 64rem.
   // N80, written before the fix: a free reading's lines arrive excluded « à vérifier ». « Réintégrer » included the line,
   // which then needed only its validation: the exceptions list stayed on « À traiter d'abord » and listed nothing.
   it("lists a reintegrated line that needs only its validation, the filter following when nothing is a priority", () => {
@@ -235,6 +234,25 @@ describe("ValidationReviewPanel", () => {
       .toBeVisible();
   });
 
+  it("keeps the first reintegrated line in view when a second one is a priority", () => {
+    const excluded = { is_verified: false, verified_at: null, verified_by: null, is_excluded: true, exclusion_reason: "À vérifier" };
+    const first = makeItem({ id: "free-a", designation: "Gaine 500x250", ...excluded });
+    const second = makeItem({ id: "free-b", designation: "Bouche sans preuve", evidence: null, ...excluded });
+    const included = (item: ReviewItem) => ({ ...item, is_excluded: false, exclusion_reason: null });
+    const { rerender } = render(<ValidationReviewPanel items={[first, second]} onIncludeItem={vi.fn()} />);
+    const reinstate = (designation: string) => fireEvent.click(within(within(screen.getByRole("table", { name: "Items exclus" }))
+      .getByRole("row", { name: designation })).getByRole("button", { name: "Réintégrer" }));
+    reinstate("Gaine 500x250");
+    rerender(<ValidationReviewPanel items={[included(first), second]} onIncludeItem={vi.fn()} />);
+    reinstate("Bouche sans preuve");
+    rerender(<ValidationReviewPanel items={[included(first), included(second)]} onIncludeItem={vi.fn()} />);
+
+    const exceptions = screen.getByRole("table", { name: "Exceptions à traiter" });
+    expect(within(exceptions).getByRole("row", { name: "Gaine 500x250" })).toBeVisible();
+    expect(within(exceptions).getByRole("row", { name: "Bouche sans preuve" })).toBeVisible();
+  });
+
+  // The same review: « Revoir les écarts DPGF » had moved to the end of the aside, under both tables below 64rem.
   it("offers the DPGF gaps before the tables of lines", () => {
     render(
       <ValidationReviewPanel

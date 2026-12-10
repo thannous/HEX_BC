@@ -333,7 +333,7 @@ export function EvidencePanel({
             </p>
           </section>
 
-          {/* The figure the proof stands for, as the line will be sent: what « Valider cet item » signs. */}
+          {/* The figure the proof stands for, what « Valider cet item » signs: read as the item table reads it (3 decimals). */}
           <section aria-labelledby={quantityHeadingId}>
             <h3 id={quantityHeadingId} className="review-subtitle">Quantité</h3>
             <p className="typo-data text-sm text-foreground">{formatItemQuantity(item.quantity, item.unit)}</p>

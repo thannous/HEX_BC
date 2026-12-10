@@ -238,15 +238,15 @@ export function ValidationReviewPanel({
     [flaggedItems, filter]
   );
 
-  // « Réintégrer » keeps the line in view: when the filter that will apply once it is included would not list it, the
-  // list shows every signal. The line is read as the review will hold it (editReviewItem: included, its validation
-  // withdrawn with the content change).
+  // « Réintégrer » keeps the line in view: the list shows every signal when the filter in use would not list it, and it
+  // stays on « Tous les signaux » when that is the default, so a later priority line never switches it back to « À
+  // traiter d'abord » and hides a line reintegrated before it. The line is read as the review will hold it
+  // (editReviewItem: included, its validation withdrawn with the content change).
   const includeItem = onIncludeItem ? (itemId: string) => {
     const item = items.find((candidate) => candidate.id === itemId);
     if (item?.is_excluded) {
       const [included] = flagItems([editReviewItem(item, { is_excluded: false, exclusion_reason: null })], requiresLocalizedProof);
-      const nextFilter = chosenFilter ?? (hasPriority || (included && matchesFilter(included, "priority")) ? "priority" : "all");
-      if (included && !matchesFilter(included, nextFilter)) setChosenFilter("all");
+      if (filter === "all" || (included && !matchesFilter(included, filter))) setChosenFilter("all");
     }
     onIncludeItem(itemId);
   } : undefined;
