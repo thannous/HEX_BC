@@ -85,11 +85,11 @@ function marksOf(shown: Array<{ x: number; y: number; state: string }> = [], opt
   return { addAt, value: value as unknown as CountMarksContextValue };
 }
 
-function mount(client: PlanShapesClient, options: { unit?: string; marks?: CountMarksContextValue } = {}) {
+function mount(client: PlanShapesClient, options: { unit?: string; marks?: CountMarksContextValue; rail?: boolean } = {}) {
   const content = (
     <div data-workspace="">
       <PlanShapesScope projectId={PROJECT} target={{ ...target, unit: options.unit ?? target.unit }} page={1} client={client}>
-        <WorkspaceToolbar label="Outils du plan"><PlanShapesToolButton /></WorkspaceToolbar>
+        <WorkspaceToolbar label="Outils du plan"><PlanShapesToolButton rail={options.rail} /></WorkspaceToolbar>
         <PlanShapesCard />
         <PlanShapesLayer frame={frame()} />
         <PlanShapeLinkWindow projectId={PROJECT} canReview createJob={null} />
@@ -259,6 +259,15 @@ describe("the shapes of the plan", () => {
     expect(dimmed).toHaveAttribute("aria-disabled", "true");
     fireEvent.keyDown(document.body, { key: "f" });
     expect(screen.queryByTestId("formes-surface")).toBeNull();
+  });
+
+  it("stands in the rail right after its mark, dimmed or not: the tool's card finds it there to stand beside it", async () => {
+    const mark = () => document.querySelector("[data-plan-shapes-tool]")?.nextElementSibling;
+    const shown = mount(double().client, { rail: true });
+    expect(mark()).toBe(await tool());
+    shown.unmount();
+    mount(double({ edit: { allowed: false, reason: "forbidden" } }).client, { rail: true });
+    expect(mark()).toBe(await toolbar().findByRole("button", { name: /^Forme · Lecture seule/ }));
   });
 
   it("chooses the kind of shape and the look of its line in the tool's menu, without turning it on", async () => {

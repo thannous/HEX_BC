@@ -224,7 +224,7 @@ describe("the plan moved by bursts of events", () => {
 
   it("settles spaced wheel notches and repaints the PDF without rendering the poste panels", async () => {
     const renderWorkspace = vi.fn(() => <WithItemPlan>{(plan) => <ItemDetailPlanFrame plan={plan} />}</WithItemPlan>);
-    render(<ItemDetailPlanHost shown searchOpen={false} onOpenSearch={() => undefined} options={{ resolution: ready,
+    render(<ItemDetailPlanHost shown options={{ resolution: ready,
       page: 7, pagesOfInterest: [7], emptyMessage: "Aucun plan." }}>{renderWorkspace}</ItemDetailPlanHost>);
     await settle();
     await nextFrame();

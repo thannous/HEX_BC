@@ -39,7 +39,7 @@ export default async function AffaireVerticalLinksPage({ params }: Props) {
         parents={[{ label: "Métrés", href: affaireTakeoffZoneHref(projectId) }]}
         facts="Chutes, colonnes et gaines techniques : longueurs et dalles traversées, calculées sur les niveaux du bâtiment." />
       {reperage && <Link className="underline" href={`/dashboard/affaires/${projectId}/takeoff/liaisons-verticales/reperage`}>Plan de repérage</Link>}
-      <TakeoffVerticalRegister markCounts={reperage ? counts : undefined} key={`${register.revision}:${register.stack_revision}`} projectId={projectId} initial={register} />
+      <TakeoffVerticalRegister projectName={project.name} markCounts={reperage ? counts : undefined} key={`${register.revision}:${register.stack_revision}`} projectId={projectId} initial={register} />
     </div>
   );
 }

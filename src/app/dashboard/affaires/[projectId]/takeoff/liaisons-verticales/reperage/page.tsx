@@ -31,7 +31,7 @@ export default async function ReperePage({
         ]}
       />
       {data ? (
-        <PlanDeReperage project={projectId} initial={data} vertical={vertical} />
+        <PlanDeReperage projectName={project.name} project={projectId} initial={data} vertical={vertical} />
       ) : (
         <p>Le plan de repérage est temporairement indisponible.</p>
       )}

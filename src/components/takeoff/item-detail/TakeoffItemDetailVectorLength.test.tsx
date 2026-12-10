@@ -210,6 +210,13 @@ async function settle() {
 }
 
 const evidence = () => within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }));
+/** « Détails du poste » (ⓘ in the « Poste sélectionné » window's heading), opened on `tab`. */
+function details(tab: "Résumé" | "Preuve" | "Historique" = "Résumé") {
+  if (!screen.queryByRole("dialog", { name: "Détails du poste" })) fireEvent.click(screen.getByRole("button", { name: "Détails du poste" }));
+  const bubble = screen.getByRole("dialog", { name: "Détails du poste" });
+  fireEvent.click(within(bubble).getByRole("tab", { name: tab }));
+  return within(bubble);
+}
 const foot = () => within(evidence().getByRole("group", { name: "Décider du poste" }));
 const dialog = () => within(screen.getByRole("dialog"));
 const runOnPlan = () => screen.queryByRole("img", { name: "Longueur proposée, surlignée sur le plan" });
@@ -247,7 +254,7 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     scenario.readings = withAnswer(vectorAnswer([run("v-1", 12.4), run("v-2", 3.1, OTHER_RUN_ITEM)], 15.5));
     open();
     await settle();
-    expect(evidence().getByRole("heading", { name: "Observations (2)" })).toBeInTheDocument();
+    expect(details("Preuve").getByRole("heading", { name: "Observations (2)" })).toBeInTheDocument();
     expect(evidence().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
     expect(runOnPlan()).not.toBeInTheDocument();
     // The vector pages are read only to see whether the page keeps a pen; it keeps none, so the tool stays hidden.

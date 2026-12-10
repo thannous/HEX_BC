@@ -1396,7 +1396,9 @@ describe("« Remplir une zone » where it cannot serve", () => {
     const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Obtenir la quantité" });
     const wayFill = within(way).getByRole("button", { name: "Remplir une zone" });
     expect(wayFill).toHaveAttribute("aria-disabled", "true");
-    expect(wayFill).toHaveAccessibleDescription(`Touchez le plan point par point autour de la surface. ${reason}`);
+    // The reason is said under the tools, as text a finger reads too, and describes it.
+    expect(within(way).getByTestId("poste-obtenir-refus")).toHaveTextContent(reason);
+    expect(wayFill).toHaveAccessibleDescription(expect.stringContaining(reason));
     fireEvent.click(wayFill);
     expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
     // The measures' panel lists it dimmed, its sentence the reason.

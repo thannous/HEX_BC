@@ -326,7 +326,9 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         const plans = ui.screen.getByRole("tablist", "Plans du poste", { exact: true });
         await expect(plans.getByRole("tab", /plan-a.pdf.*À mesurer/)).toBeVisible();
         await plans.getByRole("tab", /plan-b.pdf.*À mesurer/).click();
-        await ui.screen.getByRole("button", "Mesurer ce poste", { exact: true }).click();
+        // « Mesurer ce poste » is in the window's « Actions du poste » menu (⋯).
+        await ui.screen.getByRole("button", "Actions du poste", { exact: true }).click();
+        await ui.screen.getByRole("menuitem", "Mesurer ce poste", { exact: true }).click();
         const summary = ui.screen.getByRole("dialog", "Mesurer ce poste", { exact: true });
         await expect(summary).toContainText("plan-b.pdf");
         await expect(summary).toContainText("Cette mesure donnera une première réponse au poste sur ce plan.");
@@ -421,7 +423,8 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       await expect(detail).toContainText("Non trouvé");
       const address = `/dashboard/affaires/${dossier.projectId}/takeoff?poste=${ids[WC]}&plan=${planA}&page=1`;
       await ui.app.open(address);
-      await screen.getByRole("button", "Mesurer ce poste", { exact: true }).click();
+      await screen.getByRole("button", "Actions du poste", { exact: true }).click();
+      await screen.getByRole("menuitem", "Mesurer ce poste", { exact: true }).click();
       const summary = screen.getByRole("dialog", "Mesurer ce poste", { exact: true });
       await expect(summary).toContainText("Couverture précédente · 1, 2");
       await expect(summary).toContainText("Détaillé");
@@ -455,7 +458,10 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       if (await postesWindow.getAttribute("aria-expanded") !== "true") await postesWindow.click();
       const currentItem = screen.getByRole("option", new RegExp(`^${WC}`));
       await expect(currentItem).toContainText("Non trouvé");
-      await expect(screen.getByRole("button", "Mesurer tout le plan", { exact: true })).toBeVisible();
+      const posteActions = screen.getByRole("button", "Actions du poste", { exact: true });
+      await posteActions.click();
+      await expect(screen.getByRole("menuitem", "Mesurer tout le plan", { exact: true })).toBeVisible();
+      await posteActions.click();
       screenshots.push(await ui.app.screenshot("mesurer-poste-comparaison"));
       const published = (await ownedAnswers(dossier.projectId)).filter((answer) => answer.job_id === detailJob);
       expect(published).toMatchObject([{ item_id: ids[WC], plan_file_id: planA, outcome: "not_found", replaces: null }]);

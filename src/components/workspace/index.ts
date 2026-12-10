@@ -1,12 +1,20 @@
 export {
-  useWorkspaceNarrow, useWorkspaceToolSheet, useWorkspaceWindowed, Workspace, WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_PANE_ATTRIBUTE,
+  useWorkspaceNarrow, useWorkspacePlanOnly, useWorkspaceToolSheet, useWorkspaceWindowed, Workspace, WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_PANE_ATTRIBUTE,
   type WorkspaceEndResize, type WorkspaceProps,
 } from "./Workspace";
 export {
-  WORKSPACE_KEPT_ATTRIBUTE, workspaceSlotOf, workspaceSlotPartSelector, workspaceSlotParts,
+  WORKSPACE_GROUP_BODY_ATTRIBUTE, WORKSPACE_KEPT_ATTRIBUTE, workspaceSlotOf, workspaceSlotPartSelector, workspaceSlotParts,
 } from "./WorkspaceKeptPanels";
 export { WORKSPACE_RESIZING_ATTRIBUTE, WorkspaceResizeGrip, WorkspaceWindowGrip } from "./WorkspaceResizeGrip";
-export { focusWindowButton, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceWindowClose } from "./WorkspaceRail";
+export {
+  focusWindowButton, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceWindowClose, WorkspaceWindowIcon,
+} from "./WorkspaceRail";
+export { useWorkspaceWindowLink, WORKSPACE_LINKED_ATTRIBUTE } from "./WorkspaceWindowLink";
+export { WorkspaceWindowDock, WorkspaceWindowTabs } from "./WorkspaceWindowGroups";
+export {
+  revealWorkspaceWindow, useWorkspaceWindowTab, useWorkspaceWindowTabs, WorkspaceWindowTabsContext, workspaceWindowTabId,
+  type WorkspaceWindowTab, type WorkspaceWindowTabsState,
+} from "./workspaceWindowTabs";
 export { bareKeyMayDecide } from "./bareKey";
 export { WorkspaceCanvasBar, WorkspaceCanvasBarButton } from "./WorkspaceCanvasBar";
 export { workspaceContent } from "./WorkspaceContent";
@@ -29,8 +37,10 @@ export {
   WorkspaceToolButton,
   WorkspaceToolGroup,
   WorkspaceToolLink,
+  WorkspaceToolMenuTrigger,
   WorkspaceToolSet,
 } from "./WorkspaceToolbar";
 export { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";
 export { WorkspaceToolbarSelect, type WorkspaceToolbarOption } from "./WorkspaceToolbarSelect";
+export { WorkspaceToolFlyout, type WorkspaceToolFlyoutAnchor } from "./WorkspaceToolFlyout";
 export { measureWorkspaceFreeArea, useWorkspaceFreeArea, type WorkspaceFreeInsets } from "./useWorkspaceFreeArea";

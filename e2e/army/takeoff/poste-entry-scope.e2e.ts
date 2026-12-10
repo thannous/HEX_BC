@@ -2,7 +2,7 @@ import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { expect, nativeTest as test, type NativeUi } from "./native-ui";
-import { countOwnedReceipts, fictionalSendPlanPdf, readOwnedLines, readOwnedParts, seedItemSendAffaire } from "./poste-send-support";
+import { countOwnedReceipts, fictionalSendPlanPdf, openPosteDetails, readOwnedLines, readOwnedParts, seedItemSendAffaire } from "./poste-send-support";
 import { readOwnedEntries } from "./item-table-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
@@ -130,10 +130,10 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await f.button(withdraw).click();
   await expect(f.dialog).toContainText("5 u");
   await f.dialog.getByRole("button", "Retirer", { exact: true }).click();
-  // Said where the last gesture's outcome is said, over the plan, at once; then the history, folded in the item's panel
-  // under « Historique », opened to read the recorded withdrawal.
+  // Said where the last gesture's outcome is said, over the plan, at once; then the history, in « Détails du poste »
+  // (ⓘ in the window's heading) under « Historique », opened to read the recorded withdrawal.
   await expect(ui.screen.getByTestId("poste-detail-decision")).toContainText("Saisie de l’affaire retirée.");
-  await ui.screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true }).getByText("Historique", { exact: true }).click();
+  await openPosteDetails(ui.browser, "Historique");
   await f.told("Saisie de l’affaire retirée", ui.screen.getByTestId("poste-detail-decision"));
   expect(await readOwnedEntries(f.seeded.projectId)).toEqual([]);
 });

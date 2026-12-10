@@ -415,7 +415,9 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await postes.getByRole("option", /^Tronçon illisible/).click();
   const currentPoste = () => browser.evaluate(() => new URLSearchParams(location.search).get("poste"));
   await expect.poll(currentPoste).toBe(seeded.items[unlocated]);
-  await screen.getByRole("button", "Retour au suivi", { exact: true }).click();
+  await screen.getByRole("navigation", "Fil d'Ariane", { exact: true })
+    .getByRole("link", "Suivi des analyses", { exact: true }).click();
+  await expect(plans).toBeVisible();
   await expect(reviewPlan).toBeFocused();
   await reviewPlan.click();
   // A saved position uses a soft resume hint; the reader checks that this poste still belongs to the plan.

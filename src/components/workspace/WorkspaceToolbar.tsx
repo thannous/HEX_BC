@@ -5,7 +5,7 @@ import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarLink, ToolbarSeparator } from "@ui-sdk/react/toolbar";
 import { TooltipShortcut } from "@ui-sdk/react/tooltip";
 
-import { DropdownMenu, DropdownMenuContextTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContextTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -105,18 +105,28 @@ export function WorkspaceTool({ value, label, icon, shortcut, disabled }: Readon
   );
 }
 
+/**
+ * A tool that opens a menu (« Actions »): the trigger of the DropdownMenu it stands in, its content beside it. One item
+ * of the toolbar or the rail as any tool, named by its tooltip; Entrée, Espace (and ↓ in a horizontal bar) open it.
+ */
+export function WorkspaceToolMenuTrigger({ label, icon }: Readonly<{ label: string; icon: React.ReactNode }>) {
+  return <ToolTooltip label={label} icon={icon} trigger={<ToolbarButton render={<DropdownMenuTrigger />} className={styles.tool} />} />;
+}
+
 /** A one-off action of the toolbar: fit to view, undo… With `pressed`, a toggle the screen keeps (the assistant
  *  shown or hidden): announced as pressed and drawn in ink while it is on. With `expanded`, the tool opens a panel
  *  (`controls` names it): announced as a disclosure, expanded or not, never as pressed, and drawn in ink while open.
  *  With `contextMenu`, a right-click, a long press, Shift+F10 or the context-menu key opens that menu on the tool (its
  *  options, as a drawing application's pen), dimmed or not; a press still runs the tool, and the long press that
- *  opened the menu runs nothing. */
+ *  opened the menu runs nothing. With `primary`, the screen's one ink action (« Aperçu de l’envoi »): drawn in ink at
+ *  rest. */
 const recentDisabledKeyActivation = new WeakMap<EventTarget, { key: "enter" | "space"; at: number }>();
 
-export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, text, onClick, onDisabledPress, contextMenu,
-  description }: Readonly<
+export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, text, primary, onClick, onDisabledPress,
+  contextMenu, description }: Readonly<
   ToolContentProps & {
     pressed?: boolean;
+    primary?: boolean;
     expanded?: boolean;
     /** The id of the panel an `expanded` tool opens. */
     controls?: string;
@@ -164,7 +174,7 @@ export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, 
       } : undefined}
       aria-pressed={disclosure ? undefined : pressed}
       aria-label={text ? label : undefined} aria-expanded={expanded} aria-controls={disclosure ? controls : undefined}
-      className={styles.tool} data-worded={text ? "" : undefined} />
+      className={styles.tool} data-worded={text ? "" : undefined} data-primary={primary ? "" : undefined} />
   );
   const tool = (
     <ToolTooltip

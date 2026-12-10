@@ -579,8 +579,8 @@ export function AddManualPosteDialog({
   );
 }
 
-/** The button that opens the dialog, apart from it: a screen with one dialog and several entry points renders its own. */
-export function AddManualPosteTrigger({ compact = false, variant = "outline", size, className, onClick }: {
+/** The button that opens the dialog. A screen with one dialog and several entry points (the poste's detail) renders its own. */
+function AddManualPosteTrigger({ compact = false, variant = "outline", size, className, onClick }: {
   compact?: boolean; variant?: ComponentProps<typeof Button>["variant"]; size?: ComponentProps<typeof Button>["size"];
   className?: string; onClick: () => void;
 }) {
