@@ -21,6 +21,7 @@ const OTHER_PRODUCT_ID = "88888888-8888-4888-8888-888888888888";
 const OTHER_SUPPLIER_ID = "99999999-9999-4999-8999-999999999999";
 const TUBE_ID = "44444444-4444-4444-8444-444444444444";
 const UPDATED_AT = "2026-11-30T08:00:00+00:00";
+const BATCH_ID = "55555555-5555-4555-8555-555555555555";
 
 const product = {
   reference: "TUB-INOX-15",
@@ -63,11 +64,17 @@ const storedSupplier = {
 
 type Row = Record<string, unknown>;
 
-function catalogue(products: Row[] = [], suppliers: Row[] = [], packagings: Row[] = [], items: Row[] = [], prices: Row[] = []) {
-  const selected = { products, suppliers, product_packagings: packagings, supplier_catalog_items: items, supplier_pricebook: prices };
+function catalogue(
+  products: Row[] = [], suppliers: Row[] = [], packagings: Row[] = [], items: Row[] = [], prices: Row[] = [],
+  { aliases = [], role = "engineer" }: { aliases?: Row[]; role?: "admin" | "engineer" } = {},
+) {
+  const selected = {
+    products, suppliers, product_packagings: packagings, supplier_catalog_items: items, supplier_pricebook: prices,
+    supplier_aliases: aliases,
+  };
   const filters: Array<[string, string, unknown]> = [];
   const rpc = vi.fn().mockResolvedValue({
-    data: { created_products: 0, updated_products: 0, created_prices: 0, skipped_prices: 0 },
+    data: { created_products: 0, updated_products: 0, created_prices: 0, skipped_prices: 0, batch_id: BATCH_ID },
     error: null,
   });
   const from = vi.fn((table: keyof typeof selected) => {
@@ -100,6 +107,7 @@ function catalogue(products: Row[] = [], suppliers: Row[] = [], packagings: Row[
     supabase: { from, rpc },
     userId: USER_ID,
     tenantId: TENANT_ID,
+    tenantRole: role,
   } as never);
   return { rpc, filters, from };
 }
@@ -115,11 +123,17 @@ describe("product price template", () => {
   it("sends the new product and its resolved supplier price in one request", async () => {
     const { rpc, filters } = catalogue([], [storedSupplier]);
 
-    await importProductPriceTemplate({ products: [{ ...product, family: "tubes" }], prices: [price] });
+    const result = await importProductPriceTemplate({
+      products: [{ ...product, family: "tubes" }], prices: [price], source_name: "  bible-chiffrage.xlsx ",
+    });
 
+    expect(result).toEqual({
+      created_products: 0, updated_products: 0, created_prices: 0, skipped_prices: 1, excluded_products: 0, excluded_prices: 0,
+      batch_id: BATCH_ID,
+    });
     const id = rpc.mock.calls[0]?.[1].product_rows[0].id;
     expect(id).toMatch(/^[0-9a-f-]{36}$/);
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("apply_product_price_template", {
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", {
       product_rows: [expect.objectContaining({
         id, is_new: true, reference: "TUB-INOX-15", supply_type_id: TUBE_ID, unit_price_cents: 337,
       })],
@@ -131,6 +145,8 @@ describe("product price template", () => {
       target_tenant_id: TENANT_ID,
       expected_created_prices: 1,
       expected_retained_prices: [],
+      source_name: "bible-chiffrage.xlsx",
+      file_price_count: 1,
     });
     expect(filters).toContainEqual(["products", "tenant_id", TENANT_ID]);
     expect(filters).toContainEqual(["suppliers", "tenant_id", TENANT_ID]);
@@ -148,7 +164,7 @@ describe("product price template", () => {
       prices: [price],
     });
 
-    expect(rpc).toHaveBeenCalledExactlyOnceWith("apply_product_price_template", {
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", {
       product_rows: [expect.objectContaining({
         id: PRODUCT_ID, reference: "TUB-INOX-15", expected_updated_at: UPDATED_AT,
       })],
@@ -156,6 +172,8 @@ describe("product price template", () => {
       target_tenant_id: TENANT_ID,
       expected_created_prices: 1,
       expected_retained_prices: [],
+      source_name: null,
+      file_price_count: 1,
     });
     expect(listSupplyTypes).not.toHaveBeenCalled();
   });
@@ -211,11 +229,13 @@ describe("product price template", () => {
       ["supplier_pricebook", "tenant_id", TENANT_ID],
       ["supplier_pricebook", "supplier_catalog_item_id", [item.id]],
     ]));
-    write.mockResolvedValue({ data: { created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0 }, error: null });
+    write.mockResolvedValue({
+      data: { created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0, batch_id: BATCH_ID }, error: null,
+    });
     await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint })).resolves.toMatchObject({
       created_prices: 1, skipped_prices: 1,
     });
-    expect(write).toHaveBeenCalledExactlyOnceWith("apply_product_price_template", expect.objectContaining({
+    expect(write).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", expect.objectContaining({
       price_rows: [expect.objectContaining({ min_quantity: 5 })],
       expected_retained_prices: [tier],
     }));
@@ -266,19 +286,122 @@ describe("product price template", () => {
       .rejects.toMatchObject({ status: 409, code: "PRODUCT_UNIT_HAS_PACKAGINGS" });
   });
 
-  it("rejects the supplier that belongs only to the other company", async () => {
+  it("leaves out the prices of a supplier that belongs only to the other company", async () => {
     const { rpc } = catalogue([], [{ ...storedSupplier, tenant_id: OTHER_TENANT_ID }]);
 
-    await expect(importProductPriceTemplate({ products: [product], prices: [price] }))
-      .rejects.toMatchObject({ code: "TEMPLATE_REFERENCES_UNRESOLVED", message: expect.stringContaining("Fournisseurs inconnus") });
+    const preview = await previewProductPriceTemplate({ products: [product], prices: [price] });
+
+    expect(preview.unresolved).toEqual({
+      suppliers: [{ name: "comptoir demo", product_lines: 0, price_lines: 1 }],
+      families: [],
+    });
+    expect(preview.prices).toEqual([{
+      kind: "excluded", current_cents: null, current_unit: null,
+      message: "Fournisseur « comptoir demo » absent du catalogue : tarif non importé.",
+    }]);
+    await importProductPriceTemplate({ products: [product], prices: [price], preview_fingerprint: preview.fingerprint });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", expect.objectContaining({
+      product_rows: [expect.objectContaining({ reference: "TUB-INOX-15" })],
+      price_rows: [],
+      expected_created_prices: 0,
+    }));
+  });
+
+  it("resolves a supplier through a name associated with it in the active company only", async () => {
+    const { rpc, filters } = catalogue([storedProduct], [storedSupplier], [], [], [], {
+      aliases: [
+        { tenant_id: TENANT_ID, supplier_id: SUPPLIER_ID, alias_key: "arcus" },
+        { tenant_id: OTHER_TENANT_ID, supplier_id: OTHER_SUPPLIER_ID, alias_key: "fdn" },
+        // An alias of an archived supplier resolves nothing.
+        { tenant_id: TENANT_ID, supplier_id: OTHER_SUPPLIER_ID, alias_key: "bene" },
+      ],
+    });
+    const input = {
+      products: [],
+      prices: [
+        { ...price, supplier_name: " Arcus " },
+        { ...price, supplier_name: "FDN", min_quantity: 2 },
+        { ...price, supplier_name: "BENE", min_quantity: 3 },
+      ],
+    };
+
+    const preview = await previewProductPriceTemplate(input);
+
+    expect(preview.prices.map(({ kind }) => kind)).toEqual(["create", "excluded", "excluded"]);
+    expect(preview.unresolved.suppliers.map(({ name }) => name)).toEqual(["FDN", "BENE"]);
+    expect(filters).toContainEqual(["supplier_aliases", "tenant_id", TENANT_ID]);
+    rpc.mockResolvedValue({ data: { created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0, batch_id: BATCH_ID }, error: null });
+    await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint })).resolves.toEqual({
+      created_products: 0, updated_products: 0, created_prices: 1, skipped_prices: 0, excluded_products: 0, excluded_prices: 2,
+      batch_id: BATCH_ID,
+    });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("import_product_price_template_batch", expect.objectContaining({
+      price_rows: [expect.objectContaining({ supplier_id: SUPPLIER_ID, supplier_name: "Comptoir Démo", min_quantity: 1 })],
+    }));
+  });
+
+  it("leaves out a product whose family the active company does not have, with its prices", async () => {
+    const { rpc } = catalogue([], [storedSupplier]);
+    const other = { ...product, reference: "TUB-INOX-20", family: "Tube" };
+    const input = {
+      products: [{ ...product, family: "Pompes" }, other],
+      prices: [price, { ...price, product_reference: "TUB-INOX-20" }],
+    };
+
+    const preview = await previewProductPriceTemplate(input);
+
+    expect(preview.unresolved).toEqual({
+      suppliers: [],
+      families: [{ name: "Pompes", product_lines: 1, price_lines: 1 }],
+    });
+    expect(preview.products.map(({ reference, kind, message }) => ({ reference, kind, message }))).toEqual([
+      { reference: "TUB-INOX-15", kind: "excluded", message: "Famille « Pompes » absente du catalogue : produit non importé." },
+      { reference: "TUB-INOX-20", kind: "create", message: undefined },
+    ]);
+    expect(preview.prices.map(({ kind }) => kind)).toEqual(["excluded", "create"]);
+    rpc.mockResolvedValue({ data: { created_products: 1, updated_products: 0, created_prices: 1, skipped_prices: 0, batch_id: BATCH_ID }, error: null });
+    await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint })).resolves.toMatchObject({
+      created_products: 1, created_prices: 1, skipped_prices: 0, excluded_products: 1, excluded_prices: 1,
+    });
+    const { product_rows: productRows, price_rows: priceRows } = rpc.mock.calls[0][1];
+    expect(productRows).toEqual([expect.objectContaining({ reference: "TUB-INOX-20", supply_type_id: TUBE_ID })]);
+    expect(priceRows).toEqual([expect.objectContaining({ product_id: productRows[0].id, product_reference: "TUB-INOX-20" })]);
+  });
+
+  it("refuses a confirmation compared before the missing family was created", async () => {
+    catalogue();
+    const input = { products: [{ ...product, family: "Pompes" }], prices: [] };
+    const preview = await previewProductPriceTemplate(input);
+    vi.mocked(listSupplyTypes).mockResolvedValue({
+      items: [{ id: TUBE_ID, code: "pompes", name: "Pompes", preferred_supplier_id: null, preferred_supplier_name: null }],
+    });
+    const { rpc } = catalogue();
+
+    await expect(importProductPriceTemplate({ ...input, preview_fingerprint: preview.fingerprint }))
+      .rejects.toMatchObject({ status: 409, code: "TEMPLATE_REFERENCE_LOST" });
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it("rejects a family that the active company does not have", async () => {
-    const { rpc } = catalogue();
+  it("offers to create the missing names only to those the create endpoints accept", async () => {
+    const input = { products: [{ ...product, family: "Pompes" }], prices: [] };
 
-    await expect(importProductPriceTemplate({ products: [{ ...product, family: "Pompes" }], prices: [] }))
-      .rejects.toMatchObject({ code: "TEMPLATE_REFERENCES_UNRESOLVED", message: "Familles inconnues du catalogue: Pompes" });
+    catalogue([], [], [], [], [], { role: "engineer" });
+    expect(await previewProductPriceTemplate(input)).toMatchObject({ can_create_suppliers: true, can_create_families: false });
+    catalogue([], [], [], [], [], { role: "admin" });
+    expect(await previewProductPriceTemplate(input)).toMatchObject({ can_create_suppliers: true, can_create_families: true });
+  });
+
+  it("names every unresolved reference, not only the first five", async () => {
+    const { rpc } = catalogue([], [storedSupplier]);
+    const references = ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"];
+
+    await expect(importProductPriceTemplate({
+      products: [],
+      prices: references.map((reference) => ({ ...price, product_reference: reference })),
+    })).rejects.toMatchObject({
+      code: "TEMPLATE_REFERENCES_UNRESOLVED",
+      message: "Produits inconnus: A-1, A-2, A-3, A-4, A-5, A-6, A-7",
+    });
     expect(rpc).not.toHaveBeenCalled();
   });
 

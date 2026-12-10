@@ -1,6 +1,13 @@
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import {
+  ASSEMBLY_LINKED_ARTICLE_COLUMNS,
+  countLinesWithoutReferencePrice,
+  toAssemblyLinkedArticle,
+  type AssemblyLinkedArticle,
+  type AssemblyLinkedArticleRow,
+} from "@/lib/estimates/assembly-article-link";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import type { Database } from "@/types/database";
 
@@ -109,12 +116,55 @@ export async function loadEstimateAssemblyMembers(input: {
   }));
 }
 
-export async function loadAssemblyItemCountByAssemblyId(input: {
+/** The articles of the company named by these ids, as the ouvrage screens show them. */
+async function loadLinkedArticlesById(input: {
+  supabase: Supabase;
+  tenantId: string;
+  productIds: string[];
+}) {
+  const articles = new Map<string, AssemblyLinkedArticle>();
+  if (input.productIds.length === 0) return articles;
+
+  const { data, error } = await readAllRowsInChunks(input.productIds, (pageIds) => input.supabase
+    .from("products")
+    .select(ASSEMBLY_LINKED_ARTICLE_COLUMNS, { count: "exact" })
+    .eq("tenant_id", input.tenantId)
+    .in("id", pageIds));
+
+  if (error) {
+    throw mapSupabaseError(error, "Impossible de charger les articles des lignes de l'ouvrage.");
+  }
+
+  for (const row of (data ?? []) as AssemblyLinkedArticleRow[]) {
+    articles.set(row.id, toAssemblyLinkedArticle(row));
+  }
+  return articles;
+}
+
+/** Each line with the article it is linked to (null for a free line). */
+export async function attachLinkedArticles<Item extends { product_id: string | null }>(input: {
+  supabase: Supabase;
+  tenantId: string;
+  items: Item[];
+}): Promise<Array<Item & { linked_article: AssemblyLinkedArticle | null }>> {
+  const articles = await loadLinkedArticlesById({
+    supabase: input.supabase,
+    tenantId: input.tenantId,
+    productIds: input.items.flatMap((item) => item.product_id ? [item.product_id] : []),
+  });
+  return input.items.map((item) => ({
+    ...item,
+    linked_article: item.product_id ? articles.get(item.product_id) ?? null : null,
+  }));
+}
+
+/** Per ouvrage: its direct lines, and those without reference price (linked article without one, or left « à choisir »). */
+export async function loadAssemblyItemCountsByAssemblyId(input: {
   supabase: Supabase;
   tenantId: string;
   assemblyIds: string[];
 }) {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { items: number; withoutReferencePrice: number }>();
 
   if (input.assemblyIds.length === 0) {
     return counts;
@@ -122,7 +172,7 @@ export async function loadAssemblyItemCountByAssemblyId(input: {
 
   const { data, error } = await readAllRowsInChunks(input.assemblyIds, (pageIds) => input.supabase
     .from("estimate_assembly_items")
-    .select("assembly_id, id", { count: "exact" })
+    .select("assembly_id, id, product_id, unit_cost_ht_cents, source_metadata", { count: "exact" })
     .eq("tenant_id", input.tenantId)
     .in("assembly_id", pageIds));
 
@@ -130,8 +180,17 @@ export async function loadAssemblyItemCountByAssemblyId(input: {
     throw mapSupabaseError(error, "Impossible de charger le comptage des ouvrages.");
   }
 
-  for (const row of (data ?? []) as Array<{ assembly_id: string }>) {
-    counts.set(row.assembly_id, (counts.get(row.assembly_id) ?? 0) + 1);
+  const items = await attachLinkedArticles({
+    supabase: input.supabase,
+    tenantId: input.tenantId,
+    items: (data ?? []) as Array<{ assembly_id: string; product_id: string | null; unit_cost_ht_cents: number; source_metadata: unknown }>,
+  });
+  const itemsByAssemblyId = Map.groupBy(items, (item) => item.assembly_id);
+  for (const [assemblyId, assemblyItems] of itemsByAssemblyId) {
+    counts.set(assemblyId, {
+      items: assemblyItems.length,
+      withoutReferencePrice: countLinesWithoutReferencePrice(assemblyItems),
+    });
   }
 
   return counts;

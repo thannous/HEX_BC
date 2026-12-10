@@ -11,6 +11,11 @@ type ResultCountProps = {
   onClearAll: () => void;
 };
 
+/** French agreement: 0 and 1 take the singular (« 1 tarif », « 0 produit »); the labels are regular plurals in « s ». */
+function countLabel(label: string, count: number) {
+  return count <= 1 && label.endsWith("s") ? label.slice(0, -1) : label;
+}
+
 export function ResultCount({
   filteredCount,
   totalCount,
@@ -28,11 +33,11 @@ export function ResultCount({
         {isFiltered ? (
           <>
             Affichage de <strong>{filteredCount}</strong> sur{" "}
-            <strong>{totalCount}</strong> {label}
+            <strong>{totalCount}</strong> {countLabel(label, totalCount)}
           </>
         ) : (
           <>
-            <strong>{totalCount}</strong> {label}
+            <strong>{totalCount}</strong> {countLabel(label, totalCount)}
           </>
         )}
       </div>

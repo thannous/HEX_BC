@@ -5,9 +5,8 @@ import {
   BookOpenIcon,
   DatabaseIcon,
   ListChecksIcon,
-  DownloadIcon,
-  EllipsisIcon,
   FileSpreadsheetIcon,
+  HistoryIcon,
   InfoIcon,
   LayersIcon,
   TagsIcon,
@@ -15,18 +14,15 @@ import {
   UsersIcon,
 } from "lucide-react";
 
+import { MergeOneWorkbookMenuItems } from "@/components/catalogue/MergeOneWorkbookMenuItems";
+import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import type { ProductCatalogueCounters } from "@/components/products/product-view";
-import { buttonVariants } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TEMPLATE_FILE_URL } from "@/lib/catalogue/product-price-template-client";
 
 function formatCount(value: number) {
   return value.toLocaleString("fr-FR");
@@ -39,6 +35,8 @@ export function ProductCatalogueMenu({
   workbookImportHref,
   supplierBasePreviewHref,
   onSupplyTypes,
+  onImportHistory,
+  exportUrl,
 }: {
   stats: ProductCatalogueCounters;
   onTemplateImport: () => void;
@@ -48,16 +46,13 @@ export function ProductCatalogueMenu({
   supplierBasePreviewHref?: string;
   /** Opens the preferred supplier of each supply type (TI-691). */
   onSupplyTypes?: () => void;
+  /** Opens the recent imports of the catalogue, from where an import can be undone. */
+  onImportHistory?: () => void;
+  /** The articles of the list as currently filtered, as a MergeOne workbook (mergeOneExportUrl). */
+  exportUrl: string;
 }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label="Ouvrir les actions du catalogue"
-        className={buttonVariants({ variant: "outline", size: "icon-lg", className: "size-11" })}
-      >
-        <EllipsisIcon aria-hidden="true" className="size-5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80! max-w-[calc(100vw-2rem)] p-2" sideOffset={8}>
+    <PageActionsMenu label="Ouvrir les actions du catalogue">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="px-2 py-2 text-micro uppercase tracking-wide">
             État du catalogue
@@ -68,18 +63,14 @@ export function ProductCatalogueMenu({
               <dd className="font-mono font-semibold text-foreground">{formatCount(stats.active)}</dd>
             </div>
             <div>
-              <dt>Couverts</dt>
-              <dd className="font-mono font-semibold text-success">{formatCount(stats.covered)}</dd>
+              <dt>Avec prix</dt>
+              <dd className="font-mono font-semibold text-success">{formatCount(stats.withReferencePrice)}</dd>
             </div>
             <div>
-              <dt>Sans tarif</dt>
+              <dt>Sans prix</dt>
               <dd className="font-mono font-semibold text-warning">
-                {formatCount(stats.withoutSupplierPrice)}
+                {formatCount(stats.withoutReferencePrice)}
               </dd>
-            </div>
-            <div>
-              <dt>À revalider</dt>
-              <dd className="font-mono font-semibold text-danger">{formatCount(stats.stale)}</dd>
             </div>
           </dl>
         </DropdownMenuGroup>
@@ -120,15 +111,20 @@ export function ProductCatalogueMenu({
               Prévisualiser une base fournisseur
             </DropdownMenuItem>
           ) : null}
+          {onImportHistory ? (
+            <DropdownMenuItem className="min-h-10 px-2" onSelect={onImportHistory}>
+              <HistoryIcon aria-hidden="true" />
+              Historique des imports
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem className="min-h-10 px-2" render={<Link href="/dashboard/products/supplier-references" />}>
             <ListChecksIcon aria-hidden="true" />
             Références fournisseur à vérifier
           </DropdownMenuItem>
-          <DropdownMenuItem className="min-h-10 px-2" render={<a download href={TEMPLATE_FILE_URL} />}>
-            <DownloadIcon aria-hidden="true" />
-            Télécharger le modèle
-          </DropdownMenuItem>
         </DropdownMenuGroup>
+
+        <DropdownMenuSeparator />
+        <MergeOneWorkbookMenuItems exportUrl={exportUrl} exportFileName="mergeone-articles.xlsx" />
 
         <DropdownMenuSeparator />
         {onSupplyTypes ? (
@@ -145,7 +141,6 @@ export function ProductCatalogueMenu({
           <TagsIcon aria-hidden="true" />
           Voir tous les tarifs
         </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </PageActionsMenu>
   );
 }

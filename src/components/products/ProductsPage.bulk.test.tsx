@@ -39,7 +39,7 @@ const ITEMS = [product(1, "draft"), product(2, "draft"), product(3, "validated")
 const PAGE_PAYLOAD = {
   items: ITEMS,
   pagination: { page: 1, size: 25, totalItems: 3, totalPages: 1 },
-  counters: { active: 3, covered: 0, withoutSupplierPrice: 3, stale: 0 },
+  counters: { active: 3, covered: 0, withoutSupplierPrice: 3, stale: 0, withReferencePrice: 0, withoutReferencePrice: 3 },
   facets: { materials: [], categories: [], units: [] },
   supplyTypes: [{ id: SUPPLY_TYPE, code: "supportage", name: "Supportage" }],
 };

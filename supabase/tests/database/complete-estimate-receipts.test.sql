@@ -86,7 +86,7 @@ select results_eq(
   'assembly returned IDs exactly equal persisted IDs');
 reset role;
 select ok(not has_function_privilege('anon','public.insert_estimate_template_with_receipt(uuid,uuid,uuid)','execute'),'anon cannot call template writer');
-select ok(not has_function_privilege('anon','public.insert_estimate_assembly_with_receipt(uuid,uuid,uuid)','execute'),'anon cannot call assembly writer');
+select ok(not has_function_privilege('anon','public.insert_estimate_assembly_with_receipt(uuid,uuid,uuid,jsonb)','execute'),'anon cannot call assembly writer');
 -- The UI never calls insert_estimate_template_into_version as anon, so a journey cannot see this grant.
 -- The authenticated insert above is the legitimate path. These four facts mirror the assembly writer.
 select ok(not has_function_privilege('anon','public.insert_estimate_template_into_version(uuid,uuid,uuid)','execute'),'anon cannot execute template insertion');

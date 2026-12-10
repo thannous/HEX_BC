@@ -5,9 +5,13 @@ import { z } from "zod";
 import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
 import {
   normalizedReference,
+  type ProductPriceTemplateImportSummary,
   type ProductPriceTemplatePreview,
   type TemplateSupplierPricePreview,
+  type TemplateUnresolvedName,
 } from "@/lib/catalogue/product-price-template-client";
+import { canAddToCatalogue } from "@/lib/catalogue/access";
+import { workbookSupplierNameKey } from "@/lib/catalogue/costing-workbook";
 
 import { PRODUCT_UNIT_HAS_PACKAGINGS, isProductUnitHeldByPackagings } from "@/lib/catalogue/packagings";
 import { matchSupplyTypeByName } from "@/lib/catalogue/supply-types";
@@ -55,6 +59,8 @@ export const productPriceTemplateImportSchema = z
     products: z.array(productTemplateRowSchema).max(MAX_TEMPLATE_ROWS),
     prices: z.array(supplierPriceTemplateRowSchema).max(MAX_TEMPLATE_ROWS),
     preview_fingerprint: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    /** The file's name, shown in the history of imports. */
+    source_name: z.string().trim().max(255).nullish(),
   })
   .refine((value) => value.products.length + value.prices.length > 0, {
     message: "Le fichier ne contient aucune ligne à importer.",
@@ -186,12 +192,7 @@ async function compareSupplierPrices(supabase: RuntimeSupabase, tenantId: string
   });
 }
 
-export type ProductPriceTemplateImportResult = {
-  created_products: number;
-  updated_products: number;
-  created_prices: number;
-  skipped_prices: number;
-};
+export type ProductPriceTemplateImportResult = ProductPriceTemplateImportSummary;
 
 function normalizedSupplierName(value: string) {
   return value
@@ -256,10 +257,10 @@ function mapDatabaseError(error: PostgrestError, fallbackMessage: string) {
  * Row policies show a member the articles and suppliers of every company they belong to: each read below is filtered
  * on this company, so a homonym elsewhere neither makes a match ambiguous nor becomes the match.
  */
-async function getImportContext(): Promise<{ supabase: RuntimeSupabase; tenantId: string }> {
+async function getImportContext() {
   try {
-    const { supabase, tenantId } = await asCatalogueError(() => getAuthenticatedTenantContext());
-    return { supabase: supabase as unknown as RuntimeSupabase, tenantId };
+    const { supabase, tenantId, tenantRole } = await asCatalogueError(() => getAuthenticatedTenantContext());
+    return { supabase: supabase as unknown as RuntimeSupabase, tenantId, tenantRole };
   } catch (error) {
     // The importer's own wording, as before #620: the shared context words a missing session in English.
     if (error instanceof CatalogueApiError && error.status === 401) {
@@ -309,17 +310,43 @@ async function refuseUnitChangesOfArticlesWithPackagings(
   });
 }
 
+type SupplierAliasRow = { supplier_id: string; alias_key: string };
+
+/** Unknown names of the file, in the order of the file, with the lines each one leaves out. */
+class UnresolvedNames {
+  private readonly names = new Map<string, TemplateUnresolvedName>();
+
+  count(name: string, line: "product_lines" | "price_lines") {
+    const entry = this.names.get(name) ?? { name, product_lines: 0, price_lines: 0 };
+    entry[line] += 1;
+    this.names.set(name, entry);
+  }
+
+  get size() {
+    return this.names.size;
+  }
+
+  list() {
+    return [...this.names.values()];
+  }
+}
+
 async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) {
-  const { supabase, tenantId } = await getImportContext();
+  const { supabase, tenantId, tenantRole } = await getImportContext();
 
   const namesFamilies = input.products.some((product) => product.family);
-  const [productsResult, suppliersResult, supplyTypes] = await Promise.all([
+  const [productsResult, suppliersResult, aliasesResult, supplyTypes] = await Promise.all([
     readAllRows(() => supabase.from("products").select(
       "id, reference, designation, unit, updated_at, supply_type_id, unit_price_cents, product_type, material, grade, dimensions, standard, is_active",
       { count: "exact" },
     ).eq("tenant_id", tenantId)),
     readAllRows(() => supabase.from("suppliers").select("id, name", { count: "exact" })
       .eq("tenant_id", tenantId).eq("is_active", true)),
+    // The names the office's files use for a supplier (« ARCUS », « FDN »), recorded on the products page.
+    input.prices.length > 0
+      ? readAllRows(() => supabase.from("supplier_aliases").select("supplier_id, alias_key", { count: "exact" })
+        .eq("tenant_id", tenantId))
+      : { data: [] as SupplierAliasRow[], error: null },
     // Row policies show a member the supply types of every company they belong to: this read is the active one's.
     namesFamilies ? listSupplyTypes().then((answer) => answer.items) : [],
   ]);
@@ -329,6 +356,9 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
   }
   if (suppliersResult.error) {
     throw mapDatabaseError(suppliersResult.error, "Impossible de vérifier les fournisseurs existants.");
+  }
+  if (aliasesResult.error) {
+    throw mapDatabaseError(aliasesResult.error, "Impossible de lire les noms associés aux fournisseurs.");
   }
 
   const existingProducts = (productsResult.data ?? []) as ExistingProduct[];
@@ -348,22 +378,42 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
     (product) => product.reference,
     normalizedReference
   );
+  // An alias names an active supplier of this company; one naming an archived supplier resolves nothing.
+  const activeSupplierById = new Map(existingSuppliers.map((supplier) => [supplier.id, supplier]));
+  const aliasedSupplier = new Map(((aliasesResult.data ?? []) as SupplierAliasRow[]).flatMap(({ alias_key, supplier_id }) => {
+    const supplier = activeSupplierById.get(supplier_id);
+    return supplier ? [[alias_key, supplier] as const] : [];
+  }));
+  /** The supplier's own name first, so a file that already resolves keeps the same supplier; then its alias. */
+  const resolveSupplier = (name: string): ExistingSupplier | "ambiguous" | null => {
+    const token = normalizedSupplierName(name);
+    if (!supplierLookup.ambiguous.has(token)) {
+      const named = supplierLookup.values.get(token);
+      if (named) return named;
+    }
+    return aliasedSupplier.get(workbookSupplierNameKey(name)) ?? (supplierLookup.ambiguous.has(token) ? "ambiguous" : null);
+  };
 
   const ambiguousProducts = new Set<string>();
   const unknownProducts = new Set<string>();
   const ambiguousSuppliers = new Set<string>();
-  const unknownSuppliers = new Set<string>();
   const ambiguousFamilies = new Set<string>();
-  const unknownFamilies = new Set<string>();
+  const unknownSuppliers = new UnresolvedNames();
+  const unknownFamilies = new UnresolvedNames();
   // The family a row names is one of the company's supply types.
   const supplyTypeIdByFamily = new Map<string, string>();
+  // Products of the file whose family the catalogue does not have, by reference token: they are left out.
+  const excludedFamilyByProduct = new Map<string, string>();
 
   for (const product of input.products) {
     if (product.family && !supplyTypeIdByFamily.has(product.family)) {
       const match = matchSupplyTypeByName(supplyTypes, product.family);
       if (match.status === "found") supplyTypeIdByFamily.set(product.family, match.id);
       else if (match.status === "ambiguous") ambiguousFamilies.add(product.family);
-      else unknownFamilies.add(product.family);
+    }
+    if (product.family && !supplyTypeIdByFamily.has(product.family) && !ambiguousFamilies.has(product.family)) {
+      unknownFamilies.count(product.family, "product_lines");
+      excludedFamilyByProduct.set(normalizedReference(product.reference), product.family);
     }
     const productToken = normalizedReference(product.reference);
     if (
@@ -374,9 +424,8 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
     }
   }
 
-  for (const price of input.prices) {
+  const resolvedSuppliers = input.prices.map((price) => {
     const productToken = normalizedReference(price.product_reference);
-    const supplierToken = normalizedSupplierName(price.supplier_name);
 
     if (
       productLookup.ambiguous.has(productToken) ||
@@ -390,42 +439,38 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
       unknownProducts.add(price.product_reference);
     }
 
-    if (supplierLookup.ambiguous.has(supplierToken)) {
-      ambiguousSuppliers.add(price.supplier_name);
-    } else if (!supplierLookup.values.has(supplierToken)) {
-      unknownSuppliers.add(price.supplier_name);
-    }
-  }
+    const supplier = resolveSupplier(price.supplier_name);
+    if (supplier === "ambiguous") ambiguousSuppliers.add(price.supplier_name);
+    else if (supplier === null) unknownSuppliers.count(price.supplier_name, "price_lines");
+    const excludedFamily = excludedFamilyByProduct.get(productToken);
+    if (excludedFamily) unknownFamilies.count(excludedFamily, "price_lines");
+    return supplier === "ambiguous" ? null : supplier;
+  });
 
+  // What no creation from the preview can settle still refuses the file: a price for a product nobody has, a name
+  // that matches two records. An unknown family or supplier only leaves out its lines, listed by the preview.
   if (
     ambiguousProducts.size > 0 ||
     unknownProducts.size > 0 ||
     ambiguousSuppliers.size > 0 ||
-    unknownSuppliers.size > 0 ||
-    ambiguousFamilies.size > 0 ||
-    unknownFamilies.size > 0
+    ambiguousFamilies.size > 0
   ) {
+    // Every name is listed: the preview shows this message, and a truncated list sends the user back and forth.
     throw new CatalogueApiError({
       status: 400,
       code: "TEMPLATE_REFERENCES_UNRESOLVED",
       message: [
         unknownProducts.size > 0
-          ? `Produits inconnus: ${Array.from(unknownProducts).slice(0, 5).join(", ")}`
+          ? `Produits inconnus: ${Array.from(unknownProducts).join(", ")}`
           : null,
         ambiguousProducts.size > 0
-          ? `Produits ambigus: ${Array.from(ambiguousProducts).slice(0, 5).join(", ")}`
-          : null,
-        unknownSuppliers.size > 0
-          ? `Fournisseurs inconnus: ${Array.from(unknownSuppliers).slice(0, 5).join(", ")}`
+          ? `Produits ambigus: ${Array.from(ambiguousProducts).join(", ")}`
           : null,
         ambiguousSuppliers.size > 0
-          ? `Fournisseurs ambigus: ${Array.from(ambiguousSuppliers).slice(0, 5).join(", ")}`
-          : null,
-        unknownFamilies.size > 0
-          ? `Familles inconnues du catalogue: ${Array.from(unknownFamilies).slice(0, 5).join(", ")}`
+          ? `Fournisseurs ambigus: ${Array.from(ambiguousSuppliers).join(", ")}`
           : null,
         ambiguousFamilies.size > 0
-          ? `Familles ambiguës: ${Array.from(ambiguousFamilies).slice(0, 5).join(", ")}`
+          ? `Familles ambiguës: ${Array.from(ambiguousFamilies).join(", ")}`
           : null,
       ]
         .filter(Boolean)
@@ -433,10 +478,25 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
     });
   }
 
-  await refuseUnitChangesOfArticlesWithPackagings(supabase, input.products, productLookup.values);
+  const includedProducts = input.products.filter((product) => !excludedFamilyByProduct.has(normalizedReference(product.reference)));
+  await refuseUnitChangesOfArticlesWithPackagings(supabase, includedProducts, productLookup.values);
 
   const productPlans = input.products.map((product) => {
     const existing = productLookup.values.get(normalizedReference(product.reference));
+    const excludedFamily = excludedFamilyByProduct.get(normalizedReference(product.reference));
+    if (excludedFamily) {
+      return {
+        payload: null,
+        preview: {
+          reference: existing?.reference ?? product.reference,
+          designation: product.designation,
+          kind: "excluded",
+          changes: [],
+          price_proposal: null,
+          message: `Famille « ${excludedFamily} » absente du catalogue : produit non importé.`,
+        } satisfies ProductPriceTemplatePreview["products"][number],
+      };
+    }
     const supplyTypeId = product.family ? supplyTypeIdByFamily.get(product.family) ?? null : null;
     const payload = {
       id: existing?.id ?? null,
@@ -490,37 +550,67 @@ async function planProductPriceTemplate(input: ProductPriceTemplateImportInput) 
     };
   });
 
-  const priceRows = input.prices.map((price) => {
-    // The references were checked above. A price for a new product receives its ID just before the write.
+  // In the order of the file: a line is either a row for the database or the reason it is left out.
+  const priceEntries = input.prices.map((price, index) => {
     const token = normalizedReference(price.product_reference);
+    const excludedFamily = excludedFamilyByProduct.get(token);
+    if (excludedFamily) {
+      return { row: null, exclusion: `Produit non importé (famille « ${excludedFamily} » absente du catalogue) : tarif non importé.` };
+    }
+    const supplier = resolvedSuppliers[index];
+    if (!supplier) {
+      return { row: null, exclusion: `Fournisseur « ${price.supplier_name} » absent du catalogue : tarif non importé.` };
+    }
+    // The references were checked above. A price for a new product receives its ID just before the write.
     const existing = productLookup.values.get(token);
     const incoming = incomingProductLookup.values.get(token);
-    const supplier = supplierLookup.values.get(normalizedSupplierName(price.supplier_name));
-    if ((!existing && !incoming) || !supplier) throw templateReferenceLost();
+    if (!existing && !incoming) throw templateReferenceLost();
 
     return {
-      product_id: existing?.id ?? null,
-      product_reference: existing?.reference ?? incoming?.reference ?? price.product_reference,
-      supplier_id: supplier.id,
-      supplier_name: supplier.name,
-      supplier_sku: price.supplier_sku,
-      product_url: price.source_url,
-      unit: price.unit,
-      min_quantity: Number(minimumQuantityFormatter.format(price.min_quantity)),
-      unit_price_cents: price.unit_price_cents,
-      currency: price.currency,
-      valid_from: price.valid_from,
-      valid_to: maxPriceValidTo(price.valid_from),
-      is_active: true,
-      notes: price.comment,
+      row: {
+        product_id: existing?.id ?? null,
+        product_reference: existing?.reference ?? incoming?.reference ?? price.product_reference,
+        supplier_id: supplier.id,
+        supplier_name: supplier.name,
+        supplier_sku: price.supplier_sku,
+        product_url: price.source_url,
+        unit: price.unit,
+        min_quantity: Number(minimumQuantityFormatter.format(price.min_quantity)),
+        unit_price_cents: price.unit_price_cents,
+        currency: price.currency,
+        valid_from: price.valid_from,
+        valid_to: maxPriceValidTo(price.valid_from),
+        is_active: true,
+        notes: price.comment,
+      },
+      exclusion: null,
     };
   });
+  const priceRows = priceEntries.flatMap((entry) => entry.row ? [entry.row] : []);
 
-  const pricePlans = await compareSupplierPrices(supabase, tenantId, priceRows);
+  const comparedPrices = await compareSupplierPrices(supabase, tenantId, priceRows);
+  let comparedIndex = 0;
+  const pricePlans = priceEntries.map((entry) => entry.row
+    ? { ...comparedPrices[comparedIndex++], row: entry.row }
+    : {
+      preview: { kind: "excluded" as const, message: entry.exclusion, current_cents: null, current_unit: null },
+      row: null,
+    });
+  const unresolved = { suppliers: unknownSuppliers.list(), families: unknownFamilies.list() };
   const fingerprint = createHash("sha256")
-    .update(JSON.stringify([tenantId, productPlans, priceRows, pricePlans]))
+    .update(JSON.stringify([tenantId, productPlans, priceEntries, pricePlans]))
     .digest("hex");
-  return { tenantId, supabase, productPlans, priceRows, pricePlans, fingerprint };
+  return {
+    tenantId,
+    supabase,
+    productPlans,
+    priceRows,
+    pricePlans,
+    unresolved,
+    canCreateSuppliers: canAddToCatalogue(tenantRole),
+    canCreateFamilies: tenantRole === "admin",
+    fingerprint,
+  };
 }
 
 function templateReferenceLost() {
@@ -538,8 +628,11 @@ export async function previewProductPriceTemplate(
   return {
     fingerprint: plan.fingerprint,
     products: plan.productPlans.map((product) => product.preview),
-    price_count: plan.priceRows.length,
+    price_count: plan.pricePlans.length,
     prices: plan.pricePlans.map((price) => price.preview),
+    unresolved: plan.unresolved,
+    can_create_suppliers: plan.canCreateSuppliers,
+    can_create_families: plan.canCreateFamilies,
   };
 }
 
@@ -548,6 +641,7 @@ const templateImportResultSchema = z.object({
   updated_products: z.number().int().nonnegative(),
   created_prices: z.number().int().nonnegative(),
   skipped_prices: z.number().int().nonnegative(),
+  batch_id: z.uuid(),
 });
 
 export async function importProductPriceTemplate(
@@ -562,29 +656,34 @@ export async function importProductPriceTemplate(
   if (rejected) {
     throw new CatalogueApiError({
       status: 409,
-      code: rejected.pendingReference ? "SUPPLIER_REFERENCE_REVIEW_REQUIRED" : "TEMPLATE_PRICE_CONFLICT",
+      code: "pendingReference" in rejected && rejected.pendingReference ? "SUPPLIER_REFERENCE_REVIEW_REQUIRED" : "TEMPLATE_PRICE_CONFLICT",
       message: "Aucune ligne n'a été enregistrée. " + rejected.preview.message,
     });
   }
 
   const newIds = new Map<string, string>();
+  // Lines the preview listed as left out (unknown family or supplier) are not sent: the rest commits as one.
   const products = plan.productPlans.flatMap(({ payload, preview }) => {
-    if (preview.kind === "unchanged") return [];
+    if (!payload || preview.kind === "unchanged") return [];
     const id = payload.id ?? randomUUID();
     if (payload.is_new) newIds.set(normalizedReference(payload.reference), id);
     return [{ ...payload, id }];
   });
-  const prices = plan.priceRows.filter((_, index) => plan.pricePlans[index].preview.kind === "create").map((price) => ({
-    ...price,
-    product_id: price.product_id ?? newIds.get(normalizedReference(price.product_reference)),
-  }));
-  const retainedPrices = [...new Map(plan.pricePlans.flatMap(({ retained }) => retained ? [[retained.id, retained] as const] : [])).values()];
-  const { data, error } = await plan.supabase.rpc("apply_product_price_template", {
+  const prices = plan.pricePlans.flatMap(({ row, preview }) => row && preview.kind === "create" ? [{
+    ...row,
+    product_id: row.product_id ?? newIds.get(normalizedReference(row.product_reference)),
+  }] : []);
+  const retainedPrices = [...new Map(plan.pricePlans.flatMap((price) =>
+    "retained" in price && price.retained ? [[price.retained.id, price.retained] as const] : [])).values()];
+  // public.apply_product_price_template, recorded as a batch of the history that can be undone.
+  const { data, error } = await plan.supabase.rpc("import_product_price_template_batch", {
     product_rows: products,
     price_rows: prices,
     target_tenant_id: plan.tenantId,
     expected_created_prices: prices.length,
     expected_retained_prices: retainedPrices,
+    source_name: input.source_name || null,
+    file_price_count: plan.priceRows.length,
   });
 
   if (error?.message === "TEMPLATE_REFERENCE_LOST" || error?.code === "23505" || error?.code === "40P01" ||
@@ -629,5 +728,10 @@ export async function importProductPriceTemplate(
     });
   }
   const result = templateImportResultSchema.parse(data);
-  return { ...result, skipped_prices: plan.priceRows.length - result.created_prices };
+  return {
+    ...result,
+    skipped_prices: plan.priceRows.length - result.created_prices,
+    excluded_products: plan.productPlans.filter(({ preview }) => preview.kind === "excluded").length,
+    excluded_prices: plan.pricePlans.filter(({ preview }) => preview.kind === "excluded").length,
+  };
 }

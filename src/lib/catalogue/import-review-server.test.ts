@@ -13,6 +13,7 @@ import {
   listCatalogueImportBatches,
   listPendingSupplierReferences,
   reviewSupplierReferences,
+  latestTemplateImport,
   undoCatalogueImportBatch,
 } from "@/lib/catalogue/import-review-server";
 import { PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
@@ -413,6 +414,148 @@ describe("undoCatalogueImportBatch", () => {
     const viewer = seed("viewer", { rpc: { undo_catalogue_import_batch: () => ({ data: { deleted: 0, kept: 0, done: true } }) } });
     await expect(undoCatalogueImportBatch(BATCH)).rejects.toMatchObject({ status: 403 });
     expect(viewer.rpcCalls).toEqual([]);
+  });
+
+  // Template imports (« modèle produits et tarifs ») are undone as a whole by their own database function.
+  const templateBatch = (extra: FakeRow = {}): FakeRow => ({
+    id: BATCH, tenant_id: TENANT, kind: "product_price_template", source_name: "bible-chiffrage.xlsx",
+    created_at: "2026-12-09T10:00:00.000Z", created_by: ADMIN, undo_started_at: null, undone_at: null,
+    template_counts: { created_products: 2400, updated_products: 100, created_prices: 1800, skipped_prices: 3 },
+    ...extra,
+  });
+
+  it("undoes a template import in one call and says what it removed and restored", async () => {
+    const fake = seed("admin", { rpc: { undo_product_price_template_batch: () => ({
+      data: { status: "done", deleted_products: 2400, restored_products: 100, deleted_prices: 1800 },
+    }) } });
+    fake.tables.catalogue_import_batches = [templateBatch()];
+
+    expect(await undoCatalogueImportBatch(BATCH)).toEqual({ deleted: 2400, kept: 0, restored: 100, deleted_prices: 1800 });
+    expect(fake.rpcArgs).toEqual([{ name: "undo_product_price_template_batch", args: { p_batch_id: BATCH } }]);
+  });
+
+  it("refuses a template undo that would destroy later work, naming the articles, and changes nothing", async () => {
+    const blockers = Array.from({ length: 7 }, (_, index) => ({
+      product_id: uuid("9", index), reference: `REF-${index}`, designation: `Tube ${index}`,
+      reasons: index === 0 ? ["modified", "used"] : ["price_used"],
+    }));
+    const fake = seed("admin", { rpc: { undo_product_price_template_batch: () => ({
+      data: { status: "blocked", blocked_count: 7, blockers },
+    }) } });
+    fake.tables.catalogue_import_batches = [templateBatch()];
+
+    await expect(undoCatalogueImportBatch(BATCH)).rejects.toMatchObject({
+      status: 409,
+      code: "TEMPLATE_IMPORT_UNDO_BLOCKED",
+      message: "Cet import n’a pas été annulé : 7 articles ont changé depuis, et l’annulation déferait ce travail. "
+        + "REF-0 : modifié depuis l’import, utilisé depuis l’import ; REF-1 : un tarif importé est utilisé ; "
+        + "REF-2 : un tarif importé est utilisé ; REF-3 : un tarif importé est utilisé ; REF-4 : un tarif importé est utilisé ; "
+        + "et 2 autres. Rien n’a été modifié.",
+      details: { blockers },
+    });
+  });
+
+  it("lists a template import with its counts, and only to members of the company", async () => {
+    const fake = seed("engineer");
+    fake.tables.products = [];
+    fake.tables.catalogue_import_batches = [
+      templateBatch({ created_by: VIEWER }),
+      templateBatch({ id: OTHER_BATCH, tenant_id: OTHER_TENANT }),
+    ];
+
+    const { items } = await listCatalogueImportBatches();
+
+    expect(items).toEqual([expect.objectContaining({
+      id: BATCH, kind: "product_price_template", total: 2500, open: 0, can_undo: true,
+      template: { created_products: 2400, updated_products: 100, created_prices: 1800, skipped_prices: 3 },
+    })]);
+  });
+
+  const mergeOneBatch = (extra: FakeRow = {}): FakeRow => ({
+    id: BATCH, tenant_id: TENANT, kind: "mergeone_workbook", source_name: "export-mergeone.xlsx",
+    created_at: "2026-12-09T10:00:00.000Z", created_by: ADMIN, undo_started_at: null, undone_at: null,
+    template_counts: { created_products: 3, updated_products: 2, created_prices: 4, updated_prices: 1, created_kits: 1, updated_kits: 2 },
+    ...extra,
+  });
+
+  it("undoes a MergeOne workbook import in one call and says what it removed and gave back", async () => {
+    const fake = seed("admin", { rpc: { undo_mergeone_workbook_batch: () => ({
+      data: { status: "done", deleted_products: 3, restored_products: 2, deleted_prices: 4, restored_prices: 1, deleted_kits: 1, restored_kits: 2 },
+    }) } });
+    fake.tables.catalogue_import_batches = [mergeOneBatch()];
+
+    expect(await undoCatalogueImportBatch(BATCH)).toEqual({
+      deleted: 3, kept: 0, restored: 2, deleted_prices: 4, restored_prices: 1, deleted_kits: 1, restored_kits: 2,
+    });
+    expect(fake.rpcArgs).toEqual([{ name: "undo_mergeone_workbook_batch", args: { p_batch_id: BATCH } }]);
+  });
+
+  it("refuses a MergeOne undo that would destroy later work, naming the rows, and changes nothing", async () => {
+    const blockers = [
+      { kind: "tariff", id: uuid("9", 1), label: "DEMO-TUBE", reasons: ["modified"] },
+      { kind: "kit", id: uuid("9", 2), label: "KIT-DEMO", reasons: ["used"] },
+    ];
+    const fake = seed("admin", { rpc: { undo_mergeone_workbook_batch: () => ({
+      data: { status: "blocked", blocked_count: 2, blockers },
+    }) } });
+    fake.tables.catalogue_import_batches = [mergeOneBatch()];
+
+    await expect(undoCatalogueImportBatch(BATCH)).rejects.toMatchObject({
+      status: 409,
+      code: "TEMPLATE_IMPORT_UNDO_BLOCKED",
+      message: "Cet import n’a pas été annulé : 2 lignes ont changé depuis, et l’annulation déferait ce travail. "
+        + "tarif DEMO-TUBE : modifié depuis l’import ; ouvrage KIT-DEMO : utilisé depuis l’import. Rien n’a été modifié.",
+      details: { blockers },
+    });
+  });
+
+  // The filter that hides a batch still being recorded (template_counts null) is the template's: the fake ignores .or().
+  it("lists a recorded MergeOne workbook import with its counts, and only to members of the company", async () => {
+    const fake = seed("engineer");
+    fake.tables.products = [];
+    fake.tables.catalogue_import_batches = [
+      mergeOneBatch({ created_by: VIEWER }),
+      mergeOneBatch({ id: OTHER_BATCH, tenant_id: OTHER_TENANT }),
+    ];
+
+    const { items } = await listCatalogueImportBatches();
+
+    expect(items).toEqual([expect.objectContaining({
+      id: BATCH, kind: "mergeone_workbook", total: 5, open: 0, can_undo: true, template: null,
+      mergeone: { created_products: 3, updated_products: 2, created_prices: 4, updated_prices: 1, created_kits: 1, updated_kits: 2 },
+    })]);
+  });
+
+  it("names the member's latest template import still in place, with its articles left without a reference price", async () => {
+    const fake = seed("admin", { rpc: { catalogue_products_page: () => ({ data: [{ id: uuid("9", 1), total_count: 37 }] }) } });
+    fake.tables.catalogue_import_batches = [
+      templateBatch({ id: OTHER_BATCH, created_at: "2026-12-09T09:00:00.000Z" }),
+      templateBatch(),
+      // Later ones the banner does not name: another member's, another company's, an undone one, a workbook import.
+      templateBatch({ id: uuid("b", 3), created_at: "2026-12-09T11:00:00.000Z", created_by: VIEWER }),
+      templateBatch({ id: uuid("b", 4), created_at: "2026-12-09T11:00:00.000Z", tenant_id: OTHER_TENANT }),
+      templateBatch({ id: uuid("b", 5), created_at: "2026-12-09T11:00:00.000Z", undone_at: "2026-12-09T11:30:00.000Z" }),
+      templateBatch({ id: uuid("b", 6), created_at: "2026-12-09T11:00:00.000Z", kind: "workbook_articles", template_counts: null }),
+    ];
+
+    expect(await latestTemplateImport()).toEqual({
+      item: {
+        id: BATCH, source_name: "bible-chiffrage.xlsx", created_at: "2026-12-09T10:00:00.000Z", imported: 2500,
+        without_price: 37, can_undo: true,
+        template: { created_products: 2400, updated_products: 100, created_prices: 1800, skipped_prices: 3 },
+      },
+    });
+    expect(fake.rpcArgs).toEqual([{ name: "catalogue_products_page", args: expect.objectContaining({
+      p_import_batch_id: BATCH, p_reference_price_states: ["missing"], p_page: 1, p_size: 1,
+    }) }]);
+    expect(fake.rpcArgs[0]?.args).not.toHaveProperty("p_price_statuses");
+  });
+
+  it("names no import when the member has none in place", async () => {
+    const fake = seed("admin");
+    fake.tables.catalogue_import_batches = [templateBatch({ undone_at: "2026-12-09T11:30:00.000Z" })];
+    expect(await latestTemplateImport()).toEqual({ item: null });
+    expect(fake.rpcCalls).toEqual([]);
   });
 
   it("lists a started undo as resumable until the batch is marked undone", async () => {

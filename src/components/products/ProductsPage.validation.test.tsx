@@ -67,7 +67,7 @@ const DRAFT = {
 const PAGE_PAYLOAD = {
   items: [DRAFT],
   pagination: { page: 1, size: 25, totalItems: 1, totalPages: 1 },
-  counters: { active: 1, covered: 0, withoutSupplierPrice: 1, stale: 0 },
+  counters: { active: 1, covered: 0, withoutSupplierPrice: 1, stale: 0, withReferencePrice: 0, withoutReferencePrice: 1 },
   facets: { materials: ["Acier galvanisé"], categories: ["Supportage"], units: ["u"] },
   supplyTypes: [
     { id: "22222222-2222-4222-8222-222222222222", code: "supportage", name: "Supportage" },

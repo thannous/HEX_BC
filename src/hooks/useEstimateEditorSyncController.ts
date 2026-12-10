@@ -909,9 +909,9 @@ export function useEstimateEditorSyncController({
   });
 
   const enqueueItemUpdate = useCallback(
-    (itemId: string, payload: EstimateItemUpdatePayload) => {
+    (itemId: string, payload: EstimateItemUpdatePayload, keepKitTariff?: boolean) => {
       if (!document.isCurrent(documentScope)) return;
-      if (!document.enqueueItem(itemId, payload)) return;
+      if (!document.enqueueItem(itemId, payload, keepKitTariff)) return;
       persistBufferedItemUpdatesToLocal();
 
       pendingBufferedUpdateCountRef.current += 1;

@@ -8,6 +8,8 @@ import useSWR from "swr";
 import { PlusIcon, RefreshCwIcon, TagsIcon } from "lucide-react";
 
 import { fetchApi } from "@/components/catalogue/api";
+import { nextSortDirection } from "@/components/data-table/SortableHeader";
+import { TableDensityControl } from "@/components/data-table/TableDensityControl";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
@@ -23,9 +25,14 @@ import type {
   SortOption,
 } from "@/components/TableFilterBar";
 import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu";
+import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-urls";
+import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
+import { ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
 import { ProductsTable } from "@/components/products/ProductsTable";
+import { useProductsTableDensity } from "@/components/products/products-table-density";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
+import { useProductColumns } from "@/components/products/useProductColumns";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -36,7 +43,10 @@ import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { canAddToCatalogue } from "@/lib/catalogue/access";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
+import type { fetchEstimateAssemblyOptions } from "@/lib/estimates/assemblies-client";
+import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { assignProductsSupplyType, validateDraftProducts } from "@/lib/catalogue/import-review-client";
+import type { LatestTemplateImport } from "@/lib/catalogue/import-review-contract";
 import { PRODUCT_VALIDATION_INCOMPLETE } from "@/lib/catalogue/product-validation";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +55,7 @@ import type {
   ProductRecord,
   ProductSupplyType,
 } from "@/components/products/ProductFormModal";
+import type { AssemblyEditorInput } from "@/components/estimates/AssemblyEditorDialog";
 
 const ProductFormModal = dynamic(
   () => import("@/components/products/ProductFormModal").then((module) => module.ProductFormModal),
@@ -60,6 +71,19 @@ const ProductCsvImport = dynamic(
 );
 const SupplyTypeSuppliersDialog = dynamic(
   () => import("@/components/products/SupplyTypeSuppliersDialog").then((module) => module.SupplyTypeSuppliersDialog),
+  { ssr: false }
+);
+const ImportHistoryDialog = dynamic(
+  () => import("@/components/products/ImportHistoryDialog").then((module) => module.ImportHistoryDialog),
+  { ssr: false }
+);
+const AssemblyEditorDialog = dynamic(
+  () => import("@/components/estimates/AssemblyEditorDialog").then((module) => module.AssemblyEditorDialog),
+  { ssr: false }
+);
+// Shown once the member's latest template import is read: loaded then, out of the page's bundle.
+const TemplateImportBanner = dynamic(
+  () => import("@/components/products/TemplateImportBanner").then((module) => module.TemplateImportBanner),
   { ssr: false }
 );
 const ProductPriceTemplateImport = dynamic(
@@ -85,9 +109,10 @@ type ProductPageResponse = {
 
 const PRODUCT_SORT_OPTIONS: SortOption[] = [
   { key: "designation", label: "Désignation", defaultDirection: "asc" },
+  { key: "reference", label: "Référence", defaultDirection: "asc" },
+  { key: "supply_type_name", label: "Famille", defaultDirection: "asc" },
   { key: "material", label: "Matière", defaultDirection: "asc" },
   { key: "unit_price_cents", label: "Prix de référence" },
-  { key: "best_supplier_price_cents", label: "Meilleur prix fournisseur" },
   {
     key: "updated_at",
     label: "Dernière modification",
@@ -97,11 +122,10 @@ const PRODUCT_SORT_OPTIONS: SortOption[] = [
   { key: "reliability_score", label: "Fiabilité", defaultDirection: "desc" },
 ];
 
-const PRICE_STATUS_OPTIONS = [
-  { value: "fresh", label: "Prix à jour (< 30 j)" },
-  { value: "aging", label: "Prix vieillissant (30–90 j)" },
-  { value: "stale", label: "Prix ancien (> 90 j)" },
-  { value: "none", label: "Sans prix fournisseur" },
+/** The article's reference price, as the « État du prix » column shows it. Supplier tariffs: the tarifs page. */
+const REFERENCE_PRICE_OPTIONS = [
+  { value: "set", label: "Prix retenu" },
+  { value: "missing", label: "Sans prix" },
 ];
 
 const STATUS_OPTIONS = [
@@ -122,11 +146,33 @@ const EMPTY_COUNTERS: ProductCatalogueCounters = {
   covered: 0,
   withoutSupplierPrice: 0,
   stale: 0,
+  draft: 0,
+  archived: 0,
+  withReferencePrice: 0,
+  withoutReferencePrice: 0,
 };
 
 function toOptions(values: string[]) {
   return values.map((value) => ({ value, label: value }));
 }
+
+/** The ouvrage client and its contracts (zod), loaded when a kit or an article's role needs them: kept out of the page's bundle. */
+function loadAssembliesClient() {
+  return import("@/lib/estimates/assemblies-client");
+}
+
+async function loadEstimateAssemblyOptions() {
+  return (await loadAssembliesClient()).fetchEstimateAssemblyOptions();
+}
+
+/** « Créer un kit »: the editor's lines are limited to 50, as an ouvrage's. */
+const KIT_MAX_ARTICLES = 50;
+
+/** The articles a kit starts from and the member's editor options, read when « Créer un kit » is chosen. */
+type KitEditorState = {
+  articles: ProductView[];
+  options: Awaited<ReturnType<typeof fetchEstimateAssemblyOptions>>;
+};
 
 /** The refusal of a draft that lacks a field required for validation (HTTP 422). */
 function isIncompleteValidationRefusal(error: unknown) {
@@ -145,10 +191,14 @@ export default function ProductsPage() {
   // supply type (`createSupplyType` checks it again): no « Nouvelle famille » the server would refuse.
   const tenantRole = useOptionalUserContext()?.profile?.tenant_role;
   const canCreateSupplyType = tenantRole === "admin";
+  const productColumns = useProductColumns();
   /** Articles of the page chosen for an action on several at once (TI-711), and the supply type to give them. */
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [bulkSupplyTypeId, setBulkSupplyTypeId] = useState("");
-  const [bulkAction, setBulkAction] = useState<"validate" | "assign" | null>(null);
+  const [density, setDensity] = useProductsTableDensity();
+  const [bulkAction, setBulkAction] = useState<"validate" | "assign" | "kit" | null>(null);
+  const [kitEditor, setKitEditor] = useState<KitEditorState | null>(null);
+  const [isKitSaving, setIsKitSaving] = useState(false);
   const [editingProduct, setEditingProduct] = useState<ProductRecord | null>(
     null,
   );
@@ -157,6 +207,7 @@ export default function ProductsPage() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isTemplateImportOpen, setIsTemplateImportOpen] = useState(false);
   const [isSupplyTypesOpen, setIsSupplyTypesOpen] = useState(false);
+  const [isImportHistoryOpen, setIsImportHistoryOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const requestedProductId = searchParams.get("product_id");
@@ -184,9 +235,12 @@ export default function ProductsPage() {
   const materialFilters = searchParams.getAll("material");
   const supplyTypeFilters = searchParams.getAll("supply_type");
   const unitFilters = searchParams.getAll("unit");
-  const priceStatusFilters = searchParams.getAll("price_status");
+  /** The article's reference price: « Prix retenu » (set) or « Sans prix » (missing). */
+  const referencePriceFilters = searchParams.getAll("reference_price");
   const statusFilters = searchParams.getAll("status");
   const catalogueStatusFilters = searchParams.getAll("catalogue_status");
+  /** One import of the company: « voir ces articles » of the banner, or of the history. */
+  const importBatchFilter = searchParams.get("import_batch");
 
   const updateUrl = useCallback(
     (
@@ -260,19 +314,21 @@ export default function ProductsPage() {
     materialFilters.forEach((value) => query.append("material", value));
     supplyTypeFilters.forEach((value) => query.append("supply_type", value));
     unitFilters.forEach((value) => query.append("unit", value));
-    priceStatusFilters.forEach((value) => query.append("price_status", value));
+    referencePriceFilters.forEach((value) => query.append("reference_price", value));
     statusFilters.forEach((value) => query.append("status", value));
     catalogueStatusFilters.forEach((value) => query.append("catalogue_status", value));
+    if (importBatchFilter) query.set("import_batch", importBatchFilter);
     return `/api/catalogue?${query.toString()}`;
   }, [
     catalogueStatusFilters,
+    importBatchFilter,
     supplyTypeFilters,
     direction,
     materialFilters,
     page,
     pageSize,
-    priceStatusFilters,
     querySearch,
+    referencePriceFilters,
     sort,
     statusFilters,
     unitFilters,
@@ -290,6 +346,17 @@ export default function ProductsPage() {
     keepPreviousData: true,
   });
 
+  // The member's latest template import, for the banner and the name of the import filter.
+  const { data: latestImport, mutate: mutateLatestImport } = useSWR<LatestTemplateImport>(
+    "/api/catalogue/import-batches/latest-template", fetchApi, { revalidateOnFocus: false },
+  );
+  const latestTemplateImport = latestImport?.item ?? null;
+
+  // The member's labour roles, as the ouvrage editor lists them: offered as an article's role (kits, lot 0).
+  const { data: assemblyOptions } = useSWR(
+    isFormOpen ? "estimate-assembly-options" : null, loadEstimateAssemblyOptions, { revalidateOnFocus: false },
+  );
+
   const products = data?.items ?? [];
   // A selection names the rows on screen: another page or another filter starts an empty one.
   useEffect(() => {
@@ -297,6 +364,41 @@ export default function ProductsPage() {
   }, [apiUrl]);
   const selectedProducts = products.filter((product) => selectedIds.has(product.id));
   const selectedDrafts = selectedProducts.filter((product) => product.catalogue_status === "draft");
+  // Kits, lot B: the validated, active articles of the selection, as the ouvrage editor's catalogue search offers them.
+  const kitArticles = selectedProducts.filter((product) => product.catalogue_status !== "draft" && product.is_active);
+  const kitLeftOut = selectedProducts.length - kitArticles.length;
+
+  async function openKitEditor() {
+    setBulkAction("kit");
+    setFormError(null);
+    setSuccessMessage(null);
+    try {
+      // The member's labour roles and supply types, read before the lines copy an article's role.
+      const options = await loadEstimateAssemblyOptions();
+      setKitEditor({ articles: kitArticles, options });
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Impossible d’ouvrir l’éditeur d’ouvrage.");
+    } finally {
+      setBulkAction(null);
+    }
+  }
+
+  async function createKit(input: AssemblyEditorInput) {
+    setIsKitSaving(true);
+    setFormError(null);
+    try {
+      const { createEstimateAssembly } = await loadAssembliesClient();
+      const assembly = await createEstimateAssembly(input);
+      setKitEditor(null);
+      setSelectedIds(new Set());
+      setSuccessMessage(`Ouvrage « ${assembly.name} » créé dans la bibliothèque d’ouvrages.`);
+    } catch (error) {
+      // The editor stays open with its lines; the page says why.
+      setFormError(error instanceof Error ? error.message : "Impossible de créer l’ouvrage.");
+    } finally {
+      setIsKitSaving(false);
+    }
+  }
 
   async function runBulk(action: "validate" | "assign") {
     setBulkAction(action);
@@ -330,7 +432,7 @@ export default function ProductsPage() {
   const totalItems = data?.pagination.totalItems ?? 0;
   const totalPages = Math.max(data?.pagination.totalPages ?? 0, 1);
   const globalTotal =
-    (data?.counters.covered ?? 0) + (data?.counters.withoutSupplierPrice ?? 0);
+    (data?.counters.withReferencePrice ?? 0) + (data?.counters.withoutReferencePrice ?? 0);
 
   const productFilters = useMemo<FilterConfig[]>(
     () => [
@@ -357,10 +459,10 @@ export default function ProductsPage() {
       },
       {
         type: "multi-select",
-        key: "price_status",
-        label: "État des prix",
+        key: "reference_price",
+        label: "État du prix",
         placeholder: "Tous les prix",
-        options: PRICE_STATUS_OPTIONS,
+        options: REFERENCE_PRICE_OPTIONS,
       },
       {
         type: "multi-select",
@@ -387,7 +489,7 @@ export default function ProductsPage() {
     supply_type: supplyTypeFilters,
     material: materialFilters,
     unit: unitFilters,
-    price_status: priceStatusFilters,
+    reference_price: referencePriceFilters,
     status: statusFilters,
     catalogue_status: catalogueStatusFilters,
   };
@@ -567,6 +669,8 @@ export default function ProductsPage() {
               // The same rule as the preview page: who may add to the catalogue.
               supplierBasePreviewHref={tenantRole && canAddToCatalogue(tenantRole) ? "/dashboard/products/import-supplier-base" : undefined}
               onSupplyTypes={() => setIsSupplyTypesOpen(true)}
+              onImportHistory={() => setIsImportHistoryOpen(true)}
+              exportUrl={mergeOneExportUrl("articles", apiUrl.split("?")[1] ?? "")}
             />
           </div>
         }
@@ -577,9 +681,41 @@ export default function ProductsPage() {
         {isOpeningProduct ? (
           <LoadingState label="Ouverture de la fiche produit…" className="justify-start py-0" />
         ) : null}
+        {latestTemplateImport ? (
+          <TemplateImportBanner
+            latest={latestTemplateImport}
+            onUndone={async (summary) => {
+              setFormError(null);
+              setSuccessMessage(summary);
+              if (importBatchFilter === latestTemplateImport.id) updateUrl({ import_batch: null });
+              await Promise.all([mutate(), mutateLatestImport()]);
+            }}
+            onUndoFailed={(message) => {
+              setSuccessMessage(null);
+              setFormError(message);
+            }}
+          />
+        ) : null}
         {successMessage ? <Alert variant="success">{successMessage}</Alert> : null}
-        {!isFormOpen && formError ? <Alert variant="danger">{formError}</Alert> : null}
+        {!isFormOpen && !kitEditor && formError ? <Alert variant="danger">{formError}</Alert> : null}
       </div>
+
+      {importBatchFilter ? (
+        <div
+          role="status"
+          aria-label="Filtre d’import"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm"
+        >
+          <span className="min-w-0 wrap-anywhere">
+            {latestTemplateImport?.id === importBatchFilter && latestTemplateImport.source_name
+              ? `Articles de l’import « ${latestTemplateImport.source_name} »`
+              : "Articles d’un import"}
+          </span>
+          <Button variant="ghost" size="sm" onClick={() => updateUrl({ import_batch: null })}>
+            Retirer ce filtre
+          </Button>
+        </div>
+      ) : null}
 
       <ServerTableFilterBar
         compact
@@ -605,9 +741,10 @@ export default function ProductsPage() {
             supply_type: null,
             material: null,
             unit: null,
-            price_status: null,
+            reference_price: null,
             status: null,
             catalogue_status: null,
+            import_batch: null,
           });
         }}
       />
@@ -624,9 +761,10 @@ export default function ProductsPage() {
           <p className="min-w-0 text-xs text-muted-foreground">
             {totalItems > 0
               ? `${pageStart}–${pageEnd} sur ${totalItems.toLocaleString("fr-FR")} produits`
-              : "Identité, caractéristiques et prix fournisseur."}
+              : "Identité, caractéristiques et prix de référence."}
           </p>
           <div className="flex shrink-0 items-center gap-1">
+            <TableDensityControl value={density} onChange={setDensity} />
             <Link
               className={buttonVariants({
                 variant: "ghost",
@@ -638,6 +776,7 @@ export default function ProductsPage() {
               <TagsIcon aria-hidden="true" />
               Tarifs fournisseurs
             </Link>
+            <ProductColumnsMenu columns={productColumns} />
             <IconButton
               variant="outline"
               size="icon-lg"
@@ -653,6 +792,16 @@ export default function ProductsPage() {
             />
           </div>
         </div>
+
+        <ProductsQuickFilters
+          counters={data?.counters}
+          filterValues={{
+            reference_price: referencePriceFilters,
+            catalogue_status: catalogueStatusFilters,
+            status: statusFilters,
+          }}
+          onToggle={(filter, active) => updateUrl({ [filter.key]: active ? null : [filter.value] })}
+        />
 
         {selectedProducts.length > 0 ? (
           <div
@@ -692,6 +841,29 @@ export default function ProductsPage() {
                 </Button>
               </>
             ) : null}
+            {canWriteEstimateWorkflows(tenantRole) && kitArticles.length > 0 ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={bulkAction === "kit"}
+                  disabled={bulkAction !== null || kitArticles.length > KIT_MAX_ARTICLES}
+                  onClick={() => void openKitEditor()}
+                >
+                  {`Créer un kit avec ${kitArticles.length.toLocaleString("fr-FR")} ${kitArticles.length === 1 ? "article" : "articles"}`}
+                </Button>
+                {kitArticles.length > KIT_MAX_ARTICLES ? (
+                  <span className="text-xs text-warning">{`${KIT_MAX_ARTICLES} articles au plus par kit`}</span>
+                ) : null}
+                {kitLeftOut > 0 ? (
+                  <span className="text-xs text-muted-foreground">
+                    {kitLeftOut === 1
+                      ? "1 brouillon ou article archivé non repris"
+                      : `${kitLeftOut.toLocaleString("fr-FR")} brouillons ou articles archivés non repris`}
+                  </span>
+                ) : null}
+              </>
+            ) : null}
             <Button variant="ghost" size="sm" disabled={bulkAction !== null} onClick={() => setSelectedIds(new Set())}>
               Désélectionner
             </Button>
@@ -714,14 +886,25 @@ export default function ProductsPage() {
           isCatalogueEmpty={globalTotal === 0}
           totalItems={totalItems}
           updatingStatusId={updatingStatusId}
+          density={density}
+          sort={{ key: sort, direction }}
+          onSort={(key) => {
+            // The sorted column reverses; another one starts in its own direction, as in the sort control.
+            updateUrl({
+              sort: key,
+              dir: nextSortDirection({ key: sort, direction }, key, PRODUCT_SORT_OPTIONS.find((option) => option.key === key)?.defaultDirection),
+            });
+          }}
           onCreate={openCreateForm}
           onTemplateImport={openTemplateImport}
+          workbookImportHref={`/dashboard/products/import-workbook${productReturnQuery ? `?${productReturnQuery}` : ""}`}
           onEdit={openEditForm}
           onReviewPrice={setReferenceProduct}
           onToggleArchive={(product) => void toggleArchive(product)}
           onValidate={(product) => void validateProduct(product)}
           selectedIds={selectedIds}
           onSelectionChange={tenantRole === "admin" || tenantRole === "engineer" ? setSelectedIds : undefined}
+          visibleColumns={productColumns.visible}
         />
 
         {totalItems > 0 ? (
@@ -768,12 +951,29 @@ export default function ProductsPage() {
           error={formError}
           materialSuggestions={data?.facets.materials}
           supplyTypes={data?.supplyTypes}
+          laborRoles={assemblyOptions?.laborRoles}
           canCreateSupplyType={canCreateSupplyType}
           canChangeReference={tenantRole === "admin"}
           onSupplyTypeCreated={() => void mutate()}
           onSuppliersChanged={() => void mutate()}
           onOpenChange={handleFormOpenChange}
           onSubmit={saveProduct}
+        />
+      ) : null}
+      {kitEditor ? (
+        <AssemblyEditorDialog
+          isSubmitting={isKitSaving}
+          initialValue={null}
+          initialArticles={kitEditor.articles}
+          laborRoles={kitEditor.options.laborRoles}
+          supplyTypes={kitEditor.options.supplyTypes}
+          availableAssemblies={kitEditor.options.assemblies}
+          error={formError}
+          onClose={() => {
+            setKitEditor(null);
+            setFormError(null);
+          }}
+          onSubmit={createKit}
         />
       ) : null}
       {isImportOpen ? (
@@ -786,6 +986,16 @@ export default function ProductsPage() {
           }}
         />
       ) : null}
+      {isImportHistoryOpen ? (
+        <ImportHistoryDialog
+          open={isImportHistoryOpen}
+          onOpenChange={setIsImportHistoryOpen}
+          onChanged={async () => {
+            // An undo from the history also ends the banner of that import.
+            await Promise.all([mutate(), mutateLatestImport()]);
+          }}
+        />
+      ) : null}
       {isSupplyTypesOpen ? (
         <SupplyTypeSuppliersDialog open={isSupplyTypesOpen} onOpenChange={setIsSupplyTypesOpen} />
       ) : null}
@@ -794,8 +1004,9 @@ export default function ProductsPage() {
           open={isTemplateImportOpen}
           onClose={() => setIsTemplateImportOpen(false)}
           onImported={async () => {
-            await mutate();
-            setSuccessMessage("Produits et tarifs importés, puis actualisés.");
+            // The banner says what the import brought, and leads to its articles.
+            setSuccessMessage(null);
+            await Promise.all([mutate(), mutateLatestImport()]);
           }}
         />
       ) : null}

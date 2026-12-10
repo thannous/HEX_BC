@@ -16,29 +16,40 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { controlSurface } from "@/components/ui/input";
+import {
+  applyMergeOneImport,
+  MergeOneFileIssues,
+  MergeOneImportPreview,
+  mergeOneImportSummary,
+  previewMergeOneImport,
+  type MergeOneReadFile,
+} from "@/components/catalogue/MergeOneImportPreview";
+import { MERGEONE_TEMPLATE_URL, type MergeOneImportPreview as MergeOneImportPreviewData, type MergeOneImportResult } from "@/lib/catalogue/mergeone-workbook-contract";
+import { MERGEONE_WORKBOOK_MAX_FILE_BYTES } from "@/lib/catalogue/mergeone-workbook-format";
+import type { MergeOneReadIssue } from "@/lib/catalogue/mergeone-workbook-read";
 import { cn } from "@/lib/utils";
 import {
   normalizedReference,
-  TEMPLATE_FILE_URL,
+  type ProductPriceTemplateImportSummary,
   type ProductPriceTemplateIssue,
   type ProductPriceTemplateParseResult,
   type ProductPriceTemplatePreview,
   type ProductTemplateRow,
   type SupplierPriceTemplateRow,
   type TemplateSupplierPricePreview,
+  type TemplateUnresolvedName,
 } from "@/lib/catalogue/product-price-template-client";
 
 export type ProductPriceTemplateImportProps = {
   open: boolean;
+  /** The dialog's title: the products and tariffs pages keep « Importer des produits et tarifs ». */
+  title?: string;
   onClose: () => void;
-  onImported: () => void | Promise<void>;
-};
-
-type TemplateImportSummary = {
-  created_products: number;
-  updated_products: number;
-  created_prices: number;
-  skipped_prices: number;
+  /**
+   * With what the import did, and its batch in the history (the page's banner and filter name it): a file of the
+   * « modèle produits et tarifs » (v1 to v3) or a MergeOne workbook.
+   */
+  onImported: (summary: ProductPriceTemplateImportSummary | MergeOneImportResult) => void | Promise<void>;
 };
 
 type TemplateImportResponse<T> = {
@@ -49,7 +60,7 @@ type TemplateImportResponse<T> = {
   };
 };
 
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_SIZE_BYTES = MERGEONE_WORKBOOK_MAX_FILE_BYTES;
 const PREVIEW_ROWS_COUNT = 40;
 
 const currencyFormatter = new Intl.NumberFormat("fr-FR", {
@@ -59,6 +70,7 @@ const currencyFormatter = new Intl.NumberFormat("fr-FR", {
 
 export function ProductPriceTemplateImport({
   open,
+  title = "Importer des produits et tarifs",
   onClose,
   onImported,
 }: Readonly<ProductPriceTemplateImportProps>) {
@@ -69,12 +81,17 @@ export function ProductPriceTemplateImport({
   const [success, setSuccess] = useState<string | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
   const [preview, setPreview] = useState<ProductPriceTemplatePreview | null>(null);
   const [excludedProducts, setExcludedProducts] = useState<Set<number>>(new Set());
   const [excludedPrices, setExcludedPrices] = useState<Set<number>>(new Set());
   const [ignoreInvalidRows, setIgnoreInvalidRows] = useState(false);
+  // A MergeOne workbook (sheet « Lisez-moi »): compared and imported as a whole, without any column mapping.
+  const [mergeOneFile, setMergeOneFile] = useState<MergeOneReadFile | null>(null);
+  const [mergeOneIssues, setMergeOneIssues] = useState<readonly MergeOneReadIssue[]>([]);
+  const [mergeOnePreview, setMergeOnePreview] = useState<MergeOneImportPreviewData | null>(null);
 
-  const isBusy = isReading || isImporting;
+  const isBusy = isReading || isImporting || isCreating;
   const products = result?.products.filter((_, index) => !excludedProducts.has(index)) ?? [];
   const prices = result?.prices.filter((_, index) => !excludedPrices.has(index)) ?? [];
   const canIgnoreInvalidRows = result?.hasBlockingIssues &&
@@ -87,6 +104,9 @@ export function ProductPriceTemplateImport({
   const canPreview = Boolean(result && (!result.hasBlockingIssues || canIgnoreInvalidRows && ignoreInvalidRows) &&
     products.length + prices.length > 0 && !isBusy);
   const canImport = canPreview && preview !== null && preview.prices.every((price) => price.kind !== "blocked");
+  const canCompareMergeOne = Boolean(mergeOneFile && mergeOneIssues.length === 0 && !isBusy);
+  const canImportMergeOne = canCompareMergeOne && mergeOnePreview !== null &&
+    mergeOnePreview.error_count === 0 && mergeOnePreview.change_count > 0;
 
   useEffect(() => {
     if (!open) return;
@@ -96,10 +116,14 @@ export function ProductPriceTemplateImport({
     setExcludedProducts(new Set());
     setExcludedPrices(new Set());
     setIgnoreInvalidRows(false);
+    setMergeOneFile(null);
+    setMergeOneIssues([]);
+    setMergeOnePreview(null);
     setError(null);
     setSuccess(null);
     setIsReading(false);
     setIsImporting(false);
+    setIsCreating(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, [open]);
 
@@ -110,6 +134,9 @@ export function ProductPriceTemplateImport({
     setExcludedProducts(new Set());
     setExcludedPrices(new Set());
     setIgnoreInvalidRows(false);
+    setMergeOneFile(null);
+    setMergeOneIssues([]);
+    setMergeOnePreview(null);
     setSuccess(null);
     setError(null);
 
@@ -130,10 +157,24 @@ export function ProductPriceTemplateImport({
 
     setIsReading(true);
     try {
+      const buffer = await file.arrayBuffer();
+      // Recognised by its sheets and exact headers, never guessed: a MergeOne workbook, an older template, or a refusal.
+      const { readMergeOneWorkbook } = await import("@/lib/catalogue/mergeone-workbook-read");
+      const recognised = await readMergeOneWorkbook(buffer);
+      if (recognised.format === "unknown") {
+        setMergeOneIssues(recognised.issues);
+        return;
+      }
+      if (recognised.format === "mergeone") {
+        setMergeOneFile(recognised);
+        setMergeOneIssues(recognised.issues);
+        if (recognised.issues.length === 0) setMergeOnePreview(await previewMergeOneImport(recognised, file.name));
+        return;
+      }
       const { parseProductPriceTemplateWorkbook } = await import(
         "@/lib/catalogue/product-price-template"
       );
-      const nextResult = await parseProductPriceTemplateWorkbook(await file.arrayBuffer());
+      const nextResult = await parseProductPriceTemplateWorkbook(buffer);
       setResult(nextResult);
       if (!nextResult.hasBlockingIssues && nextResult.products.length + nextResult.prices.length > 0) {
         setPreview(await postTemplate<ProductPriceTemplatePreview>("/preview", nextResult.products, nextResult.prices));
@@ -146,6 +187,8 @@ export function ProductPriceTemplateImport({
       );
     } finally {
       setIsReading(false);
+      // Choosing the same file again (corrected and saved under the same name) fires no change event otherwise.
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
 
@@ -173,6 +216,72 @@ export function ProductPriceTemplateImport({
     }
   }
 
+  /**
+   * Creates the suppliers or families the comparison found missing, through the same endpoints (and rights) as the
+   * suppliers page and the families settings, then compares the file again: their lines are imported once they exist.
+   */
+  async function createMissing(kind: keyof ProductPriceTemplatePreview["unresolved"]) {
+    if (!preview || !canPreview) return;
+    setIsCreating(true);
+    setError(null);
+    const failures: string[] = [];
+    for (const { name } of preview.unresolved[kind]) {
+      try {
+        const response = await fetch(kind === "suppliers" ? "/api/suppliers" : "/api/catalogue/supply-types", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(kind === "suppliers" ? { action: "create", item: { name } } : { name }),
+        });
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as TemplateImportResponse<unknown> | null;
+          failures.push(`« ${name} » : ${payload?.error?.message ?? "création refusée"}`);
+        }
+      } catch {
+        failures.push(`« ${name} » : création impossible`);
+      }
+    }
+    setIsCreating(false);
+    await compareSelection();
+    if (failures.length > 0) {
+      setError(`${kind === "suppliers" ? "Fournisseurs" : "Familles"} non créés : ${failures.join(" ; ")}.`);
+    }
+  }
+
+  async function compareMergeOne() {
+    if (!mergeOneFile || !canCompareMergeOne) return;
+    setIsReading(true);
+    setError(null);
+    try {
+      setMergeOnePreview(await previewMergeOneImport(mergeOneFile, fileName));
+    } catch (previewError) {
+      setMergeOnePreview(null);
+      setError(previewError instanceof Error ? previewError.message : "Impossible de comparer le classeur au catalogue.");
+    } finally {
+      setIsReading(false);
+    }
+  }
+
+  async function importMergeOne() {
+    if (!mergeOneFile || !mergeOnePreview || !canImportMergeOne) return;
+    setError(null);
+    setSuccess(null);
+    setIsImporting(true);
+    try {
+      const summary = await applyMergeOneImport(mergeOneFile, fileName, mergeOnePreview.fingerprint);
+      setSuccess(mergeOneImportSummary(summary));
+      try {
+        await onImported(summary);
+      } catch {
+        setError("L'import est terminé, mais la liste n'a pas pu être actualisée.");
+      }
+    } catch (importError) {
+      setMergeOnePreview(null);
+      setError(importError instanceof Error ? importError.message : "Impossible d’importer le classeur.");
+    } finally {
+      setIsImporting(false);
+    }
+  }
+
   async function importTemplate() {
     if (!canImport || !preview) return;
 
@@ -181,19 +290,21 @@ export function ProductPriceTemplateImport({
     setIsImporting(true);
 
     try {
-      const summary = await postTemplate<TemplateImportSummary>("", products, prices, preview.fingerprint);
+      const summary = await postTemplate<ProductPriceTemplateImportSummary>("", products, prices, preview.fingerprint, fileName);
       setSuccess(
         [
           `${summary.created_products} produit(s) créé(s)`,
           `${summary.updated_products} actualisé(s)`,
           `${summary.created_prices} tarif(s) créé(s)`,
           `${summary.skipped_prices} tarif(s) ignoré(s)`,
+          ...(summary.excluded_products > 0 ? [`${summary.excluded_products} produit(s) non importé(s)`] : []),
+          ...(summary.excluded_prices > 0 ? [`${summary.excluded_prices} tarif(s) non importé(s)`] : []),
           ...(excludedCount > 0 ? [`${excludedCount} ligne(s) exclue(s)`] : []),
         ].join(" · ")
       );
 
       try {
-        await onImported();
+        await onImported(summary);
       } catch (refreshError) {
         setError(
           refreshError instanceof Error
@@ -223,9 +334,9 @@ export function ProductPriceTemplateImport({
     >
       <DialogContent size="full" className="sm:max-w-6xl">
         <DialogHeader>
-          <DialogTitle>Importer des produits et tarifs</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            Utilisez le modèle officiel pour ajouter votre catalogue en une seule opération.
+            Importez un classeur MergeOne (export ou modèle vide complété) : il est comparé au catalogue avant tout import.
           </DialogDescription>
         </DialogHeader>
 
@@ -235,17 +346,18 @@ export function ProductPriceTemplateImport({
               <div>
                 <h3 className="text-sm font-semibold text-foreground">1. Préparer le fichier</h3>
                 <p className="mt-1 max-w-2xl text-xs text-muted-foreground">
-                  Complétez les feuilles Produits et Tarifs fournisseurs sans modifier leurs
-                  en-têtes.
+                  Remplissez les feuilles utiles (Articles, Tarifs fournisseurs, Kits, Lignes de kit) sans modifier
+                  leurs en-têtes ni la colonne grisée « ID MergeOne ». Les anciens modèles produits et tarifs
+                  (versions 1 à 3) restent acceptés.
                 </p>
               </div>
               <a
-                href={TEMPLATE_FILE_URL}
+                href={MERGEONE_TEMPLATE_URL}
                 download
                 className={buttonVariants({ variant: "secondary", size: "md" })}
               >
                 <DownloadIcon aria-hidden="true" />
-                Télécharger le modèle
+                Télécharger le modèle vide
               </a>
             </div>
           </section>
@@ -279,14 +391,21 @@ export function ProductPriceTemplateImport({
           <div aria-live="polite" className="space-y-4 empty:hidden">
             {isReading ? <ImportProgress label="Analyse du fichier…" value={45} /> : null}
             {isImporting ? <ImportProgress label="Enregistrement dans le catalogue…" value={75} /> : null}
+            {isCreating ? <ImportProgress label="Création dans le catalogue…" value={60} /> : null}
             {error ? <Alert variant="danger">{error}</Alert> : null}
-            {success ? <Alert variant="success">Import terminé : {success}.</Alert> : null}
+            {success ? <Alert variant="success">Import terminé : {success}{mergeOneFile ? "" : "."}</Alert> : null}
           </div>
+
+          {mergeOneIssues.length > 0 ? <MergeOneFileIssues issues={mergeOneIssues} /> : null}
+          {mergeOneFile && mergeOneIssues.length === 0 ? <MergeOneImportPreview file={mergeOneFile} preview={mergeOnePreview} /> : null}
 
           {result ? (
             <div className="space-y-6">
               <TemplatePreview result={result} selectedProducts={products.length} selectedPrices={prices.length}
                 invalidRowsExcluded={ignoreInvalidRows} />
+              {preview && !success ? (
+                <UnresolvedPreview preview={preview} disabled={isBusy} onCreate={createMissing} />
+              ) : null}
               {canIgnoreInvalidRows ? (
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={ignoreInvalidRows} disabled={isBusy || Boolean(success)}
@@ -310,11 +429,23 @@ export function ProductPriceTemplateImport({
           <Button variant="outline" size="lg" disabled={isBusy} onClick={onClose}>
             {success ? "Fermer" : "Annuler"}
           </Button>
-          {!success ? (
+          {!success && mergeOneFile ? (
             <>
-              {result && preview === null ? (
+              <Button variant="outline" size="lg" disabled={!canCompareMergeOne} onClick={compareMergeOne}>
+                {mergeOnePreview || error ? "Revérifier" : "Comparer au catalogue"}
+              </Button>
+              <Button size="lg" loading={isImporting} disabled={!canImportMergeOne} onClick={importMergeOne}>
+                {"Confirmer l'import"}
+              </Button>
+            </>
+          ) : null}
+          {!success && !mergeOneFile ? (
+            <>
+              {result ? (
+                // After a comparison, or its refusal, the catalogue may change elsewhere (a family or a supplier
+                // created): the same rows are compared again without choosing the file anew.
                 <Button variant="outline" size="lg" disabled={!canPreview} onClick={compareSelection}>
-                  Comparer au catalogue
+                  {preview || error ? "Revérifier" : "Comparer au catalogue"}
                 </Button>
               ) : null}
               <Button size="lg" loading={isImporting} disabled={!canImport} onClick={importTemplate}>
@@ -414,6 +545,9 @@ function ProductsPreview({
                       <span>Création · {product.unit ?? "u"} · {formatEuro(product.unit_price_cents ?? 0)}</span>
                     ) : null}
                     {change?.kind === "unchanged" ? <span>Aucune modification de l’article</span> : null}
+                    {change?.kind === "excluded" ? (
+                      <span><span className="font-medium text-warning">Non importé</span> · {change.message}</span>
+                    ) : null}
                     {change && change.changes.length > 0 ? (
                       <dl className="grid grid-cols-[max-content_1fr] gap-x-4">
                         {change.changes.map(({ field, before, after }) => (
@@ -500,8 +634,9 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
                   <td className="max-w-64 px-cell-x py-cell-y">
                     {change ? (
                       <>
-                        <span className={change.kind === "blocked" ? "font-medium text-danger" : "font-medium"}>
-                          {change.kind === "create" ? "Création" : change.kind === "skip" ? "Ignoré" : "À corriger ou exclure"}
+                        <span className={change.kind === "blocked" ? "font-medium text-danger"
+                          : change.kind === "excluded" ? "font-medium text-warning" : "font-medium"}>
+                          {PRICE_OUTCOME_LABELS[change.kind]}
                         </span>
                         {change.message ? <div className="text-xs text-muted-foreground">{change.message}</div> : null}
                       </>
@@ -515,6 +650,86 @@ function PricesPreview({ prices, comparison, excluded, disabled, onToggle }: Rea
       </div>
       <PreviewPages total={prices.length} page={page} setPage={setPage} />
     </section>
+  );
+}
+
+const PRICE_OUTCOME_LABELS: Record<TemplateSupplierPricePreview["kind"], string> = {
+  create: "Création",
+  skip: "Ignoré",
+  excluded: "Non importé",
+  blocked: "À corriger ou exclure",
+};
+
+/** What the import leaves out, and why, before the confirmation; with the creations that bring those lines back. */
+function UnresolvedPreview({ preview, disabled, onCreate }: Readonly<{
+  preview: ProductPriceTemplatePreview;
+  disabled: boolean;
+  onCreate: (kind: keyof ProductPriceTemplatePreview["unresolved"]) => void;
+}>) {
+  const { suppliers, families } = preview.unresolved;
+  if (suppliers.length + families.length === 0) return null;
+  const excludedProducts = preview.products.filter(({ kind }) => kind === "excluded").length;
+  const excludedPrices = preview.prices.filter(({ kind }) => kind === "excluded").length;
+  return (
+    <section aria-labelledby="template-unresolved-title"
+      className="space-y-2 rounded-control border border-warning-border bg-warning-subtle p-4">
+      <h3 id="template-unresolved-title" className="text-sm font-semibold text-warning">Lignes non importées</h3>
+      <p className="text-sm text-foreground">
+        {excludedProducts} produit(s) et {excludedPrices} tarif(s) ne seront pas importés : le catalogue n’a pas ces
+        familles ou ces fournisseurs. Créez-les puis revérifiez, ou confirmez l’import sans ces lignes.
+      </p>
+      {families.length > 0 ? (
+        <UnresolvedNames
+          title="Familles absentes du catalogue"
+          names={families}
+          action={preview.can_create_families ? (
+            <Button variant="outline" size="md" disabled={disabled} onClick={() => onCreate("families")}>
+              {families.length === 1 ? "Créer la famille manquante" : `Créer les ${families.length} familles manquantes`}
+            </Button>
+          ) : <p className="text-xs text-muted-foreground">Seul un administrateur peut créer les familles.</p>}
+        />
+      ) : null}
+      {suppliers.length > 0 ? (
+        <UnresolvedNames
+          title="Fournisseurs absents du catalogue"
+          names={suppliers}
+          action={preview.can_create_suppliers ? (
+            <Button variant="outline" size="md" disabled={disabled} onClick={() => onCreate("suppliers")}>
+              {suppliers.length === 1 ? "Créer le fournisseur manquant" : `Créer les ${suppliers.length} fournisseurs manquants`}
+            </Button>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              La création de fournisseurs est réservée aux administrateurs et aux ingénieurs.
+            </p>
+          )}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function UnresolvedNames({ title, names, action }: Readonly<{
+  title: string;
+  names: TemplateUnresolvedName[];
+  action: React.ReactNode;
+}>) {
+  return (
+    <div className="space-y-2">
+      <h4 className="text-xs font-semibold text-foreground">{title}</h4>
+      <ul aria-label={title} className="max-h-40 overflow-auto text-sm text-foreground-secondary">
+        {names.map(({ name, product_lines: productLines, price_lines: priceLines }) => (
+          <li key={name}>
+            <span className="font-medium text-foreground">{name}</span>
+            {" — "}
+            {[
+              productLines > 0 ? `${productLines} produit(s)` : null,
+              priceLines > 0 ? `${priceLines} tarif(s)` : null,
+            ].filter(Boolean).join(", ")}
+          </li>
+        ))}
+      </ul>
+      {action}
+    </div>
   );
 }
 
@@ -639,11 +854,15 @@ async function postTemplate<T>(
   products: ProductTemplateRow[],
   prices: SupplierPriceTemplateRow[],
   previewFingerprint?: string,
+  sourceName?: string | null,
 ): Promise<T> {
   const response = await fetch(`/api/catalogue/template-import${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ products, prices, preview_fingerprint: previewFingerprint }),
+    body: JSON.stringify({
+      products, prices, preview_fingerprint: previewFingerprint,
+      ...(sourceName ? { source_name: sourceName.slice(0, 255) } : {}),
+    }),
   });
   const payload = (await response.json().catch(() => null)) as TemplateImportResponse<T> | null;
   if (!response.ok || !payload?.data) throw new Error(formatApiError(payload));

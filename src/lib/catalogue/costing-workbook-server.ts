@@ -8,6 +8,7 @@ import {
   readCostingWorkbookRows,
   workbookReferenceKey,
   type CostingWorkbookArticle,
+  type CostingWorkbookIssue,
   type CostingWorkbookLayout,
   type CostingWorkbookReadResult,
 } from "@/lib/catalogue/costing-workbook";
@@ -21,6 +22,7 @@ import {
   type CostingWorkbookImportInput,
   type CostingWorkbookImportReport,
 } from "@/lib/catalogue/costing-workbook-contract";
+import { matchWorkbookLaborRole } from "@/lib/catalogue/costing-workbook-kits";
 import { PRODUCT_WRITE_REFUSAL } from "@/lib/catalogue/product-writes";
 import {
   ApiError,
@@ -46,7 +48,11 @@ import type { Database } from "@/types/database";
  *    (counted). A list's article has the family the office matched its family text to, or none: supply types
  *    carry the estimate's FO provision and are never created here;
  *  - the draft import only counts supplier references. Supplier references have their own confirmed import;
- *    supplier prices are undated and never written by either action.
+ *    supplier prices are undated and never written by either action;
+ *  - a draft keeps the article's laying values the workbook gives (h MO per unit, K FO, K MO), and its « Type MO »
+ *    becomes the labour role it names among the member's active roles of the company, as for the workbook's kits
+ *    (matchWorkbookLaborRole); a code that names none, or several, leaves the draft without role and is said in the
+ *    report's issues. An article the catalogue already holds is not changed, its laying values neither.
  * Whoever may add articles to the catalogue imports (TI-689); the drafts are written with their own client, so
  * the catalogue policies have the last word. Every read is scoped to the active company: a member of two
  * companies must not see the other's references or supply types.
@@ -61,7 +67,7 @@ const WRITE_CHUNK = 500;
 const REFERENCE_ADDED_MEANWHILE =
   "Un article de ce classeur vient d’être ajouté au catalogue : relancez l’import, il ignore les articles déjà présents.";
 
-type PlannedDraft = { article: CostingWorkbookArticle; supplyTypeId: string | null };
+type PlannedDraft = { article: CostingWorkbookArticle; supplyTypeId: string | null; laborRoleId: string | null };
 
 const IMPORT_NOT_STARTED = "L’import n’a pas pu être ouvert. Réessayez dans un instant.";
 const IMPORT_TENANT_REFUSAL = "Vérifiez l’entreprise sélectionnée et vos droits, puis relancez l’import du classeur.";
@@ -73,18 +79,23 @@ type CatalogueArticle = {
 /** Which article speaks for a workbook code several hold: an active one first, then the one whose reference it is. */
 type RankedArticle = CatalogueArticle & { rank: number; matchedBy: MatchedBy };
 type SupplyType = { id: string; code: string; name: string };
+type LaborRole = { id: string; name: string };
 type Difference = NonNullable<Report["catalogue_differences"]>[number];
 type Match = NonNullable<Report["catalogue_matches"]>[number];
 type MatchedBy = "reference" | "imported_code";
 
 type Plan = {
   read: CostingWorkbookReadResult; drafts: PlannedDraft[]; supplyTypes: SupplyType[]; differences: Difference[]; matches: Match[];
+  /** The reading's issues and those of the plan (a « Type MO » that names no single role), in sheet order. */
+  issues: CostingWorkbookIssue[];
 };
 
 type Company = {
   /** By compared workbook code (workbookCodesOfProduct); the first article read when several rank the same. */
   articles: ReadonlyMap<string, CatalogueArticle & { matchedBy: MatchedBy }>;
   supplyTypes: SupplyType[];
+  /** The member's active labour roles in the company, read only when a new article names a « Type MO ». */
+  laborRoles: LaborRole[];
 };
 
 const UNKNOWN_SUPPLY_TYPE = "Une famille choisie n’existe plus dans l’entreprise. Actualisez l’aperçu, puis choisissez-la à nouveau.";
@@ -121,16 +132,26 @@ export function workbookCodesOfProduct(
   return [...new Set(codes)];
 }
 
-/** `layout` is the sheet's: it says how its references and the catalogue's are compared. */
-async function readCompany({ supabase, tenantId }: AuthenticatedTenantContext, layout: CostingWorkbookLayout): Promise<Company> {
-  const [products, supplyTypes] = await Promise.all([
+/**
+ * `layout` is the sheet's: it says how its references and the catalogue's are compared. `laborTypes`: some article
+ * names a « Type MO »; the member's roles are then read, as the ouvrage editor and the kits import read them.
+ */
+async function readCompany(
+  { supabase, tenantId, userId }: AuthenticatedTenantContext, layout: CostingWorkbookLayout, laborTypes: boolean,
+): Promise<Company> {
+  const [products, supplyTypes, laborRoles] = await Promise.all([
     readAllRows(() => supabase.from("products")
       .select("id, reference, workbook_source_reference, designation, unit_price_cents, unit, is_active", { count: "exact" })
       .eq("tenant_id", tenantId).or(WORKBOOK_NAMED_PRODUCTS), { concurrency: 4 }),
     readAllRows(() => supabase.from("supply_types").select("id, code, name", { count: "exact" }).eq("tenant_id", tenantId)),
+    laborTypes
+      ? readAllRows(() => supabase.from("labor_roles").select("id, name, position", { count: "exact" })
+        .eq("tenant_id", tenantId).eq("user_id", userId).eq("is_active", true))
+      : Promise.resolve({ data: [], error: null }),
   ]);
   if (products.error) throw mapSupabaseError(products.error, "Impossible de lire les articles du catalogue.");
   if (supplyTypes.error) throw mapSupabaseError(supplyTypes.error, "Impossible de lire les familles.");
+  if (laborRoles.error) throw mapSupabaseError(laborRoles.error, "Impossible de lire les rôles de main-d’œuvre.");
   const articles = new Map<string, RankedArticle>();
   for (const product of products.data ?? []) {
     const own = product.reference ? workbookReferenceKey(product.reference, layout) : "";
@@ -151,6 +172,8 @@ async function readCompany({ supabase, tenantId }: AuthenticatedTenantContext, l
   return {
     articles,
     supplyTypes: [...(supplyTypes.data ?? [])].sort((left, right) => left.name.localeCompare(right.name, "fr")),
+    laborRoles: [...(laborRoles.data ?? [])].sort((left, right) => left.position - right.position)
+      .map(({ id, name }) => ({ id, name })),
   };
 }
 
@@ -171,16 +194,31 @@ function planImport(
   const drafts: PlannedDraft[] = [];
   const differences: Difference[] = [];
   const matches: Match[] = [];
+  const laborIssues: CostingWorkbookIssue[] = [];
+  const roleOfType = new Map<string, string | null>();
   for (const article of read.articles) {
     const existing = company.articles.get(workbookReferenceKey(article.reference, read.layout));
     if (!existing) {
       // A list's article has no code proposed by the reader: only the office's own choices give it a family.
       const kind = article.supply_type_code;
+      let laborRoleId: string | null = null;
+      if (article.labor_type) {
+        const key = article.labor_type.toLocaleLowerCase("fr-FR");
+        if (!roleOfType.has(key)) roleOfType.set(key, matchWorkbookLaborRole(article.labor_type, company.laborRoles)?.id ?? null);
+        laborRoleId = roleOfType.get(key) ?? null;
+        if (!laborRoleId) {
+          laborIssues.push({
+            row: article.row, reference: article.reference,
+            message: `Type MO « ${article.labor_type} » ne désigne pas un seul de vos rôles de main-d’œuvre : article importé sans rôle.`,
+          });
+        }
+      }
       drafts.push({
         article,
         supplyTypeId: ofRow.get(article.row)
           ?? (article.family_code ? ofFamily.get(article.family_code) : undefined)
           ?? (kind ? chosen?.[kind] ?? ownByCode.get(kind) : undefined) ?? null,
+        laborRoleId,
       });
       continue;
     }
@@ -204,7 +242,9 @@ function planImport(
       });
     }
   }
-  return { read, drafts, supplyTypes: company.supplyTypes, differences, matches };
+  // In sheet order; a row's reading issues before its labour role's (a stable sort).
+  const issues = [...read.issues, ...laborIssues].sort((left, right) => left.row - right.row);
+  return { read, drafts, supplyTypes: company.supplyTypes, differences, matches, issues };
 }
 
 function reportOf(plan: Plan, confirmed: boolean, drafts: readonly PlannedDraft[], batchId: string | null = null): Report {
@@ -225,13 +265,13 @@ function reportOf(plan: Plan, confirmed: boolean, drafts: readonly PlannedDraft[
     already_in_catalogue: plan.read.articles.length - plan.drafts.length,
     without_supply_type: drafts.filter((draft) => draft.supplyTypeId === null).length,
     supplier_references_not_imported: drafts.reduce((sum, draft) => sum + draft.article.supplier_references.length, 0),
-    issues: plan.read.issues.slice(0, COSTING_WORKBOOK_REPORTED_ISSUES),
-    issue_count: plan.read.issues.length,
+    issues: plan.issues.slice(0, COSTING_WORKBOOK_REPORTED_ISSUES),
+    issue_count: plan.issues.length,
     sections: plan.read.sections,
   };
 }
 
-function productRow({ article, supplyTypeId }: PlannedDraft, tenantId: string, batchId: string): ProductInsert {
+function productRow({ article, supplyTypeId, laborRoleId }: PlannedDraft, tenantId: string, batchId: string): ProductInsert {
   return {
     tenant_id: tenantId,
     import_batch_id: batchId,
@@ -248,6 +288,10 @@ function productRow({ article, supplyTypeId }: PlannedDraft, tenantId: string, b
     unit_price_cents: article.unit_price_cents,
     reliability_score: article.reliability_score,
     supply_type_id: supplyTypeId,
+    labor_hours_per_unit: article.labor_hours_per_unit,
+    labor_role_id: laborRoleId,
+    default_k_fo: article.k_fo,
+    default_k_mo: article.k_mo,
     catalogue_status: "draft",
     is_active: true,
   };
@@ -283,6 +327,9 @@ async function writeDrafts(
       batchFailure = IMPORT_UNDO_STARTED;
     } else if (error.code === "23503" && error.message.includes('"products_import_batch_fkey"')) {
       batchFailure = `L’import s’est arrêté car le lot et les articles ne sont pas rattachés à la même entreprise. ${IMPORT_TENANT_REFUSAL}`;
+    } else if (error.code === "23503" && error.message.includes('"products_labor_role_tenant_fkey"')) {
+      // A labour role read for the plan was deleted before its chunk was written.
+      batchFailure = "L’import s’est arrêté car un rôle de main-d’œuvre a changé entre-temps. Relancez l’import.";
     } else if (error.code === "42501" && error.message === "Tenant access denied.") {
       batchFailure = `L’import s’est arrêté car l’entreprise prévue n’est plus accessible. ${IMPORT_TENANT_REFUSAL}`;
     }
@@ -323,7 +370,7 @@ export async function importCostingWorkbook(input: CostingWorkbookArticlesInput)
 
   // The sheet first: a sheet of another shape is refused without reading the catalogue.
   const read = readCostingWorkbookImportSheet(input.rows, input.layout);
-  const plan = planImport(read, await readCompany(context, read.layout), input);
+  const plan = planImport(read, await readCompany(context, read.layout, read.articles.some((article) => article.labor_type)), input);
   if (!input.confirm) return { ...reportOf(plan, false, plan.drafts), review_tenant_id: context.tenantId };
   const selected = input.selected_rows ? new Set(input.selected_rows) : null;
   const drafts = selected ? plan.drafts.filter(({ article }) => selected.has(article.row)) : plan.drafts;
