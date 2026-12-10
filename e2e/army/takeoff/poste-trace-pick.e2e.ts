@@ -52,6 +52,21 @@ async function tapSheet(ui: NativeUi, x: number, y: number) {
   await ui.mouse.up();
 }
 
+async function calibrateSheet(ui: NativeUi) {
+  const detail = ui.locator('[data-testid="poste-detail"]');
+  const windows = detail.getByRole("toolbar", "Fenêtres", exact);
+  await windows.getByRole("button", "Mesures à la main", exact).click();
+  const panel = detail.getByTestId("mesures-main-panneau");
+  await panel.getByRole("button", "Poser l’échelle", exact).click();
+  await tapSheet(ui, DIMENSION.from, DIMENSION.y);
+  await tapSheet(ui, DIMENSION.to, DIMENSION.y);
+  const card = detail.getByTestId("mesures-main-trait");
+  await card.getByLabel("Longueur réelle de la cote").fill("5");
+  await card.getByRole("button", "Poser l’échelle", exact).click();
+  await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
+  await windows.getByRole("button", "Mesures à la main", exact).click();
+}
+
 const exact = { exact: true } as const;
 const traces = (projectId: string) => querySql(`select item_id::text from public.takeoff_plan_traces
   where project_id = '${projectId}' and removed_at is null order by created_at;`);
@@ -81,17 +96,8 @@ describe("Tracer puis choisir", () => {
       await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
 
       // The page's scale posed by hand on the printed dimension, as for any tracé.
-      const windows = detail.getByRole("toolbar", "Fenêtres", exact);
-      await windows.getByRole("button", "Mesures à la main", exact).click();
-      const panel = detail.getByTestId("mesures-main-panneau");
-      await panel.getByRole("button", "Poser l’échelle", exact).click();
-      await tapSheet(ui, DIMENSION.from, DIMENSION.y);
-      await tapSheet(ui, DIMENSION.to, DIMENSION.y);
+      await calibrateSheet(ui);
       const card = detail.getByTestId("mesures-main-trait");
-      await card.getByLabel("Longueur réelle de la cote").fill("5");
-      await card.getByRole("button", "Poser l’échelle", exact).click();
-      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
-      await windows.getByRole("button", "Mesures à la main", exact).click();
 
       // 1. The run traced for no poste, then added to the other poste of the list: nothing written before the choice.
       await tools.getByRole("button", "Tracer puis choisir", exact).click();
@@ -155,17 +161,20 @@ describe("Proposition de conduite", () => {
     { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
       const { app, army, screen } = ui;
       const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "TPC2" });
-      const wrong = "EF - Cuivre DN20", actual = "EF - Cuivre DN25";
+      const wrong = "EF - Cuivre DN20", actual = "EF - Cuivre DN25", second = "ECS - Cuivre DN32";
       const document = await PDFDocument.load(await tracePickPlanPdf());
-      const sheet = document.getPage(0);
+      const sheet = document.getPage(1);
       sheet.drawText(actual, { x: 180, y: 460, size: 8 });
       sheet.drawLine({ start: { x: 183, y: 457 }, end: { x: 165, y: 420 }, color: rgb(0,0,0), thickness: 0.6 });
       sheet.drawLine({ start: { x: 80, y: 420 }, end: { x: 400, y: 420 }, color: rgb(0,0.5,1), thickness: 1 });
-      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-TPC2`, labels: [actual,wrong], unit: "m",
-        plans: [{ name: "Réseau fictif.pdf", pdf: Buffer.from(await document.save()),
-          measures: Object.fromEntries([actual,wrong].map(label => [label, {quantity:null, page:null, outcome:"uncertain" as const}])) }] });
+      sheet.drawText(second, { x: 180, y: 380, size: 8 });
+      sheet.drawLine({ start: { x: 183, y: 377 }, end: { x: 165, y: 340 }, color: rgb(0,0,0), thickness: 0.6 });
+      sheet.drawLine({ start: { x: 80, y: 340 }, end: { x: 280, y: 340 }, color: rgb(1,0.2,0), thickness: 1 });
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-TPC2`, labels: [actual,wrong,second], unit: "m",
+        plans: [{ name: "reseau-fictif.pdf", pdf: Buffer.from(await document.save()),
+          measures: Object.fromEntries([actual,wrong,second].map(label => [label, {quantity:null, page:null, outcome:"uncertain" as const}])) }] });
       const plan = seeded.plans[0];
-      const url = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[actual]}&plan=${plan.fileId}&lecture=${plan.jobId}`;
+      const url = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${seeded.items[actual]}&plan=${plan.fileId}&lecture=${plan.jobId}&page=2`;
       const open = async () => {
         await app.open(url);
         await waitForHydration(ui.browser);
@@ -176,9 +185,13 @@ describe("Proposition de conduite", () => {
         await screen.getByRole("menuitem","Proposer un tracé de conduite",exact).click();
       };
       await open();
+      await calibrateSheet(ui);
       await ask();
       await screen.getByLabel("Diamètre nominal recherché (DN)").fill("20");
       await screen.getByRole("button","Chercher le tracé",exact).click();
+      const branches = screen.getByLabel("Tronçon à vérifier");
+      const branch = branches.getByRole("option", /EF DN25/);
+      await branches.selectOption({ value: (await branch.getAttribute("value"))! });
       await expect(screen.getByText("Le PDF indique DN25.", {exact:false})).toBeVisible({timeout:60_000});
       await screen.getByRole("button",/^Repère 1/).click();
       await screen.getByRole("button","Revoir la proposition",exact).click();
@@ -198,5 +211,21 @@ describe("Proposition de conduite", () => {
       await screen.getByRole("button","Revoir les preuves du tracé sélectionné",exact).click();
       await expect(screen.getByRole("button",/^Repère 1/)).toBeVisible({timeout:60_000});
       expect(await traces(seeded.projectId)).toEqual([seeded.items[actual]]);
+      await screen.getByRole("region","Tracé de conduite proposé",exact).getByRole("button","Fermer",exact).click();
+      await ask();
+      await screen.getByLabel("Diamètre nominal recherché (DN)").fill("32");
+      await screen.getByRole("button","Chercher le tracé",exact).click();
+      await screen.getByRole("button","Retenir au métré",exact).click();
+      const confirmation = screen.getByRole("dialog", /^Longueur tracée/);
+      await expect(confirmation.getByRole("radio", /^ECS - Cuivre DN32/)).toBeChecked();
+      expect(await readOwnedEntries(seeded.projectId)).toEqual([]);
+      await confirmation.getByRole("button","Ajouter et retenir",exact).click();
+      await expect.poll(async () => (await readOwnedEntries(seeded.projectId)).map(e => e.item_id)).toEqual([seeded.items[second]]);
+      const [entry] = await readOwnedEntries(seeded.projectId);
+      expect(entry.category).toBe("documented_calculation");
+      expect(Math.abs(Number(entry.quantity) - 200 / POINTS_PER_METRE_AT_50)).toBeLessThan(0.1);
+      expect(entry.note).toContain(second);
+      await recordEvidence(army,"TPC02",{ plan: plan.fileId, poste: entry.item_id, quantity: entry.quantity, note: entry.note });
+
     });
 });
