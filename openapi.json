@@ -157531,6 +157531,7 @@
                                 "LABEL_CROSSING_AMBIGUOUS",
                                 "CLASS_FROM_MODEL",
                                 "CLASS_FROM_RULE",
+                                "CLASS_FROM_MEMBER",
                                 "RULE_NOT_APPLIED"
                               ]
                             }

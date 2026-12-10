@@ -352,6 +352,16 @@ describe("TakeoffItemDetailScreen, « Retenir cette longueur »", () => {
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
+  it("keeps « Couleur du réseau » beside a length read with a pen a member kept, so the pen can be withdrawn", async () => {
+    vectorPages = vectorPagesWith({ ...INCLUDED, confidence_doubts: ["CLASS_FROM_MEMBER"] });
+    open();
+    await settle();
+    const doubts = await evidence().findByRole("note", { name: "À vérifier avant de retenir cette longueur" });
+    expect(within(doubts).getByText("Couleur du réseau associée par un membre sur cette page du plan.")).toBeVisible();
+    expect(foot().queryByRole("button", { name: "Retenir cette longueur" })).not.toBeInTheDocument();
+    expect(within(await screen.findByTestId("couleur-reseau")).getByRole("heading", { name: "Couleur du réseau" })).toBeInTheDocument();
+  });
+
   it("shows the doubts of the run's line in place of « Retenir », the run still shown on the plan", async () => {
     vectorPages = vectorPagesWith({ ...INCLUDED, confidence_doubts: ["SCALE_NOT_CHECKED", "DN_INHERITED_AT_BRANCH"] });
     open();

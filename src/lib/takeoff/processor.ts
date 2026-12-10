@@ -52,6 +52,7 @@ import { resolveTakeoffExecutionProvider } from "@/lib/takeoff/execution-scope-s
 import {
   isTakeoffVectorReadingEnabled, readTakeoffVectorPages, takeoffVectorLocalGroupsHook,
 } from "@/lib/takeoff/vectors/worker-server";
+import { readPlanCorrespondences } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 // The claim needs a model; when the creator's plan cannot be read, only the provider is known.
@@ -325,10 +326,24 @@ async function processTakeoffLevel(
       // A plan's unit reads its share of the dossier's vector pages; any other job, the pages of a grouped analysis.
       const claimed = job;
       const unit = readTakeoffLaunchUnit(claimed.preparation_snapshot);
+      // The pens members said of these plan files' pages (« cette couleur est l’EF ») read again in this reading. A read
+      // that fails (a database without the migration yet) reads the pages without them, as before, and says so in the log.
+      const keptPens = async () => {
+        try {
+          return await readPlanCorrespondences(context.supabase, claimed.tenant_id, planFileIds);
+        } catch (error) {
+          console.error("takeoff.vector.correspondences_unread", { job_id: claimed.id, tenant_id: claimed.tenant_id,
+            message: (error instanceof Error ? error.message : String(error)).slice(0, 500) });
+          return undefined;
+        }
+      };
+      const planFileIds = [...new Set((sourceFile.originalPdfSources ?? [])
+        .flatMap(({ document }) => document.kind === "plan_file" ? [document.plan_file_id] : []))];
       const readVectors = async (paidClassifier?: boolean) => isTakeoffVectorReadingEnabled()
         ? await readTakeoffVectorPages(sourceFile, {
           onPage: renewProcessingLease, context: { jobId: claimed.id, tenantId: claimed.tenant_id },
           ...(unit ? { maxPages: unit.vectorPages } : {}),
+          ...(planFileIds.length ? { correspondences: await keptPens() } : {}),
           decisions: takeoffVectorLocalGroupsHook({ paidClassifier, jobId: claimed.id, tenantId: claimed.tenant_id, userId: claimed.created_by ?? null,
             provider: apiVectorCall ? { ...localProvider,
               callApiVectorGroup: async (options) => runWithTakeoffLeaseRenewal(renewProcessingLease,

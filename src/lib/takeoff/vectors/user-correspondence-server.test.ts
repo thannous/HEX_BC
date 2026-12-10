@@ -16,7 +16,8 @@ import { readUserCorrespondences, runUserCorrespondenceCommand } from "./user-co
 // - the company, the job, the page or the author is taken from the request instead of the session;
 // - a length the client sends is kept, or one the page no longer reads;
 // - a page whose scale does not serve a length gives one;
-// - the database's refusals reach the member as a generic error.
+// - the database's refusals reach the member as a generic error;
+// - the kept pens are read by the reading's page instead of the plan page, so a later reading forgets them.
 // The plan is a fictional PDF drawn here: a blue and a red pipe at 1/50, no legend, no label.
 
 vi.mock("server-only", () => ({}));
@@ -92,6 +93,9 @@ describe("runUserCorrespondenceCommand", () => {
     expect(rpc).not.toHaveBeenCalled();
     // The page and its kept pens are read in the session's company.
     expect(queries.every((query) => query.filters.some(([column, value]) => column === "tenant_id" && value === TENANT))).toBe(true);
+    // The kept pens are the plan page's, whichever reading of it they were said on.
+    expect(queries.find((query) => query.table === "takeoff_vector_correspondences")?.filters)
+      .toEqual(expect.arrayContaining([["plan_file_id", PLAN], ["source_page", 1], ["removed_at", null]]));
   });
 
   it("keeps the pen with the session's company, job, page and author once the page reads the length shown", async () => {

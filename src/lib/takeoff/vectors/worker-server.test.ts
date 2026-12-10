@@ -329,6 +329,23 @@ describe("Decisions in the takeoff worker (worker-server.ts readTakeoffVectorPag
     expect(await readTakeoffVectorPages(source, { extract, maxPages: 500 })).toHaveLength(3);
   });
 
+  it("reads a plan file's page with the pens members said of that plan page, as theirs, and no other page with them", async () => {
+    const { source, extract } = job([[page(1, 3, { scale: true }), page(2, 3, { scale: true })], [page(1, 3, { scale: true })]]);
+    const [first] = await readTakeoffVectorPages(source, { extract });
+    const pen = first.record!.groups[0].id;
+    const correspondences = new Map([["plan-fixture-1", new Map([[1, new Map([[pen, "EF" as const]])]])]]);
+    const { decide, seen } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
+    const [said, otherPage, otherFile] = await readTakeoffVectorPages(source, { extract, correspondences, decisions: hook(decide) });
+    // The member's network holds over the classification's answer, and the line says whose it is.
+    expect(said.record!.groups.find((group) => group.id === pen)).toMatchObject({ class: "EF", source: "user" });
+    expect(said.items.find((item) => item.geometry.network === "EF")?.doubts).toContain("CLASS_FROM_MEMBER");
+    for (const outcome of [otherPage, otherFile]) {
+      expect(outcome.record!.groups.find((group) => group.id === pen)?.source).not.toBe("user");
+      expect(outcome.items.some((item) => item.doubts.includes("CLASS_FROM_MEMBER"))).toBe(false);
+    }
+    expect(seen.length).toBeGreaterThan(0);
+  });
+
   it("asks nothing for a raster page", async () => {
     const { decide, seen } = fakeDecide(() => ({ value: "EU", margin: 0.9 }));
     const [outcome] = await read([[page(1, 5, { raster: true })]], hook(decide));

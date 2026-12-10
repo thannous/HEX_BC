@@ -29,11 +29,12 @@ import {
   type UserCorrespondenceRow,
 } from "@/lib/takeoff/vectors/user-correspondence-contracts";
 
-// « Cette couleur est l’EF » on one page of a job's vector reading (user-correspondence.ts). Every command reads the
-// page's exact bytes again (the plan the job attested), extracts the page and reads it with the page's kept
-// correspondences: the length shown and the length kept are the server's, never the client's. Only a takeoff operator
+// « Cette couleur est l’EF » on one page of a plan file, said on a job's vector reading of it (user-correspondence.ts):
+// it holds for every reading of that plan page, and a later reading of the file reads the page with it. Every command
+// reads the page's exact bytes again (the plan the job attested), extracts the page and reads it with the plan page's
+// kept correspondences: the length shown and the length kept are the server's, never the client's. Only a takeoff operator
 // of the affaire previews, keeps or withdraws; the database checks the same role, company and page again under lock
-// (save_takeoff_vector_correspondence). Any reader of the job lists the page's correspondences, through RLS.
+// (save_takeoff_vector_correspondence). Any reader of the job lists the plan page's correspondences, through RLS.
 // Limits: a page whose scale is zoned (several printed views) or not verified for lengths is refused, as the hand
 // measures' « Suivre un trait » refuses it; the correspondence never changes the job's stored reading nor its lines.
 
@@ -64,12 +65,14 @@ function rowView(row: CorrespondenceDbRow, userId: string): UserCorrespondenceRo
     mine: row.created_by === userId });
 }
 
-async function keptRows(context: AuthenticatedTakeoffContext, jobId: string, pageId: string): Promise<CorrespondenceDbRow[]> {
+/** The kept rows of the plan page this reading's page reads, whichever reading they were said on. */
+async function keptRows(context: AuthenticatedTakeoffContext, page: { plan_file_id: string; source_page: number }): Promise<CorrespondenceDbRow[]> {
   const { data, error } = await context.supabase
     .from("takeoff_vector_correspondences")
     .select("id,group_id,network,created_by,created_at")
     .eq("tenant_id", context.tenantId)
-    .eq("vector_page_id", pageId)
+    .eq("plan_file_id", page.plan_file_id)
+    .eq("source_page", page.source_page)
     .is("removed_at", null)
     .order("created_at", { ascending: true })
     .limit(USER_CORRESPONDENCE_LIMITS.perPage + 1);
@@ -117,10 +120,10 @@ async function readPreparation(context: AuthenticatedTakeoffContext, jobId: stri
 async function loadPage(context: AuthenticatedTakeoffContext, jobId: string, pageId: string) {
   const job = await getTakeoffJobDetailByIdOrThrow({ supabase: context.supabase, tenantId: context.tenantId, jobId });
   if (job.status !== "completed" || job.level !== "C" || !job.plan_set_id) throw conflict(jobId, SENTENCES.job);
-  const [page, kept, preparation] = await Promise.all([readPageRow(context, jobId, pageId), keptRows(context, jobId, pageId),
-    readPreparation(context, jobId)]);
+  const [page, preparation] = await Promise.all([readPageRow(context, jobId, pageId), readPreparation(context, jobId)]);
   const record = VectorPageRecordSchema.safeParse(page.reading);
   if (!page.plan_file_id || !record.success) throw missing(jobId);
+  const kept = await keptRows(context, { plan_file_id: page.plan_file_id, source_page: page.source_page });
   const denominator = lengthDenominator(record.data.scale);
   if (denominator === null) throw conflict(jobId, SENTENCES.scale);
   const bytes = await readAttestedTakeoffPlan(jobId, page.plan_file_id);
@@ -170,8 +173,8 @@ export async function readUserCorrespondences(rawJobId: string, rawPageId: strin
   const pageId = parseWithSchema(pageIdSchema, rawPageId, "Identifiant de page invalide.").toLowerCase();
   const context = await getAuthenticatedTakeoffContext();
   await getTakeoffJobDetailByIdOrThrow({ supabase: context.supabase, tenantId: context.tenantId, jobId });
-  await readPageRow(context, jobId, pageId);
-  const rows = await keptRows(context, jobId, pageId);
+  const page = await readPageRow(context, jobId, pageId);
+  const rows = page.plan_file_id ? await keptRows(context, { plan_file_id: page.plan_file_id, source_page: page.source_page }) : [];
   return { correspondences: rows.map((row) => rowView(row, context.userId)) };
 }
 

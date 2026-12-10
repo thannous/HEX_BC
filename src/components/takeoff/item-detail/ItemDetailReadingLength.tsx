@@ -5,6 +5,7 @@ import type { HandMeasurePrefill } from "@/components/takeoff/hand-measures/Hand
 import { useColorNetwork } from "@/components/takeoff/item-detail/ColorNetwork";
 import { useVectorRun, VectorLengthRetainAction, VectorRunLayer } from "@/components/takeoff/item-detail/VectorLengthRetain";
 import { useVectorOfferBand } from "@/components/takeoff/shared-bands/useVectorOfferBand";
+import { CONFIDENCE_DOUBT_LABELS } from "@/lib/takeoff/confidence-doubts";
 import type { ItemAnswerView } from "@/lib/takeoff/item-table";
 import { formatHandFigure, handMeasureOf } from "@/lib/takeoff/plan-traces/hand-measures";
 import { noteWithBandSentence } from "@/lib/takeoff/shared-bands/bands";
@@ -13,7 +14,8 @@ import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
 
 /**
  * The lengths the plan's vector reading offers a poste in « Poste sélectionné »: « Retenir cette longueur » (its one
- * vector length, vector-length-offer.ts) and « Couleur du réseau » (ColorNetwork, where the reading measured none). Both
+ * vector length, vector-length-offer.ts) and « Couleur du réseau » (ColorNetwork, where the reading measured none, or
+ * measured it with a pen a member kept). Both
  * open the poste's entry through `retain`; nothing reaches the estimate without the member's confirmation.
  */
 export type ReadingLengthInput = {
@@ -56,9 +58,11 @@ export function useReadingLength({ answer, itemId, projectId, viewer, version, p
       });
     }} /> : null;
   // « Couleur du réseau »: a poste in a metric length whose vector reading measured no length (nothing on the plan named
-  // its network): the member says which network a pen draws and sees its length before retaining it.
+  // its network): the member says which network a pen draws and sees its length before retaining it. A length this
+  // reading measured with a pen a member kept on the plan page keeps the panel, so that pen can be withdrawn.
+  const memberPen = vectorRun?.status === "located" && vectorRun.doubts.includes(CONFIDENCE_DOUBT_LABELS.CLASS_FROM_MEMBER);
   const colorJobId = answer && handMeasureOf(line?.expectedUnit) === "length"
-    && !answer.observations.some((seen) => seen.method === "vector_reading") ? answer.jobId : null;
+    && (memberPen || !answer.observations.some((seen) => seen.method === "vector_reading")) ? answer.jobId : null;
   const unit = line?.expectedUnit ?? null, designation = line?.label ?? "";
   const colorTarget = useMemo(() => colorJobId && planFileId && unit
     ? { viewer, jobId: colorJobId, planFileId, unit, designation } : null, [colorJobId, designation, planFileId, unit, viewer]);
