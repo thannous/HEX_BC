@@ -24,6 +24,7 @@ La CLI Supabase fournie par le projet lance les services sans Docker. Au
 premier démarrage, elle télécharge les services, applique les migrations et
 crée quatre comptes de test dans la même entreprise locale. La commande génère
 aussi `.env.supabase.local` pour connecter l’application à cette base.
+À chaque démarrage, `npm run supabase:local -- start` active la mesure à la main pour les entreprises locales sans réglage existant, y compris celles créées depuis le dernier démarrage.
 
 Ouvrez [localhost:3001/login](http://localhost:3001/login). Dans **Comptes de
 test locaux**, cliquez sur **Administrateur**, **Ingénieur**, **Directeur** ou
