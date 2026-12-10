@@ -2,19 +2,33 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RECEIPT_PATH, receiptReadersCovered, validateReceiptAppend } from "./ci-migration-receipt.mjs";
 
 const common = /^(?:\.nvmrc|\.npmrc|package(?:-lock)?\.json|vitest(?:\.[^/]+)?\.config\.[^/]+|tsconfig(?:\.[^/]+)?\.json|src\/test\/vitest\.setup\.ts)$/u;
 const nodeInputs = /^(?:\.github\/|scripts\/|docs\/test-fixtures\/|\.githooks\/|config\/|tools\/|docs\/testing\/(?:tester-army-ci\.md|shared-supabase-applications\.json)$)/u;
 
+/** @returns {{ node: number[], jsdom: string, jsdomFiles: string[], receipt?: boolean }} */
 export function planVitest(env = process.env, cwd = process.cwd()) {
   const full = { node: [1, 2], jsdom: "full", jsdomFiles: [] };
-  if (env.EVENT_NAME !== "pull_request" || env.ARMY_FULL_LABEL === "true" || !/^[0-9a-f]{40}$/u.test(env.PR_HEAD_SHA ?? "")) return full;
+  if (env.EVENT_NAME !== "pull_request" || !/^[0-9a-f]{40}$/u.test(env.PR_HEAD_SHA ?? "")) return full;
   const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8", env });
   const head = git("rev-parse", "--verify", "HEAD^2");
   if (head.status !== 0 || head.stdout.trim() !== env.PR_HEAD_SHA) return full;
   const diff = git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD");
   if (diff.status !== 0) return full;
   const files = diff.stdout.split("\0").filter(Boolean);
+  if (files.length === 1 && files[0] === RECEIPT_PATH) {
+    // Refuse type changes, additions and deletions. Read both versions from the tested Git trees.
+    const mode = git("diff", "--raw", "--no-renames", "HEAD^1", "HEAD", "--", RECEIPT_PATH);
+    if (mode.status !== 0 || !/^:100644 100644 [a-f0-9]+ [a-f0-9]+ M\t/u.test(mode.stdout)) return full;
+    const before = git("show", "HEAD^1:" + RECEIPT_PATH);
+    const after = git("show", "HEAD:" + RECEIPT_PATH);
+    if (before.status !== 0 || after.status !== 0) return full;
+    const receipt = validateReceiptAppend(JSON.parse(before.stdout), JSON.parse(after.stdout), cwd);
+    if (receipt && env.ARMY_FULL_LABEL !== "true") return { ...full, jsdom: "changed", receipt: receiptReadersCovered(git) };
+    return env.ARMY_FULL_LABEL === "true" ? full : { ...full, jsdom: "changed" };
+  }
+  if (env.ARMY_FULL_LABEL === "true") return full;
   if (!files.length || files.some((file) => common.test(file))) return full;
   return {
     node: files.some((file) => nodeInputs.test(file)) ? [1, 2] : [1],
@@ -25,5 +39,5 @@ export function planVitest(env = process.env, cwd = process.cwd()) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const plan = planVitest();
-  appendFileSync(process.env.GITHUB_OUTPUT, `node=${JSON.stringify(plan.node)}\njsdom=${plan.jsdom}\njsdom_files=${plan.jsdomFiles.join(" ")}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT, `node=${JSON.stringify(plan.node)}\njsdom=${plan.jsdom}\njsdom_files=${plan.jsdomFiles.join(" ")}\nreceipt=${plan.receipt === true}\n`);
 }

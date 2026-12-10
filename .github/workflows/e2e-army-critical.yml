@@ -49,6 +49,7 @@ name: TesterArmy Critical
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
   merge_group:
   # No push trigger: the full campaign that follows every push to main
@@ -70,14 +71,14 @@ concurrency:
 jobs:
   calc-pr:
     name: Calc phases
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     uses: ./.github/workflows/e2e-army-calc-v3.yml
 
   # Preserve the protected check name for PRs. Other events have the standalone Calc workflow.
   calc-pr-result:
-    name: ${{ github.event_name == 'pull_request' && 'army-calc-v3' || 'Calc PR only' }}
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft != true && 'army-calc-v3' || 'Calc PR only' }}
     needs: calc-pr
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     steps:
       - name: Require the Calc workflow to pass
@@ -86,6 +87,7 @@ jobs:
         run: test "$RESULT" = success
 
   army-select:
+    if: github.event.pull_request.draft != true
     name: army-critical selection
     runs-on: ubuntu-24.04
     # The checkout, the selection, an install and the decision model (6 minutes at most) with room to narrow.
@@ -810,9 +812,9 @@ jobs:
   # aggregate-shards.ts). It runs after a failed or skipped shard too, never
   # after a cancelled run.
   army-critical:
-    name: army-critical
+    name: ${{ github.event.pull_request.draft && 'Brouillon · army-critical' || 'army-critical' }}
     needs: [army-select, army-critical-shard, army-critical-pr-shard, calc-pr]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -943,9 +945,9 @@ jobs:
   # ones: green only when the selection job and every planned takeoff shard
   # succeeded and their evidence ran exactly the selected full-only journeys.
   army-takeoff:
-    name: army-takeoff
+    name: ${{ github.event.pull_request.draft && 'Brouillon · army-takeoff' || 'army-takeoff' }}
     needs: [army-select, army-takeoff-shard]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:

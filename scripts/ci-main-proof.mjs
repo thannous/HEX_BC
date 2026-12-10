@@ -434,6 +434,16 @@ export const SCOPES = {
   },
 };
 
+// A green full main shard proves its receipt-independent tests too. The receipt consumer tests
+// have their own mandatory step on an append-only receipt PR (quality-gate.yml).
+SCOPES["tests-node-code"] = {
+  ...SCOPES["tests-node"],
+  markerPrefix: "Tests Node receipt-independent inputs",
+  collectFiles(root) {
+    return SCOPES["tests-node"].collectFiles(root).filter((file) => file !== "docs/testing/shared-supabase-applications.json");
+  },
+};
+
 function gitText(root, env, ...args) {
   const result = spawnSync("git", ["--no-replace-objects", ...args], {
     cwd: root, env, encoding: "utf8", timeout: 2_000, maxBuffer: 1024 * 1024,
@@ -618,6 +628,9 @@ export async function readMainProof({
       // Base commit triggered this workflow, and none of its green runs matched: fail closed.
       return null;
     }
+
+    // A receipt-only PR requires the precise baseline; a newer main run cannot replace it.
+    if (scopeName === "tests-node-code") return null;
 
     // 2. Base commit had no push run at all (e.g. docs-only main tip skipped by paths-ignore):
     // inspect the latest completed push run on protected main (never skip over a failing main tip).
