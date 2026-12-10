@@ -202,10 +202,10 @@ export type CommandAnswer = { result?: { outcome: string; requestId?: string | n
   rejected?: string; status?: number | null; deferred: number };
 
 /** A member's explicit command, run by the server as from the affaire's options. */
-export async function runOwnedTakeoffCommand(owner: WorkerOwner, args: string[], choices?: PlanReadingChoices) {
+export async function runOwnedTakeoffCommand(owner: WorkerOwner, args: string[], reading?: {choices: PlanReadingChoices; expectedPlanRequests: Record<string, string | null>}) {
   if (!args.every((arg) => arg === "-" || /^[0-9a-z,:-]+$/i.test(arg))) throw new Error("Invalid command argument.");
   const { stdout, stderr } = await run(process.execPath, ["--conditions=react-server", "--import", "tsx",
-    "scripts/tester-army/takeoff-request-command.mjs", ...args], { env: childEnv(owner, choices ? {ARMY_PLAN_READING_CHOICES:JSON.stringify(choices)} : {}), timeout: 60_000 });
+    "scripts/tester-army/takeoff-request-command.mjs", ...args], { env: childEnv(owner, reading ? {ARMY_PLAN_READING_COMMAND:JSON.stringify(reading)} : {}), timeout: 60_000 });
   const line = stdout.split("\n").find((entry) => entry.startsWith("ARMY_COMMAND "));
   if (!line) throw new Error(`Missing owned command result: ${stderr.slice(-1500)}`);
   return JSON.parse(line.slice("ARMY_COMMAND ".length)) as CommandAnswer;

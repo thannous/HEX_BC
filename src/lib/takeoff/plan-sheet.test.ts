@@ -64,3 +64,10 @@ it("classe les zones connues avant les absentes et conserve l’ordre du dossier
   const rows = ["Z2", null, "Z1", null, "Z2"].map((zone, index) => ({rank: 1, index, zone}));
   expect(rows.sort(comparePlanOrder).map((row) => row.index)).toEqual([2,0,4,1,3]);
 });
+
+it("classe la zone Z2 enregistrée avant la zone Z10 du nom de fichier", () => {
+  const order = [planSheetOrder("Feuille Z10", "RDC"), planSheetOrder("Feuille", "RDC", "Z2"),
+    planSheetOrder("Annexe", "RDC", "Zone 10")];
+  const rows = order.map(({rank,zone},index) => ({rank: rank!, zone, index}));
+  expect(rows.sort(comparePlanOrder).map((row) => row.index)).toEqual([1,0,2]);
+});

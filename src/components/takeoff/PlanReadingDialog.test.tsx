@@ -38,6 +38,7 @@ it("annonce le coût de la relecture des deux plans et scelle les pages de chacu
     ...row,
     id: "33333333-3333-4333-8333-333333333333",
     name: "Feuille B",
+    attempts: [],
     pages: [2],
   };
   render(
@@ -66,6 +67,7 @@ it("annonce le coût de la relecture des deux plans et scelle les pages de chacu
     expect(launch).toHaveBeenCalledWith(
       expect.objectContaining({
         planFileIds: [plan, second.id],
+        expectedPlanRequests: { [plan]: item, [second.id]: null },
         choices: expect.objectContaining({
           instruction: "Relever les dalles.",
           pages: { [plan]: [1], [second.id]: [2] },
@@ -93,7 +95,7 @@ const row: PlanSheetRow = {
   hand: null,
   pending: 1,
   proposals: [],
-  attempts: [{ choices, state: "succeeded" } as unknown as PlanAttempt],
+  attempts: [{ choices, state: "succeeded", requestId: item } as unknown as PlanAttempt],
 };
 const sheet: PlanSheet = {
   planSetId: plan,
@@ -219,3 +221,39 @@ it.each(["revision", "listRevisionId"] as const)(
     expect(launch).not.toHaveBeenCalled();
   },
 );
+
+it("affiche le refus du reçu retrouvé et permet une confirmation avec une nouvelle clé", async () => {
+  const done = vi.fn();
+  const confirm = () => screen.getByRole("button", { name: "Confirmer la lecture" });
+  launch.mockRejectedValueOnce(new Error("réponse perdue"));
+  render(<PlanReadingDialog projectId={plan} rows={[row]} sheet={sheet} all={false} title="Relancer ce plan"
+    onClose={vi.fn()} onDone={done} />);
+  fireEvent.click(confirm());
+  await screen.findByText(/Le reçu de la lecture est indisponible/);
+  const original = launch.mock.calls[0][0].intentKey;
+  receipt.mockResolvedValueOnce({ ok: true, data: { outcome: "already_running" } });
+  fireEvent.click(screen.getByRole("button", { name: "Retrouver le reçu" }));
+  await screen.findByText(/Une analyse est déjà en cours/);
+  expect(done).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Retrouver le reçu" })).toBeNull();
+  launch.mockResolvedValueOnce({ ok: true, data: { outcome: "admitted" } });
+  fireEvent.click(confirm());
+  await waitFor(() => expect(done).toHaveBeenCalledOnce());
+  expect(launch.mock.calls[1][0].intentKey).not.toBe(original);
+});
+
+it("conserve la demande vue à l’ouverture et propose de rouvrir après la relance d’un autre onglet", async () => {
+  const done = vi.fn();
+  const props = { projectId: plan, sheet, all: false, title: "Relancer ce plan", onClose: vi.fn(), onDone: done };
+  const view = render(<PlanReadingDialog {...props} rows={[row]} />);
+  const refreshed = { ...row, attempts: [{ ...row.attempts[0], requestId: plan }] };
+  view.rerender(<PlanReadingDialog {...props} rows={[refreshed]} sheet={{...sheet, rows: [refreshed]}} />);
+  launch.mockResolvedValueOnce({ ok: true, data: { outcome: "stale" } });
+  const button = screen.getByRole("button", { name: "Confirmer la lecture" });
+  fireEvent.click(button);
+  await screen.findByText(/relancé entre-temps/);
+  expect(launch.mock.calls[0][0].expectedPlanRequests).toEqual({[plan]: item});
+  expect(done).not.toHaveBeenCalled();
+  expect(button).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Rouvrir la lecture" })).toBeEnabled();
+});

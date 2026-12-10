@@ -197,6 +197,7 @@ const relaunchTakeoffSchema = z.object({
   /** One analysis per plan (lot 3): the plans it reads; by default the plans of the analysis it replaces. */
   planFileIds: z.array(uuidSchema).min(1).max(20).nullish(),
   choices: planReadingChoicesSchema.optional(),
+  expectedPlanRequests: z.record(uuidSchema, uuidSchema.nullable()).optional(),
   paymentChoice: takeoffPaymentChoiceSchema.optional(),
 });
 const readTakeoffPaymentOptionsSchema = z.object({

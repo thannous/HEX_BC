@@ -78,9 +78,10 @@ export function planReadingState(attempts: readonly PlanAttempt[]) {
 
 export function planSheetOrder(name: string, level: string | null | undefined, zone?: string | null) {
   const label = readLevelLabels(level ?? "")[0] ?? readLevelLabels(name.replaceAll("_", " "))[0];
+  const value = zone?.trim() || /(?:^|[^\p{L}\d])Z(?:one)?[\s_-]*(\d+)/iu.exec(name)?.[1];
   return {
     rank: label ? takeoffLevelLabelRank(label.level) : null,
-    zone: zone ?? /(?:^|[^\p{L}\d])Z(?:one)?[\s_-]*(\d+)/iu.exec(name)?.[1] ?? null,
+    zone: value ? (/^(?:z(?:one)?[\s_-]*)?(\d+)$/iu.exec(value)?.[1] ?? value) : null,
   };
 }
 

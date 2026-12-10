@@ -102,6 +102,7 @@ export async function readPlanSheet(
   const ids = new Set(files.map((file) => file.id));
   const fileNames = files.map((f) => ({
     id: f.id,
+    createdAt: f.created_at,
     names: [f.file_name, getPlanFileDisplayName({ ...f, metadata: asRecord(f.metadata) })],
   }));
   const jobFiles = sortedJobs.map((job) => {
@@ -127,7 +128,7 @@ export async function readPlanSheet(
     const incomplete = !scoped.length && job.plan_set_id === planSetId && !unit && !jobSources.length;
     const direct = job.source_file_path ? fileAtPath.get(job.source_file_path) : undefined;
     if (!scoped.length && direct) scoped.push({ id: direct, pages: [], name: null });
-    return { job, scoped, incomplete };
+    return { job, scoped, incomplete, unknown: new Set<string>() };
   });
   // Grouped jobs created before sealed manifests still carry the PDF identity on their observations and vector pages.
   const legacyIds = jobFiles.filter((entry) => entry.incomplete).map((entry) => entry.job.id);
@@ -149,9 +150,11 @@ export async function readPlanSheet(
   ]);
   if (items.error || vectors.error) throw mapSupabaseError((items.error ?? vectors.error)!, READ_ERROR);
   const traces = Map.groupBy([...(items.data ?? []), ...(vectors.data ?? [])], (entry) => entry.job_id);
-  for (const { job, scoped, incomplete } of jobFiles) {
+  for (const { job, scoped, incomplete, unknown } of jobFiles) {
     if (incomplete) {
-      for (const file of tracedReadingFiles(traces.get(job.id) ?? [], fileNames)) {
+      const resolved = tracedReadingFiles(traces.get(job.id) ?? [], fileNames, job.created_at);
+      for (const id of resolved.unknown) unknown.add(id);
+      for (const file of resolved.files) {
         const existing = scoped.find((p) => p.id === file.id);
         if (existing) existing.name = file.name;
         else scoped.push(file);
@@ -263,10 +266,10 @@ export async function readPlanSheet(
         key,
         name,
         uncertainCoverage: jobFiles.some(
-          ({ job, scoped, incomplete }) =>
+          ({ job, scoped, incomplete, unknown }) =>
             incomplete &&
             job.execution_provider !== "hand" &&
-            file.created_at <= (job.completed_at ?? job.created_at) &&
+            (file.created_at <= job.created_at || unknown.has(file.id)) &&
             !scoped.some((p) => logical(p.id) === key),
         ),
         attempts: attempts.get(key) ?? [],

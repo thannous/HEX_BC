@@ -71,6 +71,7 @@ export function PlanReadingDialog({
   );
   const [instruction, setInstruction] = useState(prior?.instruction ?? "");
   const [error, setError] = useState("");
+  const [planChanged, setPlanChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const user = useOptionalUserContext();
@@ -90,6 +91,7 @@ export function PlanReadingDialog({
   );
   const canLaunch =
     !stale &&
+    !planChanged &&
     sheet.revision &&
     sheet.planSetId &&
     rows.every((r) => r.confirmed) &&
@@ -104,12 +106,25 @@ export function PlanReadingDialog({
     setInstruction("");
     setError("");
   }
+  function showOutcome(outcome: string, key: string, recovered: boolean) {
+    settleTakeoffLaunch(scope, key);
+    setUnanswered(null);
+    if (outcome === "admitted" || outcome === "replayed") {
+      onDone(recovered ? "Reçu retrouvé. Votre demande de lecture a déjà été enregistrée." : "Demande de lecture enregistrée.");
+    } else if (outcome === "stale") {
+      setPlanChanged(true);
+      setError("Un des plans a été relancé entre-temps. Rouvrez la lecture pour vérifier la dernière demande.");
+    } else {
+      setError(outcome === "already_running" ? "Une analyse est déjà en cours. Vous pourrez confirmer après sa fin."
+        : outcome === "plans_to_choose" ? "Certaines copies ont changé. Vérifiez les plans à relire."
+        : "La demande de lecture a été refusée. Vous pouvez la confirmer à nouveau.");
+    }
+  }
   async function recover(key: string) {
     const result = await readPlanReadingReceiptAction(projectId, key);
     if (!result.ok) throw new Error(result.error.message);
     if (!result.data) return false;
-    settleTakeoffLaunch(scope, key);
-    onDone("Reçu retrouvé. Votre demande de lecture a déjà été enregistrée.");
+    showOutcome(result.data.outcome, key, true);
     return true;
   }
   async function readReceipt() {
@@ -138,6 +153,8 @@ export function PlanReadingDialog({
       planSetId: sheet.planSetId,
       preparationRevision: sheet.revision,
       predecessorJobId: sheet.predecessor,
+      expectedPlanRequests: Object.fromEntries(rows.map((r) =>
+        [r.id, r.attempts.find((a) => a.state !== "hand" && a.requestId)?.requestId ?? null])),
       planFileIds: rows.map((r) => r.id).sort(),
       paymentFingerprint: sha256Hex(JSON.stringify([payment.choice, choices])),
     };
@@ -161,12 +178,7 @@ export function PlanReadingDialog({
         setError(result.error.message);
         return;
       }
-      settleTakeoffLaunch(scope, command.intentKey);
-      onDone(
-        result.data.outcome === "already_running"
-          ? "Une analyse est déjà en cours."
-          : "Demande de lecture enregistrée.",
-      );
+      showOutcome(result.data.outcome, command.intentKey, false);
     } catch {
       setError("Le reçu de la lecture est indisponible. Réessayez pour le retrouver.");
     } finally {
@@ -290,6 +302,14 @@ export function PlanReadingDialog({
             </p>
           )}
           {error && <p role="alert">{error}</p>}
+          {planChanged && (
+            <Button variant="link" onClick={() => {
+              const url = new URL(window.location.href);
+              url.searchParams.delete("relirePlan");
+              url.searchParams.set("relire", all ? "tous" : rows[0].id);
+              window.location.assign(url.href);
+            }}>Rouvrir la lecture</Button>
+          )}
           {stale && (
             <p role="alert">
               Les réglages de l’affaire ou la liste des postes ont changé. Fermez puis rouvrez la lecture pour vérifier

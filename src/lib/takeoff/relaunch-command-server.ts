@@ -54,7 +54,7 @@ type Context = AuthenticatedTenantContext;
  * and the member chooses which of its other plans to read (`choice`), by a command that names them.
  */
 export type TakeoffRelaunchResult = {
-  outcome: "admitted" | "replayed" | "already_running" | "plans_to_choose"; requestId: string | null; jobId: string | null;
+  outcome: "admitted" | "replayed" | "already_running" | "plans_to_choose" | "stale"; requestId: string | null; jobId: string | null;
   choice?: TakeoffRelaunchChoice;
 };
 
@@ -76,6 +76,7 @@ export async function launchTakeoffRelaunch(input: {
   predecessorJobId: string | null; planFileIds?: string[] | null; host?: string | null;
   paymentChoice?: TakeoffPaymentChoice;
   choices?: PlanReadingChoices;
+  expectedPlanRequests?: Record<string, string | null>;
 }): Promise<TakeoffRelaunchResult> {
   const { context } = input;
   await assertPreparationProjectAccess(context, input.projectId, true);
@@ -425,7 +426,7 @@ function customPlanCommand(service: Service, input: RelaunchInput, payload?: Rec
     p_intent_key: input.intentKey,
     p_command: { planSetId: input.planSetId, preparationRevision: input.preparationRevision,
       predecessorJobId: input.predecessorJobId, planFileIds: [...new Set(input.planFileIds)].sort(),
-      choices: input.choices, payment: input.paymentChoice } as Json,
+      expectedPlanRequests: input.expectedPlanRequests, choices: input.choices, payment: input.paymentChoice } as Json,
     ...(payload && { p_payload: payload as Json }),
   });
 }

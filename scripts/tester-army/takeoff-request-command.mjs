@@ -66,11 +66,11 @@ try {
     assert(uuid.test(planSetId ?? "") && uuid.test(intentKey ?? ""));
     const planFileIds = plans && plans !== "-" ? plans.split(",") : null;
     assert(!planFileIds || planFileIds.every((id) => uuid.test(id)));
-    const choices = process.env.ARMY_PLAN_READING_CHOICES
-      ? JSON.parse(process.env.ARMY_PLAN_READING_CHOICES) : undefined;
+    const reading = process.env.ARMY_PLAN_READING_COMMAND
+      ? JSON.parse(process.env.ARMY_PLAN_READING_COMMAND) : {};
     result = await run(async () => launchTakeoffRelaunch({ context: await getAuthenticatedContext(), projectId, planSetId, intentKey,
       preparationRevision: Number(revision ?? "1"), planFileIds, predecessorJobId: predecessor && predecessor !== "-" ? predecessor : null,
-      choices, host: app.host }));
+      choices: reading.choices, expectedPlanRequests: reading.expectedPlanRequests, host: app.host }));
   } else if (verb === "measure-item") {
     const [item, intentKey, planKey, contentSha256, originalPage] = rest;
     assert([item, intentKey, planKey].every((id) => uuid.test(id ?? "")));

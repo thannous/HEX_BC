@@ -133,7 +133,8 @@ armyTest("TKPD01 a request of three plans gives three analyses read one at a tim
     const settings = () => querySql(`select md5(confirmed_snapshot::text) from public.takeoff_preparations where project_id='${dossier.projectId}'`);
     const original = await settings();
     const own = await runOwnedTakeoffCommand(owner,["launch",dossier.projectId,dossier.planSetId,randomUUID(),"2",first.id,relaunch.result!.jobId!],
-      {objective:"measure_length",itemIds:null,listRevisionId:null,pages:{[first.id]:[3]},instruction});
+      { choices: {objective:"measure_length",itemIds:null,listRevisionId:null,pages:{[first.id]:[3]},instruction},
+        expectedPlanRequests: { [first.id]: relaunch.result!.requestId! } });
     expect(own).toMatchObject({result:{outcome:"admitted"}});
     const custom = await runOwnedPlanDispatch(ui,owner,dossier.projectId,{promptMarkers:[instruction]});
     expect(custom.calls).toHaveLength(1);

@@ -336,7 +336,8 @@ declare
   choices jsonb := jsonb_build_object('instruction','Vérifier les gaines.','objective',null,
     'itemIds',jsonb_build_array(pg_temp.f(300)),'listRevisionId',pg_temp.f(310),'pages','{}'::jsonb);
   command jsonb := jsonb_build_object('choices',choices,'planFileIds',jsonb_build_array(plan),'planSetId',pg_temp.f(40),
-    'preparationRevision',1,'predecessorJobId',pg_temp.job(1,plan));
+    'preparationRevision',1,'predecessorJobId',pg_temp.job(1,plan),
+    'expectedPlanRequests',jsonb_build_object(plan,(pg_temp.request_of(pg_temp.job(1,plan))).id));
   payload jsonb := jsonb_build_object('p_manifest',pg_temp.manifest(pg_temp.list(310,array[300]),array[plan])
       ||jsonb_build_object('intent','reread_plans','plan_reading_choices',choices),
     'p_snapshot',pg_temp.snapshot(array[plan])||jsonb_build_object('plan_reading_choices',choices),
@@ -394,6 +395,17 @@ begin
       where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20) and intent_key=pg_temp.f(9870)) <> 1 then
     raise exception 'a completed command with a lost receipt must replay its only admission';
   end if;
+  -- A second tab opened on the same request confirms after the first tab's reading ended.
+  select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+    pg_temp.f(9873),command,payload);
+  if result <> 'stale' or exists (select from public.takeoff_launch_requests
+      where tenant_id=pg_temp.f(10) and project_id=pg_temp.f(20) and intent_key=pg_temp.f(9873)) then
+    raise exception 'the second tab admitted another reading after the first one ended';
+  end if;
+  select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
+    pg_temp.f(9870),command || jsonb_build_object('expectedPlanRequests',
+      jsonb_build_object(plan,(pg_temp.request_of(pg_temp.job(30,plan))).id)),payload);
+  if result <> 'replayed' then raise exception 'the original receipt must precede the stale check'; end if;
   if not exists (select from public.takeoff_item_answers where job_id=pg_temp.job(30,plan) and comparison_only)
     or not exists (select from public.takeoff_item_answers where job_id=pg_temp.job(1,plan)
       and item_id=pg_temp.f(300) and private.takeoff_count_answer_is_current(takeoff_item_answers)) then
@@ -457,6 +469,48 @@ $$;
 select is(pg_temp.attempt(pg_temp.manual_sql(520, pg_temp.list(310, array[300]))), '22023 TAKEOFF_LAUNCH_SEAL_INVALID',
   'a manual launch naming one item of three is refused');
 select is(pg_temp.attempt(pg_temp.manual_sql(520, pg_temp.list(310))), 'admitted', 'without it, the same launch is admitted');
+-- Two previously opened hand postes, only one of which the estimator filled in.
+select lives_ok($test$
+do $pilot$
+declare
+  plan uuid := pg_temp.plan(0);
+  before_job uuid := pg_temp.job(1,plan);
+  next_job uuid := pg_temp.job(9,plan);
+  command_id uuid := pg_temp.f(9877);
+  admitted text;
+begin
+  update public.takeoff_item_answers set origin='manual',outcome='uncertain',reason_code='HAND_MEASURE',
+    reasons='[{"code":"HAND_MEASURE","by":"member"}]'
+    where job_id=before_job and item_id in (pg_temp.f(301),pg_temp.f(302));
+  insert into public.takeoff_item_review_commands(id,tenant_id,project_id,intent_key,actor_id,gesture,command_sha256,outcome)
+    values(command_id,pg_temp.f(10),pg_temp.f(20),command_id,pg_temp.f(1),'enter_quantity',repeat('1',64),'{}');
+  insert into public.takeoff_item_entries(tenant_id,project_id,item_id,plan_logical_id,quantity,unit,category,included,
+      revision,actor_id,entered_at,command_id)
+    values(pg_temp.f(10),pg_temp.f(20),pg_temp.f(302),plan,7,'u','site_survey',true,1,pg_temp.f(1),now(),command_id);
+  execute pg_temp.manual_sql(9874,pg_temp.list(310)) into strict admitted;
+  if admitted <> 'admitted' then raise exception 'reading refused: %', admitted; end if;
+  perform pg_temp.claim(next_job,9875);
+  perform pg_temp.publish(next_job,9875,jsonb_build_array(pg_temp.not_found(300),
+      pg_temp.measured(301,9881,2),pg_temp.measured(302,9882,9)),
+    jsonb_build_array(pg_temp.row_(9881,2,'plan-a.pdf'),pg_temp.row_(9882,9,'plan-a.pdf')));
+  if not exists (select from public.takeoff_item_answers a join public.takeoff_item_answers previous on previous.id=a.replaces_answer_id
+      where a.job_id=next_job and a.item_id=pg_temp.f(301) and not a.comparison_only and a.quantity=2
+        and previous.job_id=before_job and previous.reason_code='HAND_MEASURE') then
+    raise exception 'first reading did not supersede an untouched hand placeholder';
+  end if;
+  if not exists (select from public.takeoff_item_answers a where a.job_id=next_job and a.item_id=pg_temp.f(302)
+      and a.comparison_only and a.replaces_answer_id is null and a.quantity=9)
+    or not exists (select from pg_temp.pairs() p join public.takeoff_item_answers previous on previous.id=p.answer
+      join public.takeoff_item_entries e on e.item_id=p.item and e.plan_logical_id=p.plan
+      where p.plan=pg_temp.plan(0) and p.item=pg_temp.f(302) and previous.job_id=before_job and e.quantity=7) then
+    raise exception 'first reading displaced the quantity entered by hand';
+  end if;
+  raise exception using errcode='ZX004';
+exception when sqlstate 'ZX004' then null;
+end
+$pilot$;
+$test$,'the first reading replaces an empty hand placeholder and preserves a hand entry as current');
+
 -- The affaire's automatic request, waiting for its seal under its evaluation's lease.
 create function pg_temp.automatic_sql(list jsonb) returns text language sql stable as $$
   select format($admit$select outcome || ':' || coalesce(reason_code, '') from public.admit_takeoff_launch_request(%L, %L, %s,

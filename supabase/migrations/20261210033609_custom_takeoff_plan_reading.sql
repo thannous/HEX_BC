@@ -11,7 +11,7 @@ declare
   manifest jsonb := p_payload->'p_manifest';
   snapshot jsonb := p_payload->'p_snapshot';
   predecessor uuid := (p_command->>'predecessorJobId')::uuid;
-  digest text := private.takeoff_sha256(jsonb_build_array('plan_reading',p_actor,p_command - 'predecessorJobId'));
+  digest text := private.takeoff_sha256(jsonb_build_array('plan_reading',p_actor,p_command - 'predecessorJobId' - 'expectedPlanRequests'));
   receipt record;
 begin
   if not private.takeoff_launch_payer_eligible(p_tenant_id,p_project_id,p_actor) then
@@ -24,12 +24,27 @@ begin
       where c.tenant_id=p_tenant_id and c.project_id=p_project_id and c.created_by=p_actor and c.intent_key=p_intent_key;
     return;
   end if;
+  -- Match the lock order of launch_manual_takeoff_command. Receipt lookup and the per-plan
+  -- precondition then see the preceding admission even when two confirmations arrive together.
+  if p_payload is not null then
+    perform 1 from public.estimate_projects p where p.id=p_project_id and p.tenant_id=p_tenant_id for share;
+    perform 1 from public.takeoff_jobs j where j.id=predecessor and j.tenant_id=p_tenant_id
+      and j.project_id=p_project_id and (j.launch_request_id is null or j.status in ('completed','applied','canceled'))
+      for key share;
+    perform private.lock_takeoff_launch_commands(p_project_id);
+  end if;
   for receipt in select * from private.replay_takeoff_launch_command(p_tenant_id,p_project_id,p_intent_key,digest) loop
     return query select receipt.outcome,receipt.request_id,receipt.job_id;
     return;
   end loop;
   if p_payload is null then return; end if;
   if manifest->'format_version' is distinct from '2'::jsonb
+    or jsonb_typeof(p_command->'expectedPlanRequests') is distinct from 'object'
+    or exists (select from jsonb_array_elements_text(p_command->'planFileIds') f(id)
+      where not ((p_command->'expectedPlanRequests') ? f.id))
+    or exists (select from jsonb_each(p_command->'expectedPlanRequests') expected
+      where not ((p_command->'planFileIds') ? expected.key)
+        or (expected.value <> 'null'::jsonb and not private.takeoff_item_answer_is_uuid(expected.value)))
     or jsonb_typeof(choices) is distinct from 'object'
     or choices is distinct from snapshot->'plan_reading_choices' or choices is distinct from manifest->'plan_reading_choices'
     or jsonb_typeof(choices->'instruction') is distinct from 'string' or length(choices->>'instruction') > 2000
@@ -55,6 +70,26 @@ begin
               (source->>'page_count')::integer,(plan->>'page_count')::integer,2000))))
   then raise exception 'TAKEOFF_LAUNCH_SEAL_INVALID' using errcode = '22023'; end if;
 
+  if exists (
+    select from jsonb_array_elements(manifest->'plans') selected
+    left join lateral (
+      select j.launch_request_id from public.takeoff_jobs j
+      join public.takeoff_launch_requests r on r.id=j.launch_request_id and r.tenant_id=j.tenant_id and r.project_id=j.project_id
+      where j.tenant_id=p_tenant_id and j.project_id=p_project_id and j.plan_set_id=(p_command->>'planSetId')::uuid
+        and j.execution_provider <> 'hand' and exists (
+          select from jsonb_array_elements(r.manifest->'plans') prior
+          where (j.launch_unit_key not like 'plan:%' or j.launch_unit_key is null
+              or j.launch_unit_key='plan:' || (prior->>'plan_file_id'))
+            and (prior->>'plan_file_id'=selected->>'plan_file_id' or prior->>'logical_id'=selected->>'logical_id'))
+      order by j.created_at desc, j.id desc limit 1
+    ) latest on true
+    where latest.launch_request_id is distinct from
+      ((p_command->'expectedPlanRequests')->>(selected->>'plan_file_id'))::uuid
+  ) then
+    return query select 'stale'::text,null::uuid,null::uuid;
+    return;
+  end if;
+
   -- Reuse the list seal's revision lock and canonical membership check for a subset of postes.
   perform set_config('mergeone.takeoff_item_remeasure',p_intent_key::text,true);
   return query select * from private.launch_manual_takeoff_command(p_tenant_id,p_project_id,p_actor,p_intent_key,
@@ -72,6 +107,26 @@ grant execute on function public.custom_takeoff_plan_command(uuid,uuid,uuid,uuid
 create function private.preserve_plan_reading_answer() returns trigger
 language plpgsql set search_path = '' as $$
 begin
+  -- Simply opening a hand analysis creates one empty answer per poste. Only replace such
+  -- a placeholder when the estimator has neither entered nor verified work on that scope.
+  if exists (
+    select from public.takeoff_item_answers a
+    where a.id=new.replaces_answer_id and a.tenant_id=new.tenant_id and a.project_id=new.project_id
+      and a.item_id=new.item_id and a.plan_logical_id=new.plan_logical_id
+      and a.origin='manual' and a.reason_code='HAND_MEASURE' and a.quantity is null
+      and not exists (select from public.takeoff_item_answer_decisions d where d.answer_id=a.id
+        and d.tenant_id=a.tenant_id and d.project_id=a.project_id and d.kind='accepted')
+      and not exists (select from public.takeoff_item_entries e where e.item_id=a.item_id
+        and e.tenant_id=a.tenant_id and e.project_id=a.project_id and (e.plan_logical_id=a.plan_logical_id or e.plan_logical_id is null))
+      and not exists (select from public.takeoff_count_answer_pages v where v.answer_id=a.id
+        and v.tenant_id=a.tenant_id and v.project_id=a.project_id and v.verified_revision >= v.changed_revision)
+      and not exists (select from public.takeoff_count_mark_attributions m where m.answer_id=a.id
+        and m.tenant_id=a.tenant_id and m.project_id=a.project_id and m.state='retained')
+      and not exists (select from public.takeoff_plan_traces t join public.takeoff_count_pages p
+        on p.id=t.page_id and p.tenant_id=t.tenant_id and p.project_id=t.project_id
+        where t.tenant_id=a.tenant_id and t.project_id=a.project_id and t.item_id=a.item_id
+          and p.plan_logical_id=a.plan_logical_id and t.removed_at is null)
+  ) then return new; end if;
   new.comparison_only := true;
   new.replaces_answer_id := null;
   return new;

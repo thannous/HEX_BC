@@ -18,11 +18,20 @@ export function manifestReadingFiles(value: unknown): ReadingFile[] {
   });
 }
 
-export function tracedReadingFiles(traces: Trace[], files: { id: string; names: string[] }[]): ReadingFile[] {
+export function tracedReadingFiles(traces: Trace[], files: { id: string; names: string[]; createdAt: string }[], jobCreatedAt: string) {
+  const unknown = new Set<string>();
   const found = new Map<string, ReadingFile>();
   for (const trace of traces) {
-    const sameName = files.filter((f) => trace.source_file_name && f.names.includes(trace.source_file_name));
-    const id = trace.plan_file_id ?? (sameName.length === 1 ? sameName[0].id : null);
+    let id = trace.plan_file_id;
+    const name = trace.source_file_name;
+    if (!id && name) {
+      const named = files.filter((f) => f.names.includes(name));
+      const eligible = named.filter((f) => f.createdAt <= jobCreatedAt);
+      if (eligible.length === 1) id = eligible[0].id;
+      for (const candidate of named) {
+        if (candidate.id !== id) unknown.add(candidate.id);
+      }
+    }
     if (id && UUID_PATTERN.test(id))
       found.set(id, {
         id,
@@ -30,7 +39,7 @@ export function tracedReadingFiles(traces: Trace[], files: { id: string; names: 
         pages: [],
       });
   }
-  return [...found.values()];
+  return { files: [...found.values()], unknown };
 }
 
 export function itemOnReadingFile(item: { metadata?: unknown; source_file_name?: string | null }, file: PlanAnchor) {

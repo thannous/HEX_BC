@@ -234,15 +234,19 @@ export function TakeoffPlanSheet({
   const router = useRouter();
   const search = useSearchParams();
   const [dialog, setDialog] = useState<{ rows: PlanSheetRow[]; openedWith: PlanSheet; title: string; all: boolean } | null>(() => {
+    if (!canLaunch) return null;
+    const selection = search.get("relire");
+    if (selection === "tous" && sheet.rows.length) return { openedWith: sheet, rows: sheet.rows, title: "Tout relire", all: true };
     const requested = search.get("relirePlan");
-    const row = requested && canLaunch && sheet.rows.find((plan) => plan.attempts.some((attempt) => attempt.id === requested));
+    const row = sheet.rows.find((plan) => selection ? plan.id === selection : plan.attempts.some((attempt) => attempt.id === requested));
     return row ? { openedWith: sheet, rows: [row], title: "Relancer ce plan", all: false } : null;
   });
   function closeReading() {
     setDialog(null);
-    if (search.has("relirePlan")) {
+    if (search.has("relirePlan") || search.has("relire")) {
       const params = new URLSearchParams(search.toString());
       params.delete("relirePlan");
+      params.delete("relire");
       router.replace(`/dashboard/affaires/${projectId}/takeoff${params.size ? `?${params}` : ""}`, { scroll: false });
     }
   }
