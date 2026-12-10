@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFileParser, type ParsedImportRow } from "@/hooks/useFileParser";
 import { MAX_PDF_ZONE_REVIEW_BYTES, type ReviewedDpgfZone } from "@/lib/imports/pdf-zone-contract";
 import type { TabularPdfImportReview } from "@/lib/imports/tabular-pdf";
+import { EMPTY_IMPORT_MESSAGE } from "@/lib/imports/empty-import";
 
 type RefreshOptions = {
   silent?: boolean;
@@ -59,6 +60,13 @@ export type TabularPdfReviewPayload = {
 };
 
 const CLIENT_PARSE_MAX_SIZE_BYTES = 5 * 1024 * 1024;
+
+/** A file read in the browser without any line: refused there, with the server's reason (N13). */
+class EmptyImportFileError extends Error {
+  constructor() {
+    super(EMPTY_IMPORT_MESSAGE);
+  }
+}
 const POLLING_INTERVAL_MS = 3000;
 const ACTIVE_IMPORT_STATUSES = new Set(["pending", "parsing", "processing"]);
 
@@ -545,6 +553,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
         } else if (shouldTryWorker) {
           try {
             const parsed = await parseFile(file, { headerRowNumber });
+            if (parsed.rows.length === 0) throw new EmptyImportFileError();
             createdImportId = await postWorkerImport(
               file,
               parsed.rows,
@@ -558,6 +567,8 @@ export function useImportFlow(options?: UseImportFlowOptions) {
             );
             setLastMode("worker");
           } catch (workerFailure) {
+            // The file was read and has no line: the server would read the same, so nothing is sent.
+            if (workerFailure instanceof EmptyImportFileError) throw workerFailure;
             const workerFailureMessage =
               workerFailure instanceof Error
                 ? workerFailure.message

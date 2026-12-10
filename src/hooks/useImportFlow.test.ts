@@ -10,6 +10,7 @@ vi.mock("@/hooks/useFileParser", () => ({
 }));
 
 import { useImportFlow } from "@/hooks/useImportFlow";
+import { EMPTY_IMPORT_MESSAGE } from "@/lib/imports/empty-import";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -81,6 +82,28 @@ describe("useImportFlow", () => {
     expect(result.current.lastImportId).toBe("import-created");
     expect(result.current.modeMessage).toContain("navigateur");
     expect(result.current.loadError).toContain("HTTP 503");
+  });
+
+  // N13: an empty workbook was imported with no line, the step was checked and the mapping showed no column.
+  it("refuses a file without lines before sending it, with the reason", async () => {
+    parseFileMock.mockResolvedValue({ mode: "worker", parser: "xlsx", rows: [] });
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(jsonResponse({ ok: true, data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useImportFlow());
+    await waitFor(() => {
+      expect(result.current.isLoadingImports).toBe(false);
+    });
+
+    let success = true;
+    await act(async () => {
+      success = await result.current.importFile(new File(["PK"], "vide.xlsx"));
+    });
+
+    expect(success).toBe(false);
+    expect(result.current.submitError).toBe(EMPTY_IMPORT_MESSAGE);
+    expect(result.current.lastImportId).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("passes projectId in multipart fallback payload", async () => {

@@ -37,6 +37,7 @@ import { extractTabularPdfLayoutFromFile, extractTabularPdfTablesFromFile } from
 import { MAX_PDF_ZONE_REVIEW_BYTES, reviewedPdfSelectionSchema, type ReviewedPdfSelection } from "./pdf-zone-contract";
 import { buildReviewedPdfRows } from "./reviewed-pdf-rows";
 import { normalizeHeaderRowNumber } from "./header-row";
+import { EMPTY_IMPORT_MESSAGE } from "./empty-import";
 import { asRecord, toNonEmptyString } from "@/lib/value-guards";
 
 const DPGF_IMPORTS_BUCKET = "dpgf-imports";
@@ -764,6 +765,11 @@ async function insertRawRows(
   }
 }
 
+/** An import without lines would be completed with nothing to map: it is refused with its reason (N13). */
+function requireImportRows(rows: readonly unknown[]) {
+  if (rows.length === 0) throw badRequest(EMPTY_IMPORT_MESSAGE);
+}
+
 function formatUnexpectedImportError(error: unknown): ImportsApiError {
   if (error instanceof ImportsApiError) {
     return error;
@@ -876,6 +882,7 @@ export async function createImportFromJsonBody(body: unknown, admittedContext?: 
             approvedTables: approvedPdfTables,
           })
         : normalizeJsonRowsFromInput(rawRows ?? [], input, sourceKind);
+    requireImportRows(normalizedRows);
 
     importRecord = await createImportRecord(supabase, {
       tenant_id: tenantId,
@@ -1087,6 +1094,7 @@ export async function createImportFromMultipartFormData(
           source_document_id: trustedIntakeDocumentId,
         }))
       : parsed.rows;
+    requireImportRows(rows);
     await insertRawRows(supabase, importRecord.id, rows);
 
     return await updateImportRecord(
