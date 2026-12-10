@@ -284,7 +284,7 @@ create function pg_temp.detect_sql(n integer,ops jsonb) returns text language sq
 $$;
 select throws_ok(pg_temp.detect_sql(25,jsonb_set(pg_temp.detect_ops(),'{verticals,0,marks,0,level_id}',to_jsonb(pg_temp.f(2001)))),
  '22023','REPERAGE_LEVELS','un niveau de l’autre affaire de la même entreprise est refusé');
-select throws_ok(pg_temp.detect_sql(25,jsonb_set(pg_temp.detect_ops(),'{verticals,0,marks,0,calage}',pg_temp.cal(20,1))),
+select throws_ok(pg_temp.detect_sql(25,jsonb_set(pg_temp.detect_ops(),'{verticals,0,marks,0,calage}',pg_temp.cal(24,1))),
  '40001','REPERAGE_CONFLICT','le calage d’une autre affaire de la même entreprise est refusé');
 
 reset role;
@@ -302,7 +302,8 @@ select * from pg_temp.race(pg_temp.detect_sql(26,pg_temp.single26(0.33)),pg_temp
  'REPERAGE_CONFLICT','deux confirmations concurrentes du passage voisin dans la gaine');
 select is((select count(*) from public.takeoff_vertical_marks where project_id=pg_temp.f(26)),2::bigint,
  'deux conduites distinctes à 18 cm sont possibles après un clic explicite');
-select * from pg_temp.race(pg_temp.cal_sql(26,jsonb_build_object('op','reset','fingerprint',pg_temp.snapshot(26)->'resets'->''->>'fingerprint')),
+select * from pg_temp.race(format('select public.apply_takeoff_page_calages(%L,%L,%L,1,2)',pg_temp.f(26),'',
+ jsonb_build_array(jsonb_build_object('op','reset','fingerprint',pg_temp.snapshot(26)->'resets'->''->>'fingerprint'))),
  pg_temp.detect_sql(26,jsonb_set(pg_temp.single26(0.8),'{register_revision}','2')),'REPERAGE_CONFLICT','détection face au retrait du cadre');
 set local role authenticated;
 select throws_ok(pg_temp.detect_sql(22,pg_temp.detect_ops()),'42501','REPERAGE_FORBIDDEN','le membre des deux entreprises ne confirme pas dans B');
