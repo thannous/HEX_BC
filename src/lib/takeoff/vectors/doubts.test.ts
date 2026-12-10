@@ -125,5 +125,8 @@ describe("the doubts of a vector length (rule version 1)", () => {
     // A geometric rule's class (TI-704): of this network only, beside a group the legend names.
     expect(doubtsOf([run()], total(), { groups: [group("EF"), group("EF", { id: "c:band", source: "rule" })] })).toEqual(["CLASS_FROM_RULE"]);
     expect(doubtsOf([run()], total(), { groups: [group("EF"), group("ECS", { source: "rule" })] })).toEqual([]);
+    // A member's colour on the plan page (TI-662), never the bench's document correspondences.
+    expect(doubtsOf([run()], total(), { groups: [group("EF", { source: "user" })] })).toEqual(["CLASS_FROM_MEMBER"]);
+    expect(doubtsOf([run()], total(), { groups: [group("EF", { source: "document" })] })).toEqual([]);
   });
 });

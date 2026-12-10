@@ -108,6 +108,11 @@ type Props = {
    * yet and no hand tracés of its own here.
    */
   vectorLength?: ReactNode;
+  /**
+   * « Couleur du réseau » (ColorNetwork): a pen of the page said to be a network, its length shown before it is kept;
+   * under the tools, where the poste has no hand tracés of its own here.
+   */
+  colorNetwork?: ReactNode;
   /** « Liaisons verticales » in « Obtenir la quantité », on the tool's own rule (PosteVerticalLinks). */
   verticalLinks?: (() => void) | null;
   /**
@@ -309,7 +314,7 @@ function firstSentence(text: string | null | undefined) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, removal = null, vectorLength = null, verticalLinks = null, verticalPart = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null, handAnalysis = null, neverReadMessage = ITEM_NEVER_READ_MESSAGE }, heading) {
+    decide, entryScopeActions, measureRetention, measure, removal = null, vectorLength = null, colorNetwork = null, verticalLinks = null, verticalPart = null, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", historicalEvidence = null, proof = null, handAnalysis = null, neverReadMessage = ITEM_NEVER_READ_MESSAGE }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -443,6 +448,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       ) : null}
       {showTools ? <PosteObtainTools obtain={obtain} onEnter={enterHere} onVerticalLinks={verticalLinks} /> : null}
       {traced ? <PosteTraces obtain={obtain} /> : null}
+      {toObtain && !obtain.traces.length ? colorNetwork : null}
 
       <div className="space-y-2">
         <DefinitionList className="border-y border-border-subtle py-4" items={[

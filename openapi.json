@@ -37557,6 +37557,237 @@
         }
       }
     },
+    "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/correspondences": {
+      "get": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Relire les couleurs associées à un réseau sur une page",
+        "description": "Liste les associations en cours de la page, couleur et réseau, saisies par les membres de l’entreprise active.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "description": "Identifiant UUID du job takeoff.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffJobIdPathParameter"
+            }
+          },
+          {
+            "name": "pageId",
+            "in": "path",
+            "description": "Identifiant de la feuille lue.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffVectorPageIdPathParameter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Associations en cours sur la page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffVectorCorrespondences"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job takeoff introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation metier echouee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Associer une couleur du plan à un réseau",
+        "description": "Relit la page avec la couleur touchée associée au réseau et donne la longueur mesurée (preview), l’enregistre si la longueur n’a pas changé (save) ou retire une association (remove). La longueur ne va au devis que par la saisie confirmée du membre.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "description": "Identifiant UUID du job takeoff.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffJobIdPathParameter"
+            }
+          },
+          {
+            "name": "pageId",
+            "in": "path",
+            "description": "Identifiant de la feuille lue.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TakeoffVectorPageIdPathParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Aperçu, enregistrement ou retrait d’une association.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeoffVectorCorrespondenceCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aperçu, refus motivé, association enregistrée ou retirée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffVectorCorrespondenceAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job takeoff introuvable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation metier echouee.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/takeoff/jobs/{jobId}/vector-pages/{pageId}/pipe-traces": {
       "get": {
         "tags": [
@@ -158250,6 +158481,7 @@
                                 "LABEL_CROSSING_AMBIGUOUS",
                                 "CLASS_FROM_MODEL",
                                 "CLASS_FROM_RULE",
+                                "CLASS_FROM_MEMBER",
                                 "RULE_NOT_APPLIED"
                               ]
                             }
@@ -158830,6 +159062,612 @@
               "reopened"
             ],
             "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffVectorCorrespondences": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "correspondences": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "group_id": {
+                      "type": "string"
+                    },
+                    "network": {
+                      "type": "string",
+                      "enum": [
+                        "EF",
+                        "EFA",
+                        "ECS",
+                        "RECS",
+                        "EU",
+                        "EV",
+                        "EUV",
+                        "EUG",
+                        "EP",
+                        "CS",
+                        "COND",
+                        "VP",
+                        "GAZ",
+                        "RIA",
+                        "SPK",
+                        "CHW",
+                        "CHW-S",
+                        "CHW-R",
+                        "HW",
+                        "HW-S",
+                        "HW-R",
+                        "GLY",
+                        "GLY-S",
+                        "GLY-R",
+                        "HRC",
+                        "HRC-S",
+                        "HRC-R",
+                        "CW",
+                        "CW-S",
+                        "CW-R"
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "mine": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "group_id",
+                    "network",
+                    "created_at",
+                    "mine"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "correspondences"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "TakeoffVectorCorrespondenceCommand": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "preview"
+              },
+              "network": {
+                "type": "string",
+                "enum": [
+                  "EF",
+                  "EFA",
+                  "ECS",
+                  "RECS",
+                  "EU",
+                  "EV",
+                  "EUV",
+                  "EUG",
+                  "EP",
+                  "CS",
+                  "COND",
+                  "VP",
+                  "GAZ",
+                  "RIA",
+                  "SPK",
+                  "CHW",
+                  "CHW-S",
+                  "CHW-R",
+                  "HW",
+                  "HW-S",
+                  "HW-R",
+                  "GLY",
+                  "GLY-S",
+                  "GLY-R",
+                  "HRC",
+                  "HRC-S",
+                  "HRC-R",
+                  "CW",
+                  "CW-S",
+                  "CW-R"
+                ]
+              },
+              "point": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "additionalProperties": false
+              },
+              "tolerance_pt": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 24
+              },
+              "group_id": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 300,
+                "pattern": "^(oc|c):"
+              }
+            },
+            "required": [
+              "action",
+              "network"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "save"
+              },
+              "network": {
+                "type": "string",
+                "enum": [
+                  "EF",
+                  "EFA",
+                  "ECS",
+                  "RECS",
+                  "EU",
+                  "EV",
+                  "EUV",
+                  "EUG",
+                  "EP",
+                  "CS",
+                  "COND",
+                  "VP",
+                  "GAZ",
+                  "RIA",
+                  "SPK",
+                  "CHW",
+                  "CHW-S",
+                  "CHW-R",
+                  "HW",
+                  "HW-S",
+                  "HW-R",
+                  "GLY",
+                  "GLY-S",
+                  "GLY-R",
+                  "HRC",
+                  "HRC-S",
+                  "HRC-R",
+                  "CW",
+                  "CW-S",
+                  "CW-R"
+                ]
+              },
+              "group_id": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 300,
+                "pattern": "^(oc|c):"
+              },
+              "expected_length_m": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "action",
+              "network",
+              "group_id",
+              "expected_length_m"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "remove"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            },
+            "required": [
+              "action",
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ApiTakeoffVectorCorrespondenceAnswer": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "const": "preview"
+                  },
+                  "pen": {
+                    "type": "object",
+                    "properties": {
+                      "group_id": {
+                        "type": "string"
+                      },
+                      "colors": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "width": {
+                        "type": "number"
+                      },
+                      "dash": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "layer_name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "group_id",
+                      "colors",
+                      "width",
+                      "dash",
+                      "layer_name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "network": {
+                    "type": "string",
+                    "enum": [
+                      "EF",
+                      "EFA",
+                      "ECS",
+                      "RECS",
+                      "EU",
+                      "EV",
+                      "EUV",
+                      "EUG",
+                      "EP",
+                      "CS",
+                      "COND",
+                      "VP",
+                      "GAZ",
+                      "RIA",
+                      "SPK",
+                      "CHW",
+                      "CHW-S",
+                      "CHW-R",
+                      "HW",
+                      "HW-S",
+                      "HW-R",
+                      "GLY",
+                      "GLY-S",
+                      "GLY-R",
+                      "HRC",
+                      "HRC-S",
+                      "HRC-R",
+                      "CW",
+                      "CW-S",
+                      "CW-R"
+                    ]
+                  },
+                  "previous": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "length_m": {
+                    "type": "number"
+                  },
+                  "added_m": {
+                    "type": "number"
+                  },
+                  "scale_denominator": {
+                    "type": "number"
+                  },
+                  "segments": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 4,
+                      "maxItems": 4
+                    }
+                  },
+                  "segments_cut": {
+                    "type": "boolean"
+                  },
+                  "page_size_pt": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "kept": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "group_id": {
+                            "type": "string"
+                          },
+                          "network": {
+                            "type": "string",
+                            "enum": [
+                              "EF",
+                              "EFA",
+                              "ECS",
+                              "RECS",
+                              "EU",
+                              "EV",
+                              "EUV",
+                              "EUG",
+                              "EP",
+                              "CS",
+                              "COND",
+                              "VP",
+                              "GAZ",
+                              "RIA",
+                              "SPK",
+                              "CHW",
+                              "CHW-S",
+                              "CHW-R",
+                              "HW",
+                              "HW-S",
+                              "HW-R",
+                              "GLY",
+                              "GLY-S",
+                              "GLY-R",
+                              "HRC",
+                              "HRC-S",
+                              "HRC-R",
+                              "CW",
+                              "CW-S",
+                              "CW-R"
+                            ]
+                          },
+                          "created_at": {
+                            "type": "string"
+                          },
+                          "mine": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "group_id",
+                          "network",
+                          "created_at",
+                          "mine"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "action",
+                  "pen",
+                  "network",
+                  "previous",
+                  "length_m",
+                  "added_m",
+                  "scale_denominator",
+                  "segments",
+                  "segments_cut",
+                  "page_size_pt",
+                  "kept"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "const": "refused"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action",
+                  "message"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "const": "saved"
+                  },
+                  "correspondence": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "group_id": {
+                        "type": "string"
+                      },
+                      "network": {
+                        "type": "string",
+                        "enum": [
+                          "EF",
+                          "EFA",
+                          "ECS",
+                          "RECS",
+                          "EU",
+                          "EV",
+                          "EUV",
+                          "EUG",
+                          "EP",
+                          "CS",
+                          "COND",
+                          "VP",
+                          "GAZ",
+                          "RIA",
+                          "SPK",
+                          "CHW",
+                          "CHW-S",
+                          "CHW-R",
+                          "HW",
+                          "HW-S",
+                          "HW-R",
+                          "GLY",
+                          "GLY-S",
+                          "GLY-R",
+                          "HRC",
+                          "HRC-S",
+                          "HRC-R",
+                          "CW",
+                          "CW-S",
+                          "CW-R"
+                        ]
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "mine": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "group_id",
+                      "network",
+                      "created_at",
+                      "mine"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "length_m": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "action",
+                  "correspondence",
+                  "length_m"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "const": "removed"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "action",
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
         },
         "required": [

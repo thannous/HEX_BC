@@ -202,6 +202,10 @@ type SupabaseMockOptions = {
   existingItems?: StoredTakeoffItemRow[];
   existingRunMetrics?: StoredTakeoffRunMetricRow[];
   featureFlags?: Record<string, string | null>;
+  /** Kept pens of the plan files' pages (« Couleur du réseau »), as takeoff_vector_correspondences answers them. */
+  correspondences?: Array<{ id: string; plan_file_id: string; source_page: number; group_id: string; network: string }>;
+  /** The read of the kept pens fails (a database without their migration). */
+  correspondencesFail?: boolean;
   planFiles?: Array<{
     id: string;
     plan_set_id?: string | null;
@@ -237,6 +241,8 @@ type SupabaseMockOptions = {
 };
 
 type SupabaseMockState = {
+  /** The filters of each read of takeoff_vector_correspondences. */
+  correspondenceReads: Array<Array<[string, unknown]>>;
   initialStatus: string;
   job: TakeoffJobRow;
   statusTransitions: string[];
@@ -443,6 +449,7 @@ function createTakeoffProcessorSupabaseMock(
   };
 
   const state: SupabaseMockState = {
+    correspondenceReads: [],
     initialStatus: options.job?.status ?? defaultJob.status,
     job: {
       ...defaultJob,
@@ -1312,6 +1319,21 @@ function createTakeoffProcessorSupabaseMock(
         return {
           select: vi.fn(() => createFeatureFlagsSelectBuilder()),
         };
+      }
+
+      if (table === "takeoff_vector_correspondences") {
+        if (options.correspondencesFail) throw new Error("relation takeoff_vector_correspondences does not exist");
+        const filters: Array<[string, unknown]> = [];
+        state.correspondenceReads.push(filters);
+        const builder: Record<string, unknown> = {
+          select: () => builder,
+          eq: (column: string, value: unknown) => { filters.push([column, value]); return builder; },
+          in: (column: string, value: unknown) => { filters.push([column, value]); return builder; },
+          is: (column: string, value: unknown) => { filters.push([column, value]); return builder; },
+          then: (resolve: (value: unknown) => void) =>
+            resolve({ data: deepClone(options.correspondences ?? []), error: null, count: options.correspondences?.length ?? 0 }),
+        };
+        return builder;
       }
 
       if (table === "plan_files") {
@@ -2831,6 +2853,8 @@ describe("processLevelC", () => {
         planFiles: [{ id: "88888888-8888-4888-8888-888888888881", plan_set_id: planSetId, file_path: planPath, file_name: "Plan-R-1.pdf",
           file_type: "application/pdf", page_count: 1, metadata: { original_file_name: "Plan R+1.pdf" } }],
         planFileDownloads: { [planPath]: { bytes: await createPdfArrayBuffer(1), mimeType: "application/pdf" } },
+        correspondences: [{ id: "99999999-9999-4999-8999-999999999991", plan_file_id: "88888888-8888-4888-8888-888888888881",
+          source_page: 1, group_id: "c:#0000ff|w:0.7|d:", network: "EF" }],
       });
       const exchange = buildTakeoffExchange([{ designation: "Tube cuivre", quantity: 12, unit: "m" }]);
       const call = vi.fn().mockResolvedValue(buildProviderResult(exchange));
@@ -2838,9 +2862,40 @@ describe("processLevelC", () => {
       await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(call) });
       expect(call).toHaveBeenCalled();
       expect(takeoffVectorLocalGroupsHook).toHaveBeenCalledTimes(1);
+      // The pens members kept on this plan file's pages are read in the job's company, for this file, and given to the reading.
+      expect(mock.state.correspondenceReads).toEqual([[["tenant_id", TENANT_ID], ["plan_file_id", ["88888888-8888-4888-8888-888888888881"]],
+        ["removed_at", null]]]);
+      expect(vi.mocked(readTakeoffVectorPages).mock.calls[0]?.[1]?.correspondences?.get("88888888-8888-4888-8888-888888888881")
+        ?.get(1)?.get("c:#0000ff|w:0.7|d:")).toBe("EF");
       expect(vi.mocked(readTakeoffVectorPages).mock.calls[0]?.[1]?.decisions).toMatchObject({ owner: { tenantId: TENANT_ID, userId: USER_ID },
         local: { selection: { profileId: "profile", model: PROVIDER_MODEL, reasoningEffort: null } } });
     } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reads the plan without the kept pens when they cannot be read, instead of failing the job", async () => {
+    for (const [name, value] of Object.entries({ MERGEONE_TAKEOFF_VECTORS: "1", CI: "", VERCEL: "" })) vi.stubEnv(name, value);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const planSetId = "55555555-5555-4555-8555-555555555555";
+      const planPath = `${TENANT_ID}/${planSetId}/f1/Plan-R-1.pdf`;
+      const mock = createTakeoffProcessorSupabaseMock({
+        job: { level: "C", plan_set_id: planSetId, source_file_name: "Plan R+1.pdf", source_file_path: null, source_file_type: "application/pdf" },
+        planFiles: [{ id: "88888888-8888-4888-8888-888888888881", plan_set_id: planSetId, file_path: planPath, file_name: "Plan-R-1.pdf",
+          file_type: "application/pdf", page_count: 1, metadata: { original_file_name: "Plan R+1.pdf" } }],
+        planFileDownloads: { [planPath]: { bytes: await createPdfArrayBuffer(1), mimeType: "application/pdf" } },
+        correspondencesFail: true,
+      });
+      const exchange = buildTakeoffExchange([{ designation: "Tube cuivre", quantity: 12, unit: "m" }]);
+      const call = vi.fn().mockResolvedValue(buildProviderResult(exchange));
+      vi.mocked(readTakeoffVectorPages).mockResolvedValueOnce([]);
+      await processLevelC(JOB_ID, { supabase: mock.supabase as never, tenantId: TENANT_ID, userId: USER_ID, now: () => FIXED_NOW, resolveProvider: localProvider(call) });
+      expect(mock.state.job.status).toBe("completed");
+      expect(vi.mocked(readTakeoffVectorPages).mock.calls[0]?.[1]?.correspondences).toBeUndefined();
+      expect(logged).toHaveBeenCalledWith("takeoff.vector.correspondences_unread", expect.objectContaining({ job_id: JOB_ID }));
+    } finally {
+      logged.mockRestore();
       vi.unstubAllEnvs();
     }
   });

@@ -52,6 +52,7 @@ import { resolveTakeoffExecutionProvider } from "@/lib/takeoff/execution-scope-s
 import {
   isTakeoffVectorReadingEnabled, readTakeoffVectorPages, takeoffVectorLocalGroupsHook,
 } from "@/lib/takeoff/vectors/worker-server";
+import { keptPensOfJob } from "@/lib/takeoff/vectors/user-correspondence-plan-server";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 // The claim needs a model; when the creator's plan cannot be read, only the provider is known.
@@ -329,6 +330,8 @@ async function processTakeoffLevel(
         ? await readTakeoffVectorPages(sourceFile, {
           onPage: renewProcessingLease, context: { jobId: claimed.id, tenantId: claimed.tenant_id },
           ...(unit ? { maxPages: unit.vectorPages } : {}),
+          // The pens members said of these plan files' pages (« cette couleur est l’EF ») read again in this reading.
+          ...await keptPensOfJob(context.supabase, claimed, sourceFile),
           decisions: takeoffVectorLocalGroupsHook({ paidClassifier, jobId: claimed.id, tenantId: claimed.tenant_id, userId: claimed.created_by ?? null,
             provider: apiVectorCall ? { ...localProvider,
               callApiVectorGroup: async (options) => runWithTakeoffLeaseRenewal(renewProcessingLease,

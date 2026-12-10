@@ -22,6 +22,8 @@ On les trouve à trois endroits, chacun nommé en toutes lettres :
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
   mêmes deux gestes.
 - [« Tracer puis choisir »](tracer-puis-choisir.md) : tracer puis choisir le poste.
+- « Couleur du réseau », sous les outils du poste : dire quelle couleur du plan
+  dessine son réseau (plus bas).
 - [« Forme »](formes-sur-le-plan.md) : un cercle, un losange ou un rectangle qui repère
   ce qu'il reste à mesurer ou à créer comme poste.
 
@@ -253,6 +255,38 @@ Deux longueurs ou plus, un tracé partagé, une ligne exclue ou corrigée depuis
 ou des tracés à la main du poste sur ce plan : rien en un geste. Une longueur
 sous le seuil de confiance ou dont la ligne porte un doute est montrée avec ses
 doutes, sans le bouton.
+
+## Couleur du réseau
+
+Sur une page dont la légende ne se lit pas (couleurs en toutes lettres ou en
+numéros CAO, une couleur pour plusieurs réseaux) et dont les conduites ne
+portent pas d'étiquette, la lecture ne rend aucune longueur. Le métreur dit
+alors « ce bleu est l'EF », page par page.
+
+- **Où** : « Poste sélectionné » d'un poste en longueur, aux conditions de
+  « Retenir cette longueur », quand la lecture n'a mesuré aucune longueur pour
+  le poste. Ingénieur de l'affaire ou administrateur seulement.
+- **Geste et aperçu** : choisir le réseau, « Toucher une couleur », toucher un
+  trait du plan ; son stylo (couleur, épaisseur, tireté, ou calque) est associé.
+  Le serveur relit la page scellée avec les associations gardées et celle-ci,
+  surligne le réseau et donne sa longueur. « Annuler » ne garde rien.
+- **Retenir** garde l'association si la relecture rend la même longueur, puis
+  ouvre la saisie du poste (portée ce plan, « Calcul documenté », note disant
+  qu'un membre a associé la couleur). Rien ne part au devis sans sa
+  confirmation ; la longueur y arrive comme toute saisie, avec son auteur.
+- **Gardée** dans l'entreprise active, avec qui et quand (« saisi par vous » ou
+  « par un membre », jamais un nom), pour cette page du fichier. « Retirer » la
+  marque retirée sans l'effacer ; une saisie confirmée ne change pas. Une
+  couleur, un réseau par page ; 40 associations par page au plus. Ni la lecture
+  enregistrée, ni ses lignes, ni une autre page ne changent.
+- **Nouvelle lecture** du même fichier : la page est lue avec ses associations ;
+  la longueur arrive en lecture vectorielle, avec le doute « associée par un
+  membre », et ne se retient que par une saisie ; le panneau reste, pour
+  retirer. Un nouvel indice repart sans.
+
+Limites : une page à la fois (additionner les pages dans la saisie) ; longueur
+de tout le réseau de la page, tous diamètres confondus ; un réseau noir ou gris
+se trace à la main.
 
 ## Bande commune entre deux feuilles
 
