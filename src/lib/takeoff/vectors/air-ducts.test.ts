@@ -18,7 +18,10 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 //   loses length to the branch, or two networks are joined;
 // - a duct classed by its legend and labelled with its size alone (« 400x200 ») keeps no size;
 // - one legend colour for two air networks (AS and AR) refuses the air labels that tell its ducts apart, or bundles its
-//   ducts' edges as pipes (each edge a run) and leaves their elbows unjoined.
+//   ducts' edges as pipes (each edge a run) and leaves their elbows unjoined, or its edges for a label printed beside;
+// - a duct labelled with its diameter alone (« Ø 1000 ») keeps a pipe's band, while a diameter printed away from any
+//   duct widens every duct's band;
+// - a legend row naming one air network and coding another (« Air repris (AS) ») is taken for the code.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -53,6 +56,7 @@ describe("air duct labels, legends and layers", () => {
   it("reads a legend's air row by its code or its name, and a layer's air network only beside a word of the trade", () => {
     expect(["Air extrait", "Gaine air neuf", "AEX", "Air repris (AR)"].map(networkOfLegendText)).toEqual(["AEX", "AN", "AEX", "AR"]);
     expect(networkOfLegendText("Eau froide (AS)")).not.toBe("AS");
+    expect(["Air repris (AS)", "Air extrait (AS)", "Air soufflé (AS)", "Gaine (AS)"].map(networkOfLegendText)).toEqual([null, null, "AS", "AS"]);
     expect(["CVC_GAINE_SOUFFLAGE", "VENTILATION_VMC", "M-GAINES-AREJ", "CVC_AS", "VENT-EXTRACTION", "GAINES_AIR_NEUF"].map(classOfLayerName))
       .toEqual(["AS", "VMC", "AREJ", "AS", "AEX", "AN"]);
     expect(["SOUFFLAGE", "AS", "EF_NEUF"].map(classOfLayerName)).toEqual([null, null, "EF"]);
@@ -66,7 +70,7 @@ describe("the band of an air duct (airDuctBand)", () => {
     // 400 mm at 1/100: 4 mm on paper, 11.34 pt, with its margin and pen.
     expect(widest.width).toBeCloseTo(4 * (72 / 25.4) * 1.15 + 2, 5);
     expect(widest.gap).toBe(widest.width);
-    expect(airDuctBand([label("40x20")], 50).width).toBeCloseTo(8 * (72 / 25.4) * 1.15 + 2, 5);
+    expect(airDuctBand([label("AS 40x20")], 50).width).toBeCloseTo(8 * (72 / 25.4) * 1.15 + 2, 5);
     expect(airDuctBand([label("VMC Ø 80")], 200).width).toBe(BAND_MAX_PT);
     expect(airDuctBand([label("AN 2000x1000")], 20).width).toBe(72);
     expect(airDuctBand([label("EF - cuivre DN 100")], 100)).toEqual({ gap: DUCT_BAND_FALLBACK_PT, width: DUCT_BAND_FALLBACK_PT });
@@ -190,5 +194,30 @@ describe("the size and network of an air duct on its label", () => {
     // One run per duct at its axis, its section wide: never each edge a run, one of them left without its network.
     expect((readAt50(edges).networks?.runs ?? []).map(({ network, width_pt, segment }) => [network, Math.round(width_pt), Math.round(segment.y0)]))
       .toEqual([["AS", 23, 300], ["AR", 14, 500]]);
+  });
+});
+
+describe("the band of a duct sized by its diameter alone, and a wide duct of a shared colour", () => {
+  const legend = [{ code: "AS", color: BLUE }, { code: "AR", color: RED }];
+  /** 1000 mm at 1/50: 20 mm on paper. */
+  const METRE_WIDE = 56.69;
+
+  it("bundles a duct labelled « Ø 1000 » to its axis at its own width", () => {
+    const page = ductPage(legend, [{ color: BLUE, y: 300, band: METRE_WIDE }], [text("Ø 1000", 150, 302)]);
+    expect(readDucts(page)).toEqual([{ network: "AS", dn: 1000, notation: "Ø", length_m: 5 }]);
+    expect((readAt50(page).networks?.runs ?? []).map(({ width_pt }) => Math.round(width_pt))).toEqual([57]);
+  });
+
+  it("never widens the ducts' band by a diameter printed away from them", () => {
+    // Two 200 mm ducts 35 pt apart (axis to axis): a 1000 mm band would take their four edges as one.
+    const page = ductPage(legend, [{ color: BLUE, y: 300, band: 11.34 }, { color: BLUE, y: 335, band: 11.34 }],
+      [text("AS 200x200", 150, 302), text("AS 200x200", 150, 337), text("Ø 1000", 800, 700)]);
+    expect((readAt50(page).networks?.runs ?? []).map(({ network, segment }) => [network, Math.round(segment.y0)])).toEqual([["AS", 300], ["AS", 335]]);
+  });
+
+  it("attaches a label printed beside a wide duct of a colour two air networks share", () => {
+    const shared = ductPage([{ code: "AS", color: BLUE }, { code: "AR", color: BLUE }], [{ color: BLUE, y: 300, band: METRE_WIDE }],
+      [text("AS Ø 1000", 150, 300 - METRE_WIDE / 2 - 2)]);
+    expect(readDucts(shared)).toEqual([{ network: "AS", dn: 1000, notation: "Ø", length_m: 5 }]);
   });
 });

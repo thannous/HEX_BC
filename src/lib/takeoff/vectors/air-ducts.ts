@@ -1,8 +1,8 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
+import { distanceToSegment, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
-import { BAND_MAX_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
+import { BAND_MAX_PT, LEADER_REACH_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import type { BandTolerance, Run } from "@/lib/takeoff/vectors/run-bundling";
-import { isDuctSectionLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 // The air ducts' measure (lot 1, docs/metier/regles-metre.md « Gaines d’air »): a duct is drawn as its two edges (with
 // its joints across them, sometimes its axis), or as a filled outline, a whole section wide; it is measured at its axis,
@@ -27,15 +27,32 @@ const DUCT_BAND_MAX_PT = 72;
 const DUCT_DRAWN_MARGIN = 1.15;
 const DUCT_PEN_PT = 2;
 
+/** The page's duct strokes, and where a label's leaders end: the sizes printed without a network that are the ducts'. */
+export type DuctStrokes = { segments: readonly Segment[]; width: number; tips: (block: LabelBlock) => readonly Point[] };
+
 /**
  * The band an air duct's strokes are bundled in: the widest duct the page's labels print (a section's width, a round
- * duct's diameter) at the page's scale, with its margin, never narrower than a pipe's. Without a printed size or a
- * scale, DUCT_BAND_FALLBACK_PT. The page's widest duct sets it for all its ducts: two ducts side by side, a narrow one
- * beside a wide one, may then be one band (a limit of lot 1, said in regles-metre.md).
+ * duct's diameter) at the page's scale, with its margin, never narrower than a pipe's. A size printed with an air
+ * network counts; one printed without a network (« 400x200 », « Ø 1000 ») only by a duct: its leader ends on a duct's
+ * stroke, or it is printed within half the widest band of one. A diameter printed away from the ducts is a pipe's.
+ * Without a printed size or a scale, DUCT_BAND_FALLBACK_PT. The page's widest duct sets it for all its ducts: two ducts
+ * side by side, a narrow one beside a wide one, may then be one band (a limit of lot 1, said in regles-metre.md).
  */
-export function airDuctBand(labels: readonly LabelBlock[], denominator: number | null): BandTolerance {
-  const widest = Math.max(0, ...labels.flatMap(({ label }) => (label.dn !== null && (isAirNetwork(label.network) || isDuctSectionLabel(label))
-    ? [label.dn] : [])));
+export function airDuctBand(labels: readonly LabelBlock[], denominator: number | null, ducts?: DuctStrokes): BandTolerance {
+  let index: SegmentIndex | undefined;
+  const near = (point: Point, reach: number) => {
+    if (!ducts?.segments.length) return false;
+    index ??= new SegmentIndex(ducts.segments, ducts.width);
+    return index.near(point, reach).some((id) => distanceToSegment(point, ducts.segments[id]) <= reach);
+  };
+  const byDuct = (block: LabelBlock) => ducts !== undefined
+    && (ducts.tips(block).some((tip) => near(tip, LEADER_REACH_PT)) || near(block.centre, DUCT_BAND_MAX_PT / 2));
+  const widest = Math.max(0, ...labels.flatMap((block) => {
+    const { label } = block;
+    if (label.dn === null) return [];
+    if (isAirNetwork(label.network)) return [label.dn];
+    return label.network === null && label.notation !== null && label.notation !== "DN" && byDuct(block) ? [label.dn] : [];
+  }));
   if (denominator === null || denominator <= 0 || widest === 0) return { gap: DUCT_BAND_FALLBACK_PT, width: DUCT_BAND_FALLBACK_PT };
   const width = Math.min(DUCT_BAND_MAX_PT, Math.max(BAND_MAX_PT, (widest / denominator) * PT_PER_MM * DUCT_DRAWN_MARGIN + DUCT_PEN_PT));
   return { gap: width, width };

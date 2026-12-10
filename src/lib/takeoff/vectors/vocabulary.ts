@@ -329,9 +329,10 @@ export function networkOfLegendText(text: string): NetworkCode | null {
   }
   const air = networkOfLegendCode(bracketed[2]) ? null : airNetworkOfLegendCode(bracketed[2]);
   if (air) {
-    const described = bracketed[1].trim() === "" ? null : networkOfName(bracketed[1]);
-    // A pipe network's name before an air code is two things: « Eau froide (AS) » stays « à revoir ».
-    return described === null ? air : null;
+    const described = bracketed[1].trim() === "" ? null : networkOfName(bracketed[1]) ?? airNetworkOfName(bracketed[1]);
+    // A pipe network's name, or another air network's, before an air code is two things: « Eau froide (AS) » and
+    // « Air repris (AS) » stay « à revoir ».
+    return described === null || described === air ? air : null;
   }
   const inBrackets = networkOfLegendCode(bracketed[2]);
   if (!inBrackets) return null;

@@ -238,13 +238,14 @@ export function measureNetworks(input: {
   const { excluded: retained, review: scopeReview } = retainedExistingSegments(model, classes, input.labels, read,
     block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), LEADER_REACH_PT);
   excluded += retained.size;
-  // An air duct's band is as wide as the widest duct the page prints (air-ducts.ts), a pipe's BAND_MAX_PT.
-  const ductBand = airDuctBand(input.labels, input.denominator);
   // A legend colour shared by air networks only is a duct's too, before its labels tell the network (air-ducts.ts isAirDuct).
   const isDuctSegment = (id: number) => {
     const entry = classes[model.segmentGroup[id]];
     return isAirNetwork(entry.class) || (!isMeasuredNetwork(entry) && isAirDuct(null, entry.candidates));
   };
+  // An air duct's band is as wide as the widest duct the page prints (air-ducts.ts), a pipe's BAND_MAX_PT.
+  const ductBand = airDuctBand(input.labels, input.denominator, { segments: read.filter(isDuctSegment).map((id) => model.segments[id]), width,
+    tips: (block) => traceLeaderTips(block, leaders, "size").map((trace) => trace.tip) });
   // A closed outline is its band: the edges facing each other across its inside are its two sides, cut to its axis.
   const outlined = retained.size ? read.filter(id => !retained.has(id)) : read;
   const outlines = closedOutlineBands(model, new Set(outlined.filter(id => !isDuctSegment(id))), { angle: ANGLE_SPAN, width: BAND_MAX_PT });

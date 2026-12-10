@@ -1,4 +1,4 @@
-import { isAirNetwork } from "@/lib/takeoff/trade-keys";
+import { isAirDuct } from "@/lib/takeoff/vectors/air-ducts";
 import { axisNeighbours, SegmentIndex, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { Run } from "@/lib/takeoff/vectors/measure";
 import { INK_TOLERANCE } from "@/lib/takeoff/vectors/pipe-insulation";
@@ -78,7 +78,7 @@ export function printedLabelRails(runs: readonly Run[], width: number) {
   runs.forEach((run, id) => {
     if (!run.labelRails?.length) {
       // An air duct's two edges (air-ducts.ts): a label printed beside a duct a section wide stands beside its edge.
-      if (isAirNetwork(run.network) && run.width >= 1) {
+      if (isAirDuct(run.network, run.candidates) && run.width >= 1) {
         const axis = runSegment(run);
         for (const side of [-1, 1]) {
           const dx = side * run.n.x * run.width / 2, dy = side * run.n.y * run.width / 2;
