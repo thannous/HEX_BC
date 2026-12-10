@@ -6,7 +6,7 @@ import Link from "next/link";
 import { XIcon } from "lucide-react";
 
 import { useConfirm } from "@/components/feedback/confirm-provider";
-import { templateUndoSummary } from "@/components/products/costing-workbook/ImportBatchesPanel";
+import { templateUndoSummary } from "@/components/products/costing-workbook/undo-summary";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { undoCatalogueImport } from "@/lib/catalogue/import-review-client";

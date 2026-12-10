@@ -10,13 +10,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { fetchCatalogueImportBatches, undoCatalogueImport, validateDraftProducts } from "@/lib/catalogue/import-review-client";
-import type { CatalogueImportBatch, CatalogueImportBatchPage, UndoImportResult } from "@/lib/catalogue/import-review-contract";
+import type { CatalogueImportBatch, CatalogueImportBatchPage } from "@/lib/catalogue/import-review-contract";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import { importedArticlesHref } from "@/lib/catalogue/imported-articles";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 
 import { formatCount, plural } from "./shared";
+import { mergeOneUndoSummary, templateUndoSummary } from "./undo-summary";
 
 /**
  * The imports of the costing workbook and what is left to do on each (TI-711): validate the complete
@@ -186,29 +187,6 @@ export function useImportBatches({ refreshKey, onChanged }: Readonly<{
 }
 
 export type ImportBatches = ReturnType<typeof useImportBatches>;
-
-/** What the undo of a template import removed and gave back. */
-export function templateUndoSummary({ deleted, restored = 0, deleted_prices: prices = 0 }: UndoImportResult) {
-  const parts = [`${formatCount(deleted)} ${plural(deleted, "article supprimé", "articles supprimés")}`];
-  if (restored > 0) parts.push(`${formatCount(restored)} ${plural(restored, "article remis", "articles remis")} à leurs valeurs précédentes`);
-  if (prices > 0) parts.push(`${formatCount(prices)} ${plural(prices, "tarif supprimé", "tarifs supprimés")}`);
-  return `Import annulé : ${parts.join(", ")}.`;
-}
-
-/** What the undo of a MergeOne workbook import removed and gave back. */
-export function mergeOneUndoSummary(result: UndoImportResult) {
-  const parts: string[] = [];
-  const add = (count: number | undefined, one: string, many: string) => {
-    if (count && count > 0) parts.push(`${formatCount(count)} ${plural(count, one, many)}`);
-  };
-  add(result.deleted, "article supprimé", "articles supprimés");
-  add(result.restored, "article remis à ses valeurs précédentes", "articles remis à leurs valeurs précédentes");
-  add(result.deleted_prices, "tarif supprimé", "tarifs supprimés");
-  add(result.restored_prices, "tarif remis à ses valeurs précédentes", "tarifs remis à leurs valeurs précédentes");
-  add(result.deleted_kits, "ouvrage supprimé", "ouvrages supprimés");
-  add(result.restored_kits, "ouvrage remis à ses valeurs précédentes", "ouvrages remis à leurs valeurs précédentes");
-  return parts.length > 0 ? `Import annulé : ${parts.join(", ")}.` : "Import annulé.";
-}
 
 function MergeOneBatchRow({ batch, busy, onUndo }: Readonly<{ batch: CatalogueImportBatch; busy: boolean; onUndo: () => void }>) {
   const counts = batch.mergeone;

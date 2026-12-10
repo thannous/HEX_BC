@@ -50,7 +50,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
-import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-contract";
+import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-urls";
 import {
   SUPPLIER_OFFER_VALIDITY_LABELS,
   SUPPLIER_OFFER_VALIDITY_STATES,

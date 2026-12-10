@@ -7,30 +7,17 @@ import {
   type CataloguePageQueryInput,
   type PricesPageQueryInput,
 } from "@/lib/catalogue/schemas";
+import { MERGEONE_EXPORT_SCOPES, MERGEONE_WORKBOOK_URL } from "@/lib/catalogue/mergeone-workbook-urls";
 
-/**
- * URLs and query parameters of GET /api/catalogue/mergeone-workbook. An export takes the page's own list
- * parameters (those of GET /api/catalogue?view=page, GET /api/prices?view=page, or the ouvrage search), without its
- * page and size: the whole filtered list is exported.
- */
+/** Query parameters of GET /api/catalogue/mergeone-workbook; its URLs live in mergeone-workbook-urls.ts (no zod). */
+export {
+  MERGEONE_TEMPLATE_URL,
+  MERGEONE_WORKBOOK_URL,
+  mergeOneExportUrl,
+  type MergeOneExportScope,
+} from "@/lib/catalogue/mergeone-workbook-urls";
 
-export const MERGEONE_WORKBOOK_URL = "/api/catalogue/mergeone-workbook";
-export const MERGEONE_TEMPLATE_URL = `${MERGEONE_WORKBOOK_URL}?scope=template`;
-
-export const mergeOneExportScopeSchema = z.enum(["articles", "tariffs", "kits", "template"]);
-export type MergeOneExportScope = z.infer<typeof mergeOneExportScopeSchema>;
-
-const PAGE_ONLY_PARAMETERS = new Set(["view", "page", "size", "scope"]);
-
-/** The export URL of a page's list: its list query without paging. */
-export function mergeOneExportUrl(scope: Exclude<MergeOneExportScope, "template">, listQuery: string | URLSearchParams) {
-  const source = typeof listQuery === "string" ? new URLSearchParams(listQuery) : listQuery;
-  const query = new URLSearchParams({ scope });
-  for (const [key, value] of source) {
-    if (!PAGE_ONLY_PARAMETERS.has(key) && value !== "") query.append(key, value);
-  }
-  return `${MERGEONE_WORKBOOK_URL}?${query.toString()}`;
-}
+export const mergeOneExportScopeSchema = z.enum(MERGEONE_EXPORT_SCOPES);
 
 function flag(value: string | null): unknown {
   if (value === null || value === "" || value === "0" || value === "false") return false;

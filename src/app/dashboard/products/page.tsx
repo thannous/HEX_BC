@@ -25,13 +25,12 @@ import type {
   SortOption,
 } from "@/components/TableFilterBar";
 import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu";
-import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-contract";
+import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-urls";
 import { ProductColumnsMenu } from "@/components/products/ProductColumnsMenu";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
 import { ProductsQuickFilters } from "@/components/products/ProductsQuickFilters";
 import { ProductsTable } from "@/components/products/ProductsTable";
 import { useProductsTableDensity } from "@/components/products/products-table-density";
-import { TemplateImportBanner } from "@/components/products/TemplateImportBanner";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
 import { useProductColumns } from "@/components/products/useProductColumns";
 import { Alert } from "@/components/ui/alert";
@@ -44,7 +43,7 @@ import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { canAddToCatalogue } from "@/lib/catalogue/access";
 import { bulkValidationSummary, CATALOGUE_BULK_INCOMPLETE } from "@/lib/catalogue/import-review-feedback";
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
-import { createEstimateAssembly, fetchEstimateAssemblyOptions } from "@/lib/estimates/assemblies-client";
+import type { fetchEstimateAssemblyOptions } from "@/lib/estimates/assemblies-client";
 import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { assignProductsSupplyType, validateDraftProducts } from "@/lib/catalogue/import-review-client";
 import type { LatestTemplateImport } from "@/lib/catalogue/import-review-contract";
@@ -80,6 +79,11 @@ const ImportHistoryDialog = dynamic(
 );
 const AssemblyEditorDialog = dynamic(
   () => import("@/components/estimates/AssemblyEditorDialog").then((module) => module.AssemblyEditorDialog),
+  { ssr: false }
+);
+// Shown once the member's latest template import is read: loaded then, out of the page's bundle.
+const TemplateImportBanner = dynamic(
+  () => import("@/components/products/TemplateImportBanner").then((module) => module.TemplateImportBanner),
   { ssr: false }
 );
 const ProductPriceTemplateImport = dynamic(
@@ -150,6 +154,15 @@ const EMPTY_COUNTERS: ProductCatalogueCounters = {
 
 function toOptions(values: string[]) {
   return values.map((value) => ({ value, label: value }));
+}
+
+/** The ouvrage client and its contracts (zod), loaded when a kit or an article's role needs them: kept out of the page's bundle. */
+function loadAssembliesClient() {
+  return import("@/lib/estimates/assemblies-client");
+}
+
+async function loadEstimateAssemblyOptions() {
+  return (await loadAssembliesClient()).fetchEstimateAssemblyOptions();
 }
 
 /** « Créer un kit »: the editor's lines are limited to 50, as an ouvrage's. */
@@ -341,7 +354,7 @@ export default function ProductsPage() {
 
   // The member's labour roles, as the ouvrage editor lists them: offered as an article's role (kits, lot 0).
   const { data: assemblyOptions } = useSWR(
-    isFormOpen ? "estimate-assembly-options" : null, fetchEstimateAssemblyOptions, { revalidateOnFocus: false },
+    isFormOpen ? "estimate-assembly-options" : null, loadEstimateAssemblyOptions, { revalidateOnFocus: false },
   );
 
   const products = data?.items ?? [];
@@ -361,7 +374,7 @@ export default function ProductsPage() {
     setSuccessMessage(null);
     try {
       // The member's labour roles and supply types, read before the lines copy an article's role.
-      const options = await fetchEstimateAssemblyOptions();
+      const options = await loadEstimateAssemblyOptions();
       setKitEditor({ articles: kitArticles, options });
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Impossible d’ouvrir l’éditeur d’ouvrage.");
@@ -374,6 +387,7 @@ export default function ProductsPage() {
     setIsKitSaving(true);
     setFormError(null);
     try {
+      const { createEstimateAssembly } = await loadAssembliesClient();
       const assembly = await createEstimateAssembly(input);
       setKitEditor(null);
       setSelectedIds(new Set());

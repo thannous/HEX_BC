@@ -9,7 +9,7 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import { downloadBlob } from "@/lib/browser-download";
-import { MERGEONE_TEMPLATE_URL } from "@/lib/catalogue/mergeone-workbook-contract";
+import { MERGEONE_TEMPLATE_URL } from "@/lib/catalogue/mergeone-workbook-urls";
 
 /** The file name the server gives, else a dated default. */
 function fileNameOf(response: Response, fallback: string) {

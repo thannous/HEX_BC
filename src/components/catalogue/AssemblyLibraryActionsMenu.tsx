@@ -7,7 +7,7 @@ import { HistoryIcon } from "lucide-react";
 import { MergeOneWorkbookMenuItems } from "@/components/catalogue/MergeOneWorkbookMenuItems";
 import { PageActionsMenu } from "@/components/data-table/PageActionsMenu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-contract";
+import { mergeOneExportUrl } from "@/lib/catalogue/mergeone-workbook-urls";
 
 const ProductPriceTemplateImport = dynamic(
   () => import("@/components/products/ProductPriceTemplateImport").then((module) => module.ProductPriceTemplateImport),

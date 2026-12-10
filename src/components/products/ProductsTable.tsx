@@ -38,7 +38,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { MERGEONE_TEMPLATE_URL } from "@/lib/catalogue/mergeone-workbook-contract";
+import { MERGEONE_TEMPLATE_URL } from "@/lib/catalogue/mergeone-workbook-urls";
 import { PARIS_DAY_FORMAT } from "@/lib/format/fr";
 import { cn } from "@/lib/utils";
 
