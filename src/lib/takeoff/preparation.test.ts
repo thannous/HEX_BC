@@ -52,6 +52,23 @@ function blockerCodes(preparation: TakeoffPreparation) {
 }
 
 describe("takeoff preparation business admission", () => {
+  it("preserves a contour on a deduplicated copy only when the retained bytes match", () => {
+    const preparation = countingPreparation();
+    const source = preparation.sources[0]!;
+    const hash = "a".repeat(64);
+    source.content_hash = hash;
+    const alternate = { ...source, document_id: "plan-b", document_name: "Copie de la feuille.pdf", pages: [2] };
+    preparation.sources.push(alternate);
+    const area = { id: "c85115f5-4024-4920-ad2d-241b14a30001", document_id: alternate.document_id, source_sha256: hash,
+      page: 2, label: "Local fictif", mode: "exclude" as const, outline: rectangleOutline({ x: 0.2, y: 0.1 }, { x: 0.4, y: 0.9 }) };
+    preparation.scope.plan_areas = [area];
+    const resolved = resolveDeducedPlanVersions(preparation);
+    expect(resolved.sources[0]).toMatchObject({ pages: [1, 2], active: true });
+    expect(resolved.scope.plan_areas).toEqual([{ ...area, document_id: source.document_id }]);
+    expect(evaluateTakeoffPreparation(resolved, { sealed: true }).can_launch).toBe(true);
+    expect(preparation.scope.plan_areas).toEqual([area]);
+  });
+
   it("pins a contour to sealed bytes and drops only omitted sheets on partial rereads", () => {
     const preparation = countingPreparation();
     const source = preparation.sources[0]!;

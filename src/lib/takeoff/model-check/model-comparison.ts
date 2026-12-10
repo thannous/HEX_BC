@@ -282,7 +282,7 @@ export function buildModelCheck(model: readonly ModelRow[], quantities: readonly
     const modelTotal = modelValues.length ? sum(modelValues) : null;
     const hasModel = modelTotal !== null && (modelTotal > 0 || (settings.modelZeroIsMeasurement && measure === "length"));
     const hasTakeoff = takeoffTotal !== null && takeoffTotal > 0;
-    if (!hasModel && !hasTakeoff && !modelMissing) continue;
+    if (!(modelTotal !== null && modelTotal > 0) && !hasTakeoff && !modelMissing) continue;
     const gap = hasModel && hasTakeoff ? sum([takeoffTotal, -modelTotal]) : null;
     // The threshold reads the exact share; the rounded one is only shown: 10,04 % is beyond 10 %, though shown « 10 ».
     const exactPercent = gap !== null && modelTotal! > 0 ? gap / modelTotal! * 100 : null;

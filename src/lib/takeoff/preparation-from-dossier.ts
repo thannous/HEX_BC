@@ -163,6 +163,15 @@ export function resolveDeducedPlanVersions(preparation: TakeoffPreparation, {
     }
     return plan?.active ? plan : null;
   };
+  if (draft.scope.plan_areas?.length) {
+    draft.scope.plan_areas = draft.scope.plan_areas.map((area) => {
+      const original = byId.get(area.document_id);
+      const kept = representative(area.document_id);
+      // Only identical, verified PDF bytes share the same page coordinates.
+      return kept && kept !== original && original?.content_hash === area.source_sha256 && kept.content_hash === area.source_sha256
+        ? { ...area, document_id: kept.document_id } : area;
+    });
+  }
   const pageDocument = (plan: TakeoffPreparationSource) => ({
     plan_file_id: plan.document_id, content_hash: plan.content_hash,
     file_name: plan.document_name, logical_document_id: plan.logical_document_id,
