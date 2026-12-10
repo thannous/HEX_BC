@@ -11,12 +11,14 @@ import {
   type AuthenticatedTakeoffContext,
 } from "@/lib/takeoff/job-read-server";
 import { pipeTraceScaleUsable } from "@/lib/takeoff/pipe-trace-scale";
+import { parsePreparationSnapshot } from "@/lib/takeoff/preparation-source-loader";
 import { assertTakeoffOperatorActionRole, parseWithSchema } from "@/lib/takeoff/server-helpers";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/extraction";
 import { pointsToGeometryMetres } from "@/lib/takeoff/vectors/geometry";
 import { VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
+import { preparationCalibration } from "@/lib/takeoff/vectors/worker-server";
 import {
   correspondenceMetres, previewUserCorrespondence, USER_CORRESPONDENCE_LIMITS, type UserCorrespondencePreview,
 } from "@/lib/takeoff/vectors/user-correspondence";
@@ -52,6 +54,7 @@ const SENTENCES = {
   limit: `Cette page porte déjà ${USER_CORRESPONDENCE_LIMITS.perPage} couleurs associées : retirez-en une avant d’en ajouter.`,
   refused: "Seul un ingénieur de l’affaire ou un administrateur associe une couleur, sur une page à l’échelle vérifiée d’un métré terminé.",
   withdrawn: "Cette association n’est plus sur la page. Rechargez le plan.",
+  withdrawRefused: "Seul un ingénieur de l’affaire ou un administrateur retire une couleur associée, sur un métré terminé.",
 } as const;
 
 type CorrespondenceDbRow = { id: string; group_id: string; network: string; created_by: string; created_at: string };
@@ -93,11 +96,29 @@ function lengthDenominator(scale: VectorPageRecord["scale"]) {
   return scale.denominator;
 }
 
+/** The job's confirmed preparation, for the page's calibration as the worker read it. */
+async function readPreparation(context: AuthenticatedTakeoffContext, jobId: string) {
+  const { data, error } = await context.supabase
+    .from("takeoff_jobs")
+    .select("preparation_snapshot")
+    .eq("tenant_id", context.tenantId)
+    .eq("id", jobId)
+    .maybeSingle();
+  if (error) throw mapSupabaseError(error, "Impossible de lire la préparation du métré.");
+  // A snapshot that no longer parses reads the page from its own cartouche, as a job without preparation does.
+  try {
+    return parsePreparationSnapshot(data?.preparation_snapshot) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The page as a command needs it: the job's own, its scale for lengths, its exact bytes extracted, its kept pens. */
 async function loadPage(context: AuthenticatedTakeoffContext, jobId: string, pageId: string) {
   const job = await getTakeoffJobDetailByIdOrThrow({ supabase: context.supabase, tenantId: context.tenantId, jobId });
   if (job.status !== "completed" || job.level !== "C" || !job.plan_set_id) throw conflict(jobId, SENTENCES.job);
-  const [page, kept] = await Promise.all([readPageRow(context, jobId, pageId), keptRows(context, jobId, pageId)]);
+  const [page, kept, preparation] = await Promise.all([readPageRow(context, jobId, pageId), keptRows(context, jobId, pageId),
+    readPreparation(context, jobId)]);
   const record = VectorPageRecordSchema.safeParse(page.reading);
   if (!page.plan_file_id || !record.success) throw missing(jobId);
   const denominator = lengthDenominator(record.data.scale);
@@ -110,7 +131,10 @@ async function loadPage(context: AuthenticatedTakeoffContext, jobId: string, pag
     if (error instanceof VectorExtractionError) throw conflict(jobId, SENTENCES.unreadable);
     throw error;
   }
-  return { page, record: record.data, denominator, extraction, kept };
+  // A plan set's document is its plan file: the calibration the worker read the page with (same scale, same zones).
+  const calibration = preparationCalibration(preparation, page.plan_file_id, page.source_page);
+  const stored = new Map(record.data.groups.map((group) => [group.id, group.class]));
+  return { page, record: record.data, denominator, extraction, kept, calibration, stored };
 }
 
 type LoadedPage = Awaited<ReturnType<typeof loadPage>>;
@@ -129,7 +153,8 @@ function runsInMetres(loaded: LoadedPage, preview: UserCorrespondencePreview) {
 
 function measured(jobId: string, loaded: LoadedPage, network: NetworkCode,
   target: Parameters<typeof previewUserCorrespondence>[1]["target"]) {
-  const preview = previewUserCorrespondence(loaded.extraction, { kept: keptMap(loaded.kept), network, target });
+  const preview = previewUserCorrespondence(loaded.extraction, { kept: keptMap(loaded.kept), network, target,
+    calibration: loaded.calibration, stored: loaded.stored });
   if (preview.kind === "refused") return preview;
   // A calibration contradicted somewhere the runs cross keeps the length from being shown as measured.
   if (!pipeTraceScaleUsable(loaded.record.scale, runsInMetres(loaded, preview))) throw conflict(jobId, SENTENCES.scale);
@@ -162,6 +187,7 @@ export async function runUserCorrespondenceCommand(rawJobId: string, rawPageId: 
   if (command.action === "remove") {
     await getTakeoffJobDetailByIdOrThrow({ supabase: context.supabase, tenantId: context.tenantId, jobId });
     const { data, error } = await service.rpc("remove_takeoff_vector_correspondence", { ...target, p_id: command.id });
+    if (error?.message === "TAKEOFF_VECTOR_CORRESPONDENCE_REFUSED") throw conflict(jobId, SENTENCES.withdrawRefused);
     if (error) throw mapSupabaseError(error, "Impossible de retirer l’association.");
     if (!data) throw conflict(jobId, SENTENCES.withdrawn);
     return { action: "removed", id: command.id };
@@ -189,8 +215,10 @@ export async function runUserCorrespondenceCommand(rawJobId: string, rawPageId: 
   if (result.kind === "refused") throw conflict(jobId, result.message);
   if (Math.abs(result.length_m - command.expected_length_m) >= 0.005) throw conflict(jobId, SENTENCES.changed);
   const { data, error } = await service.rpc("save_takeoff_vector_correspondence", {
-    ...target, p_group: command.group_id, p_network: command.network,
+    ...target, p_group: command.group_id, p_network: command.network, p_kept: loaded.kept.map((row) => row.id),
   });
+  // Another member kept or withdrew a pen of the page since it was read: the length shown is no longer the page's.
+  if (error?.message === "TAKEOFF_VECTOR_CORRESPONDENCE_CHANGED") throw conflict(jobId, SENTENCES.changed);
   if (error?.message === "TAKEOFF_VECTOR_CORRESPONDENCE_TAKEN") throw conflict(jobId, SENTENCES.taken);
   if (error?.message === "TAKEOFF_VECTOR_CORRESPONDENCE_LIMIT") throw conflict(jobId, SENTENCES.limit);
   if (error) throw mapSupabaseError(error, "Impossible d’enregistrer l’association.");

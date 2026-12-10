@@ -50,7 +50,11 @@ export type ColorNetworkTarget = {
 
 type Preview = { page: number; pageId: string; result: UserCorrespondencePreviewView };
 type State = { kind: "idle" } | { kind: "picking" } | { kind: "reading"; page: number }
-  | { kind: "preview"; preview: Preview; saving?: boolean } | { kind: "refused"; message: string };
+  | { kind: "preview"; preview: Preview; saving?: boolean }
+  /** A refusal; after a tap the plan stays armed for another tap. */
+  | { kind: "refused"; message: string; armed: boolean };
+/** Whether the plan's next tap picks a pen. */
+const isArmed = (state: State) => state.kind === "picking" || (state.kind === "refused" && state.armed);
 type Kept = { page: number; pageId: string; rows: UserCorrespondenceRow[] };
 
 export const COLOR_NETWORK_SENTENCES = {
@@ -120,12 +124,14 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
   const keptNow = kept.key === key ? kept.value : null;
   const set = useCallback((value: State) => setState({ key: latest.current.key, value }), []);
 
+  const keptTurn = useRef(0);
   const refreshKept = useCallback(async (page: number) => {
     if (!target) return;
-    const asked = key;
+    const asked = key, mine = ++keptTurn.current;
     const pageId = await vectorPageId(target, page);
     const rows = pageId ? await readKept(target.jobId, pageId) : null;
-    if (latest.current.key !== asked) return;
+    // Only the last list asked is shown: a page turned meanwhile never shows the former page's list.
+    if (latest.current.key !== asked || keptTurn.current !== mine) return;
     setKept({ key: asked, value: pageId && rows ? { page, pageId, rows } : null });
   }, [key, target]);
 
@@ -140,11 +146,12 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
     set({ kind: "reading", page });
     const pageId = await vectorPageId(target, page);
     if (turn.current !== mine || latest.current.key !== asked) return;
-    if (!pageId) return set({ kind: "refused", message: COLOR_NETWORK_SENTENCES.noPage });
+    const armed = "point" in command;
+    if (!pageId) return set({ kind: "refused", message: COLOR_NETWORK_SENTENCES.noPage, armed });
     const answer = await post(target.jobId, pageId, { action: "preview", network: pick, ...command });
     if (turn.current !== mine || latest.current.key !== asked) return;
     if (answer.action === "preview") set({ kind: "preview", preview: { page, pageId, result: answer } });
-    else set({ kind: "refused", message: answer.action === "refused" ? answer.message : COLOR_NETWORK_SENTENCES.failed });
+    else set({ kind: "refused", message: answer.action === "refused" ? answer.message : COLOR_NETWORK_SENTENCES.failed, armed });
   }, [key, set, target]);
 
   const tap = useCallback((page: number, point: { x: number; y: number }, tolerancePt: number) => {
@@ -162,7 +169,7 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
       expected_length_m: shown.result.length_m });
     if (turn.current !== mine || latest.current.key !== asked) return;
     if (answer.action !== "saved") {
-      set({ kind: "refused", message: answer.action === "refused" ? answer.message : COLOR_NETWORK_SENTENCES.failed });
+      set({ kind: "refused", message: answer.action === "refused" ? answer.message : COLOR_NETWORK_SENTENCES.failed, armed: false });
       return;
     }
     set({ kind: "idle" });
@@ -178,13 +185,22 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
     });
   }, [current, key, refreshKept, set, target]);
 
+  const removing = useRef(false);
   const remove = useCallback(async (row: UserCorrespondenceRow) => {
-    if (!target || !keptNow) return;
-    const answer = await post(target.jobId, keptNow.pageId, { action: "remove", id: row.id });
-    if (answer.action === "refused") set({ kind: "refused", message: answer.message });
-    else if (current.kind === "preview" && current.preview.result.pen.group_id === row.group_id) set({ kind: "idle" });
-    void refreshKept(keptNow.page);
-  }, [current, keptNow, refreshKept, set, target]);
+    if (!target || !keptNow || removing.current) return;
+    removing.current = true;
+    const mine = ++turn.current, asked = key;
+    try {
+      const answer = await post(target.jobId, keptNow.pageId, { action: "remove", id: row.id });
+      if (latest.current.key !== asked) return;
+      void refreshKept(keptNow.page);
+      if (turn.current !== mine) return;
+      if (answer.action === "refused") set({ kind: "refused", message: answer.message, armed: false });
+      else if (current.kind === "preview" && current.preview.result.pen.group_id === row.group_id) set({ kind: "idle" });
+    } finally {
+      removing.current = false;
+    }
+  }, [current, key, keptNow, refreshKept, set, target]);
 
   const show = useCallback((row: UserCorrespondenceRow) => {
     if (!keptNow) return;
@@ -198,8 +214,15 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
 
   const arm = useCallback(() => {
     turn.current += 1;
-    set(current.kind === "picking" ? { kind: "idle" } : { kind: "picking" });
-  }, [current.kind, set]);
+    set(isArmed(current) ? { kind: "idle" } : { kind: "picking" });
+  }, [current, set]);
+  const disarm = useCallback(() => {
+    if (!isArmed(current)) return;
+    turn.current += 1;
+    set({ kind: "idle" });
+  }, [current, set]);
+  // The plan answers the tool only while its panel is on screen (the panel leaves once the poste has hand tracés).
+  const [panelShown, setPanelShown] = useState(false);
 
   const pickNetwork = useCallback((value: NetworkCode | null) => {
     setNetwork({ key: latest.current.key, value });
@@ -209,21 +232,30 @@ export function useColorNetwork(target: ColorNetworkTarget | null, onRetain: (pr
 
   if (!target) return { panel: null, layer: () => null };
   return {
-    panel: <ColorNetworkPanel state={current} network={chosen} kept={keptNow} unit={target.unit}
+    panel: <ColorNetworkPanel state={current} network={chosen} kept={keptNow} unit={target.unit} onShown={setPanelShown}
       onNetwork={pickNetwork} onArm={arm} onRetain={() => void retain()} onCancel={cancel} onRemove={(row) => void remove(row)} onShow={show} />,
-    layer: (frame: ItemDetailPageFrame) => <ColorNetworkLayer frame={frame} state={current} onPage={setShownPage}
-      onTap={(point, tolerance) => tap(frame.page, point, tolerance)} />,
+    layer: (frame: ItemDetailPageFrame) => <ColorNetworkLayer frame={frame} state={current} active={panelShown} onPage={setShownPage}
+      onDisarm={disarm} onTap={(point, tolerance) => tap(frame.page, point, tolerance)} />,
   };
 }
 
-/** Over the page in its own frame: in picking, a tap (not a drag) picks the stroke under it; a preview's runs drawn. */
-export function ColorNetworkLayer({ frame, state, onTap, onPage }: { frame: ItemDetailPageFrame; state: State;
-  onTap: (point: { x: number; y: number }, tolerancePt: number) => void; onPage: (page: number) => void }) {
+/**
+ * Over the page in its own frame, while the panel is on screen: armed, a tap (not a drag) picks the stroke under it; a
+ * preview's runs drawn. A hand tool taking the plan disarms it: one tap never serves both.
+ */
+export function ColorNetworkLayer({ frame, state, active, onTap, onPage, onDisarm }: { frame: ItemDetailPageFrame; state: State;
+  active: boolean; onTap: (point: { x: number; y: number }, tolerancePt: number) => void; onPage: (page: number) => void;
+  onDisarm: () => void }) {
   useEffect(() => onPage(frame.page), [frame.page, onPage]);
+  const handTool = useHandMeasures()?.tool ?? null;
+  const armed = isArmed(state);
+  useEffect(() => {
+    if (armed && (handTool || !active)) onDisarm();
+  }, [active, armed, handTool, onDisarm]);
   const down = useRef<{ x: number; y: number } | null>(null);
   const width = frame.size.width * frame.scale, height = frame.size.height * frame.scale;
-  const picking = state.kind === "picking" || state.kind === "refused";
-  const shown = state.kind === "preview" && state.preview.page === frame.page ? state.preview.result : null;
+  const picking = active && armed && !handTool;
+  const shown = active && state.kind === "preview" && state.preview.page === frame.page ? state.preview.result : null;
   const onDown = (event: ReactPointerEvent<HTMLDivElement>) => { down.current = { x: event.clientX, y: event.clientY }; };
   const onUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = down.current;
@@ -253,14 +285,18 @@ export function ColorNetworkLayer({ frame, state, onTap, onPage }: { frame: Item
   );
 }
 
-function ColorNetworkPanel({ state, network, kept, unit, onNetwork, onArm, onRetain, onCancel, onRemove, onShow }: {
-  state: State; network: NetworkCode | null; kept: Kept | null; unit: string;
+function ColorNetworkPanel({ state, network, kept, unit, onShown, onNetwork, onArm, onRetain, onCancel, onRemove, onShow }: {
+  state: State; network: NetworkCode | null; kept: Kept | null; unit: string; onShown: (shown: boolean) => void;
   onNetwork: (network: NetworkCode | null) => void; onArm: () => void; onRetain: () => void; onCancel: () => void;
   onRemove: (row: UserCorrespondenceRow) => void; onShow: (row: UserCorrespondenceRow) => void;
 }) {
   const headingId = useId(), selectId = useId(), howId = useId();
   const hand = useHandMeasures();
-  const picking = state.kind === "picking" || state.kind === "refused";
+  useEffect(() => {
+    onShown(true);
+    return () => onShown(false);
+  }, [onShown]);
+  const picking = isArmed(state);
   const shown = state.kind === "preview" ? state.preview : null;
   const quantity = shown ? quantityInUnit(shown.result.length_m, unit) : null;
   return (
@@ -281,7 +317,12 @@ function ColorNetworkPanel({ state, network, kept, unit, onNetwork, onArm, onRet
           <Palette aria-hidden="true" />Toucher une couleur
         </Button>
       </div>
-      {picking ? <p role="status" className="text-xs text-foreground-secondary">{COLOR_NETWORK_SENTENCES.pick}</p> : null}
+      {picking ? (
+        <div className="flex items-center gap-2">
+          <p role="status" className="min-w-0 flex-1 text-xs text-foreground-secondary">{COLOR_NETWORK_SENTENCES.pick}</p>
+          <Button size="xs" variant="ghost" className="pointer-coarse:h-11" onClick={onCancel}>Annuler</Button>
+        </div>
+      ) : null}
       {state.kind === "refused" ? <p role="alert" className="text-xs text-warning" data-testid="couleur-reseau-refus">{state.message}</p> : null}
       {state.kind === "reading" ? <p role="status" className="text-xs text-foreground-secondary">Lecture de la page {state.page} avec cette couleur…</p> : null}
       {shown ? (

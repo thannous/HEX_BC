@@ -4,6 +4,7 @@ begin;
 -- draw on one page of a job's vector reading, for a page whose legend cannot be read and whose pipes carry no label.
 -- The server reads the page again with it before anything is kept, and the length reaches the estimate only through
 -- the member's own entry. A row is append-only: withdrawing it stamps who and when, so the page keeps its history.
+-- Its rows go with their page: a job whose vector pages are cleared or read again starts without correspondences.
 create table takeoff_internal.vector_correspondences (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
@@ -75,9 +76,11 @@ revoke all on function takeoff_internal.vector_correspondence_page(uuid, uuid, u
 grant execute on function takeoff_internal.vector_correspondence_page(uuid, uuid, uuid, uuid) to service_role;
 
 -- Keeps « this pen is p_network » on the page. The same pen already said with the same network answers its row (a
--- retry); with another network it is refused (withdraw it first). Null when the job, page or role does not allow it.
+-- retry); with another network it is refused (withdraw it first). p_kept names the page's kept rows the server read
+-- the length with: once another member kept or withdrew one since, the length shown is no longer the page's and the
+-- save is refused under the page's lock. Null when the job, page or role does not allow it.
 create function public.save_takeoff_vector_correspondence(p_tenant uuid, p_job uuid, p_page uuid, p_actor uuid,
-  p_group text, p_network text)
+  p_group text, p_network text, p_kept uuid[])
 returns jsonb language plpgsql security invoker set search_path = pg_catalog as $$
 declare
   page public.takeoff_vector_pages;
@@ -85,6 +88,11 @@ declare
 begin
   page := takeoff_internal.vector_correspondence_page(p_tenant, p_job, p_page, p_actor);
   if page.id is null then return null; end if;
+  if array(select c.id from takeoff_internal.vector_correspondences c
+      where c.vector_page_id = p_page and c.removed_at is null order by c.id)
+    is distinct from array(select k from unnest(coalesce(p_kept, '{}'::uuid[])) k order by k) then
+    raise exception using errcode = '40001', message = 'TAKEOFF_VECTOR_CORRESPONDENCE_CHANGED';
+  end if;
   select * into kept from takeoff_internal.vector_correspondences
     where vector_page_id = p_page and group_id = p_group and removed_at is null;
   if found then
@@ -103,10 +111,11 @@ begin
     'network', kept.network, 'created_by', kept.created_by, 'created_at', kept.created_at);
 end;
 $$;
-revoke all on function public.save_takeoff_vector_correspondence(uuid, uuid, uuid, uuid, text, text) from public, anon, authenticated;
-grant execute on function public.save_takeoff_vector_correspondence(uuid, uuid, uuid, uuid, text, text) to service_role;
+revoke all on function public.save_takeoff_vector_correspondence(uuid, uuid, uuid, uuid, text, text, uuid[]) from public, anon, authenticated;
+grant execute on function public.save_takeoff_vector_correspondence(uuid, uuid, uuid, uuid, text, text, uuid[]) to service_role;
 
--- Withdraws a kept correspondence of the page: its row stays, stamped. A row already withdrawn answers as it is.
+-- Withdraws a kept correspondence of the page: its row stays, stamped. A row already withdrawn answers as it is; a row
+-- not of the page answers null. The job, page or role refusing it raises, so the member is told why.
 create function public.remove_takeoff_vector_correspondence(p_tenant uuid, p_job uuid, p_page uuid, p_actor uuid, p_id uuid)
 returns jsonb language plpgsql security invoker set search_path = pg_catalog as $$
 declare
@@ -114,7 +123,9 @@ declare
   kept takeoff_internal.vector_correspondences;
 begin
   page := takeoff_internal.vector_correspondence_page(p_tenant, p_job, p_page, p_actor);
-  if page.id is null then return null; end if;
+  if page.id is null then
+    raise exception using errcode = '42501', message = 'TAKEOFF_VECTOR_CORRESPONDENCE_REFUSED';
+  end if;
   update takeoff_internal.vector_correspondences set removed_by = p_actor, removed_at = clock_timestamp()
     where id = p_id and vector_page_id = p_page and tenant_id = p_tenant and removed_at is null
     returning * into kept;

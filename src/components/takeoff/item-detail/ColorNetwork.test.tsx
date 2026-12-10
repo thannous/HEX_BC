@@ -54,9 +54,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function Harness({ onRetain, target = TARGET }: { onRetain: (prefill: unknown) => void; target?: ColorNetworkTarget | null }) {
+function Harness({ onRetain, target = TARGET, panel = true }: { onRetain: (prefill: unknown) => void; target?: ColorNetworkTarget | null;
+  panel?: boolean }) {
   const tool = useColorNetwork(target, onRetain);
-  return <div>{tool.panel}<div style={{ position: "relative" }}>{tool.layer(FRAME)}</div></div>;
+  return <div>{panel ? tool.panel : null}<div style={{ position: "relative" }}>{tool.layer(FRAME)}</div></div>;
 }
 
 /** A tap on the armed plan at (x, y) of the page, as pointer events at the same place. */
@@ -68,6 +69,29 @@ function tapPlan(x: number, y: number, move = 0) {
 }
 
 describe("useColorNetwork", () => {
+  it("never leaves the plan armed: « Annuler », a second press, a refusal then « Annuler », or the panel leaving the screen", async () => {
+    const view = render(<Harness onRetain={vi.fn()} />);
+    const toggle = () => fireEvent.click(screen.getByRole("button", { name: /Toucher une couleur/ }));
+    toggle();
+    expect(screen.getByTestId("couleur-reseau-plan")).toBeTruthy();
+    toggle();
+    expect(screen.queryByTestId("couleur-reseau-plan")).toBeNull();
+    toggle();
+    answers.push({ status: 200, body: { data: { action: "refused", message: "Aucun trait sous la touche." } } });
+    await act(async () => tapPlan(10, 10));
+    await screen.findByTestId("couleur-reseau-refus");
+    // Still armed for another tap after a refusal, and « Annuler » disarms it.
+    expect(screen.getByTestId("couleur-reseau-plan")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByTestId("couleur-reseau-plan")).toBeNull();
+    toggle();
+    expect(screen.getByTestId("couleur-reseau-plan")).toBeTruthy();
+    view.rerender(<Harness onRetain={vi.fn()} panel={false} />);
+    expect(screen.queryByTestId("couleur-reseau-plan")).toBeNull();
+    view.rerender(<Harness onRetain={vi.fn()} />);
+    expect(screen.queryByTestId("couleur-reseau-plan")).toBeNull();
+  });
+
   it("preselects the poste's network, shows the length the server read and keeps nothing until « Retenir »", async () => {
     const onRetain = vi.fn();
     render(<Harness onRetain={onRetain} />);

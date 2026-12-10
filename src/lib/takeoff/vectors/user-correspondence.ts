@@ -3,6 +3,7 @@ import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { distanceToSegment, pointsToMetres, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
 import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
 import { isRasterExtraction, readVectorPage, type VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
+import type { PageCalibration } from "@/lib/takeoff/vectors/scale";
 import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
 /**
@@ -116,6 +117,10 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   kept: ReadonlyMap<string, NetworkCode>;
   network: NetworkCode;
   target: { groupId: string } | { point: Point; tolerancePt: number };
+  /** The page's calibration as the job read it (worker-server.ts preparationCalibration): the same scale, the same zones. */
+  calibration?: PageCalibration | null;
+  /** The classes the job's stored reading gave its groups (Decisions included), for the class a pen leaves. */
+  stored?: ReadonlyMap<string, VectorClass | null>;
 }): UserCorrespondencePreview | UserCorrespondenceRefusal {
   if (isRasterExtraction(extraction)) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.raster };
   const model = buildPageModel(extraction);
@@ -127,9 +132,10 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   if (group.nearWhite || group.grey) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.background };
 
   const others = new Map([...input.kept].filter(([id]) => id !== group.id));
+  const calibration = input.calibration ?? null;
   const read = (correspondences: ReadonlyMap<string, NetworkCode>) => correspondences.size > 0
-    ? readVectorPage(extraction, { correspondences, correspondenceSource: "user" })
-    : readVectorPage(extraction);
+    ? readVectorPage(extraction, { calibration, correspondences, correspondenceSource: "user" })
+    : readVectorPage(extraction, { calibration });
   const before = read(others);
   const after = read(new Map([...others, [group.id, input.network]]));
   const said = after.groups.find((entry) => entry.id === group.id);
@@ -141,8 +147,8 @@ export function previewUserCorrespondence(extraction: VectorPageExtraction, inpu
   const added_pt = network_pt - base_pt;
   if (!(added_pt > 0.005)) return { kind: "refused", message: USER_CORRESPONDENCE_SENTENCES.nothingAdded };
 
-  const previousGroup = before.groups.find((entry) => entry.id === group.id);
-  const previous: VectorClass | null = previousGroup?.class && previousGroup.class !== input.network ? previousGroup.class : null;
+  const was = input.stored?.get(group.id) ?? before.groups.find((entry) => entry.id === group.id)?.class ?? null;
+  const previous: VectorClass | null = was && was !== input.network ? was : null;
   const width = Math.max(extraction.width, 1), height = Math.max(extraction.height, 1);
   const seen = new Set<string>();
   const segments: Segment4[] = [];

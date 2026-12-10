@@ -7,6 +7,7 @@ import { extractVectorPage } from "@/lib/takeoff/vectors/extraction";
 import { locationFromFileName, vectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import { readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
+import { preparationCalibration } from "@/lib/takeoff/vectors/worker-server";
 
 import { readUserCorrespondences, runUserCorrespondenceCommand } from "./user-correspondence-server";
 
@@ -22,6 +23,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
 vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: vi.fn(), getTakeoffJobDetailByIdOrThrow: vi.fn() }));
 vi.mock("@/lib/takeoff/vectors/read-server", () => ({ readAttestedTakeoffPlan: vi.fn() }));
+vi.mock("@/lib/takeoff/vectors/worker-server", () => ({ preparationCalibration: vi.fn(() => null) }));
+vi.mock("@/lib/takeoff/preparation-source-loader", () => ({ parsePreparationSnapshot: vi.fn((value: unknown) => value ?? null) }));
 
 const id = (n: number) => `c1000000-0000-4000-8000-${n.toString().padStart(12, "0")}`;
 const [TENANT, USER, JOB, PAGE, PLAN] = [1, 2, 3, 4, 5].map(id);
@@ -42,6 +45,7 @@ type Query = { table: string; filters: Array<[string, unknown]> };
 let queries: Query[];
 let kept: Array<{ id: string; group_id: string; network: string; created_by: string; created_at: string }>;
 let page: Record<string, unknown> | null;
+let preparation: unknown;
 
 function sessionClient() {
   const from = (table: string) => {
@@ -51,7 +55,7 @@ function sessionClient() {
     for (const name of ["select", "order", "limit"]) chain[name] = () => chain;
     chain.eq = (column: string, value: unknown) => { query.filters.push([column, value]); return chain; };
     chain.is = (column: string, value: unknown) => { query.filters.push([column, value]); return chain; };
-    chain.maybeSingle = async () => ({ data: page, error: null });
+    chain.maybeSingle = async () => ({ data: table === "takeoff_jobs" ? { preparation_snapshot: preparation } : page, error: null });
     chain.then = (resolve: (value: unknown) => void) => resolve({ data: kept, error: null });
     return chain;
   };
@@ -66,6 +70,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   queries = [];
   kept = [];
+  preparation = null;
   vi.mocked(getTakeoffJobDetailByIdOrThrow).mockResolvedValue({ id: JOB, status: "completed", level: "C", plan_set_id: id(9) } as never);
   const plan = await fictionalPlan();
   vi.mocked(readAttestedTakeoffPlan).mockResolvedValue(plan);
@@ -96,7 +101,7 @@ describe("runUserCorrespondenceCommand", () => {
     vi.mocked(createServiceRoleClient).mockReturnValue({ rpc } as never);
     const answer = await runUserCorrespondenceCommand(JOB, PAGE, { action: "save", network: "EF", group_id: BLUE, expected_length_m: 5 });
     expect(rpc).toHaveBeenCalledWith("save_takeoff_vector_correspondence",
-      { p_tenant: TENANT, p_job: JOB, p_page: PAGE, p_actor: USER, p_group: BLUE, p_network: "EF" });
+      { p_tenant: TENANT, p_job: JOB, p_page: PAGE, p_actor: USER, p_group: BLUE, p_network: "EF", p_kept: [] });
     expect(answer).toEqual({ action: "saved", length_m: 5,
       correspondence: { id: id(10), group_id: BLUE, network: "EF", created_at: row.created_at, mine: true } });
   });
@@ -113,7 +118,8 @@ describe("runUserCorrespondenceCommand", () => {
   it("says the database's refusals in words", async () => {
     context();
     for (const [message, said] of [["TAKEOFF_VECTOR_CORRESPONDENCE_TAKEN", /déjà associée à un autre réseau/],
-      ["TAKEOFF_VECTOR_CORRESPONDENCE_LIMIT", /40 couleurs associées/]] as const) {
+      ["TAKEOFF_VECTOR_CORRESPONDENCE_LIMIT", /40 couleurs associées/],
+      ["TAKEOFF_VECTOR_CORRESPONDENCE_CHANGED", /La longueur a changé/]] as const) {
       vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: vi.fn(async () => ({ data: null, error: { message, code: "23505" } })) } as never);
       await expect(runUserCorrespondenceCommand(JOB, PAGE, { action: "save", network: "EF", group_id: BLUE, expected_length_m: 5 }))
         .rejects.toMatchObject({ status: 409, message: expect.stringMatching(said) });
@@ -154,6 +160,26 @@ describe("runUserCorrespondenceCommand", () => {
     await expect(runUserCorrespondenceCommand(JOB, PAGE, { action: "remove", id: id(10) })).resolves.toEqual({ action: "removed", id: id(10) });
     expect(rpc).toHaveBeenCalledWith("remove_takeoff_vector_correspondence",
       { p_tenant: TENANT, p_job: JOB, p_page: PAGE, p_actor: USER, p_id: id(10) });
+  });
+
+  it("reads the page with the calibration the job's preparation gives it, and names the pens it reads with", async () => {
+    context();
+    preparation = { preparation: { conventions: {} } };
+    kept = [{ id: id(11), group_id: "c:#e00000|w:0.7|d:", network: "EU", created_by: USER, created_at: "2026-12-10T07:00:00Z" }];
+    const rpc = vi.fn(async () => ({ data: null, error: { message: "TAKEOFF_VECTOR_CORRESPONDENCE_CHANGED", code: "40001" } }));
+    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc } as never);
+    await expect(runUserCorrespondenceCommand(JOB, PAGE, { action: "save", network: "EF", group_id: BLUE, expected_length_m: 5 }))
+      .rejects.toMatchObject({ status: 409 });
+    expect(preparationCalibration).toHaveBeenCalledWith(preparation, PLAN, 1);
+    expect(rpc).toHaveBeenCalledWith("save_takeoff_vector_correspondence", expect.objectContaining({ p_kept: [id(11)] }));
+  });
+
+  it("says a withdrawal the database refuses as a refusal, not as a row gone", async () => {
+    context();
+    vi.mocked(createServiceRoleClient).mockReturnValue({ rpc: vi.fn(async () => ({ data: null,
+      error: { message: "TAKEOFF_VECTOR_CORRESPONDENCE_REFUSED", code: "42501" } })) } as never);
+    await expect(runUserCorrespondenceCommand(JOB, PAGE, { action: "remove", id: id(10) }))
+      .rejects.toMatchObject({ status: 409, message: expect.stringMatching(/retire une couleur associée/) });
   });
 });
 
