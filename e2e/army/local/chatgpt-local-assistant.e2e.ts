@@ -2185,8 +2185,9 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await expect(notice).toContainText("La référence DPGF a changé", work);
     expect(await readOwnedEntries(projectId)).toEqual([]);
 
-    // The post's facts, in « Détails du poste » (its ⓘ): « Prévu à la DPGF » now says « 30 u ». Closed again before asking.
-    await expect(await posteFigure(ui.browser, "Prévu à la DPGF")).toHaveText("30 u", work);
+    // The post's facts, in « Détails du poste » (its ⓘ): « Prévu à la DPGF » now starts with « 30 u », its DPGF reference
+    // after it. Closed again before asking.
+    await expect(await posteFigure(ui.browser, "Prévu à la DPGF")).toHaveText(/^30 u\b/, work);
     await closePosteDetails(ui.browser);
     await ask("ASSIST14-DPGF Propose la nouvelle quantité de la DPGF pour ce poste.");
     await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
