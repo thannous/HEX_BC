@@ -399,10 +399,17 @@ export function AssemblyPicker({
                     >
                       <span className="block font-medium text-foreground">{assembly.name}</span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        {assembly.referenceCode?.trim() ? <span className="font-mono">{assembly.referenceCode.trim()} ·</span> : null}
                         <span>
                           {assembly.itemCount} composant{assembly.itemCount > 1 ? "s" : ""}
                         </span>
                         {assembly.unit ? <span>· {assembly.unit}</span> : null}
+                        {assembly.directCostCents !== undefined ? (
+                          <span className="tabular-nums">
+                            · coût direct {formatCurrency(assembly.directCostCents)}
+                            {assembly.unit ? ` / ${assembly.unit}` : ""}
+                          </span>
+                        ) : null}
                         <span className="tabular-nums">· {formatAssemblyTargetPrice(assembly.targetPriceCents)}</span>
                       </span>
                     </button>

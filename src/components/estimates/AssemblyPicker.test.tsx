@@ -7,7 +7,7 @@ const id = (suffix: string) => `c8a00000-0000-4000-8000-${suffix.padStart(12, "0
 
 vi.mock("@/lib/estimates/assemblies-client", () => ({
   fetchEstimateAssemblies: vi.fn(async () => [
-    { id: id("401"), name: "Kit tube", description: null, unit: "u", itemCount: 2, targetPriceCents: null },
+    { id: id("401"), name: "Kit tube", description: null, unit: "u", itemCount: 2, targetPriceCents: null, referenceCode: "K_Fictif_20", directCostCents: 4714 },
     { id: id("403"), name: "Kit raccord", description: null, unit: "u", itemCount: 1, targetPriceCents: null },
   ]),
   fetchEstimateAssembly: vi.fn(async (assemblyId: string) => ({
@@ -56,6 +56,13 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
 describe("AssemblyPicker, kits lot B", () => {
+  it("shows each ouvrage's code and direct cost per unit beside its target price", async () => {
+    renderPicker({ tariffs: false });
+    const row = await screen.findByRole("button", { name: /Kit tube/ });
+    expect(row.textContent?.replace(/\s/g, " ")).toContain("K_Fictif_20 ·2 composants· u· coût direct 47,14 € / u· sans prix cible");
+    expect(screen.getByRole("button", { name: /Kit raccord/ }).textContent).not.toContain("coût direct");
+  });
+
   it("keeps the single-kit button and inserts at reference prices when no line has a valid tariff", async () => {
     const { onInsert, onClose, loadPriceOptions } = renderPicker({ tariffs: false });
     fireEvent.click(await screen.findByRole("button", { name: /Kit tube/ }));
