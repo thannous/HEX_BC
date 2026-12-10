@@ -88,7 +88,8 @@ function crossing(left: Run, right: Run) {
  * crossing within the other's extent, ends at it. At an elbow both ends move there (a band of two edges overshoots it
  * by half a width on each leg, its outer edge's corner); at a tee only the branch's does (it stops on the main's
  * edge). An end is cut back by that overshoot only, a pen's width more: a main continuing past a tee near its end keeps
- * its tail. A duct the crossing lies inside of (the main, or two ducts crossing at two heights) keeps its ends. Pipes,
+ * its tail. Both reaches grow as the axes meet obliquely (an oblique branch stops on the main's edge farther from its
+ * axis). A duct the crossing lies inside of (the main, or two ducts crossing at two heights) keeps its ends. Pipes,
  * and ducts of two networks, are left as they are. In a colour air networks share, `named[id]` lists the networks the
  * labels on run `id` name (sorted): two ducts whose labels name different networks are two networks.
  */
@@ -114,11 +115,16 @@ export function joinDuctEnds(runs: readonly Run[], named: readonly (readonly Net
       const at = crossing(run, other);
       if (!at) continue;
       const slack = RUN_GAP_PT + 0.25 * Math.max(run.width, other.width);
+      // At an angle θ between the axes, a band's half width w spans w / sin θ along the other's axis, and the edges of a
+      // duct of half width v end within v |cos θ| / sin θ of each other there (1 and 0 square to it).
+      const sin = Math.abs(run.u.x * other.u.y - run.u.y * other.u.x), cos = Math.abs(run.u.x * other.u.x + run.u.y * other.u.y);
       const station = at.x * other.u.x + at.y * other.u.y;
-      if (station < other.a - run.width / 2 - slack || station > other.b + run.width / 2 + slack) continue;
+      const across = run.width / 2 / sin + slack;
+      if (station < other.a - across || station > other.b + across) continue;
       const t = at.x * run.u.x + at.y * run.u.y;
       // An end short of the crossing reaches it from the other's edge; one past it is cut back by an elbow's overshoot.
-      const reach = (past: boolean) => other.width / 2 + (past ? RUN_GAP_PT + DUCT_PEN_PT : slack);
+      const edge = (other.width / 2 + (run.width / 2) * cos) / sin;
+      const reach = (past: boolean) => edge + (past ? RUN_GAP_PT + DUCT_PEN_PT : slack);
       const end = ends[id];
       // Only the end nearer the crossing may move, when it lies within reach; the nearer of two crossings wins.
       const fromA = Math.abs(t - run.a), fromB = Math.abs(t - run.b);

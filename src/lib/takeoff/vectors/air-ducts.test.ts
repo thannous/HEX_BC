@@ -29,7 +29,8 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 // - a pipe's or a fitting's callout without a network (« Cuivre Ø 22 », « Diffuseur Ø 600 ») sizes a duct, or its band;
 // - a branch of a shared colour labelled AS never joins an AS main;
 // - a section's printed unit (« 120x100 cm », « 80x50 mm ») is overruled by the size of its sides;
-// - a duct sized by its diameter alone (« Ø 400 ») leaves a label incomplete, and its page's pipes unexploited.
+// - a duct sized by its diameter alone (« Ø 400 ») leaves a label incomplete, and its page's pipes unexploited;
+// - an oblique branch drawn from a main's edge stops there, its reach to the main's axis taken square to the main.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -166,8 +167,9 @@ function text(str: string, x: number, y: number, height = 6): VectorText {
  * a legend of air codes is read), the given strokes (5 m long, a duct drawn as its two edges `band` apart) and labels.
  */
 function ductPage(rows: readonly { code: string; color: string }[], strokes: readonly { color: string; y: number; band?: number }[],
-  labels: readonly VectorText[], verticals: readonly { color: string; x: number; from: number; band: number; length?: number }[] = []): VectorPageExtraction {
-  const colors = [...new Set([...rows, ...strokes, ...verticals].map(({ color }) => color))];
+  labels: readonly VectorText[], verticals: readonly { color: string; x: number; from: number; band: number; length?: number }[] = [],
+  others: readonly { color: string; points: number[] }[] = []): VectorPageExtraction {
+  const colors = [...new Set([...rows, ...strokes, ...verticals, ...others].map(({ color }) => color))];
   const groups: VectorGroupKey[] = colors.map((color) => ({ layer: null, color, width: 0.5, dash: null }));
   const legend = rows.map(({ code }, index) => text(code, 40, 60 + index * 20, 8));
   const lines = [
@@ -177,6 +179,7 @@ function ductPage(rows: readonly { code: string; color: string }[], strokes: rea
       .map((at) => ({ color, points: [100, at, 100 + FIVE_M, at] }))),
     ...verticals.flatMap(({ color, x, from, band, length = FIVE_M }) => (band ? [x - band / 2, x + band / 2] : [x])
       .map((at) => ({ color, points: [at, from, at, from + length] }))),
+    ...others,
   ];
   const paths: VectorPath[] = [];
   const coordinates: number[] = [];
@@ -287,6 +290,19 @@ describe("the band of a duct sized by its diameter alone, and a wide duct of a s
     const runs = (readAt50(page).networks?.runs ?? []).map(({ network, length_pt }) => [network, Math.round(length_pt)]);
     expect(runs).toEqual(expect.arrayContaining([["AS", Math.round(FIVE_M)], ["AS", Math.round(FIVE_M + METRE_WIDE / 2)]]));
     expect(runs).toHaveLength(2);
+  });
+
+  it("extends an oblique branch drawn from a main's edge to the main's axis", () => {
+    // Codex's case: a 200 mm branch leaving a 1000 mm main at 31°, its edges drawn from the main's lower edge, its axis
+    // 300 pt long from the crossing of the axes at (250, 300).
+    const c = Math.cos((31 * Math.PI) / 180), s = Math.sin((31 * Math.PI) / 180), half = 11.34 / 2, edge = 300 + METRE_WIDE / 2;
+    const branch = [half, -half].map((k) => {
+      const at = (t: number) => [250 + t * c - k * s, 300 + t * s + k * c];
+      return { color: BLUE, points: [...at((edge - 300 - k * c) / s), ...at(300)] };
+    });
+    const runs = (readAt50(ductPage(legend, [{ color: BLUE, y: 300, band: METRE_WIDE }], [text("AS Ø 1000", 150, 302)], [], branch))
+      .networks?.runs ?? []).map(({ network, length_pt }) => [network, Math.round(length_pt)]);
+    expect(runs).toEqual(expect.arrayContaining([["AS", 283], ["AS", 300]]));
   });
 
   it("keeps a short duct crossing a wider one from beyond both its edges, dropping a joint drawn across it", () => {
