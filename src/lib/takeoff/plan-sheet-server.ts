@@ -16,6 +16,7 @@ import { planReadingChoicesSchema } from "./plan-reading-choices";
 import { planReadingState, planSheetOrder, type PlanAttempt, type PlanSheet, type PlanSheetRow } from "./plan-sheet";
 import type { TakeoffPreparationSnapshot } from "./preparation";
 import { currentPlanCopies, recordedCopySources } from "./relaunch-plan-copies-server";
+import { readItemListWriter } from "./request-activity-server";
 import { resolveTakeoffRequestUnitState } from "./request-activity";
 import { describeTakeoffJobFailure } from "./visible-status";
 
@@ -117,6 +118,9 @@ export async function readPlanSheet(
     ),
     recordedCopySources(service, tenantId, projectId, [...ids]),
   ]);
+  const maySend =
+    sortedJobs.some((job) => job.request?.item_list_revision_id) &&
+    (await readItemListWriter(service, tenantId, projectId, context.userId));
   const logical = (id: string) => origins.get(id)?.id ?? id;
   for (const { job, scoped } of jobFiles) {
     const state = resolveTakeoffRequestUnitState(job);
@@ -127,6 +131,14 @@ export async function readPlanSheet(
       const entries = attempts.get(key) ?? [];
       if (entries.at(-1)?.id === job.id) continue;
       entries.push({
+        sendAction:
+          maySend && job.request?.item_list_revision_id && scoped.length === 1
+            ? job.status === "completed" && !job.estimate_version_id
+              ? "send"
+              : job.status === "applied" && job.estimate_version_id
+                ? "redistribute"
+                : null
+            : null,
         itemLabels: [],
         id: job.id,
         requestId: job.launch_request_id,
@@ -238,6 +250,9 @@ export async function readPlanSheet(
   const labels = new Map(result.items.map((item) => [item.id, item.label]));
   await Promise.all(
     effective.map(async ({ row, job }) => {
+      for (const attempt of row.attempts) {
+        if (byJob.has(attempt.id)) attempt.sendAction = null;
+      }
       const pending = new Set<string>();
       const offered = new Set<string>();
       // Keep the most recent proposal for each poste, even when the last request asked for other postes.

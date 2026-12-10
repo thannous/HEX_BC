@@ -950,7 +950,7 @@ function TakeoffActivityCenterView({
                     className="journey-text-action min-h-11 sm:min-h-9"
                     onClick={() => {
                       focusAfterView.current = { ids: ["takeoff-tracking-heading"], from: view };
-                      updateParams({ job: null, offset: null });
+                      updateParams({ job: null, offset: null, tab: "jobs" });
                     }}
                   >
                     Voir toutes les analyses

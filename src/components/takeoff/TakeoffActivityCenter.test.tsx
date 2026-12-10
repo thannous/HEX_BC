@@ -231,7 +231,7 @@ describe("TakeoffActivityCenter", () => {
     expect(selected).toHaveTextContent("Le service d’analyse n’a pas pu terminer le métré.");
     expect(screen.queryByRole("list", { name: "Fins d’analyse de l’affaire" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Voir toutes les analyses" }));
-    expect(routerPushMock).toHaveBeenCalledWith("/dashboard/affaires/project-1/takeoff", { scroll: false });
+    expect(routerPushMock).toHaveBeenCalledWith("/dashboard/affaires/project-1/takeoff?tab=jobs", { scroll: false });
   });
 
   // « Voir toutes les analyses » leaves with the analysis it closes: the keyboard goes to the list it opens, while the
@@ -247,7 +247,7 @@ describe("TakeoffActivityCenter", () => {
     // A render before the navigation lands (a read answering meanwhile) leaves the keyboard on the pressed button.
     view.settle(input);
     expect(button).toHaveFocus();
-    searchParams = new URLSearchParams();
+    searchParams = new URLSearchParams("tab=jobs");
     const focus = vi.spyOn(HTMLElement.prototype, "focus");
     view.settle(input);
     const heading = screen.getByRole("heading", { name: "Suivi des analyses" });

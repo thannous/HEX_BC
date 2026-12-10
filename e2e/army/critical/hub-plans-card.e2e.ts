@@ -158,7 +158,7 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await expect(screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true })).toHaveAttribute("href", reviewHref);
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Réinitialiser les filtres", { exact: true }).click();
-  await expect(browser).toHaveURL(takeoffPath);
+  await expect(browser).toHaveURL(`${takeoffPath}?tab=jobs`);
   await expect(screen.getByRole("button", /^Filtres\b.*, suivi des analyses$/)).toBeFocused();
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toHaveCount(0);
 
@@ -169,8 +169,10 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await screen.getByRole("link", "Ouvrir les métrés", { exact: true }).click();
   await expect(browser).toHaveURL(takeoffPath);
 
-  // The review is the next step: the reading card's « Ouvrir la revue » is the page's one way to it.
-  const review = screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
+  await expect(plans).toContainText("Jamais analysé");
+  // This historical CSV extraction has no dossier plan. Its notification still leads to the review.
+  await app.open(`${takeoffPath}?job=${job.jobId}`);
+  const review = screen.getByRole("row").filter({ hasText: "ARMY-next-step.csv" }).getByRole("link", "Vérifier le métré", { exact: true });
   const reviewPath = reviewHref;
   await expect(review).toHaveAttribute("href", reviewPath);
   await review.click();

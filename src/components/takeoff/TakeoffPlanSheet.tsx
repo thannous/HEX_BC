@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import { Input } from "@/components/ui/input";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { fetchTakeoffActivityCenter } from "@/lib/takeoff/client";
+import { cancelTakeoffJob, fetchTakeoffActivityCenter, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/takeoff/client";
+import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { fetchItemLine } from "@/lib/takeoff/item-table-client";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
@@ -22,8 +24,14 @@ import { HandAnalysisOpenControl } from "./HandAnalysisOpenControl";
 import { EntryDialog } from "./item-table/EntryDialog";
 import { PlanReadingDialog } from "./PlanReadingDialog";
 import { useTakeoffActivityFeed, useFollowTakeoffActivity, viewerOfKey } from "./useTakeoffActivityFeed";
-import { TakeoffJobResumeDetails } from "./TakeoffJobActions";
+import { TakeoffJobActions, TakeoffJobResumeDetails, type ActionKind } from "./TakeoffJobActions";
 
+const TakeoffPlanLocationDialog = dynamic(() =>
+  import("./TakeoffPlanLocationDialog").then((module) => module.TakeoffPlanLocationDialog),
+);
+const TakeoffItemSendDialog = dynamic(() =>
+  import("./item-send/TakeoffItemSendDialog").then((module) => module.TakeoffItemSendDialog),
+);
 const date = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 const when = (value: string) => date.format(new Date(value));
 const states = {
@@ -44,7 +52,10 @@ function AttemptDetails({
   attempt: PlanAttempt;
 }) {
   const [open, setOpen] = useState(false);
-  const { data, error } = useSWR(
+  const [pending, setPending] = useState<ActionKind>();
+  const [commandError, setCommandError] = useState("");
+  const router = useRouter();
+  const { data, error, mutate } = useSWR(
     open ? ["suivi-tentative", viewerKey, projectId, attempt.id, attempt.state] : null,
     () => fetchTakeoffActivityCenter(projectId, { jobId: attempt.id, view: "tracking", limit: 1 }),
   );
@@ -79,6 +90,24 @@ function AttemptDetails({
             <p>{job.itemCount} ligne(s) extraite(s)</p>
             <p>Couverture DPGF · {job.coveragePercent === null ? "Non évaluée" : `${job.coveragePercent} %`}</p>
             <TakeoffJobResumeDetails job={job} />
+            {(job.resume?.action === "retry_now" || job.canCancel) && (
+              <TakeoffJobActions job={job} projectId={projectId} pendingAction={pending} onAction={async (id, kind) => {
+                setPending(kind);
+                setCommandError("");
+                try {
+                  if (kind === "resubmit") await resubmitTakeoffJob(id);
+                  else await cancelTakeoffJob(id);
+                  wakeAnalysisProgress();
+                  void mutate();
+                  router.refresh();
+                } catch (error) {
+                  setCommandError(isTakeoffApiError(error) ? error.message : "Impossible de modifier cette tentative.");
+                } finally {
+                  setPending(undefined);
+                }
+              }} />
+            )}
+            {commandError && <p role="alert">{commandError}</p>}
           </div>
         ) : (
           <p>{error ? "Détails indisponibles." : "Chargement…"}</p>
@@ -205,6 +234,8 @@ export function TakeoffPlanSheet({
   const router = useRouter();
   const search = useSearchParams();
   const [dialog, setDialog] = useState<{ rows: PlanSheetRow[]; title: string; all: boolean } | null>(null);
+  const [sending, setSending] = useState<{ jobId: string; name: string; redistribution: boolean } | null>(null);
+  const [locating, setLocating] = useState<PlanSheetRow | null>(null);
   const [notice, setNotice] = useState("");
   const table = useRef<HTMLTableElement>(null);
   const [busy, startTransition] = useTransition();
@@ -217,10 +248,24 @@ export function TakeoffPlanSheet({
   });
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
   useEffect(() => {
-    if (returned)
-      Array.from(table.current?.querySelectorAll<HTMLAnchorElement>("a[data-job]") ?? [])
-        .find((a) => a.dataset.job === returned)
-        ?.focus();
+    if (!returned) return;
+    const link = Array.from(table.current?.querySelectorAll<HTMLAnchorElement>("a[data-job]") ?? []).find(
+      (a) => a.dataset.job === returned,
+    );
+    if (!link) return;
+    // The dashboard first moves focus to the main landmark, then to the affaire's fragment.
+    let restore: number | undefined;
+    const navigation = requestAnimationFrame(() => {
+      restore = requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (link.isConnected && (active === document.body || active?.matches("#dashboard-main-content, #metre")))
+          link.focus();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(navigation);
+      if (restore !== undefined) cancelAnimationFrame(restore);
+    };
   }, [returned]);
   return (
     <section className="space-y-3" aria-labelledby="plans-metre-titre">
@@ -258,6 +303,7 @@ export function TakeoffPlanSheet({
             <tbody>
               {sheet.rows.map((row) => {
                 const { effective, failures, running, attempted } = planReadingState(row.attempts);
+                const send = row.attempts.find((a) => a.sendAction);
                 const title = attempted ? "Relancer ce plan" : "Analyser ce plan";
                 const selectionKey = effective ? `job:${effective.id}` : "";
                 const review = effective
@@ -273,6 +319,8 @@ export function TakeoffPlanSheet({
                   <tr key={row.id}>
                     <th scope="row" className="align-top font-medium">
                       {row.name}
+                      {sheet.planSetId && <Button variant="link" size="sm" aria-label={`Bâtiment et niveau de ${row.name}`}
+                        onClick={() => setLocating(row)}>Bâtiment et niveau</Button>}
                       {row.attempts.length > 0 && (
                         <details className="mt-1 text-xs font-normal">
                           <summary>Tentatives ({row.attempts.length})</summary>
@@ -352,6 +400,26 @@ export function TakeoffPlanSheet({
                             Ouvrir le plan
                           </Link>
                         )}
+                        {send && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-label={
+                              send.sendAction === "redistribute"
+                                ? `Redistribuer les apports de « ${row.name} »`
+                                : `Envoyer ce plan au devis : « ${row.name} »`
+                            }
+                            onClick={() =>
+                              setSending({
+                                jobId: send.id,
+                                name: row.name,
+                                redistribution: send.sendAction === "redistribute",
+                              })
+                            }
+                          >
+                            {send.sendAction === "redistribute" ? "Redistribuer" : "Envoyer ce plan au devis"}
+                          </Button>
+                        )}
                         {canLaunch && (
                           <Button
                             variant="outline"
@@ -392,6 +460,23 @@ export function TakeoffPlanSheet({
             </tbody>
           </table>
         </div>
+      )}
+      {locating && sheet.planSetId && (
+        <TakeoffPlanLocationDialog open setId={sheet.planSetId} fileId={locating.id} documentName={locating.name}
+          onOpenChange={(open) => { if (!open) setLocating(null); }} onSaved={() => router.refresh()} />
+      )}
+      {sending && (
+        <TakeoffItemSendDialog
+          open
+          jobId={sending.jobId}
+          planName={sending.name}
+          viewerKey={viewerKey}
+          redistributionOnly={sending.redistribution}
+          onOpenChange={(open) => {
+            if (!open) setSending(null);
+          }}
+          onSent={() => router.refresh()}
+        />
       )}
       {dialog && (
         <PlanReadingDialog

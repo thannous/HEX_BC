@@ -14,6 +14,7 @@ export type PlanAttempt = {
   reason: string | null;
   revision: number | null;
   objective: TakeoffObjective;
+  sendAction: "send" | "redistribute" | null;
   itemLabels: string[];
   choices: PlanReadingChoices | null;
   pages: number[];
