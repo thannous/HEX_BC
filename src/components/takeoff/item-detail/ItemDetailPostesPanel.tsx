@@ -70,7 +70,8 @@ type Props = {
  * Entrée to the evidence, Échap back to the table, V E I Q (or F2) to decide), the review's items not found folded at its end.
  * Under 64rem its foot holds the review's previous and next, or the keys of the list. From 64rem, a window of the end
  * column, it has no foot: the end rail steps through the postes (« Poste précédent / suivant ») and the keys are listed
- * in « Raccourcis clavier » (KeyboardShortcutsModal); it stands at most at the height its class `postesWindow` gives.
+ * in « Raccourcis clavier » (KeyboardShortcutsModal); « Poste sélectionné » is docked under it, one block
+ * (ItemDetailEndColumn), which shares its height as its class `postesWindow` says.
  */
 export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, preselection, notFound, steps,
   control, id, actions, icon }: Props) {

@@ -21,8 +21,8 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
-  focusWindowButton, useWorkspaceToolSheet, useWorkspaceWindowed, useWorkspaceWindowLink, WORKSPACE_PANE_ATTRIBUTE, WorkspaceWindowClose,
-  WorkspaceWindowGrip, WorkspaceWindowIcon,
+  focusWindowButton, useWorkspaceToolSheet, useWorkspaceWindowed, useWorkspaceWindowLink, useWorkspaceWindowTab, WORKSPACE_PANE_ATTRIBUTE,
+  WorkspaceWindowClose, WorkspaceWindowGrip, WorkspaceWindowIcon,
   workspaceContent,
 } from "@/components/workspace";
 import {
@@ -76,7 +76,8 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
    *  While one of its tools waits for a gesture on the plan (the search's rectangle, a mark placed or moved), whose
    *  instruction it shows, it is held: neither folded nor folding, beside the other sheet. Where the frame shows its end
    *  column as windows (from 64rem, with rails), it is one of them: a heading with a cross, opened from its rail button;
-   *  held the same way, neither its cross nor its button closes it then, each disabled and the reason said. */
+   *  held the same way, neither its cross nor its button closes it then, each disabled and the reason said. In a zone of
+   *  tabs (WorkspaceWindowTabs), it is its tab's panel: shown while its tab is, the zone's cross and frame its own. */
   sheet?: boolean;
   /** What the reading measured for this poste on this plan, when the screen knows it: said beside the marks. */
   measured?: CountMarksMeasure | null;
@@ -94,12 +95,14 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const windowed = useWorkspaceWindowed() && Boolean(sheet);
+  const tab = useWorkspaceWindowTab(COUNT_MARKS_PANEL_ID);
+  const tabbed = windowed && tab !== null;
   // As a window, hovered, it is linked to its button in the end rail (WorkspaceWindowLink).
   const link = useWorkspaceWindowLink();
   const holdId = useId();
   // A window closed under the focus by another way than its cross (the screen, another item): the focus goes to its
   // button in the rail, never to a part no longer shown. As WorkspacePanel does for its own windows.
-  const closedWindow = windowed && marks?.panel.open === false;
+  const closedWindow = windowed && (tabbed ? !tab.shown : marks?.panel.open === false);
   useLayoutEffect(() => {
     if (closedWindow && panel.current?.contains(document.activeElement)) focusWindowButton(panel.current);
   }, [closedWindow]);
@@ -149,7 +152,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   const head = (
     <>
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
-      {windowed ? (
+      {tabbed ? <h2 ref={heading} tabIndex={-1} className="sr-only">Repères du poste</h2> : windowed ? (
         <div className={workspaceContent.windowHeader}>
           <WorkspaceWindowIcon icon={COUNT_MARKS_WINDOW_ICON} />
           <h2 ref={heading} tabIndex={-1}>Repères du poste</h2>
@@ -248,15 +251,17 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   );
   // As a window it shares its column with the others (no cap of its own), as tall as the member sizes it.
   return (
-    <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panel.open}
+    <section ref={panel} id={COUNT_MARKS_PANEL_ID} hidden={tabbed ? !tab.shown : !marks.panel.open}
+      {...(tabbed ? { role: "tabpanel", "aria-labelledby": tab.tabId, tabIndex: -1 } : { "aria-label": "Repères du poste" })}
       className={cn("flex flex-col border-t border-border bg-surface", !windowed && "max-h-[28rem] shrink-0", className)}
-      data-testid="reperes-panneau" {...(windowed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1, "data-workspace-window": "", ...link } : {})}>
+      data-testid="reperes-panneau" data-workspace-tabbed={tabbed ? "" : undefined}
+      {...(windowed && !tabbed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1, "data-workspace-window": "", ...link } : {})}>
       {/* A panel of its own (a sheet, a window) scrolls under its heading in a box of its own, clipped to its corners: the
           window's grip stands outside it, in the gap under the window, and the foot under that scroll, beside it. */}
       {head}
       {sheet ? <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", windowed ? "rounded-b-[inherit]" : "rounded-[inherit]")}>
         {content}</div> : content}
-      {windowed ? <WorkspaceWindowGrip sizeKey={COUNT_MARKS_PANEL_ID} title="Repères du poste" /> : null}
+      {windowed && !tabbed ? <WorkspaceWindowGrip sizeKey={COUNT_MARKS_PANEL_ID} title="Repères du poste" /> : null}
       <CountMarksDialogs marks={marks} numbers={numbers} fallbackFocus={() => panel.current?.querySelector<HTMLElement>(
         "[data-testid='reperes-gestes'] button") ?? panel.current?.querySelector<HTMLElement>("[data-testid='reperes-liste']")
         ?? heading.current} />

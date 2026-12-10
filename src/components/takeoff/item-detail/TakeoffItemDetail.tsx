@@ -64,11 +64,14 @@ import { useItemDetailWayBack } from "@/components/takeoff/item-detail/itemDetai
 import { ItemDetailActionsMenu } from "@/components/takeoff/item-detail/ItemDetailActionsMenu";
 import { ITEM_DETAIL_WINDOW_ICONS as ICONS } from "@/components/takeoff/item-detail/itemDetailWindowIcons";
 import { ItemDetailPosteWindow } from "@/components/takeoff/item-detail/ItemDetailPosteWindow";
+import {
+  DETAIL_PANELS, itemDetailEndZones, itemDetailWindows, ItemDetailWindowTabsScope, WINDOW_IDS,
+} from "@/components/takeoff/item-detail/ItemDetailEndColumn";
 import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
   ItemDetailKeys, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail,
-  PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey, type ItemDetailWindow,
+  PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { ReviewFindingsWindowContext, useReviewFindingsWindowValue } from "@/components/takeoff/item-detail/reviewFindingsWindow";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
@@ -253,17 +256,11 @@ const PLAN_READ_AGAIN_AFTER_MS = 1_000;
 const readers = new WeakMap<ItemDetailReader, number>();
 const identities = { next: 0 };
 /** The identity of a reader: the detail is rebuilt from nothing for another one. */
-/** The detail's panels the screen keeps the open state of: the queue of posts, the post itself, and what frames them
- *  (the review's ouvrages repérés and its frame, the quote's contribution). The tools' own panels are kept by their scopes. */
-const DETAIL_PANELS = ["postes", "poste", "findings", "recherche", "calques", "cadre", "apport"] as const;
 // Under 64rem, columns and sheets as before: the list open, what frames the review folded, the rest as the frame folds it.
 const NARROW_PANELS = { postes: true, findings: false, recherche: false, calques: false, cadre: false } as const;
 // From 64rem, windows against the end rail: the post at first, and the quote's contribution where the plan has one (the
 // only place to act on a plan already sent); the others one press away.
 const WINDOW_PANELS = { postes: false, poste: true, findings: false, recherche: false, calques: false, cadre: false, apport: true } as const;
-/** The windows' ids in the page, which their rail buttons name. */
-const WINDOW_IDS = { postes: "poste-detail-fenetre-postes", poste: "poste-detail-fenetre-poste", findings: "poste-detail-fenetre-ouvrages",
-  recherche: "poste-detail-fenetre-recherche", calques: "poste-detail-fenetre-calques", cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
 
 function readerIdentity(reader: ItemDetailReader) {
   const known = readers.get(reader);
@@ -1276,7 +1273,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   } : null;
 
   // The screen's panels, each one made once and laid out by the width: from 64rem every one is a window against the end
-  // rail, in the rail's order; under it, the list and the tools' panels in the start column, the post in the end one.
+  // rail, the list and the post one block, the others one zone of tabs (ItemDetailEndColumn); under it, the list and the
+  // tools' panels in the start column, the post in the end one.
   // Keyed, and kept by the frame (`keepPanels`): each one keeps its state across 64rem, whichever column it moves to.
   // « Nouveau poste »: the detail's one « Ajouter un poste » dialog, for a member who reviews, on a poste shown.
   const addPoste = canReview && !hideItem ? () => setPosteDialog(true) : null;
@@ -1338,7 +1336,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     </WorkspacePanel>
   ) : null;
   const postePanel = showItem && line ? (
-    <ItemDetailPosteWindow key="poste" id={WINDOW_IDS.poste} icon={ICONS.poste} control={panels.control("poste")} bodyClassName={styles.ownBody}>
+    <ItemDetailPosteWindow key="poste" id={WINDOW_IDS.poste} icon={ICONS.poste} control={panels.control("poste")} className={styles.posteWindow}
+      bodyClassName={styles.ownBody}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
           neverReadMessage={neverReadMessage}
@@ -1418,15 +1417,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     </WorkspacePanel>
   ) : null;
   const laid = (parts: ReactNode[]) => (parts.some(Boolean) ? parts : null);
-  // The windows' buttons, in the order the windows stack: each one only while its window exists for the item shown.
-  const toggles = (name: (typeof DETAIL_PANELS)[number]) => ({ id: WINDOW_IDS[name], open: panels.open[name] === true,
-    onToggle: () => panels.set(name, panels.open[name] !== true) });
-  const findingsCount = reviewFindingsCount ?? 0;
-  const contextWindows: ItemDetailWindow[] = [
-    ...(cadrePanel ? [{ ...toggles("cadre"), label: "Cadre de cette analyse", icon: ICONS.cadre }] : []),
-    ...(apportPanel ? [{ ...toggles("apport"), label: "Apport au devis", icon: ICONS.apport }] : []),
-  ];
-
   function renderWorkspace({ search: planSearch, pageCount, planAreasVerified, planAreasWrongCopy }: ItemPlanWorkspace) {
     const planAreas = planAreasVerified ? handPlan?.planAreas : undefined;
     const scopedHandTarget = !hasPlanAreas || planAreasVerified ? handTarget : null;
@@ -1434,15 +1424,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       <WorkspacePanel key="recherche" id={WINDOW_IDS.recherche} icon={ICONS.recherche} title="Rechercher dans le plan" control={panels.control("recherche")}
         count={planSearch.count}>{planSearch.panel}</WorkspacePanel>
     ) : null;
-    const mainWindows: ItemDetailWindow[] = [
-      ...(postesPanel ? [{ ...toggles("postes"), label: "Liste des postes", icon: ICONS.postes, badge: toDecide > 0 ? toDecide : undefined,
-        attention: toDecide > 0, detail: toDecide > 0 ? `${toDecide} à décider` : undefined }] : []),
-      ...(postePanel ? [{ ...toggles("poste"), label: "Poste sélectionné", icon: ICONS.poste, dot: posteTag?.variant === "warning",
-        detail: posteTag?.variant === "warning" ? posteTag.label : undefined }] : []),
-      ...(findingsPanel ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: ICONS.findings,
-        badge: findingsCount > 0 ? findingsCount : undefined, detail: findingsCount > 0 ? String(findingsCount) : undefined }] : []),
-      ...(searchPanel ? [{ ...toggles("recherche"), label: "Rechercher dans le plan", icon: ICONS.recherche, badge: planSearch.count }] : []),
-    ];
+    // The windows' rail buttons, and from 64rem the zone of tabs under the list and the poste (ItemDetailEndColumn).
+    const windows = itemDetailWindows(panels, { toDecide, posteWarning: posteTag?.variant === "warning" ? posteTag.label : null,
+      findings: reviewFindingsCount ?? 0, searchCount: planSearch.count, has: { postes: Boolean(postesPanel), poste: Boolean(postePanel),
+        findings: Boolean(findingsPanel), recherche: Boolean(searchPanel), calques: Boolean(calquesPanel), cadre: Boolean(cadrePanel),
+        apport: Boolean(apportPanel) } });
     return (
       <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
         onKeyDown={onPosteKey}>
@@ -1482,13 +1468,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               <ItemDetailKeys plan={plan} on={!narrow && !blocked} root={screen} onAction={onKeyAction} />
               </>}</WithItemPlan>
             <CountSymbolReviewReader className="flex min-h-0 flex-1 flex-col">
+            <ItemDetailWindowTabsScope on={!narrow} tools={showItem} windows={windows.tabs}>
               {/* The workspace stays from one item to the next, so the list keeps its scroll, the rails their focus and the
                   panels their folding; what shows one item (its marks, notes, evidence and tools) is keyed by it and starts afresh.
                   The plan's frame is not keyed by the item, so its page and view stay from one item to the next on the same
                   sheet. The marks' scope around it is keyed by the estimate shown: another estimate mounts the frame again,
                   and its hook (held by the plan host) follows the elements it is given, drawing the page on the new
                   canvas from the fitted view. */}
-              <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1" sizesKey="detail-poste"
+              <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1" sizesKey="detail-poste" endZones
                 canvas={<div ref={freeArea} className="absolute inset-0">
                   <WithItemPlan>{(plan) => <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
                     <>
@@ -1560,14 +1547,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 </> : null}
                 topEnd={shownTrail ? <ItemDetailPlanOnlyTrail items={shownTrail} /> : null}
                 start={narrow ? <>{postesPanel}{findingsPanel}{searchPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
-                end={laid(narrow ? [postePanel, apportPanel]
-                  : [postesPanel, postePanel, findingsPanel, searchPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
+                end={narrow ? laid([postePanel, apportPanel]) : itemDetailEndZones({ postes: postesPanel, poste: postePanel,
+                  shown: Boolean((postesPanel && panels.open.postes) || (postePanel && panels.open.poste)),
+                  tabs: [findingsPanel, handPanel, marksPanel, searchPanel, calquesPanel, cadrePanel, apportPanel] })}
                 startRail={<WithItemPlan>{(plan) => <ItemDetailPlanRail plan={plan} shown={showItem}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan>}
-                endRail={mainWindows.length || contextWindows.length || showItem
-                  ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows}
+                endRail={windows.main.length || windows.context.length || showItem
+                  ? <ItemDetailWindowsRail main={windows.main} tools={showItem} calques={windows.calques} context={windows.context}
                     actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} />, send: analysis ? reviewAction?.("rail") : null,
                       steps: blocked || hideItem || !position ? null : { ...position, previous: position.index > 0,
                         next: position.index + 1 < (analysis ? navigationTotal : position.total), onStep: (step) => void move(step) } }} /> : null}
@@ -1576,6 +1564,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={<ItemDetailActionsMenu shown roomHref={roomHref} surfaceHref={surfaceHref} />} />}</WithItemPlan> : null} />
+            </ItemDetailWindowTabsScope>
             </CountSymbolReviewReader>
               </PlanLayersScope>
               {showItem ? <PlanPickWindows trace={!hasPlanAreas} projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}

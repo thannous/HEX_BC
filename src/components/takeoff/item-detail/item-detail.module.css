@@ -205,15 +205,58 @@
   display: none;
 }
 
-/* A list in a panel scrolls alone; its rows are the frame's 36 px rows. */
-/* « Liste des postes » as a window of the end column (from 64rem): at most 60 % of the workspace's height, a third
-   shorter than the whole column it took before, so the windows under it get the room; its list scrolls inside. A height
-   the member drags with its grip stands. Under 64rem nothing changes. */
-@container (width >= 64rem) {
-  .postesWindow[data-workspace-window]:not([data-workspace-sized]) {
-    max-block-size: 60cqb;
-  }
+/* The end column from 64rem (ItemDetailEndColumn, Workspace `endZones`): « Liste des postes » and « Poste sélectionné »
+   are one block, three quarters of the column, the list about 40 % of it (a third shorter than the column it took
+   before) and the poste 60 %; the zone of tabs takes the last quarter. Each part keeps a readable minimum: the list a few
+   rows, the poste its heading, figures, reading line and tools, the tabs their row and a few lines; below the sum the
+   column scrolls. A height the member drags with a grip stands. Under 64rem none of it applies. */
+.postesWindow {
+  --workspace-zone-share: 40;
+  --workspace-zone-min-block-size: 10rem;
 }
+
+.posteWindow {
+  --workspace-zone-share: 60;
+  --workspace-zone-min-block-size: 15rem;
+}
+
+.posteDock {
+  --workspace-zone-share: 75;
+  --workspace-zone-min-block-size: calc(25rem + 2 * var(--border-width-thin));
+}
+
+.posteDock:not(:has(.postesWindow:not([hidden]))) {
+  --workspace-zone-min-block-size: calc(15rem + 2 * var(--border-width-thin));
+}
+
+.posteDock:not(:has(.posteWindow:not([hidden]))) {
+  --workspace-zone-min-block-size: calc(10rem + 2 * var(--border-width-thin));
+}
+
+.tabsZone {
+  --workspace-zone-share: 25;
+  --workspace-zone-min-block-size: 11.25rem;
+}
+
+/* The ink line from the row chosen to the poste docked under the list (ItemDetailEndColumn): in the list's gutter,
+   placed by the screen. */
+.posteConnector {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--poste-connector-top, 0);
+  inset-inline-start: calc(var(--poste-connector-left, 0px) - var(--space-1));
+  inline-size: 2px;
+  block-size: var(--poste-connector-height, 0);
+  border-radius: var(--radius-pill);
+  background: var(--foreground);
+  pointer-events: none;
+}
+
+.posteConnector[hidden] {
+  display: none;
+}
+
+/* A list in a panel scrolls alone; its rows are the frame's 36 px rows. */
 
 .postes {
   margin: 0;

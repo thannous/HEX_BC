@@ -238,6 +238,14 @@ export type WorkspaceProps = {
    *  that the canvas between the columns keeps less than a third of the workspace. A column of windows (`endRail`)
    *  has its separator without it, its width kept by the frame. */
   endResize?: WorkspaceEndResize;
+  /**
+   * From 64rem, a column of windows (`endRail`) laid in zones: the column takes the workspace's height and its parts
+   * share it, each by its `--workspace-zone-share` (1 by default), never below its `--workspace-zone-min-block-size`
+   * (its heading by default); when their minimums do not fit, the column scrolls rather than squeezing them, and a
+   * rail button brings the window it opens into view. A part a grip sized keeps its height. Groups of windows
+   * (WorkspaceWindowDock, WorkspaceWindowTabs) are parts of their own. Without it, the column is as tall as its windows.
+   */
+  endZones?: boolean;
   /** Names the screen for the sizes the member gives its windows (the column's width), kept in this browser:
    *  « detail-poste ». Without it they last as long as the frame. Each window's height is kept under its own id. */
   sizesKey?: string;
@@ -279,8 +287,8 @@ export type WorkspaceProps = {
  * left keeps its state, so coming back is exact. It starts off on every mount: only the member's gesture turns it on.
  */
 export function Workspace({
-  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, sizesKey, planOnly: offersPlanOnly = true, startRail,
-  endRail, onNarrowChange, keepPanels = false, className,
+  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, endZones = false, sizesKey, planOnly: offersPlanOnly = true,
+  startRail, endRail, onNarrowChange, keepPanels = false, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const keptHosts = useWorkspaceKeptHosts(keepPanels);
@@ -333,18 +341,26 @@ export function Workspace({
       {keptHosts ? null : start}
     </div>
   ) : null;
+  // A column laid in zones scrolls: its separator stands beside it, in a room of its own over the same cell, or the
+  // scroll would clip it.
+  const zones = endZones && showsEndRail;
+  const columnGrip = resizable && endWidth !== null ? (
+    <WorkspaceResizeGrip axis="inline" grows={-1} label={resizable.label} value={endWidth} min={resizable.min} max={endMax}
+      onCommit={resizable.onChange} />
+  ) : windowsWidth ? (
+    <WorkspaceResizeGrip axis="inline" grows={-1} label="Largeur des fenêtres" value={windowsWidth.value} min={windowsWidth.min}
+      max={windowsWidth.max} automatic={windowsWidth.chosen === null} onPreview={windowsWidth.preview}
+      onRevert={windowsWidth.revert} onCommit={windowsWidth.commit} onReset={windowsWidth.reset} />
+  ) : null;
   const endSlot = end ? (
-    <div ref={endSlotRef} className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}>
-      {resizable && endWidth !== null ? (
-        <WorkspaceResizeGrip axis="inline" grows={-1} label={resizable.label} value={endWidth} min={resizable.min} max={endMax}
-          onCommit={resizable.onChange} />
-      ) : windowsWidth ? (
-        <WorkspaceResizeGrip axis="inline" grows={-1} label="Largeur des fenêtres" value={windowsWidth.value} min={windowsWidth.min}
-          max={windowsWidth.max} automatic={windowsWidth.chosen === null} onPreview={windowsWidth.preview}
-          onRevert={windowsWidth.revert} onCommit={windowsWidth.commit} onReset={windowsWidth.reset} />
-      ) : null}
+    <div ref={endSlotRef} className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}
+      data-workspace-zones={zones ? "" : undefined}>
+      {zones ? null : columnGrip}
       {keptHosts ? null : end}
     </div>
+  ) : null;
+  const endGripRoom = end && zones && columnGrip ? (
+    <div className={styles.endGripRoom} data-workspace-end-grip="" hidden={planOnly}>{columnGrip}</div>
   ) : null;
   // Kept panels stand where the slots stand in the frame, after them and before the bottom slot and the assistant: their
   // effects run when the slots' own would.
@@ -394,7 +410,7 @@ export function Workspace({
       {notice}
     </div>
   ) : null,
-  startSlot, endSlot, ...(keptPanels ? [keptPanels] : []), bottomSlot, assistantSlot);
+  startSlot, endSlot, endGripRoom, ...(keptPanels ? [keptPanels] : []), bottomSlot, assistantSlot);
   return (
     <WorkspaceContext.Provider value={context}>
       <WorkspaceWindowLinkScope>

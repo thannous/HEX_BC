@@ -1482,3 +1482,267 @@ a.tab {
       inset-block 120ms ease;
   }
 }
+
+/* ---------- a column of windows laid in zones (Workspace `endZones`), from 64rem ----------
+   The column takes the workspace's height and its parts share it, each by its --workspace-zone-share above its
+   --workspace-zone-min-block-size; when the minimums do not fit, the column scrolls rather than squeezing them. A part
+   a grip sized keeps its height. The column bleeds into the gap around it, so the windows' shadows, the linked ring and
+   the grips under the windows are not cut by its scroll; its separator stands beside it, in a room of its own. */
+.endGripRoom {
+  display: none;
+}
+
+@container (width >= 64rem) {
+  .end[data-workspace-zones] {
+    box-sizing: content-box;
+    align-self: stretch;
+    max-block-size: none;
+    margin: calc(-1 * var(--workspace-inset));
+    padding: var(--workspace-inset);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    pointer-events: auto;
+  }
+
+  .end[data-workspace-zones] > *,
+  .end[data-workspace-zones] > :where([data-workspace-kept]) > * {
+    flex: var(--workspace-zone-share, 1) 1 0px;
+    min-block-size: var(--workspace-zone-min-block-size,
+      calc(var(--workspace-panel-heading-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin)));
+  }
+
+  .end[data-workspace-zones] > [data-workspace-sized],
+  .end[data-workspace-zones] > :where([data-workspace-kept]) > [data-workspace-sized] {
+    flex: 0 1 var(--workspace-window-block-size);
+  }
+
+  .endGripRoom {
+    position: relative;
+    display: block;
+    grid-area: end;
+    align-self: stretch;
+    inline-size: var(--workspace-end-size, var(--workspace-panel-width-end));
+    pointer-events: none;
+  }
+
+  .endGripRoom > * {
+    pointer-events: auto;
+  }
+
+  .endGripRoom[hidden],
+  .overlay[data-workspace-rails] > .end:not(:has(> :not([hidden], [data-workspace-grip], :where([data-workspace-kept])), > :where([data-workspace-kept]) > :not([hidden], [data-workspace-grip]))) + .endGripRoom {
+    display: none;
+  }
+}
+
+@container (64rem <= width < 80rem) {
+  .endGripRoom {
+    inline-size: var(--workspace-end-size, var(--workspace-panel-width-end-compact));
+  }
+}
+
+/* ---------- groups of windows (WorkspaceWindowDock, WorkspaceWindowTabs) ---------- */
+
+/* Where a group's windows stand, each in its kept box: a column of the group's height. */
+.windowGroupBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/* Windows docked one under the other in a single frame: the frame is the dock's, the windows share its height. */
+.windowDock {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-md);
+  color: var(--foreground);
+}
+
+.windowDock[hidden] {
+  display: none;
+}
+
+.windowDock > .windowGroupBody {
+  overflow: hidden;
+  border-radius: calc(var(--radius-card) - var(--border-width-thin));
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window],
+.windowDock > .windowGroupBody > :where([data-workspace-kept]) > [data-workspace-window] {
+  position: relative;
+  flex: var(--workspace-zone-share, 1) 1 0px;
+  min-block-size: var(--workspace-zone-min-block-size,
+    calc(var(--workspace-panel-heading-block-size) + 2 * var(--space-1)));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window][data-workspace-sized],
+.windowDock > .windowGroupBody > :where([data-workspace-kept]) > [data-workspace-window][data-workspace-sized] {
+  flex: 0 1 var(--workspace-window-block-size);
+}
+
+/* A window's grip inside the dock straddles the hairline under it. */
+.windowDock > .windowGroupBody [data-workspace-window] > [data-workspace-grip] {
+  inset-block-start: calc(100% - var(--workspace-inset) / 2);
+}
+
+/* Linked to its rail button, a docked window is drawn round inside the frame. */
+.windowDock > .windowGroupBody > [data-workspace-window][data-workspace-linked],
+.windowDock > .windowGroupBody > :where([data-workspace-kept]) > [data-workspace-window][data-workspace-linked] {
+  outline: 2px solid var(--foreground);
+  outline-offset: -2px;
+}
+
+/* A window docked under a window shown: a hairline, and a slim heading row that keeps its actions and its cross, its
+   title read, not shown. */
+.windowDock > .windowGroupBody > [data-workspace-window]:not([hidden]) ~ [data-workspace-window],
+.windowDock > .windowGroupBody > :where([data-workspace-kept]):has(> [data-workspace-window]:not([hidden])) ~ :where([data-workspace-kept]) > [data-workspace-window] {
+  border-block-start: var(--border-width-thin) solid var(--border);
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window]:not([hidden]) ~ [data-workspace-window] .panelHeader,
+.windowDock > .windowGroupBody > :where([data-workspace-kept]):has(> [data-workspace-window]:not([hidden])) ~ :where([data-workspace-kept]) > [data-workspace-window] .panelHeader {
+  padding-block: 0;
+  background: none;
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window]:not([hidden]) ~ [data-workspace-window] .panelHeader > .windowIcon,
+.windowDock > .windowGroupBody > :where([data-workspace-kept]):has(> [data-workspace-window]:not([hidden])) ~ :where([data-workspace-kept]) > [data-workspace-window] .panelHeader > .windowIcon {
+  display: none;
+}
+
+.windowDock > .windowGroupBody > [data-workspace-window]:not([hidden]) ~ [data-workspace-window] .windowTitle,
+.windowDock > .windowGroupBody > :where([data-workspace-kept]):has(> [data-workspace-window]:not([hidden])) ~ :where([data-workspace-kept]) > [data-workspace-window] .windowTitle,
+[data-workspace-tabbed] > .panelClip > .panelHeader :is(.panelTitle, .panelChevron),
+[data-workspace-tabbed] > .panelClip > .panelHeader > .panelCount,
+[data-workspace-tabbed] > .panelClip > .panelHeader:not([data-actions]) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  min-block-size: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* One zone for several windows, one shown under a row of tabs. */
+.windowTabs[hidden] {
+  display: none;
+}
+
+.windowTabsHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--workspace-heading-band);
+  border-block-end: var(--border-width-thin) solid var(--border);
+}
+
+.windowTabList {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.windowTab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--workspace-panel-heading-block-size);
+  padding-inline: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.windowTab:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.windowTab[aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 var(--border-width-thin) var(--border);
+  color: var(--foreground);
+}
+
+.windowTab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.windowTabBadge {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--workspace-rail-badge-size);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--secondary);
+  color: var(--foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-dense);
+}
+
+.windowTabBadge[data-attention] {
+  background: var(--warning-subtle);
+  box-shadow: inset 0 0 0 var(--border-width-thin) var(--warning-border);
+  color: var(--warning);
+}
+
+/* The window shown is the zone's whole body: no frame of its own (the zone's), its own scroll inside. Doubled: it
+   outweighs a window's own frame class. */
+.windowTabs .windowGroupBody > [role="tabpanel"],
+.windowTabs .windowGroupBody > :where([data-workspace-kept]) > [role="tabpanel"] {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.windowTabs .windowGroupBody > [role="tabpanel"][hidden],
+.windowTabs .windowGroupBody > :where([data-workspace-kept]) > [role="tabpanel"][hidden] {
+  display: none;
+}
+
+/* A tab's panel keeps its actions in a slim row, its title read in the tab. */
+[data-workspace-tabbed] > .panelClip > .panelHeader {
+  padding-block: 0;
+  background: none;
+}
+
+[data-workspace-tabbed] > .panelClip > .panelHeader:not([data-actions]) + * {
+  border-block-start: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .windowTab {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+}

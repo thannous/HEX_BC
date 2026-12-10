@@ -1355,7 +1355,8 @@ describe("the counted marks of the item", () => {
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2 }));
     await settle();
     const tool = screen.getByRole("button", { name: "Repères du poste" });
-    const panel = () => screen.getByLabelText("Repères du poste", { selector: "section" });
+    // From 64rem the panel is a tab of the end column's shared zone, named by its tab.
+    const panel = () => screen.getByRole("tabpanel", { name: "Repères du poste", hidden: true });
     expect(tool).toHaveAttribute("aria-controls", panel().id);
     expect(tool).not.toHaveAttribute("aria-pressed");
     expect(tool).toHaveAttribute("aria-expanded", "false");
@@ -1734,11 +1735,11 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     expect(works).toHaveAccessibleDescription("10");
     fireEvent.click(works);
     expect(works).toHaveAttribute("aria-expanded", "true");
-    expect(works).toHaveAttribute("aria-controls", screen.getByRole("region", { name: "Autres ouvrages repérés" }).id);
+    expect(works).toHaveAttribute("aria-controls", screen.getByRole("tabpanel", { name: "Autres ouvrages repérés" }).id);
     expect(screen.getAllByText(/^Ouvrage fictif/)).toHaveLength(10);
     expect(list()).toBeVisible();
     expect(screen.getByRole("button", { name: "Liste des postes" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("region", { name: "Autres ouvrages repérés" })).toBeVisible();
+    expect(screen.getByRole("tabpanel", { name: "Autres ouvrages repérés" })).toBeVisible();
     list().focus();
     fireEvent.click(within(list()).getByRole("option", { name: /WC suspendu/ }));
     await settle();
@@ -2293,10 +2294,10 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       open(address({}));
       await settle();
       // The panels the side slots hold, by their name: what each slot lays out (a panel the frame keeps is in a box of
-      // its own, which lays out as nothing), its column's separator aside.
+      // its own, which lays out as nothing, and a zone of the end column holds such boxes), its column's separator aside.
       const panels = (side?: "start" | "end") => new Map((side ? [side] : ["start", "end"]).flatMap((name) => [
         ...document.querySelectorAll<HTMLElement>(`[data-workspace-slot="${name}"] > :not([data-workspace-kept], [role="separator"]),
-          [data-workspace-slot="${name}"] > [data-workspace-kept] > *`)])
+          [data-workspace-slot="${name}"] [data-workspace-kept] > :not([data-workspace-group])`)])
         .map((part) => [part.querySelector("h2, h3")?.textContent ?? part.getAttribute("aria-label") ?? part.id, part]));
       const before = panels();
       expect([...before.keys()]).toEqual(expect.arrayContaining(["Liste des postes", "Poste sélectionné", "Repères du poste", "Calques du plan"]));
@@ -2529,7 +2530,7 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(apport).toHaveAttribute("aria-expanded", "true");
     expect(rail("Fenêtres").getByRole("button", { name: "Poste sélectionné" })).toHaveAttribute("aria-expanded", "true");
     expect(rail("Fenêtres").getByRole("button", { name: "Liste des postes" })).toHaveAttribute("aria-expanded", "false");
-    const region = screen.getByRole("region", { name: "Apport au devis" });
+    const region = screen.getByRole("tabpanel", { name: "Apport au devis" });
     expect(region).toBeVisible();
     expect(document.getElementById(apport.getAttribute("aria-controls")!)).toBe(region);
     // The member may close it: it leaves no trace, and its button opens it again.
@@ -3187,7 +3188,7 @@ describe("TakeoffItemDetail, every tool in the analysis perimeter", () => {
     await settle();
     const apport = await waitFor(() => rail("Fenêtres").getByRole("button", { name: "Apport au devis" }));
     expect(apport).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("region", { name: "Apport au devis" })).toBeVisible();
+    expect(screen.getByRole("tabpanel", { name: "Apport au devis" })).toBeVisible();
   });
 
   it("offers the workshop's room tool on the analysis's current reading", async () => {

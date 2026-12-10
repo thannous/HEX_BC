@@ -27,28 +27,45 @@ export function workspaceSlotOf(part: Element): Element | null {
   return parent?.hasAttribute(WORKSPACE_KEPT_ATTRIBUTE) ? parent.parentElement : parent;
 }
 
-/** A panel of a side slot, by the key the screen gives it: the same key is the same panel, wherever it is laid. */
-export type WorkspaceKeptPart = { key: string; node: React.ReactNode };
+/** On the box inside a group of windows (WorkspaceWindowDock, WorkspaceWindowTabs) where its windows stand: a kept
+ *  panel given inside the group is laid there, in its own box, rather than in the slot. */
+export const WORKSPACE_GROUP_BODY_ATTRIBUTE = "data-workspace-group-body";
+
+/** Whether an element's type is a group of windows: its windows are kept panels of their own, laid in its body. */
+function isWindowGroup(type: unknown): boolean {
+  return typeof type === "function" && (type as { workspaceWindowGroup?: boolean }).workspaceWindowGroup === true;
+}
+
+/** A panel of a side slot, by the key the screen gives it: the same key is the same panel, wherever it is laid. `group`:
+ *  the key of the group of windows it stands in, if any. */
+export type WorkspaceKeptPart = { key: string; node: React.ReactNode; group?: string };
 
 /**
  * What a side slot holds, as kept panels: its keyed elements, an array or a fragment without a key opened (a screen
  * hands `<>{a}{b}</>` or `[a, b]`), nothing (null, false) left out. A part without a key is kept by its place in its
- * slot only: given to the other slot, it is another panel there.
+ * slot only: given to the other slot, it is another panel there. A group of windows is a part drawn without its
+ * windows, and each of its windows a part of its own, laid in the group's body: a window the screen gives inside a group
+ * on one side of 64rem and alone in a slot on the other is never mounted again.
  */
 export function workspaceKeptParts(node: React.ReactNode, slot: "start" | "end"): WorkspaceKeptPart[] {
   const parts: WorkspaceKeptPart[] = [];
-  const walk = (child: React.ReactNode) => {
+  const walk = (child: React.ReactNode, group?: string) => {
     if (child === null || child === undefined || typeof child === "boolean") return;
     if (Array.isArray(child)) {
-      child.forEach(walk);
+      child.forEach((each) => walk(each, group));
       return;
     }
     if (React.isValidElement<{ children?: React.ReactNode }>(child) && child.type === React.Fragment && child.key === null) {
-      walk(child.props.children);
+      walk(child.props.children, group);
       return;
     }
     const key = React.isValidElement(child) && child.key !== null ? `panel:${child.key}` : `${slot}:${parts.length}`;
-    parts.push({ key, node: child });
+    if (!group && React.isValidElement<{ children?: React.ReactNode }>(child) && isWindowGroup(child.type)) {
+      parts.push({ key, node: React.cloneElement(child, { children: null }) });
+      walk(child.props.children, key);
+      return;
+    }
+    parts.push(group ? { key, node: child, group } : { key, node: child });
   };
   walk(node);
   return parts;
@@ -120,6 +137,8 @@ type PlacerProps = {
   /** The keys of each side slot's panels, in the order the slot shows them. */
   start: string[];
   end: string[];
+  /** The group of windows each panel given inside one stands in, by the panel's key. */
+  groups: ReadonlyMap<string, string>;
   /** Whether each side slot is rendered after this commit; and the frame's root, where a box waits while its slot goes. */
   startShown: boolean;
   endShown: boolean;
@@ -148,8 +167,16 @@ class WorkspaceKeptPlacer extends React.Component<PlacerProps> {
       this.props.startShown ? null : this.props.slots.start.current,
       this.props.endShown ? null : this.props.slots.end.current,
     ];
-    for (const host of this.props.hosts.values()) {
-      if (host.parentElement && going.includes(host.parentElement as HTMLDivElement)) move(root, host, null, this.saved);
+    const { hosts, groups } = this.props;
+    for (const [key, host] of hosts) {
+      const parent = host.parentElement;
+      if (!parent) continue;
+      if (going.includes(parent as HTMLDivElement)) move(root, host, null, this.saved);
+      // A window leaving its group, or whose group leaves: out first, before React takes the group out with it.
+      else if (parent.hasAttribute(WORKSPACE_GROUP_BODY_ATTRIBUTE)) {
+        const group = parent.closest(`[${WORKSPACE_KEPT_ATTRIBUTE}]`);
+        if (!group || hosts.get(groups.get(key) ?? "") !== group) move(root, host, null, this.saved);
+      }
     }
     return null;
   }
@@ -163,7 +190,7 @@ class WorkspaceKeptPlacer extends React.Component<PlacerProps> {
   }
 
   private place() {
-    const { hosts, start, end, slots } = this.props;
+    const { hosts, start, end, slots, groups } = this.props;
     const wanted = new Set([...start, ...end]);
     for (const [key, host] of hosts) {
       if (wanted.has(key)) continue;
@@ -172,26 +199,41 @@ class WorkspaceKeptPlacer extends React.Component<PlacerProps> {
     }
     for (const [slot, keys] of [[slots.start.current, start], [slots.end.current, end]] as const) {
       if (!slot) continue;
-      const boxes = keys.flatMap((key) => hosts.get(key) ?? []);
-      const mine = new Set<Element>(boxes);
-      // The slot's own parts first, then the boxes: as the slot held them before panels were kept. A box of the other
-      // slot still here is passed over; it leaves when that slot is laid.
-      const ordered = [...[...slot.children].filter((child) => !child.hasAttribute(WORKSPACE_KEPT_ATTRIBUTE)), ...boxes];
-      const passOver = (node: Element | null) => {
-        let next = node;
-        while (next && next.hasAttribute(WORKSPACE_KEPT_ATTRIBUTE) && !mine.has(next)) next = next.nextElementSibling;
-        return next;
-      };
-      // Each part where it belongs, from the first: only what is out of place moves (the separator React added last
-      // goes back before the boxes, rather than every box after it).
-      let previous: Element | null = null;
-      for (const node of ordered) {
-        const there = passOver(previous ? previous.nextElementSibling : slot.firstElementChild);
-        if (there !== node) move(slot, node, there, this.saved);
-        previous = node;
-      }
+      // A window of a group is laid in its group's body, below.
+      this.lay(slot, keys.filter((key) => !groups.has(key)).flatMap((key) => hosts.get(key) ?? []));
+    }
+    const members = new Map<string, HTMLElement[]>();
+    for (const key of [...start, ...end]) {
+      const group = groups.get(key);
+      const box = hosts.get(key);
+      if (group && box) members.set(group, [...members.get(group) ?? [], box]);
+    }
+    for (const [group, boxes] of members) {
+      const body = hosts.get(group)?.querySelector(`[${WORKSPACE_GROUP_BODY_ATTRIBUTE}]`);
+      if (body) this.lay(body, boxes);
     }
     restore(this.saved);
+  }
+
+  /** Lays `boxes` in `parent` in this order, after its own parts (the column's separator). */
+  private lay(parent: Element, boxes: HTMLElement[]) {
+    const mine = new Set<Element>(boxes);
+    // The slot's own parts first, then the boxes: as the slot held them before panels were kept. A box of the other
+    // slot still here is passed over; it leaves when that slot is laid.
+    const ordered = [...[...parent.children].filter((child) => !child.hasAttribute(WORKSPACE_KEPT_ATTRIBUTE)), ...boxes];
+    const passOver = (node: Element | null) => {
+      let next = node;
+      while (next && next.hasAttribute(WORKSPACE_KEPT_ATTRIBUTE) && !mine.has(next)) next = next.nextElementSibling;
+      return next;
+    };
+    // Each part where it belongs, from the first: only what is out of place moves (the separator React added last
+    // goes back before the boxes, rather than every box after it).
+    let previous: Element | null = null;
+    for (const node of ordered) {
+      const there = passOver(previous ? previous.nextElementSibling : parent.firstElementChild);
+      if (there !== node) move(parent, node, there, this.saved);
+      previous = node;
+    }
   }
 
   override render() {
@@ -248,7 +290,7 @@ function uniqueParts(start: WorkspaceKeptPart[], end: WorkspaceKeptPart[]) {
  * with the panels in their slots, so the sheet rules among panels never used (registration order) are the same. A portal
  * that only changes place among the others inserts nothing into its box.
  */
-export function WorkspaceKeptPanels({ hosts, start, end, ...placement }: Omit<PlacerProps, "start" | "end"> & {
+export function WorkspaceKeptPanels({ hosts, start, end, ...placement }: Omit<PlacerProps, "start" | "end" | "groups"> & {
   start: WorkspaceKeptPart[]; end: WorkspaceKeptPart[];
 }) {
   const [startParts, endParts] = uniqueParts(start, end);
@@ -262,10 +304,11 @@ export function WorkspaceKeptPanels({ hosts, start, end, ...placement }: Omit<Pl
     }
     return box;
   };
+  const groups = new Map([...startParts, ...endParts].flatMap((part) => (part.group ? [[part.key, part.group] as const] : [])));
   return (
     <>
       <WorkspaceKeptPlacer hosts={hosts} start={startParts.map((part) => part.key)} end={endParts.map((part) => part.key)}
-        {...placement} />
+        groups={groups} {...placement} />
       {[...startParts, ...endParts].map((part) => createPortal(part.node, host(part.key), part.key))}
     </>
   );

@@ -3,13 +3,18 @@ export {
   type WorkspaceEndResize, type WorkspaceProps,
 } from "./Workspace";
 export {
-  WORKSPACE_KEPT_ATTRIBUTE, workspaceSlotOf, workspaceSlotPartSelector, workspaceSlotParts,
+  WORKSPACE_GROUP_BODY_ATTRIBUTE, WORKSPACE_KEPT_ATTRIBUTE, workspaceSlotOf, workspaceSlotPartSelector, workspaceSlotParts,
 } from "./WorkspaceKeptPanels";
 export { WORKSPACE_RESIZING_ATTRIBUTE, WorkspaceResizeGrip, WorkspaceWindowGrip } from "./WorkspaceResizeGrip";
 export {
   focusWindowButton, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceWindowClose, WorkspaceWindowIcon,
 } from "./WorkspaceRail";
 export { useWorkspaceWindowLink, WORKSPACE_LINKED_ATTRIBUTE } from "./WorkspaceWindowLink";
+export { WorkspaceWindowDock, WorkspaceWindowTabs } from "./WorkspaceWindowGroups";
+export {
+  revealWorkspaceWindow, useWorkspaceWindowTab, useWorkspaceWindowTabs, WorkspaceWindowTabsContext, workspaceWindowTabId,
+  type WorkspaceWindowTab, type WorkspaceWindowTabsState,
+} from "./workspaceWindowTabs";
 export { bareKeyMayDecide } from "./bareKey";
 export { WorkspaceCanvasBar, WorkspaceCanvasBarButton } from "./WorkspaceCanvasBar";
 export { workspaceContent } from "./WorkspaceContent";

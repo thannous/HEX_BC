@@ -13,7 +13,9 @@ import { WorkspacePanel, type WorkspacePanelControl } from "@/components/workspa
  * evidence pane lays into `infoSlot`) and « Actions du poste » (⋯), the one-off actions of the poste that the parts inside
  * the window offer (usePosteMenuEntry): « Mesurer ce poste », « Aller à la page de la preuve », « Supprimer ce poste ».
  * Each one stands in the menu while the part that offers it is in the window, under that part's own rule; none offered,
- * no ⋯. Outside the window, each part keeps its own button.
+ * no ⋯. Outside the window, each part keeps its own button. From 64rem it is docked under « Liste des postes », one block
+ * (ItemDetailEndColumn): its heading is then a slim row of ⓘ, ⋯ and its cross, its title read, and the block's grip
+ * gives it its height (`resizable` false).
  */
 
 /** The menu's actions, in the order the menu lists them. */
@@ -73,8 +75,8 @@ function PosteActionsMenu({ entries }: { entries: readonly PosteMenuEntry[] }) {
   );
 }
 
-export function ItemDetailPosteWindow({ id, icon, control, bodyClassName, children }: {
-  id: string; control: WorkspacePanelControl; bodyClassName?: string; children: ReactNode;
+export function ItemDetailPosteWindow({ id, icon, control, className, bodyClassName, children }: {
+  id: string; control: WorkspacePanelControl; className?: string; bodyClassName?: string; children: ReactNode;
   /** As a window, the icon of its rail button (ITEM_DETAIL_WINDOW_ICONS). */
   icon?: ReactNode;
 }) {
@@ -88,7 +90,8 @@ export function ItemDetailPosteWindow({ id, icon, control, bodyClassName, childr
   const shown = ORDER.flatMap((name) => entries.filter((entry) => entry.id === name));
   return (
     <PosteWindowContext.Provider value={value}>
-      <WorkspacePanel id={id} icon={icon} title="Poste sélectionné" control={control} bodyClassName={bodyClassName}
+      <WorkspacePanel id={id} icon={icon} title="Poste sélectionné" control={control} className={className} bodyClassName={bodyClassName}
+        resizable={false}
         actions={<>
           <span ref={setInfoSlot} className="contents" />
           {shown.length ? <PosteActionsMenu entries={shown} /> : null}

@@ -14,6 +14,7 @@ import { focusWindowButton, WorkspaceWindowClose, WorkspaceWindowIcon } from "./
 import { useWorkspaceWindowLink } from "./WorkspaceWindowLink";
 import { WorkspaceWindowGrip } from "./WorkspaceResizeGrip";
 import type { WorkspacePanelControl } from "./useWorkspacePanels";
+import { useWorkspaceWindowTab } from "./workspaceWindowTabs";
 import styles from "./workspace.module.css";
 
 export type WorkspacePanelProps = {
@@ -47,6 +48,8 @@ export type WorkspacePanelProps = {
   /** A count beside the title, « 2 / 4 »: it describes the collapse button without renaming it. When the count
    *  is part of what the title says, put it in `title` instead. */
   count?: React.ReactNode;
+  /** As a window, a grip along its foot sizes it; false for a window whose height its group gives (WorkspaceWindowDock). */
+  resizable?: boolean;
   /** Pinned under the scrolling body and shown only while the panel is open: a decision bar, previous / next. */
   footer?: React.ReactNode;
   headingLevel?: 2 | 3;
@@ -113,6 +116,8 @@ function useStoredCollapsed(key: string | undefined): boolean | null {
  * a title with a cross, its rail button (WorkspaceRailWindow) is its disclosure, and closed it leaves the screen whole,
  * no heading kept over the plan; still mounted, as when collapsed. A grip along its foot gives it the height the member
  * drags, kept in this browser under its `id`. Hovered, a window is linked to its rail button (WorkspaceWindowLink).
+ * In a zone of tabs (WorkspaceWindowTabs, from 64rem), the window is its tab's panel: shown while its tab is, without
+ * frame, grip or cross (the zone's), its heading read, not shown, and its `actions` in a slim row.
  */
 export function WorkspacePanel({
   title,
@@ -127,6 +132,7 @@ export function WorkspacePanel({
   actions,
   count,
   footer,
+  resizable = true,
   headingLevel = 2,
   landmark = "region",
   className,
@@ -209,7 +215,9 @@ export function WorkspacePanel({
   });
   // A window closed under the focus (by the screen, or a key): the focus goes to its button in the rail, never to a
   // part no longer shown.
-  const closedWindow = windowed && isCollapsed;
+  const tab = useWorkspaceWindowTab(id);
+  const tabbed = windowed && tab !== null;
+  const closedWindow = windowed && (tabbed ? !tab.shown : isCollapsed);
   const link = useWorkspaceWindowLink();
   React.useLayoutEffect(() => {
     const panel = panelRef.current;
@@ -221,12 +229,13 @@ export function WorkspacePanel({
       open={!isCollapsed}
       onOpenChange={onOpenChange}
       disabled={Boolean(locked)}
-      render={landmark === "complementary" ? <aside /> : <section />}
+      render={tabbed ? <section role="tabpanel" /> : landmark === "complementary" ? <aside /> : <section />}
       ref={panelRef}
       id={id}
-      aria-labelledby={headingId}
+      aria-labelledby={tabbed ? tab.tabId : headingId}
       data-workspace-panel={panelKey}
-      data-workspace-window={windowed ? "" : undefined}
+      data-workspace-window={windowed && !tabbed ? "" : undefined}
+      data-workspace-tabbed={tabbed ? "" : undefined}
       onKeyDown={closeOnEscape ? (event) => {
         if (event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement || locked || isCollapsed) return;
         event.stopPropagation();
@@ -237,13 +246,13 @@ export function WorkspacePanel({
       tabIndex={-1}
       onPointerDownCapture={touch}
       onFocusCapture={focusTouch}
-      {...(windowed ? link : null)}
+      {...(windowed && !tabbed ? link : null)}
       className={cn(styles.panel, className)}
-      {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}
+      {...(tabbed ? null : { [WORKSPACE_PANE_ATTRIBUTE]: "" })}
     >
       <div className={styles.panelClip}>
-        <div className={styles.panelHeader}>
-          {windowed && icon ? <WorkspaceWindowIcon icon={icon} /> : null}
+        <div className={styles.panelHeader} data-actions={actions ? "" : undefined}>
+          {windowed && icon && !tabbed ? <WorkspaceWindowIcon icon={icon} /> : null}
           <Heading id={headingId} className={styles.panelHeading}>
             {windowed ? <span className={cn(styles.panelTitle, styles.windowTitle)}>{title}</span> : (
               <CollapsibleTrigger ref={toggleRef} className={styles.panelToggle} aria-describedby={describedBy}>
@@ -254,7 +263,7 @@ export function WorkspacePanel({
           </Heading>
           {hasCount ? <span id={countId} className={styles.panelCount}>{count}</span> : null}
           {actions ? <div className={styles.panelActions}>{actions}</div> : null}
-          {windowed ? <WorkspaceWindowClose title={title} onClose={() => onOpenChange(false)} disabled={Boolean(locked)}
+          {windowed && !tabbed ? <WorkspaceWindowClose title={title} onClose={() => onOpenChange(false)} disabled={Boolean(locked)}
             describedBy={locked ? lockId : undefined} /> : null}
         </div>
         {/* Why the panel stays as it is, read under its heading, folded or open: a pen has no hover to find it. */}
@@ -264,7 +273,7 @@ export function WorkspacePanel({
         </CollapsiblePanel>
         {footer ? <div className={styles.panelFooter} hidden={isCollapsed}>{footer}</div> : null}
       </div>
-      {windowed ? <WorkspaceWindowGrip sizeKey={id ?? panelKey ?? title} title={title} /> : null}
+      {windowed && !tabbed && resizable ? <WorkspaceWindowGrip sizeKey={id ?? panelKey ?? title} title={title} /> : null}
     </Collapsible>
   );
 }

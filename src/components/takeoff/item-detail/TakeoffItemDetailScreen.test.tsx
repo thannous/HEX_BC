@@ -680,11 +680,11 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     await settle();
     const shown = frame();
     fireEvent.click(within(screen.getByRole("toolbar", { name: "Fenêtres" })).getByRole("button", { name: "Cadre de cette analyse" }));
-    expect(screen.getByRole("region", { name: "Cadre de cette analyse" })).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "Cadre de cette analyse" })).toBeInTheDocument();
     const refreshed: AnalysisReview = { ...first, listRevision: 2, initial: { ...first.initial, listRevisionId: "revision-after-add" } };
     opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={refreshed} />);
     await settle();
-    expect(screen.getByRole("region", { name: "Cadre de cette analyse" })).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel", { name: "Cadre de cette analyse" })).toBeInTheDocument();
     expect(frame()).toBe(shown);
   });
 

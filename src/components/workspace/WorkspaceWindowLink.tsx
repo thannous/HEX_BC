@@ -17,24 +17,39 @@ type SetWindowLink = React.Dispatch<React.SetStateAction<WindowLink | null>>;
 
 const WorkspaceWindowLinkContext = React.createContext<SetWindowLink | null>(null);
 
+// A window of a group (WorkspaceWindowDock, WorkspaceWindowTabs): a window docked under another, or a tab's panel.
+const GROUPED_WINDOW = "[data-workspace-window], [role=tabpanel]";
+
+/** Whether `element` is hidden, up to `within`. */
+function hiddenWithin(element: Element, within: Element) {
+  const hidden = element.closest("[hidden]");
+  return hidden !== null && within.contains(hidden);
+}
+
 /** The rail button that opens and closes the window `from` stands in: the one whose `aria-controls` names the window or
- *  a part of it. */
+ *  a part of it. In a group of windows, the window of the group `from` stands in, else the one shown (the tab shown). */
 export function windowButton(from: Element): HTMLElement | null {
   const root = from.closest("[data-workspace]");
   const pane = from.closest(workspaceSlotPartSelector("[data-workspace-slot=end]"));
   if (!root || !pane) return null;
-  for (const button of root.querySelectorAll<HTMLElement>("[data-workspace-slot=rail-end] [aria-controls]")) {
+  const buttons = [...root.querySelectorAll<HTMLElement>("[data-workspace-slot=rail-end] [aria-controls]")].flatMap((button) => {
     const controlled = document.getElementById(button.getAttribute("aria-controls") ?? "");
-    if (controlled && (pane === controlled || pane.contains(controlled))) return button;
-  }
-  return null;
+    return controlled && (pane === controlled || pane.contains(controlled)) ? [{ button, controlled }] : [];
+  });
+  const own = buttons.find(({ controlled }) => {
+    const part = controlled.closest(GROUPED_WINDOW);
+    return part !== null && part !== pane && part.contains(from);
+  });
+  return (own ?? buttons.find(({ controlled }) => !hiddenWithin(controlled, pane)) ?? buttons[0])?.button ?? null;
 }
 
-/** The open window a rail button opens: the window it names, or the one holding the element it names (`controls`). */
+/** The open window a rail button opens: the window it names, or the one holding the element it names (`controls`); a
+ *  tab of a zone, the zone, while that tab is shown. */
 function controlledWindow(button: HTMLElement): HTMLElement | null {
   const controlled = document.getElementById(button.getAttribute("aria-controls") ?? "");
   const found = controlled?.closest<HTMLElement>("[data-workspace-window]") ?? null;
-  return found && !found.hidden && found.closest("[data-workspace]") === button.closest("[data-workspace]") ? found : null;
+  return found && controlled && !found.hidden && !hiddenWithin(controlled, found)
+    && found.closest("[data-workspace]") === button.closest("[data-workspace]") ? found : null;
 }
 
 /** A pointer that hovers (a mouse, a pen held over a screen that reports hover), never a finger. */

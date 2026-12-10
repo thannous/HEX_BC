@@ -21,7 +21,7 @@ const LABELS = ["Lavabo", "Vanne DN32", "Siphon de sol", "Évier"];
 const ANSWERS: SeededAnswer[] = ["measured", "uncertain", "not_found", "measured"];
 /** How « Détail du poste » lays its panels under 64rem, by the ids it gives them (never by what they say): the post and
  *  its contribution in the end column, every other panel in the start one, in this order. From 64rem every panel is a
- *  window of the end column. */
+ *  window of the end column: the list and the post in one block, the others in a zone of tabs. */
 const NARROW_END = ["poste-detail-fenetre-poste", "poste-detail-fenetre-apport"];
 const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "poste-detail-fenetre-recherche", "poste-detail-reperes", "poste-detail-mesures-main",
   "poste-detail-fenetre-calques", "poste-detail-fenetre-cadre"];
@@ -259,11 +259,12 @@ describe("Détail du poste", () => {
       // What each side slot lays out, in its order (a panel the frame keeps seen through its box, the separator aside),
       // each part by the mark it was given; whether the workspace is narrower than 64rem; the list's scroll.
       const sides = () => ui.browser.evaluate(() => {
-        const laid = (side: string) => {
-          const column = document.querySelector(`[data-workspace-slot="${side}"]`);
-          return [...column?.children ?? []].flatMap((child) => (child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
-            .filter((part) => part.getAttribute("role") !== "separator").map((part) => (part as HTMLElement).dataset.armyKept ?? "remonté");
-        };
+        // A zone of the end column (the postes' block, the tabs) lays its windows' boxes in its body.
+        const parts = (parent: Element | null): Element[] => [...parent?.children ?? []].flatMap((child) => (
+          child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
+          .flatMap((part) => (part.hasAttribute("data-workspace-group") ? parts(part.querySelector("[data-workspace-group-body]")) : [part]));
+        const laid = (side: string) => parts(document.querySelector(`[data-workspace-slot="${side}"]`))
+          .filter((part) => part.getAttribute("role") !== "separator").map((part) => (part as HTMLElement).dataset.armyKept ?? "remonté");
         const scroller = document.querySelector<HTMLElement>("[data-army-scroller]");
         return {
           narrow: document.querySelector("[data-workspace]")!.hasAttribute("data-workspace-narrow"),
@@ -274,14 +275,18 @@ describe("Détail du poste", () => {
       const wide = await sides();
       expect(wide.narrow).toBe(false);
       expect(wide.start).toEqual([]);
-      // Each part marked in the order the end column lays it, known by its id (the hand measures' by the id inside it).
-      const named = await ui.browser.evaluate(() => [...document.querySelector('[data-workspace-slot="end"]')!.children]
-        .flatMap((child) => (child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
-        .filter((part) => part.getAttribute("role") !== "separator")
-        .map((part, index) => {
-          (part as HTMLElement).dataset.armyKept = String(index);
-          return part.id || (part.querySelector("#poste-detail-mesures-main") ? "poste-detail-mesures-main" : "");
-        }));
+      // Each part marked in the order the end column lays it, through its zones, known by its id.
+      const named = await ui.browser.evaluate(() => {
+        const parts = (parent: Element | null): Element[] => [...parent?.children ?? []].flatMap((child) => (
+          child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
+          .flatMap((part) => (part.hasAttribute("data-workspace-group") ? parts(part.querySelector("[data-workspace-group-body]")) : [part]));
+        return parts(document.querySelector('[data-workspace-slot="end"]'))
+          .filter((part) => part.getAttribute("role") !== "separator")
+          .map((part, index) => {
+            (part as HTMLElement).dataset.armyKept = String(index);
+            return part.id;
+          });
+      });
       expect(named.length).toBeGreaterThan(1);
       expect(named.filter((id) => !NARROW_START.includes(id) && !NARROW_END.includes(id))).toEqual([]);
       const marks = named.map((id, index) => ({ id, mark: String(index) }));

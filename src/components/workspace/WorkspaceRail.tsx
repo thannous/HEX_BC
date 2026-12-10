@@ -11,6 +11,7 @@ import { WORKSPACE_PANE_ATTRIBUTE, WorkspaceRailContext, type WorkspaceRailPlanO
 import { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";
 import { ToolTooltip, WorkspaceToolbarSeparator } from "./WorkspaceToolbar";
 import { useWorkspaceRailWindowLink, windowButton } from "./WorkspaceWindowLink";
+import { revealWorkspaceWindow, WorkspaceWindowTabsContext } from "./workspaceWindowTabs";
 import styles from "./workspace.module.css";
 
 /**
@@ -74,6 +75,9 @@ function RailPlanOnly({ planOnly }: Readonly<{ planOnly: WorkspaceRailPlanOnly }
  * announced disabled and described by this reason (the window shows it under its heading). Hovered, or focused from
  * the keyboard, it is linked to its open window (WorkspaceWindowLink): the window is drawn round, the button's mark
  * thickens. `icon` is the window's own: its heading shows the same (WorkspacePanel `icon`, WorkspaceWindowIcon).
+ * A window shown as a tab of a zone (WorkspaceWindowTabs) is open, for its button, while its tab is shown: the button
+ * shows that tab, or closes the zone when it is shown. In a column laid in zones (Workspace `endZones`), the window
+ * the button opens is brought into view.
  */
 export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, badge, dot = false, attention = false, detail, disabled, locked }: Readonly<{
   /** The window's title: it names the button. */
@@ -94,9 +98,14 @@ export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, bad
 }>) {
   const detailId = React.useId();
   const lockId = React.useId();
-  const describedBy = [detail ? detailId : null, locked ? lockId : null].filter(Boolean).join(" ") || undefined;
   const hasBadge = badge !== undefined && badge !== null && badge !== false && badge !== "";
   const link = useWorkspaceRailWindowLink();
+  const zone = React.useContext(WorkspaceWindowTabsContext);
+  const tab = zone?.tabs.some((each) => each.id === controls) ? zone : null;
+  const shown = tab ? tab.shown === controls : open;
+  // A window a task holds open behind another tab: its button still shows its tab.
+  const held = tab && !shown ? undefined : locked;
+  const describedBy = [detail ? detailId : null, held ? lockId : null].filter(Boolean).join(" ") || undefined;
   return (
     <ToolTooltip
       label={label}
@@ -105,9 +114,14 @@ export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, bad
         {hasBadge ? <span className={styles.railBadge} data-attention={attention ? "" : undefined} aria-hidden="true">{badge}</span>
           : dot ? <span className={styles.railDot} aria-hidden="true" /> : null}
         {detail ? <span id={detailId} className="sr-only">{detail}</span> : null}
-        {locked ? <span id={lockId} className="sr-only">{locked}</span> : null}
+        {held ? <span id={lockId} className="sr-only">{held}</span> : null}
       </>}
-      trigger={<ToolbarButton disabled={disabled || Boolean(locked)} onClick={onToggle} aria-expanded={open} aria-controls={controls}
+      trigger={<ToolbarButton disabled={disabled || Boolean(held)} aria-expanded={shown} aria-controls={controls}
+        onClick={() => {
+          if (tab) tab.toggle(controls);
+          else onToggle();
+          if (!shown) revealWorkspaceWindow(controls);
+        }}
         aria-describedby={describedBy} className={styles.tool} data-window="" {...link} />}
     />
   );
