@@ -72,13 +72,7 @@ export function PlanReadingDialog({
   const payment = useTakeoffPaymentSettings(projectId, "relance-par-plan", true);
   const parsed = rows.map((row) => ({ row, selected: pagesFromText(pages[row.id] ?? "") }));
   const invalidPages = parsed.some(({ row, selected }) =>
-    selected.some(
-      (p) =>
-        !Number.isInteger(p) ||
-        p < 1 ||
-        p > (row.pageCount ?? 2000) ||
-        (row.pages.length > 0 && !row.pages.includes(p)),
-    ),
+    selected.some((p) => !Number.isInteger(p) || p < 1 || p > (row.pageCount ?? 2000)),
   );
   const canLaunch =
     sheet.revision &&
@@ -101,9 +95,7 @@ export function PlanReadingDialog({
       objective,
       itemIds: items?.toSorted() ?? null,
       listRevisionId: sheet.listRevisionId,
-      pages: Object.fromEntries(
-        parsed.filter(({ selected }) => selected.length).map(({ row, selected }) => [row.id, selected]),
-      ),
+      pages: Object.fromEntries(parsed.map(({ row, selected }) => [row.id, selected])),
       instruction: instruction.trim(),
     };
     const intent = {
@@ -215,7 +207,7 @@ export function PlanReadingDialog({
             <fieldset>
               <legend>Pages à lire</legend>
               <p className="text-sm text-muted-foreground">
-                Séparez les pages par des virgules. Un champ vide reprend toutes les pages confirmées.
+                Séparez les pages par des virgules. Un champ vide sélectionne toutes les pages de ce plan.
               </p>
               {rows.map((r) => (
                 <label key={r.id} className="grid gap-1">
@@ -228,7 +220,7 @@ export function PlanReadingDialog({
                   />
                 </label>
               ))}
-              {invalidPages && <p role="alert">Choisissez des numéros de page du périmètre confirmé.</p>}
+              {invalidPages && <p role="alert">Choisissez des numéros de page présents dans ce plan.</p>}
             </fieldset>
             <label className="grid gap-1">
               Consigne du chiffreur

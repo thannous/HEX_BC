@@ -28,7 +28,7 @@ import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
 import { readPlanSheet } from "@/lib/takeoff/plan-sheet-server";
 import { TakeoffPlanSheet } from "@/components/takeoff/TakeoffPlanSheet";
 import { TakeoffItemTable } from "@/components/takeoff/item-table/TakeoffItemTable";
-import { PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
+import { PLAN_REVIEW_RETURN_JOB, TAKEOFF_ACTIVITY_FILTER_KEYS } from "@/lib/takeoff/plan-review-navigation";
 import { notFoundOrRethrow } from "../_lib/not-found";
 import { loadTakeoffComparisonAreasAction } from "../../_actions/takeoff-preparation";
 
@@ -164,7 +164,8 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
               .map(({ id, name }) => ({ id, name }))} />
         </Suspense>
       ) : null;
-  if ((embedded || launchRequestsActive || listAsked) && !linkedReading && !query.tab && !query.launch) {
+  const trackingRequested = TAKEOFF_ACTIVITY_FILTER_KEYS.some(key => query[key]);
+  if (!linkedReading && !query.tab && !query.launch && !trackingRequested) {
     return <AffairePlanOverview projectId={projectId} viewerKey={viewerKey} header={header} itemList={itemList}
       query={search.toString()} embedded={embedded} listAsked={listAsked} defaultSet={plansSummary?.defaultPlanSetId ?? null}
       dossierOrder={dossierOrder} canLaunch={Boolean(planDispatch)}

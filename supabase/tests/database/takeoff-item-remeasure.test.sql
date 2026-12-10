@@ -343,14 +343,14 @@ declare
     'p_jobs',pg_temp.jobs(30,array[plan]),'p_host',pg_temp.host(),'p_selection',pg_temp.selection(),'p_module_default',true);
   result text;
 begin
-  -- The confirmed source retains pages 2 and 7. A single-page request also binds the new objective to its snapshot.
+  -- The confirmed source retains pages 2 and 7. The operator instead requests page 3 of the same PDF.
   begin
-    choices := choices || jsonb_build_object('pages',jsonb_build_object(plan,'[2]'::jsonb),'objective','count');
+    choices := choices || jsonb_build_object('pages',jsonb_build_object(plan,'[3]'::jsonb),'objective','count');
     command := jsonb_set(command,'{choices}',choices);
     payload := jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(payload,
       '{p_manifest,plan_reading_choices}',choices),'{p_snapshot,plan_reading_choices}',choices),
-      '{p_snapshot,preparation,objective}','"count"'),'{p_snapshot,preparation,sources,0,pages}','[2]'),
-      '{p_manifest,plans,0,pages}','[2]'),'{p_manifest,units,0,pages}','[2]');
+      '{p_snapshot,preparation,objective}','"count"'),'{p_snapshot,preparation,sources,0,pages}','[3]'),
+      '{p_manifest,plans,0,pages}','[3]'),'{p_manifest,units,0,pages}','[3]');
     select outcome into strict result from public.custom_takeoff_plan_command(pg_temp.f(10),pg_temp.f(20),pg_temp.f(1),
       pg_temp.f(9869),command,payload);
     if result <> 'admitted' or not exists (select from public.takeoff_jobs where id=pg_temp.job(30,plan)

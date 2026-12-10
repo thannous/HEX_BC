@@ -3,7 +3,6 @@ import { z } from "zod";
 export const readingObjectives = ["measure_all", "count", "measure_length", "measure_area"] as const;
 const pages = z
   .array(z.number().int().min(1).max(2000))
-  .min(1)
   .max(2000)
   .transform((value) => [...new Set(value)].sort((a, b) => a - b));
 

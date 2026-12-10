@@ -216,17 +216,25 @@ export async function readPlanSheet(
         .in("job_id", chunk),
   );
   if (proposals.error) throw mapSupabaseError(proposals.error, READ_ERROR);
-  const entries = await readAllRowsInChunks(
+  const decisions = await readAllRowsInChunks(
     (proposals.data ?? []).map((p) => p.item_id),
     (chunk) =>
       supabase
-        .from("takeoff_item_entries")
-        .select("id,item_id,plan_logical_id,note", { count: "exact" })
+        .from("takeoff_item_review_events")
+        .select("id,item_id,plan_logical_id,note:after->>note", { count: "exact" })
+        .eq("event", "entered")
+        .like("after->>note", "Relecture de % · réponse %")
         .eq("tenant_id", tenantId)
         .eq("project_id", projectId)
         .in("item_id", chunk),
   );
-  if (entries.error) throw mapSupabaseError(entries.error, READ_ERROR);
+  if (decisions.error) throw mapSupabaseError(decisions.error, READ_ERROR);
+  const byJob = Map.groupBy(proposals.data ?? [], (answer) => answer.job_id);
+  const accepted = new Set(
+    (decisions.data ?? []).map((entry) =>
+      [entry.plan_logical_id, entry.item_id, entry.note?.split(" · réponse ").at(-1)].join("/"),
+    ),
+  );
   const labels = new Map(result.items.map((item) => [item.id, item.label]));
   await Promise.all(
     effective.map(async ({ row, job }) => {
@@ -234,21 +242,13 @@ export async function readPlanSheet(
       const offered = new Set<string>();
       // Keep the most recent proposal for each poste, even when the last request asked for other postes.
       for (const attempt of row.attempts) {
-        for (const answer of proposals.data ?? []) {
-          if (answer.job_id !== attempt.id || answer.plan_logical_id !== row.key || offered.has(answer.item_id))
-            continue;
+        for (const answer of byJob.get(attempt.id) ?? []) {
+          if (answer.plan_logical_id !== row.key || offered.has(answer.item_id)) continue;
           offered.add(answer.item_id);
-          if (
-            entries.data?.some(
-              (entry) =>
-                entry.plan_logical_id === row.key &&
-                entry.item_id === answer.item_id &&
-                entry.note?.endsWith(` · réponse ${answer.id}`),
-            )
-          )
-            continue;
+          if (accepted.has([row.key, answer.item_id, answer.id].join("/"))) continue;
           row.proposals.push({
             id: answer.id,
+            jobId: attempt.id,
             itemId: answer.item_id,
             label: labels.get(answer.item_id) ?? "Poste de la liste précédente",
             quantity: answer.quantity,
@@ -259,10 +259,14 @@ export async function readPlanSheet(
         }
       }
       if (!job.listRevisionId) {
-        const origin = jobFiles.find(entry => entry.job.id === job.id);
-        const sources = (Array.isArray(origin?.job.sources) ? origin.job.sources : []) as unknown as TakeoffPreparationSnapshot["preparation"]["sources"];
-        const sourceName = origin && origin.scoped.length > 1
-          ? sources.find(source => logical(source.document_id) === row.key)?.document_name ?? row.name : undefined;
+        const origin = jobFiles.find((entry) => entry.job.id === job.id);
+        const sources = (Array.isArray(origin?.job.sources)
+          ? origin.job.sources
+          : []) as unknown as TakeoffPreparationSnapshot["preparation"]["sources"];
+        const sourceName =
+          origin && origin.scoped.length > 1
+            ? (sources.find((source) => logical(source.document_id) === row.key)?.document_name ?? row.name)
+            : undefined;
         const review = await readTakeoffAnalysisReview(supabase, { ...scope, jobIds: [job.id], sourceName }, null);
         row.pending = (review?.pending ?? 0) + pending.size;
         return;

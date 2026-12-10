@@ -24,7 +24,7 @@ import { ownedWorkerHostId, ownedWorkerSelection, signUpWorkerOwner } from "./wo
 // writes it (format 1): fixtures on the owned stack, with the triggers off, since the dispatcher is not on main yet. What
 // this proves is what a member sees and what the page reads. Fictional PDFs; no AI call, no e-mail, no worker.
 
-const NAMES = { a: "P-201_RDC.pdf", b: "P-202_R+1.pdf", c: "P-203_R+2.pdf" } as const;
+const NAMES = { a: "P-201_RDC.pdf", b: "P-202_R+1.pdf", c: "P-203_R+2.pdf", d:"P-204_SS1.pdf" } as const;
 type Plan = keyof typeof NAMES;
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const literal = (value: unknown) => `'${JSON.stringify(value).replaceAll("'", "''")}'::jsonb`;
@@ -63,7 +63,7 @@ armyTest("TKPA01 plan A is reviewed while plan B is read and C waits, without a 
   const setup = ownedLocalClient();
   const projectId = randomUUID();
   const planSetId = randomUUID();
-  const ids = { a: randomUUID(), b: randomUUID(), c: randomUUID() } as Record<Plan, string>;
+  const ids = { a: randomUUID(), b: randomUUID(), c: randomUUID(),d:randomUUID() } as Record<Plan, string>;
   const jobs = { a: randomUUID(), b: randomUUID(), c: randomUUID(), grouped: randomUUID(), olderA: randomUUID() };
   const requestId = randomUUID();
   const olderId = randomUUID();
@@ -75,9 +75,9 @@ armyTest("TKPA01 plan A is reviewed while plan B is read and C waits, without a 
   expect((await setup.from("plan_sets").insert({ id: planSetId, tenant_id: tenantId, project_id: projectId, name: "Plans fictifs" })).error).toBeNull();
   (ui.army.ownedPlanSets ??= []).push({ projectId, planSetId, tenantId });
   (ui.army.ownedTakeoffAffaires ??= []).push(projectId);
-  const pageCounts: Record<Plan, number> = { a: 7, b: 1, c: 1 };
+  const pageCounts: Record<Plan, number> = { a: 7, b: 1, c: 1, d:1 };
   const sources: Record<Plan, TakeoffPreparationSource> = {} as Record<Plan, TakeoffPreparationSource>;
-  for (const plan of ["a", "b", "c"] as const) {
+  for (const plan of ["a", "b", "c","d"] as const) {
     const bytes = await buildPlanPdf(NAMES[plan], pageCounts[plan]);
     // Stored as the application stores an upload: a sanitized name at the path its identity gives (the location reader
     // reads no other), the name the member gave in its metadata.
@@ -165,6 +165,8 @@ values ('${randomUUID()}', '${tenantId}', '${projectId}', '${planSetId}', '${use
   }).join("\n");
   await querySql(`begin;
 set local session_replication_role = replica;
+insert into public.takeoff_preparations(tenant_id,project_id,revision,draft,confirmed_snapshot,confirmed_at,confirmed_by,updated_by)
+values ('${tenantId}','${projectId}',2,${literal(snapshotOf(["a","b","c"]).preparation)},${literal({...snapshotOf(["a","b","c"]),preparation_revision:2})},clock_timestamp(),'${userId}','${userId}');
 ${archived}
 ${request(olderId, { origin: "manual", manifest: grouped, plans: ["a", "b", "c"], created: 600, closed: true })}
 ${job(jobs.grouped, "grouped", olderId, ["a", "b", "c"], "completed", 599)}
@@ -200,7 +202,12 @@ commit;`);
   const row = (plan: Plan) => table.getByRole("row").filter({hasText:NAMES[plan]});
   const open = (plan: Plan) => row(plan).getByRole("link","Ouvrir le plan",{exact:true});
   await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff`);
-  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(table.getByRole("row")).toHaveCount(5);
+  await expect(table.getByRole("row").nth(1)).toContainText(NAMES.d);
+  await expect(row("d")).toContainText("Jamais analysé");
+  await expect(row("d").getByRole("button","Analyser ce plan",{exact:true})).toBeVisible();
+  await expect(row("d").getByText("Mesurer ce plan à la main",{exact:true})).toBeVisible();
+  await expect(row("a")).toContainText("Réglages modifiés depuis cette analyse");
   await expect(row("a")).toContainText("Analysé le");
   await expect(open("a")).toHaveAttribute("href",new RegExp(jobs.a));
   for (const plan of ["b","c"] as const) {

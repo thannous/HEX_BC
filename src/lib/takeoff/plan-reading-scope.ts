@@ -16,13 +16,8 @@ export function scopePlanReading(
     const pages = choices?.pages[source.document_id];
     if (!pages) return source;
     const count = source.sealed_page_count ?? source.page_count;
-    if (
-      pages.some(
-        (p) =>
-          (count !== null && count !== undefined && p > count) || (source.pages.length && !source.pages.includes(p)),
-      )
-    ) {
-      throw conflict("Une page choisie est hors du périmètre confirmé du plan.");
+    if (count != null && pages.some((page) => page > count)) {
+      throw conflict("Une page choisie est absente de ce plan.");
     }
     return { ...source, pages };
   });

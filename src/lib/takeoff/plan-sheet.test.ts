@@ -50,8 +50,12 @@ describe("plan history and scope", () => {
     expect(result.sources.find((s) => s.document_id === source.document_id)?.pages).toEqual([3]);
     expect(result.objective).toBe("count");
     expect(prep).toEqual(base);
+    expect(
+      scopePlanReading(prep, [source.document_id], { ...choices, pages: { [source.document_id]: [2] } }).sources[0]
+        .pages,
+    ).toEqual([2]);
     expect(() =>
-      scopePlanReading(prep, [source.document_id], { ...choices, pages: { [source.document_id]: [2] } }),
-    ).toThrow(/périmètre/);
+      scopePlanReading(prep, [source.document_id], { ...choices, pages: { [source.document_id]: [4] } }),
+    ).toThrow(/absente/);
   });
 });

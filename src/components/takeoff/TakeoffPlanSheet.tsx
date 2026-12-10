@@ -116,24 +116,40 @@ function Proposal({
       setMessage("La lecture du poste a échoué. Réessayez.");
     }
   }
+  const prior = line?.readings.find((r) => r.planKey === row.key);
   return (
     <li>
       {proposal.label} · {proposal.quantity ?? "Quantité à vérifier"} {proposal.unit}
       <span> · Pages {proposal.pages.join(", ")}</span>
-      {proposal.quantity !== null && proposal.unit ? (
+      <Link
+        className="underline"
+        href={takeoffItemDetailHref({
+          projectId,
+          itemId: proposal.itemId,
+          planKey: row.key,
+          jobId: proposal.jobId,
+          answerId: proposal.id,
+        })}
+      >
+        Vérifier cette lecture du poste
+      </Link>
+      {proposal.quantity !== null && proposal.unit && (
         <Button variant="link" size="sm" onClick={() => void review()}>
           Retenir cette proposition
         </Button>
-      ) : (
-        <Link
-          className="underline"
-          href={takeoffItemDetailHref({ projectId, itemId: proposal.itemId, planKey: row.key })}
-        >
-          {partial ? "Vérifier la part des pages et le total du poste" : "Vérifier ce poste"}
-        </Link>
       )}
       {line && verifying && (
         <div>
+          {prior?.entry && (
+            <p>
+              Dernière saisie sur ce plan · {prior.entry.quantity} {prior.entry.unit}
+            </p>
+          )}
+          {prior?.answer?.quantity && (
+            <p>
+              Lecture en vigueur · {prior.answer.quantity.quantity} {prior.answer.quantity.unit}
+            </p>
+          )}
           <label>
             Total de ce poste sur le plan, toutes pages comprises
             <Input inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} />
@@ -141,7 +157,7 @@ function Proposal({
           <p>La proposition porte sur une partie des pages. Incluez les autres pages dans le total à retenir.</p>
           <Button
             size="sm"
-            disabled={!total.trim() || !Number.isFinite(number) || number < 0}
+            disabled={!total.trim() || !Number.isFinite(number) || number <= 0}
             onClick={() => setVerifying(false)}
           >
             Vérifier le total

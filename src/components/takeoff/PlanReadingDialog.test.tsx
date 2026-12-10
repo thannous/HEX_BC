@@ -77,10 +77,10 @@ it("reprend les choix du plan, revient aux réglages de l’affaire et envoie un
   fireEvent.click(screen.getByRole("button", { name: "Repartir des réglages de l’affaire" }));
   expect(pages).toHaveValue("1, 2");
   expect(instruction).toHaveValue("");
-  fireEvent.change(pages, { target: { value: "3" } });
+  fireEvent.change(pages, { target: { value: "4" } });
   const submit = screen.getByRole("button", { name: "Confirmer la lecture" });
   expect(submit).toBeDisabled();
-  fireEvent.change(pages, { target: { value: "1" } });
+  fireEvent.change(pages, { target: { value: "3" } });
   fireEvent.change(instruction, { target: { value: " Vérifier les percements " } });
   expect(launch).not.toHaveBeenCalled();
   fireEvent.click(submit);
@@ -92,7 +92,7 @@ it("reprend les choix du plan, revient aux réglages de l’affaire et envoie un
           objective: null,
           itemIds: null,
           listRevisionId: item,
-          pages: { [plan]: [1] },
+          pages: { [plan]: [3] },
           instruction: "Vérifier les percements",
         },
       }),

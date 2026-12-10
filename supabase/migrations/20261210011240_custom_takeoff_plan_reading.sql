@@ -42,8 +42,7 @@ begin
         cross join lateral jsonb_array_elements(preparation.confirmed_snapshot#>'{preparation,sources}') source
         where preparation.tenant_id=p_tenant_id and preparation.project_id=p_project_id and preparation.confirmed_at is not null
           and source->>'document_id'=plan->>'plan_file_id' and source->'active'='true'::jsonb
-          and (plan->'pages')=coalesce(choices->'pages'->(plan->>'plan_file_id'),source->'pages')
-          and (source->'pages'='[]'::jsonb or source->'pages' @> plan->'pages')
+          and (plan->'pages')=coalesce(choices->'pages'->(plan->>'plan_file_id'),source->'pages','[]'::jsonb)
           and not exists (select from jsonb_array_elements_text(plan->'pages') page
             where page::integer < 1 or page::integer > coalesce((source->>'sealed_page_count')::integer,
               (source->>'page_count')::integer,(plan->>'page_count')::integer,2000))))

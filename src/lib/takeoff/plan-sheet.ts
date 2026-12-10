@@ -19,6 +19,7 @@ export type PlanAttempt = {
   pages: number[];
 };
 export type ReadingProposal = {
+  jobId: string;
   id: string;
   itemId: string;
   label: string;
