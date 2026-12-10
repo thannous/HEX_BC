@@ -219,5 +219,27 @@ select set_config('miaouffrage.estimate_v3_writer','',true);
 select is(pg_temp.dpgf_poste_line()->'reason','null'::jsonb,
   'beside the list''s other import, a DPGF poste goes to a new line as its first plan would');
 select is(pg_temp.dpgf_poste_line()->'estimate_item_id','null'::jsonb,'that line is created by the send, not a line of the other import');
+
+select is(
+  (select array(select pg_get_indexdef(i.indexrelid, position, true)
+    from generate_subscripts(expected.columns, 1) as keys(position) order by position)
+   from pg_index i
+   where i.indrelid = expected.table_name::regclass
+     and i.indexrelid = to_regclass(expected.index_name)
+     and i.indisvalid and i.indpred is null and i.indnkeyatts >= cardinality(expected.columns)),
+  expected.columns,
+  expected.index_name || ' starts with all foreign key columns in order')
+from (values
+  ('public.takeoff_item_vertical_send_parts', 'public.takeoff_vertical_send_target_fk_idx',
+    array['target_id', 'tenant_id', 'project_id', 'version_id', 'item_id']),
+  ('public.takeoff_item_vertical_send_parts', 'public.takeoff_vertical_send_receipt_fk_idx',
+    array['receipt_id', 'tenant_id', 'project_id', 'version_id']),
+  ('private.takeoff_vertical_retained_lines', 'private.takeoff_vertical_retained_receipt_fk_idx',
+    array['receipt_id', 'tenant_id', 'project_id', 'version_id'])
+) as expected(table_name, index_name, columns);
+select ok(to_regclass('public.takeoff_vertical_send_by_target') is null,
+  'the former single-column target index is gone');
+select ok(to_regclass('public.takeoff_vertical_send_by_receipt') is null,
+  'the former single-column receipt index is gone');
 select * from finish();
 rollback;

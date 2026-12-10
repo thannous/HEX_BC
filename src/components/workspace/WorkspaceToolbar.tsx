@@ -5,6 +5,7 @@ import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarLink, ToolbarSeparator } from "@ui-sdk/react/toolbar";
 import { TooltipShortcut } from "@ui-sdk/react/tooltip";
 
+import { DropdownMenu, DropdownMenuContextTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -106,10 +107,14 @@ export function WorkspaceTool({ value, label, icon, shortcut, disabled }: Readon
 
 /** A one-off action of the toolbar: fit to view, undo… With `pressed`, a toggle the screen keeps (the assistant
  *  shown or hidden): announced as pressed and drawn in ink while it is on. With `expanded`, the tool opens a panel
- *  (`controls` names it): announced as a disclosure, expanded or not, never as pressed, and drawn in ink while open. */
+ *  (`controls` names it): announced as a disclosure, expanded or not, never as pressed, and drawn in ink while open.
+ *  With `contextMenu`, a right-click, a long press, Shift+F10 or the context-menu key opens that menu on the tool (its
+ *  options, as a drawing application's pen), dimmed or not; a press still runs the tool, and the long press that
+ *  opened the menu runs nothing. */
 const recentDisabledKeyActivation = new WeakMap<EventTarget, { key: "enter" | "space"; at: number }>();
 
-export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, text, onClick, onDisabledPress }: Readonly<
+export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, text, onClick, onDisabledPress, contextMenu,
+  description }: Readonly<
   ToolContentProps & {
     pressed?: boolean;
     expanded?: boolean;
@@ -121,48 +126,57 @@ export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, 
     onClick: () => void;
     /** Called when the user clicks, taps, or activates a disabled tool with Enter/Space. */
     onDisabledPress?: () => void;
+    /** The content of the tool's context menu (a DropdownMenuContent). */
+    contextMenu?: React.ReactNode;
+    /** Read after the tool's name by assistive tech, never shown: how to reach its context menu. */
+    description?: string;
   }>) {
   const disclosure = expanded !== undefined;
-  return (
+  const button = (
+    <ToolbarButton disabled={disabled} onClick={onClick} aria-description={description}
+      onPointerDownCapture={disabled && onDisabledPress ? (event) => {
+        recentDisabledKeyActivation.delete(event.currentTarget);
+      } : undefined}
+      onBlurCapture={disabled && onDisabledPress ? (event) => {
+        recentDisabledKeyActivation.delete(event.currentTarget);
+      } : undefined}
+      onKeyDownCapture={disabled && onDisabledPress ? (event) => {
+        if ((event.key === "Enter" || event.key === " ") && !event.repeat) {
+          const target = event.currentTarget;
+          recentDisabledKeyActivation.set(target, { key: event.key === " " ? "space" : "enter", at: performance.now() });
+          onDisabledPress();
+        }
+      } : undefined}
+      onKeyUpCapture={disabled && onDisabledPress ? (event) => {
+        if (event.key === " ") {
+          const target = event.currentTarget;
+          queueMicrotask(() => recentDisabledKeyActivation.delete(target));
+        }
+      } : undefined}
+      onClickCapture={disabled && onDisabledPress ? (event) => {
+        const target = event.currentTarget;
+        const entry = recentDisabledKeyActivation.get(target);
+        recentDisabledKeyActivation.delete(target);
+        if (event.detail === 0 && entry && performance.now() - entry.at < 250) {
+          return;
+        }
+        onDisabledPress();
+      } : undefined}
+      aria-pressed={disclosure ? undefined : pressed}
+      aria-label={text ? label : undefined} aria-expanded={expanded} aria-controls={disclosure ? controls : undefined}
+      className={styles.tool} data-worded={text ? "" : undefined} />
+  );
+  const tool = (
     <ToolTooltip
       label={label}
       shortcut={disabled ? undefined : shortcut}
       icon={icon}
       text={text}
-      trigger={<ToolbarButton disabled={disabled} onClick={onClick}
-        onPointerDownCapture={disabled && onDisabledPress ? (event) => {
-          recentDisabledKeyActivation.delete(event.currentTarget);
-        } : undefined}
-        onBlurCapture={disabled && onDisabledPress ? (event) => {
-          recentDisabledKeyActivation.delete(event.currentTarget);
-        } : undefined}
-        onKeyDownCapture={disabled && onDisabledPress ? (event) => {
-          if ((event.key === "Enter" || event.key === " ") && !event.repeat) {
-            const target = event.currentTarget;
-            recentDisabledKeyActivation.set(target, { key: event.key === " " ? "space" : "enter", at: performance.now() });
-            onDisabledPress();
-          }
-        } : undefined}
-        onKeyUpCapture={disabled && onDisabledPress ? (event) => {
-          if (event.key === " ") {
-            const target = event.currentTarget;
-            queueMicrotask(() => recentDisabledKeyActivation.delete(target));
-          }
-        } : undefined}
-        onClickCapture={disabled && onDisabledPress ? (event) => {
-          const target = event.currentTarget;
-          const entry = recentDisabledKeyActivation.get(target);
-          recentDisabledKeyActivation.delete(target);
-          if (event.detail === 0 && entry && performance.now() - entry.at < 250) {
-            return;
-          }
-          onDisabledPress();
-        } : undefined}
-        aria-pressed={disclosure ? undefined : pressed}
-        aria-label={text ? label : undefined} aria-expanded={expanded} aria-controls={disclosure ? controls : undefined}
-        className={styles.tool} data-worded={text ? "" : undefined} />}
+      trigger={contextMenu ? <DropdownMenuContextTrigger render={button} /> : button}
     />
   );
+  if (!contextMenu) return tool;
+  return <DropdownMenu>{tool}{contextMenu}</DropdownMenu>;
 }
 
 /**

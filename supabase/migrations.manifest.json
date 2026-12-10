@@ -506,6 +506,8 @@
     "20261209225030_estimate_line_price_sources.sql": "61513abe809bf005d7f6e78fe957fe43d5be3a45545cc2686abdd14e8cc4fbf9",
     "20261209232240_mergeone_workbook_import_batches.sql": "f2a147862312496c2cb329e2015ed68742ecf66b60395a33ac0047d0ae7e039a",
     "20261209233000_products_article_labor_defaults.sql": "1e88f955d85756228e04f74ad5f3c07b05fd6f57711d40135c20f5204ee2c290",
-    "20261210002138_mergeone_workbook_article_labor_defaults.sql": "3e4e5490f1409fa40fa4fc177be0ffe5aaebea0c6113d362b35a33ef19a05521"
+    "20261210002138_mergeone_workbook_article_labor_defaults.sql": "3e4e5490f1409fa40fa4fc177be0ffe5aaebea0c6113d362b35a33ef19a05521",
+    "20261210020918_takeoff_vertical_send_fk_indexes.sql": "f33e3feecdc50dd5dcac380a7649ee4aff96030a4740c618ad04330cae02767d",
+    "20261210024553_takeoff_plan_shapes.sql": "549ed71b7ced99e6a8fd896574e58ddebb458b5a48b54d100a24711546099c60"
   }
 }

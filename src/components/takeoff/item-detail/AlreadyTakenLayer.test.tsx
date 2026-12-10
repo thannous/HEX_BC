@@ -334,6 +334,17 @@ describe("« Déjà pris » on the plan's frame", () => {
     expect(symbolsAsked()).toBe(before);
   });
 
+  it("leaves a press on a shape's outline to the shape, even over a taken mark", async () => {
+    await drawn();
+    const outline = document.createElement("div");
+    outline.dataset.shape = "forme-fictive";
+    layer()!.append(outline);
+    fireEvent.pointerDown(outline, { ...mouse, ...onScreen(0.15, 0.15) });
+    await act(async () => { fireEvent.click(outline, onScreen(0.15, 0.15)); });
+    expect(card()).toBeNull();
+    outline.remove();
+  });
+
   it("shows the card's words while a mouse hovers a taken mark", async () => {
     await drawn();
     fireEvent.pointerMove(img(), { ...mouse, buttons: 0, ...onScreen(0.2, 0.3) });
