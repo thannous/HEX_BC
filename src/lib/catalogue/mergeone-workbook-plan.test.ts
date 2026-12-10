@@ -256,6 +256,17 @@ describe("planCatalogueSheets: tariffs", () => {
     expect(created.sheets[0].rows[0]).toMatchObject({ status: "error", errors: [expect.stringContaining("est obligatoire")] });
   });
 
+  it("reimports a tariff named by its ID when another supplier bears the same name, and refuses the name for a new one", () => {
+    const homonyms = snapshot({ suppliers: [
+      { id: ID.supplier, name: "Comptoir Démo", is_active: true },
+      { id: "0b000000-0000-4000-8000-000000000009", name: "Comptoir démo", is_active: true },
+    ] });
+    expect(planCatalogueSheets({ tariffs: [tariff(2, PRICE_AS_EXPORTED)] }, homonyms, newId).sheets[0].counts)
+      .toEqual({ created: 0, updated: 0, unchanged: 1, errors: 0 });
+    const created = planCatalogueSheets({ tariffs: [tariff(2, { ...PRICE_AS_EXPORTED, id: null, valid_from: "2026-12-01" })] }, homonyms, newId);
+    expect(created.sheets[0].rows[0].errors).toContain("Plusieurs fournisseurs s’appellent « Comptoir Démo ».");
+  });
+
   it("refuses to price a metre with the saved conversion of a six-metre bar", () => {
     const converted = price({ unit: "barre", unit_price_cents: 6000, estimate_units_per_purchase_unit: 6 });
     const row = { ...PRICE_AS_EXPORTED, unit: "ml", unit_price: 10 };

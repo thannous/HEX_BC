@@ -252,6 +252,18 @@ type KitTarget = {
   sheetRow: number | null;
 };
 
+/**
+ * A K FO the file sets is the office's coefficient (`k_fo_manual`), as in the ouvrage editor: otherwise an estimate
+ * would replace it with the family's coefficient at insertion. A K FO left as exported, or an empty cell, keeps the
+ * line's flag as it was.
+ */
+function kitLineMetadata(current: { k_fo: number | string; source_metadata: unknown } | null | undefined, kFo: number | null): unknown {
+  const stored = current?.source_metadata;
+  const record = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+  const changed = kFo !== null && (!current || Number(current.k_fo) !== kFo);
+  return changed ? { ...record, k_fo_manual: true } : stored ?? {};
+}
+
 export function planKitSheets(
   input: KitPlanInput,
   snapshot: KitPlanSnapshot,
@@ -534,7 +546,7 @@ export function planKitSheets(
         loss_coeff_bp: current?.loss_coeff_bp ?? 0,
         yield_value: current?.yield_value ?? null,
         yield_unit: current?.yield_unit ?? null,
-        source_metadata: current?.source_metadata ?? {},
+        source_metadata: kitLineMetadata(current, kFo),
         product_id: product?.id ?? null,
       };
 

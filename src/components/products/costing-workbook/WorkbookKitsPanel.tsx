@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { WORKBOOK_KIT_HEADERS, WORKBOOK_KIT_LINES_SHEET, WORKBOOK_KITS_SHEET } from "@/lib/catalogue/costing-workbook-kits";
+import { WORKBOOK_KIT_CODE_HEADERS, WORKBOOK_KIT_HEADERS, WORKBOOK_KIT_LINES_SHEET, WORKBOOK_KITS_SHEET } from "@/lib/catalogue/costing-workbook-kits";
 import {
   costingWorkbookKitsReportSchema,
   type CostingWorkbookKitReason,
@@ -89,8 +89,11 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
     void (async () => {
       try {
         const read = await readWorkbookCompanionSheets(await file.arrayBuffer(), [
-          { sheet: WORKBOOK_KITS_SHEET, headers: WORKBOOK_KIT_HEADERS[WORKBOOK_KITS_SHEET] },
-          { sheet: WORKBOOK_KIT_LINES_SHEET, headers: WORKBOOK_KIT_HEADERS[WORKBOOK_KIT_LINES_SHEET] },
+          { sheet: WORKBOOK_KITS_SHEET, headers: WORKBOOK_KIT_HEADERS[WORKBOOK_KITS_SHEET], codes: WORKBOOK_KIT_CODE_HEADERS[WORKBOOK_KITS_SHEET] },
+          {
+            sheet: WORKBOOK_KIT_LINES_SHEET, headers: WORKBOOK_KIT_HEADERS[WORKBOOK_KIT_LINES_SHEET],
+            codes: WORKBOOK_KIT_CODE_HEADERS[WORKBOOK_KIT_LINES_SHEET],
+          },
         ]);
         if (!alive) return;
         const kits = read.sheets.get(WORKBOOK_KITS_SHEET);

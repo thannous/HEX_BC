@@ -110,9 +110,15 @@ describe("planKitSheets", () => {
       { field: "K FO", before: "1,073456", after: "1,073457" },
     ] });
     expect(result.kits[0].items[0]).toMatchObject({ default_quantity: null, k_fo: 1.073457 });
+    // A K FO the file changes is the office's: an estimate keeps it instead of the family's coefficient.
+    expect(result.kits[0].items[0].source_metadata).toEqual({ origin: "démo", k_fo_manual: true });
+    const backToOne = plan({ kitLines: [line(2, { ...LINKED_AS_EXPORTED, k_fo: 1 })] }, snapshot({ items: [item({ k_fo: 1.13 })] }));
+    expect(backToOne.kits[0].items[0]).toMatchObject({ k_fo: 1, source_metadata: { origin: "démo", k_fo_manual: true } });
     const cleared = plan({ kitLines: [line(2, { ...LINKED_AS_EXPORTED, quantity: null })] });
     expect(cleared.sheets[0].rows[0].changes).toEqual([{ field: "Quantité par unité de kit", before: "2", after: "" }]);
     expect(cleared.kits[0].items[0].default_quantity).toBeNull();
+    // K FO left as exported: the line's flag is kept as it was.
+    expect(cleared.kits[0].items[0].source_metadata).toEqual({ origin: "démo" });
     const missingQuantity = plan({ kitLines: [line(2, { ...LINKED_AS_EXPORTED, position: 4, quantity: null })] });
     expect(missingQuantity.sheets[0].rows[0].errors).toContain("« Quantité par unité de kit » est obligatoire.");
   });

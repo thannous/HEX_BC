@@ -74,7 +74,7 @@ describe("WorkbookPurchasesPanel", () => {
     await user.click(await screen.findByRole("button", { name: "Comparer les prix au catalogue" }));
 
     expect(await screen.findByText("1 prix à importer")).toBeInTheDocument();
-    expect(requests[0]).toMatchObject({ url: "/api/catalogue/workbook-import/supplier-prices", body: { purchases: PURCHASES, confirm: false } });
+    expect(requests[0]).toMatchObject({ url: "/api/catalogue/workbook-import/supplier-prices", body: { purchases: PURCHASES, confirm: false, source_name: "bible-fictive.xlsm" } });
     expect(screen.getByText("1 prix arrondi au centime")).toBeInTheDocument();
     expect(screen.getByText(/« 1 » \(3\)/)).toBeInTheDocument();
     expect(screen.getByText("Fournisseur inconnu du catalogue · 1")).toBeInTheDocument();

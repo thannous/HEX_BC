@@ -56,6 +56,12 @@ export const WORKBOOK_KIT_HEADERS: Record<WorkbookKitSheet, readonly string[]> =
   [WORKBOOK_KIT_LINES_SHEET]: Object.values(LINE_COLUMNS),
 };
 
+/** The columns that hold codes: a number formatted « 000042 » is the code « 000042 », as on « All_data ». */
+export const WORKBOOK_KIT_CODE_HEADERS: Record<WorkbookKitSheet, readonly string[]> = {
+  [WORKBOOK_KITS_SHEET]: [KIT_COLUMNS.id],
+  [WORKBOOK_KIT_LINES_SHEET]: [LINE_COLUMNS.kit, LINE_COLUMNS.component],
+};
+
 export type WorkbookKitLine = {
   row: number;
   /** « ID_comp »: the workbook code of the article the line is made of. */

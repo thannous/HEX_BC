@@ -565,6 +565,7 @@ function planTariffs(
   const pricesById = new Map(snapshot.prices.map((price) => [price.id, price]));
   const productsByReference = new Map(snapshot.products.flatMap((product) =>
     product.reference ? [[normalizedReference(product.reference), product] as const] : []));
+  const suppliersById = new Map(snapshot.suppliers.map((supplier) => [supplier.id, supplier]));
   const suppliersByKey = new Map<string, PlanSnapshot["suppliers"][number] | null>();
   for (const supplier of snapshot.suppliers) {
     const key = workbookKey(supplier.name);
@@ -611,7 +612,10 @@ function planTariffs(
     let supplier: PlanSnapshot["suppliers"][number] | undefined;
     if (supplierText) {
       const found = suppliersByKey.get(workbookKey(supplierText));
-      if (found === undefined) errors.push(`Fournisseur inconnu : « ${supplierText} ». Choisissez une valeur de l’onglet Listes.`);
+      // Homonymous suppliers: a tariff named by its ID keeps its own supplier while the cell still names it.
+      const own = id ? suppliersById.get(pricesById.get(id)?.supplier_id ?? "") : undefined;
+      if (own && workbookKey(own.name) === workbookKey(supplierText)) supplier = own;
+      else if (found === undefined) errors.push(`Fournisseur inconnu : « ${supplierText} ». Choisissez une valeur de l’onglet Listes.`);
       else if (found === null) errors.push(`Plusieurs fournisseurs s’appellent « ${supplierText} ».`);
       else supplier = found;
     }

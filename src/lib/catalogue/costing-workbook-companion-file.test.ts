@@ -11,7 +11,8 @@ import { projectWorkbookColumns, readWorkbookCompanionSheets } from "@/lib/catal
  *  3. a date is sent as a local Date (shifted by the time zone) rather than the serial the cell holds;
  *  4. a sheet named with other capitals is not found;
  *  5. an error cell (#N/A) or a formula saved without its value is sent blank, and read as 0 h or 0 €;
- *  6. a sheet past the import's limit is cut, and a kit across the limit is imported incomplete.
+ *  6. a sheet past the import's limit is cut, and a kit across the limit is imported incomplete;
+ *  7. a code formatted « 000042 » is sent as 42, and links another article (or none).
  */
 
 describe("projectWorkbookColumns", () => {
@@ -60,6 +61,22 @@ describe("readWorkbookCompanionSheets", () => {
     const read = await readWorkbookCompanionSheets(bytes, [{ sheet: "Kits_Lignes", headers: ["ID_kit", "ID_comp", "Qte", "PR. FO", "h MO"] }]);
 
     expect(read.sheets.get("Kits_Lignes")?.[1]).toEqual(["K_FICTIF", "TUB.F.20", 1, "#N/A", "#ERREUR"]);
+  });
+
+  it("sends a code formatted with zeros as the cell shows it, and leaves quantities as numbers (7)", async () => {
+    const book = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([["ID_kit", "ID_comp", "Qte"], ["K_FICTIF", 42, 1.5]]);
+    sheet.B2 = { t: "n", v: 42, z: "000000" };
+    sheet.C2 = { t: "n", v: 1.5, z: "0.000" };
+    XLSX.utils.book_append_sheet(book, sheet, "Kits_Lignes");
+    const bytes = XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    const headers = ["ID_kit", "ID_comp", "Qte"];
+
+    const read = await readWorkbookCompanionSheets(bytes, [{ sheet: "Kits_Lignes", headers, codes: ["ID_kit", "ID_comp"] }]);
+    const plain = await readWorkbookCompanionSheets(bytes, [{ sheet: "Kits_Lignes", headers }]);
+
+    expect(read.sheets.get("Kits_Lignes")?.[1]).toEqual(["K_FICTIF", "000042", 1.5]);
+    expect(plain.sheets.get("Kits_Lignes")?.[1]).toEqual(["K_FICTIF", 42, 1.5]);
   });
 
   it("refuses a sheet past the import's limit instead of cutting it (6)", async () => {

@@ -74,6 +74,12 @@ export const WORKBOOK_PURCHASE_HEADERS: Record<WorkbookPurchaseSheet, readonly s
   [WORKBOOK_SUPPLIER_PRICES_SHEET]: Object.values(SUPPLIER_PRICE_COLUMNS),
 };
 
+/** The columns that hold codes: a number formatted « 000042 » is the code « 000042 », as on « All_data ». */
+export const WORKBOOK_PURCHASE_CODE_HEADERS: Record<WorkbookPurchaseSheet, readonly string[]> = {
+  [WORKBOOK_PURCHASES_SHEET]: [PURCHASE_COLUMNS.id, PURCHASE_COLUMNS.sku],
+  [WORKBOOK_SUPPLIER_PRICES_SHEET]: [SUPPLIER_PRICE_COLUMNS.id, SUPPLIER_PRICE_COLUMNS.sku],
+};
+
 export type WorkbookPurchasePrice = {
   sheet: WorkbookPurchaseSheet;
   /** The row as the spreadsheet numbers it. */

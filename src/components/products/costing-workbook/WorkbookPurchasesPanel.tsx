@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { WORKBOOK_PURCHASE_HEADERS, WORKBOOK_PURCHASE_SLOT_LABELS, WORKBOOK_PURCHASES_SHEET, WORKBOOK_SUPPLIER_PRICES_SHEET } from "@/lib/catalogue/costing-workbook-purchases";
+import {
+  WORKBOOK_PURCHASE_CODE_HEADERS, WORKBOOK_PURCHASE_HEADERS, WORKBOOK_PURCHASE_SLOT_LABELS, WORKBOOK_PURCHASES_SHEET,
+  WORKBOOK_SUPPLIER_PRICES_SHEET,
+} from "@/lib/catalogue/costing-workbook-purchases";
 import {
   costingWorkbookPurchasesReportSchema,
   type CostingWorkbookPurchaseReason,
@@ -92,8 +95,14 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
     void (async () => {
       try {
         const read = await readWorkbookCompanionSheets(await file.arrayBuffer(), [
-          { sheet: WORKBOOK_PURCHASES_SHEET, headers: WORKBOOK_PURCHASE_HEADERS[WORKBOOK_PURCHASES_SHEET] },
-          { sheet: WORKBOOK_SUPPLIER_PRICES_SHEET, headers: WORKBOOK_PURCHASE_HEADERS[WORKBOOK_SUPPLIER_PRICES_SHEET] },
+          {
+            sheet: WORKBOOK_PURCHASES_SHEET, headers: WORKBOOK_PURCHASE_HEADERS[WORKBOOK_PURCHASES_SHEET],
+            codes: WORKBOOK_PURCHASE_CODE_HEADERS[WORKBOOK_PURCHASES_SHEET],
+          },
+          {
+            sheet: WORKBOOK_SUPPLIER_PRICES_SHEET, headers: WORKBOOK_PURCHASE_HEADERS[WORKBOOK_SUPPLIER_PRICES_SHEET],
+            codes: WORKBOOK_PURCHASE_CODE_HEADERS[WORKBOOK_SUPPLIER_PRICES_SHEET],
+          },
         ]);
         if (!alive) return;
         const purchases = read.sheets.get(WORKBOOK_PURCHASES_SHEET);
@@ -115,7 +124,8 @@ export function WorkbookPurchasesPanel({ file, fileName, disabled = false }: Rea
     setWorking("preview");
     setError(null);
     try {
-      setReport(await requestPurchases(current, false, {}));
+      // The file's name is in each row's note, hence in the preview token: the preview sends it as the import does.
+      setReport(await requestPurchases(current, false, { source_name: fileName.slice(0, 255) }));
       setResult(null);
     } catch (failure) {
       setError(catalogueErrorMessage(failure, failure instanceof Error ? failure.message : "Les prix n’ont pas pu être comparés."));
