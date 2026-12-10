@@ -53,6 +53,10 @@ describe("the command of the shapes", () => {
     expect(parse([add(1, { label: "   " })]).success).toBe(false);
     expect(parse([add(1, { label: "é".repeat(PLAN_SHAPE_LIMITS.label) })]).success).toBe(true);
     expect(parse([add(1, { label: "é".repeat(PLAN_SHAPE_LIMITS.label + 1) })]).success).toBe(false);
+    for (const label of ["Regard\nEU", "Regard\r\nEU", "Regard\u2028EU"]) {
+      expect(parse([add(1, { label })]).error?.issues.map(({ message }) => message))
+        .toEqual(["Le libellé d’une forme tient sur une ligne."]);
+    }
   });
 
   it("links, unlinks, relabels and removes a shape by its identity", () => {

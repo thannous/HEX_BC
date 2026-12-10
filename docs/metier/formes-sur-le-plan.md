@@ -73,7 +73,8 @@ poste (« Compter une forme »), jamais par elle-même.
   repère proposé dans le cadre renvoie à « Repères du poste » ; sur une page dont
   les repères ne sont pas tous lus, la forme ne se compte pas d'ici.
 - Le repère n'est ajouté que si le membre est resté sur le même poste et la même
-  page pendant le rattachement.
+  page pendant le rattachement, et si la forme relue est toujours rattachée à ce
+  poste.
 - Retirer ou détacher la forme ne retire pas son repère.
 
 ## Outil grisé

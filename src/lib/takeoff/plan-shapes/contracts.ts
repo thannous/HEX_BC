@@ -44,8 +44,13 @@ export const planShapeBoxSchema = z.tuple([unit, unit, unit, unit])
   .refine(([x0, y0, x1, y1]) => x1 > x0 && y1 > y0, { message: "Cette forme n’a pas d’étendue sur le plan." });
 export type PlanShapeBox = z.infer<typeof planShapeBoxSchema>;
 
-/** A label: trimmed, one to 80 characters; null for none. */
-export const planShapeLabelSchema = z.string().trim().min(1).max(PLAN_SHAPE_LIMITS.label).nullable();
+/** A line or paragraph break: a label holds one line (private.takeoff_plan_shape_label_ok refuses the same). */
+export const PLAN_SHAPE_LINE_BREAK = /[\n\r\u000b\u000c\u0085\u2028\u2029]/;
+
+/** A label: one line, trimmed, one to 80 characters; null for none. */
+export const planShapeLabelSchema = z.string().trim().min(1).max(PLAN_SHAPE_LIMITS.label)
+  .refine((value) => !PLAN_SHAPE_LINE_BREAK.test(value), { message: "Le libellé d’une forme tient sur une ligne." })
+  .nullable();
 
 // The command (POST).
 
@@ -71,6 +76,11 @@ export type PlanShapeGesture = z.infer<typeof planShapeGestureSchema>;
 export const planShapeCommandSchema = z.strictObject({
   command_version: z.literal(1),
   intent_key: uuid,
+  /**
+   * The copy shown and its page. On a page already registered, the copy must be the page's own (its file, and its
+   * generation when one is named: null names none), or another copy of the same bytes a reading of the affaire sealed or
+   * its confirmed preparation names, which is the same plan; any other file is refused (TAKEOFF_SHAPES_PLAN_NOT_FOUND).
+   */
   page: planTraceCommandPageSchema,
   seen_revision: z.number().int().min(0).max(999_999),
   gestures: z.array(planShapeGestureSchema).min(1).max(PLAN_SHAPE_LIMITS.gestures),

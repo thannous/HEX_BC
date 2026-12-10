@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: vi.fn(async () => ({})) }));
+// The database's reader and command are the server's: they go through the service role, never the member's session.
+vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: () => serviceClient() }));
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { takeoffModuleDefault } from "@/lib/takeoff/feature-flags";
@@ -43,13 +45,19 @@ function client() {
     builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows, error: null, count: rows.length }).then(resolve);
     return builder;
   };
+  // The member's session reads names only.
+  const rpc = (name: string) => { throw new Error(`Unexpected call of ${name} with the member's session.`); };
+  return { from, rpc };
+}
+
+function serviceClient() {
   const rpc = (name: string, args: Record<string, unknown>) => {
     calls.push({ name, args });
     if (name === "read_takeoff_plan_shapes") return Promise.resolve({ data: stored, error: null });
     if (name === "edit_takeoff_plan_shapes") return Promise.resolve(editAnswer);
     throw new Error(`Unexpected call of ${name}.`);
   };
-  return { from, rpc };
+  return { rpc };
 }
 
 function member(role: "admin" | "engineer" | "director", owner = MEMBER, archived = false) {
@@ -87,8 +95,8 @@ describe("the shapes of a copy of a plan", () => {
   it("are read with their poste, label and author, as the screen parses them", async () => {
     const view = await read();
     expect(planShapesViewSchema.parse(view)).toEqual(view);
-    expect(calls).toEqual([{ name: "read_takeoff_plan_shapes", args: { p_project_id: PROJECT, p_plan_logical_id: PLAN,
-      p_plan_content_sha256: DIGEST, p_module_default: takeoffModuleDefault() } }]);
+    expect(calls).toEqual([{ name: "read_takeoff_plan_shapes", args: { p_tenant_id: TENANT, p_actor_id: MEMBER,
+      p_project_id: PROJECT, p_plan_logical_id: PLAN, p_plan_content_sha256: DIGEST, p_module_default: takeoffModuleDefault() } }]);
     expect(view.pages[0]).toMatchObject({ page: 2, revision: 3, planFileId: FILE });
     expect(view.pages[0].shapes.map((entry) => [entry.kind, entry.itemId, entry.label])).toEqual([
       ["diamond", ITEM, "Regard EU à créer"], ["circle", null, null]]);
@@ -114,11 +122,11 @@ describe("the shapes of a copy of a plan", () => {
 });
 
 describe("the command of the shapes", () => {
-  it("goes to the database's command with the member's session, its labels trimmed", async () => {
+  it("goes to the database's command for the member and the tenant authenticated, its labels trimmed", async () => {
     await expect(editPlanShapes(PROJECT, command([add]))).resolves.toEqual({ outcome: "applied", revision: 4 });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ name: "edit_takeoff_plan_shapes",
-      args: { p_project_id: PROJECT, p_module_default: takeoffModuleDefault() } });
+      args: { p_tenant_id: TENANT, p_actor_id: MEMBER, p_project_id: PROJECT, p_module_default: takeoffModuleDefault() } });
     expect((calls[0].args.p_command as { gestures: Array<{ label: string }> }).gestures[0].label).toBe("Zone carrelage");
   });
 

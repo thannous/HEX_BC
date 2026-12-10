@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { badRequest, conflict, forbidden, notFound, unprocessableEntity } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { takeoffModuleDefault } from "@/lib/takeoff/feature-flags";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import {
@@ -24,9 +25,12 @@ import { posteLabels } from "@/lib/takeoff/plan-traces/server";
 import type { Database, Json } from "@/types/database";
 
 /**
- * The shapes posed on a plan, with the member's session: the database checks the affaire's read rule, or its operator
- * rule, the copy, the revision, the postes and the limits under its locks (public.read_takeoff_plan_shapes,
- * public.edit_takeoff_plan_shapes). A shape carries no value: nothing here is a quantity.
+ * The shapes posed on a plan. The database's reader and command are the server's (executable by the service role only,
+ * as every takeoff command that takes the server's module default): this server gives them the member and the tenant it
+ * authenticated, and its default; they check the affaire's read rule, or its operator rule, for that member in that
+ * tenant, the module, the copy, the revision, the postes and the limits under their locks
+ * (public.read_takeoff_plan_shapes, public.edit_takeoff_plan_shapes). The names of authors and postes are read with the
+ * member's own session. A shape carries no value: nothing here is a quantity.
  *
  * This data is the estimator's own mark-up: it never reaches the plan reader nor any model prompt.
  */
@@ -102,9 +106,9 @@ export async function readPlanShapes(projectId: string, query: { planLogicalId: 
   const planLogicalId = query.planLogicalId.toLowerCase();
   const digest = query.planContentSha256.toLowerCase();
   const itemId = query.itemId?.toLowerCase() ?? null;
-  const { data, error } = await clientOf(access).rpc("read_takeoff_plan_shapes", {
-    p_project_id: access.project.id, p_plan_logical_id: planLogicalId, p_plan_content_sha256: digest,
-    p_module_default: takeoffModuleDefault(),
+  const { data, error } = await createServiceRoleClient().rpc("read_takeoff_plan_shapes", {
+    p_tenant_id: access.context.tenantId, p_actor_id: access.context.userId, p_project_id: access.project.id,
+    p_plan_logical_id: planLogicalId, p_plan_content_sha256: digest, p_module_default: takeoffModuleDefault(),
   });
   if (error) throw mapSupabaseError(error, READ_FAILURE);
   if (data === null) throw notFound(NOT_READABLE, undefined, "TAKEOFF_SHAPES_NOT_FOUND");
@@ -171,7 +175,7 @@ function refusalError(code: PlanShapeEditRefusal) {
 
 /**
  * A command on one page: checked here (the page descriptor, every box and label), the right first, then the database's
- * command with the member's own session, which decides everything again under its locks. A stale revision is an answer
+ * command for the member and the tenant authenticated, which decides everything again under its locks. A stale revision is an answer
  * (« stale »), not an error: the screen reloads the page.
  */
 export async function editPlanShapes(projectId: string, input: unknown): Promise<PlanShapeEditResult> {
@@ -185,8 +189,9 @@ export async function editPlanShapes(projectId: string, input: unknown): Promise
   const access = await requireAffaireAccess(projectId, "read");
   // A member who may not operate is refused before the command; the command checks the right again.
   if (readOnlyReason(access) !== null) throw refusalError("TAKEOFF_SHAPES_FORBIDDEN");
-  const { data, error } = await clientOf(access).rpc("edit_takeoff_plan_shapes", {
-    p_project_id: access.project.id, p_command: command.data as unknown as Json, p_module_default: takeoffModuleDefault(),
+  const { data, error } = await createServiceRoleClient().rpc("edit_takeoff_plan_shapes", {
+    p_tenant_id: access.context.tenantId, p_actor_id: access.context.userId, p_project_id: access.project.id,
+    p_command: command.data as unknown as Json, p_module_default: takeoffModuleDefault(),
   });
   if (error) {
     const refusal = planShapeEditRefusal(error.message);

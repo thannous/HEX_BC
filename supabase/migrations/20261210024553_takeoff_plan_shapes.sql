@@ -20,7 +20,7 @@
 --
 -- Objects:
 --   - public.takeoff_plan_shape_commands: one row per command applied (its intention key, unique in the affaire, and the
---     digest of its content; a replay answers its stored outcome). Never read by members.
+--     digest of its content; a replay answers its stored outcome).
 --   - public.takeoff_plan_shapes: the shapes; their kind, box and author never change; their poste and label change by a
 --     gesture (who, when, by which command: the last change); a removal is soft and final.
 --   - public.takeoff_plan_shape_page_states: the revision of a page's shapes, one more per command applied (the client
@@ -28,9 +28,14 @@
 --     shape changes no tracé's value, and a tracé no shape.
 --   - public.takeoff_plan_shape_events: the journal, append-only: added, removed, linked (poste changed, or unlinked),
 --     labelled, before and after, in the command's order.
---   - public.edit_takeoff_plan_shapes: the one writer (the member's session, the operator rule of the tracés, the takeoff
---     module on for the tenant: its flag, or the server's default it is given, as the takeoff's other commands take it).
---   - public.read_takeoff_plan_shapes: the reader of one copy's pages (the affaire's read rule, the module on).
+--   - public.edit_takeoff_plan_shapes: the one writer, the server's (executable by the service role only, as every takeoff
+--     command that takes the server's module default: public.send_takeoff_item_plan): it takes the member the route
+--     authenticated and the tenant they work in, and checks the operator rule of the tracés for them, the tenant as the
+--     application resolves it, and the takeoff module on for the tenant (its flag, or the server's default it is given).
+--   - public.read_takeoff_plan_shapes: the reader of one copy's pages, the server's too (the affaire's read rule for the
+--     member given, the module on).
+--   Members read none of these relations directly: the module, which the server's default may turn on, is decided by the
+--   server's reader only (row level security is on, without any policy).
 --
 -- Frozen: a shape linked to a poste whose quantity on this plan was sent to an estimate
 -- (private.takeoff_plan_trace_item_sent, the tracés' rule) is neither removed, relinked, unlinked nor relabelled, and no
@@ -46,9 +51,10 @@
 -- exclude each other, so « sent » is read committed), then, for a copy no answer names, the affaire's preparation for
 -- share, then, for a command that names a poste, the list's key (private.lock_takeoff_item_list: a revision of the list
 -- and the poste's check exclude each other, as for the retained counts), then one transaction advisory key per page of
--- evidence (plan, digest, page) for the shapes, then the rows it writes. The right is checked again after the last wait,
--- with the member's membership then tenant held for share until the commit (private.lock_takeoff_measure_reviewer's
--- order): a switch of the active tenant, a revocation or a suspension waits for the command, or the command sees it.
+-- evidence (plan, digest, page) for the shapes, then the rows it writes. The right and the module are checked again after
+-- the last wait, with the member's membership, their tenant and the tenant's module flag held for share until the commit
+-- (private.lock_takeoff_measure_reviewer's order): a switch of the active tenant, a revocation, a suspension or the module
+-- turned off waits for the command, or the command sees it.
 --
 -- Locks of this migration: taken first, in one statement, without waiting (nowait); held for the DDL only. Nothing is
 -- copied or backfilled.
@@ -225,14 +231,8 @@ begin
       execute format('create trigger %I before update on public.%I for each row execute function '
         || 'private.refuse_takeoff_plan_shape_update()', relation || '_immutable', relation);
     end if;
-    -- The readers of the affaire, in the tenant the member works in now (the rule of the tracés). The commands
-    -- (intention keys) are never read by members.
-    if relation <> 'takeoff_plan_shape_commands' then
-      execute format('create policy %I on public.%I for select to authenticated using '
-        || '((select private.can_access_takeoff_scope(tenant_id, project_id, null, false)))', relation || '_reader_select',
-        relation);
-      execute format('grant select on public.%I to authenticated', relation);
-    end if;
+    -- No policy and no grant to members: they read the shapes through the server's reader only (section 9), which
+    -- decides the module with the server's default.
   end loop;
 end;
 $$;
@@ -262,11 +262,13 @@ begin
 end;
 $$;
 
--- A label: JSON null (none), or a string of 1 to 80 characters without surrounding blanks.
+-- A label: JSON null (none), or one line of 1 to 80 characters without surrounding blanks (no line or paragraph break:
+-- PLAN_SHAPE_LINE_BREAK, contracts.ts).
 create function private.takeoff_plan_shape_label_ok(p_value jsonb)
 returns boolean language sql immutable set search_path = '' as $$
   select coalesce(p_value = 'null'::jsonb or (private.takeoff_item_answer_is_text(p_value, null, 80)
-    and (p_value #>> '{}') = pg_catalog.btrim(p_value #>> '{}')), false)
+    and (p_value #>> '{}') = pg_catalog.btrim(p_value #>> '{}')
+    and (p_value #>> '{}') !~ '[\n\r\u000b\u000c\u0085\u2028\u2029]'), false)
 $$;
 
 -- A poste: JSON null (none) or an identity.
@@ -382,25 +384,45 @@ begin
 end;
 $$;
 
--- 8. The writer, with the member's session: p_command as checked above. Answers {outcome: applied | stale | replayed,
+-- The rule of the affaire for the member the server gives, in the tenant it gives, as can_access_takeoff_scope decides it
+-- for a session (20261121230719): that tenant is the one the member works in now, as the application resolves it
+-- (public.current_tenant_id(), readActiveTenantMembership: the default membership first, then the oldest, among active
+-- tenants), and the affaire is of that tenant, not archived; to write, its admin or the engineer who owns it; to read, its
+-- owner, an admin or a director (public.can_read_affaire_intake_project).
+create function private.takeoff_plan_shape_scope(p_tenant_id uuid, p_actor_id uuid, p_project_id uuid, p_write boolean)
+returns boolean language sql stable set search_path = '' as $$
+  select coalesce(p_tenant_id is not null and p_actor_id is not null
+    and (select m.tenant_id from public.tenant_memberships m join public.tenants t on t.id = m.tenant_id and t.is_active
+      where m.user_id = p_actor_id order by m.is_default desc, m.created_at asc limit 1) = p_tenant_id
+    and exists (select 1 from public.estimate_projects p
+      join public.tenant_memberships m on m.tenant_id = p.tenant_id and m.user_id = p_actor_id
+      where p.id = p_project_id and p.tenant_id = p_tenant_id and not p.is_archived
+        and case when p_write then m.role = 'admin'::public.tenant_role
+            or (m.role = 'engineer'::public.tenant_role and p.user_id = p_actor_id)
+          else p.user_id = p_actor_id or m.role in ('admin'::public.tenant_role, 'director'::public.tenant_role) end), false)
+$$;
+
+-- 8. The writer, the server's: p_command as checked above, for the member and the tenant the route authenticated. Answers {outcome: applied | stale | replayed,
 --    revision}: applied (the page's new revision), stale (the revision seen is not the page's: nothing written, its
 --    revision), replayed (the same intention key with the same content: the revision it gave, nothing written).
---    The right: an operator of the affaire (its admin, or the engineer who owns it; never on an archived affaire), checked
---    again after every wait; the takeoff module on for the tenant (its flag, or p_module_default, the server's own
---    default). Refuses, with nothing written: TAKEOFF_SHAPES_INVALID, _FORBIDDEN, _DISABLED (the module off),
+--    The right: an operator of the affaire (its admin, or the engineer who owns it; never on an archived affaire) in the
+--    tenant they work in now (private.takeoff_plan_shape_scope), checked again after every wait; the takeoff module on for
+--    the tenant (its flag, or p_module_default, the server's own default), checked again after the last wait. Refuses, with nothing written: TAKEOFF_SHAPES_INVALID, _FORBIDDEN, _DISABLED (the module off),
 --    _INTENT_CONFLICT, _PLAN_NOT_FOUND (an add, or a new page, on a copy neither a reading of the affaire sealed nor its
---    confirmed preparation names; a gesture on a page registered with another file than the one named, unless that file
---    is such a copy of the same bytes), _PAGE_GEOMETRY_CONFLICT, _ITEM_NOT_FOUND, _ITEM_REMOVED (a new link to a poste
+--    confirmed preparation names; a gesture on a page registered with another file, or another generation when one is
+--    named, than its own, unless the file named is such a sealed or confirmed copy of the same bytes, which is the same
+--    plan: a new reading of identical bytes keeps the page's shapes), _PAGE_GEOMETRY_CONFLICT, _ITEM_NOT_FOUND, _ITEM_REMOVED (a new link to a poste
 --    removed from the list or left out of its latest revision), _INVALID also for a new page beyond the plan's last page, _SHAPE_CONFLICT (an identity already used with
 --    another content, or removed), _SHAPE_NOT_FOUND (on this page; or removed, for a link or a label), _PLAN_SENT (a
 --    shape of a sent poste changed, or a shape linked to one), _LIMIT_EXCEEDED (300 live shapes on the page). A removal of
 --    a shape already removed, an add of a live shape with the same content, a link to its own poste and a label it
 --    already has change nothing (no event) but the revision.
-create function public.edit_takeoff_plan_shapes(p_project_id uuid, p_command jsonb, p_module_default boolean default false)
+create function public.edit_takeoff_plan_shapes(p_tenant_id uuid, p_actor_id uuid, p_project_id uuid, p_command jsonb,
+  p_module_default boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  actor uuid := (select auth.uid());
-  tenant uuid := public.current_tenant_id();
+  actor uuid := p_actor_id;
+  tenant uuid := p_tenant_id;
   page_value jsonb;
   plan_logical uuid;
   plan_file uuid;
@@ -438,8 +460,8 @@ begin
   if actor is null or p_project_id is null or not coalesce(private.takeoff_plan_shape_command_well_formed(p_command), false) then
     raise exception 'TAKEOFF_SHAPES_INVALID' using errcode = '22023';
   end if;
-  -- The right proceeds only when it is true: an operator without an active tenant (suspended) gets a null predicate.
-  if tenant is null or private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
+  -- The right proceeds only when it is true: an operator without an active tenant (suspended) is refused.
+  if private.takeoff_plan_shape_scope(tenant, actor, p_project_id, true) is not true then
     raise exception 'TAKEOFF_SHAPES_FORBIDDEN' using errcode = '42501';
   end if;
   if coalesce(private.takeoff_module_enabled(tenant, coalesce(p_module_default, false)), false) is not true then
@@ -478,7 +500,7 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(pg_catalog.concat_ws(':', 'takeoff-plan-shapes',
     tenant, p_project_id, plan_logical, plan_sha, page_number), 0));
   -- The right once more, after these waits and before anything is answered or written.
-  if private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
+  if private.takeoff_plan_shape_scope(tenant, actor, p_project_id, true) is not true then
     raise exception 'TAKEOFF_SHAPES_FORBIDDEN' using errcode = '42501';
   end if;
 
@@ -573,14 +595,18 @@ begin
     -- The same intention key, sent with another content for another page, committed first.
     raise exception 'TAKEOFF_SHAPES_INTENT_CONFLICT' using errcode = '23505';
   end;
-  -- That insert may have waited for another command under the same intention (which then rolled back): the right once
-  -- more, after this last wait, with the member's membership then tenant held until the commit (a switch of the active
-  -- tenant, a revocation or a suspension waits for this command, or this command sees it).
-  perform 1 from public.tenant_memberships m where m.tenant_id = tenant and m.user_id = actor for share;
+  -- That insert may have waited for another command under the same intention (which then rolled back): the right and the
+  -- module once more, after this last wait, with the member's membership, their tenant and its module flag held until the
+  -- commit (a switch of the active tenant, a revocation, a suspension or the module turned off waits for this command, or
+  -- this command sees it).
+  perform 1 from public.tenant_memberships m where m.user_id = actor order by m.tenant_id for share;
   perform 1 from public.tenants t where t.id = tenant for share;
-  if public.current_tenant_id() is distinct from tenant
-      or private.can_access_takeoff_scope(tenant, p_project_id, null, true) is not true then
+  perform 1 from public.feature_flags f where f.tenant_id = tenant and f.flag_key = 'TAKEOFF_MODULE_ENABLED' for share;
+  if private.takeoff_plan_shape_scope(tenant, actor, p_project_id, true) is not true then
     raise exception 'TAKEOFF_SHAPES_FORBIDDEN' using errcode = '42501';
+  end if;
+  if coalesce(private.takeoff_module_enabled(tenant, coalesce(p_module_default, false)), false) is not true then
+    raise exception 'TAKEOFF_SHAPES_DISABLED' using errcode = '55000';
   end if;
 
   for this_gesture in select g.value from pg_catalog.jsonb_array_elements(p_command -> 'gestures') with ordinality g(value, n)
@@ -692,19 +718,19 @@ begin
 end;
 $$;
 
--- 9. The reader, for the readers of the affaire (null for anyone else): every page of one copy of a plan (its logical
+-- 9. The reader, the server's, for the member it gives when they read the affaire in the tenant it gives (null otherwise): every page of one copy of a plan (its logical
 --    identity and the digest of its bytes) whose shapes have a state, in page order, with its geometry as registered, its
 --    revision and its live shapes (in the order they were posed); the postes among those linked that were removed from
 --    the list or left out of its latest revision, and every poste whose quantity on this plan was sent, with or without
 --    shapes (their shapes are frozen, and no shape is linked to them: the window that links a shape leaves them out).
 --    The takeoff module off for the tenant (its flag, or p_module_default), nothing is read.
-create function public.read_takeoff_plan_shapes(p_project_id uuid, p_plan_logical_id uuid, p_plan_content_sha256 text,
-  p_module_default boolean default false)
+create function public.read_takeoff_plan_shapes(p_tenant_id uuid, p_actor_id uuid, p_project_id uuid,
+  p_plan_logical_id uuid, p_plan_content_sha256 text, p_module_default boolean)
 returns jsonb language sql stable security definer set search_path = '' as $$
   with reader as (
-    select public.current_tenant_id() as tenant_id
-    where (select private.can_access_takeoff_scope(public.current_tenant_id(), p_project_id, null, false))
-      and coalesce(private.takeoff_module_enabled(public.current_tenant_id(), coalesce(p_module_default, false)), false)
+    select p_tenant_id as tenant_id
+    where private.takeoff_plan_shape_scope(p_tenant_id, p_actor_id, p_project_id, false)
+      and coalesce(private.takeoff_module_enabled(p_tenant_id, coalesce(p_module_default, false)), false)
   ), pages as materialized (
     select g.id, g.page, g.geometry_version, g.view_box, g.rotation, g.user_unit, g.width, g.height, g.plan_file_id,
       g.plan_generation, s.revision
@@ -744,15 +770,17 @@ begin
   foreach routine in array array['private.takeoff_plan_shape_box(jsonb)', 'private.takeoff_plan_shape_label_ok(jsonb)',
     'private.takeoff_plan_shape_item_ok(jsonb)', 'private.takeoff_plan_shape_command_well_formed(jsonb)',
     'private.takeoff_plan_shape_document(public.takeoff_plan_shapes)',
-    'private.takeoff_plan_shape_check_item(uuid, uuid, uuid, uuid)', 'private.takeoff_plan_shape_item_listed(uuid, uuid, uuid)']
+    'private.takeoff_plan_shape_check_item(uuid, uuid, uuid, uuid)', 'private.takeoff_plan_shape_item_listed(uuid, uuid, uuid)',
+    'private.takeoff_plan_shape_scope(uuid, uuid, uuid, boolean)']
   loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', routine);
   end loop;
-  foreach routine in array array['public.edit_takeoff_plan_shapes(uuid, jsonb, boolean)',
-    'public.read_takeoff_plan_shapes(uuid, uuid, text, boolean)']
+  -- The server's only: it gives the member and the tenant it authenticated, and its module default.
+  foreach routine in array array['public.edit_takeoff_plan_shapes(uuid, uuid, uuid, jsonb, boolean)',
+    'public.read_takeoff_plan_shapes(uuid, uuid, uuid, uuid, text, boolean)']
   loop
-    execute format('revoke all on function %s from public, anon, service_role', routine);
-    execute format('grant execute on function %s to authenticated', routine);
+    execute format('revoke all on function %s from public, anon, authenticated', routine);
+    execute format('grant execute on function %s to service_role', routine);
   end loop;
 end;
 $$;

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CountMarksContext, type CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
@@ -327,6 +327,21 @@ describe("the shapes of the plan", () => {
     expect(state.shapes).toHaveLength(1);
   });
 
+  it("does not replay a removal on a shape a colleague changed and changed back: its last change tells", async () => {
+    const { client, state } = double({ shapes: [shape(1)] });
+    mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Cercle, à rattacher" }));
+    // A colleague links the shape to another poste, then unlinks it: the same content, another last change.
+    state.shapes = state.shapes.map((entry) => ({ ...entry, changedBy: "c1000000-0000-4000-8000-000000000009",
+      changedAt: "2026-12-10T10:00:00Z" }));
+    state.revision += 2;
+    fireEvent.click(within(screen.getByTestId("formes-forme-choisie")).getByRole("button", { name: "Retirer" }));
+
+    expect(await screen.findByTestId("formes-avis")).toHaveTextContent("Les formes de cette page ont changé entre-temps");
+    expect(state.commands).toHaveLength(1);
+    expect(state.shapes).toHaveLength(1);
+  });
+
   it("sends a command again, as it was, when its answer was lost: written once, never a second shape", async () => {
     const { client, state } = double();
     const edit = client.edit as ReturnType<typeof vi.fn>;
@@ -368,6 +383,42 @@ describe("the shapes of the plan", () => {
 
     rerender(view(2));
     await waitFor(() => expect(screen.queryByTestId("formes-avis")).toBeNull());
+    expect(state.commands).toHaveLength(1);
+  });
+
+  it("says nothing on another page of a removal answered after the member left: « Rétablir » never reaches it", async () => {
+    const { client, state } = double({ shapes: [shape(1)] });
+    const edit = client.edit as ReturnType<typeof vi.fn>;
+    const applied = edit.getMockImplementation() as (command: PlanShapeCommand) => Promise<PlanShapeEditResult>;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    edit.mockImplementationOnce(async (command: PlanShapeCommand) => {
+      await held;
+      return applied(command);
+    });
+    const view = (page: number) => (
+      <div data-workspace="">
+        <PlanShapesScope projectId={PROJECT} target={target} page={page} client={client}>
+          <PlanShapesCard />
+          <PlanShapesLayer frame={frame()} />
+        </PlanShapesScope>
+      </div>
+    );
+    const { rerender } = render(view(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Cercle, à rattacher" }));
+    fireEvent.click(within(screen.getByTestId("formes-forme-choisie")).getByRole("button", { name: "Retirer" }));
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1));
+
+    rerender(view(2));
+    release();
+    await waitFor(() => expect(client.read).toHaveBeenCalledTimes(2));
+    // The answer's last steps settle (the write, its queue, the gesture's own continuation).
+    await act(async () => { for (let step = 0; step < 10; step += 1) await Promise.resolve(); });
+    expect(state.shapes).toHaveLength(0);
+    expect(screen.queryByTestId("formes-avis")).toBeNull();
+    // Nor is it said once the member is back on the page it was made on.
+    rerender(view(1));
+    expect(screen.queryByTestId("formes-avis")).toBeNull();
     expect(state.commands).toHaveLength(1);
   });
 });
@@ -512,6 +563,68 @@ describe("a shape linked to a poste", () => {
 
     rerender(view(OTHER_ITEM));
     release();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(marks.addAt).not.toHaveBeenCalled();
+  });
+
+  it("counts nothing when the member left the poste and came back before the link was written", async () => {
+    serveList();
+    const marks = marksOf();
+    const { client } = double({ shapes: [shape(1)] });
+    const edit = client.edit as ReturnType<typeof vi.fn>;
+    const applied = edit.getMockImplementation() as (command: PlanShapeCommand) => Promise<PlanShapeEditResult>;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    edit.mockImplementationOnce(async (command: PlanShapeCommand) => {
+      await held;
+      return applied(command);
+    });
+    const view = (itemId: string) => (
+      <CountMarksContext.Provider value={marks.value}>
+        <div data-workspace="">
+          <PlanShapesScope projectId={PROJECT} target={{ ...target, itemId }} page={1} client={client}>
+            <PlanShapesCard />
+            <PlanShapesLayer frame={frame()} />
+            <PlanShapeLinkWindow projectId={PROJECT} canReview createJob={null} />
+          </PlanShapesScope>
+        </div>
+      </CountMarksContext.Provider>
+    );
+    const { rerender } = render(view(ITEM));
+    fireEvent.click(await screen.findByRole("button", { name: "Cercle, à rattacher" }));
+    fireEvent.click(within(screen.getByTestId("formes-forme-choisie")).getByRole("button", { name: "Rattacher…" }));
+    const window = within(await screen.findByRole("dialog", { name: "Rattacher la forme" }));
+    fireEvent.click((await window.findAllByRole("radio"))[0]);
+    fireEvent.click(window.getByRole("button", { name: "Rattacher" }));
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(1));
+
+    rerender(view(OTHER_ITEM));
+    rerender(view(ITEM));
+    release();
+    await waitFor(() => expect(client.read).toHaveBeenCalledTimes(2));
+    expect(marks.addAt).not.toHaveBeenCalled();
+  });
+
+  it("counts nothing when a colleague linked the shape elsewhere before it was read again", async () => {
+    serveList();
+    const marks = marksOf();
+    const { client, state } = double({ shapes: [shape(1)] });
+    const edit = client.edit as ReturnType<typeof vi.fn>;
+    const applied = edit.getMockImplementation() as (command: PlanShapeCommand) => Promise<PlanShapeEditResult>;
+    edit.mockImplementationOnce(async (command: PlanShapeCommand) => {
+      const result = await applied(command);
+      // Right after the link, before the shapes are read again, a colleague links it to another poste.
+      state.shapes = state.shapes.map((entry) => ({ ...entry, itemId: OTHER_ITEM }));
+      state.revision += 1;
+      return result;
+    });
+    mount(client, { marks: marks.value });
+    fireEvent.click(await screen.findByRole("button", { name: "Cercle, à rattacher" }));
+    fireEvent.click(within(screen.getByTestId("formes-forme-choisie")).getByRole("button", { name: "Rattacher…" }));
+    const window = within(await screen.findByRole("dialog", { name: "Rattacher la forme" }));
+    fireEvent.click((await window.findAllByRole("radio"))[0]);
+    fireEvent.click(window.getByRole("button", { name: "Rattacher" }));
+
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(marks.addAt).not.toHaveBeenCalled();
   });
