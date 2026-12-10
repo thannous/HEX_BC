@@ -524,11 +524,12 @@ describe("TakeoffItemDetailScreen, the way back", () => {
     expect(replace).toHaveBeenCalledWith(
       `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?posteState=measured&posteState=not_found&tab=jobs&posteFocus=${ITEMS.notFound}`,
       { scroll: false });
-    // Navigation reads only the plan, its marks, what other postes took on its page (« Déjà pris ») and this member’s
-    // latest measure on that plan.
+    // Navigation reads only the plan, its marks, what other postes took on its page (« Déjà pris »), the shapes laid on
+    // its copy and this member’s latest measure on that plan.
     expect(plansAsked.every((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/count-marks?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/plan-layers?`)
+      || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/plan-shapes?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/items/remeasure?`))).toBe(true);
     expect(plansAsked.some((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`))).toBe(true);
   });

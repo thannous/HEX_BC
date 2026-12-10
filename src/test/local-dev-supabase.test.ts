@@ -18,6 +18,8 @@ const statusOutput = [
   "SERVICE_ROLE_KEY=sb_secret_fixture",
 ].join("\n");
 
+type Flag = { tenant_id: string; flag_key: string; enabled: boolean; value: string | null };
+
 describe("persistent local development Supabase", () => {
   let directory: string;
   let checkout: string;
@@ -31,6 +33,9 @@ describe("persistent local development Supabase", () => {
   let interrupt: "before-apply" | "after-apply" | undefined;
   let ownerAtMigrationUp: Record<string, unknown> | undefined;
   let account: ReturnType<typeof vi.fn<() => Promise<void>>>;
+  let fetchLocal: ReturnType<typeof vi.fn<typeof fetch>>;
+  let tenants: string[];
+  let flags: Map<string, Flag>;
 
   beforeEach(() => {
     directory = fs.mkdtempSync(path.join(os.tmpdir(), "mergeone-dev-stack-test-"));
@@ -48,9 +53,36 @@ describe("persistent local development Supabase", () => {
     commands = [];
     keepDestroyedRegistryDirectory = false;
     account = vi.fn(async () => {});
+    tenants = [];
+    flags = new Map();
+    fetchLocal = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      expect(url.origin).toBe(`http://127.0.0.1:${apiPort}`);
+      expect(init?.redirect).toBe("error");
+      if (url.pathname === "/rest/v1/tenants" && init?.method === "GET") {
+        expect(url.searchParams.get("order")).toBe("id.asc");
+        const after = url.searchParams.get("id")?.replace(/^gt\./, "") ?? "";
+        // Simulate an API cap below the requested page size.
+        return Response.json(tenants.filter((id) => id > after).sort().slice(0, 1).map((id) => ({ id })));
+      }
+      if (url.pathname === "/rest/v1/feature_flags" && init?.method === "POST") {
+        expect(url.searchParams.get("on_conflict")).toBe("tenant_id,flag_key");
+        expect(new Headers(init.headers).get("prefer")).toMatch(/\bresolution=ignore-duplicates\b/);
+        for (const row of JSON.parse(String(init.body)) as Flag[]) {
+          const key = `${row.tenant_id}:${row.flag_key}`;
+          if (!flags.has(key)) flags.set(key, row);
+        }
+        return new Response(null, { status: 201 });
+      }
+      throw new Error(`Unexpected local Supabase test request: ${init?.method} ${url.pathname}`);
+    });
+    vi.stubGlobal("fetch", fetchLocal);
   });
 
-  afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
 
   function run(args: string[], environment: Record<string, string> = {}, output = statusOutput) {
     return runLocalDevSupabase(args, {
@@ -116,13 +148,38 @@ describe("persistent local development Supabase", () => {
   it.each(["start", "status", "stop", "destroy"])("refuses inherited credentials on %s", async (action) => {
     await expect(run([action], { DATABASE_URL: "postgresql://remote.example/postgres" })).rejects.toThrow(/refuses.*DATABASE_URL/);
     expect(commands).toEqual([]);
+    expect(fetchLocal).not.toHaveBeenCalled();
   });
 
   it("refuses a remote URL in CLI status before passing any credential to the backend or checkout", async () => {
     const remote = statusOutput.replace(`http://127.0.0.1:${apiPort}`, "https://remote.example");
     await expect(run(["start"], {}, remote)).rejects.toThrow(/loopback/);
     expect(account).not.toHaveBeenCalled();
+    expect(fetchLocal).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(checkout, ".env.supabase.local"))).toBe(false);
+  });
+
+  it("enables hand measurement for missing companies on each start and preserves an existing false flag", async () => {
+    const first = "10000000-0000-4000-8000-000000000001";
+    const disabled = "10000000-0000-4000-8000-000000000002";
+    const addedLater = "10000000-0000-4000-8000-000000000003";
+    const flagKey = "TAKEOFF_HAND_ANALYSIS_ENABLED";
+    const key = (tenantId: string) => `${tenantId}:${flagKey}`;
+    const existing = { tenant_id: disabled, flag_key: flagKey, enabled: false, value: "fixture" };
+    tenants.push(first, disabled);
+    flags.set(key(disabled), existing);
+
+    await run(["start"]);
+
+    expect(flags.get(key(first))).toEqual({ tenant_id: first, flag_key: flagKey, enabled: true, value: null });
+    expect(flags.get(key(disabled))).toEqual(existing);
+
+    tenants.push(addedLater);
+    await run(["start"]);
+
+    expect(flags.get(key(addedLater))).toEqual({ tenant_id: addedLater, flag_key: flagKey, enabled: true, value: null });
+    expect(flags.get(key(disabled))).toEqual(existing);
+    expect(account).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a remote dedicated dotenv without reading or replacing the regular .env.local", async () => {

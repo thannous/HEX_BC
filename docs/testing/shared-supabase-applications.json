@@ -1978,6 +1978,21 @@
         "Le réglage TAKEOFF_HAND_ANALYSIS_ENABLED est absent avant et après l’application. Le lecteur de réglage renvoie false sur un identifiant de société fictif. Le contrôle a compté zéro demande hand_measure, zéro job hand et zéro réponse HAND_MEASURE. Les requêtes après application ont été menées en lecture seule.",
         "Les conseillers ont retourné les mêmes 195 avis de sécurité et 743 avis de performance avant et après, comparés par catégorie, sévérité, détail et objet."
       ]
+    },
+    {
+      "date": "2026-12-10",
+      "title": "Envoi vertical · index des clés étrangères",
+      "migrations": [
+        "20261210020918_takeoff_vertical_send_fk_indexes"
+      ],
+      "checks": [
+        "La PR #1225 a été revue et fusionnée dans main au commit a5a4fa6854df6e3e2f153759831320a943db847d. https://github.com/thannous/HEX_BC/pull/1225",
+        "Le projet de la configuration de production était ACTIVE_HEALTHY avant et après l’application. Le précontrôle a rapproché les 494 migrations de main des 547 entrées du registre. Il a établi 308 correspondances par SHA-256 exact, 129 après retrait des blancs, 53 par nom ou version historique et deux par empreinte des fragments d’octobre réunis dans l’ordre après retrait des enveloppes de transaction, des commentaires de ligne et des blancs. La migration cible était la seule à appliquer, conformément à la décision d’abandon de 20261201083015 dans sharedMigrationDecisions.",
+        "Au précontrôle et juste avant l’application, les deux index monocolonnes existaient et les trois index composites étaient absents. Aucune attente de verrou ni transaction de plus de 30 secondes n’a été observée sur les deux tables visées.",
+        "Le fichier fusionné a été appliqué seul au premier essai via apply_migration sous son nom complet, avec lock_timeout à 5 s. Le registre est passé de 547 à 548 entrées. La version distante 20261210024531 porte le nom 20261210020918_takeoff_vertical_send_fk_indexes. Elle contient un bloc SQL de 594 octets, dont le SHA-256 f33e3feecdc50dd5dcac380a7649ee4aff96030a4740c618ad04330cae02767d correspond au fichier et au manifeste. Le SHA-256 des empreintes des 547 entrées antérieures, concaténées dans l’ordre des versions, est resté 3341136e35cb6f8291001e1e54e30a7663642e95621e822be876227b607af421. L’empreinte du registre complet après application est 2a9c5ad2dd07389f7ed6653fe4cd6b21e3ce7966e37d5592e3268ef4446cdb42.",
+        "Les contrôles après application ont été menés en lecture seule. Les trois index B-tree sont valides. Sur public.takeoff_item_vertical_send_parts, takeoff_vertical_send_target_fk_idx couvre (target_id, tenant_id, project_id, version_id, item_id), et takeoff_vertical_send_receipt_fk_idx couvre (receipt_id, tenant_id, project_id, version_id). Sur private.takeoff_vertical_retained_lines, takeoff_vertical_retained_receipt_fk_idx couvre (receipt_id, tenant_id, project_id, version_id). Les anciens index takeoff_vertical_send_by_target et takeoff_vertical_send_by_receipt sont absents. Chacune des deux tables comptait zéro ligne avant et après.",
+        "La comparaison des conseillers par catégorie, sévérité, détail et objet donne les mêmes 195 avis de sécurité avant et après. Les avis de performance passent de 742 à 740. Les trois avis unindexed_foreign_keys disparaissent pour takeoff_vertical_send_target_fkey, takeoff_vertical_send_receipt_fkey et takeoff_vertical_retained_lin_receipt_id_tenant_id_project_fkey. Les deux avis unused_index sur les anciens index disparaissent et trois apparaissent sur les nouveaux. Les six avis multiple_permissive_policies sont identiques."
+      ]
     }
   ]
 }

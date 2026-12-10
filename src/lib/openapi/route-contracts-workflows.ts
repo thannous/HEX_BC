@@ -55,6 +55,7 @@ import {
 } from "@/lib/takeoff/manual-poste-contracts";
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planLayersResponseSchema } from "@/lib/takeoff/plan-layers/contracts";
+import { planShapeCommandSchema, planShapeEditResultSchema, planShapesViewSchema } from "@/lib/takeoff/plan-shapes/contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import {
   planTraceRevisionTransferApplyResultSchema,
@@ -967,6 +968,42 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée et que sa préparation confirmée ne nomme pas (ou copie remplacée depuis dans le dossier), poste ou tracé introuvable." },
       { status: "409", description: "Plan déjà envoyé au devis pour ce poste, poste supprimé de la liste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu, surface (prise au dessin ou tracée à la main) sur une surface déjà mesurée pour son poste : rien n’est écrit." },
       { status: "422", description: "Commande illisible, forme refusée ou échelle à la main non plausible, avec sa phrase." },
+    ],
+  },
+  {
+    id: "get-affaire-takeoff-plan-shapes",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/plan-shapes",
+    summary: "Lire les formes posées sur une copie de plan",
+    description: "Lecteurs de l’affaire, module Métré actif. Chaque page de la copie nommée (identité du plan et empreinte de ses octets) qui porte des formes : sa géométrie enregistrée, sa révision et ses formes vivantes (cercle, losange ou rectangle, cadre normalisé sur la page visible, libellé, poste rattaché ou aucun), dans l’ordre où elles ont été posées. Joint les postes rattachés dont le plan a été envoyé au devis (leurs formes ne changent plus) et ceux supprimés de la liste (leurs formes se montrent « à rattacher »), la désignation des postes, le nom des auteurs et le droit de poser des formes (opérateur du métré de l’affaire). Une forme ne porte aucune valeur. Une affaire que le membre ne lit pas est introuvable. N’écrit rien.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [
+      { name: "plan", schema: uuidSchema, description: "Identité logique du plan.", required: true },
+      { name: "empreinte", schema: z.string().regex(/^[0-9a-f]{64}$/), description: "Empreinte SHA-256 des octets de la copie.", required: true },
+      { name: "poste", schema: uuidSchema, description: "Poste montré." },
+    ],
+    success: [{ status: "200", description: "Les pages de la copie, leurs formes et le droit d’en poser.", schema: {
+      schemaName: "ApiTakeoffPlanShapesResponse", schema: z.object({ ok: z.literal(true), data: planShapesViewSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "edit-affaire-takeoff-plan-shapes",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/plan-shapes",
+    summary: "Poser, rattacher ou retirer des formes sur une page de plan",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : poser une forme (identifiant choisi par le client, cercle, losange ou rectangle, cadre normalisé, libellé de 80 caractères au plus ou aucun, poste ou aucun), la rattacher à un poste, à un autre, ou la détacher, changer ou effacer son libellé, la retirer (suppression douce, journalisée). Sous la révision de la page vue (0 sans forme) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Poser une forme ou enregistrer une nouvelle page demande la copie qu’une lecture de l’affaire a scellée, ou à défaut celle que sa préparation confirmée nomme, et une page que le plan possède (au-delà, refus 400), selon les règles des tracés à la main. Un poste supprimé de la liste ne reçoit plus de forme ; un plan déjà envoyé au devis pour un poste fige ses formes et n’en reçoit plus. Au plus 300 formes vivantes par page. Une forme ne porte aucune valeur.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: planShapeCommandSchema, description: "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre." },
+    success: [{ status: "200", description: "applied (nouvelle révision), stale (révision de la page, rien d’écrit) ou replayed.", schema: {
+      schemaName: "ApiTakeoffPlanShapesEditResponse", schema: z.object({ ok: z.literal(true), data: planShapeEditResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "400", description: "Page au-delà de la dernière page connue du plan, ou plus de 300 formes sur la page : rien n’est écrit." },
+      { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée et que sa préparation confirmée ne nomme pas, poste ou forme introuvable." },
+      { status: "409", description: "Plan déjà envoyé au devis pour ce poste, poste supprimé de la liste, géométrie qui n’est plus celle de la page, identifiant de forme ou clé d’intention déjà employés pour un autre contenu : rien n’est écrit." },
+      { status: "422", description: "Commande illisible, cadre sans étendue ou libellé refusé, avec sa phrase." },
     ],
   },
   {

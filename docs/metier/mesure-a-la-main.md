@@ -22,6 +22,8 @@ On les trouve à trois endroits, chacun nommé en toutes lettres :
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
   mêmes deux gestes.
 - [« Tracer puis choisir »](tracer-puis-choisir.md) : tracer puis choisir le poste.
+- [« Forme »](formes-sur-le-plan.md) : un cercle, un losange ou un rectangle qui repère
+  ce qu'il reste à mesurer ou à créer comme poste.
 
 Lorsque le tracé ou un autre outil du plan n'est pas utilisable sur le poste ou la copie affichée (unité incompatible, poste pas encore lu sur ce plan et plan non confirmé dans la préparation, lecture antérieure, métré envoyé en devis, rôle en lecture seule, plan indisponible ou page illisible), l'icône reste visible et grisée dans la colonne de gauche ou la barre d'outils : sa raison apparaît dans son infobulle au survol ou au focus clavier, et s'affiche à l'écran au clic ou au toucher sur bureau comme sur tablette.
 
@@ -36,8 +38,8 @@ Les gestes :
   sur une extrémité, un anneau sur un embranchement, un losange sur un angle, un
   point sur le trait ; la carte de l'outil le dit aussi en mots.
 - **Suivre un trait du plan** (touche U) : une tape sur un trait imprimé le
-  sélectionne : en tirets bleus, le trait imprimé visible entre eux, sa valeur
-  dite. Une seconde tape dessus, ou « Prendre ce parcours », le prend. Une
+  sélectionne : en tirets dans la couleur de l'outil, le trait imprimé visible
+  entre eux, sa valeur dite. Une seconde tape dessus, ou « Prendre ce parcours », le prend. Une
   tape plus loin sur le même réseau sélectionne le chemin entre les deux tapes ;
   « Autre chemin » montre les autres chemins proches. Quand plusieurs traits sont
   sous la tape, « Trait suivant » (ou Tab) passe au suivant. Sur un tuyau dessiné
@@ -59,6 +61,17 @@ Les gestes :
 Un tracé enregistré se choisit d'une tape sur le plan (outil éteint) : sa valeur
 et « Retirer » s'affichent à côté. Retirer un tracé demande confirmation ; le
 message qui suit offre « Rétablir ».
+
+## Couleur, épaisseur et type de trait
+
+Un clic droit sur « Tracer », « Suivre un trait » ou « Remplir » (appui long sur
+tablette, Maj + F10 au clavier) ouvre le trait de cet outil : couleur (bleu par
+défaut, orange, rouge, vert, marine), épaisseur (fine, moyenne, épaisse), type
+(continu, tirets, pointillés) et « Rétablir le trait par défaut ». Chaque outil a
+le sien ; celui de « Tracer » vaut pour « Tracer puis choisir ». Il s'applique aux
+tracés déjà posés comme aux nouveaux, selon l'outil qui les a produits. C'est une
+préférence d'affichage du membre sur cet appareil : rien n'est enregistré sur le
+tracé, chaque membre voit son propre réglage.
 
 ## Postes compatibles
 

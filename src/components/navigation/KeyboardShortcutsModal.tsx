@@ -91,6 +91,7 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
         { keys: ["M"], label: "Plan seul : masquer ou afficher l’interface" },
         { keys: ["F6"], label: "Volet suivant (Maj pour le précédent)" },
         { keys: ["S"], label: uiString("Symboles identiques : touchez un symbole pour voir ses semblables (S de nouveau pour quitter)") },
+        { keys: ["F"], label: uiString("Forme : poser un cercle, un losange ou un rectangle sur le plan (F de nouveau pour quitter)") },
         { keys: [uiString("Clic molette")], label: uiString("Maintenir et glisser : déplacer le plan, même avec un outil actif") },
         { keys: [mod, uiString("Molette")], label: uiString("Zoomer sur le plan") },
       ],

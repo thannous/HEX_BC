@@ -71,8 +71,9 @@ const CONTESTED = 13;
 /** How far a press reaches a mark (a finger's 44 px across), a tracé's line (its whole width). */
 const REACH = { fine: 10, coarse: 22 } as const;
 const LINE_REACH = { fine: 14, coarse: 28 } as const;
-/** What lies over the plan and keeps its own press: a mark of the poste shown, a button, a link, a field, the card. */
-const KEEPS_ITS_PRESS = "button, a[href], input, select, textarea, [role='button'], [role='dialog'], [data-mark]";
+/** What lies over the plan and keeps its own press: a mark of the poste shown, a shape's outline, a button, a link, a field,
+ * the card. */
+const KEEPS_ITS_PRESS = "button, a[href], input, select, textarea, [role='button'], [role='dialog'], [data-mark], [data-shape]";
 
 const pointsOf = (points: readonly PlanLayerPoint[], width: number, height: number) =>
   points.map((point) => `${point.x * width},${point.y * height}`).join(" ");
