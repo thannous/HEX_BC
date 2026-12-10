@@ -13,4 +13,4 @@ Dans la revue du métré, **Exploiter les tracés** ouvre la vue 3D à partir de
 
 ## Transmettre les liaisons verticales
 
-Dans **Liaisons verticales** ou **Plan de repérage**, choisissez le bâtiment puis **Exporter**. Le PDF de repérage reprend les feuilles de chaque niveau dans leur indice lié, avec les ovales nommés, les gaines en pointillés et un tableau par niveau. Le synoptique PDF A3 paysage représente les colonnes en coupe par gaine. La nomenclature Excel détaille les tronçons et permet de filtrer les repères par niveau. Le calque DXF des verticales nommées reste à réaliser. Le DXF de métré existant porte sur un poste. [Contenu et limites des livrables](regles-metre.md#exporter-les-liaisons-verticales)
+Depuis **Liaisons verticales → Exporter**, transmettez le plan PDF avec ses repères sur l’indice lié, le synoptique A3 des colonnes et la nomenclature Excel par verticale, gaine et niveau. Le calque DXF des verticales nommées reste une suite. [Contenu et limites des livrables](regles-metre.md#exporter-les-liaisons-verticales)
