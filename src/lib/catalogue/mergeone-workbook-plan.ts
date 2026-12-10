@@ -181,7 +181,9 @@ export type CataloguePlan = {
   price_creates: PriceCreatePayload[];
   price_updates: PriceUpdatePayload[];
   /** Articles of the file (created or existing) by reference key: the kit lines name them too. */
-  articleIdsByReference: Map<string, { id: string; designation: string; unit_price_cents: number; unit: string; inError: boolean }>;
+  articleIdsByReference: Map<string, {
+    id: string; designation: string; unit_price_cents: number; unit: string; supply_type_id: string | null; inError: boolean;
+  }>;
 };
 
 export type CataloguePlanInput = {

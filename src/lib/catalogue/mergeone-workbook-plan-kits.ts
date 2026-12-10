@@ -501,7 +501,8 @@ export function planKitSheets(
         if (costType === "labor") errors.push("Une ligne de main-d’œuvre ne se lie pas à un article : videz « Référence article ».");
       } else if (currentProduct && !currentProduct.reference?.trim() && costType !== "labor" && unitCostParsed.ok && unitCostParsed.value === null) {
         // A linked article without a reference exports both the reference and the free-line cost as empty cells.
-        product = currentProduct;
+        // The line keeps its article, so it keeps its own family too.
+        product = { ...currentProduct, supply_type_id: null };
       }
       if (!unitCostParsed.ok) errors.push(`« ${read.header("unit_cost")} » n’est pas un montant en euros à deux décimales au plus (ex. 1,90).`);
       const unitCost = unitCostParsed.ok ? unitCostParsed.value : null;
