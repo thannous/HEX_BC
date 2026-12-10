@@ -5,7 +5,7 @@
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   isolation: isolate;
-  padding: 2px;
+  padding: var(--space-1);
   border: var(--border-width-thin) solid var(--border);
   border-radius: var(--radius-control);
 }

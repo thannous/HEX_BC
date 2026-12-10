@@ -157,7 +157,7 @@ function KitLinePriceSourceDialog({ item, isV3, loadSources, onPatchItem, onClos
         </DialogHeader>
         <form className="flex min-h-0 flex-col gap-4" aria-label={`Source du prix de ${lineLabel}`} noValidate
           onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); apply(); }}>
-          <DialogBody className="flex flex-col gap-3 text-sm">
+          <DialogBody className="flex flex-col gap-2 text-sm">
             {loadError ? <p role="alert" className="text-danger">{loadError}</p> : null}
             {!sources && !loadError ? <p>Chargement des tarifs…</p> : null}
             {sources ? (

@@ -402,7 +402,7 @@ export function ProductsTable({
                               variant={priceStateVariant(product)}
                               className={cn(
                                 "h-auto max-w-full rounded-control py-1 text-micro leading-tight sm:rounded-full sm:whitespace-nowrap sm:text-xs",
-                                dense ? "whitespace-nowrap py-0.5" : "whitespace-normal",
+                                dense ? "whitespace-nowrap py-1" : "whitespace-normal",
                               )}
                             >
                               {priceStateLabel(product)}

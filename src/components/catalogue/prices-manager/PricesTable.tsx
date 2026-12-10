@@ -246,7 +246,7 @@ export function PricesTable({
               <Badge
                 variant={STATE_VARIANT[state]}
                 title={stateTitle(item, state)}
-                className="h-auto rounded-full py-0.5 text-xs leading-tight whitespace-nowrap"
+                className="h-auto rounded-full py-1 text-xs leading-tight whitespace-nowrap"
               >
                 {SUPPLIER_OFFER_VALIDITY_LABELS[state]}
               </Badge>

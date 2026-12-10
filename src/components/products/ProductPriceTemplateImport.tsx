@@ -672,7 +672,7 @@ function UnresolvedPreview({ preview, disabled, onCreate }: Readonly<{
   const excludedPrices = preview.prices.filter(({ kind }) => kind === "excluded").length;
   return (
     <section aria-labelledby="template-unresolved-title"
-      className="space-y-3 rounded-control border border-warning-border bg-warning-subtle p-4">
+      className="space-y-2 rounded-control border border-warning-border bg-warning-subtle p-4">
       <h3 id="template-unresolved-title" className="text-sm font-semibold text-warning">Lignes non importées</h3>
       <p className="text-sm text-foreground">
         {excludedProducts} produit(s) et {excludedPrices} tarif(s) ne seront pas importés : le catalogue n’a pas ces

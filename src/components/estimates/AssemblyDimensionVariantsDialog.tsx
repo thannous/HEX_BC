@@ -302,7 +302,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                   <caption className="sr-only">Lignes du kit par dimension</caption>
                   <thead>
                     <tr className="bg-surface-subtle align-top">
-                      <th scope="col" className="sticky left-0 z-1 w-64 min-w-64 border-r border-b border-border bg-surface-subtle px-3 py-2 text-left font-semibold">
+                      <th scope="col" className="sticky left-0 z-1 w-64 min-w-64 border-r border-b border-border bg-surface-subtle px-2 py-2 text-left font-semibold">
                         {`Ligne du modèle (${proposal.model.dimension?.label ?? ""})`}
                       </th>
                       {dimensions.map((dimension) => {
@@ -310,7 +310,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                         const taken = dimension.name_taken && name.trim() === dimension.name;
                         const duplicate = included.has(dimension.key) && duplicateNames.has(name.trim());
                         return (
-                          <th key={dimension.key} scope="col" className="w-52 min-w-52 border-b border-l border-border px-3 py-2 text-left font-normal">
+                          <th key={dimension.key} scope="col" className="w-52 min-w-52 border-b border-l border-border px-2 py-2 text-left font-normal">
                             <label className="flex items-center gap-2 font-semibold text-foreground">
                               <input
                                 type="checkbox"
@@ -353,7 +353,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                       const lineArticle = line.product_id ? articlesById.get(line.product_id) : undefined;
                       return (
                         <tr key={line.model_item_id} className="align-top">
-                          <th scope="row" className="sticky left-0 z-1 border-r border-b border-border bg-surface px-3 py-2 text-left font-normal">
+                          <th scope="row" className="sticky left-0 z-1 border-r border-b border-border bg-surface px-2 py-2 text-left font-normal">
                             <span className="block font-medium text-foreground">{`${index + 1}. ${line.title}`}</span>
                             <span className="block text-xs text-muted-foreground">
                               {[lineArticle?.reference, lineArticle ? articleDimension(lineArticle)?.label : null, `Qté ${formatQuantity(line.quantity) || "—"}`].filter(Boolean).join(" · ")}
@@ -373,7 +373,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                                 key={cell.dimension}
                                 data-modified={modified ? "true" : undefined}
                                 className={cn(
-                                  "border-b border-l border-border px-3 py-2",
+                                  "border-b border-l border-border px-2 py-2",
                                   !included.has(cell.dimension) && "opacity-50",
                                   isToChoose(line, draft) && "bg-warning-subtle",
                                   toCheck && "bg-info-subtle"
@@ -431,11 +431,11 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
                   </tbody>
                   <tfoot>
                     <tr className="bg-surface-subtle">
-                      <th scope="row" className="sticky left-0 z-1 border-r border-border bg-surface-subtle px-3 py-2 text-left font-semibold">
+                      <th scope="row" className="sticky left-0 z-1 border-r border-border bg-surface-subtle px-2 py-2 text-left font-semibold">
                         {members.length > 0 ? "Déboursé des lignes, hors sous-ouvrages" : "Déboursé des lignes"}
                       </th>
                       {dimensions.map((dimension) => (
-                        <td key={dimension.key} className="border-l border-border px-3 py-2 text-right font-semibold tabular-nums">
+                        <td key={dimension.key} className="border-l border-border px-2 py-2 text-right font-semibold tabular-nums">
                           {formatEUR(kitByDimension.get(dimension.key)?.cost ?? 0)}
                           {toChooseByDimension.get(dimension.key) ? (
                             <span className="block text-xs font-normal text-warning">à compléter</span>
@@ -450,7 +450,7 @@ export function AssemblyDimensionVariantsDialog({ assembly, laborRoles, onClose,
               {choosing && choosingLine && choosingDimension ? (
                 <section
                   aria-labelledby="dimension-variant-chooser-title"
-                  className="grid gap-3 rounded-control border border-border bg-surface-subtle p-4"
+                  className="grid gap-4 rounded-control border border-border bg-surface-subtle p-4"
                 >
                   <h3 id="dimension-variant-chooser-title" className="text-sm font-semibold text-foreground">
                     {`« ${choosingLine.title} » en ${choosingDimension.label}`}

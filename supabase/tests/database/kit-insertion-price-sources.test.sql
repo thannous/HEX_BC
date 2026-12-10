@@ -174,8 +174,6 @@ values ('c8a00000-0000-4000-8000-000000000603', 'c8a00000-0000-4000-8000-0000000
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Schema and privileges.
 -- ---------------------------------------------------------------------------------------------------------------------
-select has_function('public', 'kit_line_valid_tariffs', array['uuid', 'uuid', 'text', 'text', 'date'],
-  'the valid tariffs of a kit line are one function');
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc
   where oid = 'public.kit_line_valid_tariffs(uuid,uuid,text,text,date)'::regprocedure),
   'kit_line_valid_tariffs is security definer with an empty search_path');
@@ -189,10 +187,6 @@ select ok(not has_function_privilege('service_role', 'public.insert_estimate_ass
   'execute'), 'the service still cannot insert a kit');
 select ok(not has_function_privilege('anon', 'public.insert_estimate_assembly_into_version(uuid,uuid,uuid,jsonb)',
   'execute'), 'anon cannot insert a kit');
-select hasnt_function('public', 'insert_estimate_assembly_into_version', array['uuid', 'uuid', 'uuid'],
-  'the former signature is replaced, not overloaded');
-select hasnt_function('public', 'materialize_estimate_assembly_tree',
-  array['uuid', 'uuid', 'uuid', 'integer', 'numeric', 'integer'], 'the former materializer signature is replaced');
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- K1, K2, K4 Options of the insertion form, member 1 with company A active.

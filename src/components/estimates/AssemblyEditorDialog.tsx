@@ -627,7 +627,7 @@ function AssemblyArticlesPicker({
   return (
     <section
       aria-labelledby="assembly-articles-picker-title"
-      className="grid gap-3 rounded-control border border-border bg-surface-subtle p-4"
+      className="grid gap-4 rounded-control border border-border bg-surface-subtle p-4"
     >
       <h3 id="assembly-articles-picker-title" className="text-sm font-semibold text-foreground">
         Ajouter plusieurs articles
@@ -662,7 +662,7 @@ function AssemblyArticlesPicker({
             const label = linked.reference ? `${article.designation} (${linked.reference})` : article.designation;
             return (
               <li key={article.id}>
-                <label className="flex items-center gap-3 rounded-control px-2 py-1 text-sm hover:bg-surface-subtle">
+                <label className="flex items-center gap-4 rounded-control px-2 py-1 text-sm hover:bg-surface-subtle">
                   <input
                     type="checkbox"
                     className="size-4 accent-primary"

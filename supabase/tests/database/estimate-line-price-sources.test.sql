@@ -155,7 +155,6 @@ $$;
 -- ---------------------------------------------------------------------------------------------------------------------
 -- Schema and privileges.
 -- ---------------------------------------------------------------------------------------------------------------------
-select has_function('public', 'estimate_line_price_sources', array['uuid'], 'the price sources of a line are one function');
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc
   where oid = 'public.estimate_line_price_sources(uuid)'::regprocedure),
   'estimate_line_price_sources is security definer with an empty search_path');

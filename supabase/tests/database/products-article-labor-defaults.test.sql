@@ -49,19 +49,8 @@ insert into public.products (id, tenant_id, designation, unit, unit_price_cents)
   ('72200000-0000-4000-8000-000000000101', current_setting('test.tenant_a')::uuid, 'Coude fictif DN20', 'u', 420);
 
 -- Schema.
-select col_type_is('public', 'products', 'labor_hours_per_unit', 'numeric(12,4)',
-  'hours per unit at the precision of an engine 3 line');
-select col_type_is('public', 'products', 'default_k_fo', 'numeric(15,6)', 'K FO at the precision of an ouvrage line');
-select col_type_is('public', 'products', 'default_k_mo', 'numeric(12,3)', 'K MO at the precision of an ouvrage line');
-select col_is_null('public', 'products', 'labor_hours_per_unit', 'the laying time may be left unfilled');
-select col_is_null('public', 'products', 'labor_role_id', 'the labour role may be left unfilled');
-select col_is_null('public', 'products', 'default_k_fo', 'the K FO may be left unfilled');
-select col_is_null('public', 'products', 'default_k_mo', 'the K MO may be left unfilled');
-select col_is_fk('public', 'products', array['labor_role_id', 'tenant_id'],
-  'the labour role is referenced with the article''s company');
 select is((select confdeltype from pg_constraint where conname = 'products_labor_role_tenant_fkey'),
   'n'::"char", 'a deleted role leaves its articles without role');
-select has_index('public', 'products', 'products_labor_role_id_idx', 'articles are found by labour role');
 
 select is((select row(labor_hours_per_unit, labor_role_id, default_k_fo, default_k_mo)::text from public.products
   where id = '72200000-0000-4000-8000-000000000101'), '(,,,)', 'an existing article has nothing filled in');

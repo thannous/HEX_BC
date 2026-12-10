@@ -39,7 +39,7 @@ export function QuickFilterChips({
           size="xs"
           aria-pressed={chip.active}
           onClick={() => onToggle(chip.id, chip.active)}
-          className="rounded-full px-3 font-medium shadow-none"
+          className="rounded-full px-2 font-medium shadow-none"
         >
           {chip.label}{" "}
           <span className={cn("font-mono tabular-nums", chip.active ? "opacity-90" : "text-muted-foreground")}>

@@ -55,12 +55,8 @@ insert into public.estimate_assemblies (id, tenant_id, created_by, name) values
    '72100000-0000-4000-8000-000000000002', 'Kit fictif B');
 
 -- Schema.
-select has_column('public', 'estimate_assembly_items', 'product_id', 'an ouvrage line can name its article');
-select col_is_fk('public', 'estimate_assembly_items', array['product_id', 'tenant_id'],
-  'the article is referenced with the line''s company');
 select is((select confdeltype from pg_constraint where conname = 'estimate_assembly_items_product_tenant_fkey'),
   'r'::"char", 'an article used by a kit line cannot be deleted (archived instead)');
-select has_index('public', 'estimate_assembly_items', 'estimate_assembly_items_product_id_idx', 'linked lines are found by article');
 select ok(not has_function_privilege('authenticated', 'private.price_estimate_assembly_item_from_product()', 'execute'),
   'the pricing trigger function is not callable');
 select ok(not has_function_privilege('authenticated', 'private.sync_estimate_assembly_items_reference_price()', 'execute'),

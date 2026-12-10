@@ -77,7 +77,7 @@ export function MergeOneFileIssues({ issues }: Readonly<{ issues: readonly Merge
   return (
     <Alert variant="danger">
       <p className="font-medium">Ce classeur ne peut pas être importé tel quel :</p>
-      <ul className="mt-2 list-disc space-y-1 pl-5">
+      <ul className="mt-2 list-disc space-y-1 pl-4">
         {issues.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}
       </ul>
     </Alert>
@@ -125,7 +125,7 @@ function SheetPreview({ sheet }: Readonly<{ sheet: MergeOneImportPreviewData["sh
         <Badge variant={sheet.counts.errors > 0 ? "danger" : "neutral"} size="sm">{count(sheet.counts.errors, "en erreur", "en erreur")}</Badge>
       </div>
       {rows.length > 0 ? (
-        <ul className="mt-3 divide-y divide-border text-sm">
+        <ul className="mt-2 divide-y divide-border text-sm">
           {rows.map((row) => (
             <li key={row.row} className="space-y-1 py-2">
               <p className="flex flex-wrap items-center gap-2">
@@ -134,7 +134,7 @@ function SheetPreview({ sheet }: Readonly<{ sheet: MergeOneImportPreviewData["sh
                 <Badge variant={STATUS_VARIANT[row.status]} size="sm">{STATUS_LABEL[row.status]}</Badge>
               </p>
               {row.changes.length > 0 ? (
-                <ul className="space-y-0.5 text-xs">
+                <ul className="space-y-1 text-xs">
                   {row.changes.map((change) => (
                     <li key={change.field} className="wrap-anywhere">
                       <span className="text-muted-foreground">{`${change.field} : `}</span>

@@ -412,7 +412,7 @@ export function PricesManager({
 
       {productId ? (
         <div role="status" aria-label="Filtre d’article" className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-surface-subtle py-1 pr-1 pl-3 text-sm">
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-surface-subtle py-1 pr-1 pl-2 text-sm">
             <span className="min-w-0 truncate">
               <span className="text-muted-foreground">Article :</span>{" "}
               <span className="font-medium text-foreground">{focusedProductName ?? "chargement de l’article…"}</span>
