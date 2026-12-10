@@ -100,7 +100,9 @@ $$;
 revoke all on function private.reperage_route from public,anon,service_role;
 grant execute on function private.reperage_route to authenticated;
 
-create function public.read_takeoff_reperage(p_project_id uuid) returns jsonb language sql stable security invoker set search_path='' as $$
+-- Bind private helper names at definition time, as in an RLS expression. Members have EXECUTE on the
+-- individual predicates and no USAGE on the private schema. Table reads still run with the member's RLS.
+create function public.read_takeoff_reperage(p_project_id uuid) returns jsonb language sql stable security invoker set search_path='' begin atomic
   with scope as (select public.current_tenant_id() as t,p_project_id as p),
   files as materialized (
     select r.source_kind,r.source_id,min(f.id::text)::uuid as file_id
@@ -136,8 +138,8 @@ create function public.read_takeoff_reperage(p_project_id uuid) returns jsonb la
       from public.takeoff_verticals v left join public.takeoff_vertical_shafts s on (s.id,s.tenant_id,s.project_id)=(v.shaft_id,v.tenant_id,v.project_id)
       where (v.tenant_id,v.project_id)=(t,p)),'[]'),
     'resets',coalesce((select jsonb_object_agg(building,private.reperage_reset_state(t,p,building)) from buildings),'{}'))
-  from scope where private.can_access_takeoff_scope(t,p,null,false)
-$$;
+  from scope where private.can_access_takeoff_scope(t,p,null,false);
+end;
 revoke all on function public.read_takeoff_reperage from public,anon,service_role;
 grant execute on function public.read_takeoff_reperage to authenticated;
 
