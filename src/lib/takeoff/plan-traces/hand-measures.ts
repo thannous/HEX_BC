@@ -66,6 +66,8 @@ export const HAND_MEASURE_SENTENCES = {
   noGeometry: "La géométrie de cette page n’a pas pu être lue : ses tracés se consultent sans tracer.",
   frozen: "Plan envoyé au devis : ces tracés ne changent plus.",
   scaleUnknown: "L’échelle de cette page se lit avec son premier tracé : tracez, ou posez l’échelle sur une cote connue.",
+  /** A page with no tracé yet whose own scale could not be read (its probe failed). */
+  scaleUnread: "L’échelle de cette page n’a pas pu être lue : réessayez.",
   alreadyMeasured: "Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s’y ajoutent pas.",
   readingRunning: "Une lecture de ce poste est en cours sur ce plan : retenez les tracés quand elle sera finie.",
   noReading: "Ce plan n’a pas de lecture de ce poste : les tracés ne peuvent pas y être retenus comme saisie.",
