@@ -8,8 +8,10 @@ import type { CountMarksContextValue } from "@/components/takeoff/count-marks/co
 import { useHandMeasures, type HandMeasuresContextValue } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { HAND_GESTURE_TOOLS, HAND_MEASURES_KEYS } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { handRetainState, type HandRetainState } from "@/components/takeoff/hand-measures/handRetainState";
+import { HAND_STROKE_MENU_HINT, HandStrokeMenuContent } from "@/components/takeoff/hand-measures/HandStrokeMenu";
 import { Button } from "@/components/ui/button";
-import { entryMismatchSentence, formatHandFigure, formatHandQuantity, HAND_MEASURE_SENTENCES as SAY, quantityInUnit }
+import { DropdownMenu, DropdownMenuContextTrigger } from "@/components/ui/dropdown-menu";
+import { entryMismatchSentence, formatHandFigure, formatHandQuantity, HAND_MEASURE_SENTENCES as SAY, quantityInUnit, type HandGesture }
   from "@/lib/takeoff/plan-traces/hand-measures";
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
@@ -69,7 +71,8 @@ export function usePosteObtain(unit: string | null | undefined): PosteObtain {
  * « Obtenir la quantité »: Tracer (L), Suivre un trait (U) on a length poste, Ajouter un repère (N) on a count poste, and
  * Saisir (Q, or F2) wherever an entry is offered, each a labelled button of the same width, with one line of how; under
  * them, on a row of its own so its two words are never cut, « Liaisons verticales » (no key) where the affaire's rubric
- * may add a part to the poste, on the tool's own rule (PosteVerticalLinks).
+ * may add a part to the poste, on the tool's own rule (PosteVerticalLinks). A right-click or a long press on a hand
+ * gesture opens the look of the tracés it lays, as on the plan's toolbar (HandStrokeMenuContent).
  */
 export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { obtain: PosteObtain; onEnter: (() => void) | null;
   onVerticalLinks?: (() => void) | null }) {
@@ -83,13 +86,13 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
   // « Remplir une zone » on a page whose strokes cannot be read: dimmed, still focusable, its reason in the line of how.
   const fillRefusal = hand?.gestures.includes("fill") && hand.tool !== "fill" ? hand.fill.refusal : null;
   const tools: Array<{ key: string; label: string; name: string; shortcut?: string; icon: ReactNode; pressed?: boolean; disabled?: boolean;
-    refused?: boolean; opens?: true; wide?: true; onClick: () => void }> = [
+    refused?: boolean; opens?: true; wide?: true; gesture?: HandGesture; onClick: () => void }> = [
     // The gestures of the poste's measure (« Tracer une longueur » and « Suivre un trait du plan », or « Tracer une
     // surface » and « Remplir une zone » on a poste in m²), named as the toolbar names them.
     ...(hand ? hand.gestures.map((gesture) => ({ key: gesture, label: HAND_GESTURE_TOOLS[gesture].text,
       name: HAND_GESTURE_TOOLS[gesture].label(hand.measure), shortcut: HAND_MEASURES_KEYS[gesture].toUpperCase(), icon: HAND_GESTURE_TOOLS[gesture].icon,
       pressed: hand.tool === gesture, disabled: gesture === "fill" && Boolean(fillRefusal), refused: gesture === "fill" && Boolean(fillRefusal),
-      onClick: () => hand.setTool(hand.tool === gesture ? null : gesture) })) : []),
+      gesture, onClick: () => hand.setTool(hand.tool === gesture ? null : gesture) })) : []),
     ...(marks ? [{ key: "count", label: "Ajouter un repère", name: "Ajouter un repère", shortcut: "N", icon: <MapPinPlus />, pressed: adding,
       disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
     ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "Q", icon: <Keyboard />, opens: true as const, onClick: onEnter }] : []),
@@ -106,21 +109,33 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="poste-obtenir">
       <h3 id={headingId} className="typo-meta">Obtenir la quantité</h3>
       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-        {tools.map((tool) => (
+        {tools.map((tool) => {
           // Stacked, its icon and key over its word, so a narrow window (a tablet held sideways) never cuts the word.
           // A wide tool takes the whole row, its icon beside its words.
-          <Button key={tool.key} size="sm" variant="outline" style={tool.wide ? { gridColumn: "1 / -1" } : undefined}
-            className={tool.wide ? "h-auto min-h-11 min-w-0 gap-2 whitespace-normal px-2 py-2"
-              : "h-auto min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2"}
-            aria-label={tool.name} aria-keyshortcuts={tool.shortcut}
-            aria-pressed={tool.opens ? undefined : Boolean(tool.pressed)} disabled={tool.disabled}
-            focusableWhenDisabled={tool.refused} aria-describedby={tool.refused && how ? howId : undefined} onClick={tool.onClick}>
-            <span aria-hidden="true" className="flex items-center gap-1">
-              {tool.icon}{tool.shortcut ? <kbd className="font-mono text-micro font-normal opacity-70">{tool.shortcut}</kbd> : null}
-            </span>
-            <span className="text-center leading-tight [overflow-wrap:anywhere]">{tool.label}</span>
-          </Button>
-        ))}
+          const shown = {
+            size: "sm" as const, variant: "outline" as const, style: tool.wide ? { gridColumn: "1 / -1" } : undefined,
+            className: tool.wide ? "h-auto min-h-11 min-w-0 gap-2 whitespace-normal px-2 py-2"
+              : "h-auto min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2",
+            "aria-label": tool.name, "aria-keyshortcuts": tool.shortcut, "aria-pressed": tool.opens ? undefined : Boolean(tool.pressed),
+            disabled: tool.disabled, focusableWhenDisabled: tool.refused, "aria-describedby": tool.refused && how ? howId : undefined,
+            onClick: tool.onClick,
+          };
+          const face = (
+            <>
+              <span aria-hidden="true" className="flex items-center gap-1">
+                {tool.icon}{tool.shortcut ? <kbd className="font-mono text-micro font-normal opacity-70">{tool.shortcut}</kbd> : null}
+              </span>
+              <span className="text-center leading-tight [overflow-wrap:anywhere]">{tool.label}</span>
+            </>
+          );
+          if (!tool.gesture) return <Button key={tool.key} {...shown}>{face}</Button>;
+          return (
+            <DropdownMenu key={tool.key}>
+              <DropdownMenuContextTrigger render={<Button {...shown} aria-description={HAND_STROKE_MENU_HINT} />}>{face}</DropdownMenuContextTrigger>
+              <HandStrokeMenuContent gesture={tool.gesture} tool={tool.name} />
+            </DropdownMenu>
+          );
+        })}
       </div>
       {how ? <p id={howId} className="text-xs text-foreground-secondary">{how}</p> : null}
     </section>

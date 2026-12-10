@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import type { PlanTraceInk, PlanTracePoint, PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
 import { halfwayAlong, sheetScale, surfaceCentre, tracePointToSheet, type PlanPageSize, type PlanSheetSize } from "@/lib/takeoff/plan-traces/geometry";
+import { planTraceDash, type PlanTraceStroke } from "@/lib/takeoff/plan-traces/hand-stroke-style";
 import { planTraceChipScaleNote, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 
@@ -11,7 +12,9 @@ import styles from "./PlanTracesLayer.module.css";
  * The tracés of one page over its sheet, in either plan renderer: dropped in the element that carries the page's pan,
  * sized `sheet` (the page at the screen's scale, CSS pixels), it draws every tracé at its place of the plan whatever the
  * zoom, and the stroke in progress with its value following the tip. Lines keep their width on screen at any zoom;
- * ink, written on the paper, grows with it.
+ * ink, written on the paper, grows with it. A length or a surface is drawn in the look given with it (its colour, width
+ * and pattern, as the member chose for the gesture that laid it: hand-stroke-style.ts), the measure's blue at 3 px
+ * without one; its paper halo stays solid under a dashed or dotted line, so the line reads over a dense plan.
  *
  * It takes no pointer (the frame's arbitration does) and is no stop of the tab order: the plan's keys are bare letters
  * and digits listened to on the document, and a focusable tracé would sit among them. Assistive tech reads the tracés
@@ -25,11 +28,13 @@ export type PlanTraceShown = {
   /** The value derived by values.ts (planTraceValue); ink and notes have none. */
   value?: PlanTraceValue | null;
   author?: string | null;
+  /** The look of a length or a surface; the measure's blue at 3 px, solid, without one. */
+  stroke?: PlanTraceStroke;
 };
 
 /** The stroke in progress, as the tool holds it: raw points, its value at the scale asked when it started. */
 export type PlanTraceDraft =
-  | { kind: "length" | "surface"; points: readonly PlanTracePoint[]; value?: PlanTraceValue | null }
+  | { kind: "length" | "surface"; points: readonly PlanTracePoint[]; value?: PlanTraceValue | null; stroke?: PlanTraceStroke }
   | { kind: "ink"; points: readonly PlanTracePoint[]; ink: PlanTraceInk; weightPt: number };
 
 const INK_COLOURS: Record<PlanTraceInk, string> = {
@@ -39,11 +44,13 @@ const INK_NAMES: Record<PlanTraceInk, string> = { pencil: "crayon rouge", ink: "
 const MEASURE = "var(--trace-measure)";
 const HALO = "var(--trace-halo)";
 const SELECTION = "var(--trace-selection)";
-/** On-screen widths, in CSS pixels: an instrument's line, its paper halo, the selection's dashed outline around it. */
+/** On-screen widths, in CSS pixels: an instrument's line; its paper halo and the selection's dashed outline go round it. */
 const LINE = 3;
-const LINE_HALO = 7;
-const SELECTION_OUTLINE = 13;
+const LINE_HALO_MARGIN = 4;
+const SELECTION_MARGIN = 10;
 const END_RADIUS = 4.5;
+/** The look of a tracé given none: the measure's blue, 3 px, solid. */
+const MEASURE_STROKE: PlanTraceStroke = { colour: MEASURE, tint: "var(--trace-measure-tint)", width: LINE, pattern: "solid" };
 const HANDLE = 7;
 /** Between a line and its chip, in CSS pixels. */
 const CHIP_GAP = 8;
@@ -76,10 +83,12 @@ function Chip({ at, value, selected }: { at: { x: number; y: number; side: "abov
   );
 }
 
-function Ends({ points }: { points: readonly Pixel[] }) {
+function Ends({ points, stroke }: { points: readonly Pixel[]; stroke: PlanTraceStroke }) {
   const ends = points.length > 1 ? [points[0], points[points.length - 1]] : points;
+  // Wider than the line, so a thick one still shows where it ends.
+  const radius = Math.max(END_RADIUS, stroke.width / 2 + 2);
   return ends.map((end, index) => (
-    <circle key={index} cx={end.x} cy={end.y} r={END_RADIUS} fill={HALO} stroke={MEASURE} strokeWidth={2} />
+    <circle key={index} cx={end.x} cy={end.y} r={radius} fill={HALO} stroke={stroke.colour} strokeWidth={2} />
   ));
 }
 
@@ -89,16 +98,18 @@ function Handles({ points }: { points: readonly Pixel[] }) {
   ));
 }
 
-function measureLine(points: readonly Pixel[], closed: boolean, selected: boolean, key: string): ReactNode {
+function measureLine(points: readonly Pixel[], closed: boolean, selected: boolean, key: string, stroke: PlanTraceStroke): ReactNode {
   const Line = closed ? "polygon" : "polyline";
   const common = { points: pointsAttribute(points), fill: "none", strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
+  // A surface's outline a pixel finer than a length's line: the room reads by its tint, the run by its line.
+  const width = closed ? Math.max(1.5, stroke.width - 1) : stroke.width;
   return (
     <g key={key}>
-      {selected ? <Line {...common} stroke={SELECTION} strokeWidth={SELECTION_OUTLINE} strokeDasharray="4 4" strokeOpacity={0.55} /> : null}
-      {closed ? <polygon points={common.points} fill="var(--trace-measure-tint)" stroke="none" /> : null}
-      <Line {...common} stroke={HALO} strokeWidth={LINE_HALO} strokeOpacity={0.85} />
-      <Line {...common} stroke={MEASURE} strokeWidth={closed ? LINE - 1 : LINE} />
-      {closed ? null : <Ends points={points} />}
+      {selected ? <Line {...common} stroke={SELECTION} strokeWidth={stroke.width + SELECTION_MARGIN} strokeDasharray="4 4" strokeOpacity={0.55} /> : null}
+      {closed ? <polygon points={common.points} fill={stroke.tint} stroke="none" /> : null}
+      <Line {...common} stroke={HALO} strokeWidth={stroke.width + LINE_HALO_MARGIN} strokeOpacity={0.85} />
+      <Line {...common} stroke={stroke.colour} strokeWidth={width} strokeDasharray={planTraceDash(stroke.pattern, width)} />
+      {closed ? null : <Ends points={points} stroke={stroke} />}
       {selected ? <Handles points={points} /> : null}
     </g>
   );
@@ -161,7 +172,7 @@ export function PlanTracesLayer({ sheet, page, traces, draft = null, selected = 
       drawn.push(inkStroke(toSheet(shape.points), shape.ink, Math.max(1, shape.weight_pt * scale), isSelected, id));
       continue;
     }
-    drawn.push(measureLine(toSheet(shape.points), shape.kind === "surface", isSelected, id));
+    drawn.push(measureLine(toSheet(shape.points), shape.kind === "surface", isSelected, id, trace.stroke ?? MEASURE_STROKE));
     const at = shape.kind === "surface" ? { ...tracePointToSheet(surfaceCentre(shape.points), sheet), side: "centre" as const } : chipBeside(shape.points, sheet);
     labels.push(<Chip key={id} at={at} value={trace.value} selected={isSelected} />);
   }
@@ -171,9 +182,10 @@ export function PlanTracesLayer({ sheet, page, traces, draft = null, selected = 
     if (draft.kind === "ink") {
       drawn.push(inkStroke(points, draft.ink, Math.max(1, draft.weightPt * scale), false, "draft"));
     } else {
-      drawn.push(measureLine(points, false, false, "draft"));
+      const stroke = draft.stroke ?? MEASURE_STROKE;
+      drawn.push(measureLine(points, false, false, "draft", stroke));
       if (draft.kind === "surface" && points.length > 2) {
-        drawn.push(<polygon key="draft-area" points={pointsAttribute(points)} fill="var(--trace-measure-tint)" stroke={MEASURE} strokeWidth={1}
+        drawn.push(<polygon key="draft-area" points={pointsAttribute(points)} fill={stroke.tint} stroke={stroke.colour} strokeWidth={1}
           strokeDasharray="3 4" />);
       }
       // The value follows the tip, above it, clear of the hand that writes below.

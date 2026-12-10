@@ -1265,6 +1265,10 @@
         "src/lib/takeoff/units.ts",
         "src/app/api/affaires/[projectId]/takeoff/plan-traces/**",
         "supabase/migrations/*_takeoff_plan_traces.sql",
+        "src/components/takeoff/plan-shapes/**",
+        "src/lib/takeoff/plan-shapes/**",
+        "src/app/api/affaires/[projectId]/takeoff/plan-shapes/**",
+        "supabase/migrations/*_takeoff_plan_shapes.sql",
         "e2e/army/takeoff/item-table-support.ts",
         "e2e/army/takeoff/poste-send-support.ts"
       ],

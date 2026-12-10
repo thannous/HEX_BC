@@ -154,6 +154,13 @@
      4.3:1, blue 6.7:1); a chip's text is ink on paper. The halo keeps a stroke legible over a dense plan. */
   --trace-measure: #1d4ed8;
   --trace-measure-tint: color-mix(in oklab, var(--trace-measure) 10%, transparent);
+  /* The other colours a member may choose for the poste's tracés (hand-stroke-style.ts), the light values of the
+     brand's orange, success green and blue, and the pencil red: the sheet stays paper in a dark interface, so they
+     never follow the theme. All 4.3:1 or more on paper. */
+  --trace-measure-orange: #b45309;
+  --trace-measure-red: var(--trace-ink-pencil);
+  --trace-measure-green: #047857;
+  --trace-measure-navy: #1e3a5f;
   --trace-ink-pencil: #d9462b;
   --trace-ink-black: var(--brand-ink);
   --trace-ink-blue: var(--trace-measure);
