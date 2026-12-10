@@ -19,6 +19,7 @@ import { HAND_MEASURES_PANEL_ID, useHandMeasures, useHandMeasuresScope, type Han
 import { useCaughtWords } from "./HandMeasuresLayer";
 import { HandOverlapChoice } from "./HandMeasuresOverlap";
 import { cardOffersScale, HandScaleChoice, HandScaleLengthForm, scaleEntryAsked } from "./HandScaleParts";
+import { HAND_STROKE_MENU_HINT, HandStrokeMenuContent } from "./HandStrokeMenu";
 
 /**
  * Bare keys of the tools: free on the detail of a poste (the list's V E I Q F2 digits, the marks' R T D A N P, « Plan seul »'s
@@ -87,7 +88,8 @@ export function handEditUnavailableReason(hand: Pick<HandMeasuresContextValue, "
  * « Tracer une surface » and « Remplir une zone » on a poste in m²; pressed while on; L, U and Z from the work,
  * as bareKeyMayDecide allows), and « Mesures à la main », the disclosure of the panel. When tracing is unavailable or
  * read-only, the buttons stay rendered and dimmed (`aria-disabled="true"`) with the reason in their accessible name,
- * tooltip, and tap/press feedback (`onDisabledPress` or `hand.inform`).
+ * tooltip, and tap/press feedback (`onDisabledPress` or `hand.inform`). A right-click or a long press on a gesture's
+ * tool, dimmed or not, opens the look of the tracés it lays (HandStrokeMenuContent).
  * `rail`: in the detail's start rail (from 64rem), the gestures' tools alone, as icons; the panel's disclosure is then
  * HandMeasuresWindowButton, in the end rail. The keys are bound by whichever of the two is shown.
  */
@@ -180,7 +182,8 @@ export function HandMeasuresToolbarTools({ rail = false, unavailable = null, onD
     return <WorkspaceToolButton key={gesture} label={name} text={rail ? undefined : uiText(text)} disabled={Boolean(reason)}
       onDisabledPress={reason ? () => (onDisabledPress ? onDisabledPress(reason) : hand.inform(reason)) : undefined}
       shortcut={reason ? undefined : HAND_MEASURES_KEYS[gesture]} icon={icon} pressed={on}
-      onClick={reason ? () => {} : () => hand.setTool(on ? null : gesture)} />;
+      onClick={reason ? () => {} : () => hand.setTool(on ? null : gesture)}
+      contextMenu={<HandStrokeMenuContent gesture={gesture} tool={uiText(label(hand.measure))} />} description={uiText(HAND_STROKE_MENU_HINT)} />;
   });
   if (rail) return <><span ref={anchor} hidden />{tools}{pickTool}</>;
   return (

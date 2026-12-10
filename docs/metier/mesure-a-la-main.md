@@ -36,8 +36,8 @@ Les gestes :
   sur une extrémité, un anneau sur un embranchement, un losange sur un angle, un
   point sur le trait ; la carte de l'outil le dit aussi en mots.
 - **Suivre un trait du plan** (touche U) : une tape sur un trait imprimé le
-  sélectionne : en tirets bleus, le trait imprimé visible entre eux, sa valeur
-  dite. Une seconde tape dessus, ou « Prendre ce parcours », le prend. Une
+  sélectionne : en tirets dans la couleur de l'outil, le trait imprimé visible
+  entre eux, sa valeur dite. Une seconde tape dessus, ou « Prendre ce parcours », le prend. Une
   tape plus loin sur le même réseau sélectionne le chemin entre les deux tapes ;
   « Autre chemin » montre les autres chemins proches. Quand plusieurs traits sont
   sous la tape, « Trait suivant » (ou Tab) passe au suivant. Sur un tuyau dessiné
@@ -59,6 +59,17 @@ Les gestes :
 Un tracé enregistré se choisit d'une tape sur le plan (outil éteint) : sa valeur
 et « Retirer » s'affichent à côté. Retirer un tracé demande confirmation ; le
 message qui suit offre « Rétablir ».
+
+## Couleur, épaisseur et type de trait
+
+Un clic droit sur « Tracer », « Suivre un trait » ou « Remplir » (appui long sur
+tablette, Maj + F10 au clavier) ouvre le trait de cet outil : couleur (bleu par
+défaut, orange, rouge, vert, marine), épaisseur (fine, moyenne, épaisse), type
+(continu, tirets, pointillés) et « Rétablir le trait par défaut ». Chaque outil a
+le sien ; celui de « Tracer » vaut pour « Tracer puis choisir ». Il s'applique aux
+tracés déjà posés comme aux nouveaux, selon l'outil qui les a produits. C'est une
+préférence d'affichage du membre sur cet appareil : rien n'est enregistré sur le
+tracé, chaque membre voit son propre réglage.
 
 ## Postes compatibles
 
