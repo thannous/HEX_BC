@@ -139,6 +139,19 @@ export function articleDimension(article: Pick<VariantArticle, "dimensions">): V
   return { key: dimensionKey(label), label };
 }
 
+/**
+ * The nominal size, before its precision: « DN50 » for « DN50 · 54,0x1,5 ». A costing workbook gives the tube of a kit
+ * « DN50 · 54,0x1,5 », its elbow « DN50 », its collar « DN50 · 54 »: the same size, said more or less precisely.
+ */
+export function nominalSize(dimension: VariantDimension): VariantDimension {
+  const label = dimension.label.split("·")[0].trim();
+  return label ? { key: dimensionKey(label), label } : dimension;
+}
+
+function sameNominal(left: VariantDimension | null | undefined, right: VariantDimension | null | undefined) {
+  return Boolean(left && right && nominalSize(left).key === nominalSize(right).key);
+}
+
 /** The radical of a workbook code shaped « radical.size » (the import's comparison form), or null. */
 export function referenceRadical(reference: string | null): string | null {
   if (!reference) return null;
@@ -154,16 +167,20 @@ function digitsOf(value: string) {
 }
 
 /**
- * The radical of an article's workbook code, only when the code's suffix is the article's size (its digits are the
- * size's: « .15 » for « DN15 »); otherwise the code does not say the article's size and groups nothing.
+ * The radical of an article's workbook code (else of its reference), only when the code's suffix is the article's size
+ * (its digits are the size's or one of its parts': « .15 » for « DN15 »); otherwise the code does not say the
+ * article's size and groups nothing.
  */
 function sizedRadical(article: VariantArticle): string | null {
   const dimension = articleDimension(article);
-  const radical = referenceRadical(article.workbook_source_reference);
+  const code = article.workbook_source_reference ?? article.reference;
+  const radical = referenceRadical(code);
   if (!dimension || !radical) return null;
-  const suffix = workbookReferenceKey(article.workbook_source_reference!).slice(radical.length + 1);
+  const suffix = workbookReferenceKey(code!).slice(radical.length + 1);
   const digits = digitsOf(suffix);
-  return digits !== "" && digits === digitsOf(dimension.label) ? radical : null;
+  // « .50 » for « DN50 », « .54 » for a collar « DN50 · 54 », « .54x30 » for « DN50 · 54x30 ».
+  const sizes = [dimension.label, ...dimension.label.split("·")].map(digitsOf);
+  return digits !== "" && sizes.includes(digits) ? radical : null;
 }
 
 /** Two articles sold in the same unit; an article without unit is never the sibling of another. */
@@ -245,14 +262,22 @@ export function modelDimensionOf(
   articlesById: ReadonlyMap<string, VariantArticle>,
   modelName = ""
 ): { dimension: VariantDimension; reason: null } | { dimension: null; reason: string } {
-  const counts = new Map<string, { dimension: VariantDimension; count: number }>();
+  // By nominal size, named after its most frequent wording (« DN50 · 54,0x1,5 » for a tube, two fittings « DN50 »).
+  const counts = new Map<string, { dimension: VariantDimension; count: number; labels: Map<string, { dimension: VariantDimension; count: number }> }>();
   for (const line of lines) {
     const article = line.product_id ? articlesById.get(line.product_id) : undefined;
     const dimension = article ? articleDimension(article) : null;
     if (!dimension) continue;
-    const entry = counts.get(dimension.key) ?? { dimension, count: 0 };
+    const nominal = nominalSize(dimension).key;
+    const entry = counts.get(nominal) ?? { dimension, count: 0, labels: new Map() };
     entry.count += 1;
-    counts.set(dimension.key, entry);
+    const label = entry.labels.get(dimension.key) ?? { dimension, count: 0 };
+    label.count += 1;
+    entry.labels.set(dimension.key, label);
+    counts.set(nominal, entry);
+  }
+  for (const entry of counts.values()) {
+    entry.dimension = [...entry.labels.values()].reduce((best, label) => (label.count > best.count ? label : best)).dimension;
   }
   if (counts.size === 0) {
     return {
@@ -263,7 +288,7 @@ export function modelDimensionOf(
   const best = Math.max(...[...counts.values()].map((entry) => entry.count));
   const tied = [...counts.values()].filter((entry) => entry.count === best).map((entry) => entry.dimension);
   if (tied.length === 1) return { dimension: tied[0], reason: null };
-  const named = tied.filter((dimension) => dimensionPattern(dimension.label).test(modelName));
+  const named = tied.filter((dimension) => dimensionPattern(dimension.label).test(modelName) || dimensionPattern(nominalSize(dimension).label).test(modelName));
   if (named.length === 1) return { dimension: named[0], reason: null };
   const top = tied.map((dimension) => dimension.label).sort(compareLabels);
   return {
@@ -292,8 +317,19 @@ function dimensionPattern(label: string) {
 
 /** The model's name with its size replaced by the new one; « name – size » when the name does not say its size. */
 export function declinedName(name: string, modelLabel: string, label: string) {
-  const replaced = name.replace(dimensionPattern(modelLabel), () => label);
-  if (replaced !== name) return replaced.slice(0, MAX_ASSEMBLY_NAME_LENGTH);
+  // The whole size, else the part of it the name says: « … - 54,0x1,5 » becomes « … - 18,0x1,0 ».
+  const parts = (value: string) => value.split("·").map((part) => part.trim());
+  const [modelParts, newParts] = [parts(modelLabel), parts(label)];
+  const pairs: [string, string][] = [[modelLabel, label]];
+  if (modelParts.length === newParts.length && modelParts.length > 1) {
+    modelParts.slice(1).forEach((part, index) => pairs.push([part, newParts[index + 1]]));
+  }
+  pairs.push([modelParts[0], newParts[0]]);
+  for (const [from, to] of pairs) {
+    if (!from || !to) continue;
+    const replaced = name.replace(dimensionPattern(from), () => to);
+    if (replaced !== name) return replaced.slice(0, MAX_ASSEMBLY_NAME_LENGTH);
+  }
   const room = Math.max(MAX_ASSEMBLY_NAME_LENGTH - label.length - 3, 1);
   return `${name.slice(0, room).trimEnd()} – ${label}`.slice(0, MAX_ASSEMBLY_NAME_LENGTH);
 }
@@ -323,20 +359,32 @@ export function proposeDimensionVariants(input: {
   const declinable = lines.map((line) => {
     const linked = line.product_id ? input.modelArticles.get(line.product_id) ?? null : null;
     const article = linked && articleDimension(linked) ? linked : null;
-    return { line, article, ofModelSize: Boolean(article && articleDimension(article)?.key === model.dimension?.key), toChoose: !line.product_id && isArticleToChooseLine(line) };
+    return { line, article, ofModelSize: Boolean(article && sameNominal(articleDimension(article), model.dimension)), toChoose: !line.product_id && isArticleToChooseLine(line) };
   });
 
-  const dimensions = new Map<string, VariantDimension>();
+  // One size per nominal size the siblings have, worded as the siblings of the lines in the model's exact wording
+  // (the tube's series), else as its nominal size alone.
+  const dimensions = new Map<string, { exact: VariantDimension | null; nominal: VariantDimension }>();
   if (model.dimension) {
     for (const { article, ofModelSize } of declinable) {
       if (!article || !ofModelSize) continue;
+      const exact = articleDimension(article)!.key === model.dimension.key;
       for (const sibling of familyOf(article, index)) {
         const dimension = articleDimension(sibling)!;
-        if (dimension.key !== model.dimension.key && !dimensions.has(dimension.key)) dimensions.set(dimension.key, dimension);
+        if (sameNominal(dimension, model.dimension)) continue;
+        const nominal = nominalSize(dimension);
+        const entry = dimensions.get(nominal.key) ?? { exact: null, nominal };
+        if (exact && !entry.exact) entry.exact = dimension;
+        dimensions.set(nominal.key, entry);
       }
     }
   }
-  const sorted = [...dimensions.values()].sort((left, right) => compareLabels(left.label, right.label));
+  // When the lines worded as the model's size (its tube's series) have siblings, only their sizes: a support sold in
+  // every size never proposes a size the tube does not exist in.
+  const entries = [...dimensions.values()];
+  const sorted = (entries.some((entry) => entry.exact) ? entries.filter((entry) => entry.exact) : entries)
+    .map((entry) => entry.exact ?? entry.nominal)
+    .sort((left, right) => compareLabels(left.label, right.label));
   const unavailableReason = model.reason ?? (sorted.length === 0
     ? "Aucun article du kit n’a d’équivalent dans une autre dimension parmi les articles actifs et validés du catalogue."
     : null);
@@ -367,7 +415,10 @@ export function proposeDimensionVariants(input: {
           others.forEach((other) => articles.set(other.id, other));
           return { dimension: dimension.key, status: "other_dimension", product_id: article.id, candidate_ids: others.map((other) => other.id) };
         }
-        const candidates = familyOf(article, index).filter((other) => articleDimension(other)?.key === dimension.key).slice(0, MAX_CANDIDATES);
+        // Its siblings at this nominal size; among several, the one worded exactly as the size when there is one.
+        const sized = familyOf(article, index).filter((other) => sameNominal(articleDimension(other), dimension));
+        const exact = sized.filter((other) => articleDimension(other)!.key === dimension.key);
+        const candidates = (sized.length > 1 && exact.length === 1 ? exact : sized).slice(0, MAX_CANDIDATES);
         candidates.forEach((candidate) => articles.set(candidate.id, candidate));
         return {
           dimension: dimension.key,

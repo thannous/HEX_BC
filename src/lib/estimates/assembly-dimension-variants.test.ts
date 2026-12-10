@@ -228,6 +228,47 @@ describe("proposeDimensionVariants", () => {
     expect(alone.dimensions).toEqual([]);
     expect(alone.unavailable_reason).toContain("Aucun article du kit");
   });
+
+  it("declines by nominal size the articles a costing workbook words more or less precisely", () => {
+    // As the costing workbook gives them: the code in the reference, a designation without size, the tube's series
+    // after the nominal size, the elbow at the nominal size only, the collar at its own precision and coded by it.
+    const bible = (code: string, designation: string, dimensions: string, unit = "u", material: string | null = "Inox fictif") =>
+      article(code, { reference: code, designation, material, dimensions, unit });
+    const sizes = [["15", "18,0x1,0", "18"], ["50", "54,0x1,5", "54"]] as const;
+    const pool = sizes.flatMap(([dn, series, collar]) => [
+      bible(`Tub.FIse.${dn}`, "Tube", `DN${dn} · ${series}`, "ml"),
+      bible(`C45.FIse.${dn}`, "Coude 45°", `DN${dn}`),
+      bible(`Col.fic.${collar}`, "Collier fictif", `DN${dn} · ${collar}`, "u", null),
+    ]);
+    // A support sold in a size the tube does not exist in: that size is not proposed.
+    pool.push(bible("Sup.fic.50", "Support fictif", "DN50 · rapporté ml tube", "ens"), bible("Sup.fic.75", "Support fictif", "DN75 · rapporté ml tube", "ens"));
+    // Same designation and material, another series: found by its code's radical, never in place of the tube.
+    pool.push(bible("Tub.FIso.15", "Tube", "DN15 · 21,3x1,6", "ml"));
+    const model = new Map(pool.filter((entry) => entry.id.endsWith(".50") || entry.id === "Col.fic.54").map((entry) => [entry.id, entry]));
+    const proposal = proposeDimensionVariants({
+      model: { id: "model", name: "Tuyauterie fictive sertie - 54,0x1,5" },
+      lines: [
+        line("line-tube", { title: "Tube", unit: "ml", product_id: "Tub.FIse.50" }),
+        line("line-elbow", { position: 2, title: "Coude 45°", product_id: "C45.FIse.50" }),
+        line("line-collar", { position: 3, title: "Collier fictif", product_id: "Col.fic.54" }),
+        line("line-support", { position: 4, title: "Support fictif", unit: "ens", product_id: "Sup.fic.50" }),
+      ],
+      modelArticles: model,
+      pool,
+      takenNames: new Set(),
+    });
+
+    expect(proposal.unavailable_reason).toBeNull();
+    expect(proposal.model.dimension?.label).toBe("DN50 · 54,0x1,5");
+    expect(proposal.dimensions).toEqual([
+      { key: "dn15·18,0x1,0", label: "DN15 · 18,0x1,0", name: "Tuyauterie fictive sertie - 18,0x1,0", name_taken: false },
+    ]);
+    const cells = Object.fromEntries(proposal.lines.map((entry) => [entry.model_item_id, entry.cells[0]]));
+    expect(cells["line-tube"]).toMatchObject({ status: "found", product_id: "Tub.FIse.15" });
+    expect(cells["line-elbow"]).toMatchObject({ status: "found", product_id: "C45.FIse.15" });
+    expect(cells["line-collar"]).toMatchObject({ status: "found", product_id: "Col.fic.18" });    // No DN15 support in the catalogue: left to choose.
+    expect(cells["line-support"]).toMatchObject({ status: "to_choose", product_id: null, candidate_ids: [] });
+  });
 });
 
 describe("buildVariantItems", () => {
