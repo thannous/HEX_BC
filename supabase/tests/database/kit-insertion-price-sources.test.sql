@@ -76,7 +76,7 @@ insert into public.supplier_catalog_items (id, tenant_id, supplier_id, product_i
 -- 304 S2/P1 7,00 € upcoming; 305 S1/P1 27,02 € the 3 ml bar (→ 9,01 €/ml); 306 S3/P1 6,00 € inactive supplier;
 -- 307 S1/P1 5,00 €/kg (other unit); 308 S1/P1 6,50 USD; 309 S1/P1 archived offer; 310 S1/P2 2,50 €/u current;
 -- 311 S2/P2 2,00 € inactive supplier item; 312 S1/P1 6,90 € whose last valid day is today (« À surveiller »);
--- 319 SB/PB 5,00 € current in company B.
+-- 313 S1/P1 blank unit; 319 SB/PB 5,00 € current in company B.
 insert into public.supplier_pricebook (id, tenant_id, supplier_catalog_item_id, supplier_id, product_id, unit,
   min_quantity, unit_price_cents, currency, valid_from, valid_to, is_active, estimate_unit_code,
   estimate_units_per_purchase_unit, purchase_rounding) values
@@ -116,6 +116,9 @@ insert into public.supplier_pricebook (id, tenant_id, supplier_catalog_item_id, 
   ('c8a00000-0000-4000-8000-000000000312', 'c8a00000-0000-4000-8000-0000000000a0', 'c8a00000-0000-4000-8000-000000000211',
    'c8a00000-0000-4000-8000-000000000111', 'c8a00000-0000-4000-8000-000000000121', 'ml', 1, 690, 'EUR',
    current_date - 20, current_date, true, null, null, null),
+  ('c8a00000-0000-4000-8000-000000000313', 'c8a00000-0000-4000-8000-0000000000a0', 'c8a00000-0000-4000-8000-000000000211',
+   'c8a00000-0000-4000-8000-000000000111', 'c8a00000-0000-4000-8000-000000000121', E'\t', 1, 6000, 'EUR',
+   current_date - 8, current_date + 90, true, null, null, null),
   ('c8a00000-0000-4000-8000-000000000319', 'c8a00000-0000-4000-8000-0000000000b0', 'c8a00000-0000-4000-8000-000000000219',
    'c8a00000-0000-4000-8000-000000000119', 'c8a00000-0000-4000-8000-000000000129', 'u', 1, 500, 'EUR',
    current_date - 5, current_date + 90, true, null, null, null);
@@ -142,6 +145,8 @@ insert into public.estimate_assembly_items (id, tenant_id, assembly_id, title, u
    'Tube seul', 'ml', 1, 1, 'material', 0, 0, 'c8a00000-0000-4000-8000-000000000121'),
   ('c8a00000-0000-4000-8000-000000000506', 'c8a00000-0000-4000-8000-0000000000a0', 'c8a00000-0000-4000-8000-000000000403',
    'Collier seul', 'u', 1, 1, 'material', 0, 0, 'c8a00000-0000-4000-8000-000000000122'),
+  ('c8a00000-0000-4000-8000-000000000507', 'c8a00000-0000-4000-8000-0000000000a0', 'c8a00000-0000-4000-8000-000000000403',
+   'Tube sans unité', null, 1, 2, 'material', 0, 0, 'c8a00000-0000-4000-8000-000000000121'),
   ('c8a00000-0000-4000-8000-000000000509', 'c8a00000-0000-4000-8000-0000000000b0', 'c8a00000-0000-4000-8000-000000000409',
    'Vanne', 'u', 1, 1, 'material', 0, 0, 'c8a00000-0000-4000-8000-000000000129');
 
@@ -256,6 +261,18 @@ select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-00000000060
   pg_temp.kp_choice('501', '306'))$$, '22023', 'KIT_PRICE_CHOICE_INVALID', 'K2 a tariff of an inactive supplier is refused');
 select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-000000000601', 'c8a00000-0000-4000-8000-000000000401',
   pg_temp.kp_choice('501', '307'))$$, '22023', 'KIT_PRICE_CHOICE_INVALID', 'K2 a tariff in another unit is refused');
+select is((select line->'tariffs'
+  from public.estimate_assembly_price_options('c8a00000-0000-4000-8000-000000000601',
+    array['c8a00000-0000-4000-8000-000000000403']::uuid[]) options,
+    jsonb_array_elements(options->'kits'->0->'lines') line
+  where line->>'assembly_item_id' = 'c8a00000-0000-4000-8000-000000000507'), '[]'::jsonb,
+  'K2 a linked line without a unit is offered no tariff, including ones with a purchase conversion');
+select is((select count(*) from public.kit_line_valid_tariffs('c8a00000-0000-4000-8000-0000000000a0',
+  'c8a00000-0000-4000-8000-000000000121', E'\t', 'EUR', current_date)), 0::bigint,
+  'K2 two whitespace-only units do not form a matching unit');
+select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-000000000601', 'c8a00000-0000-4000-8000-000000000403',
+  pg_temp.kp_choice('507', '305'))$$, '22023', 'KIT_PRICE_CHOICE_INVALID',
+  'K2 insertion requires a line unit even when the offer has a purchase conversion');
 select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-000000000601', 'c8a00000-0000-4000-8000-000000000401',
   pg_temp.kp_choice('501', '308'))$$, '22023', 'KIT_PRICE_CHOICE_INVALID', 'K2 a tariff in another currency is refused');
 select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-000000000601', 'c8a00000-0000-4000-8000-000000000401',

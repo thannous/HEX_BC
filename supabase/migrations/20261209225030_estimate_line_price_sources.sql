@@ -6,14 +6,14 @@
 -- (public.kit_line_valid_tariffs, lot B: one validity rule, public.supplier_offer_validity_state) and the state of the
 -- tariff it holds now, even expired, so the editor can say « tarif expiré depuis le … » without changing the line.
 -- The line's unit is read as the supplier comparator reads it (private.estimate_supplier_line_unit), hence security
--- definer: the line must be in a version of the caller's active company (public.current_tenant_id()) of which the
--- caller is a member, else 'Estimate line not found or access denied'; a line without article or not from a kit is
--- refused with ESTIMATE_LINE_PRICE_SOURCES_INVALID.
+-- definer. The caller must be a member of the active company and able to read the line's affaire as its owner,
+-- a company admin or a director. Otherwise the RPC reports 'Estimate line not found or access denied'.
+-- A line without an article or outside a kit is refused with ESTIMATE_LINE_PRICE_SOURCES_INVALID.
 --
 -- The editor applies a choice through the line patch it already uses for « Retenir cette offre » (price and
 -- selected tariff; on engine 3 the price origin, which private.derive_estimate_item_fo_provision checks against the
 -- line's article). The estimate never changes by itself: a tariff that expires after it was chosen keeps its price
--- on the line. Read only: no table, column, row or access changes.
+-- on the line. This RPC only reads data.
 
 begin;
 
@@ -42,7 +42,8 @@ begin
     on version.id = line.version_id and version.tenant_id = line.tenant_id
   where line.id = p_item_id
     and version.tenant_id = (select public.current_tenant_id())
-    and (select public.is_tenant_member(version.tenant_id));
+    and (select public.is_tenant_member(version.tenant_id))
+    and public.can_read_affaire_intake_project(version.project_id, version.tenant_id);
 
   if not found then
     raise exception 'Estimate line not found or access denied';
@@ -122,7 +123,7 @@ end;
 $$;
 
 comment on function public.estimate_line_price_sources(uuid) is
-  'Price sources of an estimate line inserted from a kit: reference price, tariffs valid today (kit_line_valid_tariffs) and the state of the tariff it holds; active company only.';
+  'Price sources of an estimate line inserted from a kit: reference price, tariffs valid today (kit_line_valid_tariffs) and the state of the tariff it holds; readable affaires in the active company only.';
 
 revoke all on function public.estimate_line_price_sources(uuid) from public, anon;
 grant execute on function public.estimate_line_price_sources(uuid) to authenticated;

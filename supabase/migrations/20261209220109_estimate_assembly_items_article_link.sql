@@ -16,8 +16,8 @@
 -- products (id, tenant_id), and the BEFORE trigger. ON DELETE RESTRICT: articles are archived, not deleted; the two
 -- catalogue undos already keep an article a row still references (foreign_key_violation / restrict_violation).
 --
--- replace_estimate_assembly_contents is copied from 20260722132425 (its latest definition) with only product_id
--- added. materialize_estimate_assembly_tree has been patched in place since 20261017225906 (20261112093830,
+-- replace_estimate_assembly_contents extends 20260722132425 with product_id and restricts replacement to the
+-- active company. materialize_estimate_assembly_tree has been patched in place since 20261017225906 (20261112093830,
 -- 20261112234606); it is patched the same way here, against anchors that must match.
 begin;
 
@@ -154,6 +154,7 @@ begin
     into target_assembly
   from public.estimate_assemblies assembly
   where assembly.id = p_assembly_id
+    and assembly.tenant_id = (select public.current_tenant_id())
     and (select public.is_tenant_member(assembly.tenant_id));
 
   if not found then

@@ -101,6 +101,12 @@ select is((select count(*)::integer from public.estimate_assembly_items
 select throws_ok($$insert into public.estimate_assembly_items (assembly_id, title, position, product_id)
   values ('72100000-0000-4000-8000-000000000201', 'Vanne', 9, '72100000-0000-4000-8000-000000000103')$$,
   '23514', 'ESTIMATE_ASSEMBLY_ITEM_PRODUCT_TENANT_MISMATCH', 'a direct line insert is held to the same company');
+select is(public.current_tenant_id(), current_setting('test.tenant_a')::uuid, 'company A is active for the dual member');
+select throws_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000203',
+  '[{"title":"Vanne","default_quantity":1,"position":1,"product_id":"72100000-0000-4000-8000-000000000103"}]',
+  '[]')$$, 'P0001', 'Estimate assembly not found or access denied',
+  'a dual member cannot replace the contents of a company B kit while A is active');
+do $$ begin perform pg_temp.activate('72100000-0000-4000-8000-000000000002'); end $$;
 select throws_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000203',
   '[{"title":"Tube","default_quantity":1,"position":1,"product_id":"72100000-0000-4000-8000-000000000101"}]'::jsonb,
   '[]'::jsonb)$$, '23514', 'ESTIMATE_ASSEMBLY_ITEM_PRODUCT_TENANT_MISMATCH',
@@ -110,6 +116,7 @@ select lives_ok($$select public.replace_estimate_assembly_contents('72100000-000
   '[]'::jsonb)$$, 'a kit of company B uses an article of company B');
 select is((select ds_cents from public.estimate_assemblies where id = '72100000-0000-4000-8000-000000000203'), 999,
   'company B''s kit is priced at its own article');
+do $$ begin perform pg_temp.activate('72100000-0000-4000-8000-000000000001'); end $$;
 
 select throws_ok($$select public.replace_estimate_assembly_contents('72100000-0000-4000-8000-000000000201',
   '[{"title":"Pose","default_quantity":1,"h_mo":1,"position":1,"cost_type":"labor",
@@ -166,10 +173,14 @@ reset role;
 select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '', true);
 insert into public.estimate_projects (id, tenant_id, user_id, name) values
   ('72100000-0000-4000-8000-000000000301', current_setting('test.tenant_a')::uuid,
-   '72100000-0000-4000-8000-000000000001', 'Affaire fictive');
+   '72100000-0000-4000-8000-000000000001', 'Affaire fictive'),
+  ('72100000-0000-4000-8000-000000000304', current_setting('test.tenant_b')::uuid,
+   '72100000-0000-4000-8000-000000000001', 'Affaire fictive du même chiffreur en B');
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version)
 values ('72100000-0000-4000-8000-000000000302', current_setting('test.tenant_a')::uuid,
-  '72100000-0000-4000-8000-000000000301', 1, 1);
+  '72100000-0000-4000-8000-000000000301', 1, 1),
+  ('72100000-0000-4000-8000-000000000305', current_setting('test.tenant_b')::uuid,
+  '72100000-0000-4000-8000-000000000304', 1, 1);
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, max_section_depth,
   currency, status, margin_mode, margin_multiplier, margin_bp, global_coefficient, discount_bp, discount_mode, tax_rate_bp,
   rounding_mode, rounding_step_cents, sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents,
@@ -180,6 +191,14 @@ values ('72100000-0000-4000-8000-000000000303', current_setting('test.tenant_a')
 set local role authenticated;
 do $$ begin perform pg_temp.activate('72100000-0000-4000-8000-000000000001'); end $$;
 
+select throws_ok($$select public.insert_estimate_assembly_into_version(
+  '72100000-0000-4000-8000-000000000305', '72100000-0000-4000-8000-000000000203')$$,
+  'P0001', 'Estimate version not found or access denied',
+  'a dual member cannot insert a kit at reference prices into their own draft in the inactive company');
+select throws_ok($$select public.materialize_estimate_assembly_tree(
+  '72100000-0000-4000-8000-000000000305', '72100000-0000-4000-8000-000000000203', null, 1, 1, 0)$$,
+  'P0001', 'Estimate version not found or access denied',
+  'the same active-company boundary applies to the materializer called directly');
 select lives_ok($$select count(*) from public.insert_estimate_assembly_into_version(
   '72100000-0000-4000-8000-000000000302', '72100000-0000-4000-8000-000000000201', null)$$,
   'the kit is inserted into a draft estimate');
@@ -234,6 +253,16 @@ select is((select unit_cost_ht_cents from public.estimate_assembly_items
 reset role;
 select throws_ok($$delete from public.products where id = '72100000-0000-4000-8000-000000000103'$$,
   '23503', null, 'an article used by a kit line cannot be deleted');
+
+update public.tenant_memberships set is_default = false
+where user_id = '72100000-0000-4000-8000-000000000001' and tenant_id = current_setting('test.tenant_a')::uuid;
+update public.tenant_memberships set is_default = true
+where user_id = '72100000-0000-4000-8000-000000000001' and tenant_id = current_setting('test.tenant_b')::uuid;
+set local role authenticated;
+select is(public.current_tenant_id(), current_setting('test.tenant_b')::uuid, 'the same member now has B active');
+select is((select count(*) from public.insert_estimate_assembly_into_version(
+  '72100000-0000-4000-8000-000000000305', '72100000-0000-4000-8000-000000000203')), 2::bigint,
+  'the same member can insert the same kit at reference prices into that draft with B active');
 
 select * from finish();
 rollback;

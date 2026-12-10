@@ -3,11 +3,11 @@
 --   C1 the sources offer an expired or upcoming tariff, or leave out the line's reference price;
 --   C2 a tariff that expired after it was chosen changes the line, or its state is not told (« expiré depuis le … »);
 --   C3 a line that is not from a kit, has no article or is a section gets sources;
---   C4 a member of two companies reads a line of the company that is not active; anon or no session reads any;
+--   C4 a member reads a line outside the active company or outside their project's read scope; anon or no session reads any;
 --   C5 on engine 3 a tariff of another article becomes the line's price origin; a choice does not record the supplier
 --      or reference origin;
 --   C6 a line of an issued estimate changes source.
--- Identities: ...0001 admin of company A (active) and engineer of company B; ...0002 admin of company B only.
+-- Identities: ...0001 admin of A (active) and engineer of B; ...0002 and ...0003 engineers of B; ...0004 director of B.
 -- Fictional companies, articles and suppliers; rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -20,10 +20,10 @@ insert into auth.users (instance_id, id, aud, role, email, encrypted_password, e
 select '00000000-0000-0000-0000-000000000000', ('c8b00000-0000-4000-8000-00000000000' || n)::uuid,
   'authenticated', 'authenticated', 'line-price-source-' || n || '@example.test', '', now(),
   '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', ''
-from generate_series(1, 2) n;
+from generate_series(1, 4) n;
 
 delete from public.tenant_memberships
-where user_id in ('c8b00000-0000-4000-8000-000000000001', 'c8b00000-0000-4000-8000-000000000002');
+where user_id between 'c8b00000-0000-4000-8000-000000000001' and 'c8b00000-0000-4000-8000-000000000004';
 
 insert into public.tenants (id, name, slug) values
   ('c8b00000-0000-4000-8000-0000000000a0', 'LP Entreprise A', 'lp-entreprise-a'),
@@ -32,7 +32,9 @@ insert into public.tenants (id, name, slug) values
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at) values
   ('c8b00000-0000-4000-8000-0000000000a0', 'c8b00000-0000-4000-8000-000000000001', 'admin', true, '2020-01-02'),
   ('c8b00000-0000-4000-8000-0000000000b0', 'c8b00000-0000-4000-8000-000000000001', 'engineer', false, '2020-01-01'),
-  ('c8b00000-0000-4000-8000-0000000000b0', 'c8b00000-0000-4000-8000-000000000002', 'admin', true, '2020-01-01');
+  ('c8b00000-0000-4000-8000-0000000000b0', 'c8b00000-0000-4000-8000-000000000002', 'engineer', true, '2020-01-01'),
+  ('c8b00000-0000-4000-8000-0000000000b0', 'c8b00000-0000-4000-8000-000000000003', 'engineer', true, '2020-01-01'),
+  ('c8b00000-0000-4000-8000-0000000000b0', 'c8b00000-0000-4000-8000-000000000004', 'director', true, '2020-01-01');
 
 create function pg_temp.activate(p_user uuid)
 returns void language plpgsql as $$
@@ -213,11 +215,21 @@ select throws_ok($$select public.estimate_line_price_sources('c8b00000-0000-4000
 
 do $$ begin perform pg_temp.activate('c8b00000-0000-4000-8000-000000000002'); end $$;
 select ok((select count(*) = 2 from public.insert_estimate_assembly_into_version('c8b00000-0000-4000-8000-000000000609',
-  'c8b00000-0000-4000-8000-000000000409', null, '[]')), 'the admin of company B inserts its kit');
+  'c8b00000-0000-4000-8000-000000000409', null, '[]')), 'the engineer owning the project of company B inserts its kit');
 select is((select jsonb_array_length(body->'tariffs') from public.estimate_line_price_sources(pg_temp.lp_line('609', 'Vanne')) body),
-  1, 'C4 the admin of company B reads its own line''s tariff');
+  1, 'C4 the engineer owning the project of company B reads the line''s tariff');
 create temporary table lp_b_line on commit drop as select pg_temp.lp_line('609', 'Vanne') as id;
 grant select on lp_b_line to authenticated;
+
+do $$ begin perform pg_temp.activate('c8b00000-0000-4000-8000-000000000003'); end $$;
+select is((select count(*) from public.estimate_items where id = (select id from lp_b_line)), 0::bigint,
+  'C4 the other engineer of company B has no read access to the project line');
+select throws_ok(format('select public.estimate_line_price_sources(%L)', (select id from lp_b_line)),
+  'P0001', 'Estimate line not found or access denied', 'C4 the same project boundary applies to its price sources');
+
+do $$ begin perform pg_temp.activate('c8b00000-0000-4000-8000-000000000004'); end $$;
+select is(public.estimate_line_price_sources((select id from lp_b_line))->>'item_id', (select id::text from lp_b_line),
+  'C4 a director in the active company can read the price sources of the engineer''s line');
 
 do $$ begin perform pg_temp.activate('c8b00000-0000-4000-8000-000000000001'); end $$;
 select throws_ok(format('select public.estimate_line_price_sources(%L)', (select id from lp_b_line)),

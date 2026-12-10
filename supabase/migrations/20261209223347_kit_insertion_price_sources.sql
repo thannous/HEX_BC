@@ -9,6 +9,7 @@
 --    « Inclus »/« Gratuit » (public.supplier_offer_price_eligible), and in the line's unit, directly or through its
 --    purchase unit conversion (private.purchase_conversion_factor, the SQL twin of conversionForLineUnit, lot 2.9):
 --    the line is then priced per estimate unit, round(purchase price / factor) half up, as offerEstimateUnitPriceCents.
+--    A line without a unit has no eligible tariff.
 --    Security definer (it uses the private unit helpers, closed to authenticated): it reads only the caller's active
 --    company (public.current_tenant_id()), so a member of several companies never reads another one's tariffs.
 -- 2. public.estimate_assembly_price_options(version, kits): for the insertion form, the article lines of the kits
@@ -20,11 +21,11 @@
 --    the tariff as the line's « supplier » price origin (it already checks the tariff's article is the line's).
 -- 4. public.insert_estimate_assembly_into_version and its receipt wrapper gain p_price_choices, a JSON array of
 --    { assembly_item_id, supplier_price_id }: well formed, at most 200, one per line, every line in the inserted kit,
---    and the version in the caller's active company, else KIT_PRICE_CHOICE_INVALID.
--- 5. Into an engine 3 version, a line whose hours divided by its quantity do not fit four decimals takes the hours
---    per unit it keeps in source_metadata.hours_per_unit (a costing workbook kit: 0,13 h × 0,15 u is kept as 0,020 h),
---    as long as they have four decimals and give its hours (round(hours per unit × quantity, 3) = h_mo); otherwise
---    ESTIMATE_V3_ASSEMBLY_HOURS_PER_UNIT_INEXACT as before.
+--    else KIT_PRICE_CHOICE_INVALID. Both insertion and direct materialization require the active company for the version
+--    and the kit, including at reference prices.
+-- 5. Engine 3 takes the nonnegative hours per unit in source_metadata.hours_per_unit when they fit four decimals
+--    and round(rate × quantity, 3) matches h_mo. Otherwise it requires an exact four-decimal quotient of h_mo by
+--    quantity, retaining the zero-quantity guard.
 --
 -- The three functions change signature: they are dropped and created again from their latest bodies
 -- (materialize_estimate_assembly_tree as patched by 20261209220109, the two others from 20261018170351 and
@@ -101,8 +102,7 @@ as $$
     and public.supplier_offer_price_eligible(offer.unit_price_cents, offer.zero_price_kind)
     and public.supplier_offer_validity_state(offer.valid_from, offer.valid_to, p_on) in ('current', 'watch')
     and served.price_cents <= 2147483647
-    and (nullif(btrim(p_line_unit), '') is null or nullif(btrim(served.unit), '') is null
-      or private.purchase_unit_token(p_line_unit) = private.purchase_unit_token(served.unit));
+    and nullif(private.purchase_unit_token(p_line_unit), '') = private.purchase_unit_token(served.unit);
 $$;
 
 comment on function public.kit_line_valid_tariffs(uuid, uuid, text, text, date) is
@@ -285,6 +285,7 @@ begin
     into target_version
   from public.estimate_versions version
   where version.id = p_version_id
+    and version.tenant_id = (select public.current_tenant_id())
     and (select public.is_tenant_member(version.tenant_id));
 
   if not found then
@@ -352,7 +353,7 @@ begin
       from public.estimate_assembly_items item
       where item.id = content.content_id;
 
-      -- 2.8 (M6, D16): into a v3, hours per unit = h_mo / default quantity, exact to 4 decimals.
+      -- Into a v3, preserve a recorded rate first: rounded line hours can give a different exact quotient.
       hours_per_unit := null;
       if target_version.calc_engine_version = 3 then
         item_quantity := coalesce(assembly_item.default_quantity, 1);
@@ -360,19 +361,18 @@ begin
           raise exception using errcode = '22023', message = 'ESTIMATE_V3_ASSEMBLY_HOURS_WITHOUT_QUANTITY',
             detail = assembly_item.title;
         end if;
-        hours_per_unit := case when item_quantity = 0 then 0 else coalesce(assembly_item.h_mo, 0) / item_quantity end;
-        if hours_per_unit <> round(hours_per_unit, 4) then
-          -- Kits: hours per unit finer than h_mo's three decimals let fall (0,13 h × 0,15 = 0,0195 h, kept as
-          -- 0,020 h) are those the line keeps in source_metadata.hours_per_unit, while they still give its hours.
-          kept_hours_per_unit := case when jsonb_typeof(assembly_item.source_metadata -> 'hours_per_unit') = 'number'
-            then (assembly_item.source_metadata ->> 'hours_per_unit')::numeric end;
-          if kept_hours_per_unit is null or kept_hours_per_unit < 0 or kept_hours_per_unit <> round(kept_hours_per_unit, 4)
-            or round(kept_hours_per_unit * item_quantity, 3) <> coalesce(assembly_item.h_mo, 0)
-          then
+        kept_hours_per_unit := case when jsonb_typeof(assembly_item.source_metadata -> 'hours_per_unit') = 'number'
+          then (assembly_item.source_metadata ->> 'hours_per_unit')::numeric end;
+        if kept_hours_per_unit >= 0 and kept_hours_per_unit = round(kept_hours_per_unit, 4)
+          and round(kept_hours_per_unit * item_quantity, 3) = coalesce(assembly_item.h_mo, 0)
+        then
+          hours_per_unit := kept_hours_per_unit;
+        else
+          hours_per_unit := case when item_quantity = 0 then 0 else coalesce(assembly_item.h_mo, 0) / item_quantity end;
+          if hours_per_unit <> round(hours_per_unit, 4) then
             raise exception using errcode = '22023', message = 'ESTIMATE_V3_ASSEMBLY_HOURS_PER_UNIT_INEXACT',
               detail = assembly_item.title;
           end if;
-          hours_per_unit := kept_hours_per_unit;
         end if;
         hours_per_unit := round(hours_per_unit, 4);
       end if;
@@ -523,6 +523,7 @@ begin
     into target_version
   from public.estimate_versions version
   where version.id = p_version_id
+    and version.tenant_id = (select public.current_tenant_id())
     and (select public.is_tenant_member(version.tenant_id));
 
   if not found then
@@ -543,6 +544,7 @@ begin
     raise exception 'Estimate assembly not found or access denied';
   end if;
 
+  -- The version is in the active company. Keep the existing mismatch error for a visible kit elsewhere.
   if source_assembly.tenant_id <> target_version.tenant_id then
     raise exception 'Estimate assembly and version tenant mismatch';
   end if;
@@ -560,10 +562,7 @@ begin
   end if;
 
   if jsonb_array_length(normalized_choices) > 0 then
-    -- A tariff is chosen in the active company only, and only for a line of the kit being inserted.
-    if target_version.tenant_id is distinct from (select public.current_tenant_id()) then
-      raise exception using errcode = '22023', message = 'KIT_PRICE_CHOICE_INVALID';
-    end if;
+    -- A tariff may be chosen only for a line of the kit being inserted.
     if exists (
       with recursive tree(assembly_id, depth) as (
         select source_assembly.id, 0

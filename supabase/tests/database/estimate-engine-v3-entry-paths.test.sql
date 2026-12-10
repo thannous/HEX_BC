@@ -122,6 +122,11 @@ insert into public.estimate_assembly_items (id, tenant_id, assembly_id, title, u
 values
   ('28000000-0000-4000-8000-000000000314', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000304',
     'EP28 K manchon', 'u', 0.15, 0.020, 1, 'material', 500, '{"hours_per_unit": 0.13}'),
+  -- Both 0.3333 and 0.3332 give 0.833 h at this quantity. The recorded rate wins when it still fits.
+  ('28000000-0000-4000-8000-000000000316', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000304',
+    'EP28 M coude', 'u', 2.5, 0.833, 2, 'material', 500, '{"hours_per_unit": 0.3333}'),
+  ('28000000-0000-4000-8000-000000000317', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000304',
+    'EP28 N coude retouché', 'u', 2.5, 0.833, 3, 'material', 500, '{"hours_per_unit": 0.34}'),
   ('28000000-0000-4000-8000-000000000315', current_setting('test.tenant_id')::uuid, '28000000-0000-4000-8000-000000000305',
     'EP28 L manchon', 'u', 0.15, 0.020, 1, 'material', 500, '{"hours_per_unit": 0.12}');
 
@@ -241,8 +246,10 @@ select results_eq(
            ('EP28 B collier', 'u', 'priced', 3000::numeric, 0.0003::numeric, 0.9::numeric),
            ('EP28 C dalle', 'm2', 'priced', 2::numeric, 0::numeric, 0::numeric),
            ('EP28 K manchon', 'u', 'priced', 0.15::numeric, 0.13::numeric, 0.020::numeric),
+           ('EP28 M coude', 'u', 'priced', 2.5::numeric, 0.3333::numeric, 0.833::numeric),
+           ('EP28 N coude retouché', 'u', 'priced', 2.5::numeric, 0.3332::numeric, 0.833::numeric),
            ('EP28 X tube', 'ml', 'priced', 10::numeric, 0.5::numeric, 5::numeric)$$,
-  'a v2 template converts line hours to hours per unit (h / Q, 4 decimals); an assembly divides by its default quantity, or takes the hours per unit its line keeps when they give its hours'
+  'a v2 template converts line hours to hours per unit; an assembly uses the consistent kept rate first, then the exact quotient'
 );
 
 select results_eq(
