@@ -1,3 +1,4 @@
+import { Workbook } from "exceljs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -17,6 +18,8 @@ import {
   reviewTabularPdfImportFile,
   validateTabularPdfReviewFile,
 } from "@/lib/imports/server";
+import { EMPTY_IMPORT_MESSAGE } from "@/lib/imports/empty-import";
+import { UNREADABLE_IMPORT_FILE_MESSAGE } from "@/lib/imports/parser";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
@@ -541,6 +544,60 @@ describe("createImportFromJsonBody", () => {
       { sourcePage: 2, tableIndex: 1 },
     ]);
   });
+});
+
+// N13: a workbook without lines became a completed import of 0 lines; the mapping then showed no column.
+describe("an import without lines", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("is refused with its reason before any record when the browser read it", async () => {
+    const { supabase, state } = createImportCreationSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    await expect(createImportFromJsonBody({ filename: "vide.xlsx", sourceFormat: "xlsx", rows: [] }))
+      .rejects.toMatchObject({ status: 400, message: EMPTY_IMPORT_MESSAGE });
+    expect(state.importInsertPayloads).toHaveLength(0);
+    expect(state.rawRowBatches).toHaveLength(0);
+  });
+
+  it.each([
+    ["an empty sheet", [] as string[][]],
+    ["a header row alone", [["Désignation", "Unité", "Quantité"]]],
+  ])("is refused with its reason when the server reads %s", async (_label, rows) => {
+    const { supabase, state } = createImportCreationSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    const workbook = new Workbook();
+    const sheet = workbook.addWorksheet("DPGF");
+    rows.forEach((row) => sheet.addRow(row));
+    const bytes = await workbook.xlsx.writeBuffer();
+    const formData = new FormData();
+    formData.append("file", new File([bytes], "vide.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }));
+    await expect(createImportFromMultipartFormData(formData))
+      .rejects.toMatchObject({ status: 400, message: EMPTY_IMPORT_MESSAGE });
+    // Nothing is stored: a failed import would become the affaire's latest DPGF and hide the good one.
+    expect(state.storageUploads).toHaveLength(0);
+    expect(state.importInsertPayloads).toHaveLength(0);
+    expect(state.rawRowBatches).toHaveLength(0);
+  });
+
+  it("refuses a spreadsheet the reader cannot open in French, before anything is stored", async () => {
+    const { supabase, state } = createImportCreationSupabaseMock();
+    vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+    const workbook = new Workbook();
+    workbook.addWorksheet("DPGF").addRow(["Désignation", "Unité", "Quantité"]);
+    const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
+    const formData = new FormData();
+    formData.append("file", new File([bytes.slice(0, bytes.length - 50)], "abime.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }));
+    await expect(createImportFromMultipartFormData(formData))
+      .rejects.toMatchObject({ status: 400, message: UNREADABLE_IMPORT_FILE_MESSAGE });
+    expect(state.storageUploads).toHaveLength(0);
+    expect(state.importInsertPayloads).toHaveLength(0);
+  }, 20_000);
 });
 
 describe("createImportFromMultipartFormData", () => {

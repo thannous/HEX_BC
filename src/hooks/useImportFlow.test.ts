@@ -10,6 +10,7 @@ vi.mock("@/hooks/useFileParser", () => ({
 }));
 
 import { useImportFlow } from "@/hooks/useImportFlow";
+import { EMPTY_IMPORT_MESSAGE } from "@/lib/imports/empty-import";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -80,7 +81,93 @@ describe("useImportFlow", () => {
     expect(result.current.submitError).toBeNull();
     expect(result.current.lastImportId).toBe("import-created");
     expect(result.current.modeMessage).toContain("navigateur");
+    // A server failure says nothing about this request: the hook keeps its own message.
     expect(result.current.loadError).toContain("HTTP 503");
+  });
+
+  // N13: an empty workbook was imported with no line, the step was checked and the mapping showed no column. The
+  // browser's reading is not trusted to refuse: its CSV parser misses some files the server reads.
+  it("hands a file the browser read without lines to the server, and shows the server's reason", async () => {
+    parseFileMock.mockResolvedValue({ mode: "worker", parser: "xlsx", rows: [] });
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: [] }))
+      .mockResolvedValueOnce(jsonResponse({ ok: false, error: { code: "BAD_REQUEST", message: EMPTY_IMPORT_MESSAGE } }, 400));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("XMLHttpRequest", undefined);
+
+    const { result } = renderHook(() => useImportFlow());
+    await waitFor(() => {
+      expect(result.current.isLoadingImports).toBe(false);
+    });
+
+    let success = true;
+    await act(async () => {
+      success = await result.current.importFile(new File(["PK"], "vide.xlsx"));
+    });
+
+    expect(success).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).body).toBeInstanceOf(FormData);
+    expect(result.current.submitError).toBe(EMPTY_IMPORT_MESSAGE);
+    expect(result.current.workerError).toBeNull();
+    expect(result.current.lastImportId).toBeNull();
+  });
+
+  it("shows once a reason the browser and the server both give", async () => {
+    const reason = "La ligne d'en-tête 50 est hors limites pour ce fichier.";
+    parseFileMock.mockRejectedValue(new Error(reason));
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, data: [] }))
+      .mockResolvedValueOnce(jsonResponse({ ok: false, error: { code: "BAD_REQUEST", message: reason } }, 400)));
+    vi.stubGlobal("XMLHttpRequest", undefined);
+
+    const { result } = renderHook(() => useImportFlow());
+    await waitFor(() => {
+      expect(result.current.isLoadingImports).toBe(false);
+    });
+    await act(async () => {
+      await result.current.importFile(new File(["Désignation;Unité\n"], "court.csv"), { headerRowNumber: 50 });
+    });
+
+    expect(result.current.submitError).toBe(reason);
+    expect(result.current.workerError).toBeNull();
+  });
+
+  // Browsers send the server fallback through XMLHttpRequest, for its upload progress.
+  it.each([
+    [400, { ok: false, error: { code: "BAD_REQUEST", message: EMPTY_IMPORT_MESSAGE } }, EMPTY_IMPORT_MESSAGE],
+    [401, { ok: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } }, "Création de l'import impossible. (HTTP 401)"],
+    [500, { ok: false, error: { code: "INTERNAL_ERROR", message: "Une erreur interne est survenue." } }, "Création de l'import impossible. (HTTP 500)"],
+  ])("shows what the upload answer says about the file (HTTP %i)", async (status, body, shown) => {
+    parseFileMock.mockResolvedValue({ mode: "worker", parser: "csv", rows: [] });
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ ok: true, data: [] })));
+    class AnsweringXhr {
+      status = 0;
+      responseText = "";
+      upload = { addEventListener: vi.fn() };
+      private listeners = new Map<string, () => void>();
+      open = vi.fn();
+      addEventListener(type: string, listener: () => void) {
+        this.listeners.set(type, listener);
+      }
+      send() {
+        this.status = status;
+        this.responseText = JSON.stringify(body);
+        queueMicrotask(() => this.listeners.get("load")?.());
+      }
+    }
+    vi.stubGlobal("XMLHttpRequest", AnsweringXhr);
+
+    const { result } = renderHook(() => useImportFlow());
+    await waitFor(() => {
+      expect(result.current.isLoadingImports).toBe(false);
+    });
+    await act(async () => {
+      await result.current.importFile(new File(["Désignation;Unité\r"], "vide.csv"));
+    });
+
+    expect(result.current.submitError).toBe(shown);
+    expect(result.current.lastImportId).toBeNull();
   });
 
   it("passes projectId in multipart fallback payload", async () => {
