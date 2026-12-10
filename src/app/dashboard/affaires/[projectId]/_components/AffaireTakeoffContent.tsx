@@ -28,6 +28,7 @@ import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
 import { readPlanSheet } from "@/lib/takeoff/plan-sheet-server";
 import { TakeoffPlanSheet } from "@/components/takeoff/TakeoffPlanSheet";
 import { TakeoffItemTable } from "@/components/takeoff/item-table/TakeoffItemTable";
+import { ItemDetailOpenerFocus } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
 import { PLAN_REVIEW_RETURN_JOB, TAKEOFF_ACTIVITY_FILTER_KEYS } from "@/lib/takeoff/plan-review-navigation";
 import { notFoundOrRethrow } from "../_lib/not-found";
 import { loadTakeoffComparisonAreasAction } from "../../_actions/takeoff-preparation";
@@ -213,7 +214,10 @@ async function AffairePlanOverview({projectId,viewerKey,header,itemList,embedded
   if (!sheet) return <div className="journey-page">{header}<p>Le métré est désactivé pour votre entreprise.</p></div>;
   return <div className="journey-page">{header}
     <TakeoffPlanSheet key={viewerKey} projectId={projectId} viewerKey={viewerKey} sheet={sheet} canLaunch={canLaunch && sheet.canPrepare} emptyAction={emptyAction}/>
-    {(!embedded || listAsked) && <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={sheet.predecessor ?? ""}/>}
+    {(!embedded || listAsked) && <>
+      <TakeoffItemTable projectId={projectId} viewerKey={viewerKey} signature={sheet.predecessor ?? ""}/>
+      <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey}/>
+    </>}
     {itemList}
     {(!embedded || listAsked) && <Suspense><TakeoffEarlierAnalysesPanel projectId={projectId} query={new URLSearchParams(query)}/></Suspense>}
   </div>;

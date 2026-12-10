@@ -479,9 +479,12 @@ declare
   command_id uuid := pg_temp.f(9877);
   admitted text;
 begin
+  -- Seed the two pre-existing hand placeholders. Published answers are immutable.
+  set local session_replication_role = replica;
   update public.takeoff_item_answers set origin='manual',outcome='uncertain',reason_code='HAND_MEASURE',
     reasons='[{"code":"HAND_MEASURE","by":"member"}]'
     where job_id=before_job and item_id in (pg_temp.f(301),pg_temp.f(302));
+  set local session_replication_role = origin;
   insert into public.takeoff_item_review_commands(id,tenant_id,project_id,intent_key,actor_id,gesture,command_sha256,outcome)
     values(command_id,pg_temp.f(10),pg_temp.f(20),command_id,pg_temp.f(1),'enter_quantity',repeat('1',64),'{}');
   insert into public.takeoff_item_entries(tenant_id,project_id,item_id,plan_logical_id,quantity,unit,category,included,
@@ -1463,7 +1466,11 @@ create function pg_temp.replace_while_waiting() returns trigger language plpgsql
 begin
   if new.answer_id = pg_temp.label_answer(24) then
     set local session_replication_role = replica;
-    update public.takeoff_item_answers set reading_revision = 1000 where id = pg_temp.label_answer(23);
+    -- unread_fixture set the earlier row aside. Simulate an authoritative successor
+    -- arriving under the lock, with the current answer as its predecessor.
+    update public.takeoff_item_answers
+      set reading_revision = 1000, comparison_only = false, replaces_answer_id = new.answer_id
+      where id = pg_temp.label_answer(23);
     set local session_replication_role = origin;
   end if;
   return new;

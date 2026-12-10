@@ -54,7 +54,7 @@ export async function readPlanSheet(
       supabase
         .from("takeoff_jobs")
         .select(
-          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,sources:preparation_snapshot->preparation->sources,choices:preparation_snapshot->plan_reading_choices,request:takeoff_launch_requests!takeoff_jobs_launch_request_fkey(item_list_revision_id,plans:manifest->plans)",
+          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,sources:preparation_snapshot->preparation->sources,choices:preparation_snapshot->plan_reading_choices",
           { count: "exact" },
         )
         .eq("tenant_id", tenantId)
@@ -99,6 +99,16 @@ export async function readPlanSheet(
   const attempts = new Map<string, PlanAttempt[]>();
   const fileAtPath = new Map(files.map((file) => [file.file_path, file.id]));
   const service = createServiceRoleClient();
+  const requests = await readAllRowsInChunks(
+    sortedJobs.flatMap((job) => job.launch_request_id ? [job.launch_request_id] : []),
+    (chunk) => service.from("takeoff_launch_requests")
+      .select("id,item_list_revision_id,plans:manifest->plans", { count: "exact" })
+      .eq("tenant_id", tenantId)
+      .eq("project_id", projectId)
+      .in("id", chunk),
+  );
+  if (requests.error) throw mapSupabaseError(requests.error, READ_ERROR);
+  const requestById = new Map(requests.data?.map((request) => [request.id, request]));
   const ids = new Set(files.map((file) => file.id));
   const fileNames = files.map((f) => ({
     id: f.id,
@@ -106,10 +116,11 @@ export async function readPlanSheet(
     names: [f.file_name, getPlanFileDisplayName({ ...f, metadata: asRecord(f.metadata) })],
   }));
   const jobFiles = sortedJobs.map((job) => {
+    const request = job.launch_request_id ? requestById.get(job.launch_request_id) : null;
     const jobSources = (Array.isArray(job.sources) ? job.sources : []) as unknown as typeof sources;
     const plans = jobSources.filter((s) => s.kind === "plan" && s.active && s.plan_set_id === planSetId);
     const unit = job.launch_unit_key?.startsWith("plan:") ? job.launch_unit_key.slice(5) : null;
-    const manifest = job.plan_set_id === planSetId ? manifestReadingFiles(job.request?.plans) : [];
+    const manifest = job.plan_set_id === planSetId ? manifestReadingFiles(request?.plans) : [];
     let scoped: ReadingFile[] = manifest.length
       ? manifest
       : plans.map((p) => ({
@@ -128,7 +139,7 @@ export async function readPlanSheet(
     const incomplete = !scoped.length && job.plan_set_id === planSetId && !unit && !jobSources.length;
     const direct = job.source_file_path ? fileAtPath.get(job.source_file_path) : undefined;
     if (!scoped.length && direct) scoped.push({ id: direct, pages: [], name: null });
-    return { job, scoped, incomplete, unknown: new Set<string>() };
+    return { job, request, scoped, incomplete, unknown: new Set<string>() };
   });
   // Grouped jobs created before sealed manifests still carry the PDF identity on their observations and vector pages.
   const legacyIds = jobFiles.filter((entry) => entry.incomplete).map((entry) => entry.job.id);
@@ -174,10 +185,10 @@ export async function readPlanSheet(
     recordedCopySources(service, tenantId, projectId, [...ids]),
   ]);
   const maySend =
-    sortedJobs.some((job) => job.request?.item_list_revision_id) &&
+    requests.data?.some((request) => request.item_list_revision_id) &&
     (await readItemListWriter(service, tenantId, projectId, context.userId));
   const logical = (id: string) => origins.get(id)?.id ?? id;
-  for (const { job, scoped, incomplete } of jobFiles) {
+  for (const { job, request, scoped, incomplete } of jobFiles) {
     const state = resolveTakeoffRequestUnitState(job);
     const failed = state === "failed" || state === "not_started" || (job.status === "failed" && !job.next_retry_at);
     const choices = planReadingChoicesSchema.safeParse(job.choices);
@@ -199,7 +210,7 @@ export async function readPlanSheet(
               }
             : null,
         sendAction:
-          maySend && job.request?.item_list_revision_id && scoped.length === 1
+          maySend && request?.item_list_revision_id && scoped.length === 1
             ? job.status === "completed" && !job.estimate_version_id
               ? "send"
               : job.status === "applied" && job.estimate_version_id
@@ -210,7 +221,7 @@ export async function readPlanSheet(
         id: job.id,
         requestId: job.launch_request_id,
         versionId: job.estimate_version_id,
-        listRevisionId: job.request?.item_list_revision_id ?? null,
+        listRevisionId: request?.item_list_revision_id ?? null,
         createdAt: job.created_at,
         endedAt: job.analysis_finished_at ?? job.completed_at,
         state:

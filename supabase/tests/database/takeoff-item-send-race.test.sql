@@ -1563,8 +1563,15 @@ begin
           jsonb_set(empty_answer,'{item_id}',to_jsonb(pg_temp.f(311)))) end,'[]',
       '{"extracted_json":{},"warnings":[],"tables":[],"provider_meta":{},"token_count":10,"cost_cents":0,"duration_ms":5}',
       case when typed then '[]'::jsonb else jsonb_build_array(row_) end);
-    -- Exercise the copy/replacement of a historical authoritative revision on a sent estimate.
-    if not ((source_own or shared_entry) and not full_) then execute pg_temp.historical_answer_chain_sql(job_); end if;
+    -- Today's partial reread must leave the established answer current. The send below
+    -- also has to refuse an indivisible total on estimates that predate that publication rule.
+    if fault = 'source_working_partial' and not exists (
+      select from public.takeoff_item_answers a join revision_mark_request old on true
+      join public.takeoff_item_answers prior on prior.id = old.answer_id
+      where a.job_id = job_ and a.item_id = item_ and a.comparison_only
+        and a.replaces_answer_id is null and private.takeoff_count_answer_is_current(prior)
+    ) then raise exception 'partial reread displaced the established count'; end if;
+    execute pg_temp.historical_answer_chain_sql(job_);
     update public.takeoff_items set rules_stale = false,rules_evaluated_at = now(),rule_results = '[]' where job_id = job_;
     perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',actor_)::text,true);
     perform set_config('request.jwt.claim.sub',actor_::text,true);
@@ -1700,6 +1707,10 @@ begin
   exception when sqlstate 'Z1000' then null;
   end;
   return record_;
+exception when others then
+  -- Report a failed case to pgTAP and let this file clean up its committed dblink fixtures.
+  raise warning 'followup_scope(%, %, %, %) failed [%]: %', pages_, source_, fault, prior_, sqlstate, sqlerrm;
+  return jsonb_build_object('fixture_error', sqlerrm, 'sqlstate', sqlstate);
 end;
 $$;
 select is(pg_temp.followup_scope(array[1,2,3,4,5,6,7,8,9],'measured','source_working'),
