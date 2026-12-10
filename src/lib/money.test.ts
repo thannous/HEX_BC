@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCurrencyToCents, quantityAmountCents, roundHalfAwayFromZero } from "@/lib/money";
+import { centsEditorValue, parseCurrencyToCents, quantityAmountCents, roundHalfAwayFromZero } from "@/lib/money";
 
 describe("money helpers", () => {
+
+  it("writes the editor text of an amount without the display's padding, in the currency's decimal mark", () => {
+    expect([0, 5, 50, 1250, 1255, 123_456, 100_000, -1250].map((cents) => centsEditorValue(cents, "EUR")))
+      .toEqual(["0", "0,05", "0,5", "12,5", "12,55", "1234,56", "1000", "-12,5"]);
+    expect(centsEditorValue(1250, "USD")).toBe("12.5");
+    expect(centsEditorValue(null, "EUR")).toBe("");
+  });
+
+  it.each(["EUR", "USD", "GBP"] as const)("reads back the editor text of an amount in %s as the same cents", (currency) => {
+    for (const cents of [0, 1, 9, 10, 99, 100, 1250, 123_456, 2_147_483_647, -1, -1250]) {
+      expect(parseCurrencyToCents(centsEditorValue(cents, currency), currency)).toBe(cents);
+    }
+  });
 
   it("parses USD and GBP dot-decimal formats with code/symbol", () => {
     expect(parseCurrencyToCents("$1,234.56", "USD")).toBe(123_456);

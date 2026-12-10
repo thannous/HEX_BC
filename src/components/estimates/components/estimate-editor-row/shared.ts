@@ -261,9 +261,6 @@ export function toCellKeyDownHandler(
   };
 }
 
-export { formatCentsInput } from "@/lib/money";
-
-
 /**
  * Comme parseNumberInput mais renvoie `null` pour une saisie vide ou invalide,
  * afin de distinguer un vrai « 0 » d'un champ effacé. Utilisé par les cellules

@@ -370,7 +370,7 @@ armyTest(
 
       await openEditor(ui, ids.versionId);
       const price = screen.getByLabel(`Prix d’achat unitaire HT pour ${designation}`, { exact: true });
-      await expect(price).toHaveValue("10.00");
+      await expect(price).toHaveValue("10");
       await screen.getByTestId("estimate-editor-controls-button", { visible: true }).click();
       await screen.getByTestId("estimate-editor-supplier-preselection-button").click();
       const dialog = screen.getByRole("dialog", /Présélection fournisseurs/);
@@ -380,7 +380,7 @@ armyTest(
       await expect(dialog).toBeHidden({ timeout: 30_000 });
       await expect.poll(persistedLine, { timeout: 30_000, intervals: [500] })
         .toEqual({ unit_price_ht_cents: 1234, selected_supplier_price_id: offer.id });
-      await expect(price).toHaveValue("12.34");
+      await expect(price).toHaveValue("12,34");
       // Draft, fixed 0 % margin, 20 % VAT: 1 u at 12,34 € gives 12,34 € HT, 2,47 € VAT, 14,81 € TTC.
       // The version stores those totals with the preselection itself, not at a later save
       // (docs/testing/version-totals-after-preselection.md). API read only: reopening the editor
@@ -403,11 +403,11 @@ armyTest(
       await expect(suggestion).toContainText("10,00");
       await suggestion.tap();
       await expect(sheet).toBeHidden();
-      await expect(price).toHaveValue("10.00");
+      await expect(price).toHaveValue("10");
       await saveAndRecord(ui, army, ids, line, "p1-reassociate-reference", price, "article reference price",
         { unit_price_ht_cents: 1000, selected_supplier_price_id: null });
       await openEditor(ui, ids.versionId);
-      await expect(price).toHaveValue("10.00");
+      await expect(price).toHaveValue("10");
       expect(await persistedLine()).toEqual({ unit_price_ht_cents: 1000, selected_supplier_price_id: null });
     });
   },
