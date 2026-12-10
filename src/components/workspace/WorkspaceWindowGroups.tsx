@@ -84,11 +84,14 @@ export function WorkspaceWindowTabs({ id, label, className, children }: Readonly
           <div ref={list} role="tablist" aria-label={label} className={styles.windowTabList} onKeyDown={onKeyDown}>
             {tabs.map((tab) => {
               const selected = tab.id === shown?.id;
+              // While the window shown is held, the others' tabs say why they cannot be shown.
+              const refused = !selected && Boolean(shown?.held);
               const hasBadge = tab.badge !== undefined && tab.badge !== null && tab.badge !== false && tab.badge !== "";
               return (
                 // eslint-disable-next-line mergeone/no-raw-primitive -- a tab whose panel is a window laid elsewhere: the house Tabs own their panels and their aria-controls.
                 <button key={tab.id} type="button" role="tab" id={workspaceWindowTabId(tab.id)} aria-selected={selected}
                   aria-controls={tab.id} aria-label={tab.label} title={tab.label} tabIndex={selected ? 0 : -1}
+                  aria-disabled={refused || undefined} aria-describedby={refused ? heldId : undefined}
                   className={styles.windowTab} onClick={() => zone?.select(tab.id)}>
                   <WorkspaceWindowIcon icon={tab.icon} />
                   <span className={styles.windowTabLabel}>{tab.short}</span>

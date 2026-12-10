@@ -103,8 +103,9 @@ export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, bad
   const zone = React.useContext(WorkspaceWindowTabsContext);
   const tab = zone?.tabs.some((each) => each.id === controls) ? zone : null;
   const shown = tab ? tab.shown === controls : open;
-  // A window a task holds open behind another tab: its button still shows its tab.
-  const held = tab && !shown ? undefined : locked;
+  // In a zone, the window shown held by a task: the other windows' buttons say why they cannot be shown.
+  const holder = tab?.tabs.find((each) => each.id === tab.shown && each.held);
+  const held = tab && !shown ? holder?.held ?? undefined : locked;
   const describedBy = [detail ? detailId : null, held ? lockId : null].filter(Boolean).join(" ") || undefined;
   return (
     <ToolTooltip
