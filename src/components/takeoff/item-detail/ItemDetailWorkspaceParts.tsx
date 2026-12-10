@@ -14,6 +14,8 @@ import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMea
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable }
   from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { usePlanLayers } from "@/components/takeoff/plan-layers/PlanLayersScope";
+import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
+import { PlanShapesCard, PlanShapesToolButton } from "@/components/takeoff/plan-shapes/PlanShapesTools";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { AlreadyTakenToggle } from "@/components/takeoff/item-detail/AlreadyTakenLayer";
 import { PosteHighlightToggle } from "@/components/takeoff/item-detail/PosteHighlightLayer";
@@ -281,10 +283,10 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
 
 /**
  * What stands at the bottom of the plan. Under 64rem, the plan's toolbar: the zoom (« Ajuster » fits the page in what the
- * panels leave free), then the hand measures' set (worded where it fits), the marks' and the symbol search's commands, the
+ * panels leave free), then the hand measures' set (worded where it fits), « Forme », the marks' and the symbol search's commands, the
  * surface deductions when the plan has one, and the page being drawn. From 64rem the tools are in the start rail
  * (ItemDetailPlanRail) and the windows' buttons in the end one. At every width, the cards a tool lays there: the symbol
- * search's own commands and messages, the stroke in progress's controls, « Symboles identiques »'s bar (kept in « Plan
+ * search's own commands and messages, the stroke in progress's controls, the shape tool's, « Symboles identiques »'s bar (kept in « Plan
  * seul »).
  */
 export function ItemDetailPlanToolbar({
@@ -318,6 +320,7 @@ export function ItemDetailPlanToolbar({
       {/* Hidden, not unmounted, while the bar holds the slot: the search keeps its state (folded or open). */}
       <div className={cn(styles.floating, styles.symbolTools)} hidden={plan.symbolTool.engaged}><CountSymbolSearchTools /></div>
       <HandMeasuresStrokeCard className={cn(styles.floating, styles.handCard)} />
+      <PlanShapesCard className={cn(styles.floating, styles.handCard)} />
       {narrow ? (
         <WorkspaceToolbar label="Outils du plan">
           <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
@@ -347,6 +350,7 @@ export function ItemDetailPlanToolbar({
             </ToolbarGroup>
           ) : null}
           <HandMeasuresToolbarTools unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
+          <PlanShapesToolButton onDisabledPress={onDisabledTool} />
           <CountMarksToolbarTools unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
           {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
           <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
@@ -368,7 +372,7 @@ function PlanMoveTool({ plan }: { plan: ItemDetailPlan }) {
 
 /**
  * The tools of the plan that take its presses, read together: whether one is armed (a hand measure traced or followed,
- * its scale asked first; a mark being placed or moved; the symbol search's rectangle; « Symboles identiques »), and the
+ * its scale asked first; a shape being posed; a mark being placed or moved; the symbol search's rectangle; « Symboles identiques »), and the
  * way out of whichever is, the same as pressing its own button again. Nothing saved is touched.
  */
 function usePlanTools(plan: ItemDetailPlan) {
@@ -376,14 +380,17 @@ function usePlanTools(plan: ItemDetailPlan) {
   const hand = useHandMeasuresScope();
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
+  const shapes = usePlanShapes();
   const drawing = Boolean(hand?.tool || hand?.scaleFirst);
+  const shaping = Boolean(shapes?.tool);
   const pointing = Boolean(marks && marks.mode.kind !== "idle");
   const framing = Boolean(search?.selecting);
   const matching = plan.symbolTool.engaged;
   return {
-    armed: drawing || pointing || framing || matching,
+    armed: drawing || shaping || pointing || framing || matching,
     leave() {
       if (drawing) hand?.setTool(null);
+      if (shaping) shapes?.setTool(false);
       if (pointing) marks?.cancelMode();
       if (framing) search?.cancel();
       if (matching) plan.symbolTool.toggle();
@@ -448,7 +455,7 @@ export const PLAN_REGION = "[data-workspace] > [data-workspace-pane]";
 
 /**
  * The start rail of the detail, from 64rem: the tools that act on the plan, icons alone, each with its name and its key
- * in a tooltip. « Déplacer le plan » first, then the hand measures (L, U), the way to the workshop's room tool where it
+ * in a tooltip. « Déplacer le plan » first, then the hand measures (L, U), « Forme » (F), the way to the workshop's room tool where it
  * is offered, « Symboles identiques » (S) where it runs,
  * « Ajouter un repère » (N), the surface deductions when the plan has one; at its foot the page being drawn, the zoom
  * and « Ajuster », then « Plan seul » (M), which the frame adds. Same names, keys and conditions as the toolbar under
@@ -499,6 +506,7 @@ export function ItemDetailPlanRail({
         <WorkspaceRailGroup label="Outils">
           <PlanMoveTool plan={plan} />
           <HandMeasuresToolbarTools rail unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
+          <PlanShapesToolButton rail onDisabledPress={onDisabledTool} />
           {/* A way to the workshop, where the room tool is: a link, never a pressed tool. */}
           {roomHref ? <WorkspaceToolLink label="Mesurer une pièce dans l’atelier" icon={<SquareDashed />} href={roomHref}
             render={<Link href={roomHref} />} /> : null}

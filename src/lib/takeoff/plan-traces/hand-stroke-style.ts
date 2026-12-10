@@ -5,7 +5,8 @@ import type { HandGesture } from "./hand-measures";
 /**
  * How the member sees the poste's tracés, one look per gesture that laid them, as chosen by a right-click (a long
  * press on a tablet, Shift+F10 from the keyboard) on the gesture's tool: « Tracer » (and « Tracer puis choisir », which
- * lays by hand too), « Suivre un trait du plan », « Remplir une zone ». A look is a colour, a weight and a pattern.
+ * lays by hand too), « Suivre un trait du plan », « Remplir une zone »; and the shapes posed with « Forme »
+ * (plan-shapes). A look is a colour, a weight and a pattern.
  *
  * Kept per device, in the browser, one entry per member (tenant and user), as « Affichage » of « Symboles identiques »
  * (identical-symbols-display.ts): it is how this member reads the plan, never a property of the tracé, so nothing is
@@ -38,13 +39,17 @@ const style = z.object({
   pattern: z.enum(HAND_STROKE_PATTERNS),
 });
 export type HandStrokeStyle = z.infer<typeof style>;
-export type HandStrokeStyles = Readonly<Record<HandGesture, HandStrokeStyle>>;
+/** A tool whose line has a look of its own: a gesture that measures, or « Forme », which marks. */
+export type HandStrokeTool = HandGesture | "shape";
+export type HandStrokeStyles = Readonly<Record<HandStrokeTool, HandStrokeStyle>>;
 
 /** The look of a gesture nobody changed: the board's tracé blue, 3 px, solid — what every tracé looked like before. */
 export const HAND_STROKE_STYLE_DEFAULT: HandStrokeStyle = Object.freeze({ color: "blue", weight: "medium", pattern: "solid" });
-const GESTURES = ["trace", "follow", "fill"] as const satisfies readonly HandGesture[];
+/** A shape nobody restyled is orange: a mark of what to measure reads apart from the measures themselves. */
+export const HAND_STROKE_SHAPE_DEFAULT: HandStrokeStyle = Object.freeze({ color: "orange", weight: "medium", pattern: "solid" });
+const TOOLS = ["trace", "follow", "fill", "shape"] as const satisfies readonly HandStrokeTool[];
 export const HAND_STROKE_STYLES_DEFAULT: HandStrokeStyles = Object.freeze({
-  trace: HAND_STROKE_STYLE_DEFAULT, follow: HAND_STROKE_STYLE_DEFAULT, fill: HAND_STROKE_STYLE_DEFAULT,
+  trace: HAND_STROKE_STYLE_DEFAULT, follow: HAND_STROKE_STYLE_DEFAULT, fill: HAND_STROKE_STYLE_DEFAULT, shape: HAND_STROKE_SHAPE_DEFAULT,
 });
 
 /**
@@ -103,12 +108,12 @@ function storage(): Storage | null {
   }
 }
 
-/** One gesture's look from what was stored, each part completed by the default where it is missing or unknown. */
-function lookFrom(raw: unknown): HandStrokeStyle {
+/** One tool's look from what was stored, each part completed by the tool's default where it is missing or unknown. */
+function lookFrom(raw: unknown, fallback: HandStrokeStyle): HandStrokeStyle {
   const record = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   const pick = <K extends keyof HandStrokeStyle>(part: K) => {
     const value = style.shape[part].safeParse(record[part]);
-    return (value.success ? value.data : HAND_STROKE_STYLE_DEFAULT[part]) as HandStrokeStyle[K];
+    return (value.success ? value.data : fallback[part]) as HandStrokeStyle[K];
   };
   return Object.freeze({ color: pick("color"), weight: pick("weight"), pattern: pick("pattern") });
 }
@@ -136,13 +141,18 @@ export function readHandStrokeStyles(key: string): HandStrokeStyles {
     raw = null;
   }
   const record = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
-  const value: HandStrokeStyles = Object.freeze({ trace: lookFrom(record.trace), follow: lookFrom(record.follow), fill: lookFrom(record.fill) });
+  const value: HandStrokeStyles = Object.freeze({
+    trace: lookFrom(record.trace, HAND_STROKE_STYLES_DEFAULT.trace),
+    follow: lookFrom(record.follow, HAND_STROKE_STYLES_DEFAULT.follow),
+    fill: lookFrom(record.fill, HAND_STROKE_STYLES_DEFAULT.fill),
+    shape: lookFrom(record.shape, HAND_STROKE_STYLES_DEFAULT.shape),
+  });
   parsed.set(text, value);
   return value;
 }
 
 function keep(key: string, value: HandStrokeStyles) {
-  const untouched = GESTURES.every((gesture) => sameLook(value[gesture], HAND_STROKE_STYLE_DEFAULT));
+  const untouched = TOOLS.every((tool) => sameLook(value[tool], HAND_STROKE_STYLES_DEFAULT[tool]));
   try {
     const store = storage();
     if (!store) throw new Error("no storage");
@@ -159,18 +169,18 @@ function keep(key: string, value: HandStrokeStyles) {
 const sameLook = (left: HandStrokeStyle, right: HandStrokeStyle) =>
   left.color === right.color && left.weight === right.weight && left.pattern === right.pattern;
 
-/** Changes part of one gesture's look for the member on this device, and tells every reader in this page. */
-export function writeHandStrokeStyle(key: string, gesture: HandGesture, part: Partial<HandStrokeStyle>) {
+/** Changes part of one tool's look for the member on this device, and tells every reader in this page. */
+export function writeHandStrokeStyle(key: string, tool: HandStrokeTool, part: Partial<HandStrokeStyle>) {
   const current = readHandStrokeStyles(key);
-  const valid = style.safeParse({ ...current[gesture], ...part });
+  const valid = style.safeParse({ ...current[tool], ...part });
   if (!valid.success) return;
-  keep(key, Object.freeze({ ...current, [gesture]: Object.freeze({ ...valid.data }) }));
+  keep(key, Object.freeze({ ...current, [tool]: Object.freeze({ ...valid.data }) }));
 }
 
-/** One gesture's look back to the default, the others kept. */
-export function resetHandStrokeStyle(key: string, gesture: HandGesture) {
+/** One tool's look back to its default, the others kept. */
+export function resetHandStrokeStyle(key: string, tool: HandStrokeTool) {
   const current = readHandStrokeStyles(key);
-  keep(key, Object.freeze({ ...current, [gesture]: HAND_STROKE_STYLE_DEFAULT }));
+  keep(key, Object.freeze({ ...current, [tool]: HAND_STROKE_STYLES_DEFAULT[tool] }));
 }
 
 /** For useSyncExternalStore: this page's changes, and another tab's through the storage event. */

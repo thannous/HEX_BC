@@ -1,39 +1,39 @@
 "use client";
 
 import { MenuRadioItem } from "@ui-sdk/react/menu";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import {
   DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
-import type { HandGesture } from "@/lib/takeoff/plan-traces/hand-measures";
 import {
   HAND_STROKE_COLOR_TOKENS, HAND_STROKE_COLORS, HAND_STROKE_PATTERNS, HAND_STROKE_STYLES_DEFAULT, HAND_STROKE_WEIGHT_PX, HAND_STROKE_WEIGHTS,
   handStrokeStylesKey, planTraceDash, planTraceStrokeOf, readHandStrokeStyles, resetHandStrokeStyle, subscribeHandStrokeStyles,
-  writeHandStrokeStyle, type HandStrokeColor, type HandStrokePattern, type HandStrokeStyle, type HandStrokeWeight, type PlanTraceStroke,
+  writeHandStrokeStyle, type HandStrokeColor, type HandStrokePattern, type HandStrokeStyle, type HandStrokeTool, type HandStrokeWeight,
+  type PlanTraceStroke,
 } from "@/lib/takeoff/plan-traces/hand-stroke-style";
 import { cn } from "@/lib/utils";
 
 /**
- * The member's looks of the poste's tracés on this device, one per gesture (hand-stroke-style.ts), and how to change
- * them. Read on the server and at hydration as the default: the plan is never drawn before the page is live.
+ * The member's looks of the poste's tracés and shapes on this device, one per tool (hand-stroke-style.ts), and how to
+ * change them. Read on the server and at hydration as the default: the plan is never drawn before the page is live.
  */
 export function useHandStrokeStyles() {
   const user = useOptionalUserContext();
   const key = handStrokeStylesKey({ tenantId: user?.tenantId, userId: user?.profile?.id });
   const styles = useSyncExternalStore(subscribeHandStrokeStyles, () => readHandStrokeStyles(key), () => HAND_STROKE_STYLES_DEFAULT);
-  const change = useCallback((gesture: HandGesture, part: Partial<HandStrokeStyle>) => writeHandStrokeStyle(key, gesture, part), [key]);
-  const reset = useCallback((gesture: HandGesture) => resetHandStrokeStyle(key, gesture), [key]);
+  const change = useCallback((tool: HandStrokeTool, part: Partial<HandStrokeStyle>) => writeHandStrokeStyle(key, tool, part), [key]);
+  const reset = useCallback((tool: HandStrokeTool) => resetHandStrokeStyle(key, tool), [key]);
   return { styles, change, reset };
 }
 
-/** Each gesture's look as the plan draws it. */
-export function useHandStrokes(): Readonly<Record<HandGesture, PlanTraceStroke>> {
+/** Each tool's look as the plan draws it. */
+export function useHandStrokes(): Readonly<Record<HandStrokeTool, PlanTraceStroke>> {
   const { styles } = useHandStrokeStyles();
-  return useMemo(() => ({ trace: planTraceStrokeOf(styles.trace), follow: planTraceStrokeOf(styles.follow), fill: planTraceStrokeOf(styles.fill) }),
-    [styles]);
+  return useMemo(() => ({ trace: planTraceStrokeOf(styles.trace), follow: planTraceStrokeOf(styles.follow), fill: planTraceStrokeOf(styles.fill),
+    shape: planTraceStrokeOf(styles.shape) }), [styles]);
 }
 
 /** How the menu is found, in a tool's accessible description: its name stays the tool's own. */
@@ -61,9 +61,10 @@ function LineSample({ stroke, width, pattern }: { stroke: PlanTraceStroke; width
  * The menu a right-click, a long press (a tablet has no right button) or Shift+F10 opens on a gesture's tool, as a
  * drawing application offers its pen's options: the colour, the weight and the pattern of the line that gesture lays,
  * each a row of radios that keeps the menu open, so every change is seen at once on the poste's tracés behind it; then
- * « Rétablir le trait par défaut ». Touch-sized on a coarse pointer. `tool`: the tool's name, which names the menu.
+ * « Rétablir le trait par défaut ». Touch-sized on a coarse pointer. `tool`: the tool's name, which names the menu;
+ * `lead`: what the tool chooses before its line (« Forme »'s kind of shape), first in the menu.
  */
-export function HandStrokeMenuContent({ gesture, tool }: { gesture: HandGesture; tool: string }) {
+export function HandStrokeMenuContent({ gesture, tool, lead }: { gesture: HandStrokeTool; tool: string; lead?: ReactNode }) {
   const { text: uiText } = useUiLanguage();
   const { styles, change, reset } = useHandStrokeStyles();
   const look = styles[gesture];
@@ -71,6 +72,7 @@ export function HandStrokeMenuContent({ gesture, tool }: { gesture: HandGesture;
   return (
     <DropdownMenuContent className="w-auto! min-w-56 max-w-[calc(100vw-2rem)] p-2" data-testid="mesures-main-trait-menu" data-gesture={gesture}
       aria-label={uiFill(uiText("Trait de « {outil} »"), { outil: tool })}>
+      {lead}
       <DropdownMenuRadioGroup name="couleur" value={look.color}
         onValueChange={(next: string) => { const color = HAND_STROKE_COLORS.find((key) => key === next); if (color) change(gesture, { color }); }}>
         <DropdownMenuLabel>{uiText("Couleur")}</DropdownMenuLabel>

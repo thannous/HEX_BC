@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  HAND_STROKE_STYLE_DEFAULT, HAND_STROKE_STYLES_DEFAULT, handStrokeStylesKey, handTraceGesture, planTraceDash, planTraceStrokeOf,
+  HAND_STROKE_SHAPE_DEFAULT, HAND_STROKE_STYLE_DEFAULT, HAND_STROKE_STYLES_DEFAULT, handStrokeStylesKey, handTraceGesture, planTraceDash, planTraceStrokeOf,
   readHandStrokeStyles, resetHandStrokeStyle, subscribeHandStrokeStyles, writeHandStrokeStyle,
 } from "./hand-stroke-style";
 
@@ -10,18 +10,28 @@ const ALICE = handStrokeStylesKey({ tenantId: "tenant-a", userId: "alice" });
 const BOB = handStrokeStylesKey({ tenantId: "tenant-a", userId: "bob" });
 
 afterEach(() => {
-  for (const key of [ALICE, BOB]) for (const gesture of ["trace", "follow", "fill"] as const) resetHandStrokeStyle(key, gesture);
+  for (const key of [ALICE, BOB]) for (const tool of ["trace", "follow", "fill", "shape"] as const) resetHandStrokeStyle(key, tool);
   vi.restoreAllMocks();
   window.localStorage.clear();
 });
 
 describe("the look of the poste's tracés a member chose, per gesture", () => {
-  it("starts on the board's tracé blue, medium and solid, for every gesture", () => {
+  it("starts on the board's tracé blue, medium and solid, for every gesture, and the shapes in orange", () => {
     expect(readHandStrokeStyles(ALICE)).toEqual({
       trace: { color: "blue", weight: "medium", pattern: "solid" },
       follow: { color: "blue", weight: "medium", pattern: "solid" },
       fill: { color: "blue", weight: "medium", pattern: "solid" },
+      shape: { color: "orange", weight: "medium", pattern: "solid" },
     });
+  });
+
+  it("keeps the shapes' look apart from the measures', back to its own orange", () => {
+    writeHandStrokeStyle(ALICE, "shape", { color: "green", pattern: "dotted" });
+    expect(readHandStrokeStyles(ALICE).shape).toEqual({ color: "green", weight: "medium", pattern: "dotted" });
+    expect(readHandStrokeStyles(ALICE).trace).toEqual(HAND_STROKE_STYLE_DEFAULT);
+    resetHandStrokeStyle(ALICE, "shape");
+    expect(readHandStrokeStyles(ALICE).shape).toEqual(HAND_STROKE_SHAPE_DEFAULT);
+    expect(window.localStorage.getItem(ALICE)).toBeNull();
   });
 
   it("changes one gesture's look and leaves the others, each member's apart on one device, kept after a reload", () => {
@@ -49,6 +59,7 @@ describe("the look of the poste's tracés a member chose, per gesture", () => {
       trace: { color: "blue", weight: "thick", pattern: "solid" },
       follow: HAND_STROKE_STYLE_DEFAULT,
       fill: HAND_STROKE_STYLE_DEFAULT,
+      shape: HAND_STROKE_SHAPE_DEFAULT,
     });
     window.localStorage.setItem(ALICE, "{not json");
     expect(readHandStrokeStyles(ALICE)).toEqual(HAND_STROKE_STYLES_DEFAULT);
