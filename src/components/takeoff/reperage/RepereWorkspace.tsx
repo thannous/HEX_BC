@@ -35,7 +35,11 @@ import {
 import type { Json } from "@/types/database";
 import { RepereViewer } from "./RepereViewer";
 
+import type { DetectionOverlay } from "./DetectedPassages";
+
 type Props = {
+  detected: DetectionOverlay[];
+  detectionPanel: React.ReactNode;
   project: string;
   data: Reperage;
   level: Level;
@@ -60,6 +64,8 @@ const stateLabel = (c?: Calage) =>
         : "Calé";
 export { stateLabel };
 export function RepereWorkspace({
+  detected,
+  detectionPanel,
   project,
   data,
   level,
@@ -205,7 +211,13 @@ export function RepereWorkspace({
     run(() =>
       write(
         "marks",
-        items.map((s) => ({ ...markOp(s.vertical.id), op: "confirm", batch, source: stamp(s.source), expect: null })),
+        items.map((s) => ({
+          ...markOp(s.vertical.id),
+          op: "confirm",
+          batch,
+          source: stamp(s.source),
+          expect: null,
+        })),
       ),
     );
   return (
@@ -431,7 +443,7 @@ export function RepereWorkspace({
               )}
             </div>
           )}
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_15rem]">
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(15rem,32%)]">
             <RepereViewer
               project={project}
               building={level.building}
@@ -440,6 +452,7 @@ export function RepereWorkspace({
               data={data}
               marks={marks}
               proposals={suggestions}
+              detected={detected}
               ghost={overlay && ghost ? { plan: ghost.p, calage: ghost.c, label: ghost.label } : undefined}
               opacity={opacity}
               onReady={setSheetReady}
@@ -451,11 +464,19 @@ export function RepereWorkspace({
                 const existing = marks.find((m) => m.vertical_id === id);
                 select(id);
                 run(() =>
-                  write("marks", [{ ...markOp(id), op: "place", point, expect: existing ? stamp(existing) : null }]),
+                  write("marks", [
+                    {
+                      ...markOp(id),
+                      op: "place",
+                      point,
+                      expect: existing ? stamp(existing) : null,
+                    },
+                  ]),
                 );
               }}
             />
             <section aria-label="Repères des verticales" className="space-y-2">
+              {detectionPanel}
               <h3 className="font-semibold">Repères des verticales</h3>
               <table className="data-table sheet-table w-full">
                 <caption className="sr-only">Verticales à poser sur {level.level}</caption>
@@ -512,7 +533,12 @@ export function RepereWorkspace({
                   onClick={() =>
                     run(() =>
                       write("marks", [
-                        { op: "remove", vertical_id: placed.vertical_id, level_id: level.id, expect: stamp(placed) },
+                        {
+                          op: "remove",
+                          vertical_id: placed.vertical_id,
+                          level_id: level.id,
+                          expect: stamp(placed),
+                        },
                       ]),
                     )
                   }

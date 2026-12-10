@@ -1,3 +1,4 @@
+import { detectOnSheet } from "./server";
 import { createHash } from "node:crypto";
 import { levelPdf } from "../../../../e2e/army/takeoff/reperage-plan-fixture";
 import * as vectors from "../vectors/extraction";
@@ -257,4 +258,15 @@ it("rend TIMEOUT avec la conduite à tenir quand le budget global est épuisé",
     code: "TIMEOUT",
     message: expect.stringContaining("Pointez deux repères"),
   });
+});
+
+it("vérifie l’écriture et le calage validé avant toute lecture de la feuille à détecter", async () => {
+  const signal = new AbortController().signal;
+  vi.mocked(assertPreparationProjectAccess).mockRejectedValueOnce(Error("Accès refusé"));
+  await expect(detectOnSheet("affaire", body, signal)).rejects.toThrow("Accès refusé");
+  rpc.mockReturnValue(answer(null, { code: "PGRST202" }));
+  await expect(detectOnSheet("affaire", body, signal)).rejects.toMatchObject({ status: 503 });
+  rpc.mockReturnValue(answer({ can_write: true, stack_revision: 1, sheets: [{ ...body.page, calage: null }] }));
+  await expect(detectOnSheet("affaire", body, signal)).rejects.toMatchObject({ status: 409 });
+  expect(createServiceRoleClient).not.toHaveBeenCalled();
 });

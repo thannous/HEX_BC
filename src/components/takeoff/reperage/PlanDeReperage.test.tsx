@@ -6,7 +6,12 @@ import type { RepereViewer } from "./RepereViewer";
 import { candidates, type Calage, type Reperage } from "@/lib/takeoff/reperage/model";
 import { PlanDeReperage } from "./PlanDeReperage";
 
-const actions = vi.hoisted(() => ({ loadReperage: vi.fn(), writeReperage: vi.fn(), inspectReperageSheet: vi.fn() }));
+const actions = vi.hoisted(() => ({
+  confirmDetectedVerticals: vi.fn(),
+  loadReperage: vi.fn(),
+  writeReperage: vi.fn(),
+  inspectReperageSheet: vi.fn(),
+}));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-reperage", () => actions);
 vi.mock("./RepereViewer", async () => {
   const { useEffect } = await import("react");
@@ -122,7 +127,11 @@ it("n’écrit qu’au clic, recharge sur conflit et exige un nouveau clic", asy
   actions.loadReperage.mockResolvedValue({ ok: true, data });
   actions.writeReperage.mockResolvedValue({
     ok: false,
-    error: { status: 409, code: "REPERAGE_CONFLICT", message: "Le repérage a changé entre-temps." },
+    error: {
+      status: 409,
+      code: "REPERAGE_CONFLICT",
+      message: "Le repérage a changé entre-temps.",
+    },
   });
   render(<PlanDeReperage project="p" initial={data} />);
   await user.click(screen.getByRole("button", { name: /Feuille 2/ }));
@@ -151,7 +160,10 @@ it("n’écrit qu’au clic, recharge sur conflit et exige un nouveau clic", asy
 
 it("choisit la référence sur les dimensions affichées quand les vecteurs manquent", async () => {
   const data = { ...base(), calages: [] };
-  actions.inspectReperageSheet.mockResolvedValue({ ok: false, error: { code: "VECTOR_UNAVAILABLE" } });
+  actions.inspectReperageSheet.mockResolvedValue({
+    ok: false,
+    error: { code: "VECTOR_UNAVAILABLE" },
+  });
   actions.writeReperage.mockResolvedValue({ ok: true, data: base() });
   render(<PlanDeReperage project="affaire" initial={data} />);
   await userEvent.click(screen.getByRole("button", { name: "Choisir comme référence" }));
@@ -177,7 +189,13 @@ it.each(["TIMEOUT", "VECTOR_UNAVAILABLE"])(
   async (code) => {
     const data = { ...base(), calages: [calages[0]] };
     actions.writeReperage.mockResolvedValue({ ok: true, data: base() });
-    const reference = { width: 200, height: 100, denominator: 50, scale_source: "format", seal: null };
+    const reference = {
+      width: 200,
+      height: 100,
+      denominator: 50,
+      scale_source: "format",
+      seal: null,
+    };
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -215,5 +233,145 @@ it.each(["TIMEOUT", "VECTOR_UNAVAILABLE"])(
       2,
       3,
     );
+  },
+);
+it("la détection est éphémère, rien ne s’enregistre en cochant tout ou en rechargeant", async () => {
+  const data = structuredClone(base()),
+    user = userEvent.setup();
+  const c = data.calages[0];
+  c.id = "8ef0c521-7aca-4bf8-94b6-ae6d53634da6";
+  const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        data: {
+          status: "vector",
+          calage: { id: c.id, revision: c.revision },
+          frame: { id: c.id, revision: c.revision },
+          register_revision: data.register_revision,
+          stack_revision: data.stack_revision,
+          candidates: [
+            {
+              point: { x: 10, y: 15 },
+              framePoint: { x: 10, y: 15 },
+              kind: "arrow",
+              label: "EP.2",
+              nature: "EP",
+              number: "2",
+              diameter: null,
+              material: null,
+              warning: null,
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  try {
+    const view = render(<PlanDeReperage project="affaire" initial={data} />);
+    await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
+    const box = await screen.findByRole("checkbox", {
+      name: "Sélectionner EP.2",
+    });
+    expect(box).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Tout cocher" }));
+    expect(box).toBeChecked();
+    view.unmount();
+    render(<PlanDeReperage project="affaire" initial={data} />);
+    expect(screen.queryByRole("checkbox", { name: "Sélectionner EP.2" })).toBeNull();
+    expect(actions.confirmDetectedVerticals).not.toHaveBeenCalled();
+  } finally {
+    f.mockRestore();
+  }
+});
+
+function detectionFixture() {
+  const data = structuredClone(base());
+  data.calages.forEach((c, i) => {
+    c.id = "8ef0c521-7aca-4bf8-94b6-ae6d53634da" + i;
+  });
+  data.calages[0].frame_denominator = 50;
+  data.marks[0].frame_id = data.calages[0].id;
+  return data;
+}
+
+function sheetAnswer(data: Reperage, sheet: number, nature?: string, status = "vector") {
+  const c = data.calages[sheet],
+    frame = data.calages[0];
+  return Response.json({
+    data: {
+      status,
+      calage: { id: c.id, revision: c.revision },
+      frame: { id: frame.id, revision: frame.revision },
+      register_revision: data.register_revision,
+      stack_revision: data.stack_revision,
+      candidates: nature
+        ? [
+            {
+              point: { x: 65, y: 40 },
+              framePoint: { x: 65, y: 40 },
+              kind: "arrow",
+              label: nature + ".1",
+              nature,
+              number: "1",
+              diameter: null,
+              material: null,
+              warning: null,
+            },
+          ]
+        : [],
+    },
+  });
+}
+
+it.each(["EU", "EP"])("distingue la verticale %s du repère manuel voisin sans précocher", async (nature) => {
+  const data = detectionFixture(),
+    user = userEvent.setup();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sheetAnswer(data, 0, nature)));
+  render(<PlanDeReperage project="affaire" initial={data} />);
+  await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
+  const box = await screen.findByRole("checkbox", {
+    name: "Sélectionner " + nature + ".1",
+  });
+  expect(box).not.toBeChecked();
+  if (nature === "EU") {
+    expect(box).toBeDisabled();
+    expect(screen.getByText("Déjà repérée", { exact: true })).toBeVisible();
+  } else {
+    expect(screen.getByText(/déjà repérée par EU\.1/u)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Tout cocher" }));
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    expect(box).toBeChecked();
+    actions.confirmDetectedVerticals.mockResolvedValue({
+      ok: false,
+      error: { code: "REPERAGE_CONFLICT" },
+    });
+    actions.loadReperage.mockResolvedValue({ ok: true, data });
+    await user.click(screen.getByRole("button", { name: "Ajouter la sélection (1)" }));
+    expect(await screen.findByText("La rubrique a changé : relancez la détection.")).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "Sélectionner EP.1" })).toBeNull();
+  }
+});
+
+it.each(["vector", "scan"])(
+  "poursuit après une feuille illisible et signale une dernière feuille %s sans candidat",
+  async (status) => {
+    const data = detectionFixture(),
+      user = userEvent.setup();
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(sheetAnswer(data, 0, "EP"))
+      .mockResolvedValueOnce(Response.json({ error: { code: "VECTOR_UNAVAILABLE" } }, { status: 422 }))
+      .mockResolvedValueOnce(sheetAnswer(data, 2, undefined, status));
+    vi.stubGlobal("fetch", read);
+    render(<PlanDeReperage project="affaire" initial={data} />);
+    await user.selectOptions(screen.getByLabelText("Portée de la détection"), "all");
+    await user.click(screen.getByRole("button", { name: "Détecter les verticales" }));
+    expect(await screen.findByRole("checkbox", { name: "Sélectionner EP.1" })).not.toBeChecked();
+    expect(screen.getByText(/R\+1 · page 1 · lecture impossible/u)).toHaveTextContent(
+      status === "scan" ? "R+2 · page 1 · plan scanné" : "R+2 · page 1 · aucun passage détecté",
+    );
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(actions.confirmDetectedVerticals).not.toHaveBeenCalled();
   },
 );
