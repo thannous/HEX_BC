@@ -1,6 +1,8 @@
 import { costingWorkbookHeaderName } from "@/lib/catalogue/costing-workbook";
 import { COSTING_WORKBOOK_MAX_ROWS } from "@/lib/catalogue/costing-workbook-contract";
-import { COSTING_WORKBOOK_MAX_CELLS, COSTING_WORKBOOK_MAX_TEXT, type CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
+import {
+  COSTING_WORKBOOK_MAX_CELLS, COSTING_WORKBOOK_MAX_TEXT, CostingWorkbookFileError, errorText, type CostingWorkbookRows,
+} from "@/lib/catalogue/costing-workbook-file";
 
 /**
  * The other sheets of the costing workbook the import reads beside « All_data » (prices of « Achats » and
@@ -9,7 +11,10 @@ import { COSTING_WORKBOOK_MAX_CELLS, COSTING_WORKBOOK_MAX_TEXT, type CostingWork
  * them (a row above the header row is sent empty): the server names a row as the office sees it.
  *
  * Cells are sent as SheetJS reads them raw: a date is its Excel serial, which the server turns into a day with UTC
- * arithmetic. `date1904` says when the workbook counts from 1904.
+ * arithmetic. `date1904` says when the workbook counts from 1904. An error cell (#N/A) or a formula saved without its
+ * value is sent as its text, as on « All_data », so that the reader reports it instead of reading a blank: a price or
+ * an hour « #N/A » never becomes 0. A sheet longer than the import's limit is refused, never cut: a kit cut at the
+ * limit would be imported incomplete.
  */
 
 type Cell = CostingWorkbookRows[number][number];
@@ -74,7 +79,8 @@ export async function readWorkbookCompanionSheets(
   });
   const sheets = new Map<string, CostingWorkbookRows>();
   if (found.length === 0) return { sheets, date1904: false };
-  const book = xlsx.read(bytes, { type: "array", sheets: found.map(({ name }) => name) });
+  // Stubs keep the formulas saved without their value, which SheetJS drops otherwise.
+  const book = xlsx.read(bytes, { type: "array", sheets: found.map(({ name }) => name), sheetStubs: true });
   for (const { sheet, name, headers } of found) {
     const worksheet = book.Sheets[name];
     const reference = typeof worksheet?.["!ref"] === "string" ? worksheet["!ref"] : null;
@@ -83,6 +89,22 @@ export async function readWorkbookCompanionSheets(
     const rows = xlsx.utils.sheet_to_json<unknown[]>(worksheet, {
       header: 1, raw: true, defval: null, blankrows: true, range: { s: { r: 0, c: 0 }, e: xlsx.utils.decode_range(reference).e },
     });
+    for (const address of Object.keys(worksheet)) {
+      if (address.startsWith("!")) continue;
+      const text = errorText(worksheet[address]);
+      if (text === null) continue;
+      const { r, c } = xlsx.utils.decode_cell(address);
+      if (!rows[r]) continue;
+      while (rows[r].length < c) rows[r].push(null);
+      rows[r][c] = text;
+    }
+    let lastRow = rows.length - 1;
+    while (lastRow >= 0 && rows[lastRow].every((value) => value === null || value === "")) lastRow -= 1;
+    if (lastRow + 1 > COSTING_WORKBOOK_MAX_ROWS) {
+      throw new CostingWorkbookFileError(
+        `L’onglet « ${name} » compte ${(lastRow + 1).toLocaleString("fr-FR")} lignes : l’import en accepte ${COSTING_WORKBOOK_MAX_ROWS.toLocaleString("fr-FR")} au plus.`,
+      );
+    }
     sheets.set(sheet, projectWorkbookColumns(rows, headers));
   }
   return { sheets, date1904: Boolean(book.Workbook?.WBProps?.date1904) };

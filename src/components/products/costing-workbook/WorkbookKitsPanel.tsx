@@ -13,7 +13,7 @@ import {
 } from "@/lib/catalogue/costing-workbook-kits-contract";
 import { readWorkbookCompanionSheets } from "@/lib/catalogue/costing-workbook-companion-file";
 import { COSTING_WORKBOOK_MAX_BODY_BYTES } from "@/lib/catalogue/costing-workbook-contract";
-import type { CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
+import { CostingWorkbookFileError, type CostingWorkbookRows } from "@/lib/catalogue/costing-workbook-file";
 import { catalogueErrorMessage } from "@/lib/catalogue/supplier-items-client";
 import { requestJsonUncoordinated } from "@/lib/estimates/client-http";
 
@@ -95,14 +95,17 @@ export function WorkbookKitsPanel({ file, fileName, disabled = false }: Readonly
         const kits = read.sheets.get(WORKBOOK_KITS_SHEET);
         const kitLines = read.sheets.get(WORKBOOK_KIT_LINES_SHEET);
         setSheets(kits?.length && kitLines?.length ? { kits, kitLines } : null);
-      } catch {
-        if (alive) setSheets(null);
+      } catch (failure) {
+        if (!alive) return;
+        setSheets(null);
+        // A sheet the import refuses (too long) says why; another unreadable sheet leaves the panel out.
+        if (failure instanceof CostingWorkbookFileError) setError(failure.message);
       }
     })();
     return () => { alive = false; };
   }, [file]);
 
-  if (!sheets) return null;
+  if (!sheets) return error ? <Alert variant="danger">{error}</Alert> : null;
 
   async function preview(current: Sheets, nextChoices: Choices) {
     setWorking("preview");

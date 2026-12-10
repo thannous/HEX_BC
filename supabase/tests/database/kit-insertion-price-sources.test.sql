@@ -121,7 +121,11 @@ insert into public.supplier_pricebook (id, tenant_id, supplier_catalog_item_id, 
    current_date - 8, current_date + 90, true, null, null, null),
   ('c8a00000-0000-4000-8000-000000000319', 'c8a00000-0000-4000-8000-0000000000b0', 'c8a00000-0000-4000-8000-000000000219',
    'c8a00000-0000-4000-8000-000000000119', 'c8a00000-0000-4000-8000-000000000129', 'u', 1, 500, 'EUR',
-   current_date - 5, current_date + 90, true, null, null, null);
+   current_date - 5, current_date + 90, true, null, null, null),
+  -- A quantity-break tariff: 3 € the ml from 100 ml.
+  ('c8a00000-0000-4000-8000-000000000330', 'c8a00000-0000-4000-8000-0000000000a0', 'c8a00000-0000-4000-8000-000000000211',
+   'c8a00000-0000-4000-8000-000000000111', 'c8a00000-0000-4000-8000-000000000121', 'ml', 100, 300, 'EUR',
+   current_date - 9, current_date + 90, true, null, null, null);
 
 -- Kits. A: K1 « Kit tube » = L1 Tube (P1, 2 ml), L2 Collier (P2, 4 u), L3 free line, L4 labour; K2 « Kit parent » =
 -- L5 Tube (P1, 1 ml) and K1 twice; K3 « Kit collier » = L6 Collier (P2). B: KB « Kit vanne » = LB Vanne (PB).
@@ -209,7 +213,7 @@ select results_eq(
            ('c8a00000-0000-4000-8000-000000000301'::text, 900, 'ml'::text, 'current'::text),
            ('c8a00000-0000-4000-8000-000000000305'::text, 901, 'ml'::text, 'current'::text),
            ('c8a00000-0000-4000-8000-000000000302'::text, 950, 'ml'::text, 'watch'::text)$$,
-  'K1 K2 the Tube line offers the valid (last day today included), active, same-currency, same-unit tariffs, cheapest first; the bar is priced per ml (round(2702 / 3) = 901)');
+  'K1 K2 the Tube line offers the valid (last day today included), active, same-currency, same-unit tariffs without quantity break, cheapest first; the bar is priced per ml (round(2702 / 3) = 901)');
 select is((select (body->'kits'->0->'lines'->0->>'reference_price_cents')::integer from kp_options), 1000,
   'the line states its article''s reference price');
 select results_eq(
@@ -269,6 +273,9 @@ select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-00000000060
   'K2 insertion requires a line unit even when the offer has a purchase conversion');
 select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-000000000601', 'c8a00000-0000-4000-8000-000000000401',
   pg_temp.kp_choice('501', '308'))$$, '22023', 'KIT_PRICE_CHOICE_INVALID', 'K2 a tariff in another currency is refused');
+select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-000000000601', 'c8a00000-0000-4000-8000-000000000401',
+  pg_temp.kp_choice('501', '330'))$$, '22023', 'KIT_PRICE_CHOICE_INVALID',
+  'K2 a quantity-break tariff (minimum above 1) is refused: a kit line would take its discount below the minimum');
 select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-000000000601', 'c8a00000-0000-4000-8000-000000000401',
   pg_temp.kp_choice('501', '309'))$$, '22023', 'KIT_PRICE_CHOICE_INVALID', 'K2 an archived tariff is refused');
 select throws_ok($$select pg_temp.kp_insert('c8a00000-0000-4000-8000-000000000601', 'c8a00000-0000-4000-8000-000000000401',

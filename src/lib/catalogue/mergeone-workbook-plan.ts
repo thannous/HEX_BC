@@ -134,7 +134,8 @@ export type ProductPayload = Partial<ArticleLayingValues> & {
   id: string;
   is_new: boolean;
   expected_updated_at?: string;
-  reference: string;
+  /** Null only for an existing article without reference: an update never writes the reference. */
+  reference: string | null;
   designation: string;
   supply_type_id: string | null;
   product_type: string | null;
@@ -350,7 +351,7 @@ const header = <Key extends string>(columns: readonly MergeOneColumn<Key>[], key
 
 const NOT_IN_COMPANY = "Cet ID MergeOne n’existe pas dans votre entreprise : rien n’est écrit pour cette ligne.";
 
-type ArticleOutcome = { id: string; reference: string; designation: string; unit_price_cents: number; unit: string; inError: boolean };
+type ArticleOutcome = { id: string; reference: string | null; designation: string; unit_price_cents: number; unit: string; inError: boolean };
 
 function planArticles(
   rows: readonly MergeOneRawRow[],
@@ -386,7 +387,8 @@ function planArticles(
   for (const line of rows) {
     const read = new LineReader<ArticleColumnKey>(columns, line.cells);
     const id = read.id("id");
-    const reference = read.required("reference", 255);
+    // Required to create an article or to find one by it; an existing article without reference, found by its ID, keeps none.
+    const reference = read.text("reference", 255);
     const designation = read.required("designation", 500);
     const familyText = read.text("family", 255);
     const productType = read.text("product_type", 255);
@@ -421,6 +423,10 @@ function planArticles(
       else seenIds.set(id, line.row);
     } else if (reference) {
       existing = productsByReference.get(normalizedReference(reference));
+    }
+    const keepsNoReference = Boolean(existing && !existing.reference?.trim());
+    if (!reference && !keepsNoReference && cellText(read.raw("reference")).length <= 255) {
+      errors.push(`« ${read.header("reference")} » est obligatoire.`);
     }
     if (reference) {
       const key = normalizedReference(reference);
@@ -462,7 +468,7 @@ function planArticles(
       }
     };
 
-    if (errors.length > 0 || !reference || !designation || !unit) {
+    if (errors.length > 0 || (!reference && !keepsNoReference) || !designation || !unit) {
       finish({ status: "error", changes: [], errors });
       continue;
     }
@@ -512,7 +518,7 @@ function planArticles(
     if (changes.length === 0) {
       unchanged += 1;
       if (notes.length > 0) previews.push({ row: line.row, label, status: "unchanged", changes, errors: [], notes });
-      out.articleIdsByReference.set(normalizedReference(reference), outcome);
+      if (reference) out.articleIdsByReference.set(normalizedReference(reference), outcome);
       continue;
     }
 

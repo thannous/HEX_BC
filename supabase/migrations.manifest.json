@@ -504,7 +504,7 @@
     "20261210034244_catalogue_reference_price_filter.sql": "e81969b85dbfbb0cafa4372fb0b988037d02d0c2fa7fe22c8e1508a1d16ce911",
     "20261210034245_estimate_assembly_items_article_link.sql": "6eaf56f999c7a68794157991f417e38035d3806f66185c293584535409ec3fc2",
     "20261210034246_supplier_offer_validity_state.sql": "fcec6a25fa19450063ba10a9f8aa8343e7a841d4a084a48e84393fe6fd889f1b",
-    "20261210034247_kit_insertion_price_sources.sql": "723a23d5025361496581d7728010d7f547b37c029b9b984b2ba447ccfc85808c",
+    "20261210034247_kit_insertion_price_sources.sql": "0b8b9b98a0aa08d5db0d3d060ce6aadd9d8fd61a5a47e13330f2353823378ab4",
     "20261210034248_estimate_line_price_sources.sql": "61513abe809bf005d7f6e78fe957fe43d5be3a45545cc2686abdd14e8cc4fbf9",
     "20261210034249_mergeone_workbook_import_batches.sql": "ea622b86dedf1078104644095ca823b7c9522afa35aa72c6c596d7fd7b883b74",
     "20261210034250_products_article_labor_defaults.sql": "1e88f955d85756228e04f74ad5f3c07b05fd6f57711d40135c20f5204ee2c290",

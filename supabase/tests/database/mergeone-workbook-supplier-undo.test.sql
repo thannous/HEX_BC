@@ -70,7 +70,7 @@ where id = 'c4b90000-0000-4000-8000-000000000040';
 set local session_replication_role = origin;
 set local role authenticated;
 set local request.jwt.claim.sub = 'c4b90000-0000-4000-8000-000000000002';
-select is(public.bulk_create_supplier_prices(jsonb_set(pg_temp.workbook()->'price_creates', '{0,min_quantity}', '2'), public.current_tenant_id()),
+select is(public.bulk_create_supplier_prices(jsonb_set(pg_temp.workbook()->'price_creates', '{0,min_quantity}', '0.5'), public.current_tenant_id()),
   1, 'a colleague adds a second offer on the reactivated reference');
 set local request.jwt.claim.sub = 'c4b90000-0000-4000-8000-000000000001';
 create temporary table undo_with_later_price as select public.undo_mergeone_workbook_batch(id) as result from imported;
@@ -80,7 +80,7 @@ select is((select count(*)::integer from public.kit_line_valid_tariffs(public.cu
   'c4b90000-0000-4000-8000-000000000030', 'ml', 'EUR', '2026-12-10')), 2,
   'the imported offer and the colleague''s offer remain eligible for a kit line');
 reset role;
-delete from public.supplier_pricebook where supplier_catalog_item_id = 'c4b90000-0000-4000-8000-000000000040' and min_quantity = 2;
+delete from public.supplier_pricebook where supplier_catalog_item_id = 'c4b90000-0000-4000-8000-000000000040' and min_quantity = 0.5;
 set local role authenticated;
 select is((select public.undo_mergeone_workbook_batch(id)->>'status' from imported), 'done', 'a later URL edit allows undoing the reactivation');
 reset role;

@@ -496,9 +496,13 @@ export function planKitSheets(
         errors.push(`« ${read.header("quantity")} » est obligatoire.`);
       }
 
-      // The role: one of the member's own; an empty cell keeps a role the member cannot read.
+      // The role: the line's own role while the cell still names it (a colleague's role the export wrote keeps its
+      // rate), else one of the member's own; an empty cell keeps a role the member cannot read.
       let roleId: string | null = null;
-      if (roleText) {
+      const currentRoleName = current?.labor_role_id ? roleNames.get(current.labor_role_id) : undefined;
+      if (roleText && current?.labor_role_id && currentRoleName !== undefined && workbookKey(currentRoleName) === workbookKey(roleText)) {
+        roleId = current.labor_role_id;
+      } else if (roleText) {
         const role = ownRolesByName.get(workbookKey(roleText));
         if (role === undefined) errors.push(`Rôle MO inconnu : « ${roleText} ». Choisissez un de vos rôles de l’onglet Listes.`);
         else if (role === null) errors.push(`Plusieurs de vos rôles s’appellent « ${roleText} ».`);

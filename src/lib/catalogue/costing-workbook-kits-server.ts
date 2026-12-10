@@ -53,6 +53,15 @@ function isIncompleteImport(assembly: { source_metadata: unknown; items: readonl
     assembly.items.length === 0 && assembly.members.length === 0;
 }
 
+/** The ouvrage holds no line and no sub-ouvrage, as read now; a failed read counts as not empty, and keeps it. */
+async function stillEmpty({ supabase, tenantId }: AuthenticatedTenantContext, assemblyId: string) {
+  const [items, members] = await Promise.all([
+    supabase.from("estimate_assembly_items").select("id").eq("tenant_id", tenantId).eq("assembly_id", assemblyId).limit(1),
+    supabase.from("estimate_assembly_members").select("id").eq("tenant_id", tenantId).eq("parent_assembly_id", assemblyId).limit(1),
+  ]);
+  return !items.error && !members.error && (items.data ?? []).length === 0 && (members.data ?? []).length === 0;
+}
+
 const kitCodeKey = (code: string | null) => code?.trim().toLocaleLowerCase("fr-FR") ?? "";
 
 const nameWithCode = (name: string, code: string) => `${name.slice(0, Math.max(160 - code.length - 3, 1)).trimEnd()} · ${code}`.slice(0, 160);
@@ -277,8 +286,11 @@ async function createKits(context: AuthenticatedTenantContext, plan: Plan) {
         .insert(items.map((item) => ({ ...item, tenant_id: tenantId, assembly_id: assemblyId })));
       if (contentsError) {
         // The lines' insert is one statement: none was written. An ouvrage created by this run is removed, never left
-        // empty in the library; a header an earlier run left empty stays, to be resumed.
-        if (!resumeId) await supabase.from("estimate_assemblies").delete().eq("tenant_id", tenantId).eq("id", assemblyId);
+        // empty in the library; a header an earlier run left empty stays, to be resumed. Read again first: another
+        // import running at the same time may have resumed this header and written its lines, and keeps them.
+        if (!resumeId && await stillEmpty(context, assemblyId)) {
+          await supabase.from("estimate_assemblies").delete().eq("tenant_id", tenantId).eq("id", assemblyId);
+        }
         failed.push({ sheet: "Kits", row: kit.row, kit_code: kit.code, reason: "write_failed", value: contentsError.message });
         continue;
       }

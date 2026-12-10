@@ -101,12 +101,15 @@ as $$
     and upper(btrim(offer.currency)) = upper(btrim(coalesce(p_currency, 'EUR')))
     and public.supplier_offer_price_eligible(offer.unit_price_cents, offer.zero_price_kind)
     and public.supplier_offer_validity_state(offer.valid_from, offer.valid_to, p_on) in ('current', 'watch')
+    -- A quantity-break tariff (minimum above one purchase unit) is never taken: a kit line, often a fraction of a
+    -- unit per ouvrage, would get the discount below the minimum.
+    and offer.min_quantity <= 1
     and served.price_cents <= 2147483647
     and nullif(private.purchase_unit_token(p_line_unit), '') = private.purchase_unit_token(served.unit);
 $$;
 
 comment on function public.kit_line_valid_tariffs(uuid, uuid, text, text, date) is
-  'Tariffs of an article a kit line may take on a day (valid by supplier_offer_validity_state, line unit, currency), with the line price; active company only.';
+  'Tariffs of an article a kit line may take on a day (valid by supplier_offer_validity_state, line unit, currency, no quantity break), with the line price; active company only.';
 
 revoke all on function public.kit_line_valid_tariffs(uuid, uuid, text, text, date) from public, anon;
 grant execute on function public.kit_line_valid_tariffs(uuid, uuid, text, text, date) to authenticated;

@@ -148,6 +148,21 @@ describe("planKitSheets", () => {
       .toEqual([[2, "Pose", ID.chefColleague, 4500], [4, "Essais", ID.plombier, 5250]]);
   });
 
+  it("keeps a colleague's role the export named when a line changes, never a homonym of the member's own", () => {
+    const ownChef = "1d000000-0000-4000-8000-000000000003";
+    const kitSnapshot = snapshot({
+      laborRoles: [
+        { id: ID.plombier, name: "Plombier", is_active: true, user_id: ID.me },
+        { id: ID.chefColleague, name: "Chef de chantier", is_active: true, user_id: "1c000000-0000-4000-8000-000000000009" },
+        { id: ownChef, name: "Chef de chantier", is_active: true, user_id: ID.me },
+      ],
+    });
+    const result = plan({ kitLines: [line(2, { ...LABOR_AS_EXPORTED, labor_role: "Chef de chantier", quantity: 2 })] }, kitSnapshot);
+
+    expect(result.sheets[0].rows[0].errors).toEqual([]);
+    expect(result.kits[0].items.find((entry) => entry.position === 2)?.labor_role_id).toBe(ID.chefColleague);
+  });
+
   it("refuses a cost on a linked line, an article on a labour line, another member's role and a sub-ouvrage's number", () => {
     const result = plan({ kitLines: [
       line(2, { ...LINKED_AS_EXPORTED, unit_cost: "1,90" }),

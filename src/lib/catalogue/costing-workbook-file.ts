@@ -269,7 +269,7 @@ const formatMegabytes = (bytes: number) =>
   (bytes / (1024 * 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
 /** The text sent for an error cell or a formula without its value; null for any other cell. */
-function errorText(cell: XlsxCell | undefined): string | null {
+export function errorText(cell: XlsxCell | undefined): string | null {
   if (!cell) return null;
   const uncachedFormula = cell.t === "z" && (typeof cell.f === "string" || typeof cell.F === "string");
   if (cell.t !== "e" && !uncachedFormula) return null;

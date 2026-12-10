@@ -118,6 +118,26 @@ describe("MergeOne workbook round trip", () => {
     expect(free.kitPlan.kits[0].items[0]).toMatchObject({ product_id: null, unit_cost_ht_cents: 0 });
   });
 
+  it("re-imports an article without reference by its ID, and edits it without asking for one", async () => {
+    const product = { ...catalogue.products[0], reference: null };
+    const catalogueSnapshot = { ...catalogue, products: [product, ...catalogue.products.slice(1)] };
+    const content = sampleWorkbookContent();
+    const exported = { ...content.rows.articles![0], id: product.id, reference: null };
+    content.rows = { articles: [exported] };
+
+    const { plan } = await reimport(content, catalogueSnapshot);
+    expect(plan.sheets.find((sheet) => sheet.sheet === "articles")).toMatchObject({ counts: { errors: 0 }, rows: [] });
+    expect(plan.products).toEqual([]);
+
+    content.rows = { articles: [{ ...exported, designation: "Tube démo Ø20 renommé" }] };
+    const edited = await reimport(content, catalogueSnapshot);
+    expect(edited.plan.products).toEqual([expect.objectContaining({ id: product.id, reference: null, designation: "Tube démo Ø20 renommé" })]);
+
+    content.rows = { articles: [{ ...exported, id: null }] };
+    const unknown = await reimport(content, catalogueSnapshot);
+    expect(unknown.plan.sheets.find((sheet) => sheet.sheet === "articles")?.rows[0].errors).toEqual(["« Référence » est obligatoire."]);
+  });
+
   it("re-imports a kit whose stored unit is empty", async () => {
     const kit = { ...kits.kits[0], unit: "" };
     const content = sampleWorkbookContent();

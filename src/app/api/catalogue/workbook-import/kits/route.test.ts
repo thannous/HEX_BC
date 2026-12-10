@@ -67,10 +67,19 @@ const PRODUCTS = [
   product("90000000-0000-4000-8000-000000000007", "TUB.F.20", { tenant_id: OTHER_TENANT }),
 ];
 
-function seed(options: { userId?: string; products?: FakeRow[]; refuseInsert?: (table: string, values: unknown) => string | false } = {}) {
+type SeedOptions = {
+  userId?: string;
+  products?: FakeRow[];
+  refuseInsert?: (table: string, values: unknown) => string | false;
+  beforeDelete?: Parameters<typeof createFakeSupabase>[0]["beforeDelete"];
+  beforeRead?: Parameters<typeof createFakeSupabase>[0]["beforeRead"];
+};
+
+function seed(options: SeedOptions = {}) {
   const fake = createFakeSupabase({
     userId: options.userId ?? ADMIN,
     refuseInsert: options.refuseInsert,
+    beforeRead: options.beforeRead,
     tables: {
       tenant_memberships: [fakeMembership(ADMIN, TENANT, "admin"), fakeMembership(VIEWER, TENANT, "viewer")],
       products: options.products ?? PRODUCTS,
@@ -92,6 +101,7 @@ function seed(options: { userId?: string; products?: FakeRow[]; refuseInsert?: (
         { id: "30000000-0000-4000-8000-000000000009", tenant_id: OTHER_TENANT, name: "Vanne fictive DN15", reference_code: "K_VAN_15" },
       ],
       estimate_assembly_items: [],
+      estimate_assembly_members: [],
     },
   });
   vi.mocked(createSupabaseServerClient).mockResolvedValue(fake.supabase as never);
@@ -249,5 +259,30 @@ describe("POST /api/catalogue/workbook-import/kits", () => {
     expect(confirmed.data?.proposed).toHaveLength(1);
     const [kept] = fake.tables.estimate_assemblies.filter((row) => row.source_metadata);
     expect(fake.tables.estimate_assembly_items.every((row) => row.assembly_id === kept.id)).toBe(true);
+  });
+
+  it("keeps an ouvrage another import completed while this one's lines were refused (5)", async () => {
+    let refused: string | null = null;
+    let completed = false;
+    const fake = seed({
+      refuseInsert: (table, values) => {
+        if (table !== "estimate_assembly_items" || refused) return false;
+        refused = String((values as FakeRow[])[0].assembly_id);
+        return "ESTIMATE_ASSEMBLY_ITEMS_INVALID";
+      },
+      // Between the refusal and the cleanup, another import resumes the empty header and writes its line.
+      beforeRead: ({ table, equalities }, tables) => {
+        if (table !== "estimate_assembly_items" || completed || !refused || equalities.assembly_id !== refused) return;
+        completed = true;
+        tables.estimate_assembly_items.push({ id: "73000000-0000-4000-8000-000000000001", tenant_id: TENANT, assembly_id: refused, position: 1 });
+      },
+    });
+    const preview = await send({ kits: KITS, kit_lines: LINES, confirm: false });
+
+    const confirmed = await send({ kits: KITS, kit_lines: LINES, confirm: true, preview_token: preview.data?.preview_token });
+
+    expect(confirmed.data?.not_imported).toEqual([expect.objectContaining({ reason: "write_failed" })]);
+    expect(completed).toBe(true);
+    expect(fake.tables.estimate_assemblies.map((row) => row.id)).toContain(refused);
   });
 });
