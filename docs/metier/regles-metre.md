@@ -159,6 +159,14 @@ Choisissez une verticale et posez son repère sur une feuille validée. Les autr
 
 Un nouvel indice demande un nouveau calage sur une feuille validée. Les positions restent dans le cadre. Le retrait de la feuille de référence conserve une référence historique. Renommer un bâtiment rend orphelins ses autres calages et peut laisser des repères à replacer. « Recommencer le calage du bâtiment » indique combien de calages et de repères seront retirés avant de demander confirmation.
 
+### Exporter les liaisons verticales
+
+Depuis la rubrique enregistrée ou son plan de repérage, **Exporter** prépare les fichiers du bâtiment choisi. Dans une affaire à plusieurs bâtiments, une verticale sans niveau ni repère ne peut être rattachée à aucun export de bâtiment.
+
+- **Plan de repérage (PDF)** reprend les feuilles du bas vers le haut, y compris les différentes zones et les étages courants. Chaque niveau est suivi de son tableau des verticales traversantes ou repérées. Les ovales donnent les noms et les pointillés regroupent les repères d’une même GT. Le contour réel de la gaine reste celui du fond de plan. Une feuille sans calage validé porte la mention « calage non validé » et peut montrer le point de pose conservé sur cet indice précis. Un repère à replacer figure au tableau. Une source inaccessible ou dont l’empreinte a changé empêche le téléchargement du plan.
+- **Synoptique des colonnes (PDF)** représente les tronçons par gaine sur une coupe A3 paysage. Les niveaux suivent leurs altitudes si elles sont comparables et croissantes, sinon leurs rangs. Les traits transversaux indiquent les dalles traversées. Un arrêt sous la dalle haute laisse un espace. Un décrochement schématique indique une distance strictement supérieure à 0,50 m entre deux repères confirmés successifs d’un même tronçon, à échelle connue. Les repères à revoir ou à replacer interrompent la comparaison. Un tronçon sans tracé valide ne fournit aucun trait de coupe.
+- **Nomenclature (Excel)** présente une ligne par tronçon dans « Par verticale » et « Par gaine ». Elle reprend les hauteurs, longueurs et dalles de la rubrique, le complément et son motif, ainsi que les niveaux repérés et le nombre de dévoiements observés. Les valeurs indéterminées restent vides. « Par niveau » reprend les verticales et leur état du tableau de repérage. Les dévoiements observés n’ajoutent aucune longueur. Les trois onglets ont des en-têtes figés et des filtres.
+
 ## Règles à couvrir par des tests
 
 - La confirmation de structure atteste le même ensemble ordonné de lignes pendant une réécriture, y compris pour un import historique.

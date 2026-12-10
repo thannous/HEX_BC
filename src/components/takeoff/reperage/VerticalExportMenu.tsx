@@ -1,14 +1,19 @@
 "use client";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { NativeSelect } from "@/components/ui/native-select";
 import { loadReperage, reperagePageUrl } from "@/app/dashboard/affaires/_actions/takeoff-reperage";
 import { loadTakeoffVerticalRegisterAction } from "@/app/dashboard/affaires/_actions/takeoff-vertical-register";
 import { downloadBlob } from "@/lib/browser-download";
 import { sanitizeFilenameSegment } from "@/lib/estimates/legacy-export-projection";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
-import { buildVerticalExport, buildingLabel } from "@/lib/takeoff/reperage/export-model";
+import { buildVerticalExport, buildingLabel, VerticalExportError } from "@/lib/takeoff/reperage/export-model";
 import { identity, type Reperage } from "@/lib/takeoff/reperage/model";
 
 const formats = {
@@ -18,14 +23,28 @@ const formats = {
 } as const;
 type Format = keyof typeof formats;
 type Props = {
-  projectId: string; projectName: string; buildings: string[]; disabled?: boolean;
-  revision: number; stackRevision: number; reperage?: Reperage;
+  projectId: string;
+  projectName: string;
+  buildings: string[];
+  disabled?: boolean;
+  revision: number;
+  stackRevision: number;
+  reperage?: Reperage;
 };
 
-export function VerticalExportMenu({ projectId, projectName, buildings, disabled, revision, stackRevision, reperage }: Props) {
+export function VerticalExportMenu({
+  projectId,
+  projectName,
+  buildings,
+  disabled,
+  revision,
+  stackRevision,
+  reperage,
+}: Props) {
   const [chosen, choose] = useState(buildings[0]);
   const building = buildings.includes(chosen) ? chosen : buildings[0];
-  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
   const working = useRef(false);
   async function generate(format: Format) {
     if (working.current) return;
@@ -34,9 +53,9 @@ export function VerticalExportMenu({ projectId, projectName, buildings, disabled
     setError("");
     try {
       const data = reperage ?? unwrapTakeoffActionResult(await loadReperage(projectId));
-      if (!data) throw Error("Le repérage est temporairement indisponible.");
+      if (!data) throw new VerticalExportError("Le repérage est temporairement indisponible.");
       if (data.register_revision !== revision || data.stack_revision !== stackRevision)
-        throw Error("Les niveaux ou la rubrique ont changé. Rechargez la page avant d’exporter.");
+        throw new VerticalExportError("Les niveaux ou la rubrique ont changé. Rechargez la page avant d’exporter.");
       const stored = unwrapTakeoffActionResult(await loadTakeoffVerticalRegisterAction(projectId));
       const model = buildVerticalExport(data, stored, building);
       const now = new Date();
@@ -53,38 +72,71 @@ export function VerticalExportMenu({ projectId, projectName, buildings, disabled
         bytes = await makePlanPdf(model, title, async (plan) => {
           const url = unwrapTakeoffActionResult(await reperagePageUrl(projectId, building, identity(plan)));
           const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(60000) });
-          if (!response.ok) throw Error("La feuille « " + plan.document_name + " » est inaccessible.");
+          if (!response.ok)
+            throw new VerticalExportError("La feuille « " + plan.document_name + " » est inaccessible.");
           return response.arrayBuffer();
         });
       }
-      const filename = [formats[format][1], sanitizeFilenameSegment(projectName, "affaire").slice(0, 70),
-        sanitizeFilenameSegment(buildingLabel(building), "batiment").slice(0, 70), now.toLocaleDateString("sv-SE")].join("-");
+      const filename = [
+        formats[format][1],
+        sanitizeFilenameSegment(projectName, "affaire").slice(0, 70),
+        sanitizeFilenameSegment(buildingLabel(building), "batiment").slice(0, 70),
+        now.toLocaleDateString("sv-SE"),
+      ].join("-");
       const xlsx = format === "workbook";
-      downloadBlob(new Blob([new Uint8Array(bytes)], {
-        type: xlsx ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf",
-      }), filename + (xlsx ? ".xlsx" : ".pdf"));
+      downloadBlob(
+        new Blob([new Uint8Array(bytes)], {
+          type: xlsx ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf",
+        }),
+        filename + (xlsx ? ".xlsx" : ".pdf"),
+      );
     } catch (reason) {
-      setError(reason instanceof Error && /^(La |Le |Les |L’indice|Ce |Impossible |Accès |Affaire )/.test(reason.message)
-        ? reason.message : "Impossible de générer le fichier. Vérifiez les données et les feuilles liées.");
+      setError(
+        reason instanceof VerticalExportError
+          ? reason.message
+          : "Impossible de générer le fichier. Vérifiez les données et les feuilles liées.",
+      );
     } finally {
       working.current = false;
       setBusy(false);
     }
   }
-  return <div className="flex flex-wrap items-center gap-2">
-    {buildings.length > 1 && <NativeSelect aria-label="Bâtiment à exporter" value={building} disabled={disabled || busy}
-      onChange={(e) => choose(e.target.value)}>
-      {buildings.map((b) => <option key={b} value={b}>{buildingLabel(b)}</option>)}
-    </NativeSelect>}
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="sm" variant="outline" />} disabled={disabled || busy || !buildings.length}>
-        {busy ? "Export en cours…" : "Exporter"}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {(Object.keys(formats) as Format[]).map((format) => <DropdownMenuItem key={format}
-          onSelect={() => void generate(format)}>{formats[format][0]}</DropdownMenuItem>)}
-      </DropdownMenuContent>
-    </DropdownMenu>
-    {error && <span role="alert" className="text-sm text-destructive">{error}</span>}
-  </div>;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {buildings.length > 1 && (
+        <NativeSelect
+          aria-label="Bâtiment à exporter"
+          value={building}
+          disabled={disabled || busy}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {buildings.map((b) => (
+            <option key={b} value={b}>
+              {buildingLabel(b)}
+            </option>
+          ))}
+        </NativeSelect>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button size="sm" variant="outline" />}
+          disabled={disabled || busy || !buildings.length}
+        >
+          {busy ? "Export en cours…" : "Exporter"}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {(Object.keys(formats) as Format[]).map((format) => (
+            <DropdownMenuItem key={format} onSelect={() => void generate(format)}>
+              {formats[format][0]}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {error && (
+        <span role="alert" className="text-sm text-destructive">
+          {error}
+        </span>
+      )}
+    </div>
+  );
 }

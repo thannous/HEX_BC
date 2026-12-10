@@ -4,15 +4,24 @@ import { type ExportRun, type ExportTitle, type VerticalExport } from "./export-
 
 type Levels = VerticalExport["levels"];
 type Column = VerticalExport["verticals"][number];
-const lowerY = 126, upperY = 730;
+const lowerY = 126,
+  upperY = 730;
 
 /** Each level keeps its physical elevation only when all elevations share a datum and rise in stack order. */
 export function sectionLevels(levels: Levels) {
-  const altitudes = levels.every((l, i) => l.altitude_m !== null && l.altitude_datum === levels[0].altitude_datum &&
-    (!i || l.altitude_m > levels[i - 1].altitude_m!));
-  const values = levels.map((l) => altitudes ? l.altitude_m! : l.rank);
-  const low = values[0], span = values[values.length - 1] - low;
-  return { altitudes, levels: levels.map((l, i) => ({ ...l, y: lowerY + (span ? (values[i] - low) / span : 0.5) * (upperY - lowerY) })) };
+  const altitudes = levels.every(
+    (l, i) =>
+      l.altitude_m !== null &&
+      l.altitude_datum === levels[0].altitude_datum &&
+      (!i || l.altitude_m > levels[i - 1].altitude_m!),
+  );
+  const values = levels.map((l) => (altitudes ? l.altitude_m! : l.rank));
+  const low = values[0],
+    span = values[values.length - 1] - low;
+  return {
+    altitudes,
+    levels: levels.map((l, i) => ({ ...l, y: lowerY + (span ? (values[i] - low) / span : 0.5) * (upperY - lowerY) })),
+  };
 }
 
 type SectionLevel = ReturnType<typeof sectionLevels>["levels"][number];
@@ -21,12 +30,16 @@ export function sectionRun(run: ExportRun, levels: SectionLevel[]) {
   const at = new Map(levels.map((l) => [l.id, l.y]));
   const crossed = run.crossed.filter((l) => at.has(l.id));
   if (crossed.length < 2) return null;
-  const start = at.get(crossed[0].id)!, high = at.get(crossed.at(-1)!.id)!;
+  const start = at.get(crossed[0].id)!,
+    high = at.get(crossed.at(-1)!.id)!;
   const underSlab = !run.crossesTop && crossed.at(-1)!.id === run.crossed.at(-1)?.id;
   const top = underSlab ? high - Math.min(12, (high - at.get(crossed.at(-2)!.id)!) / 3) : high;
-  const ticks = crossed.filter((l) => l.id !== run.crossed[0].id && (!underSlab || l.id !== crossed.at(-1)!.id)).map((l) => at.get(l.id)!);
+  const ticks = crossed
+    .filter((l) => l.id !== run.crossed[0].id && (!underSlab || l.id !== crossed.at(-1)!.id))
+    .map((l) => at.get(l.id)!);
   const offsets = run.offsets.flatMap((o) => {
-    const lowRank = run.crossed.find((l) => l.id === o.lower)!.rank, highRank = run.crossed.find((l) => l.id === o.upper)!.rank;
+    const lowRank = run.crossed.find((l) => l.id === o.lower)!.rank,
+      highRank = run.crossed.find((l) => l.id === o.upper)!.rank;
     // Place the offset in the interval immediately below its upper witness, including on a multi-page section.
     const upper = levels.findIndex((l) => l.rank === highRank);
     if (upper <= 0 || levels[upper - 1].rank < lowRank) return [];
@@ -42,7 +55,8 @@ function drawColumn(writer: PdfWriter, page: PDFPage, column: Column, levels: Se
   for (const run of column.runs) {
     const path = sectionRun(run, levels);
     if (!path) continue;
-    let dx = 0, y = path.start;
+    let dx = 0,
+      y = path.start;
     const steps = path.offsets;
     for (const offset of steps) {
       line(x + dx, y, x + dx, offset);
@@ -76,7 +90,9 @@ export async function makeSectionPdf(model: VerticalExport, title: ExportTitle) 
       // Adjacent bands share one level: a run or an offset crossing the page break is drawn through that level.
       for (let j = 0; j === 0 || j < model.levels.length - 1; j += 19) {
         const band = model.levels.slice(j, j + 20);
-        const bandLayout = all.altitudes ? sectionLevels(band) : sectionLevels(band.map((l) => ({ ...l, altitude_m: null })));
+        const bandLayout = all.altitudes
+          ? sectionLevels(band)
+          : sectionLevels(band.map((l) => ({ ...l, altitude_m: null })));
         const page = writer.doc.addPage([PageSizes.A3[1], PageSizes.A3[0]]);
         writer.text(page, "Synoptique des colonnes — " + group, 35, 802, 21, 1120);
         for (const level of bandLayout.levels) {
@@ -91,11 +107,29 @@ export async function makeSectionPdf(model: VerticalExport, title: ExportTitle) 
           writer.text(page, level.level + altitude, 35, labelY - 3, 10, 124);
           page.drawLine({ start: { x: 161, y: labelY }, end: { x: 174, y: level.y }, color: grey, thickness: 0.5 });
         });
-        columns.slice(i, i + 9).forEach((column, k) => drawColumn(writer, page, column, bandLayout.levels, 203 + 107 * k));
-        writer.text(page, all.altitudes ? "Niveaux à leur altitude." : "Espacement par rang : altitudes manquantes ou non comparables.", 35, 88);
-        writer.text(page, "Trait transversal : dalle traversée. Arrêt sous le niveau : dalle haute non traversée.", 35, 71);
-        writer.text(page, model.denominator ? "Décrochement : écart observé supérieur à 0,50 m. Décalage dessiné hors échelle."
-          : "Échelle du cadre inconnue : dévoiements indéterminés.", 35, 54);
+        columns
+          .slice(i, i + 9)
+          .forEach((column, k) => drawColumn(writer, page, column, bandLayout.levels, 203 + 107 * k));
+        writer.text(
+          page,
+          all.altitudes ? "Niveaux à leur altitude." : "Espacement par rang : altitudes manquantes ou non comparables.",
+          35,
+          88,
+        );
+        writer.text(
+          page,
+          "Trait transversal : dalle traversée. Arrêt sous le niveau : dalle haute non traversée.",
+          35,
+          71,
+        );
+        writer.text(
+          page,
+          model.denominator
+            ? "Décrochement : écart observé supérieur à 0,50 m. Décalage dessiné hors échelle."
+            : "Échelle du cadre inconnue : dévoiements indéterminés.",
+          35,
+          54,
+        );
         writer.text(page, writer.caption, 35, 26, 12, 1115);
       }
     }
