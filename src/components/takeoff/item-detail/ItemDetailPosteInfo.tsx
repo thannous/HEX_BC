@@ -49,8 +49,9 @@ export function PosteInfo({ state, onChange, summary, proof, history }: {
   const panels: Record<PosteInfoTab, ReactNode> = { resume: summary, preuve: proof, historique: history };
   return (
     <Popover open={state.open} onOpenChange={(open) => onChange(open ? { open, tab: "resume" } : { ...state, open: false })}>
-      <Tooltip>
-        <TooltipTrigger render={<PopoverTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label="Détails du poste"
+      {/* Its tooltip names it (`type="label"`): the name is not said twice. */}
+      <Tooltip type="label">
+        <TooltipTrigger render={<PopoverTrigger render={<Button type="button" size="icon-xs" variant="ghost"
           className="pointer-coarse:size-11 aria-expanded:bg-secondary aria-expanded:text-foreground" data-testid="poste-details" />} />}>
           <Info aria-hidden="true" />
         </TooltipTrigger>

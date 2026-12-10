@@ -455,7 +455,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
               Voir
             </Button>
           ) : (
-            <Button variant="link" size="xs" className="h-auto shrink-0 p-0" aria-haspopup="dialog"
+            <Button variant="link" size="xs" className="h-auto shrink-0 p-0" aria-haspopup="dialog" aria-expanded={infoState.open}
               onClick={() => setInfoState({ open: true, tab: "preuve" })}>
               Pourquoi ?
             </Button>

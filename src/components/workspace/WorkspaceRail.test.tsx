@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ClipboardList, Hand, ListChecks, Maximize, PenLine } from "lucide-react";
 import * as React from "react";
@@ -276,6 +276,17 @@ describe("Workspace with rails, a window and its button", () => {
     fireEvent.pointerEnter(windowButton("Postes"), { pointerType: "mouse" });
     expect(document.querySelector("[data-workspace-linked]")).toBeNull();
     expect(document.activeElement).toBe(focused);
+  });
+
+  it("ends the link when its window closes under a pointer that rests on its button", async () => {
+    hoverablePointer();
+    render(<Screen />);
+    const button = windowButton("Poste");
+    fireEvent.pointerEnter(button, { pointerType: "mouse" });
+    expect(button).toHaveAttribute("data-workspace-linked");
+    // Pressed where it rests: the window closes, no pointer leaves.
+    fireEvent.click(button);
+    await waitFor(() => expect(document.querySelector("[data-workspace-linked]")).toBeNull());
   });
 
   it("links nothing for a pointer that does not hover", () => {

@@ -56,9 +56,10 @@ export function usePosteMenuEntry(entry: { id: PosteMenuEntryId; label: string; 
 function PosteActionsMenu({ entries }: { entries: readonly PosteMenuEntry[] }) {
   return (
     <DropdownMenu>
-      <Tooltip>
+      {/* Its tooltip names it (`type="label"`): the name is not said twice. */}
+      <Tooltip type="label">
         <TooltipTrigger render={<DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost"
-          className="pointer-coarse:size-11" aria-label="Actions du poste" data-testid="poste-actions" />} />}>
+          className="pointer-coarse:size-11" data-testid="poste-actions" />} />}>
           <Ellipsis aria-hidden="true" />
         </TooltipTrigger>
         <TooltipContent>Actions du poste</TooltipContent>

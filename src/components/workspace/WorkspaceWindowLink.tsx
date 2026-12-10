@@ -67,7 +67,8 @@ function focusVisible(element: Element) {
 
 /**
  * Holds the one link of a Workspace and draws it as WORKSPACE_LINKED_ATTRIBUTE on its two elements: written on them
- * directly, so a hover renders nothing again.
+ * directly, so a hover renders nothing again. A window that closes, or leaves, ends its link, though the pointer rests
+ * where it was (its rail button pressed, its own cross): no pointer leaves then.
  */
 export function WorkspaceWindowLinkScope({ children }: Readonly<{ children: React.ReactNode }>) {
   const [link, setLink] = React.useState<WindowLink | null>(null);
@@ -75,7 +76,14 @@ export function WorkspaceWindowLinkScope({ children }: Readonly<{ children: Reac
     if (!link) return;
     link.button.setAttribute(WORKSPACE_LINKED_ATTRIBUTE, "");
     link.window.setAttribute(WORKSPACE_LINKED_ATTRIBUTE, "");
+    const closed = () => !link.window.isConnected || link.window.closest("[hidden]") !== null;
+    const watch = new MutationObserver(() => {
+      if (closed()) setLink((current) => (current === link ? null : current));
+    });
+    watch.observe(link.window.closest("[data-workspace]") ?? link.window.ownerDocument.body,
+      { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
     return () => {
+      watch.disconnect();
       link.button.removeAttribute(WORKSPACE_LINKED_ATTRIBUTE);
       link.window.removeAttribute(WORKSPACE_LINKED_ATTRIBUTE);
     };
