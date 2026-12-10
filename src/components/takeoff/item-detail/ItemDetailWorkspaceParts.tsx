@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useEffectEvent, useId, type ReactNode, type RefObject } from "react";
-import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
+import { ToolbarButton, ToolbarGroup } from "@ui-sdk/react/toolbar";
 import {
-  ChevronDown, ChevronUp, Hand, Highlighter, Layers, ListFilter, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus,
+  ChevronDown, ChevronUp, Hand, Highlighter, Layers, ListFilter, Maximize2, Minus, Plus, Shapes,
 } from "lucide-react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -28,7 +27,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import {
   bareKeyMayDecide, useWorkspaceNarrow, useWorkspacePlanOnly, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceTabs, WorkspaceToolAction,
-  WorkspaceToolbar, WorkspaceToolButton, WorkspaceToolLink,
+  WorkspaceToolbar, WorkspaceToolButton,
 } from "@/components/workspace";
 import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
 import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
@@ -230,15 +229,15 @@ export function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPe
 
 /**
  * What stands at the bottom of the plan. Under 64rem, the plan's toolbar: the zoom (« Ajuster » fits the page in what the
- * panels leave free), then the hand measures' set (worded where it fits), « Forme », the marks' and the symbol search's commands, the
- * surface deductions when the plan has one, and the page being drawn. From 64rem the tools are in the start rail
+ * panels leave free), then the hand measures' set (worded where it fits), « Forme », the marks' and the symbol search's
+ * commands, the screen's « Actions » (with the workshop's room tool and the surface deductions), and the page being
+ * drawn. From 64rem the tools are in the start rail
  * (ItemDetailPlanRail) and the windows' buttons in the end one. At every width, the cards a tool lays there: the symbol
  * search's own commands and messages, the stroke in progress's controls, the shape tool's, « Symboles identiques »'s bar (kept in « Plan
  * seul »).
  */
 export function ItemDetailPlanToolbar({
   plan,
-  surfaceHref,
   posteHighlight = false,
   alreadyTaken = false,
   handUnavailable = null,
@@ -249,7 +248,6 @@ export function ItemDetailPlanToolbar({
   actions,
 }: {
   plan: ItemDetailPlan;
-  surfaceHref: string | null;
   /** Under 64rem, at the toolbar's end: « Actions » (ItemDetailActionsMenu), the end rail's own from 64rem. */
   actions?: ReactNode;
   /** « Surbrillance du poste » is offered for the poste shown: its toggle stands beside « Symboles identiques ». */
@@ -302,7 +300,6 @@ export function ItemDetailPlanToolbar({
           <HandMeasuresToolbarTools unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
           <PlanShapesToolButton onDisabledPress={onDisabledTool} />
           <CountMarksToolbarTools unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
-          {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
           {actions}
           <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
         </WorkspaceToolbar>
@@ -406,16 +403,14 @@ export const PLAN_REGION = "[data-workspace] > [data-workspace-pane]";
 
 /**
  * The start rail of the detail, from 64rem: the tools that act on the plan, icons alone, each with its name and its key
- * in a tooltip. « Déplacer le plan » first, then the hand measures (L, U), « Forme » (F), the way to the workshop's room tool where it
- * is offered, « Symboles identiques » (S) where it runs,
- * « Ajouter un repère » (N), the surface deductions when the plan has one; at its foot the page being drawn, the zoom
- * and « Ajuster », then « Plan seul » (M), which the frame adds. Same names, keys and conditions as the toolbar under
- * 64rem. To add a tool, add it to the group: the rail lays it out.
+ * in a tooltip. « Déplacer le plan » first, then the hand measures (L, U), « Forme » (F), « Symboles identiques » (S)
+ * where it runs, « Ajouter un repère » (N); at its foot the page being drawn, the zoom and « Ajuster », then « Plan
+ * seul » (M), which the frame adds. Same names, keys and conditions as the toolbar under 64rem. The ways out of the
+ * screen (the workshop's room tool, the surface deductions) are links of « Actions » (ItemDetailActionsMenu), in the end
+ * rail. To add a tool, add it to the group: the rail lays it out.
  */
 export function ItemDetailPlanRail({
   plan,
-  surfaceHref,
-  roomHref = null,
   shown,
   posteHighlight = false,
   alreadyTaken = false,
@@ -426,9 +421,6 @@ export function ItemDetailPlanRail({
   onDisabledTool,
 }: {
   plan: ItemDetailPlan;
-  surfaceHref: string | null;
-  /** The workshop on the reading and the page shown, its room tool asked for; null where it is not offered there. */
-  roomHref?: string | null;
   /** An item is shown on its plan: without one the rail keeps « Plan seul » alone. */
   shown: boolean;
   /** « Surbrillance du poste » is offered for the poste shown: its toggle follows « Symboles identiques ». */
@@ -458,9 +450,6 @@ export function ItemDetailPlanRail({
           <PlanMoveTool plan={plan} />
           <HandMeasuresToolbarTools rail unavailable={handUnavailable} onDisabledPress={onDisabledTool} />
           <PlanShapesToolButton rail onDisabledPress={onDisabledTool} />
-          {/* A way to the workshop, where the room tool is: a link, never a pressed tool. */}
-          {roomHref ? <WorkspaceToolLink label="Mesurer une pièce dans l’atelier" icon={<SquareDashed />} href={roomHref}
-            render={<Link href={roomHref} />} /> : null}
           {plan.symbolTool.available ? (
             <WorkspaceToolButton label="Symboles identiques" shortcut={SYMBOL_TOOL_KEY.toLowerCase()} icon={<Shapes />}
               pressed={plan.symbolTool.engaged} onClick={plan.symbolTool.toggle} />
@@ -476,8 +465,6 @@ export function ItemDetailPlanRail({
           ) : null}
           {alreadyTaken ? <AlreadyTakenToggle rail /> : null}
           <CountMarksToolbarTools rail unavailableReason={countMarksUnavailableReason} onDisabledPress={onDisabledTool} />
-          {surfaceHref ? <WorkspaceToolLink label="Déductions de surface" icon={<SquareMinus />} href={surfaceHref}
-            render={<Link href={surfaceHref} />} /> : null}
         </WorkspaceRailGroup>
       ) : null}
     </WorkspaceRail>

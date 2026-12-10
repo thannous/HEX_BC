@@ -161,6 +161,18 @@ function posteActions() {
   fireEvent.click(button);
   return names;
 }
+/**
+ * A link of the screen's « Actions » (the end rail's menu from 64rem), read with the menu opened then closed again; null
+ * where neither the menu nor the link is offered.
+ */
+function actionLink(name: string) {
+  const button = screen.queryByRole("toolbar", { name: "Fenêtres" }) ? rail("Fenêtres").queryByRole("button", { name: "Actions" }) : null;
+  if (!button) return null;
+  fireEvent.click(button);
+  const link = screen.queryByRole("menuitem", { name });
+  fireEvent.click(button);
+  return link;
+}
 // From 64rem (the width of these tests, which lay nothing out) the list is a window, closed at first: its rail button
 // opens it. The keys pressed on it are the list's own; the same keys with the list closed are tested apart.
 const list = () => {
@@ -2648,7 +2660,7 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
 // - offered where the workshop would not offer the tool on this page, or open on another page than the one shown;
 // - a way there with no way back to the poste;
 // - shown as a tool of this screen, or under 64rem, or to a member who only reads.
-describe("TakeoffItemDetail, the workshop's room tool from the rail", () => {
+describe("TakeoffItemDetail, the workshop's room tool from « Actions »", () => {
   const answer = basinLine.readings[0]!.answer!.answerId;
   const sheet = { retained: true, can_edit: true, scale_usable: true };
   /** The reading's vector pages, as the workshop reads them: the poste keeps of each what the room tool asks. */
@@ -2667,7 +2679,7 @@ describe("TakeoffItemDetail, the workshop's room tool from the rail", () => {
     views[key] = { ...views[key]!, reading: { ...views[key]!.reading!, answer: { answerId: answer, scopePages: [2, 7] } } };
     return views;
   };
-  const link = () => rail("Outils du plan").queryByRole("link", { name: "Mesurer une pièce dans l’atelier" });
+  const link = () => actionLink("Mesurer une pièce dans l’atelier");
 
   it("opens the workshop on the reading and the page shown, the room tool asked for, the poste kept for the way back", async () => {
     vectorPages([{ plan_file_id: COPY_RDC, source_page: 2, surface_sheet: sheet }, { plan_file_id: COPY_RDC, source_page: 7 }]);
@@ -3182,7 +3194,11 @@ describe("TakeoffItemDetail, every tool in the analysis perimeter", () => {
     views[key] = { ...views[key]!, reading: { ...views[key]!.reading!, answer: { answerId: answer, scopePages: [2, 7] } } };
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { views }, undefined, null, await inAnalysis());
     await settle();
-    const link = await waitFor(() => rail("Outils du plan").getByRole("link", { name: "Mesurer une pièce dans l’atelier" }));
+    const link = await waitFor(() => {
+      const found = actionLink("Mesurer une pièce dans l’atelier");
+      expect(found).not.toBeNull();
+      return found!;
+    });
     const href = new URL(link.getAttribute("href")!, "https://mergeone.test");
     expect(readAtelierRoomAsk(href.searchParams)).toBe(`${ITEMS.basin}:${answer}:2`);
     // The workshop's way back finds the poste in the table, never in an analysis it does not read.

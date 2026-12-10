@@ -133,7 +133,7 @@ function CountWorkspace({ projectId, line, reading, page, scopePages, resolution
         <IdenticalSymbolsLayer frame={pageFrame} projectId={projectId} /></>} />
     </div>}
     end={<>{frame.poste}<CountPanel line={line} answer={reading.answer} sent={reading.sent} confirmationHref={frame.confirmationHref} /></>}
-    bottom={<ItemDetailPlanToolbar plan={plan} surfaceHref={null} />} />;
+    bottom={<ItemDetailPlanToolbar plan={plan} />} />;
 }
 
 /** What the workshop lays around the count: its top row and notes, and the post's panel at the top of the end column. */

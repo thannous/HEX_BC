@@ -1561,20 +1561,20 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 start={narrow ? <>{postesPanel}{findingsPanel}{searchPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
                 end={laid(narrow ? [postePanel, apportPanel]
                   : [postesPanel, postePanel, findingsPanel, searchPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
-                startRail={<WithItemPlan>{(plan) => <ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem}
+                startRail={<WithItemPlan>{(plan) => <ItemDetailPlanRail plan={plan} shown={showItem}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan>}
                 endRail={mainWindows.length || contextWindows.length || showItem
                   ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows}
-                    actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} />, send: analysis ? reviewAction?.("rail") : null,
+                    actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} />, send: analysis ? reviewAction?.("rail") : null,
                       steps: blocked || hideItem || !position ? null : { ...position, previous: position.index > 0,
                         next: position.index + 1 < (analysis ? navigationTotal : position.total), onStep: (step) => void move(step) } }} /> : null}
                 onNarrowChange={setNarrow} keepPanels
-                bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan} surfaceHref={surfaceHref}
+                bottom={showItem ? <WithItemPlan key={itemId}>{(plan) => <ItemDetailPlanToolbar plan={plan}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
-                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={<ItemDetailActionsMenu shown />} />}</WithItemPlan> : null} />
+                  posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} actions={<ItemDetailActionsMenu shown roomHref={roomHref} surfaceHref={surfaceHref} />} />}</WithItemPlan> : null} />
             </CountSymbolReviewReader>
               </PlanLayersScope>
               {showItem ? <PlanPickWindows trace={!hasPlanAreas} projectId={projectId} planName={view?.plan.name ?? null} planKey={handPlan?.key ?? null}
