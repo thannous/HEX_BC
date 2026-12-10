@@ -265,11 +265,18 @@ describe("Plan de repérage des verticales", () => {
         screen.getByRole("checkbox", "Sélectionner EV.3"),
       ).not.toBeChecked();
       expect(await marks()).toHaveLength(2);
+      const detected = await app.screenshot("MVL03-detection-vide");
       await ep.click();
       await screen.getByRole("button", "Ajouter la sélection (1)").click();
       await expect(
         screen.getByRole("button", "EP.2", { exact: true }),
       ).toBeVisible();
+      await expect(
+        screen.getByRole("checkbox", "Sélectionner EV.3"),
+      ).toBeVisible();
+      await expect(
+        screen.getByRole("checkbox", "Sélectionner EV.3"),
+      ).not.toBeChecked();
       await open();
       expect(
         (await marks()).filter((m) => m.origin === "detected"),
@@ -289,7 +296,8 @@ describe("Plan de repérage des verticales", () => {
       await recordEvidence(army, "MVL03", {
         projectId,
         marks: saved.length,
-        screenshots: [presumed, confirmed],
+        registeredDetection: verticals[1],
+        screenshots: [presumed, confirmed, detected],
       });
     },
   );

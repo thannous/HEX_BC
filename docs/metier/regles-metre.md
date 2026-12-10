@@ -138,7 +138,7 @@ Le recadrage entoure les tronçons pour rendre les libellés lisibles. Un total 
 
 ## Liaisons verticales
 
-La rubrique « Liaisons verticales » des métrés de l’affaire déclare à la main les chutes, colonnes montantes et colonnes sèches (`EU.1`, `CS.B1`), rangées par gaine (« GT n ») ou hors gaine. Une liaison se découpe en tronçons entre deux niveaux du bâtiment validés au cadrage.
+La rubrique « Liaisons verticales » des métrés de l’affaire regroupe les chutes, colonnes montantes et colonnes sèches (`EU.1`, `CS.B1`), rangées par gaine (« GT n ») ou hors gaine. Une liaison se découpe en tronçons entre deux niveaux du bâtiment validés au cadrage.
 
 - Hauteur : la différence des deux altitudes, dans le même bâtiment et le même référentiel ; sinon « à compléter », ou la hauteur saisie. Des natures différentes (fini, brut) sont signalées.
 - Longueur : hauteur plus complément, arrondie une fois au centimètre (demi vers le haut) ; les totaux additionnent ces longueurs arrondies. Dalles traversées : écart des rangs, une de moins quand le tronçon s’arrête sous la dalle haute.
@@ -155,7 +155,7 @@ Dans « Liaisons verticales », ouvrez « Plan de repérage ». Choisissez la fe
 
 La proposition automatique compare les textes et les traits du bâti des deux PDF à une échelle connue. Elle propose une translation. L’écart et le nombre de correspondances accompagnent le calage présumé. Vous pouvez le voir en transparence avant de le valider. Pour une rotation, une différence de dessin ou une échelle inconnue, pointez A et B sur les deux feuilles puis contrôlez l’écart en C. Un écart d’échelle supérieur à 2 % est signalé.
 
-Choisissez une verticale et posez son repère sur une feuille validée. Les autres niveaux traversés proposent la position en pointillés. Confirmez-la, choisissez une position quand les sources divergent ou cliquez ailleurs pour signaler un dévoiement. Seul un geste explicite enregistre un repère. Les repères ne produisent aucune quantité.
+Choisissez une verticale et posez son repère sur une feuille validée. Les autres niveaux traversés proposent la position en pointillés. Confirmez-la, choisissez une position quand les sources divergent ou cliquez ailleurs pour signaler un dévoiement. Seul un geste explicite enregistre un repère. La pose manuelle et la propagation préservent les quantités de la rubrique.
 
 Un nouvel indice demande un nouveau calage sur une feuille validée. Les positions restent dans le cadre. Le retrait de la feuille de référence conserve une référence historique. Renommer un bâtiment rend orphelins ses autres calages et peut laisser des repères à replacer. « Recommencer le calage du bâtiment » indique combien de calages et de repères seront retirés avant de demander confirmation.
 
@@ -163,7 +163,7 @@ Un nouvel indice demande un nouveau calage sur une feuille validée. Les positio
 
 Sur deux niveaux consécutifs, un seul voisin de même nature et de numéro compatible peut prolonger la liaison jusqu’à 0,50 m. De 0,50 m exclu à 3 m inclus, il faut aussi le même numéro lu. L’écart horizontal donne le complément proposé du tronçon. Deux coudes par dévoiement figurent dans sa note modifiable, à compter séparément du ratio des raccords. Le tracé réel peut être plus long que cette distance à vol d’oiseau. Une échelle inconnue ou des voisins ambigus laissent les passages séparés.
 
-Rien n’est coché d’office. Le chiffreur peut ignorer un passage, choisir une nature inconnue, rattacher une proposition ou ajouter explicitement une sélection. Un rechargement efface les propositions. La confirmation enregistre ensemble les repères et le tronçon entre les niveaux extrêmes. Un seul niveau donne un repère sans longueur. Les prises palières et les autres ouvrages attachés aux traversées restent à traiter dans un lot suivant.
+Rien n’est coché d’office. Le chiffreur peut ignorer un passage, choisir une nature inconnue, rattacher une proposition ou ajouter explicitement une sélection. Un rechargement efface les propositions. La confirmation enregistre ensemble les repères et le tronçon entre les niveaux extrêmes. Un seul niveau donne un repère sans longueur. Un tronçon qui contient déjà tout l’intervalle garde ses bornes et ses valeurs saisies. Un chevauchement partiel ou un complément déjà renseigné se traite dans la rubrique. Les prises palières et les autres ouvrages attachés aux traversées restent à traiter dans un lot suivant.
 
 ## Règles à couvrir par des tests
 

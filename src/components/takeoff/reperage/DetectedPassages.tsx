@@ -3,12 +3,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { confirmDetectedVerticals } from "@/app/dashboard/affaires/_actions/takeoff-reperage";
+import { confirmDetectedVerticals, loadReperage } from "@/app/dashboard/affaires/_actions/takeoff-reperage";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { normalizeVerticalNature, normalizeVerticalNumber } from "@/lib/takeoff/vertical-register";
 import { detectionResult } from "@/lib/takeoff/reperage/detection-model";
 import {
   chainPassages,
+  OFFSET_LIMIT_M,
   STRAIGHT_LIMIT_M,
   type LocatedPassage,
   type PassageChain,
@@ -34,11 +36,12 @@ type Props = {
   busy: boolean;
   run: (action: () => Promise<void>) => void;
   reload: () => Promise<void>;
+  received: (data: Reperage | null) => void;
   children: (overlay: DetectionOverlay[], panel: ReactNode) => ReactNode;
 };
 type Suggestion = PassageChain & {
   checked: boolean;
-  note: string;
+  note: string | null;
   key: number;
 };
 const offsetCount = (n: number) => n + (n > 1 ? " dévoiements" : " dévoiement");
@@ -50,10 +53,8 @@ function describe(c: Suggestion, data: Reperage) {
     const marks = data.marks.filter(
       (m) => m.level_id === p.level.id && m.frame_id === referenceOf(data, p.level.building)?.id && !m.replace,
     );
-    const same = marks.find(
-      (m) =>
-        Math.hypot(m.x - p.framePoint.x, m.y - p.framePoint.y) <= 1 && (!vertical || vertical.id === m.vertical_id),
-    );
+    const nearby = marks.filter((m) => Math.hypot(m.x - p.framePoint.x, m.y - p.framePoint.y) <= 1);
+    const same = nearby.find((m) => m.vertical_id === vertical?.id) ?? nearby[0];
     return {
       same,
       occupied:
@@ -62,16 +63,25 @@ function describe(c: Suggestion, data: Reperage) {
           data.marks.some((m) => m.level_id === p.level.id && m.vertical_id === vertical.id && m.id !== same?.id)),
     };
   });
+  const scale = referenceOf(data, c.passages[0].level.building)?.frame_denominator;
+  const points = c.passages.map((passage, i) => marks[i].same ?? passage.framePoint);
+  const gaps = points
+    .slice(1)
+    .map((q, i) => Math.hypot(q.x - points[i].x, q.y - points[i].y) * pointsToMetres(1, scale ?? 0));
+  const offsets = gaps.filter((g) => g > STRAIGHT_LIMIT_M);
+  const extra = offsets.reduce((sum, g) => sum + g, 0);
+  const note = c.note ?? (offsets.length ? offsetCount(offsets.length) + " · " + offsets.length * 2 + " coudes" : "");
   const done = marks.every((m) => m.same);
   const blocked =
     done ||
+    gaps.some((g) => g > OFFSET_LIMIT_M) ||
     !normalizeVerticalNature(c.nature) ||
     (!!c.number && !normalizeVerticalNumber(c.number)) ||
     marks.some((m) => m.occupied) ||
     !!vertical?.buildings.some((b) => b !== c.passages[0].level.building);
-  return { name, vertical, marks, done, blocked };
+  return { name, vertical, marks, gaps, offsets, extra, note, done, blocked };
 }
-export function DetectedPassages({ project, data, level, plan, busy, run, reload, children }: Props) {
+export function DetectedPassages({ project, data, level, plan, busy, run, reload, received, children }: Props) {
   const [scope, setScope] = useState("level");
   const [items, setItems] = useState<Suggestion[]>([]);
   const [status, setStatus] = useState("");
@@ -135,17 +145,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
           for (const candidate of answer.candidates) passages.push({ ...candidate, level: l, calage: cal });
       }
       const chains = chainPassages(passages, ref?.frame_denominator ?? null);
-      setItems(
-        chains.map((c, key) => {
-          const offsets = c.gaps.filter((g) => g > STRAIGHT_LIMIT_M).length;
-          return {
-            ...c,
-            key,
-            checked: false,
-            note: offsets ? offsetCount(offsets) + " · " + offsets * 2 + " coudes" : "",
-          };
-        }),
-      );
+      setItems(chains.map((c, key) => ({ ...c, key, checked: false, note: null })));
       setStatus(
         [
           sheets.size
@@ -164,7 +164,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
   async function confirm(group: Suggestion[]) {
     if (!ref || !group.length) return;
     const verticals = group.map((c) => {
-      const { vertical, marks, blocked } = describe(c, data);
+      const { vertical, marks, blocked, offsets, extra, note } = describe(c, data);
       if (blocked) throw Error("Vérifiez les passages sélectionnés.");
       const unique = (values: (string | null)[]) => {
         const seen = [...new Set(values.filter(Boolean))];
@@ -174,7 +174,9 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         nature: c.nature,
         number: c.number,
         vertical: vertical ? { id: vertical.id, revision: data.register_revision } : null,
-        extra_note: c.note || null,
+        offset_count: offsets.length,
+        extra_m: extra,
+        extra_note: note || null,
         material: unique(c.passages.map((p) => p.material)),
         diameter: unique(c.passages.map((p) => p.diameter)),
         marks: c.passages.map((p, i) => ({
@@ -198,8 +200,36 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         verticals,
       }),
     );
-    setItems([]);
-    await reload();
+    let next: Reperage | null;
+    try {
+      next = unwrapTakeoffActionResult(await loadReperage(project));
+    } catch {
+      setItems([]);
+      throw Error("Confirmation enregistrée. Rechargez le repérage pour voir les nouveaux repères.");
+    }
+    received(next);
+    // Keep the remaining candidates only when the new snapshot differs by our own gesture.
+    const expectedNewMarks = verticals.flatMap((v) => v.marks).filter((m) => m.expect === null).length;
+    const markRevisions = new Map(next?.marks.map((m) => [m.id, m.revision]));
+    const calages = new Map(next?.calages.map((c) => [c.id, c]));
+    const sameContext =
+      next &&
+      next.can_write &&
+      next.stack_revision === data.stack_revision &&
+      next.register_revision === data.register_revision + 1 &&
+      next.marks.length === data.marks.length + expectedNewMarks &&
+      data.marks.every((m) => markRevisions.get(m.id) === m.revision) &&
+      next.calages.length === data.calages.length &&
+      data.calages.every(
+        (c) =>
+          calages.get(c.id)?.revision === c.revision && calages.get(c.id)?.frame_denominator === c.frame_denominator,
+      );
+    setItems(sameContext ? items.filter((c) => !group.includes(c)).map((c) => ({ ...c, checked: false })) : []);
+    setStatus(
+      sameContext
+        ? "Confirmation enregistrée."
+        : "Confirmation enregistrée. Le repérage a changé, relancez la détection.",
+    );
   }
   const overlays = items.flatMap((c) =>
     c.passages
@@ -264,8 +294,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
               </thead>
               <tbody>
                 {items.map((c) => {
-                  const { name, vertical, marks, done, blocked } = describe(c, data);
-                  const offsets = c.gaps.filter((g) => g > STRAIGHT_LIMIT_M);
+                  const { name, vertical, marks, done, blocked, gaps, offsets, extra, note } = describe(c, data);
                   return (
                     <tr key={c.key}>
                       <td>
@@ -299,7 +328,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                             disabled={busy}
                             onChange={(e) =>
                               update(c.key, {
-                                nature: e.target.value.toUpperCase(),
+                                nature: e.target.value.toUpperCase().replace(/\s+/gu, ""),
                                 checked: false,
                               })
                             }
@@ -315,7 +344,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                             disabled={busy}
                             onChange={(e) =>
                               update(c.key, {
-                                number: e.target.value.toUpperCase() || null,
+                                number: e.target.value.toUpperCase().replace(/\s+/gu, "") || null,
                                 checked: false,
                               })
                             }
@@ -328,23 +357,21 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                             {p.level.level} · {p.kind === "ring" ? "Anneau et croisillon" : "Flèche"}
                             {p.label && " · " + p.label}
                             {p.warning && " · " + p.warning}
-                            {i > 0 && " · " + Math.round(c.gaps[i - 1] * 100) + " cm"}
+                            {i > 0 && " · " + Math.round(gaps[i - 1] * 100) + " cm"}
                             {marks[i].same && " · déjà repérée"}
                           </div>
                         ))}
                         {offsets.length > 0 && (
                           <label>
                             Complément proposé (
-                            {offsets
-                              .reduce((sum, g) => sum + g, 0)
-                              .toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
-                            m à vol d’oiseau)
+                            {extra.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m à
+                            vol d’oiseau)
                             <Input
                               size="sm"
                               aria-label="Note du dévoiement"
                               disabled={busy}
                               maxLength={120}
-                              value={c.note}
+                              value={note}
                               onChange={(e) => update(c.key, { note: e.target.value })}
                             />
                           </label>

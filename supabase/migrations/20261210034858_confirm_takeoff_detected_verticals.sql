@@ -21,6 +21,11 @@ begin
   if vnum is null then
     select (coalesce(max(number::integer) filter (where number ~ '^[0-9]+$'),0)+1)::text into vnum
     from public.takeoff_verticals where (tenant_id,project_id,nature)=(t,p,nat);
+    if length(vnum)>6 then
+      select candidate::text into vnum from generate_series(1,401) candidate
+        where not exists(select from public.takeoff_verticals x where (x.tenant_id,x.project_id,x.nature,x.number)=(t,p,nat,candidate::text))
+        order by candidate limit 1;
+    end if;
   end if;
   select * into v from public.takeoff_verticals where (tenant_id,project_id,nature,number)=(t,p,nat,vnum);
   perform private.reperage_expect(v.id,expected_r,op->'vertical');
@@ -53,6 +58,12 @@ begin
     select * into m from public.takeoff_vertical_marks where (tenant_id,project_id,vertical_id,level_id)=(t,p,v.id,lvl.id);
     perform private.reperage_expect(m.id,m.revision,mark->'expect');
     if m.id is null then
+      -- A mark placed on this spot after detection need not have changed the rubric generation.
+      if exists(select from public.takeoff_vertical_marks other where
+        (other.tenant_id,other.project_id,other.level_id,other.frame_id)=(t,p,lvl.id,frame.id)
+        and (other.x-(cal.a*px*cal.page_width_pt-cal.b*py*cal.page_height_pt+cal.tx))^2+
+          (other.y-(cal.b*px*cal.page_width_pt+cal.a*py*cal.page_height_pt+cal.ty))^2<=1)
+        then raise exception 'REPERAGE_CONFLICT' using errcode='40001'; end if;
       perform public.apply_takeoff_vertical_marks(p,jsonb_build_array(mark||jsonb_build_object('op','place','vertical_id',v.id)),s,r);
       update public.takeoff_vertical_marks set origin='detected' where (tenant_id,project_id,vertical_id,level_id)=(t,p,v.id,lvl.id) returning * into m;
       created_marks:=created_marks+1;
@@ -68,13 +79,22 @@ begin
     end if;
     previous:=m;
   end loop;
+  -- An elbow count or an allowance that differs from the preview requires a new click.
+  if ((op->>'offset_count')::integer=offsets and abs((op->>'extra_m')::double precision-extra)<=0.000001) is not true
+    then raise exception 'REPERAGE_CONFLICT' using errcode='40001'; end if;
   if created_marks=0 then raise exception 'REPERAGE_CONFLICT' using errcode='40001'; end if;
   if low.id=lvl.id then return; end if;
-  -- Never replace a hand-entered allowance or qualifiers. An exact run can gain missing facts;
-  -- a new, disjoint interval must satisfy the rubric writer's complete route validation.
-  select * into run from public.takeoff_vertical_runs
-    where (tenant_id,project_id,vertical_id,bottom_level_id,top_level_id)=(t,p,v.id,low.id,lvl.id);
-  existing:=found;
+  -- A single run containing the chain keeps its ends and its manually entered facts.
+  -- A wholly new interval must satisfy the rubric writer's complete route validation.
+  begin
+    select x.* into strict run from public.takeoff_vertical_runs x
+      join public.takeoff_building_levels lo on (lo.id,lo.tenant_id,lo.project_id,lo.building)=(x.bottom_level_id,t,p,bld)
+      join public.takeoff_building_levels hi on (hi.id,hi.tenant_id,hi.project_id,hi.building)=(x.top_level_id,t,p,bld)
+      where (x.tenant_id,x.project_id,x.vertical_id)=(t,p,v.id) and lo.rank<=low.rank and hi.rank>=lvl.rank;
+    existing:=true;
+  exception when no_data_found then existing:=false;
+    when too_many_rows then raise exception 'REPERAGE_ROUTE' using errcode='22023';
+  end;
   wanted_note:=case when offsets>0 then coalesce(nullif(btrim(op->>'extra_note'),''),format('Dévoiement · %s coudes',offsets*2)) end;
   if existing and offsets>0 and (run.extra_length_m<>0 or run.extra_note is not null) then
     raise exception 'REPERAGE_ALLOWANCE_EXISTS' using errcode='22023'; end if;
@@ -135,7 +155,9 @@ begin
   select * into frame from public.takeoff_page_calages where (tenant_id,project_id,building,role)=(t,p,bld,'reference');
   if frame.id is null then raise exception 'REPERAGE_CONFLICT' using errcode='40001'; end if;
   perform private.reperage_expect(frame.id,frame.revision,p_ops->'frame');
-  for op in select value from jsonb_array_elements(p_ops->'verticals') loop
+  -- Reserve the names the estimator read before allocating the next numbers of unnamed passages.
+  for op in select value from jsonb_array_elements(p_ops->'verticals') with ordinality
+    order by (value->>'number' is null),ordinality loop
     perform private.confirm_detected_chain(t,p,bld,frame,s,r,expected,op);
   end loop;
   if (select count(*) from public.takeoff_verticals where (tenant_id,project_id)=(t,p))>400

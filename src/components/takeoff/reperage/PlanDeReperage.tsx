@@ -139,6 +139,7 @@ export function PlanDeReperage({
           <DetectedPassages
             key={[building, generation].join("/")}
             {...{ project, data, level, plan, busy, run, reload }}
+            received={setData}
           >
             {(detected, detectionPanel) => (
               <RepereWorkspace
