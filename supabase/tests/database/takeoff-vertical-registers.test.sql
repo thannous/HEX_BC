@@ -128,7 +128,9 @@ select table_privs_are('public', 'takeoff_verticals', 'anon', array[]::text[], '
 select table_privs_are('public', 'takeoff_vertical_runs', 'anon', array[]::text[], '0 nor any run');
 select table_privs_are('public', 'takeoff_vertical_runs', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
   '0 the service role keeps the usual table rights (its direct writes are refused below)');
-select is((select count(*)::integer from pg_catalog.pg_trigger where not tgisinternal and tgname like 'takeoff_vertical%_writer'
+select is((select count(*)::integer from pg_catalog.pg_trigger where not tgisinternal
+  and tgrelid in ('public.takeoff_vertical_registers'::regclass, 'public.takeoff_vertical_shafts'::regclass,
+    'public.takeoff_verticals'::regclass, 'public.takeoff_vertical_runs'::regclass) and tgname like 'takeoff_vertical%_writer'
   and tgfoid = 'private.refuse_takeoff_vertical_direct_write()'::regprocedure), 4, '0 each table refuses the service role''s direct write');
 select is(has_function_privilege('authenticated', 'public.save_takeoff_vertical_register(uuid, integer, integer, jsonb, jsonb)', 'EXECUTE'),
   true, '0 members call the writer, which checks their rights');

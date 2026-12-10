@@ -878,6 +878,23 @@
       ]
     },
     {
+      "id": "takeoff-reperage",
+      "note": "Repérage des verticales : calage présumé, superposition et confirmation par niveau.",
+      "paths": [
+        "src/lib/takeoff/reperage/**",
+        "src/components/takeoff/reperage/**",
+        "src/app/api/affaires/[projectId]/takeoff/reperage/**",
+        "src/app/dashboard/affaires/_actions/takeoff-reperage.ts",
+        "src/app/dashboard/affaires/[projectId]/takeoff/liaisons-verticales/**",
+        "src/components/takeoff/TakeoffVerticalRegister.tsx",
+        "supabase/migrations/*_takeoff_reperage.sql",
+        "e2e/army/takeoff/reperage-plan-fixture.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/reperage-vertical-links.e2e.ts"
+      ]
+    },
+    {
       "id": "takeoff-manual-poste-removal",
       "note": "« Supprimer ce poste » : un poste ajouté à la main, sans quantité retenue ni envoi, quitte la liste avec ses tracés et ses repères ; le détail montre le poste suivant.",
       "paths": [
