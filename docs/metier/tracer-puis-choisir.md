@@ -1,9 +1,8 @@
 # Tracer puis choisir
 
-Outil de l'ensemble « Mesure à la main » de la barre du plan, sur le détail de
-n'importe quel poste, quelle que soit son unité : on trace d'abord une longueur
-ou une surface, on choisit ensuite le poste qui la reçoit. Les règles des tracés
-sont celles de [Mesure à la main](mesure-a-la-main.md).
+Depuis le détail d'un poste, tracez une longueur ou une surface puis choisissez
+le poste qui la reçoit, quelle que soit l'unité du poste ouvert. Voir aussi
+[Mesure à la main](mesure-a-la-main.md) et [Tracé de conduite](trace-conduite.md).
 
 ## Le geste
 
@@ -47,29 +46,3 @@ en devis, rôle en lecture seule, plan indisponible, page illisible, tracés en
 cours de lecture. L'unité du poste n'en est jamais une. Pour un poste dont
 l'unité n'est ni une longueur ni une surface, les tracés du plan ne sont lus
 qu'au premier appui sur l'outil.
-
-## Proposer un tracé de conduite
-
-Sur le détail d’un poste, ouvrez **Actions → Proposer un tracé de conduite**, ou
-demandez à l’assistant « Trace les conduites EF DN25 sur cette page ». Le lecteur
-cherche sur la page les libellés de diamètre reliés par un renvoi à une conduite
-colorée du PDF vectoriel. Une liste permet de choisir le tronçon. Un clic sur
-chaque repère agrandit l’inscription d’origine. Si le diamètre imprimé diffère du
-diamètre demandé, la proposition affiche les deux.
-
-**Appliquer au plan** ouvre le choix du poste qui recevra le tracé.
-**Retenir au métré** affiche le total à confirmer pour le poste et le plan.
-La longueur en plan utilise l’échelle du lecteur. Une page sans échelle permet
-d’appliquer le tracé et demande un étalonnage avant de retenir la quantité.
-Un scan, des renvois ambigus ou une page avec un périmètre validé restent du
-ressort des outils de métré existants.
-
-Pour retrouver les preuves, sélectionnez le tracé enregistré dans **Mesures à
-la main**, puis ouvrez **Actions → Proposer un tracé de conduite → Revoir les
-preuves du tracé sélectionné**. Le lecteur recherche à nouveau la géométrie
-sur la même copie du PDF.
-
-Le pilote utilise `NEXT_PUBLIC_MERGEONE_PIPE_PROPOSALS=1`. Le lancement sur
-Supabase local l’active par défaut. L’outil WebMCP `proposer_trace_conduite`
-accepte un DN et, facultativement, un réseau. La recherche et les extraits du
-plan restent dans le navigateur.

@@ -176,7 +176,7 @@ export function PipeProposalLayer({ frame, openRef }: { frame: ItemDetailPageFra
     );
     return createPortal(
       <form
-        className="pointer-events-auto absolute z-20 grid gap-2 rounded-lg border bg-background p-3 text-sm shadow-lg"
+        className="pointer-events-auto absolute z-20 grid gap-2 rounded-card border bg-background p-4 text-sm shadow-lg"
         style={{ left: frame.free.x + 8, top: frame.free.y + 8 }}
         onSubmit={(event) => {
           event.preventDefault();
@@ -275,7 +275,7 @@ export function PipeProposalLayer({ frame, openRef }: { frame: ItemDetailPageFra
         <section
           role="region"
           aria-label="Tracé de conduite proposé"
-          className="pointer-events-auto absolute z-20 overflow-auto rounded-lg border bg-background p-3 text-sm text-foreground shadow-lg"
+          className="pointer-events-auto absolute z-20 overflow-auto rounded-card border bg-background p-4 text-sm text-foreground shadow-lg"
           style={{
             left: frame.free.x + 8,
             top: frame.free.y + 8,
