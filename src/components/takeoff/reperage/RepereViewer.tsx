@@ -165,10 +165,9 @@ export function RepereViewer({
               visibility: sheet.ready ? "visible" : "hidden",
             }}
           />
-          <canvas
-            ref={other.canvas}
+          <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-0 top-0 origin-top-left"
+            className="pointer-events-none absolute left-0 top-0 origin-top-left bg-info mix-blend-multiply"
             style={{
               visibility: drawGhost ? "visible" : "hidden",
               width: other.size?.width,
@@ -177,10 +176,11 @@ export function RepereViewer({
                 ? "matrix(" + overlayMatrix(calage, ghost.calage, zoom, 1).join(",") + ")"
                 : undefined,
               opacity: opacity / 100,
-              mixBlendMode: "multiply",
-              filter: "grayscale(1) sepia(1) saturate(7) hue-rotate(155deg)",
             }}
-          />
+          >
+            {/* Screen maps black ink to the tint and preserves white. Multiply leaves the current page visible. */}
+            <canvas ref={other.canvas} className="block h-full w-full mix-blend-screen grayscale" />
+          </div>
           {sheet.ready && size && (
             <svg
               className="absolute inset-0 h-full w-full"
