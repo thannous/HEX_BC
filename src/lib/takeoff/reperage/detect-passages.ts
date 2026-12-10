@@ -33,7 +33,10 @@ function readLabel(text: string, codes: Map<string, string>) {
   const code = fullCode && codes.has(fullCode) ? fullCode : head?.[1];
   const nature = code && (codes.get(code) ?? (isNetworkToken(code) ? code : null));
   const rest = code ? clean.slice(code.length) : "";
-  const number = /^[\s.\-]*([A-Z]?\d{1,5})(?![A-Z\d])/u.exec(rest)?.[1] ?? null;
+  // The register's identifiers: 1 to 6 letters or digits. Without a digit, only a dot delimits one: « EU PVC » and
+  // « EU-EV » carry no number.
+  const id = /^(\s*\.\s*|[\s-]*)([A-Z0-9]{1,6})(?![A-Z\d])/u.exec(rest);
+  const number = id && (id[1].includes(".") || /\d/u.test(id[2])) ? id[2] : null;
   const diameter = /(?:\b(DN)|([Ø⌀]))\s*(\d{1,4})\b/u.exec(clean);
   return {
     nature: nature ?? "?",
@@ -175,13 +178,14 @@ export function detectPassages(
   for (const code of extensions) codes.set(code, code);
   const keep = labelKeep(extraction);
   const labels = labelPageReadable(extraction, extraction)
-    ? labelLines(extraction.texts).map(({ line }) => {
+    ? labelLines(extraction.texts).map(({ line, stack }) => {
         const end = {
           x: line.x + line.width * Math.cos(line.angle),
           y: line.y + line.width * Math.sin(line.angle),
         };
         return {
           line,
+          stack,
           baseline: { x0: line.x, y0: line.y, x1: end.x, y1: end.y },
           parsed: readLabel(line.str, codes),
         };
@@ -198,7 +202,7 @@ export function detectPassages(
     if (!keep(tip)) continue;
     const nearby = [...new Set([...labelIndex.near(tip, 20), ...labelIndex.near(tail, 20)])]
       .map((i) => labels[i])
-      .flatMap(({ line, baseline, parsed }) => {
+      .flatMap(({ line, stack, baseline, parsed }) => {
         const tipGap = distanceToSegment(tip, baseline),
           tailGap = distanceToSegment(tail, baseline);
         const gap = Math.min(tipGap, tailGap);
@@ -218,11 +222,14 @@ export function detectPassages(
             gap,
             inline,
             line,
+            stack,
             parsed,
             byHead: kind === "arrow" && tipGap + 3 < tailGap,
           },
         ];
       })
+      // A stacked label (« EU.3 » above « PVC Ø100 ») is one label: read its joined text, never its lines against it.
+      .filter((l, _, all) => !l.stack || !all.some((o) => o.stack === l.stack && o.line.str.length > l.line.str.length))
       .sort((a, b) => a.gap - b.gap);
     const first = nearby[0];
     const ambiguous = first && nearby.some((l, i) => i > 0 && l.gap <= first.gap + 3 && l.line.str !== first.line.str);

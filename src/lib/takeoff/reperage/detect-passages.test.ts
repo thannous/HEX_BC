@@ -43,6 +43,12 @@ it.each([
   ["VP2", "VP", "2", null],
   ["EV", "EV", null, null],
   ["EP DN 80", "EP", null, "DN 80"],
+  ["CS.AB1", "CS", "AB1", null],
+  ["EU.A1B2", "EU", "A1B2", null],
+  ["EU.123456", "EU", "123456", null],
+  ["EU.A", "EU", "A", null],
+  ["EU PVC", "EU", null, null],
+  ["EU-EV", "EU", null, null],
 ])("lit %s sur une flèche même magenta", (label, nature, number, diameter) => {
   expect(detectPassages(sheet(arrow, label!, 117, 116, "#ff00ff"), frame)).toMatchObject([
     {
@@ -95,6 +101,14 @@ it("reconnaît la pointe triangulaire quand la tige s’arrête au milieu de sa 
   pdf.paths[0].closed = true;
   pdf.texts[0].angle = Math.PI / 4;
   expect(detectPassages(pdf, frame)).toMatchObject([{ nature: "EU", number: "7", point: { x: 100, y: 100 } }]);
+});
+
+it("lit un libellé sur deux lignes comme un seul libellé", () => {
+  const pdf = sheet(arrow, "EU.3", 117, 116);
+  pdf.texts.push({ str: "PVC Ø100", x: 117, y: 123, width: 24, height: 6, angle: 0 });
+  expect(detectPassages(pdf, frame)).toMatchObject([
+    { nature: "EU", number: "3", material: "PVC", diameter: "Ø100", warning: null },
+  ]);
 });
 
 it("lit un code réseau métier et les extensions alphanumériques de la rubrique", () => {
