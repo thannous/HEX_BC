@@ -281,6 +281,8 @@ const KEEP_WITH_NEXT_MAX_PT = RUNNING_CONTENT_PT - 60;
 /** Ligne du récapitulatif (deux lignes de texte au plus, ≈ 39 pt, 43 pour le net), carte (marge et bordure) : majorants. */
 const TOTALS_ROW_PT = 43;
 const TOTALS_CARD_EDGE_PT = 14;
+/** Largeur du montant d'une ligne du récapitulatif par rubrique : majorant (« 999 999 999 999,99 € » en 9,5 pt). */
+const RECAP_AMOUNT_MAX_PT = 110;
 
 const pdfStyles = StyleSheet.create({
   page: { paddingTop: BUSINESS_DOCUMENT_THEME.page.topPaddingPt, paddingBottom: BUSINESS_DOCUMENT_THEME.page.bottomPaddingPt + 8,
@@ -332,7 +334,9 @@ const pdfStyles = StyleSheet.create({
   /** Sous-total d'une rubrique de premier niveau, sous sa dernière rangée. */
   subtotal: { color: colors.brandBlue, fontWeight: 700, borderTop: `1px solid ${colors.brandBlue}` },
   limitHeading: { fontSize: 9.5, fontWeight: 700, color: colors.brandBlue, marginTop: 6, marginBottom: 4 },
-  recapRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderBottom: `1px solid ${colors.border}` },
+  // En haut : un montant étiré à la hauteur d'un long titre ne pourrait pas se couper avec lui.
+  recapRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", paddingVertical: 4,
+    borderBottom: `1px solid ${colors.border}` },
   recapLabel: { flexGrow: 1, flexBasis: 0, paddingRight: 12 },
   pageTitle: { fontSize: 18, lineHeight: 1.25, fontWeight: 700, color: colors.brandBlue, marginBottom: 14 },
   block: { marginBottom: 16 },
@@ -539,8 +543,13 @@ function tableBlocks(rows: MeasuredRow[], rowPadding: number): TableBlock[] {
       if (heightPt + (nextBreaks ? part : next.heightPt) <= KEEP_WITH_NEXT_MAX_PT) presencePt = nextBreaks ? part : KEEP_WITH_NEXT_PT;
       break;
     }
-    // A subtotal never opens a page alone: the row or block above it keeps it on its page (minimal window).
-    if (rows[index + 1]?.subtotal && presencePt === 0) presencePt = KEEP_WITH_NEXT_PT;
+    // Un sous-total n'ouvre jamais une page seul : la rangée ou le bloc au-dessus le garde sur sa page (fenêtre
+    // minimale) ; une rangée qui se coupe lui laisse ses deux dernières lignes (padding bas dans les cellules). Pas de
+    // fenêtre sous une rangée qui, avec le sous-total, dépasse une page neuve : le moteur reculerait jusqu'à l'en-tête
+    // répété et perdrait pied et numéro (`KEEP_WITH_NEXT_MAX_PT`). Limite connue : une première rangée de 51 à 52
+    // lignes posée en haut de page sous le titre de sa rubrique tient entière, et son sous-total passe seul à la page.
+    const subtotal = rows[index + 1]?.subtotal ? rows[index + 1]! : null;
+    if (subtotal && presencePt === 0 && heightPt + subtotal.heightPt <= KEEP_WITH_NEXT_MAX_PT) presencePt = KEEP_WITH_NEXT_PT;
     blocks.push({ rows: block, presencePt });
   }
   return blocks;
@@ -563,12 +572,15 @@ function PdfTable({ model }: { model: OfferPresentation }) {
   });
   const presence = (presencePt: number) => presencePt > 0 ? { minPresenceAhead: presencePt } : {};
   // Une rangée reste entière tant que son majorant tient dans une demi-page ; plus haute, elle se coupe entre deux lignes.
+  // Le padding bas est porté par les cellules : au bord de la rangée, le moteur le couperait seul en bas de page alors
+  // que tout le texte tient, et la rangée suivante (un sous-total) ouvrirait la page sans elle. Dans la cellule, il
+  // suit les deux dernières lignes du texte (veuves).
   const pdfRow = ({ key, row, subtotal, values, heightPt }: MeasuredRow, presencePt = 0) => <View key={key}
-    style={[pdfStyles.row, ...(subtotal ? [pdfStyles.subtotal] : sectionStyle(row)), { paddingVertical: rowPadding }]}
+    style={[pdfStyles.row, ...(subtotal ? [pdfStyles.subtotal] : sectionStyle(row)), { paddingTop: rowPadding }]}
     wrap={heightPt > UNBREAKABLE_MAX_PT}
     {...presence(presencePt)}>
     {values.map((value, index) => <Text key={index} style={{ width: `${widths[index]}%`, paddingHorizontal: 5,
-      paddingLeft: cellPadding(row, index), textAlign: index === 0 ? "left" : "right" }}>{value}</Text>)}
+      paddingLeft: cellPadding(row, index), paddingBottom: rowPadding, textAlign: index === 0 ? "left" : "right" }}>{value}</Text>)}
   </View>;
   return <View>
     {/* Fixed: repeated at the top of every quote page after a break. */}
@@ -585,11 +597,15 @@ function PdfTable({ model }: { model: OfferPresentation }) {
  * du bloc au niveau de la page, pour que sa fenêtre `minPresenceAhead` joue.
  */
 function PdfLimits({ text }: { text: string }) {
+  const blocks = offerLimitBlocks(text);
+  // Un sous-titre garde sous lui le contenu qui le suit ; une suite de sous-titres sans contenu (rubriques vides) ne
+  // s'enchaîne pas en une chaîne de fenêtres plus haute qu'une page (pied et numéro perdus).
+  const keepsNext = (index: number) => blocks[index + 1] !== undefined && blocks[index + 1]!.kind !== "heading";
   return <>
     <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{ESTIMATE_SERVICE_LIMITS_TITLE}</Text>
     <View style={pdfStyles.block}>
-      {offerLimitBlocks(text).map((entry, index) => entry.kind === "heading"
-        ? <Text key={index} style={pdfStyles.limitHeading} minPresenceAhead={KEEP_WITH_NEXT_PT}>{entry.text}</Text>
+      {blocks.map((entry, index) => entry.kind === "heading"
+        ? <Text key={index} style={pdfStyles.limitHeading} {...(keepsNext(index) ? { minPresenceAhead: KEEP_WITH_NEXT_PT } : {})}>{entry.text}</Text>
         : entry.kind === "bullet"
           ? <View key={index} style={pdfStyles.bullet}><Text style={pdfStyles.bulletMark}>•</Text><Text style={pdfStyles.bulletText}>{entry.text}</Text></View>
           : <Text key={index} style={pdfStyles.paragraph}>{entry.text}</Text>)}
@@ -604,16 +620,20 @@ function PdfLimits({ text }: { text: string }) {
  * arrondis restent au récapitulatif financier.
  */
 function PdfRubricRecap({ model }: { model: OfferPresentation }) {
-  const { contract: c, layout } = model;
-  if (!layout.showSectionSubtotals || layout.detailLevel === 1) return null;
-  const rubrics = visibleRows(model).filter((row) => closesWithSubtotal(row, model));
+  const c = model.contract;
+  // Les rubriques que le tableau ferme par un sous-total : une rubrique vide n'en a pas et n'est pas reprise, ni aucune
+  // sans montants de rubrique ou détaillée au premier niveau seulement.
+  const rubrics = tableEntries(model).filter((entry) => entry.subtotal).map((entry) => entry.row);
   if (rubrics.length < 2) return null;
   // Le titre tel que le tableau l'imprime, numéro compris quand la mise en page numérote.
   const label = (row: CommercialRow) => pdfText(rowValues(row, model)[0]!);
+  // Revue de 366bef7e0 : une rangée reste entière tant que son majorant tient dans une demi-page, sinon elle se coupe.
+  const breaks = (row: CommercialRow) =>
+    maxPdfTextLines(label(row), CONTENT_WIDTH_PT - RECAP_AMOUNT_MAX_PT - 12, 9.5) * PAGE_LINE_PT + 9 > UNBREAKABLE_MAX_PT;
   return <>
     <Text style={pdfStyles.blockTitle} minPresenceAhead={KEEP_WITH_NEXT_PT}>{ESTIMATE_RUBRIC_RECAP_TITLE}</Text>
     <View style={pdfStyles.block}>
-      {rubrics.map((row) => <View key={row.id} style={pdfStyles.recapRow} wrap={false}>
+      {rubrics.map((row) => <View key={row.id} style={pdfStyles.recapRow} wrap={breaks(row)}>
         <Text style={pdfStyles.recapLabel}>{label(row)}</Text>
         <Text>{pdfText(formatCurrency(row.saleHtCents, c.version.currency))}</Text>
       </View>)}

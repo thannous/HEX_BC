@@ -31,11 +31,20 @@ describe("offer limits recall", () => {
     expect(isRecalledInLimits(null, "Réseaux")).toBe(false);
   });
 
+  it("matches whole words only, outside the rubric subtitles", () => {
+    // « Dépose » does not cite « Pose » ; « Pose » alone, or followed by punctuation, does.
+    expect(isRecalledInLimits("Non compris\n- Dépose des appareils", "Pose")).toBe(false);
+    expect(isRecalledInLimits("Non compris\n- Pose, raccordement", "Pose")).toBe(true);
+    // The « Non compris » subtitle does not cite a line titled « Compris » ; the same words in a bullet do.
+    expect(isRecalledInLimits("Conditions\nNon compris :\n- Fosse", "Compris")).toBe(false);
+    expect(isRecalledInLimits("Non compris\n- Non compris dans le lot", "Compris")).toBe(true);
+  });
+
   const line = (title: string, statusLabel = "Hors lot"): ExclusionRecallLine => ({ id: title, title, statusLabel });
 
   it("opens « Non compris » at the end of the text, or starts the text with it", () => {
     expect(planExclusionRecall("Prix ferme.\n\n", [line("Fosse"), line("Dallage", "Pour mémoire")]))
-      .toEqual({ text: "Prix ferme.\n\nNon compris\n- Fosse (Hors lot)\n- Dallage (Pour mémoire)", missing: [line("Fosse"), line("Dallage", "Pour mémoire")], overflow: 0 });
+      .toEqual({ text: "Prix ferme.\n\nNon compris\n- Fosse (Hors lot)\n- Dallage (Pour mémoire)\n\n", missing: [line("Fosse"), line("Dallage", "Pour mémoire")], overflow: 0 });
     expect(planExclusionRecall("", [line("Fosse")]).text).toBe("Non compris\n- Fosse (Hors lot)");
   });
 
@@ -45,6 +54,18 @@ describe("offer limits recall", () => {
       .toBe("Conditions\n- Prix ferme\nNon compris :\n- Compte prorata\n- Fosse (Hors lot)\n- Dallage (Hors lot)\n\nCompris\n- Essais");
     const done = planExclusionRecall(text, [line("Fosse")]);
     expect(done).toEqual({ text, missing: [], overflow: 0 });
+  });
+
+  it("keeps the original text around the insertion: its line breaks and its trailing blank lines", () => {
+    expect(planExclusionRecall("Non compris\r\n- Prorata\r\n\r\nCompris\r\n- Essais\r\n\r\n", [line("Fosse")]).text)
+      .toBe("Non compris\r\n- Prorata\r\n- Fosse (Hors lot)\r\n\r\nCompris\r\n- Essais\r\n\r\n");
+    expect(planExclusionRecall("Prix ferme.\r\n", [line("Fosse")]).text).toBe("Prix ferme.\r\n\r\nNon compris\r\n- Fosse (Hors lot)\r\n");
+  });
+
+  it("writes one bullet for lines with the same title and status, untitled lines included", () => {
+    const plan = planExclusionRecall("", [line("Fosse"), line(" FOSSE "), line("Fosse", "Pour mémoire"), line("Sans titre"), line("Sans titre")]);
+    expect(plan.text).toBe("Non compris\n- Fosse (Hors lot)\n- Fosse (Pour mémoire)\n- Sans titre (Hors lot)");
+    expect(plan.missing.map((entry) => entry.title)).toEqual(["Fosse", "Fosse", "Sans titre"]);
   });
 
   it("inserts nothing when the recall does not fit in the limits, and says by how much", () => {

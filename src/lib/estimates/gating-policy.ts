@@ -168,9 +168,9 @@ export const ESTIMATE_GATING_FLAG_META: Record<
       "Ces lignes « Pour mémoire » ou « Hors lot » restent dans leur rubrique, mais le texte « Précisions et limites de prestation » ne les cite pas. Rappelez-les sous « Non compris » (bouton « Rappeler les lignes PM, NC et HL » des précisions), ou envoyez sans si la mention sur la ligne suffit.",
   },
   designation_repeats_unit: {
-    label: "Unité répétée dans la désignation",
+    label: "Unité dans la désignation",
     description:
-      "La désignation de ces lignes se termine par une unité (« (ml) », « le ml », « (forfait) »…) alors que la colonne Unité l'imprime déjà. Retirez-la de la désignation pour que le client ne la lise qu'une fois.",
+      "La désignation de ces lignes se termine par une unité (« (ml) », « le ml », « (forfait) »…). Vérifiez la colonne Unité de la ligne, puis retirez l'unité de la désignation pour que le client ne la lise qu'une fois.",
   },
   takeoff_hypothesis_without_mention: {
     label: "Quantités sur hypothèse sans mention",

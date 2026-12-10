@@ -392,6 +392,68 @@ describe("captured commercial company — real HTML/PDF integration before rende
   }
   const lines = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index + 1}`);
 
+  // Review of the rubric subtotals, finding 2: a long last designation keeps its last lines with the subtotal. 41 lines
+  // after 6 rows fit with the row's bottom padding hanging over the page edge (the engine cut that padding alone); 53
+  // lines is the reviewed case. Known limit: a single 51–52-line first row at a page top, whose rubric title, row and
+  // subtotal cannot move together to a new page, still leaves the subtotal on the next page.
+  it("keeps the last lines of a long breaking designation with the rubric subtotal", async () => {
+    for (const [count, fillerCount] of [[36, 0], [41, 6], [46, 20], [53, 0], [53, 6], [56, 0], [60, 20]] as const) {
+      const contract = captured();
+      const filler = captured().rows[0]!;
+      const lot = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+      contract.rows = [
+        { kind: "section", id: lot, parentId: null, position: 0, depth: 0, number: "1", title: "CAPTURED LOT", saleHtCents: 15000 },
+        ...Array.from({ length: fillerCount }, (_, index) => ({ ...filler, id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`,
+          parentId: lot, depth: 1, position: index, title: `CAPTURED FILLER ${index + 1}` })),
+        { ...filler, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: lot, depth: 1, position: fillerCount,
+          title: lines("LAST", count).join("\n") },
+      ] as ClientContract1["rows"];
+      const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+      const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+      expectChromeOnEveryPage(pages);
+      const subtotal = pages.findIndex((page) => page.includes("Sous-total 1 CAPTURED LOT"));
+      expect(pages[subtotal], `${count} lines after ${fillerCount} rows`).toContain(`LAST-${count} `);
+    }
+  }, 60_000);
+
+  // Review of the limits subtitles, finding 3: a run of empty rubrics (subtitles only) paginates like plain text.
+  it("paginates a run of consecutive limits subtitles without blowing up", async () => {
+    const contract = captured();
+    contract.exclusions = [...Array.from({ length: 80 }, (_, index) => ["Conditions", "Compris", "Non compris"][index % 3]), "- CAPTURED LAST BULLET"].join("\n");
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expectChromeOnEveryPage(pages);
+    expect(pages.length).toBeLessThanOrEqual(6);
+    const text = pages.join(" ");
+    expect(text).toMatch(/(?<!Non )Compris • CAPTURED LAST BULLET/u);
+    expect(text).toContain("Bon pour accord du client");
+  }, 20_000);
+
+  // Review of the rubric recap, findings 1 and 4: a 79-line rubric title continues on the next page; an empty rubric is left out.
+  it("breaks a long recap row without losing a line and leaves empty rubrics out of the recap", async () => {
+    const contract = captured();
+    const line = captured().rows[0]!;
+    const ids = ["cccccccc-cccc-4ccc-8ccc-cccccccccccc", "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "ffffffff-ffff-4fff-8fff-ffffffffffff"];
+    contract.rows = [
+      { kind: "section", id: ids[0], parentId: null, position: 0, depth: 0, number: "1", title: lines("RECAP", 79).join("\n"), saleHtCents: 15000 },
+      { ...line, parentId: ids[0], depth: 1 },
+      { kind: "section", id: ids[1], parentId: null, position: 1, depth: 0, number: "2", title: "CAPTURED EMPTY LOT", saleHtCents: 0 },
+      { kind: "section", id: ids[2], parentId: null, position: 2, depth: 0, number: "3", title: "CAPTURED LOT C", saleHtCents: 4000 },
+      { ...line, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", parentId: ids[2], depth: 1, title: "CAPTURED LINE C", quantity: 1,
+        unitSaleHtCents: 4000, saleHtCents: 4000 },
+    ] as ClientContract1["rows"];
+    contract.totals = { saleHtCents: 19000, taxCents: 3800, calculatedTtcCents: 22800, payableTtcCents: 22800, roundingAdjustmentCents: 0 };
+    const input: Props = { contract, layout: { ...layout(), includeTerms: false }, terms: null };
+    const pages = await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null })));
+    expectChromeOnEveryPage(pages);
+    const start = pages.findIndex((page) => page.includes("Récapitulatif par rubrique"));
+    const recap = pages.slice(start).join(" ");
+    const recapText = recap.slice(recap.indexOf("Récapitulatif par rubrique"), recap.indexOf("Récapitulatif financier"));
+    for (const entry of lines("RECAP", 79)) expect(recapText.split(" ")).toContain(entry);
+    expect(recapText).toMatch(/3 CAPTURED LOT C 40,00\s*€/u);
+    expect(recapText).not.toContain("CAPTURED EMPTY LOT");
+  }, 20_000);
+
   it("splits 35-line section and child titles, and a row taller than a page, without losing a line", async () => {
     const contract = captured();
     const filler = captured().rows[0]!;
