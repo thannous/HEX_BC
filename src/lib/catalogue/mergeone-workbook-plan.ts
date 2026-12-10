@@ -669,8 +669,13 @@ function planTariffs(
     if (existing && productId && supplier && (existing.product_id !== productId || existing.supplier_id !== supplier.id)) {
       errors.push("Le fournisseur et l’article d’un tarif existant ne se modifient pas : laissez l’ID vide pour créer un autre tarif.");
     }
-    if (existing && sku && (existing.supplier_sku ?? "").toLocaleLowerCase("fr-FR") !== sku.toLocaleLowerCase("fr-FR")) {
-      errors.push(`La référence fournisseur d’un tarif existant ne se modifie pas par le classeur (enregistrée : « ${existing.supplier_sku ?? ""} »).`);
+    if (existing && sku) {
+      const item = supplierItems.get(JSON.stringify([existing.product_id, existing.supplier_id]));
+      // supplier_prices_page exports the tariff's nonblank SKU first, then its supplier item's SKU.
+      const exportedSku = existing.supplier_sku?.trim() || item?.supplier_sku?.trim() || "";
+      if (exportedSku.toLocaleLowerCase("fr-FR") !== sku.toLocaleLowerCase("fr-FR")) {
+        errors.push(`La référence fournisseur d’un tarif existant ne se modifie pas par le classeur (enregistrée : « ${exportedSku} »).`);
+      }
     }
 
     if (errors.length > 0 || !productId || !supplier || unitPrice === null || !unit || !validFrom || !validTo) {

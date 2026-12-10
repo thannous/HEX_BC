@@ -282,7 +282,6 @@ export function planKitSheets(
       const idText = cellText(read.raw("id"));
       const code = read.text("code", 100);
       const name = read.required("name", 255);
-      const unit = read.required("unit", 50);
       const description = read.text("description", 2000);
       const archived = read.yesNo("archived");
       const errors = read.errors;
@@ -303,6 +302,7 @@ export function planKitSheets(
         if (matches.length > 1) errors.push(`Plusieurs ouvrages portent le code « ${code} » : renseignez l’ID MergeOne de celui à modifier.`);
         existing = matches.length === 1 ? matches[0] : null;
       }
+      const unit = existing?.unit === "" ? read.text("unit", 50) : read.required("unit", 50);
       if (existing) {
         const earlier = seenIds.get(existing.id);
         if (earlier !== undefined) errors.push(`Cet ouvrage figure déjà ligne ${earlier}.`);
@@ -331,7 +331,7 @@ export function planKitSheets(
         { header: read.header("unit"), before: existing.unit, after: unit ?? "" },
         { header: read.header("description"), before: existing.description ?? "", after: description ?? "" },
       ]) : [];
-      const inError = errors.length > 0 || !name || !unit;
+      const inError = errors.length > 0;
       const target: KitTarget = {
         key: existing ? `id:${existing.id}` : `row:${line.row}`,
         id: existing?.id ?? newId(),
@@ -466,6 +466,7 @@ export function planKitSheets(
       const costType = lineTypeText ? LINE_TYPE_BY_LABEL.get(workbookKey(lineTypeText)) : current?.cost_type as KitLineCostType | undefined;
       if (lineTypeText && !costType) errors.push(`« ${read.header("line_type")} » attend : ${Object.values(KIT_LINE_TYPES).join(", ")}.`);
       if (!lineTypeText) errors.push(`« ${read.header("line_type")} » est obligatoire.`);
+      const currentProduct = current?.product_id ? snapshot.productsById.get(current.product_id) : undefined;
       let product: { id: string; designation: string; unit_price_cents: number } | null = null;
       if (productReference) {
         const key = normalizedReference(productReference);
@@ -480,6 +481,9 @@ export function planKitSheets(
           };
         } else errors.push(`Article inconnu : « ${productReference} ». Ajoutez-le dans l’onglet Articles.`);
         if (costType === "labor") errors.push("Une ligne de main-d’œuvre ne se lie pas à un article : videz « Référence article ».");
+      } else if (currentProduct && !currentProduct.reference?.trim() && costType !== "labor" && unitCostParsed.ok && unitCostParsed.value === null) {
+        // A linked article without a reference exports both the reference and the free-line cost as empty cells.
+        product = currentProduct;
       }
       if (!unitCostParsed.ok) errors.push(`« ${read.header("unit_cost")} » n’est pas un montant en euros à deux décimales au plus (ex. 1,90).`);
       const unitCost = unitCostParsed.ok ? unitCostParsed.value : null;
@@ -487,7 +491,7 @@ export function planKitSheets(
       if (productReference && unitCost !== null) {
         errors.push("Le coût d’une ligne liée à un article est son prix de référence : videz « Coût unitaire HT ».");
       }
-      if (!productReference && !titleText) errors.push(`« ${read.header("title")} » est obligatoire pour une ligne sans article.`);
+      if (!productReference && !product && !titleText) errors.push(`« ${read.header("title")} » est obligatoire pour une ligne sans article.`);
       if (!current && quantity === null && cellText(read.raw("quantity")) === "") {
         errors.push(`« ${read.header("quantity")} » est obligatoire.`);
       }
@@ -536,13 +540,10 @@ export function planKitSheets(
         continue;
       }
 
-      const currentReference = current.product_id
-        ? snapshot.productsById.get(current.product_id)?.reference ?? ""
-        : "";
       const currentRole = current.labor_role_id ? roleNames.get(current.labor_role_id) ?? "" : "";
       const changes = diff([
         { header: read.header("line_type"), before: lineTypeLabel(current.cost_type), after: lineTypeLabel(costType) },
-        { header: read.header("product_reference"), before: currentReference, after: productReference ?? "" },
+        { header: read.header("product_reference"), before: currentProduct?.reference?.trim() ?? "", after: productReference ?? "" },
         { header: read.header("title"), before: current.title, after: title },
         { header: read.header("quantity"), before: displayQuantity(current.default_quantity === null ? null : Number(current.default_quantity)), after: displayQuantity(quantity) },
         { header: read.header("unit"), before: current.unit ?? "", after: unit ?? "" },

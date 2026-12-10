@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { kitLineExportRow, tariffExportRow } from "@/lib/catalogue/mergeone-workbook-export-server";
+import { kitExportRow, kitLineExportRow, tariffExportRow } from "@/lib/catalogue/mergeone-workbook-export-server";
 import { readMergeOneWorkbook } from "@/lib/catalogue/mergeone-workbook-read";
 import { planCatalogueSheets, type PlanSnapshot } from "@/lib/catalogue/mergeone-workbook-plan";
 import { planKitSheets, type KitPlanSnapshot } from "@/lib/catalogue/mergeone-workbook-plan-kits";
-import { writeMergeOneWorkbook } from "@/lib/catalogue/mergeone-workbook-write";
+import { writeMergeOneWorkbook, type MergeOneWorkbookContent } from "@/lib/catalogue/mergeone-workbook-write";
 import { EMPTY_ARTICLE_LAYING, SAMPLE_IDS, sampleWorkbookContent } from "@/lib/catalogue/mergeone-workbook.test-fixtures";
 
 /**
@@ -61,6 +61,17 @@ const kits: KitPlanSnapshot = {
   productsById: new Map([[SAMPLE_IDS.article, { id: SAMPLE_IDS.article, reference: "DEMO-TUBE-20", designation: "Tube démo Ø20", unit: "ml", unit_price_cents: 190 }]]),
 };
 
+async function reimport(content: MergeOneWorkbookContent, catalogueSnapshot = catalogue, kitSnapshot = kits) {
+  const bytes = await writeMergeOneWorkbook(content);
+  const file = await readMergeOneWorkbook(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  if (file.format !== "mergeone") throw new Error(`format ${file.format}`);
+  expect(file.issues).toEqual([]);
+  const newId = () => { throw new Error("nothing is created"); };
+  const plan = planCatalogueSheets({ articles: file.sheets.articles, tariffs: file.sheets.tariffs }, catalogueSnapshot, newId);
+  const kitPlan = planKitSheets({ kits: file.sheets.kits, kitLines: file.sheets.kitLines }, kitSnapshot, plan, catalogueSnapshot, newId);
+  return { plan, kitPlan };
+}
+
 describe("MergeOne workbook round trip", () => {
   it("re-imports an untouched export without any change or error", async () => {
     const content = sampleWorkbookContent();
@@ -70,14 +81,7 @@ describe("MergeOne workbook round trip", () => {
       supplier_reference: offer.supplier_sku, validity_state: "current" })];
     content.rows.kitLines = kits.items.map((item) => kitLineExportRow({ ...kits.kits[0], ds_cents: 1234 }, item,
       item.product_id ? catalogue.products[0].reference : null, item.labor_role_id ? kits.laborRoles[0].name : null));
-    const bytes = await writeMergeOneWorkbook(content);
-    const file = await readMergeOneWorkbook(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
-    if (file.format !== "mergeone") throw new Error(`format ${file.format}`);
-    expect(file.issues).toEqual([]);
-
-    const newId = () => { throw new Error("nothing is created"); };
-    const plan = planCatalogueSheets({ articles: file.sheets.articles, tariffs: file.sheets.tariffs }, catalogue, newId);
-    const kitPlan = planKitSheets({ kits: file.sheets.kits, kitLines: file.sheets.kitLines }, kits, plan, catalogue, newId);
+    const { plan, kitPlan } = await reimport(content);
 
     expect([...plan.sheets, ...kitPlan.sheets].map((sheet) => [sheet.name, sheet.counts, sheet.rows])).toEqual([
       ["Articles", { created: 0, updated: 0, unchanged: 2, errors: 0 }, []],
@@ -86,5 +90,60 @@ describe("MergeOne workbook round trip", () => {
       ["Lignes de kit", { created: 0, updated: 0, unchanged: 2, errors: 0 }, []],
     ]);
     expect([plan.products, plan.price_creates, plan.price_updates, kitPlan.kits]).toEqual([[], [], [], []]);
+  });
+
+  it("keeps the article and its 1.90 € price on a kit line exported without an article reference", async () => {
+    const product = { ...catalogue.products[0], reference: null };
+    const catalogueSnapshot = { ...catalogue, products: [product] };
+    const kitSnapshot = { ...kits, productsById: new Map([[product.id, product]]) };
+    const content = sampleWorkbookContent();
+    const line = kitLineExportRow({ ...kits.kits[0], ds_cents: 190 }, kits.items[0], product.reference, null);
+    expect([line.product_reference, line.unit_cost]).toEqual([null, null]);
+    content.rows = { kitLines: [line] };
+
+    const { kitPlan } = await reimport(content, catalogueSnapshot, kitSnapshot);
+    expect(kitPlan.kits).toEqual([]);
+    expect(kitPlan.sheets.find((sheet) => sheet.sheet === "kitLines")).toMatchObject({
+      counts: { created: 0, updated: 0, unchanged: 1, errors: 0 }, rows: [],
+    });
+
+    content.rows = { kitLines: [{ ...line, quantity: 2 }] };
+    const changed = await reimport(content, catalogueSnapshot, kitSnapshot);
+    expect(changed.kitPlan.kits[0].items[0]).toMatchObject({
+      product_id: product.id, unit_cost_ht_cents: 190, default_quantity: 2,
+    });
+
+    content.rows = { kitLines: [{ ...line, unit_cost: 0 }] };
+    const free = await reimport(content, catalogueSnapshot, kitSnapshot);
+    expect(free.kitPlan.kits[0].items[0]).toMatchObject({ product_id: null, unit_cost_ht_cents: 0 });
+  });
+
+  it("re-imports a kit whose stored unit is empty", async () => {
+    const kit = { ...kits.kits[0], unit: "" };
+    const content = sampleWorkbookContent();
+    content.rows = { kits: [kitExportRow({ ...kit, ds_cents: 190 })] };
+    const { kitPlan } = await reimport(content, catalogue, { ...kits, kits: [kit] });
+    expect(kitPlan.sheets.find((sheet) => sheet.sheet === "kits")).toMatchObject({
+      counts: { created: 0, updated: 0, unchanged: 1, errors: 0 }, rows: [],
+    });
+    expect(kitPlan.kits).toEqual([]);
+  });
+
+  it.each([
+    [null, "CT-20"],
+    ["  OFFRE-20  ", "OFFRE-20"],
+  ])("re-imports tariff reference %s exported as %s", async (tariffSku, exportedSku) => {
+    const price = { ...catalogue.prices[0], supplier_sku: tariffSku };
+    const supplierItem = { ...catalogue.supplierItems[0], supplier_sku: "CT-20" };
+    const content = sampleWorkbookContent();
+    content.rows = { tariffs: [tariffExportRow({
+      ...price, supplier_name: catalogue.suppliers[0].name, product_reference: catalogue.products[0].reference,
+      product_name: catalogue.products[0].designation, supplier_reference: exportedSku, validity_state: "current",
+    })] };
+    const { plan } = await reimport(content, { ...catalogue, prices: [price], supplierItems: [supplierItem] });
+    expect(plan.sheets.find((sheet) => sheet.sheet === "tariffs")).toMatchObject({
+      counts: { created: 0, updated: 0, unchanged: 1, errors: 0 }, rows: [],
+    });
+    expect([plan.price_creates, plan.price_updates]).toEqual([[], []]);
   });
 });

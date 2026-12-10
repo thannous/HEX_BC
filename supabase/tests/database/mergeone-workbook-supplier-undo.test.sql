@@ -15,10 +15,14 @@ create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
-insert into auth.users (id, email, raw_user_meta_data) values ('c4b90000-0000-4000-8000-000000000001', 'workbook-undo@example.test', '{}');
-update public.tenant_memberships set is_default = false where user_id = 'c4b90000-0000-4000-8000-000000000001';
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('c4b90000-0000-4000-8000-000000000001', 'workbook-undo@example.test', '{}'),
+  ('c4b90000-0000-4000-8000-000000000002', 'workbook-collegue@example.test', '{}');
+update public.tenant_memberships set is_default = false where user_id in
+  ('c4b90000-0000-4000-8000-000000000001', 'c4b90000-0000-4000-8000-000000000002');
 insert into public.tenant_memberships (user_id, tenant_id, role, is_default) values
-  ('c4b90000-0000-4000-8000-000000000001', 'c4b90000-0000-4000-8000-000000000010', 'admin', true);
+  ('c4b90000-0000-4000-8000-000000000001', 'c4b90000-0000-4000-8000-000000000010', 'admin', true),
+  ('c4b90000-0000-4000-8000-000000000002', 'c4b90000-0000-4000-8000-000000000010', 'engineer', true);
 select dblink_connect('editor', format('host=%s port=%s dbname=%s user=postgres password=postgres',
   trim(split_part(current_setting('unix_socket_directories'), ',', 1)), current_setting('port'), current_database()));
 select dblink_exec('editor', $$begin; update public.supplier_catalog_items set product_url = 'https://example.test/collegue'
@@ -35,6 +39,10 @@ select throws_ok($$select public.start_mergeone_workbook_import(public.current_t
 reset role;
 select dblink_exec('editor', 'commit');
 select dblink_disconnect('editor');
+-- A tariff already on the inactive reference is allowed to remain when undo restores that state.
+insert into public.supplier_pricebook (tenant_id, supplier_catalog_item_id, supplier_id, product_id, unit_price_cents, valid_from, valid_to)
+values ('c4b90000-0000-4000-8000-000000000010', 'c4b90000-0000-4000-8000-000000000040',
+  'c4b90000-0000-4000-8000-000000000020', 'c4b90000-0000-4000-8000-000000000030', 800, '2026-10-01', '2027-03-01');
 set local role authenticated;
 create temporary table imported as select (public.import_mergeone_workbook_batch(public.current_tenant_id(), pg_temp.workbook())->>'batch_id')::uuid as id;
 reset role;
@@ -61,10 +69,25 @@ update public.supplier_catalog_items set is_active = true, product_url = 'https:
 where id = 'c4b90000-0000-4000-8000-000000000040';
 set local session_replication_role = origin;
 set local role authenticated;
+set local request.jwt.claim.sub = 'c4b90000-0000-4000-8000-000000000002';
+select is(public.bulk_create_supplier_prices(jsonb_set(pg_temp.workbook()->'price_creates', '{0,min_quantity}', '2'), public.current_tenant_id()),
+  1, 'a colleague adds a second offer on the reactivated reference');
+set local request.jwt.claim.sub = 'c4b90000-0000-4000-8000-000000000001';
+create temporary table undo_with_later_price as select public.undo_mergeone_workbook_batch(id) as result from imported;
+select is((select result->>'status' from undo_with_later_price), 'blocked', 'undo cannot hide a tariff added since reactivation');
+select is((select result#>'{blockers,0,reasons}' from undo_with_later_price), '["supplier_data_added"]'::jsonb, 'undo identifies the later tariff');
+select is((select count(*)::integer from public.kit_line_valid_tariffs(public.current_tenant_id(),
+  'c4b90000-0000-4000-8000-000000000030', 'ml', 'EUR', '2026-12-10')), 2,
+  'the imported offer and the colleague''s offer remain eligible for a kit line');
+reset role;
+delete from public.supplier_pricebook where supplier_catalog_item_id = 'c4b90000-0000-4000-8000-000000000040' and min_quantity = 2;
+set local role authenticated;
 select is((select public.undo_mergeone_workbook_batch(id)->>'status' from imported), 'done', 'a later URL edit allows undoing the reactivation');
 reset role;
 select results_eq($$select is_active, supplier_sku, product_url from public.supplier_catalog_items where id = 'c4b90000-0000-4000-8000-000000000040'$$,
   $$values (false, null::text, 'https://example.test/nouvelle'::text)$$, 'undo preserves the latest URL');
+select results_eq($$select unit_price_cents from public.supplier_pricebook where supplier_catalog_item_id = 'c4b90000-0000-4000-8000-000000000040'$$,
+  $$values (800)$$, 'only the tariff present before reactivation remains after undo');
 select * from finish();
 rollback;
 

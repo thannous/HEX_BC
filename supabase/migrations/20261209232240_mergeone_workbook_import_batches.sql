@@ -7,12 +7,13 @@
 -- template_changes (no new table, no new column):
 --   template_counts  {created_products, updated_products, created_prices, updated_prices, created_kits, updated_kits};
 --   template_changes {products: [{id, created, updated_at, before}], prices: [{id, created, updated_at, before}],
---                     supplier_items: [{id, created, updated_at, before, after}], kits: [{id, created, updated_at, before}]}.
+--                     supplier_items: [{id, created, updated_at, before, after, prior_price_ids?}], kits: [{id, created, updated_at, before}]}.
 --   updated_at is the row's value right after the import; before is what the import overwrote: an article's
 --   designation, family, type, material, grade, dimensions, standard, unit and state; a tariff's price, unit,
 --   currency, minimum quantity, validity, comment and state; a kit's name, code, unit, description and, when its
 --   composition was rewritten, its lines and sub-ouvrages. On an existing supplier reference the journal holds
---   before and after values for each changed field among is_active, supplier_sku and product_url.
+--   before and after values for each changed field among is_active, supplier_sku and product_url. For a reactivation
+--   it also records the IDs of tariffs that were already attached while the reference was inactive.
 --   An article's reference price is never written on an existing article (see apply below): it has no before.
 --
 -- Write path. public.import_mergeone_workbook_batch (security invoker) runs, in one transaction:
@@ -80,7 +81,7 @@ comment on column public.catalogue_import_batches.template_changes is
 -- ---------------------------------------------------------------------------
 -- 2. Recording an import.
 -- ---------------------------------------------------------------------------
-create function public.start_mergeone_workbook_import(p_tenant_id uuid, p_source_name text, p_payload jsonb)
+create or replace function public.start_mergeone_workbook_import(p_tenant_id uuid, p_source_name text, p_payload jsonb)
 returns uuid
 language plpgsql
 security definer
@@ -257,7 +258,7 @@ grant execute on function public.start_mergeone_workbook_import(uuid, text, json
 comment on function public.start_mergeone_workbook_import(uuid, text, jsonb) is
   'Called by public.import_mergeone_workbook_batch before public.apply_mergeone_workbook: an admin or an engineer of the active company (CATALOGUE_IMPORT_EDITORS_ONLY) opens a MergeOne workbook batch, holding the template lock (TEMPLATE_IMPORT_BUSY), and records the current values of the rows the import will overwrite. Refuses a row of another company, unknown or not at the previewed version, or a new id already taken (MERGEONE_WORKBOOK_CHANGED).';
 
-create function public.apply_mergeone_workbook(p_tenant_id uuid, p_payload jsonb)
+create or replace function public.apply_mergeone_workbook(p_tenant_id uuid, p_payload jsonb)
 returns jsonb
 language plpgsql
 security invoker
@@ -450,7 +451,7 @@ grant execute on function public.apply_mergeone_workbook(uuid, jsonb) to authent
 comment on function public.apply_mergeone_workbook(uuid, jsonb) is
   'Writes a MergeOne workbook payload {products, price_creates, price_updates, kits} in the active company, as the member (row policies apply). An existing article keeps its reference price. Refuses any count mismatch (MERGEONE_WORKBOOK_CHANGED). Called by public.import_mergeone_workbook_batch.';
 
-create function public.finish_mergeone_workbook_import(p_batch_id uuid)
+create or replace function public.finish_mergeone_workbook_import(p_batch_id uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -532,7 +533,14 @@ begin
       coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', p.id, 'created', true, 'updated_at', p.updated_at, 'before', null) order by p.id) from created_prices as p), '[]')
       || coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', p.id, 'created', false, 'updated_at', p.updated_at, 'before', p.before) order by p.id) from updated_prices as p), '[]'),
     'supplier_items', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
-        'id', i.id, 'created', i.created, 'updated_at', i.updated_at, 'before', i.before, 'after', i.after) order by i.id)
+        'id', i.id, 'created', i.created, 'updated_at', i.updated_at, 'before', i.before, 'after', i.after)
+        -- The reference has been locked since its before-image. All tariffs except our creations predate this import.
+        || case when i.before @> '{"is_active":false}' then pg_catalog.jsonb_build_object('prior_price_ids', array(
+          select price.id from public.supplier_pricebook as price
+          where price.tenant_id = batch.tenant_id and price.supplier_catalog_item_id = i.id
+            and price.id not in (select created.id from created_prices as created)
+          order by price.id
+        )) else '{}'::jsonb end order by i.id)
       from items as i), '[]'),
     'kits',
       coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', k.id, 'created', true, 'updated_at', k.updated_at, 'before', null) order by k.id) from created_kits as k), '[]')
@@ -562,7 +570,7 @@ grant execute on function public.finish_mergeone_workbook_import(uuid) to authen
 comment on function public.finish_mergeone_workbook_import(uuid) is
   'Called by public.import_mergeone_workbook_batch after public.apply_mergeone_workbook: records, on the batch the same transaction started (MERGEONE_WORKBOOK_BATCH_NOT_RECORDING otherwise), the rows the import created or changed, as the database holds them, and the counts. Returns the counts and batch_id.';
 
-create function public.import_mergeone_workbook_batch(p_tenant_id uuid, p_payload jsonb, p_source_name text default null)
+create or replace function public.import_mergeone_workbook_batch(p_tenant_id uuid, p_payload jsonb, p_source_name text default null)
 returns jsonb
 language plpgsql
 security invoker
@@ -586,7 +594,7 @@ comment on function public.import_mergeone_workbook_batch(uuid, jsonb, text) is
 -- ---------------------------------------------------------------------------
 -- 3. Undoing it, all or nothing.
 -- ---------------------------------------------------------------------------
-create function public.undo_mergeone_workbook_batch(p_batch_id uuid)
+create or replace function public.undo_mergeone_workbook_batch(p_batch_id uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -662,7 +670,7 @@ begin
       as e(id uuid, created boolean, updated_at timestamptz, before jsonb)
   ), recorded_items as (
     select * from pg_catalog.jsonb_to_recordset(batch.template_changes->'supplier_items')
-      as e(id uuid, created boolean, updated_at timestamptz, before jsonb, after jsonb)
+      as e(id uuid, created boolean, updated_at timestamptz, before jsonb, after jsonb, prior_price_ids uuid[])
   ), recorded_kits as (
     select * from pg_catalog.jsonb_to_recordset(batch.template_changes->'kits')
       as e(id uuid, created boolean, updated_at timestamptz, before jsonb)
@@ -735,9 +743,11 @@ begin
         -- Earlier journals have no after-image to distinguish the import's fields from a colleague's edits.
         else not (pg_catalog.to_jsonb(item) @> coalesce(recorded.after, recorded.before)) end
       union all
-      select 'supplier_data_added' where recorded.created and exists (
+      select 'supplier_data_added' where (recorded.created or (item.is_active and recorded.before @> '{"is_active":false}')) and exists (
         select 1 from public.supplier_pricebook as price
-        where price.supplier_catalog_item_id = item.id and price.id not in (select recorded_prices.id from recorded_prices)
+        where price.tenant_id = active_tenant_id and price.supplier_catalog_item_id = item.id
+          and price.id not in (select recorded_prices.id from recorded_prices where recorded_prices.created)
+          and price.id <> all(coalesce(recorded.prior_price_ids, '{}'::uuid[]))
       )
     ) as reason
   ), kit_reasons as (
@@ -892,17 +902,16 @@ comment on function public.undo_mergeone_workbook_batch(uuid) is
 do $workbook_undo$
 declare
   definition text;
-  previous text;
+  anchor constant text := 'if batch.kind = ''product_price_template'' then';
+  replacement constant text := 'if batch.kind in (''product_price_template'', ''mergeone_workbook'') then';
 begin
   select pg_catalog.pg_get_functiondef('public.undo_catalogue_import_batch(uuid, integer)'::regprocedure) into definition;
-  previous := definition;
-  definition := pg_catalog.replace(definition,
-    'if batch.kind = ''product_price_template'' then',
-    'if batch.kind in (''product_price_template'', ''mergeone_workbook'') then');
-  if definition = previous then
-    raise exception 'MERGEONE_WORKBOOK_UNDO_ANCHOR';
+  if pg_catalog.strpos(definition, replacement) = 0 then
+    if pg_catalog.strpos(definition, anchor) = 0 then
+      raise exception 'MERGEONE_WORKBOOK_UNDO_ANCHOR';
+    end if;
+    execute pg_catalog.replace(definition, anchor, replacement);
   end if;
-  execute definition;
 end;
 $workbook_undo$;
 

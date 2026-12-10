@@ -189,6 +189,17 @@ describe("planKitSheets", () => {
     expect(taken.sheets[0].rows[0].errors).toEqual([expect.stringContaining("s’appelle déjà « Autre kit »")]);
   });
 
+  it("requires a unit for a new kit and when editing a kit that already has one", () => {
+    const result = plan({ kits: [
+      kit(2, { code: "KIT-NEW", name: "Kit nouveau" }),
+      kit(3, { ...KIT_AS_EXPORTED, unit: null }),
+    ] });
+    expect(result.sheets[0].rows.map((entry) => entry.errors)).toEqual([
+      ["« Unité » est obligatoire."], ["« Unité » est obligatoire."],
+    ]);
+    expect(result.kits).toEqual([]);
+  });
+
   it("creates a kit with its lines, and refuses a new kit without any", () => {
     const created = plan({
       kits: [kit(2, { code: "KIT-NEW", name: "Kit nouveau", unit: "ml" })],
