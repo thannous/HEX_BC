@@ -249,6 +249,11 @@ const handToolButton: WorkspaceToolFlyoutAnchor = (rail) => {
   }
   return tools.find((tool) => tool.getAttribute("aria-pressed") === "true") ?? tools[0] ?? null;
 };
+/** « Forme » in the start rail: the button right after its mark (PlanShapesToolButton), dimmed or not. */
+const shapeToolButton: WorkspaceToolFlyoutAnchor = (rail) => {
+  const next = rail.querySelector("[data-plan-shapes-tool]")?.nextElementSibling;
+  return next instanceof HTMLButtonElement ? next : null;
+};
 
 export function ItemDetailPlanToolbar({
   plan,
@@ -292,7 +297,10 @@ export function ItemDetailPlanToolbar({
       <WorkspaceToolFlyout anchor={handToolButton}>
         <HandMeasuresStrokeCard className={cn(styles.floating, styles.handCard)} />
       </WorkspaceToolFlyout>
-      <PlanShapesCard className={cn(styles.floating, styles.handCard)} />
+      {/* The shape tool's card, beside « Forme » from 64rem. */}
+      <WorkspaceToolFlyout anchor={shapeToolButton}>
+        <PlanShapesCard className={cn(styles.floating, styles.handCard)} />
+      </WorkspaceToolFlyout>
       {narrow ? (
         <WorkspaceToolbar label="Outils du plan">
           <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
