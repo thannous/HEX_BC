@@ -43,14 +43,16 @@ import {
 import { HAND_ANALYSIS_ITEM_STATE } from "@/lib/takeoff/hand-analysis-contracts";
 import {
   ITEM_DECISION_LABELS,
+  ITEM_RETAINED_GAP_FILTER,
   ITEM_UNIT_STATE_LABELS,
   describeItemLineState,
+  describeItemRetainedGap,
+  itemGapToVerify,
   formatItemQuantity,
   isHandMeasureLine,
 } from "@/lib/takeoff/item-table-labels";
 import {
-  describeItemGap,
-  describeItemGapPercent,
+  describeItemGapFigure,
   describeItemReference,
   ITEM_COMPARISON_LABELS as COMPARED,
   itemComparison,
@@ -291,8 +293,17 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const referenceText = comparison.reference.kind === "value"
     ? `${describeItemReference(comparison.reference)}${comparison.reference.dpgfReference ? ` (réf. ${comparison.reference.dpgfReference})` : ""}`
     : describeItemReference(comparison.reference);
-  const gapPercent = comparison.gap ? describeItemGapPercent(comparison.gap) : null;
-  const gapText = comparison.gap ? `${describeItemGap(comparison.gap)}${gapPercent ? ` (${gapPercent})` : ""}` : "—";
+  // The gap to the DPGF, in the table's words (N60): the reading's (« Écart »), else, over the affaire, that of the quantity
+  // to retain under its own name, else « — »; the latter is said too where a correction moved it away from the reading's.
+  // Amber while the poste waits for a decision over a gap above 1 %.
+  const readingGap = comparison.gap ? describeItemGapFigure(comparison.gap) : null;
+  const retainedGap = wholeAffaire && line.gap ? describeItemRetainedGap(line.gap, line.expectedUnit) : null;
+  const gapShown = comparison.reference.kind !== "value" ? null
+    : readingGap ? { term: COMPARED.gap, value: readingGap }
+      : retainedGap ? { term: ITEM_RETAINED_GAP_FILTER.label, value: retainedGap } : { term: COMPARED.gap, value: "—" };
+  const retainedApart = readingGap && retainedGap && retainedGap !== readingGap
+    ? { term: ITEM_RETAINED_GAP_FILTER.label, value: retainedGap } : null;
+  const gapWarning = itemGapToVerify(line) && gapShown?.value !== "—";
   // The page of the reading's proof on the plan shown, chosen as the table chooses it (itemProofPage): it opens the
   // observation there, or the page of the verified count.
   const proofPage = comparison.measured.kind === "value" && reading && answer
@@ -358,8 +369,9 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const path = itemDetailPath(line, shown.unit);
   const tag = itemDetailTag(line, { showPosteDecision,
     earlierOutcome: earlier ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : null : undefined });
-  // The gap to the DPGF beside the figure: its percentage, else its quantity; amber when the guard asks for its review.
-  const gapChip = !earlier && comparison.gap ? `Écart DPGF ${gapPercent ?? (comparison.gap.quantity === 0 ? ": aucun" : `: ${describeItemGap(comparison.gap)}`)}` : null;
+  // The gap beside the figure, as « Détails du poste » says it.
+  const gapChip = !earlier && gapShown && gapShown.value !== "—"
+    ? gapShown.value === "Aucun écart" ? gapShown.value : `${gapShown.term} · ${gapShown.value}` : null;
   // What the reading found: its own words, else its first clue, else its outcome; the window says its first sentence.
   const lectureWords = earlier ? historical ? historical.reason?.trim() || null
     : proof === "pending" ? "Vérification de cette lecture pour ce poste…" : proof !== "proven" ? "Cette lecture n’a pas pu être vérifiée pour ce poste." : null
@@ -391,8 +403,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
     mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" as const : "default" as const },
     ...(earlier ? reference ? [{ term: COMPARED.reference, value: formatItemQuantity(reference.value, reference.unit), mono: true }] : []
       : referenceText ? [{ term: COMPARED.reference, value: referenceText, mono: true }] : []),
-    ...(!earlier && comparison.reference.kind === "value"
-      ? [{ term: COMPARED.gap, value: gapText, mono: true, tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
+    ...(!earlier && gapShown ? [{ ...gapShown, mono: true, tone: gapWarning ? "warning" as const : "default" as const }] : []),
+    ...(!earlier && retainedApart ? [{ ...retainedApart, mono: true, tone: gapWarning ? "warning" as const : "default" as const }] : []),
     ...(!earlier && showPosteDecision ? [{ term: withPart(overPlans(retainedLabel, retainedPlans)), value: retainedText, mono: true }] : []),
     // The plan shown's own figure, when the totals above add up several plans.
     ...(severalPlans && (choice.kind === "reading" || choice.kind === "dossier")
@@ -441,7 +453,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         <div className="flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1 pt-1">
           <KeyFigure size="atelier" label={shown.label} value={figureValue} unit={figureUnit || undefined}
             note={shown.partial ? "Quantité partielle" : retainedScope === "unconfirmed" && !earlier ? "Périmètre du comptage à confirmer" : undefined} />
-          {gapChip ? <Badge size="sm" variant={line.gap?.requiresReview ? "warning" : "neutral"} className="mb-1"
+          {gapChip ? <Badge size="sm" variant={gapWarning ? "warning" : "neutral"} className="mb-1"
             data-testid="poste-detail-ecart">{gapChip}</Badge> : null}
         </div>
       </header>

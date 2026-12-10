@@ -37,3 +37,26 @@ describe("MeasureRetention confidence", () => {
     expect(dialog.textContent).not.toMatch(/%/);
   });
 });
+
+// N60: the dialog said « Écart à la DPGF · 3 u » where the poste says « 3 u de plus · +300 % »: one gap, one wording.
+describe("MeasureRetention gap", () => {
+  it("says the gap to the DPGF with its direction and share, as the poste does", () => {
+    const review: MeasureReview = { ...REVIEW, quantity: 4, reference: 1, gap: 3, gap_required: true, rules_required: false,
+      proof_required: false, rows: [] };
+    render(<MeasureRetention projectId="66666666-6666-4666-8666-666666666666" jobId="66666666-6666-4666-8666-666666666667"
+      label="Compteur fictif" planName="plan-fictif.pdf" review={review} canReview onRefresh={vi.fn()} onRefused={() => false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Retenir cette mesure" }));
+    const dialog = screen.getByRole("dialog", { name: "Retenir cette mesure" });
+    expect(within(dialog).getByText("Écart à la DPGF · 3 u de plus · +300 %")).toBeVisible();
+    expect(within(dialog).getByRole("checkbox", { name: "J’ai vérifié l’écart à la DPGF." })).not.toBeChecked();
+  });
+
+  it("says a count under the DPGF as a shortfall", () => {
+    const review: MeasureReview = { ...REVIEW, quantity: 4, reference: 8, gap: 4, gap_required: true, rules_required: false,
+      proof_required: false, rows: [] };
+    render(<MeasureRetention projectId="66666666-6666-4666-8666-666666666666" jobId="66666666-6666-4666-8666-666666666667"
+      label="Compteur fictif" planName="plan-fictif.pdf" review={review} canReview onRefresh={vi.fn()} onRefused={() => false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Retenir cette mesure" }));
+    expect(within(screen.getByRole("dialog")).getByText("Écart à la DPGF · 4 u de moins · -50 %")).toBeVisible();
+  });
+});

@@ -110,14 +110,42 @@ export const ITEM_RETAINED_GAP_LABEL = "Quantité à retenir : écart à la DPGF
 export const ITEM_RETAINED_GAP_FILTER = { label: "Quantité à retenir : écart DPGF", review: "À vérifier (> 1 %)" } as const;
 
 /**
- * That gap's figure, « +10 ml, +100 % », in the DPGF's unit (`expectedUnit`); null when the quantity to retain is in a
- * unit the referential codes otherwise (12 u against 1 ens, 30 m against 10 m2): the guard still reads the gap, the
+ * A gap to the DPGF in the words every screen says it with (N60), the quantity first: « 10 ml de plus · +100 % »,
+ * « 2 u de moins », « Aucun écart ». `percent`: null without a DPGF quantity to divide by.
+ */
+export function describeDpgfGap(quantity: number, unit: string | null, percent: number | null) {
+  if (quantity === 0) return "Aucun écart";
+  const words = `${formatItemQuantity(Math.abs(quantity), unit)} de ${quantity > 0 ? "plus" : "moins"}`;
+  return percent === null ? words : `${words} · ${formatItemPercent(percent)}`;
+}
+
+/**
+ * The gap of `quantity` to the DPGF's `reference`, both in `unit`, at the precision quantities are shown and with the
+ * percentage the table computes (item-comparison.ts).
+ */
+export function describeDpgfGapBetween(quantity: number, reference: number, unit: string | null) {
+  const gap = Math.round((quantity - reference) * 1e3) / 1e3;
+  return describeDpgfGap(gap, unit, reference > 0 && gap !== 0 ? Math.round(gap / reference * 100 * 100) / 100 : null);
+}
+
+/**
+ * That gap's figure, « 10 ml de plus · +100 % », in the DPGF's unit (`expectedUnit`); null when the quantity to retain is
+ * in a unit the referential codes otherwise (12 u against 1 ens, 30 m against 10 m2): the guard still reads the gap, the
  * screen says no figure between two units.
  */
 export function describeItemRetainedGap(gap: NonNullable<ItemTableLine["gap"]>, expectedUnit: string | null) {
   const unit = gap.unit ?? null;
   if (unit !== null && !sameTakeoffDpgfUnit(unit, expectedUnit)) return null;
-  return `${gap.quantity > 0 ? "+" : ""}${formatItemQuantity(gap.quantity, expectedUnit)}${gap.percent === null ? "" : `, ${formatItemPercent(gap.percent)}`}`;
+  return describeDpgfGap(gap.quantity, expectedUnit, gap.percent);
+}
+
+/**
+ * That gap is to verify while the poste waits for a decision: once its measure is retained (« J’ai vérifié l’écart à la
+ * DPGF. »), entered or set aside, the gap is still said, no longer an alert (N60). The Atelier's review signs it the same.
+ * The table's filter keeps reading `requiresReview` alone, the decision being a filter of its own.
+ */
+export function itemGapToVerify(line: Pick<ItemTableLine, "gap" | "decision">) {
+  return line.decision === "pending" && line.gap?.requiresReview === true;
 }
 
 /** A reason of a line, with the figure of the gap of the quantity to retain when that is the reason and it has one. */

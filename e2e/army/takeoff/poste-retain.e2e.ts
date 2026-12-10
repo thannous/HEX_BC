@@ -135,7 +135,7 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
   await expect(screen.getByText("Les éléments sur lesquels vous aviez retenu cette mesure ont changé. Vérifiez la mesure à nouveau.")).toBeVisible();
   await expect(screen.getByText("Quantité observée · 4 u", { exact: true })).toBeVisible();
   await expect(screen.getByText("Référence DPGF · 1 u", { exact: true })).toBeVisible();
-  await expect(screen.getByText("Écart à la DPGF · 3 u", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Écart à la DPGF · 3 u de plus · +300 %", { exact: true })).toBeVisible();
   await expect(retain).toBeEnabled();
   await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
   await screen.getByRole("button","Envoyer ce plan au devis : « refus.pdf »", { exact: true }).click();

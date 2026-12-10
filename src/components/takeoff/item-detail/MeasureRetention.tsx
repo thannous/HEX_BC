@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { sameTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-unit";
+import { describeDpgfGapBetween, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { measureRefusals, type MeasureReview } from "@/lib/takeoff/measure-review-contracts";
 import { sendMeasureRetention } from "@/lib/takeoff/item-table-client";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
@@ -42,12 +43,16 @@ export function MeasureRetention({ projectId, jobId, label, planName, review, ca
     return <Link key={row.id} className="block underline" href={href + "&" + params}>Justifier la contribution{location(row.page)}</Link>;
   });
   const amount = (value: number | null, unit = review.unit) => value === null ? "Aucune" : formatItemQuantity(value, unit);
+  // The gap in the poste's words (N60), « 3 u de plus · +300 % »; between two units the referential codes otherwise, its size.
+  const gapText = selected.gap === null ? null : selected.quantity !== null && review.reference !== null
+    && sameTakeoffDpgfUnit(selected.unit, review.expected_unit)
+    ? describeDpgfGapBetween(selected.quantity, review.reference, review.expected_unit) : amount(selected.gap, selected.unit);
   const facts = <div className="space-y-2">
     <p>Quantité observée · {amount(review.quantity)}</p>
     {selectedCount && <><p>Comptage vérifié · {amount(selectedCount.quantity, selectedCount.unit)}</p>
       <p>Pages avec repères retenus · {selectedCount.pages.join(", ")}</p></>}
     <p>Référence DPGF · {amount(review.reference, review.expected_unit)}</p>
-    {selected.gap !== null && <p>Écart à la DPGF · {amount(selected.gap, selected.unit)}</p>}
+    {gapText && <p>Écart à la DPGF · {gapText}</p>}
     {selected.proof_required && <p>Confiance sous le seuil qui demande de vérifier la preuve.</p>}
     {review.rows.map(row => <div key={row.observation_id}>
       <p className="font-medium">Contribution{location(row.page)}</p>

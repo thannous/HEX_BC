@@ -19,6 +19,7 @@ import type { ItemDetailLine, ItemDetailObservation, ItemDetailPlanChoice } from
 import { formatItemDetailDate, formatItemDetailPages, itemDetailOutcomeLabel } from "@/lib/takeoff/item-detail-labels";
 import {
   ITEM_ANOMALY_LABELS, ITEM_DECISION_LABELS, ITEM_SET_ASIDE_REASON_LABELS, ITEM_UNIT_STATE_LABELS, describeItemLineState, formatItemQuantity,
+  itemGapToVerify,
   itemLineReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
@@ -124,6 +125,8 @@ export function PosteSummary({ path, terms, line, showPosteDecision, proofPage, 
   plan: ItemDetailPlanView | null; documentState: ItemDetailDocumentState; lecture: string | null; proofTitle: string;
   onProof: () => void; onObservation: (observation: ItemDetailObservation) => void; onPage: (page: number) => void;
 }) {
+  // A gap the member decided on is said in the terms above, no longer among what is to verify (N60).
+  const reasons = itemGapToVerify(line) ? line.reasons : line.reasons.filter((reason) => reason !== "dpgf_gap");
   const proofObservation = proofPage?.observation ?? null;
   return (
     <>
@@ -140,7 +143,7 @@ export function PosteSummary({ path, terms, line, showPosteDecision, proofPage, 
         ) : proofPage ? (
           <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onPage(proofPage.page)}>Voir page {proofPage.page}</Button>
         ) : null}
-        {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map((reason) => itemLineReasonLabel(reason, line)))].join(" · ")}</p> : null}
+        {reasons.length ? <p className="text-xs">{[...new Set(reasons.map((reason) => itemLineReasonLabel(reason, line)))].join(" · ")}</p> : null}
         <p className="text-xs text-muted-foreground">
           Couverture : {line.coverage.answered}/{line.coverage.expected} plan{line.coverage.expected > 1 ? "s" : ""}
         </p>

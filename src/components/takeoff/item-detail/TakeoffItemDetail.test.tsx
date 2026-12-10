@@ -249,7 +249,7 @@ afterEach(async () => {
 function stateQuantities() {
   const terms = details().getAllByRole("term");
   return terms.map((term) => `${term.textContent?.trim()} : ${term.nextElementSibling?.textContent?.trim()}`)
-    .filter((value) => /^(Mesuré sur plan|Prévu à la DPGF|Écart|Quantité retenue) :/.test(value));
+    .filter((value) => /^(Mesuré sur plan|Prévu à la DPGF|Écart|Quantité à retenir : écart DPGF|Quantité retenue) :/.test(value));
 }
 
 /** The item's plans, as the workspace's tabs. */
@@ -258,9 +258,9 @@ const planTabs = () => within(screen.getByRole("tablist", { name: "Plans du post
 describe("TakeoffItemDetail, the states of an item", () => {
   it.each([
     { referenceQuantity: 1, dpgfReference: "3.1.2", expected: ["Mesuré sur plan : 3 u", "Prévu à la DPGF : 1 u (réf. 3.1.2)",
-      "Écart : 2 u de plus (+200 %)", "Quantité retenue : À décider"] },
+      "Écart : 2 u de plus · +200 %", "Quantité retenue : À décider"] },
     { referenceQuantity: 3.01, dpgfReference: null, expected: ["Mesuré sur plan : 3 u", "Prévu à la DPGF : 3,01 u",
-      "Écart : 0,01 u de moins (-0,33 %)", "Quantité retenue : À décider"] },
+      "Écart : 0,01 u de moins · -0,33 %", "Quantité retenue : À décider"] },
     { referenceQuantity: null, dpgfReference: null, expected: ["Mesuré sur plan : 3 u", "Prévu à la DPGF : Quantité DPGF non renseignée",
       "Quantité retenue : À décider"] },
   ])("shows the state quantities in order with reference $referenceQuantity", async ({ referenceQuantity, dpgfReference, expected }) => {
@@ -274,6 +274,70 @@ describe("TakeoffItemDetail, the states of an item", () => {
     open(address({}), { items: [item], readings: [reading] });
     await settle();
     expect(stateQuantities()).toEqual(expected);
+  });
+
+  // N60: the gap beside the figure and in « Détails du poste » is one gap, said in the same words as the table's column.
+  it("says the gap beside the figure as « Détails du poste » says it", async () => {
+    const item = { ...DETAIL_ITEMS[0], referenceQuantity: 1, dpgfReference: "3.1.2", origin: "dpgf" as const };
+    const reading = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0, answer: fixtureAnswer("measured", 3, { jobId: JOB_RDC }) };
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => String(input).includes("/items/measures/")
+      ? Response.json({ ok: true, data: fixtureMeasureReview(String(input).split("/").at(-1)!, [reading]) }) : others(input)));
+    open(address({}), { items: [item], readings: [reading] });
+    await settle();
+    expect(screen.getByTestId("poste-detail-ecart")).toHaveTextContent(/^Écart · 2 u de plus · \+200 %$/);
+    expect(stateQuantities()).toContain("Écart : 2 u de plus · +200 %");
+  });
+
+  // N60: once the measure is retained (« J’ai vérifié l’écart à la DPGF. »), the gap is said, no longer an alert.
+  it("keeps the gap of a measure retained in view without asking to verify it again", async () => {
+    const item = { ...DETAIL_ITEMS[0], referenceQuantity: 1, dpgfReference: "3.1.2", origin: "dpgf" as const };
+    const measured = fixtureAnswer("measured", 3, { jobId: JOB_RDC });
+    const answer = { ...measured, observations: measured.observations.map((entry) => ({ ...entry,
+      row: entry.row ? { ...entry.row, isVerified: true } : entry.row })) };
+    const decision = { kind: "accepted" as const, revision: 1, actorId: MEMBER, at: "2026-11-21T11:00:00.000Z" };
+    const pending = { ...DETAIL_READINGS[0], decision: null, decisionRevision: 0, answer };
+    const retained = { ...pending, decision, decisionRevision: 1 };
+    for (const [reading, alert] of [[pending, true], [retained, false]] as const) {
+      const others = globalThis.fetch;
+      vi.stubGlobal("fetch", vi.fn(async (input: string) => String(input).includes("/items/measures/")
+        ? Response.json({ ok: true, data: fixtureMeasureReview(String(input).split("/").at(-1)!, [reading]) }) : others(input)));
+      open(address({}), { items: [item], readings: [reading] });
+      await settle();
+      expect(screen.getByTestId("poste-detail-ecart")).toHaveTextContent(/^Écart · 2 u de plus · \+200 %$/);
+      expect(screen.getByTestId("poste-detail-ecart").getAttribute("data-variant") === "warning").toBe(alert);
+      expect(details().queryAllByText(/écart à la DPGF à vérifier/)).toHaveLength(alert ? 1 : 0);
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // N60 (review): a row corrected before retaining moves the gap of what is retained away from the reading's: both are said.
+  it("says the gap of the quantity retained beside the reading's when a correction moved it", async () => {
+    const item = { ...DETAIL_ITEMS[0], referenceQuantity: 1, dpgfReference: "3.1.2", origin: "dpgf" as const };
+    const measured = fixtureAnswer("measured", 3, { jobId: JOB_RDC });
+    const answer = { ...measured, observations: measured.observations.map((entry) => ({ ...entry,
+      row: entry.row ? { ...entry.row, quantity: 2, isVerified: true } : entry.row })) };
+    const reading = { ...DETAIL_READINGS[0], answer, decisionRevision: 1,
+      decision: { kind: "accepted" as const, revision: 1, actorId: MEMBER, at: "2026-11-21T11:00:00.000Z" } };
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => String(input).includes("/items/measures/")
+      ? Response.json({ ok: true, data: fixtureMeasureReview(String(input).split("/").at(-1)!, [reading]) }) : others(input)));
+    open(address({}), { items: [item], readings: [reading] });
+    await settle();
+    expect(stateQuantities()).toEqual(expect.arrayContaining(["Écart : 2 u de plus · +200 %",
+      "Quantité à retenir : écart DPGF : 1 u de plus · +100 %"]));
+  });
+
+  // N60: a reading left to verify has no gap of its own; the quantity entered for the poste has one, and it is said.
+  it("says the gap of the quantity to retain where the reading has none, never an empty « Écart »", async () => {
+    const items = [{ ...DETAIL_ITEMS[4], origin: "dpgf" as const, referenceQuantity: 4 }];
+    const entry = { itemId: ITEMS.scan, scope: "affaire" as const, planKey: null, revision: 1, quantity: 5, unit: "u",
+      category: "site_survey" as const, note: null, included: true, actorId: MEMBER, at: "2026-11-21T11:00:00.000Z", previous: null };
+    open(address({ itemId: ITEMS.scan }), { items, entries: [entry], listOrigin: "dpgf" });
+    await settle();
+    expect(stateQuantities().slice(0, 3)).toEqual(["Mesuré sur plan : À vérifier", "Prévu à la DPGF : 4 u",
+      "Quantité à retenir : écart DPGF : 1 u de plus · +25 %"]);
   });
 
   it.each([
@@ -296,7 +360,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     const toolViews = createTakeoffToolViewStore();
     open(address({}), { items: [item], readings: [reading] }, undefined, toolViews);
     await settle();
-    expect(stateQuantities()).toEqual(["Mesuré sur plan : 3 u", "Prévu à la DPGF : 1 u (réf. 3.1.2)", "Écart : 2 u de plus (+200 %)"]);
+    expect(stateQuantities()).toEqual(["Mesuré sur plan : 3 u", "Prévu à la DPGF : 1 u (réf. 3.1.2)", "Écart : 2 u de plus · +200 %"]);
     expect(evidence().getByText(message)).toBeVisible();
     expect(toolViews.read().detail).toMatchObject({ decision: { shown: false, pending, message } });
   });

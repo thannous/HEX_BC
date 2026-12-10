@@ -12,10 +12,10 @@ import { OneLine } from "@/components/ui/one-line";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { workspaceContent, WorkspacePanel, WorkspaceStrip, WorkspaceTabs } from "@/components/workspace";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
-import { describeItemGap, describeItemGapPercent, describeItemReference, ITEM_COMPARISON_LABELS, itemComparison,
+import { describeItemGapFigure, describeItemReference, ITEM_COMPARISON_LABELS, itemComparison,
   type ItemListOrigin } from "@/lib/takeoff/item-comparison";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
-import { ITEM_DECISION_LABELS } from "@/lib/takeoff/item-table-labels";
+import { ITEM_DECISION_LABELS, itemGapToVerify } from "@/lib/takeoff/item-table-labels";
 
 import type { AtelierProof } from "../atelier-review-navigation";
 import { atelierProofs } from "../atelier-review-navigation";
@@ -87,14 +87,13 @@ export function AtelierPostePanel({ line, listOrigin, wholeAffaire, sheet }: {
   const state = DECISION_STATE[line.decision];
   const { measured, gap } = comparison;
   const reference = describeItemReference(comparison.reference);
-  const percent = gap ? describeItemGapPercent(gap) : null;
   const details: DefinitionItem[] = [
     { term: ITEM_COMPARISON_LABELS.measured, value: measured.kind === "value"
       ? `${QUANTITY_FORMAT.format(measured.quantity)} ${measured.unit}${measured.partial ? " (partiel)" : ""}`
       : measured.kind === "to_verify" ? ITEM_COMPARISON_LABELS.toVerify : "—" },
     ...(reference ? [{ term: ITEM_COMPARISON_LABELS.reference, value: reference, mono: comparison.reference.kind === "value" }] : []),
-    ...(gap && gap.quantity !== 0 ? [{ term: ITEM_COMPARISON_LABELS.gap, value: percent ? `${describeItemGap(gap)} · ${percent}` : describeItemGap(gap),
-      tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
+    ...(gap && gap.quantity !== 0 ? [{ term: ITEM_COMPARISON_LABELS.gap, value: describeItemGapFigure(gap),
+      tone: itemGapToVerify(line) ? "warning" as const : "default" as const }] : []),
     // A plan's file name runs to 60 characters and more: one line, the whole name in its title.
     ...(sheet ? [{ term: "Feuille", value: <OneLine>{sheet}</OneLine>, mono: false }] : []),
   ];
