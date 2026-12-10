@@ -19,7 +19,7 @@ import type { AffaireAccessProject } from "@/lib/affaires/access-server";
 import type { AffaireIntakeDocumentRow } from "@/lib/affaires/intake-rows";
 import { getSafeProviderErrorCode } from "@/lib/affaires/intake-classification";
 
-export const AFFAIRE_BRIEF_PROMPT_VERSION = "dos01_affaire_brief_v3";
+export const AFFAIRE_BRIEF_PROMPT_VERSION = "dos01_affaire_brief_v4";
 
 const affaireBriefEntrySchema = z
   .object({
@@ -163,7 +163,7 @@ function buildFallbackAffaireBrief(input: {
   } else {
     scopeEntries.push(
       createBriefEntry(
-        "Le perimetre détaillé reste à confirmer à partir des pièces reçues.",
+        "Le périmètre détaillé reste à confirmer à partir des pièces reçues.",
         []
       )
     );
@@ -172,7 +172,7 @@ function buildFallbackAffaireBrief(input: {
   if (clientName) {
     scopeEntries.unshift(
       createBriefEntry(
-        `Le projet semble porte pour ${clientName}.`,
+        `Le projet semble porté pour ${clientName}.`,
         pickDocumentIdsForBrief(
           input.documents,
           (document) => document.extracted_metadata.clientName === clientName
@@ -196,7 +196,7 @@ function buildFallbackAffaireBrief(input: {
   if (reviewDocuments.length > 0) {
     vigilanceEntries.push(
       createBriefEntry(
-        `${reviewDocuments.length} pièce(s) doivent encore être confirmées ou reclassifiees avant cadrage final.`,
+        `${reviewDocuments.length} pièce(s) doivent encore être confirmées ou reclassées avant le cadrage final.`,
         reviewDocuments.map((document) => document.id).slice(0, 6)
       )
     );
@@ -205,7 +205,7 @@ function buildFallbackAffaireBrief(input: {
   if (!clientName) {
     assumptionEntries.push(
       createBriefEntry(
-        "Le client ou maitre d'ouvrage reste a confirmer humainement.",
+        "Le client ou maître d'ouvrage reste à confirmer humainement.",
         []
       )
     );
@@ -214,7 +214,7 @@ function buildFallbackAffaireBrief(input: {
   if (lots.length === 0) {
     assumptionEntries.push(
       createBriefEntry(
-        "Les lots concernes doivent etre verifies avant lancement du chiffrage detaille.",
+        "Les lots concernés doivent être vérifiés avant le lancement du chiffrage détaillé.",
         []
       )
     );
@@ -245,10 +245,10 @@ function buildFallbackAffaireBrief(input: {
   );
   const summaryParts = [
     `Brief provisoire du dossier ${projectName}.`,
-    clientName ? `Client detecte: ${clientName}.` : "Client à confirmer.",
-    `${input.documents.length} pièce(s) ont été retenues dans l'intake.`,
+    clientName ? `Client détecté : ${clientName}.` : "Client à confirmer.",
+    `${input.documents.length} pièce(s) ont été retenues dans le dossier.`,
     lots.length > 0
-      ? `${lots.length} lot(s) ont été identifies.`
+      ? `${lots.length} lot(s) ont été identifiés.`
       : "Le lotissement reste à préciser.",
   ];
 
@@ -257,7 +257,7 @@ function buildFallbackAffaireBrief(input: {
     projectObject: createBriefEntry(
       lots.length > 0
         ? `${projectName} · lots ${lots.slice(0, 4).join(", ")}`
-        : `${projectName} · perimetre à confirmer`,
+        : `${projectName} · périmètre à confirmer`,
       projectSourceIds
     ),
     scope: scopeEntries.slice(0, 12),
@@ -285,14 +285,15 @@ function buildBriefGenerationPrompt(input: {
 }) {
   return [
     "RÔLE",
-    "Tu produis un brief affaire BTP à partir d'un workspace d'intake déjà classe.",
+    "Tu produis un brief affaire BTP à partir d'un workspace d'intake déjà classé.",
     "",
     "CONTRAINTE",
-    "Retourne uniquement un JSON strict conforme au schema fourni.",
-    "Chaque entrée doit reutiliser uniquement les sourceDocumentIds presents dans l'inventaire.",
-    "Un lien documentaire n'est pas une citation verifiee. N'attribue un document que si ses metadonnees etayent directement l'entree.",
+    "Retourne uniquement un JSON strict conforme au schéma fourni.",
+    "Chaque entrée doit réutiliser uniquement les sourceDocumentIds présents dans l'inventaire.",
+    "Un lien documentaire n'est pas une citation vérifiée. N'attribue un document que si ses métadonnées étayent directement l'entrée.",
     "N'invente ni document, ni lot, ni client, ni échéance.",
     "Le ton doit être professionnel, concis et exploitable par un chiffreur ou une validatrice.",
+    "Rédige chaque texte en français correct, avec ses accents et sa ponctuation.",
     "",
     "PROMPT_VERSION",
     AFFAIRE_BRIEF_PROMPT_VERSION,
@@ -330,11 +331,11 @@ function buildBriefGenerationPrompt(input: {
     "REGLES_METIER",
     "1. summary et projectObject doivent être une phrase courte et lisible.",
     "2. receivedPieces doit lister les pièces reçues sans omettre une catégorie importante.",
-    "3. assumptions et vigilancePoints doivent mettre en evidence les zones grises, sans dramatiser.",
+    "3. assumptions et vigilancePoints doivent mettre en évidence les zones grises, sans dramatiser.",
     "4. missingElements doit reprendre les vrais manques ou doutes encore ouverts.",
     "Dans scope, rédige une observation par aspect du périmètre. Nomme le lot, la zone ou les niveaux qui justifient le regroupement quand les pièces le permettent.",
     "Si deux groupes se distinguent par les informations disponibles, précise dans le texte ce qui vient des intitulés et ce qui vient des métadonnées extraites. Cite uniquement les pièces qui étayent chaque observation.",
-    "5. Quand aucune source documentaire directe n'est disponible pour une entrée, retourne sourceDocumentIds: []. Ne remplace jamais une preuve absente par une piece proche.",
+    "5. Quand aucune source documentaire directe n'est disponible pour une entrée, retourne sourceDocumentIds: []. Ne remplace jamais une preuve absente par une pièce proche.",
   ].join("\n");
 }
 

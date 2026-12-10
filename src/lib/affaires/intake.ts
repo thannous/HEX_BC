@@ -327,10 +327,10 @@ export const AFFAIRE_INTAKE_BRIEF_BLOCK_LABELS: Record<
   AffaireIntakeBriefBlockKey,
   string
 > = {
-  summary: "Synthese",
+  summary: "Synthèse",
   project_object: "Objet du projet",
-  scope: "Perimetre detecte",
-  lots: "Lots concernes",
+  scope: "Périmètre détecté",
+  lots: "Lots concernés",
   received_pieces: "Pièces reçues",
   assumptions: "Hypothèses initiales",
   vigilance_points: "Points de vigilance",
