@@ -57,7 +57,7 @@ function open({ hand, marks = "idle", selecting = false, symbols = false }: Tool
     pickOnly: false, pick: { unavailable: null, measure: "length", picked: null, erased: false }, ...hand } as unknown as HandMeasuresContextValue;
   const marksValue = { status: "ready", canEdit: true, mode: { kind: marks }, pointingBlocked: null, planFrame: {}, cancelMode, startAdd, save,
     panel: { open: false, set: vi.fn() } } as unknown as CountMarksContextValue;
-  const plan = { rendering: false, zoomIn: vi.fn(), zoomOut: vi.fn(), zoomReset: vi.fn(), fit: vi.fn(),
+  const plan = { rendering: false, zoom: 2.5, zoomIn: vi.fn(), zoomOut: vi.fn(), zoomReset: vi.fn(), fit: vi.fn(),
     symbolTool: { available: true, engaged: symbols, toggle } } as unknown as ItemDetailPlan;
   render(
     <HandMeasuresContext.Provider value={handValue}>
@@ -146,7 +146,10 @@ describe("the rail's tools and foot", () => {
     const { tools, plan } = open();
     fireEvent.click(tools.getByRole("button", { name: "Zoom avant" }));
     fireEvent.click(tools.getByRole("button", { name: "Zoom arrière" }));
-    fireEvent.click(tools.getByRole("button", { name: "100 %" }));
+    // The zoom shown, not a fixed « 100 % » (dogfood N67): a press puts the fitted sheet back.
+    const zoom = tools.getByRole("button", { name: "250 % · Rétablir le zoom à 100 %" });
+    expect(zoom).toHaveTextContent(/^250 %$/);
+    fireEvent.click(zoom);
     fireEvent.click(tools.getByRole("button", { name: "Ajuster" }));
     for (const act of [plan.zoomIn, plan.zoomOut, plan.zoomReset, plan.fit]) expect(act).toHaveBeenCalledTimes(1);
   });
@@ -212,6 +215,7 @@ describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
     const toggle = vi.fn();
     const plan = {
       rendering: false,
+      zoom: 1,
       zoomIn: vi.fn(),
       zoomOut: vi.fn(),
       zoomReset: vi.fn(),
@@ -286,6 +290,7 @@ describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
     const onDisabledTool = vi.fn();
     const plan = {
       rendering: false,
+      zoom: 1,
       zoomIn: vi.fn(),
       zoomOut: vi.fn(),
       zoomReset: vi.fn(),

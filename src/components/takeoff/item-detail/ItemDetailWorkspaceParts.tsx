@@ -31,7 +31,7 @@ import {
 } from "@/components/workspace";
 import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
 import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
-import { itemDetailOutcomeLabel } from "@/lib/takeoff/item-detail-labels";
+import { itemDetailOutcomeLabel, planZoomWords } from "@/lib/takeoff/item-detail-labels";
 import { ITEM_UNIT_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { POSTE_HIGHLIGHT_WORDS } from "@/lib/takeoff/poste-highlight";
 import { cn } from "@/lib/utils";
@@ -260,6 +260,14 @@ const shapeToolButton: WorkspaceToolFlyoutAnchor = (rail) => {
   return next instanceof HTMLButtonElement ? next : null;
 };
 
+/** The zoom shown, between « Zoom arrière » and « Zoom avant »: a press puts the fitted sheet back (« 100 % »). */
+function PlanZoomReset({ plan, className }: { plan: Pick<ItemDetailPlan, "zoom" | "zoomReset">; className: string }) {
+  const words = planZoomWords(plan.zoom);
+  // Four figures (10 × the fitted sheet and closer) are set tighter in the rail (item-detail.module.css).
+  return <ToolbarButton className={className} aria-label={words.name} data-long={words.shown.length > 5 || undefined}
+    onClick={plan.zoomReset}>{words.shown}</ToolbarButton>;
+}
+
 export function ItemDetailPlanToolbar({
   plan,
   posteHighlight = false,
@@ -310,7 +318,7 @@ export function ItemDetailPlanToolbar({
         <WorkspaceToolbar label="Outils du plan">
           <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
             <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
-            <ToolbarButton className={styles.zoomReset} onClick={plan.zoomReset}>100 %</ToolbarButton>
+            <PlanZoomReset plan={plan} className={styles.zoomReset} />
             <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
             <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
           </ToolbarGroup>
@@ -476,7 +484,7 @@ export function ItemDetailPlanRail({
         <span className={styles.railSpinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
         <WorkspaceRailGroup label="Zoom du plan">
           <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
-          <ToolbarButton className={cn(styles.zoomReset, styles.railZoomReset)} onClick={plan.zoomReset}>100 %</ToolbarButton>
+          <PlanZoomReset plan={plan} className={cn(styles.zoomReset, styles.railZoomReset)} />
           <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
           <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
         </WorkspaceRailGroup>

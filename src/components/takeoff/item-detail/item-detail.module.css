@@ -87,7 +87,7 @@
   display: none;
 }
 
-/* « 100 % » is a word among icons: it keeps the tools' height and reads as data. */
+/* The zoom shown (« 100 % » at the fitted sheet) is a word among icons: it keeps the tools' height and reads as data. */
 .zoomReset {
   display: inline-flex;
   flex: none;
@@ -102,6 +102,7 @@
   font-family: var(--font-mono-family);
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 }
@@ -111,16 +112,21 @@
   color: var(--foreground);
 }
 
-/* In the rail the word stands among 36 px icons: smaller, without padding, a touch target for a coarse pointer. */
+/* In the rail the word stands among 36 px icons: smaller, without padding, a touch target for a coarse pointer. Its width
+   is the tools': the rail keeps its own whatever zoom it says (« 6400 % » is set tighter and may reach the rail's padding). */
 .railZoomReset {
-  min-inline-size: var(--workspace-tool-size);
+  inline-size: var(--workspace-tool-size);
   padding-inline: 0;
   font-size: var(--font-size-micro);
 }
 
+.railZoomReset[data-long] {
+  letter-spacing: var(--tracking-display);
+}
+
 @media (pointer: coarse) {
   .railZoomReset {
-    min-inline-size: var(--workspace-tool-size-coarse);
+    inline-size: var(--workspace-tool-size-coarse);
     min-block-size: var(--workspace-tool-size-coarse);
   }
 }

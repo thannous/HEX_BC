@@ -1,4 +1,4 @@
-import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const { getDocument, drawnOn } = vi.hoisted(() => ({ getDocument: vi.fn(), drawnOn: [] as HTMLCanvasElement[] }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
-import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPlanInsets } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { ItemDetailPlanFrame, ItemDetailPlanPane, useItemDetailPlan, type ItemDetailPlanInsets } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import type { ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX } from "@/lib/takeoff/plan-pointer-arbitration";
 import { WHEEL_REST_MS } from "@/components/takeoff/item-detail/usePlanLiveView";
+import { planZoomWords } from "@/lib/takeoff/item-detail-labels";
 
 function Plan({ insets }: { insets?: ItemDetailPlanInsets }) {
   const plan = useItemDetailPlan({ resolution: { state: "none" }, page: 1, pagesOfInterest: [], emptyMessage: "Aucun plan.", insets });
@@ -165,6 +166,64 @@ describe("the plan's frame mounted again under the same hook", () => {
     fireEvent.click(screen.getByRole("button", { name: "Zoom arrière" }));
     await settle();
     expect(shownWidth() / fitted).toBeCloseTo(64 / 1.25);
+  });
+
+  // Dogfood N67 (re-checked on main, 2026-12-08): the zoom's label stayed at « 100 % » while the plan was zoomed in and
+  // out. It says the zoom shown over the fitted sheet, whatever changed it: the buttons, the wheel, a pinch, « Ajuster ».
+  it("says the zoom shown in its label, after the buttons, the wheel and « Ajuster »", async () => {
+    stubPdf();
+    render(<ItemDetailPlanPane resolution={ready} page={1} pagesOfInterest={[1]} emptyMessage="Aucun plan." onPage={() => undefined}
+      requestedMissing={false} fitFrame />);
+    await settle();
+    const zoom = within(screen.getByRole("toolbar", { name: "Zoom du plan" }));
+    const label = () => zoom.getByRole("button", { name: /Rétablir le zoom à 100 %$/ });
+    const frame = screen.getByTestId("poste-detail-plan");
+    expect(label()).toHaveTextContent(/^100 %$/);
+    expect(label()).toHaveAccessibleName("100 % · Rétablir le zoom à 100 %");
+
+    fireEvent.click(zoom.getByRole("button", { name: "Zoom avant" }));
+    await settle();
+    expect(label()).toHaveTextContent(/^125 %$/);
+    expect(label()).toHaveAccessibleName("125 % · Rétablir le zoom à 100 %");
+
+    fireEvent.wheel(frame, { ctrlKey: true, deltaY: -100, clientX: 400, clientY: 300 });
+    await wheelRest();
+    expect(label()).toHaveTextContent(/^144 %$/);
+
+    fireEvent.click(zoom.getByRole("button", { name: "Ajuster" }));
+    await settle();
+    expect(label()).toHaveTextContent(/^100 %$/);
+    fireEvent.click(zoom.getByRole("button", { name: "Zoom arrière" }));
+    await settle();
+    expect(label()).toHaveTextContent(/^80 %$/);
+    fireEvent.click(label());
+    await settle();
+    expect(label()).toHaveTextContent(/^100 %$/);
+  });
+
+  // The workspace's toolbars (ItemDetailPlanRail, ItemDetailPlanToolbar) say the hook's zoom: a pinch, which only a
+  // workspace takes, gives it once the fingers lift.
+  it("gives the zoom a pinch leaves in a workspace", async () => {
+    stubPdf();
+    function Pinched() {
+      const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined,
+        insets: { top: 20, right: 200, bottom: 30, left: 100 } });
+      return <><output aria-label="Zoom du plan">{planZoomWords(plan.zoom).shown}</output><ItemDetailPlanFrame plan={plan} /></>;
+    }
+    render(<Pinched />);
+    await settle();
+    const zoom = screen.getByRole("status", { name: "Zoom du plan" });
+    const frame = screen.getByTestId("poste-detail-plan");
+    expect(zoom).toHaveTextContent(/^100 %$/);
+    const first = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };
+    const second = { pointerId: 3, pointerType: "touch", isPrimary: false, button: 0 };
+    fireEvent.pointerDown(frame, { ...first, clientX: 300, clientY: 220 });
+    fireEvent.pointerDown(frame, { ...second, clientX: 400, clientY: 220 });
+    fireEvent.pointerMove(frame, { ...second, clientX: 450, clientY: 220 });
+    fireEvent.pointerUp(frame, { ...second, clientX: 450, clientY: 220 });
+    fireEvent.pointerUp(frame, { ...first, clientX: 300, clientY: 220 });
+    await settle();
+    expect(zoom).toHaveTextContent(/^150 %$/);
   });
 
   it("pans after a drag, keeps a simple mark click, and zooms a two-finger pinch without placing a mark", async () => {

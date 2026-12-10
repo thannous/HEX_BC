@@ -14,6 +14,15 @@ import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
  * (item-table-labels.ts), never repeated here.
  */
 
+/**
+ * The plan's zoom as its toolbars say it: the scale shown over the fitted sheet, in whole percents (the fitted sheet, as
+ * « Ajuster » lays it, is « 100 % »). `name` is the button's: it shows the zoom and puts it back to the fitted sheet.
+ */
+export function planZoomWords(zoom: number) {
+  const shown = `${Math.round(zoom * 100)} %`;
+  return { shown, name: `${shown} · Rétablir le zoom à 100 %` };
+}
+
 export const ITEM_DETAIL_OUTCOME_LABELS = { measured: "Mesuré", uncertain: "Incertain", not_found: "Non trouvé" } as const;
 
 /** An answer of a plan opened by hand (« Mesurer ce plan à la main »): no reading answered it, so nothing failed. */
