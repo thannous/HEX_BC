@@ -285,6 +285,18 @@ describe("planEstimateGridPaste", () => {
     ]);
   });
 
+  // The amounts are copied with the decimal mark of the estimate's currency, the one its price cell reads back.
+  it("writes back a price copied from an estimate in dollars", () => {
+    const dollars: EstimateGridCellContext = { ...context, currency: "USD" };
+    const { rows, getItem } = grid([line("a", { unit_price_ht_cents: 1250 }), line("b", { unit_price_ht_cents: 100 })]);
+    const copied = serializeEstimateGridSelection(single("a", "unit_price"), getItem, dollars);
+    expect(copied).toBe("12.5");
+    const plan = planEstimateGridPaste(single("b", "unit_price"), parseClipboardMatrix(copied), rows, getItem, dollars);
+    expect(plan.rejected).toEqual([]);
+    expect(plan.writes.map((write) => [write.itemId, write.patch])).toEqual([["b", { unit_price_ht_cents: 1250 }]]);
+    expect(readEstimateGridCellText(line("a"), "line_total_ht", dollars)).toBe("86.42");
+  });
+
   it("refuses a negative price and a unit outside the referential", () => {
     const { rows, getItem } = grid([line("a")]);
     expect(planEstimateGridPaste(single("a", "unit_price"), [["-3"]], rows, getItem, context).rejected).toHaveLength(1);

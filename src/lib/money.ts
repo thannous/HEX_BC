@@ -105,7 +105,7 @@ export function formatCentsInput(cents: number | null) {
  */
 export function centsEditorValue(cents: number | null, currency: SupportedEstimateCurrency) {
   if (cents === null || !Number.isFinite(cents)) return "";
-  const amount = Math.abs(Math.round(cents));
+  const amount = Math.round(Math.abs(cents));
   const fraction = String(amount % 100).padStart(2, "0").replace(/0+$/, "");
   const sign = cents < 0 && amount > 0 ? "-" : "";
   return `${sign}${Math.floor(amount / 100)}${fraction ? `${currency === "EUR" ? "," : "."}${fraction}` : ""}`;
