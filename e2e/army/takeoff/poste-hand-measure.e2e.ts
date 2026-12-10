@@ -446,7 +446,8 @@ describe("Mesure à la main d’un poste en longueur", () => {
       expect(stored.map((row) => JSON.parse(row))).toEqual([["hand", "length"], ["drawing", "length"]]);
 
       // A printed line under the tool's card: the plan never moves by itself, so a finger slides it out from under the card
-      // and the pen selects it there.
+      // and the pen selects it there. From 64rem the card stands beside its tool's button, high in the plan: the line is
+      // slid out downward, by a finger laid on the sheet below the card.
       const cardBox = await stroke.boundingBox();
       const calque = await detail.getByTestId("mesures-main-calque").boundingBox();
       if (!cardBox || !calque) throw new Error("La carte ou le plan ne sont pas affichés.");
@@ -456,7 +457,12 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const grip = { x: PIPE.corner, y: PIPE.y };
       await panSheet(ui, grip, cardBox.x + cardBox.width / 2 - dimensionOnScreen.x, cardBox.y + cardBox.height / 2 - dimensionOnScreen.y);
       expect(await onTopAt(ui, dimension.x, dimension.y)).toBe("carte");
-      await panSheet(ui, grip, 0, -(cardBox.height / 2 + 160));
+      // The card in the upper half of the view: the line slides down from under it, held below it; else up, held above it.
+      const viewHeight = await ui.browser.evaluate(() => window.innerHeight);
+      const down = cardBox.y + cardBox.height / 2 < viewHeight / 2;
+      const away = cardBox.height / 2 + 160;
+      // The finger lands 120 points of the sheet from the line, clear of the card (a few tens of pixels from its middle to its edge).
+      await panSheet(ui, { x: dimension.x, y: dimension.y + (down ? -120 : 120) }, 0, down ? away : -away);
       expect(await onTopAt(ui, dimension.x, dimension.y)).toBe("plan");
       await penOnSheet(ui, dimension, dimension);
       await expect(stroke).toContainText(/Trait sélectionné/);

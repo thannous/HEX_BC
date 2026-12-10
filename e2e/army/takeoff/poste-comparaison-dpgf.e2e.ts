@@ -9,7 +9,7 @@ import {
   activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, readOwnedPlanJobs, runOwnedPlanDispatch, runOwnedTakeoffCommand, seedPlanDossier,
 } from "./plan-dispatch-support";
 import { activateOwnedItemListOrder, deactivateOwnedItemListOrder, readOwnedItemReadings } from "./poste-reading-support";
-import { posteFigure } from "./poste-send-support";
+import { closePosteDetails, posteFigure } from "./poste-send-support";
 import { signUpWorkerOwner, type WorkerUi } from "./worker-support";
 
 // C6 of the takeoff's reference cases (docs/metier/referentiel-metre.md, TI-775): the plan measures, the DPGF compares
@@ -219,6 +219,8 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       await ui.app.open(address);
       await row(PVC).getByRole("link", `Examiner l’écart de « ${PVC} »`, { exact: true }).click();
       await expect(await posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus (+79,08 %)");
+      // « Détails du poste » lies over the window: closed before its command.
+      await closePosteDetails(ui.browser);
       await ui.screen.getByRole("button", "Retenir cette mesure", { exact: true }).click();
       const dialog = ui.screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
       await dialog.getByRole("checkbox", /écart/).check();

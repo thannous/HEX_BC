@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import type { Browser } from "@e2e-dev/web";
+import { expect } from "e2e";
 import { createClient } from "@supabase/supabase-js";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
@@ -502,14 +503,19 @@ export async function seedRetainDestination(project: string, item: string, tenan
  */
 export async function openPosteDetails(browser: Browser, tab: "Résumé" | "Preuve" | "Historique" = "Résumé") {
   const bubble = browser.locator('[data-testid="poste-detail-bulle"]');
-  if (!await bubble.isVisible()) await browser.locator('[data-testid="poste-details"]').click();
+  // Read from its ⓘ, not from the bubble: a bubble closing still shows for its fade.
+  const trigger = browser.locator('[data-testid="poste-details"]');
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
   await browser.locator(`[data-testid="poste-detail-bulle"] [role="tab"]:text-is("${tab}")`).click();
   return bubble;
 }
 
-/** « Détails du poste » closed again (its ⓘ pressed), so that the plan and the window take the next gestures. */
+/** « Détails du poste » closed again (its ⓘ pressed), so that the plan and the window take the next gestures: it lies
+ *  over the window while open. */
 export async function closePosteDetails(browser: Browser) {
-  if (await browser.locator('[data-testid="poste-detail-bulle"]').isVisible()) await browser.locator('[data-testid="poste-details"]').click();
+  const trigger = browser.locator('[data-testid="poste-details"]');
+  if (await trigger.getAttribute("aria-expanded") === "true") await trigger.click();
+  await expect(browser.locator('[data-testid="poste-detail-bulle"]')).toBeHidden();
 }
 
 /**
