@@ -75,6 +75,48 @@ describe("Tracé proposé depuis les renvois imprimés", () => {
       expect(findPipeProposals(plan, readLabelBlocks([label("EF DN20", 100, 100)]), search)).toEqual([]);
     }
   });
+  it("conserve un diamètre contradictoire porté par plusieurs renvois sur la même conduite", () => {
+    const labels = readLabelBlocks([label("EF - Cuivre DN20", 100), label("EF - Cuivre DN25", 300)]);
+    const x: Line = [110, 110, 110, 150],
+      a: Line = [310, 110, 310, 150],
+      b: Line = [340, 110, 340, 150];
+    for (const leaders of [
+      [x, a],
+      [x, a, b],
+      [b, a, x],
+    ]) {
+      expect(findPipeProposals(drawing([main], leaders), labels, search)).toEqual([]);
+    }
+  });
+
+  it("exige un repère à cible unique pour proposer la conduite et présenter une preuve", () => {
+    const shared = label("EF - Cuivre DN20", 300);
+    const leaders: Line[] = [
+      [310, 110, 310, 150],
+      [340, 110, 340, 150],
+    ];
+    expect(findPipeProposals(drawing([main], leaders), readLabelBlocks([shared]), search)).toEqual([]);
+    const single = label("EF DN20", 100);
+    const [route] = findPipeProposals(
+      drawing([main], [...leaders, [110, 110, 110, 150]]),
+      readLabelBlocks([shared, single]),
+      search,
+    );
+    expect(route.proof.map((proof) => proof.text)).toEqual([single.str]);
+  });
+
+  it("écarte un fragment de hachure collé au texte au bord de la conduite", () => {
+    const plan = drawing(
+      [main],
+      [
+        [110, 110, 110, 150],
+        [330, 147.56, 330, 147.66],
+      ],
+    );
+    const labels = readLabelBlocks([label("EF - Cuivre DN20", 100), label("EU PVC DN100", 300, 140.4)]);
+    expect(findPipeProposals(plan, labels, search).map((pipe) => pipe.dn)).toEqual([20]);
+  });
+
   it("arrête la mesure à un changement de section sans reporter le premier DN après le réducteur", () => {
     const pipes: Line[] = [
       [50, 149, 250, 149],

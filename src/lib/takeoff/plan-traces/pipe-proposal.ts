@@ -16,7 +16,7 @@ import type { NetworkCode } from "../trade-keys";
 export type PipeEvidence = { text: string; box: Box };
 export type PipeProposal = { dn: number; network: NetworkCode; points: Point[]; proof: PipeEvidence[] };
 export type PipeSearch = { dn: number; network?: NetworkCode };
-type Landing = { block: LabelBlock; tip: Point; group: string; ambiguous: boolean };
+type Landing = { block: LabelBlock; tip: Point; group: string; ambiguous: boolean; singleTarget: boolean };
 type Axis = { line: Segment; width: number };
 const inkTolerance = 2.5;
 const round = (n: number) => Math.round(n * 10000) / 10000;
@@ -183,20 +183,23 @@ export function findPipeProposals(
       hasConflictingNominalSizes(printed.text) ||
       (key.status === "unreadable" && key.reason === "dn_ambiguous");
     const hits: Landing[] = [];
-    for (const { tip } of traceLeaderTips(block, leaders, "size")) {
+    for (const { tip, segments } of traceLeaderTips(block, leaders, "size")) {
+      // Tiny glyph and hatch fragments can touch both text and ink in a crowded
+      // detail. A printed leader must have a visible span relative to its label.
+      const span = segments.reduce((sum, s) => sum + Math.hypot(s.x1 - s.x0, s.y1 - s.y0), 0);
+      if (span < block.height * 0.05) continue;
       const nearby = ink
         .near(tip, inkTolerance)
         .map((i) => ({ key: keys[i], distance: distanceToSegment(tip, color[i]) }))
         .filter((hit) => hit.distance <= inkTolerance)
         .sort((a, b) => a.distance - b.distance);
       const touched = new Set(nearby.filter((hit) => hit.distance <= nearby[0].distance + 0.5).map((hit) => hit.key));
-      if (touched.size === 1) hits.push({ block, tip, ambiguous, group: [...touched][0] });
-      else if (touched.size > 1) {
-        hits.length = 0;
-        break;
-      }
+      for (const group of touched) hits.push({ block, tip, group, ambiguous, singleTarget: false });
     }
-    if (hits.length === 1) landings.push(hits[0]);
+    // A multi-target note cannot establish a route alone. Keep every possible landing:
+    // its diameter and network still constrain any route proposed from another label.
+    if (hits.length === 1) hits[0].singleTarget = true;
+    landings.push(...hits);
   }
   const proposals: PipeProposal[] = [];
   for (const group of new Set(landings.map((l) => l.group))) {
@@ -235,6 +238,8 @@ export function findPipeProposals(
     for (const { mark, edges } of hits) {
       const { dn, network: printedNetwork, notation } = mark.block.label;
       if (
+        !mark.singleTarget ||
+        mark.ambiguous ||
         !dn ||
         !printedNetwork ||
         notation !== "DN" ||
@@ -270,7 +275,7 @@ export function findPipeProposals(
       if (seen.has(key)) continue;
       seen.add(key);
       const connected = hits.filter((h) => h.edges.some((e) => ids.has(e.id)));
-      const specs = connected.map((h) => h.mark.block);
+      const specs = [...new Set(connected.map((h) => h.mark.block))];
       if (
         new Set(specs.flatMap((b) => b.label.material ?? [])).size > 1 ||
         new Set(specs.filter((b) => b.label.dn !== null).map((b) => b.label.insulated)).size > 1 ||
@@ -309,7 +314,9 @@ export function findPipeProposals(
         add(x, y);
       if (points.length > PLAN_TRACE_LIMITS.points || points.some((p) => p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1))
         continue;
-      const proof = specs
+      const proof = connected
+        .filter((hit) => hit.mark.singleTarget)
+        .map((hit) => hit.mark.block)
         .sort(
           (a, b) =>
             Number(b.label.dn !== null) - Number(a.label.dn !== null) ||
