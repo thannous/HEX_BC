@@ -25,7 +25,7 @@ insert into public.tenant_memberships(tenant_id,user_id,role,is_default,created_
  (pg_temp.f(11),pg_temp.f(2),'engineer',true,'2020-01-01');
 do $seed$ declare n integer; t uuid; p uuid; actor uuid; i integer;
 begin
-  for n in 20..24 loop
+  for n in 20..25 loop
     t:=pg_temp.f(case when n=22 then 11 else 10 end); actor:=pg_temp.f(case when n=22 then 2 else 1 end);p:=pg_temp.f(n);
     insert into public.estimate_projects(id,tenant_id,user_id,name) values(p,t,actor,'Bâtiment fictif '||n);
     insert into public.takeoff_level_stacks(tenant_id,project_id,revision,created_by,updated_by) values(t,p,1,actor,actor);
@@ -263,6 +263,47 @@ select * from dblink('rep_a',pg_temp.mark_sql(24,jsonb_build_array(pg_temp.mark(
 select * from pg_temp.race(format('select public.save_takeoff_vertical_register(%L,1,1,''[]'',''[]'')',pg_temp.f(24)),
  pg_temp.mark_sql(24,jsonb_build_array(pg_temp.mark(24,2))),'REPERAGE_CONFLICT','retrait de la verticale face à une pose');
 select is((select count(*) from public.takeoff_vertical_marks where project_id=pg_temp.f(24)),0::bigint,'cascade de l’ancien écrivain de rubrique');
+set local role authenticated;
+select set_config('request.jwt.claim.sub',pg_temp.f(1)::text,true);
+-- Lot 4: same actor in A+B, one disposable building, two validated sheets.
+select ok(has_function_privilege('authenticated','public.confirm_takeoff_detected_verticals(uuid,jsonb)','execute')
+  and not has_function_privilege('anon','public.confirm_takeoff_detected_verticals(uuid,jsonb)','execute')
+  and not has_function_privilege('service_role','public.confirm_takeoff_detected_verticals(uuid,jsonb)','execute'),'ACL confirmation détectée');
+set local role service_role;
+select lives_ok(format('select public.record_takeoff_measured_calage(%L,%L,%L,%L,%L,1)',pg_temp.f(1),pg_temp.f(10),pg_temp.f(25),'',
+  pg_temp.op(25,1,'choose_reference')||'{"denominator":100,"scale_source":"hand"}'),'référence métrique attestée du bâtiment fictif');
+set local role authenticated;
+select lives_ok(pg_temp.cal_sql(25,pg_temp.manual(25)),'seconde feuille validée pour la détection');
+create function pg_temp.detect_ops() returns jsonb language sql as $$
+ select jsonb_build_object('building','','frame',pg_temp.cal(25,1),'register_revision',1,'stack_revision',1,
+   'verticals',jsonb_build_array(jsonb_build_object('vertical',null,'nature','EP','number','2','diameter','DN 80',
+     'marks',jsonb_build_array(pg_temp.mark(25,1),pg_temp.mark(25,2)))))
+$$;
+create function pg_temp.detect_sql(n integer,ops jsonb) returns text language sql as $$
+ select format('select public.confirm_takeoff_detected_verticals(%L,%L)',pg_temp.f(n),ops)
+$$;
+select throws_ok(pg_temp.detect_sql(22,pg_temp.detect_ops()),'42501','REPERAGE_FORBIDDEN','le membre des deux entreprises ne confirme pas dans B');
+select throws_ok(pg_temp.detect_sql(25,jsonb_set(pg_temp.detect_ops(),'{verticals,0,marks,1,calage,revision}','999')),
+ '40001','REPERAGE_CONFLICT','la seconde feuille périmée annule aussi le premier repère');
+select is((select count(*) from public.takeoff_verticals where project_id=pg_temp.f(25)),1::bigint,'aucune liaison créée après conflit');
+select throws_ok(pg_temp.detect_sql(25,pg_temp.detect_ops() ||
+ jsonb_build_object('verticals',jsonb_build_array((pg_temp.detect_ops()->'verticals'->0)||'{"nature":"EU","number":"1","vertical":null}'))),
+ '40001','REPERAGE_CONFLICT','id et génération de la verticale existante exigés');
+select lives_ok(pg_temp.detect_sql(25,pg_temp.detect_ops()),'un clic crée le tronçon et ses deux repères');
+select is((select revision from public.takeoff_vertical_registers where project_id=pg_temp.f(25)),2,'une génération de rubrique');
+select is((select count(*) from public.takeoff_vertical_marks where project_id=pg_temp.f(25) and origin='detected'),2::bigint,'les deux repères détectés');
+select is((select extra_length_m from public.takeoff_vertical_runs where project_id=pg_temp.f(25) and diameter='DN 80'),0.79::numeric,'complément horizontal mesuré dans le cadre');
+select matches((select extra_note from public.takeoff_vertical_runs where project_id=pg_temp.f(25) and diameter='DN 80'),'2 coudes','deux coudes sur le tronçon');
+select throws_ok(pg_temp.detect_sql(25,pg_temp.detect_ops()),'40001','REPERAGE_CONFLICT','rejouer une confirmation est refusé');
+select throws_ok(pg_temp.detect_sql(25,jsonb_set(jsonb_set(pg_temp.detect_ops(),'{register_revision}','2'),
+  '{verticals,0,vertical}',(select jsonb_build_object('id',id,'revision',2) from public.takeoff_verticals
+   where project_id=pg_temp.f(25) and nature='EP'))),
+ '40001','REPERAGE_CONFLICT','même avec la génération actuelle, le témoin absent ne remplace pas un repère confirmé');
+reset role;
+delete from public.takeoff_verticals where project_id=pg_temp.f(25) and nature='EP';
+set local role authenticated;
+select is((select count(*) from public.takeoff_vertical_marks where project_id=pg_temp.f(25)),0::bigint,'la cascade retire les repères détectés');
+reset role;
 select dblink_disconnect('rep_a');
 select dblink_disconnect('rep_b');
 select dblink_disconnect('rep_fixture');
