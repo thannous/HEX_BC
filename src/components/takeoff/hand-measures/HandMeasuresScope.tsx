@@ -619,12 +619,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     probeHere, probeRead, readLazily, scaleFrozen, scaleOffer, status, uiText, basisScale, basisSize]);
   const setTool = useCallback((next: HandTool | null) => askTool(next, true), [askTool]);
   // The gesture asked while the probe read: on once it is answered, its scale asked first where the page has none.
+  // Dropped where the member may no longer draw meanwhile (a failed read, a right lost).
   useEffect(() => {
     if (!toolAsked || probing) return;
     const asked = toolAsked;
     setToolAsked(null);
-    askTool(asked, false);
-  }, [askTool, probing, toolAsked]);
+    if (status === "ready" && canEdit) askTool(asked, false);
+  }, [askTool, canEdit, probing, status, toolAsked]);
   const declineScale = useCallback(() => {
     const next = scaleFirst;
     setDeclined(`${identity}|${page}`);
@@ -637,7 +638,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     strokesRefused: pageStrokes.status === "refused", select: followTool.select, scale, layDraft: layCarried, say: sayCarried, onCarried });
   const marksPointing = marks ? marks.mode.kind !== "idle" : false;
   useEffect(() => {
-    if (marksPointing) applyTool(null);
+    if (!marksPointing) return;
+    setToolAsked(null);
+    applyTool(null);
   // Only the marks' mode turning on turns the tool off.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marksPointing]);
@@ -1179,6 +1182,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     setScaleFirst(null);
+    setToolAsked(null);
     applyTool(null);
   }, [applyTool, cancelStroke, draft, fill, followTool.selection, overlapShown, page, scaleDraft.from, tool]);
 
