@@ -51,15 +51,15 @@ export function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels:
   let count = 0;
   for (const block of labels) {
     const target = block.unlistedTarget;
-    // A duct's size printed alone (« 400x200 », « Ø 200 ») goes to the run of an air network only (lot 1 of the air
-    // ducts): a pipe's run never takes a size without its network.
+    // A duct's size printed alone (« 400x200 », « Ø 200 ») goes to an air duct's run only, of an air network or of a
+    // colour air networks share (lot 1 of the air ducts): a pipe's run never takes a size without its network.
     const ductSize = block.label.network === null && !target && block.label.dn !== null && block.label.notation !== "DN";
     if (block.label.network === null && !target && !ductSize) continue;
     const heldTint = block.heldTint;
     const accepts = (id: number, style?: number) =>
       (!target || (style === undefined ? runs[id].styles : [style]).some(pen => target.groups.includes(groupOf[pen])))
       && (block.label.network !== null || runs[id].network === null || isAirNetwork(runs[id].network))
-      && (!ductSize || isAirNetwork(runs[id].network))
+      && (!ductSize || isAirDuct(runs[id].network, runs[id].candidates))
       && fitsNetwork(runs[id], block.label.network) && sizeFitsRun(block.label, runs[id])
       && (!heldTint || ownNetworkRun(runs[id], block.label.network));
     const tips = heldTint ? [heldTint.tip] : target ? [target.tip] : traceLeaderTips(block, leaders, "size").flatMap(({ tip, subpathJoins }) => {

@@ -322,19 +322,6 @@ export function measureNetworks(input: {
   const attachedLabels = attached.count;
   // A duct's section alone is no pipe label left incomplete: it never decides a pipe's length (lot 1 of the air ducts).
   const incomplete = readLabels.filter((block) => !isDuctSectionLabel(block.label) && (block.label.dn === null || block.label.network === null)).length;
-  // The label of each run: one with a DN when there is one (all of a piece's DN-bearing labels agree), and the
-  // network its DN carries: the one containing every network its DN-bearing labels name (« EU » and « EU/EV »: EU/EV).
-  const labelled = new Map<number, { block: LabelBlock; networks: NetworkCode[] }>();
-  pieces.forEach((piece, id) => {
-    for (const { block } of piece.labels) {
-      // An air duct's size printed alone (run-labels.ts) is its run's, of the network the duct is classed in.
-      if (block.label.network === null && (block.label.dn === null || !isAirNetwork(result[id].network))) continue;
-      const known = labelled.get(id);
-      if (!known) labelled.set(id, { block, networks: [] });
-      else if (known.block.label.dn === null && block.label.dn !== null) known.block = block;
-      if (block.label.dn !== null && block.label.network !== null) labelled.get(id)?.networks.push(block.label.network);
-    }
-  });
   const neighbours = axisNeighbours(runIndex, JOIN_PT, id => result[id].width_pt);
   // Shared colours: the network of the labels of the component, among its candidates.
   const component = result.map(() => -1);
@@ -373,6 +360,20 @@ export function measureNetworks(input: {
   result.forEach((run, id) => {
     const decided = componentNetwork.get(component[id]) ?? null;
     if (run.network === null && decided !== null && run.candidates.includes(decided)) run.network = decided;
+  });
+  // The label of each run: one with a DN when there is one (all of a piece's DN-bearing labels agree), and the
+  // network its DN carries: the one containing every network its DN-bearing labels name (« EU » and « EU/EV »: EU/EV).
+  const labelled = new Map<number, { block: LabelBlock; networks: NetworkCode[] }>();
+  pieces.forEach((piece, id) => {
+    for (const { block } of piece.labels) {
+      // An air duct's size printed alone (run-labels.ts) is its run's, of the network the duct is classed in, or that the
+      // labels of its component name in a colour air networks share (resolved above).
+      if (block.label.network === null && (block.label.dn === null || !isAirNetwork(result[id].network))) continue;
+      const known = labelled.get(id);
+      if (!known) labelled.set(id, { block, networks: [] });
+      else if (known.block.label.dn === null && block.label.dn !== null) known.block = block;
+      if (block.label.dn !== null && block.label.network !== null) labelled.get(id)?.networks.push(block.label.network);
+    }
   });
   // DN and material: from labelled runs to connected runs of the same network, or of a parent and its members
   // (never two members, even through their parent's run: a DN carries its label's network), nearest by drawn length

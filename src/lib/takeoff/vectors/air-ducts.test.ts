@@ -24,7 +24,8 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 // - a legend row naming one air network and coding another (« Air repris (AS) ») is taken for the code;
 // - two ducts of a shared colour whose labels name two networks are joined at an elbow, and neither is measured;
 // - a main continuing past a tee near its end is cut back to the branch, as an elbow's overshooting leg is;
-// - a short duct crossing a wider one from beyond both its edges is dropped as a joint drawn across it.
+// - a short duct crossing a wider one from beyond both its edges is dropped as a joint drawn across it;
+// - in a shared colour, a section labelled with its size alone takes the size of the section its network is read on.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -230,6 +231,17 @@ describe("the band of a duct sized by its diameter alone, and a wide duct of a s
     const page = ductPage(legend, [{ color: BLUE, y: 300, band: 11.34 }, { color: BLUE, y: 335, band: 11.34 }],
       [text("AS 200x200", 150, 302), text("AS 200x200", 150, 337), text("Ø 1000", 800, 700)]);
     expect((readAt50(page).networks?.runs ?? []).map(({ network, segment }) => [network, Math.round(segment.y0)])).toEqual([["AS", 300], ["AS", 335]]);
+  });
+
+  it("sizes each section of a shared-colour duct by its own label, a size printed alone included", () => {
+    // AS and AR in one colour: a 400x200 leg labelled with its network, then a 200x200 leg labelled with its size alone.
+    const elbow = (shared: boolean) => ductPage([{ code: "AS", color: BLUE }, { code: "AR", color: shared ? BLUE : RED }],
+      [{ color: BLUE, y: 300, band: 22.68 }],
+      [text("AS 400x200", 150, 302), { ...text("200x200", 100 + FIVE_M + 2, 420), angle: Math.PI / 2 }],
+      [{ color: BLUE, x: 100 + FIVE_M, from: 300 + 22.68 / 2, band: 11.34 }]);
+    const sections = (shared: boolean) => readDucts(elbow(shared)).map(({ network, dn, notation }) => [network, dn, notation]);
+    expect(sections(false)).toEqual(expect.arrayContaining([["AS", 400, "x200"], ["AS", 200, "x200"]]));
+    expect(sections(true)).toEqual(sections(false));
   });
 
   it("keeps apart two ducts of a shared colour ending near each other, their labels naming two networks", () => {
