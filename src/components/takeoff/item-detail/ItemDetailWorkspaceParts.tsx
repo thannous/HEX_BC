@@ -502,6 +502,27 @@ export type ItemDetailWindow = {
   badge?: ReactNode; attention?: boolean; dot?: boolean; detail?: string;
 };
 
+/**
+ * Under 64rem, where there is no end rail: what its names say from 64rem, shown in the top row (the reading under review,
+ * its plan's location and date; the poste's place in the list, « Poste 2 sur 4 »), and the poste's own actions
+ * (« Nouveau poste », « Aperçu de l’envoi ») while the list, which holds them under 64rem, is not shown (a state that
+ * blocks the poste: a reading that does not match, a load that failed).
+ */
+export function ItemDetailNarrowFacts({ reading, place, actions = null }: {
+  reading: string | null;
+  place: { index: number; total: number } | null;
+  actions?: ReactNode;
+}) {
+  const said = [reading, place ? `Poste ${place.index + 1} sur ${place.total}` : null].filter(Boolean).join(" · ");
+  if (!said && !actions) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-2" data-testid="poste-detail-repere-etroit">
+      {said ? <p className="typo-data m-0 min-w-0 truncate px-2 text-muted-foreground">{said}</p> : null}
+      {actions}
+    </div>
+  );
+}
+
 /** The poste's own actions in the end rail: « Nouveau poste » and the way through the list, the review's send. */
 export type ItemDetailRailActions = {
   /** Opens the detail's one « Ajouter un poste » dialog; none where the member does not review. */

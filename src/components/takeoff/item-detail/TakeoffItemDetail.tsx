@@ -70,7 +70,7 @@ import {
 import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHref";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
-  ItemDetailKeys, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail,
+  ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail,
   PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { ReviewFindingsWindowContext, useReviewFindingsWindowValue } from "@/components/takeoff/item-detail/reviewFindingsWindow";
@@ -1278,16 +1278,18 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // Keyed, and kept by the frame (`keepPanels`): each one keeps its state across 64rem, whichever column it moves to.
   // « Nouveau poste »: the detail's one « Ajouter un poste » dialog, for a member who reviews, on a poste shown.
   const addPoste = canReview && !hideItem ? () => setPosteDialog(true) : null;
+  // Under 64rem no end rail: the poste's own actions stand in the heading of the list they add to and send, and in the
+  // top row while the list is not shown (ItemDetailNarrowFacts). From 64rem the rail holds them, whatever the state.
+  const narrowActions = narrow && (addPoste || (analysis && reviewAction)) ? <>
+    {addPoste ? <IconButton size="icon-xs" className="pointer-coarse:size-11" label="Nouveau poste" icon={<Plus aria-hidden="true" />} onClick={addPoste} /> : null}
+    {analysis ? reviewAction?.("icon") : null}
+  </> : null;
+  const readingLabel = analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null,
+    formatItemDetailDate(analysis.at)].filter(Boolean).join(" · ") : null;
   const postesPanel = blocked ? null : (
     <ItemDetailPostesPanel key="postes" id={WINDOW_IDS.postes} icon={ICONS.postes} rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
       control={panels.control("postes")}
-      actions={perimeterChoice || (narrow && (addPoste || (analysis && reviewAction))) ? <>
-        {perimeterChoice ? <ItemDetailPerimeterMenu perimeter={perimeterChoice} /> : null}
-        {/* Under 64rem no end rail: the poste's own actions stand in the heading of the list they add to and send. */}
-        {narrow && addPoste ? <IconButton size="icon-xs" className="pointer-coarse:size-11" label="Nouveau poste" icon={<Plus aria-hidden="true" />}
-          onClick={addPoste} /> : null}
-        {narrow && analysis ? reviewAction?.("icon") : null}
-      </> : null}
+      actions={perimeterChoice || narrowActions ? <>{perimeterChoice ? <ItemDetailPerimeterMenu perimeter={perimeterChoice} /> : null}{narrowActions}</> : null}
       count={toDecide > 0 ? `${toDecide} à décider` : listTotal !== null ? String(listTotal) : null}
       loading={load.state === "loading"} showList={visibleLines.length > 0 || !analysis}
       note={analysis && analysis.initial.withdrawnCount > 0 ? analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste"
@@ -1425,10 +1427,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
         onKeyDown={onPosteKey}>
         {/* The screen's heading, read and not shown: the trail names the page, the plan keeps the whole height. In a review,
-            the reading under review (its plan's location, its date) is read with it. */}
+            the reading under review (its plan's location, its date) is read with it; under 64rem the top row shows it. */}
         <h1 className="sr-only">Détail du poste</h1>
-        {analysis ? <p className="sr-only">{[choice.kind === "reading" && choice.current ? choice.reading.location : null,
-          formatItemDetailDate(analysis.at)].filter(Boolean).join(" · ")}</p> : null}
+        {readingLabel && !narrow ? <p className="sr-only">{readingLabel}</p> : null}
         <p role="status" aria-live="polite" className="sr-only">
           {notice || (line && !hideItem ? `${line.label} : ${describeItemLineState(line)}` : "")}
         </p>
@@ -1532,8 +1533,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     </WorkspaceNote> : null}
                   </div>
                 </div>}
-                top={trail || showItem ? <>
+                top={trail || showItem || narrow ? <>
                   {shownTrail ? <ItemDetailTrail items={shownTrail} /> : null}
+                  {narrow ? <ItemDetailNarrowFacts reading={readingLabel} place={blocked || hideItem ? null : position}
+                    actions={postesPanel ? null : narrowActions} /> : null}
                   {showItem ? <WithItemPlan>{(plan) => <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
                     review={analysis ? { planKey: analysis.planKey, planName: analysis.planName,
                       poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
@@ -1548,7 +1551,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan>}
-                endRail={windows.main.length || windows.context.length || showItem
+                endRail={windows.main.length || windows.context.length || showItem || addPoste || (analysis && reviewAction)
                   ? <ItemDetailWindowsRail main={windows.main} tools={showItem} context={windows.context}
                     actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} />, send: analysis ? reviewAction?.("rail") : null,
                       steps: blocked || hideItem || !position ? null : { ...position, previous: position.index > 0,

@@ -39,6 +39,7 @@ import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { readItemDetailAddress, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import type { ItemDetailReader } from "@/lib/takeoff/item-detail-client";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
+import { formatItemDetailDate } from "@/lib/takeoff/item-detail-labels";
 import { ItemDetailPlanError, fetchItemDetailPlan } from "@/lib/takeoff/item-detail-client";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import {
@@ -2430,6 +2431,51 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     await settle();
     expect(inks()).toEqual([screen.getByRole("button", { name: "Aperçu de l’envoi" })]);
     expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Valider/ })).toBeVisible();
+  });
+
+  // Review of 926a9b4cf: a state that blocks the poste (here, a poste foreign to the list) left « Nouveau poste » and the
+  // send nowhere, and under 64rem the poste's place and the reading under review were said only to assistive technology.
+  it("keeps « Nouveau poste » and the send where the poste cannot be shown: the end rail from 64rem, the top row under it", async () => {
+    const send = (look: "rail" | "icon") => <Button data-look={look}>Aperçu de l’envoi</Button>;
+    const blocked = async () => {
+      open(address({ itemId: ITEMS.extra(99), planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null,
+        { analysis: await rdcReview(), reviewAction: send });
+      await settle();
+      expect(screen.getByText("Ce poste est introuvable dans la liste de l’affaire.")).toBeTruthy();
+    };
+    await blocked();
+    const fenetres = rail("Fenêtres");
+    expect(fenetres.getByRole("button", { name: "Nouveau poste" })).toBeVisible();
+    expect(fenetres.getByRole("button", { name: "Aperçu de l’envoi" })).toHaveAttribute("data-look", "rail");
+    expect(screen.queryByTestId("poste-detail-repere-etroit")).toBeNull();
+    cleanup();
+    const wide = narrowWorkspace();
+    try {
+      await blocked();
+      expect(screen.queryByRole("listbox", { name: "Liste des postes" })).toBeNull();
+      const top = within(screen.getByTestId("poste-detail-repere-etroit"));
+      expect(top.getByRole("button", { name: "Nouveau poste" })).toBeVisible();
+      expect(top.getByRole("button", { name: "Aperçu de l’envoi" })).toHaveAttribute("data-look", "icon");
+      expect(top.getByText(formatItemDetailDate("2026-11-21T09:00:00.000Z"))).toBeVisible();
+    } finally {
+      wide();
+    }
+  });
+
+  it("shows under 64rem the reading under review and the poste's place in the list, which the end rail says from 64rem", async () => {
+    const wide = narrowWorkspace();
+    try {
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview() });
+      await settle();
+      const facts = screen.getByTestId("poste-detail-repere-etroit");
+      expect(facts).toBeVisible();
+      expect(facts).toHaveTextContent(formatItemDetailDate("2026-11-21T09:00:00.000Z"));
+      expect(facts).toHaveTextContent(/Poste 1 sur \d+/);
+      // The list holds the poste's own actions under 64rem: they are not shown twice.
+      expect(within(facts).queryByRole("button", { name: "Nouveau poste" })).toBeNull();
+    } finally {
+      wide();
+    }
   });
 });
 
