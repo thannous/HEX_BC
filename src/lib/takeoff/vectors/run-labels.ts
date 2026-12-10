@@ -14,13 +14,17 @@ import { foldSubNetwork, isRectangularNotation, subNetworkOfLabel, type PipeLabe
 export const fitsNetwork = (run: Pick<Run, "network" | "candidates">, network: NetworkCode | null) => network === null || run.network === network
   || run.candidates.includes(network) || (run.network !== null && commonNetwork([run.network, network]) === run.network);
 
+/** An air duct's run: of an air network, or of a legend colour shared by air networks only (« AS » and « AR »). */
+const isAirRun = (run: Pick<Run, "network" | "candidates">) => isAirNetwork(run.network)
+  || (run.network === null && run.candidates.length > 0 && run.candidates.every(isAirNetwork));
+
 /**
  * Whether a label's size may be a run's (lot 1 of the air ducts): an air duct's run takes an air label, or a size
  * printed without a network that is no DN (« 400x200 », « Ø 200 »); a pipe's run, or a run of no network, never takes
  * an air label nor a rectangular section.
  */
-export function sizeFitsRun(label: Pick<PipeLabel, "network" | "notation">, run: Pick<Run, "network">) {
-  if (isAirNetwork(run.network)) return label.network === null ? label.notation !== null && label.notation !== "DN" : isAirNetwork(label.network);
+export function sizeFitsRun(label: Pick<PipeLabel, "network" | "notation">, run: Pick<Run, "network" | "candidates">) {
+  if (isAirRun(run)) return label.network === null ? label.notation !== null && label.notation !== "DN" : isAirNetwork(label.network);
   return !isAirNetwork(label.network) && !isRectangularNotation(label.notation);
 }
 
@@ -50,11 +54,15 @@ export function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels:
   let count = 0;
   for (const block of labels) {
     const target = block.unlistedTarget;
-    if (block.label.network === null && !target) continue;
+    // A duct's size printed alone (« 400x200 », « Ø 200 ») goes to the run of an air network only (lot 1 of the air
+    // ducts): a pipe's run never takes a size without its network.
+    const ductSize = block.label.network === null && !target && block.label.dn !== null && block.label.notation !== "DN";
+    if (block.label.network === null && !target && !ductSize) continue;
     const heldTint = block.heldTint;
     const accepts = (id: number, style?: number) =>
       (!target || (style === undefined ? runs[id].styles : [style]).some(pen => target.groups.includes(groupOf[pen])))
       && (block.label.network !== null || runs[id].network === null || isAirNetwork(runs[id].network))
+      && (!ductSize || isAirNetwork(runs[id].network))
       && fitsNetwork(runs[id], block.label.network) && sizeFitsRun(block.label, runs[id])
       && (!heldTint || ownNetworkRun(runs[id], block.label.network));
     const tips = heldTint ? [heldTint.tip] : target ? [target.tip] : traceLeaderTips(block, leaders, "size").flatMap(({ tip, subpathJoins }) => {

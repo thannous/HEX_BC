@@ -319,7 +319,8 @@ export function measureNetworks(input: {
   const labelled = new Map<number, { block: LabelBlock; networks: NetworkCode[] }>();
   pieces.forEach((piece, id) => {
     for (const { block } of piece.labels) {
-      if (block.label.network === null) continue;
+      // An air duct's size printed alone (run-labels.ts) is its run's, of the network the duct is classed in.
+      if (block.label.network === null && (block.label.dn === null || !isAirNetwork(result[id].network))) continue;
       const known = labelled.get(id);
       if (!known) labelled.set(id, { block, networks: [] });
       else if (known.block.label.dn === null && block.label.dn !== null) known.block = block;

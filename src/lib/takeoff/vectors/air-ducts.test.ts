@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { airDuctBand, DUCT_BAND_FALLBACK_PT, joinDuctEnds } from "@/lib/takeoff/vectors/air-ducts";
+import type { VectorGroupKey, VectorPageExtraction, VectorPath, VectorText } from "@/lib/takeoff/vectors/extraction";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
+import { readVectorPage } from "@/lib/takeoff/vectors/pipeline";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
 import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLabel, printedSize } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -13,7 +15,9 @@ import { classOfLayerName, isDuctSectionLabel, networkOfLegendText, parsePipeLab
 // - a section printed in centimetres (« 40x20 ») is taken for millimetres, or a tag (« 2x3 ») for a section;
 // - the band is set by a global width, or by a pipe's label, instead of the page's widest printed duct at its scale;
 // - at an elbow a two-edge band keeps the half width it overshoots the corner by on each leg, or at a tee the main
-//   loses length to the branch, or two networks are joined.
+//   loses length to the branch, or two networks are joined;
+// - a duct classed by its legend and labelled with its size alone (« 400x200 ») keeps no size;
+// - one legend colour for two air networks (AS and AR) refuses the air labels that tell its ducts apart.
 
 const label = (text: string) => ({ label: parsePipeLabel(text, { air: true }) }) as LabelBlock;
 const air = (text: string) => parsePipeLabel(text, { air: true });
@@ -106,5 +110,66 @@ describe("air ducts meeting at an elbow or a tee (joinDuctEnds)", () => {
       [run("AS", { y: 100 }, 0, 400, 20), run("AS", { x: 200 }, 140, 300, 10)],
     ];
     for (const pair of pairs) expect(ends(joinDuctEnds(pair))).toEqual(ends(pair));
+  });
+});
+
+const A3 = { width: 1190.55, height: 841.89 };
+/** Sheet points that are 5 m on site at 1/50. */
+const FIVE_M = 283.46;
+const BLUE = "#0070c0";
+const RED = "#c00000";
+
+function text(str: string, x: number, y: number, height = 6): VectorText {
+  return { str, x, y, width: Math.round(0.55 * height * str.length * 100) / 100, height, angle: 0 };
+}
+
+/**
+ * One A3 page at 1/50 with a legend row per air code (its sample in the given colour; a column of two rows at least, as
+ * a legend of air codes is read), the given strokes and labels.
+ */
+function ductPage(rows: readonly { code: string; color: string }[], strokes: readonly { color: string; y: number }[],
+  labels: readonly VectorText[]): VectorPageExtraction {
+  const colors = [...new Set([...rows, ...strokes].map(({ color }) => color))];
+  const groups: VectorGroupKey[] = colors.map((color) => ({ layer: null, color, width: 0.5, dash: null }));
+  const legend = rows.map(({ code }, index) => text(code, 40, 60 + index * 20, 8));
+  const lines = [
+    ...rows.map(({ color }, index) => ({ color, points: [legend[index].x + legend[index].width + 10, legend[index].y - 4,
+      legend[index].x + legend[index].width + 50, legend[index].y - 4] })),
+    ...strokes.map(({ color, y }) => ({ color, points: [100, y, 100 + FIVE_M, y] })),
+  ];
+  const paths: VectorPath[] = [];
+  const coordinates: number[] = [];
+  for (const line of lines) {
+    paths.push({ group: colors.indexOf(line.color), start: coordinates.length / 2, count: 2, closed: false });
+    coordinates.push(...line.points);
+  }
+  return {
+    page: 1, pages: 1, width: A3.width, height: A3.height, userUnit: 1, rotate: 0, layers: [], groups, texts: [...legend, ...labels], paths,
+    points: Float32Array.from(coordinates),
+    counts: { operators: 0, strokePaths: paths.length, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
+    timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 },
+    memory: { max_rss_kb: 0, heap_used_mb: 0 },
+  };
+}
+
+const readDucts = (extraction: VectorPageExtraction) => {
+  const reading = readVectorPage(extraction, { calibration: { page: 1, denominator: 50, source: "test" }, clock: () => 0 });
+  return (reading.networks?.totals ?? []).map(({ network, dn, notation, length_m }) => ({ network, dn, notation, length_m: Math.round((length_m ?? 0) * 10) / 10 }));
+};
+
+describe("the size and network of an air duct on its label", () => {
+  it("sizes a duct classed by its legend from a label printing its section alone", () => {
+    const legend = [{ code: "AS", color: BLUE }, { code: "AR", color: RED }];
+    expect(readDucts(ductPage(legend, [{ color: BLUE, y: 300 }], [text("400x200", 150, 297)])))
+      .toEqual([{ network: "AS", dn: 400, notation: "x200", length_m: 5 }]);
+  });
+
+  it("tells apart two air networks of one legend colour by their labels", () => {
+    const shared = ductPage([{ code: "AS", color: BLUE }, { code: "AR", color: BLUE }], [{ color: BLUE, y: 300 }, { color: BLUE, y: 500 }],
+      [text("AS 400x200", 150, 297), text("AR 250x200", 150, 497)]);
+    expect(readDucts(shared)).toEqual([
+      { network: "AS", dn: 400, notation: "x200", length_m: 5 },
+      { network: "AR", dn: 250, notation: "x200", length_m: 5 },
+    ]);
   });
 });
