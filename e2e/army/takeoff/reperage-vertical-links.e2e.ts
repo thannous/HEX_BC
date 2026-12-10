@@ -277,12 +277,14 @@ describe("Plan de repérage des verticales", () => {
       await expect(
         screen.getByRole("checkbox", "Sélectionner EV.3"),
       ).not.toBeChecked();
+      await screen.getByRole("checkbox", "Sélectionner EV.3").click();
       await screen.getByRole("button", "Agrandir le plan").click();
       await expect(screen.getByText("111 %", { exact: true })).toBeVisible();
       await screen.getByRole("button", "EU.1", { exact: true }).click();
       await screen.getByTestId("repere-points").click();
       await expect(screen.getByText("Repérage enregistré.", { exact: true })).toBeVisible();
       await expect(screen.getByText("111 %", { exact: true })).toBeVisible();
+      await expect(screen.getByRole("checkbox", "Sélectionner EV.3")).toBeVisible();
       await expect(screen.getByRole("checkbox", "Sélectionner EV.3")).not.toBeChecked();
       await open();
       expect(

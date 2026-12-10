@@ -41,7 +41,8 @@ type Props = {
   children: (overlay: DetectionOverlay[], panel: ReactNode) => ReactNode;
 };
 type Suggestion = PassageChain & {
-  checked: boolean;
+  // A manual edit preserves the reading and viewport, but requires a fresh selection.
+  checkedAgainst: Reperage | null;
   note: string | null;
   key: number;
 };
@@ -119,7 +120,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
   const update = (key: number, patch: Partial<Suggestion>) =>
     setItems((all) => all.map((c) => (c.key === key ? { ...c, ...patch } : c)));
   const eligible = items.filter((c) => !describe(c, data).blocked);
-  const selected = eligible.filter((c) => c.checked);
+  const selected = eligible.filter((c) => c.checkedAgainst === data);
   const names = selected.filter((c) => c.number).map((c) => c.nature + "." + c.number);
   const repeatedName = names.find((name, index) => names.indexOf(name) !== index);
   async function detect() {
@@ -195,7 +196,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
           for (const candidate of answer.candidates) passages.push({ ...candidate, level: l, calage: cal });
       }
       const chains = chainPassages(passages, ref?.frame_denominator ?? null);
-      setItems(chains.map((c, key) => ({ ...c, key, checked: false, note: null })));
+      setItems(chains.map((c, key) => ({ ...c, key, checkedAgainst: null, note: null })));
       setStatus(
         [
           sheets.size
@@ -277,7 +278,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
         (c) =>
           calages.get(c.id)?.revision === c.revision && calages.get(c.id)?.frame_denominator === c.frame_denominator,
       );
-    setItems(sameContext ? items.filter((c) => !group.includes(c)).map((c) => ({ ...c, checked: false })) : []);
+    setItems(sameContext ? items.filter((c) => !group.includes(c)).map((c) => ({ ...c, checkedAgainst: null })) : []);
     setStatus(
       sameContext
         ? "Confirmation enregistrée."
@@ -325,7 +326,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                   const { marks, blocked } = describe(c, data);
                   return {
                     ...c,
-                    checked: !blocked && !marks.some((m) => !m.same && m.other),
+                    checkedAgainst: !blocked && !marks.some((m) => !m.same && m.other) ? data : null,
                   };
                 }),
               )
@@ -358,9 +359,9 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                           <input
                             type="checkbox"
                             aria-label={"Sélectionner " + name}
-                            checked={!blocked && c.checked}
+                            checked={!blocked && c.checkedAgainst === data}
                             disabled={busy || blocked}
-                            onChange={(e) => update(c.key, { checked: e.target.checked })}
+                            onChange={(e) => update(c.key, { checkedAgainst: e.target.checked ? data : null })}
                           />{" "}
                           {name} (proposé)
                         </label>
@@ -389,7 +390,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                             onChange={(e) =>
                               update(c.key, {
                                 nature: e.target.value.toUpperCase().replace(/\s+/gu, ""),
-                                checked: false,
+                                checkedAgainst: null,
                               })
                             }
                           />
@@ -405,7 +406,7 @@ export function DetectedPassages({ project, data, level, plan, busy, run, reload
                             onChange={(e) =>
                               update(c.key, {
                                 number: e.target.value.toUpperCase().replace(/\s+/gu, "") || null,
-                                checked: false,
+                                checkedAgainst: null,
                               })
                             }
                           />
