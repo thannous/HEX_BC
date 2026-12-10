@@ -26,20 +26,17 @@ type WorkspaceProps = {
   trail?: readonly PageTrailItem[] | null;
   /** The way back, which the trail's parent step takes on a plain press. */
   onBack?: () => void;
-  searchOpen: boolean;
-  onOpenSearch: () => void;
   children: (workspace: ItemPlanWorkspace) => ReactNode;
 };
 
 // A gesture settles and the PDF is repainted entirely inside the host. The list of postes and
 // their panels only need the document, page and search results, which stay the same during a zoom.
 const PlanWorkspace = memo(function PlanWorkspace({
-  view, page, pageCount, onPage, bringOn, shown, trail, onBack, searchOpen, onOpenSearch, children, planAreasVerified, planAreasWrongCopy,
+  view, page, pageCount, onPage, bringOn, shown, trail, onBack, children, planAreasVerified, planAreasWrongCopy,
 }: WorkspaceProps & Pick<ItemDetailPlan, "view" | "page" | "pageCount" | "onPage" | "bringOn" | "planAreasVerified" | "planAreasWrongCopy">) {
   const sheetFacts = shown && view ? { sheet: view.plan.name, page: pagePosition(page, pageCount) } : null;
   usePageStatus(trail || sheetFacts ? { trail, ...sheetFacts } : null, onBack);
-  const search = useItemDetailPlanSearch({ plan: { view, page, pageCount, onPage, bringOn }, enabled: shown,
-    open: searchOpen, onOpen: onOpenSearch });
+  const search = useItemDetailPlanSearch({ plan: { view, page, pageCount, onPage, bringOn }, enabled: shown });
   return children({ search, pageCount, planAreasVerified, planAreasWrongCopy });
 });
 

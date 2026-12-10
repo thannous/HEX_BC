@@ -42,7 +42,6 @@ import { SharedBandsBar } from "@/components/takeoff/shared-bands/SharedBandsBar
 import { SharedBandsLayer } from "@/components/takeoff/shared-bands/SharedBandsLayer";
 import { SharedBandsScope } from "@/components/takeoff/shared-bands/SharedBandsScope";
 import { useReadingBandSignal } from "@/components/takeoff/shared-bands/useReadingBandSignal";
-import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { VectorLengthOffer } from "@/lib/takeoff/vector-length-offer";
@@ -55,6 +54,7 @@ import type { PosteVerticalPartResult } from "@/lib/takeoff/vertical-register-po
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { PostePreselection, usePreselectionChoice, type PreselectionChoice } from "./PostePreselection";
+import { ItemDetailPlanLayers } from "./ItemDetailPlanLayers";
 import { ItemDetailPlanHost, WithItemPlan, type ItemPlanWorkspace } from "./ItemDetailPlanHost";
 import { itemDetailPlanText } from "./ItemDetailPlanSearch";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
@@ -257,10 +257,10 @@ const readers = new WeakMap<ItemDetailReader, number>();
 const identities = { next: 0 };
 /** The identity of a reader: the detail is rebuilt from nothing for another one. */
 // Under 64rem, columns and sheets as before: the list open, what frames the review folded, the rest as the frame folds it.
-const NARROW_PANELS = { postes: true, findings: false, recherche: false, calques: false, cadre: false } as const;
+const NARROW_PANELS = { postes: true, findings: false, cadre: false } as const;
 // From 64rem, windows against the end rail: the post at first, and the quote's contribution where the plan has one (the
 // only place to act on a plan already sent); the others one press away.
-const WINDOW_PANELS = { postes: false, poste: true, findings: false, recherche: false, calques: false, cadre: false, apport: true } as const;
+const WINDOW_PANELS = { postes: false, poste: true, findings: false, cadre: false, apport: true } as const;
 
 function readerIdentity(reader: ItemDetailReader) {
   const known = readers.get(reader);
@@ -1323,11 +1323,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       : null
   ), [blocked, hideItem, opening.page, view]);
   const handPanel = blocked ? null : <HandMeasuresPanel key="mesures" />;
-  const calquesPanel = showItem && layersSheet ? (
-    <WorkspacePanel key="calques" id={WINDOW_IDS.calques} icon={ICONS.calques} title="Calques du plan" control={panels.control("calques")} bodyClassName={workspaceContent.body}>
-      <PlanLayersPanel onOpenItem={openItemOnSheet} />
-    </WorkspacePanel>
-  ) : null;
+  // « Calques du plan »: a button on the plan, its card open while the layers' scope reads the sheet's other postes.
+  const [layersOpen, setLayersOpen] = useState(false);
   // What frames the review, read whatever the item shown (a not-found one, a refused one), as on its page.
   const cadrePanel = analysis ? (
     <WorkspacePanel key="cadre" id={WINDOW_IDS.cadre} icon={ICONS.cadre} title="Cadre de cette analyse" control={panels.control("cadre")} bodyClassName={workspaceContent.body}>
@@ -1420,15 +1417,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   function renderWorkspace({ search: planSearch, pageCount, planAreasVerified, planAreasWrongCopy }: ItemPlanWorkspace) {
     const planAreas = planAreasVerified ? handPlan?.planAreas : undefined;
     const scopedHandTarget = !hasPlanAreas || planAreasVerified ? handTarget : null;
-    const searchPanel = planSearch.panel ? (
-      <WorkspacePanel key="recherche" id={WINDOW_IDS.recherche} icon={ICONS.recherche} title="Rechercher dans le plan" control={panels.control("recherche")}
-        count={planSearch.count}>{planSearch.panel}</WorkspacePanel>
-    ) : null;
     // The windows' rail buttons, and from 64rem the zone of tabs under the list and the poste (ItemDetailEndColumn).
     const windows = itemDetailWindows(panels, { toDecide, posteWarning: posteTag?.variant === "warning" ? posteTag.label : null,
-      findings: reviewFindingsCount ?? 0, searchCount: planSearch.count, has: { postes: Boolean(postesPanel), poste: Boolean(postePanel),
-        findings: Boolean(findingsPanel), recherche: Boolean(searchPanel), calques: Boolean(calquesPanel), cadre: Boolean(cadrePanel),
-        apport: Boolean(apportPanel) } });
+      findings: reviewFindingsCount ?? 0, has: { postes: Boolean(postesPanel), poste: Boolean(postePanel),
+        findings: Boolean(findingsPanel), cadre: Boolean(cadrePanel), apport: Boolean(apportPanel) } });
     return (
       <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
         onKeyDown={onPosteKey}>
@@ -1460,7 +1452,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             <HandMeasuresScope projectId={projectId} target={scopedHandTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
               planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried} showPage={(next) => go({ page: next, observationId: null })}>
               <PlanShapesScope projectId={projectId} target={shapeTarget} unverified={hasPlanAreas && !planAreasVerified} page={opening.page} unavailable={handUnavailable} onRefused={onRefused}>
-              <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
+              <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={layersOpen}
                 alsoWanted={alreadyTakenOn} refreshVersion={layersRefresh + version} onRefused={onRefused}>
               <WithItemPlan>{(plan) => <>
                 <ItemDetailPlanAim implicitYields={Boolean(highlightAnswer) && highlightChoice.on} aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
@@ -1504,6 +1496,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     </>
                   )} />}</WithItemPlan>
                   {card ? <div key={`${itemId}:card`} className={styles.stateCard}>{card}</div> : null}
+                  {showItem && layersSheet ? <ItemDetailPlanLayers open={layersOpen} onOpenChange={setLayersOpen} insets={insets}
+                    onOpenItem={openItemOnSheet} /> : null}
                   {/* The notes about the item and its plan, at the top of what the panels leave free: inside the plan's
                       region, so a message and its « Réessayer » are read with the plan they are about. */}
                   <div key={`${itemId}:notes`} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
@@ -1545,17 +1539,17 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
                       onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} />}</WithItemPlan> : null}
                 </> : null}
-                topEnd={shownTrail ? <ItemDetailPlanOnlyTrail items={shownTrail} /> : null}
-                start={narrow ? <>{postesPanel}{findingsPanel}{searchPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
+                topEnd={shownTrail ? <ItemDetailPlanOnlyTrail items={shownTrail} /> : null} topTools={planSearch.field}
+                start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{cadrePanel}</> : null}
                 end={narrow ? laid([postePanel, apportPanel]) : itemDetailEndZones({ postes: postesPanel, poste: postePanel,
                   shown: Boolean((postesPanel && panels.open.postes) || (postePanel && panels.open.poste)),
-                  tabs: [findingsPanel, handPanel, marksPanel, searchPanel, calquesPanel, cadrePanel, apportPanel] })}
+                  tabs: [findingsPanel, handPanel, marksPanel, cadrePanel, apportPanel] })}
                 startRail={<WithItemPlan>{(plan) => <ItemDetailPlanRail plan={plan} shown={showItem}
                   posteHighlight={Boolean(highlightAnswer)} alreadyTaken={Boolean(layersSheet)} handUnavailable={handUnavailable}
                   countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={plan.symbolTool.available ? null : symbolUnavailableReason}
                   posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}</WithItemPlan>}
                 endRail={windows.main.length || windows.context.length || showItem
-                  ? <ItemDetailWindowsRail main={windows.main} tools={showItem} calques={windows.calques} context={windows.context}
+                  ? <ItemDetailWindowsRail main={windows.main} tools={showItem} context={windows.context}
                     actions={{ onNewPoste: addPoste, menu: <ItemDetailActionsMenu shown={showItem} roomHref={roomHref} surfaceHref={surfaceHref} />, send: analysis ? reviewAction?.("rail") : null,
                       steps: blocked || hideItem || !position ? null : { ...position, previous: position.index > 0,
                         next: position.index + 1 < (analysis ? navigationTotal : position.total), onStep: (step) => void move(step) } }} /> : null}
@@ -1611,6 +1605,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       </div>
     );
   }
-  return <ItemDetailPlanHost options={planOptions} shown={showItem} trail={statusTrail} onBack={backs ? back : undefined} searchOpen={panels.open.recherche === true}
-    onOpenSearch={() => setPanel("recherche", true)}>{renderWorkspace}</ItemDetailPlanHost>;
+  return <ItemDetailPlanHost options={planOptions} shown={showItem} trail={statusTrail} onBack={backs ? back : undefined}>
+    {renderWorkspace}
+  </ItemDetailPlanHost>;
 }

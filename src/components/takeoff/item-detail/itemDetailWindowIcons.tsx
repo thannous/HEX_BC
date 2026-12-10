@@ -1,4 +1,4 @@
-import { ClipboardList, Info, Layers, ListChecks, ReceiptText, ScanSearch, Search } from "lucide-react";
+import { ClipboardList, Info, ListChecks, ReceiptText, ScanSearch } from "lucide-react";
 
 /**
  * The icon of each window of the detail, one source for its button in the end rail (ItemDetailWindowsRail) and its
@@ -9,8 +9,6 @@ export const ITEM_DETAIL_WINDOW_ICONS = {
   postes: <ListChecks />,
   poste: <ClipboardList />,
   findings: <ScanSearch />,
-  recherche: <Search />,
-  calques: <Layers />,
   cadre: <Info />,
   apport: <ReceiptText />,
 } as const;

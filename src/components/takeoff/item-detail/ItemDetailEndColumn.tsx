@@ -26,13 +26,14 @@ import styles from "./item-detail.module.css";
  */
 
 /** The detail's panels the screen keeps the open state of: the queue of posts, the post itself, and what frames them
- *  (the review's ouvrages repérés and its frame, the quote's contribution). The tools' own panels are kept by their scopes. */
-export const DETAIL_PANELS = ["postes", "poste", "findings", "recherche", "calques", "cadre", "apport"] as const;
+ *  (the review's ouvrages repérés and its frame, the quote's contribution). The tools' own panels are kept by their
+ *  scopes; the search and the layers stand on the plan (ItemDetailPlanSearch, ItemDetailPlanLayers). */
+export const DETAIL_PANELS = ["postes", "poste", "findings", "cadre", "apport"] as const;
 type DetailPanel = (typeof DETAIL_PANELS)[number];
 
 /** The windows' ids in the page, which their rail buttons name. */
 export const WINDOW_IDS = { postes: "poste-detail-fenetre-postes", poste: "poste-detail-fenetre-poste", findings: "poste-detail-fenetre-ouvrages",
-  recherche: "poste-detail-fenetre-recherche", calques: "poste-detail-fenetre-calques", cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
+  cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
 
 /** The ids of the block and of the zone of tabs. */
 export const ITEM_DETAIL_ZONE_IDS = { block: "poste-detail-bloc-postes", tabs: "poste-detail-fenetres-onglets" } as const;
@@ -47,10 +48,10 @@ export function itemDetailPanelTab<Name extends string>(panels: WorkspacePanels<
 
 /**
  * The screen's windows as the end rail and the zone of tabs show them, each one only while its window exists for the item
- * shown (`has`): the rail's first group (`main`: the list, the poste, the ouvrages repérés, the search), « Calques du
- * plan », what frames the reading (`context`), and the zone's tabs, in its order.
+ * shown (`has`): the rail's first group (`main`: the list, the poste, the ouvrages repérés), what frames the reading
+ * (`context`), and the zone's tabs, in its order.
  */
-export function itemDetailWindows(panels: WorkspacePanels<DetailPanel>, { has, toDecide, posteWarning, findings, searchCount }: {
+export function itemDetailWindows(panels: WorkspacePanels<DetailPanel>, { has, toDecide, posteWarning, findings }: {
   has: Record<DetailPanel, boolean>;
   /** The postes left to decide in the list. */
   toDecide: number;
@@ -58,7 +59,6 @@ export function itemDetailWindows(panels: WorkspacePanels<DetailPanel>, { has, t
   posteWarning: string | null;
   /** The ouvrages repérés. */
   findings: number;
-  searchCount: number | undefined;
 }) {
   const toggles = (name: DetailPanel) => ({ id: WINDOW_IDS[name], open: panels.open[name] === true,
     onToggle: () => panels.set(name, panels.open[name] !== true) });
@@ -69,7 +69,6 @@ export function itemDetailWindows(panels: WorkspacePanels<DetailPanel>, { has, t
       detail: posteWarning ?? undefined }] : []),
     ...(has.findings ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: ICONS.findings,
       badge: findings > 0 ? findings : undefined, detail: findings > 0 ? String(findings) : undefined }] : []),
-    ...(has.recherche ? [{ ...toggles("recherche"), label: "Rechercher dans le plan", icon: ICONS.recherche, badge: searchCount }] : []),
   ];
   const context: ItemDetailWindow[] = [
     ...(has.cadre ? [{ ...toggles("cadre"), label: "Cadre de cette analyse", icon: ICONS.cadre }] : []),
@@ -79,12 +78,10 @@ export function itemDetailWindows(panels: WorkspacePanels<DetailPanel>, { has, t
     { id: WINDOW_IDS[name], label, short, icon: ICONS[name], badge, offered: has[name] });
   const tabs = [
     tab("findings", "Autres ouvrages repérés", "Ouvrages", findings > 0 ? findings : undefined),
-    tab("recherche", "Rechercher dans le plan", "Recherche", searchCount),
-    tab("calques", "Calques du plan", "Calques"),
     tab("cadre", "Cadre de cette analyse", "Cadre"),
     tab("apport", "Apport au devis", "Apport"),
   ];
-  return { main, context, tabs, calques: has.calques ? toggles("calques") : null };
+  return { main, context, tabs };
 }
 
 /**

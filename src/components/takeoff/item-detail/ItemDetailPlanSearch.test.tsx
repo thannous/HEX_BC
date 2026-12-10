@@ -1,5 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // « Rechercher dans le plan » in the review of a plan: in a field test, « Trouver dans les
@@ -41,19 +40,19 @@ function fakePlan(overrides: Partial<FakePlan> = {}): FakePlan {
 const frameOf = (page: number) => ({ page, size: { width: 1000, height: 500 }, scale: 2 }) as unknown as ItemDetailPageFrame;
 
 function Review({ plan }: { plan: FakePlan }) {
-  const [open, setOpen] = useState(false);
-  const search = useItemDetailPlanSearch({ plan: plan as unknown as ItemDetailPlan, enabled: true, open, onOpen: () => setOpen(true) });
+  const search = useItemDetailPlanSearch({ plan: plan as unknown as ItemDetailPlan, enabled: true });
   return (
     <>
-      {search.offered ? <button type="button" onClick={() => setOpen(true)}>Rechercher dans le plan</button> : null}
-      {open ? <section aria-label="Panneau de recherche">{search.panel}</section> : null}
-      <output aria-label="Résultats">{search.count ?? ""}</output>
+      {search.field}
       <section aria-label="Liste des postes"><button type="button">Poste EU Ø100</button></section>
       {/* The plan's frame, marked as ItemDetailPlanFrame marks it: its canvas takes no focus. */}
       <div data-testid="page" data-plan-search-scope="">{search.mark(frameOf(plan.page))}</div>
     </>
   );
 }
+
+const FIELD = { name: "Rechercher dans le plan" } as const;
+const CARD = { name: "Résultats de la recherche dans le plan" } as const;
 
 /** Ctrl+F (or ⌘+F) pressed with the focus on `target`: the event, to tell whether the plan's search took it. */
 function find(target: Element, keys: KeyboardEventInit = { ctrlKey: true }) {
@@ -72,19 +71,25 @@ afterEach(() => {
 });
 
 describe("useItemDetailPlanSearch", () => {
-  it("opens with Ctrl+F on the review of a plan, tells EU from EV, and brings the hit on the page shown into view, marked", async () => {
+  // Written with the move of the search onto the plan (2026-12-10): its field stands over the plan, what it finds in a
+  // card under it, which Échap or a press outside closes, the query and its mark kept.
+  it("focuses its field over the plan with Ctrl+F, tells EU from EV, and brings the hit on the page shown into view, marked", async () => {
     pageTexts.set(1, [{ str: "EU - PVC Me DN 100", x: 100, y: 200 }, { str: "EV - PVC Me DN 125", x: 400, y: 300 }]);
     pageTexts.set(2, [{ str: "EU - PVC Me DN 125", x: 50, y: 60 }]);
     const plan = fakePlan();
     render(<Review plan={plan} />);
-    expect(screen.queryByRole("searchbox", { name: "Texte à trouver" })).toBeNull();
+    const field = screen.getByRole("searchbox", FIELD);
+    expect(field).toHaveAttribute("placeholder", "Rechercher dans le plan");
+    // Nothing is read before the search is used.
+    expect(screen.queryByRole("region", CARD)).toBeNull();
+    expect(opened).toEqual([]);
 
     // A press on the plan, whose canvas takes no focus, then the keys.
     fireEvent.pointerDown(screen.getByTestId("page"));
     expect(find(document.body).defaultPrevented).toBe(true);
     await settle();
-    const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
-    await waitFor(() => expect(field).toHaveFocus());
+    expect(field).toHaveFocus();
+    expect(screen.getByRole("region", CARD)).toBeVisible();
     // The copy the detail shows is read once, both pages.
     expect(opened).toEqual([(plan.view as { document: { href: string } }).document.href]);
     expect(screen.getByText("2 feuilles lues", { exact: false })).toBeInTheDocument();
@@ -94,15 +99,30 @@ describe("useItemDetailPlanSearch", () => {
     const page1 = screen.getByRole("region", { name: "R+1 Z2 fictif · page 1" });
     expect(within(page1).getByText("1 résultat")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "R+1 Z2 fictif · page 2" })).toBeNull();
-    expect(screen.getByRole("status", { name: "Résultats" })).toHaveTextContent("1");
+    // The count stands in the field's own paper too.
+    expect(field.parentElement).toHaveTextContent("1 résultat");
 
     fireEvent.click(within(page1).getByRole("button", { name: "EV - PVC Me DN 125" }));
     expect(plan.onPage).not.toHaveBeenCalled();
     expect(plan.bringOn).toHaveBeenCalledWith(1, expect.objectContaining({ x0: expect.closeTo(0.4, 2) }), { outline: true });
-    const mark = screen.getByTestId("page").querySelector<HTMLElement>("[data-plan-search-hit]");
-    expect(mark).not.toBeNull();
+    const mark = () => screen.getByTestId("page").querySelector<HTMLElement>("[data-plan-search-hit]");
+    expect(mark()).not.toBeNull();
     // In the page's own frame: 0.4 of a page drawn 2000 px wide, less the mark's margin.
-    expect(Number.parseFloat(mark!.style.left)).toBeCloseTo(796, 0);
+    expect(Number.parseFloat(mark()!.style.left)).toBeCloseTo(796, 0);
+
+    // Échap closes the card alone, back in the field; the query and the hit's mark stay.
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => { within(page1).getByRole("button", { name: "EV - PVC Me DN 125" }).dispatchEvent(escape); });
+    expect(escape.defaultPrevented).toBe(true);
+    expect(screen.queryByRole("region", CARD)).toBeNull();
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("EV - PVC Me DN 125");
+    expect(mark()).not.toBeNull();
+    // Typed in again, it opens again; a press outside closes it.
+    fireEvent.change(field, { target: { value: "EV - PVC Me DN 12" } });
+    expect(screen.getByRole("region", CARD)).toBeVisible();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Poste EU Ø100" }));
+    expect(screen.queryByRole("region", CARD)).toBeNull();
   });
 
   it("turns to the page of a hit on another page before bringing it, and steps through every hit with Entrée", async () => {
@@ -110,10 +130,10 @@ describe("useItemDetailPlanSearch", () => {
     pageTexts.set(2, [{ str: "EU - PVC Me DN 125", x: 50, y: 60 }]);
     const plan = fakePlan();
     render(<Review plan={plan} />);
-    fireEvent.click(screen.getByRole("button", { name: "Rechercher dans le plan" }));
+    const field = screen.getByRole("searchbox", FIELD);
+    fireEvent.pointerDown(field);
     await settle();
-    const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
-    await waitFor(() => expect(field).toHaveFocus());
+    expect(screen.getByRole("region", CARD)).toBeVisible();
     fireEvent.change(field, { target: { value: "DN 125" } });
     await settle();
     expect(screen.getByText("2 résultats sur 2 feuilles")).toBeInTheDocument();
@@ -131,7 +151,7 @@ describe("useItemDetailPlanSearch", () => {
 
   it("is not offered while the detail shows no readable copy, and leaves Ctrl+F to the browser", async () => {
     render(<Review plan={fakePlan({ view: { plan: { name: "Plan" }, document: { kind: "unavailable" } } })} />);
-    expect(screen.queryByRole("button", { name: "Rechercher dans le plan" })).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
     fireEvent.pointerDown(screen.getByTestId("page"));
     expect(find(document.body, { metaKey: true }).defaultPrevented).toBe(false);
     await settle();
@@ -139,10 +159,11 @@ describe("useItemDetailPlanSearch", () => {
     expect(opened).toEqual([]);
   });
 
-  it("takes Ctrl+F / ⌘+F only in the plan or its panel: from the list of postes, the browser's search is not blocked", async () => {
+  it("takes Ctrl+F / ⌘+F only in the plan or its search: from the list of postes, the browser's search is not blocked", async () => {
     pageTexts.set(1, [{ str: "EU - PVC Me DN 100", x: 100, y: 200 }]);
     render(<Review plan={fakePlan()} />);
     const poste = screen.getByRole("button", { name: "Poste EU Ø100" });
+    const field = screen.getByRole("searchbox", FIELD);
 
     // The focus in the list of postes: the browser's search.
     poste.focus();
@@ -153,15 +174,14 @@ describe("useItemDetailPlanSearch", () => {
     fireEvent.pointerDown(poste);
     expect(find(document.body).defaultPrevented).toBe(false);
     await settle();
-    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(field).not.toHaveFocus();
 
-    // A press on the plan: the plan's search opens, its field focused.
+    // A press on the plan: the plan's search takes the keys, its field focused.
     fireEvent.pointerDown(screen.getByTestId("page"));
     expect(find(document.body, { metaKey: true }).defaultPrevented).toBe(true);
     await settle();
-    const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
-    await waitFor(() => expect(field).toHaveFocus());
-    // In the panel's own field, the keys stay the plan's (they select the field again).
+    expect(field).toHaveFocus();
+    // In the search's own field, the keys stay the plan's (they select the field again).
     expect(find(field).defaultPrevented).toBe(true);
     // Back in the list of postes, the browser's again.
     poste.focus();

@@ -23,8 +23,8 @@ const ANSWERS: SeededAnswer[] = ["measured", "uncertain", "not_found", "measured
  *  its contribution in the end column, every other panel in the start one, in this order. From 64rem every panel is a
  *  window of the end column: the list and the post in one block, the others in a zone of tabs. */
 const NARROW_END = ["poste-detail-fenetre-poste", "poste-detail-fenetre-apport"];
-const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "poste-detail-fenetre-recherche", "poste-detail-reperes", "poste-detail-mesures-main",
-  "poste-detail-fenetre-calques", "poste-detail-fenetre-cadre"];
+const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "poste-detail-reperes", "poste-detail-mesures-main",
+  "poste-detail-fenetre-cadre"];
 
 /** A fictional plan of nine pages, each saying its number. */
 async function fictionalPlanPdf(label: string) {

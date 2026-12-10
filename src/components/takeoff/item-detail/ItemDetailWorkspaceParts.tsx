@@ -12,7 +12,6 @@ import { CountSymbolSearchTools, useCountSymbolSearch } from "@/components/takeo
 import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable }
   from "@/components/takeoff/hand-measures/HandMeasuresTools";
-import { usePlanLayers } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
 import { PlanShapesCard, PlanShapesToolButton } from "@/components/takeoff/plan-shapes/PlanShapesTools";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -36,7 +35,6 @@ import { ITEM_UNIT_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-t
 import { POSTE_HIGHLIGHT_WORDS } from "@/lib/takeoff/poste-highlight";
 import { cn } from "@/lib/utils";
 
-import { ITEM_DETAIL_WINDOW_ICONS } from "./itemDetailWindowIcons";
 import styles from "./item-detail.module.css";
 
 /** A plan of the item and how it opens: its current reading, or the dossier's copy when nothing read it yet. */
@@ -479,21 +477,6 @@ export type ItemDetailWindow = {
   badge?: ReactNode; attention?: boolean; dot?: boolean; detail?: string;
 };
 
-function PlanLayersRailWindow({ id, open, onToggle }: { id: string; open: boolean; onToggle: () => void }) {
-  const layers = usePlanLayers();
-  return (
-    <WorkspaceRailWindow
-      controls={id}
-      label="Calques du plan"
-      icon={ITEM_DETAIL_WINDOW_ICONS.calques}
-      open={open}
-      onToggle={onToggle}
-      dot={layers?.hasActiveOverlay}
-      detail={layers?.hasActiveOverlay ? "Calques actifs" : undefined}
-    />
-  );
-}
-
 /** The poste's own actions in the end rail: « Nouveau poste » and the way through the list, the review's send. */
 export type ItemDetailRailActions = {
   /** Opens the detail's one « Ajouter un poste » dialog; none where the member does not review. */
@@ -514,12 +497,10 @@ export type ItemDetailRailActions = {
  * « Actions » (the one-off actions with no place of their own), and last, apart, the review's send, the screen's one ink
  * action. A window the item shown does not have has no button.
  */
-export function ItemDetailWindowsRail({ main, tools, calques, context, actions }: {
+export function ItemDetailWindowsRail({ main, tools, context, actions }: {
   main: readonly ItemDetailWindow[];
   /** An item is shown on its plan: its tools' windows are offered as its toolbar offered them. */
   tools: boolean;
-  /** The multi-poste layers window control when a plan sheet copy is shown. */
-  calques?: { id: string; open: boolean; onToggle: () => void } | null;
   context: readonly ItemDetailWindow[];
   actions?: ItemDetailRailActions;
 }) {
@@ -537,10 +518,7 @@ export function ItemDetailWindowsRail({ main, tools, calques, context, actions }
         </> : null}
       </WorkspaceRailGroup>
       <WorkspaceRailGroup>{tools ? <><HandMeasuresWindowButton /><CountMarksWindowButton /></> : null}</WorkspaceRailGroup>
-      <WorkspaceRailGroup>
-        {calques ? <PlanLayersRailWindow {...calques} /> : null}
-        {context.map(button)}
-      </WorkspaceRailGroup>
+      <WorkspaceRailGroup>{context.map(button)}</WorkspaceRailGroup>
       <WorkspaceRailGroup>{actions?.menu}</WorkspaceRailGroup>
       <WorkspaceRailGroup>{actions?.send}</WorkspaceRailGroup>
     </WorkspaceRail>

@@ -122,6 +122,18 @@
   margin-inline-start: auto;
 }
 
+/* The document's own controls stand right after the tabs, which then ask for their width alone (and still shrink and
+   scroll before the row wraps). In « Plan seul » they open the row. */
+.top:has(~ .topTools) {
+  flex: 0 1 auto;
+}
+
+.topTools {
+  flex: 0 1 auto;
+  align-items: start;
+  max-inline-size: 100%;
+}
+
 /* Centred over the canvas, under the top row: only the notes take the pointer, stacked when there are several. */
 .notice {
   grid-area: notice;

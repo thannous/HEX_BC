@@ -229,6 +229,9 @@ export type WorkspaceProps = {
   top?: React.ReactNode;
   /** Top end, opposite the tabs: a WorkspaceStrip with the screen's name and its main action. */
   topEnd?: React.ReactNode;
+  /** Top start, right after the tabs: a control of the document itself (a search field over the plan), which stays in
+   *  « Plan seul » where the tabs leave. Its pointer and keys are the document's, as the canvas's are. */
+  topTools?: React.ReactNode;
   /** Top centre of the canvas, under the top row: a WorkspaceNote about the document (loading, unavailable). Several
    *  notes stack. In « Plan seul » only what warns stays: a toned note, a strip given `warns`, an alert, or what holds
    *  one of them. */
@@ -287,7 +290,7 @@ export type WorkspaceProps = {
  * left keeps its state, so coming back is exact. It starts off on every mount: only the member's gesture turns it on.
  */
 export function Workspace({
-  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, endZones = false, sizesKey, planOnly: offersPlanOnly = true,
+  canvasLabel, canvas, start, end, bottom, top, topEnd, topTools, notice, endResize, endZones = false, sizesKey, planOnly: offersPlanOnly = true,
   startRail, endRail, onNarrowChange, keepPanels = false, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -397,9 +400,10 @@ export function Workspace({
   const overlay = React.createElement("div", {
     className: styles.overlay, "data-workspace-overlay": "", "data-workspace-rails": showsStartRail || showsEndRail ? "" : undefined,
   },
-  top || topEnd ? (
-    <div className={styles.topRow} hidden={planOnly && !topEnd}>
+  top || topEnd || topTools ? (
+    <div className={styles.topRow} hidden={planOnly && !topEnd && !topTools}>
       {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top" hidden={planOnly}>{top}</div> : null}
+      {topTools ? <div className={cn(styles.slot, styles.topTools)} data-workspace-slot="top-tools">{topTools}</div> : null}
       {topEnd ? (
         <div className={cn(styles.slot, styles.topEnd)} data-workspace-slot="top-end">{topEnd}</div>
       ) : null}

@@ -2300,7 +2300,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
           [data-workspace-slot="${name}"] [data-workspace-kept] > :not([data-workspace-group])`)])
         .map((part) => [part.querySelector("h2, h3")?.textContent ?? part.getAttribute("aria-label") ?? part.id, part]));
       const before = panels();
-      expect([...before.keys()]).toEqual(expect.arrayContaining(["Liste des postes", "Poste sélectionné", "Repères du poste", "Calques du plan"]));
+      expect([...before.keys()]).toEqual(expect.arrayContaining(["Liste des postes", "Poste sélectionné", "Repères du poste", "Mesures à la main"]));
       for (const next of [600, 1440, 600]) {
         resize(next);
         await settle();
@@ -2352,18 +2352,23 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
   });
 
   // In a field test, the workshop's text search was nowhere on the poste's screen, and « Trouver
-  // dans les pièces » opened a measure instead.
-  it("offers « Rechercher dans le plan » among the windows of a plan's review, its field focused when it opens", async () => {
+  // dans les pièces » opened a measure instead. Since 2026-12-10 its field stands over the plan, beside its tabs, and
+  // « Calques du plan » is a button on the plan: neither is a window of the rail any more.
+  it("offers « Rechercher dans le plan » as a field over the plan and « Calques du plan » as a button on it", async () => {
     open(address({}));
     await settle();
-    const search = rail("Fenêtres").getByRole("button", { name: "Rechercher dans le plan" });
-    expect(search).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(search);
-    await settle();
-    expect(search).toHaveAttribute("aria-expanded", "true");
-    expect(search).toHaveAttribute("aria-controls", screen.getByRole("region", { name: "Rechercher dans le plan" }).id);
-    const field = screen.getByRole("searchbox", { name: "Texte à trouver" });
-    await waitFor(() => expect(field).toHaveFocus());
+    expect(rail("Fenêtres").queryByRole("button", { name: "Rechercher dans le plan" })).toBeNull();
+    expect(rail("Fenêtres").queryByRole("button", { name: /^Calques du plan/ })).toBeNull();
+    const field = screen.getByRole("searchbox", { name: "Rechercher dans le plan" });
+    expect(field.closest("[data-workspace-slot]")).toHaveAttribute("data-workspace-slot", "top-tools");
+    fireEvent.pointerDown(field);
+    expect(screen.getByRole("region", { name: "Résultats de la recherche dans le plan" })).toBeVisible();
+    // Échap closes the card alone and leaves the focus in the field.
+    act(() => field.focus());
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Résultats de la recherche dans le plan" })).toBeNull();
+    expect(field).toHaveFocus();
+    expect(screen.getByRole("button", { name: /^Calques du plan/ }).closest("[data-workspace-slot]")).toBeNull();
   });
 
   it("takes the plans as tabs: the arrows move between them, choosing one opens it through the address", async () => {
