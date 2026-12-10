@@ -28,6 +28,7 @@ import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "@/lib/take
 import { takeoffPaymentChoiceRequired, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
 import { resolveTakeoffPayment, sealTakeoffPayment } from "@/lib/takeoff/payment-server";
 import { itemListReadingTooLarge, sealItemListReading } from "@/lib/takeoff/poste-reading-admission-server";
+import { planReadingReceipt } from "./plan-reading-receipt-server";
 import { scopePlanReading } from "./plan-reading-scope";
 import type { PlanReadingChoices } from "./plan-reading-choices";
 import { postesAskedBy } from "./poste-reading-bounds";
@@ -391,6 +392,9 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
   // A new named relaunch can only spend on the exact copies the member selected.
   // Replay was resolved first and an older unnamed command can still resolve its replacement copies.
   if (input.predecessorJobId && input.planFileIds?.length) await checkCopies();
+  if (!input.choices && input.predecessorJobId && order.order.kind === "item_list") {
+    await planReadingReceipt(service, context, input.projectId, input.intentKey);
+  }
   await sealTakeoffPayment({ ...context, projectId: input.projectId }, payment, service);
   // A first analysis that names no plan keeps M4's identity (every plan of the preparation), its units as its jobs; a
   // command naming plans, its own.
@@ -406,6 +410,12 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
     await dispatchLaunchRequestJobs({ jobIds: units.jobs.map((job) => job.id), host: input.host ?? null });
   }
   return { outcome: row.outcome as TakeoffRelaunchResult["outcome"], requestId: row.request_id, jobId: row.job_id };
+}
+
+/** Recover a lost response by its original key. This read has no admission payload and cannot dispatch a job. */
+export async function readPlanReadingReceipt(context: Context, projectId: string, intentKey: string) {
+  await assertPreparationProjectAccess(context, projectId, true);
+  return planReadingReceipt(createServiceRoleClient(), context, projectId, intentKey);
 }
 
 /** The receipt binds the member's choices as well as the plan copies, list revision and payment they saw. */

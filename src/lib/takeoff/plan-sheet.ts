@@ -1,3 +1,4 @@
+import type { PlanAnchor } from "./plan-reading-provenance";
 import { readLevelLabels, takeoffLevelLabelRank } from "./level-altitudes";
 import type { PlanReadingChoices } from "./plan-reading-choices";
 import type { TakeoffObjective } from "./preparation";
@@ -5,6 +6,7 @@ import type { HandAnalysisPlan } from "./hand-analysis-contracts";
 
 export type PlanAttempt = {
   id: string;
+  anchor?: PlanAnchor | null;
   versionId: string | null;
   requestId: string | null;
   listRevisionId: string | null;
@@ -35,6 +37,7 @@ export type PlanSheetRow = {
   pages: number[];
   pageCount: number | null;
   confirmed: boolean;
+  uncertainCoverage?: boolean;
   attempts: PlanAttempt[];
   pending: number | null;
   hand: HandAnalysisPlan | null;
@@ -51,6 +54,7 @@ export type PlanSheet = {
   marker: string | null;
   tokenCeiling: number;
   canPrepare: boolean;
+  handOffered: boolean;
 };
 
 export function planReadingState(attempts: readonly PlanAttempt[]) {
@@ -78,4 +82,13 @@ export function planSheetOrder(name: string, level: string | null | undefined, z
     rank: label ? takeoffLevelLabelRank(label.level) : null,
     zone: zone ?? /(?:^|[^\p{L}\d])Z(?:one)?[\s_-]*(\d+)/iu.exec(name)?.[1] ?? null,
   };
+}
+
+export function comparePlanOrder(a: { rank: number; zone: string | null; index: number }, b: typeof a) {
+  return (
+    a.rank - b.rank ||
+    Number(!a.zone) - Number(!b.zone) ||
+    (a.zone ?? "").localeCompare(b.zone ?? "", "fr", { numeric: true }) ||
+    a.index - b.index
+  );
 }

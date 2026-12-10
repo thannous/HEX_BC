@@ -11,11 +11,12 @@ import { ITEM_LINE_DECISIONS, ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-tabl
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
 import { PLAN_SET_MAX_FILES } from "@/lib/takeoff/plans";
 import { asRecord } from "@/lib/value-guards";
+import type { PlanAnchor } from "./plan-reading-provenance";
 import type { Database } from "@/types/database";
 
 import type { TakeoffAnalysisPlanReview, TakeoffAnalysisReview } from "./analysis-settings-contract";
 
-type Scope = { tenantId: string; projectId: string; jobIds: readonly string[]; sourceName?: string };
+type Scope = { tenantId: string; projectId: string; jobIds: readonly string[]; sourceName?: string; file?: PlanAnchor | null };
 const PREVIEW_SIZE = 3;
 const READ_FAILURE = "Impossible de lire les postes de cette analyse.";
 const REVIEW_READ_CONCURRENCY = 2;
@@ -72,13 +73,19 @@ async function readListReview(client: SupabaseClient<Database>, scope: Scope, re
   };
 }
 
-async function readFreeReview(client: SupabaseClient<Database>, { tenantId, jobIds, sourceName }: Scope): Promise<TakeoffAnalysisReview | null> {
+async function readFreeReview(client: SupabaseClient<Database>, { tenantId, jobIds, sourceName, file }: Scope): Promise<TakeoffAnalysisReview | null> {
   const measuredQuery = client.from("takeoff_items").select("id", { count: "exact", head: true })
     .eq("tenant_id", tenantId).eq("is_excluded", false).in("job_id", jobIds).eq("is_verified", true).eq("rules_stale", false);
   const pendingQuery = client.from("takeoff_items").select("id, job_id, designation, quantity, unit, rules_stale, metadata, is_excluded, exclusion_reason", { count: "exact" })
     .eq("tenant_id", tenantId).in("job_id", jobIds)
     .or("and(is_excluded.eq.false,or(is_verified.eq.false,rules_stale.eq.true)),and(is_excluded.eq.true,metadata->arrival_review.not.is.null)")
     .order("id").limit(PREVIEW_SIZE);
+  if (file) {
+    const id = `metadata->source_document->>plan_file_id.eq.${file.id}`;
+    const filter = file.name ? `${id},and(metadata->source_document->>plan_file_id.is.null,source_file_name.eq.${JSON.stringify(file.name)})` : id;
+    measuredQuery.or(filter);
+    pendingQuery.or(filter);
+  }
   const [measured, pending] = await Promise.all([
     sourceName ? measuredQuery.eq("source_file_name",sourceName) : measuredQuery,
     sourceName ? pendingQuery.eq("source_file_name",sourceName) : pendingQuery,

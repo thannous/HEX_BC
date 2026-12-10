@@ -17,6 +17,7 @@ export type TakeoffLaunchCommand = {
   planFileIds?: string[];
   /** Fingerprint of the payment settings shown when this command was confirmed. */
   paymentFingerprint?: string;
+  planReading?: true;
 };
 
 type Entry = { outstanding: TakeoffLaunchCommand | null; settled: string[] };
@@ -92,6 +93,7 @@ function toCommand(value: unknown): TakeoffLaunchCommand | null {
       && entry.planFileIds.every((id) => typeof id === "string" && UUID.test(id))))
     ? { intentKey: entry.intentKey, predecessorJobId: entry.predecessorJobId, planSetId: entry.planSetId,
       preparationRevision: entry.preparationRevision, ...(entry.planFileIds ? { planFileIds: [...entry.planFileIds] } : {}),
+      ...(entry.planReading === true && {planReading: true as const}),
       ...(typeof entry.paymentFingerprint === "string" && { paymentFingerprint: entry.paymentFingerprint }) }
     : null;
 }

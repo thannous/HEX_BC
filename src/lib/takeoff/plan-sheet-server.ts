@@ -12,8 +12,16 @@ import { readStoredItemList } from "./item-list-server";
 import { sealedPlanSetId } from "./launch-request-server";
 import { loadTakeoffLevelStack } from "./level-stack-server";
 import { getPlanFileDisplayName } from "./plan-file-display-name";
+import { manifestReadingFiles, tracedReadingFiles, type ReadingFile } from "./plan-reading-provenance";
 import { planReadingChoicesSchema } from "./plan-reading-choices";
-import { planReadingState, planSheetOrder, type PlanAttempt, type PlanSheet, type PlanSheetRow } from "./plan-sheet";
+import {
+  comparePlanOrder,
+  planReadingState,
+  planSheetOrder,
+  type PlanAttempt,
+  type PlanSheet,
+  type PlanSheetRow,
+} from "./plan-sheet";
 import type { TakeoffPreparationSnapshot } from "./preparation";
 import { currentPlanCopies, recordedCopySources } from "./relaunch-plan-copies-server";
 import { readItemListWriter } from "./request-activity-server";
@@ -46,7 +54,7 @@ export async function readPlanSheet(
       supabase
         .from("takeoff_jobs")
         .select(
-          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,sources:preparation_snapshot->preparation->sources,choices:preparation_snapshot->plan_reading_choices,request:takeoff_launch_requests!takeoff_jobs_launch_request_fkey(item_list_revision_id)",
+          "id,estimate_version_id,plan_set_id,launch_unit_key,launch_request_id,status,execution_provider,analysis_outcome,analysis_finished_at,completed_at,created_at,error_code,next_retry_at,started_at,source_file_path,revision:preparation_snapshot->preparation_revision,objective:preparation_snapshot->preparation->objective,sources:preparation_snapshot->preparation->sources,choices:preparation_snapshot->plan_reading_choices,request:takeoff_launch_requests!takeoff_jobs_launch_request_fkey(item_list_revision_id,plans:manifest->plans)",
           { count: "exact" },
         )
         .eq("tenant_id", tenantId)
@@ -74,6 +82,7 @@ export async function readPlanSheet(
     items: lists?.entries.map((item) => ({ id: item.item_id, label: item.label })) ?? [],
     rows: [],
     canPrepare: stack.can_write,
+    handOffered: hand.offered,
   };
   if (!planSetId) return result;
   const { data: files, error } = await readAllRows(() =>
@@ -91,22 +100,65 @@ export async function readPlanSheet(
   const fileAtPath = new Map(files.map((file) => [file.file_path, file.id]));
   const service = createServiceRoleClient();
   const ids = new Set(files.map((file) => file.id));
+  const fileNames = files.map((f) => ({
+    id: f.id,
+    names: [f.file_name, getPlanFileDisplayName({ ...f, metadata: asRecord(f.metadata) })],
+  }));
   const jobFiles = sortedJobs.map((job) => {
     const jobSources = (Array.isArray(job.sources) ? job.sources : []) as unknown as typeof sources;
     const plans = jobSources.filter((s) => s.kind === "plan" && s.active && s.plan_set_id === planSetId);
     const unit = job.launch_unit_key?.startsWith("plan:") ? job.launch_unit_key.slice(5) : null;
+    const manifest = job.plan_set_id === planSetId ? manifestReadingFiles(job.request?.plans) : [];
+    let scoped: ReadingFile[] = manifest.length
+      ? manifest
+      : plans.map((p) => ({
+          id: p.document_id,
+          name: p.document_name,
+          pages: p.pages,
+        }));
+    if (unit && job.plan_set_id === planSetId)
+      scoped = [
+        scoped.find((p) => p.id === unit) ?? {
+          id: unit,
+          name: null,
+          pages: [],
+        },
+      ];
+    const incomplete = !scoped.length && job.plan_set_id === planSetId && !unit && !jobSources.length;
     const direct = job.source_file_path ? fileAtPath.get(job.source_file_path) : undefined;
-    const scoped =
-      unit && job.plan_set_id === planSetId
-        ? [{ id: unit, pages: plans.find((p) => p.document_id === unit)?.pages ?? [] }]
-        : plans.length
-          ? plans.map((p) => ({ id: p.document_id, pages: p.pages }))
-          : direct
-            ? [{ id: direct, pages: [] }]
-            : [];
-    scoped.forEach((p) => ids.add(p.id));
-    return { job, scoped };
+    if (!scoped.length && direct) scoped.push({ id: direct, pages: [], name: null });
+    return { job, scoped, incomplete };
   });
+  // Grouped jobs created before sealed manifests still carry the PDF identity on their observations and vector pages.
+  const legacyIds = jobFiles.filter((entry) => entry.incomplete).map((entry) => entry.job.id);
+  const [items, vectors] = await Promise.all([
+    readAllRowsInChunks(legacyIds, (chunk) =>
+      supabase
+        .from("takeoff_items")
+        .select("id,job_id,source_file_name,plan_file_id:metadata->source_document->>plan_file_id", { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .in("job_id", chunk),
+    ),
+    readAllRowsInChunks(legacyIds, (chunk) =>
+      supabase
+        .from("takeoff_vector_pages")
+        .select("id,job_id,source_file_name,plan_file_id", { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .in("job_id", chunk),
+    ),
+  ]);
+  if (items.error || vectors.error) throw mapSupabaseError((items.error ?? vectors.error)!, READ_ERROR);
+  const traces = Map.groupBy([...(items.data ?? []), ...(vectors.data ?? [])], (entry) => entry.job_id);
+  for (const { job, scoped, incomplete } of jobFiles) {
+    if (incomplete) {
+      for (const file of tracedReadingFiles(traces.get(job.id) ?? [], fileNames)) {
+        const existing = scoped.find((p) => p.id === file.id);
+        if (existing) existing.name = file.name;
+        else scoped.push(file);
+      }
+    }
+    scoped.forEach((p) => ids.add(p.id));
+  }
   const [copies, origins] = await Promise.all([
     currentPlanCopies(
       service,
@@ -122,7 +174,7 @@ export async function readPlanSheet(
     sortedJobs.some((job) => job.request?.item_list_revision_id) &&
     (await readItemListWriter(service, tenantId, projectId, context.userId));
   const logical = (id: string) => origins.get(id)?.id ?? id;
-  for (const { job, scoped } of jobFiles) {
+  for (const { job, scoped, incomplete } of jobFiles) {
     const state = resolveTakeoffRequestUnitState(job);
     const failed = state === "failed" || state === "not_started" || (job.status === "failed" && !job.next_retry_at);
     const choices = planReadingChoicesSchema.safeParse(job.choices);
@@ -131,6 +183,18 @@ export async function readPlanSheet(
       const entries = attempts.get(key) ?? [];
       if (entries.at(-1)?.id === job.id) continue;
       entries.push({
+        anchor:
+          scoped.length > 1 || incomplete
+            ? {
+                id: plan.id,
+                name:
+                  plan.name &&
+                  !scoped.some((other) => other.id !== plan.id && other.name === plan.name) &&
+                  !fileNames.some((other) => other.id !== plan.id && other.names.includes(plan.name!))
+                    ? plan.name
+                    : null,
+              }
+            : null,
         sendAction:
           maySend && job.request?.item_list_revision_id && scoped.length === 1
             ? job.status === "completed" && !job.estimate_version_id
@@ -187,7 +251,10 @@ export async function readPlanSheet(
       const source = sources.find((s) => s.document_id === file.id);
       if (!active.has(file.id) || source?.active === false) return [];
       const key = logical(file.id);
-      const name = getPlanFileDisplayName({ ...file, metadata: asRecord(file.metadata) });
+      const name = getPlanFileDisplayName({
+        ...file,
+        metadata: asRecord(file.metadata),
+      });
       const level = stack.levels.find((l) => l.plans.some((p) => p.source_id === key || p.source_id === file.id));
       const area = level?.plans.find((p) => p.source_id === key || p.source_id === file.id);
       const order = planSheetOrder(name, level?.level ?? source?.plan_identity?.level, area?.zone);
@@ -195,6 +262,13 @@ export async function readPlanSheet(
         id: file.id,
         key,
         name,
+        uncertainCoverage: jobFiles.some(
+          ({ job, scoped, incomplete }) =>
+            incomplete &&
+            job.execution_provider !== "hand" &&
+            file.created_at <= (job.completed_at ?? job.created_at) &&
+            !scoped.some((p) => logical(p.id) === key),
+        ),
         attempts: attempts.get(key) ?? [],
         pages: source?.pages ?? [],
         pageCount: source?.sealed_page_count ?? file.page_count,
@@ -203,21 +277,25 @@ export async function readPlanSheet(
         pending: null,
         proposals: [],
       };
-      return [{ row, index, rank: order.rank ?? level?.rank ?? Infinity, zone: order.zone }];
+      return [
+        {
+          row,
+          index,
+          rank: order.rank ?? level?.rank ?? Infinity,
+          zone: order.zone,
+        },
+      ];
     })
-    .sort(
-      (a, b) =>
-        a.rank - b.rank ||
-        (a.zone && b.zone ? a.zone.localeCompare(b.zone, "fr", { numeric: true }) : 0) ||
-        a.index - b.index,
-    );
+    .sort(comparePlanOrder);
   result.rows = placed.map(({ row }) => row);
   const effective = result.rows.flatMap((row) => {
     const { effective: job } = planReadingState(row.attempts);
     return job ? [{ row, job }] : [];
   });
   const proposals = await readAllRowsInChunks(
-    effective.flatMap(({ row }) => row.attempts.filter((a) => a.choices && a.state === "succeeded").map((a) => a.id)),
+    effective.flatMap(({ row }) =>
+      row.attempts.filter((a) => a.listRevisionId && a.state === "succeeded").map((a) => a.id),
+    ),
     (chunk) =>
       supabase
         .from("takeoff_item_answers")
@@ -233,7 +311,9 @@ export async function readPlanSheet(
     (chunk) =>
       supabase
         .from("takeoff_item_review_events")
-        .select("id,item_id,plan_logical_id,note:after->>note", { count: "exact" })
+        .select("id,item_id,plan_logical_id,note:after->>note", {
+          count: "exact",
+        })
         .eq("event", "entered")
         .like("after->>note", "Relecture de % · réponse %")
         .eq("tenant_id", tenantId)
@@ -274,15 +354,11 @@ export async function readPlanSheet(
         }
       }
       if (!job.listRevisionId) {
-        const origin = jobFiles.find((entry) => entry.job.id === job.id);
-        const sources = (Array.isArray(origin?.job.sources)
-          ? origin.job.sources
-          : []) as unknown as TakeoffPreparationSnapshot["preparation"]["sources"];
-        const sourceName =
-          origin && origin.scoped.length > 1
-            ? (sources.find((source) => logical(source.document_id) === row.key)?.document_name ?? row.name)
-            : undefined;
-        const review = await readTakeoffAnalysisReview(supabase, { ...scope, jobIds: [job.id], sourceName }, null);
+        const review = await readTakeoffAnalysisReview(
+          supabase,
+          { ...scope, jobIds: [job.id], file: job.anchor },
+          null,
+        );
         row.pending = (review?.pending ?? 0) + pending.size;
         return;
       }

@@ -1216,6 +1216,7 @@ describe("launchTakeoffRelaunch", () => {
       storage: { [PLAN_FILES_BUCKET]: () => (bytes ? { data: new Blob([Uint8Array.from(bytes)]), error: null }
         : { data: null, error: { message: "Object not found", statusCode: "404" } }) },
       rpc: {
+        custom_takeoff_plan_command: () => ({ data: [], error: null }),
         replay_manual_takeoff_plan_request: () => ({ data: [], error: null }),
         takeoff_plan_dispatch_is_active: () => ({ data: true, error: null }),
         read_takeoff_plan_location_source: (args) => {

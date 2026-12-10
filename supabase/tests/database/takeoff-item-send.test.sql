@@ -6,6 +6,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
+\ir ../fixtures/historical-takeoff-answers.sql
 
 
 create function pg_temp.f(n integer) returns uuid language sql immutable as $$
@@ -213,10 +214,14 @@ create function pg_temp.result_(findings jsonb default '[]'::jsonb) returns json
 $$;
 create function pg_temp.publish(job uuid, token integer, answers jsonb, items jsonb, vector jsonb default pg_temp.vector(1),
   pages integer[] default array[2, 7], findings jsonb default pg_temp.findings(), result jsonb default null)
-returns table (result_id uuid, replayed boolean, answer_count integer) language sql as $$
-  select * from public.publish_takeoff_item_answers(job, pg_temp.f(token), '2026-11-22T09:00:00Z', 'modele-fictif',
+returns table (result_id uuid, replayed boolean, answer_count integer) language plpgsql as $$
+begin
+  return query select * from public.publish_takeoff_item_answers(job, pg_temp.f(token), '2026-11-22T09:00:00Z', 'modele-fictif',
     'takeoff-c-postes-v1', '{"schema_version": "v2", "prompt_version": "takeoff-c-postes-v1"}'::jsonb, pages, answers, findings,
-    coalesce(result, pg_temp.result_(findings)), items, vector)
+    coalesce(result, pg_temp.result_(findings)), items, vector);
+  -- The sends below exercise estimates holding successive authoritative revisions from before the plan sheet.
+  if job <> pg_temp.f(1090) then execute pg_temp.historical_answer_chain_sql(job); end if;
+end;
 $$;
 -- The released end of a job, then the commit's check of this transaction, as a commit runs it.
 create function pg_temp.finalize_and_commit_check(job uuid, token integer, items jsonb) returns uuid language plpgsql as $$
@@ -2395,7 +2400,7 @@ select results_eq($$select replayed, answer_count from pg_temp.publish(pg_temp.f
 select is(pg_temp.footprint(), (select value from sent_footprint), 'and nothing of the send changed after it either');
 select results_eq($$select a.replaces_answer_id, (select count(*)::integer from public.takeoff_item_answer_decisions d where d.answer_id = a.id)
     from public.takeoff_item_answers a where a.job_id = pg_temp.f(1090)$$,
-  $$select answer_id, 0 from seen_lavabo$$, 'the new answer replaces the lavabo''s reading on the plan, undecided');
+  $$values (null::uuid, 0)$$, 'the new proposal leaves the previously sent answer in force');
 
 \endif
 select * from finish();

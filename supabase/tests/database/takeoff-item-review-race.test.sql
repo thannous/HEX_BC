@@ -16,6 +16,7 @@ create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
+\ir ../fixtures/historical-takeoff-answers.sql
 
 create function pg_temp.f(n integer) returns uuid language sql immutable as $$
   select ('d5600000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
@@ -344,6 +345,7 @@ select is((select x.claimed from extensions.dblink('race_setup', replace(pg_temp
 select is((select split_part(x.answer, ':', 2) from extensions.dblink('race_setup', replace(replace(pg_temp.publish_sql(21, 931),
   pg_temp.job(21)::text, pg_temp.f(1121)::text), pg_temp.f(821)::text, pg_temp.f(871)::text)) as x(answer text)), 'false',
   'and its replacement answers published, committed');
+select extensions.dblink_exec('race_setup', pg_temp.historical_answer_chain_sql(pg_temp.f(1121)));
 select is(extensions.dblink_exec('race_a', 'commit'), 'COMMIT', 'the targeted save commits');
 select ok(pg_temp.answered('race_b'), 'the set aside answers');
 select is((select x.outcome::jsonb from extensions.dblink_get_result('race_b', false) as x(outcome text)),

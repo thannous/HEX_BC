@@ -61,6 +61,8 @@ armyTest("TKPA01 plan A is reviewed while plan B is read and C waits, without a 
   const owner = await signUpWorkerOwner(ui, "APA");
   const { tenantId, userId } = owner;
   const setup = ownedLocalClient();
+  expect((await setup.from("feature_flags").upsert({tenant_id:tenantId,flag_key:"TAKEOFF_HAND_ANALYSIS_ENABLED",enabled:false},
+    {onConflict:"tenant_id,flag_key"})).error).toBeNull();
   const projectId = randomUUID();
   const planSetId = randomUUID();
   const ids = { a: randomUUID(), b: randomUUID(), c: randomUUID(),d:randomUUID() } as Record<Plan, string>;
@@ -206,13 +208,13 @@ commit;`);
   await expect(table.getByRole("row").nth(1)).toContainText(NAMES.d);
   await expect(row("d")).toContainText("Jamais analysé");
   await expect(row("d").getByRole("button","Analyser ce plan",{exact:true})).toBeVisible();
-  await expect(row("d").getByText("Mesurer ce plan à la main",{exact:true})).toBeVisible();
+  await expect(row("d").getByText("Mesurer ce plan à la main",{exact:true})).toHaveCount(0);
   await expect(row("a")).toContainText("Réglages modifiés depuis cette analyse");
   await expect(row("a")).toContainText("Analysé le");
   await expect(open("a")).toHaveAttribute("href",new RegExp(jobs.a));
   for (const plan of ["b","c"] as const) {
     await expect(row(plan)).toContainText("En cours");
-    await expect(open(plan)).toHaveAttribute("href",new RegExp(jobs.grouped));
+    await expect(open(plan)).toHaveAttribute("href",new RegExp(jobs.grouped + ".*planLu=" + ids[plan]));
   }
   await row("a").getByText(/^Tentatives/).click();
   await expect(row("a").getByRole("link","Consulter cette lecture",{exact:true}).first()).toBeVisible();
@@ -231,7 +233,7 @@ update public.takeoff_jobs set status='failed',error_code='AI_PROVIDER',analysis
 commit;`);
   await expect(row("b")).toContainText("Échoué 1 fois",{timeout:40000});
   await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped));
-  await expect(row("b").getByRole("link","Mesurer ce plan à la main",{exact:true})).toBeVisible();
+  await expect(row("b").getByText("Mesurer ce plan à la main",{exact:true})).toHaveCount(0);
   await row("b").getByRole("button","Relancer ce plan",{exact:true}).click();
   const dialog = ui.screen.getByRole("dialog","Relancer ce plan",{exact:true});
   await dialog.getByLabel(/Consigne du chiffreur/).fill("Vérifier les colonnes.");
@@ -249,6 +251,22 @@ commit;`);
   await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff`);
   await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped));
   await expect(table.getByRole("button","Relancer ce plan",{exact:true})).toHaveCount(0);
+  // Before immutable manifests, the path names only the first PDF. The other PDF is attested by its observation.
+  await querySql(`begin;
+    set local session_replication_role=replica;
+    update public.takeoff_jobs set preparation_snapshot=null,launch_request_id=null,launch_unit_key=null,
+      source_file_path=(select file_path from public.plan_files where id='${ids.a}') where id='${jobs.grouped}';
+    update public.plan_files set created_at=clock_timestamp()-interval '1 day' where id='${ids.c}';
+    insert into public.takeoff_items (id,tenant_id,job_id,result_id,designation,quantity,unit,source_file_name,source_page,metadata)
+      select gen_random_uuid(),tenant_id,job_id,id,'Vanne fictive ouest',2,'u','${NAMES.b}',1,
+        jsonb_build_object('source_document',jsonb_build_object('kind','plan_file','plan_file_id','${ids.b}'))
+      from public.takeoff_results where job_id='${jobs.grouped}';
+    commit;`);
+  await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff`);
+  await expect(row("c")).toContainText("Couverture des anciennes lectures inconnue");
+  await expect(open("b")).toHaveAttribute("href",new RegExp(jobs.grouped + ".*planLu=" + ids.b));
+  await open("b").click();
+  await expect(ui.screen.getByText("Plan sélectionné", {exact:false})).toContainText(NAMES.b);
   expect(await auditCount()).toBe(auditsBefore);
   await recordEvidence(ui.army,"TKPA01-plan-analyses",{projectId,requestId, screenshots:[screenshotRunning,screenshotReview]});
   } finally { await deactivateOwnedPlanDispatch(); }

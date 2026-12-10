@@ -288,11 +288,15 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       .then((body) => {
         const parsed = takeoffVectorReadingResponseSchema.parse(body.data);
         if (!active) return;
-        const matching = sourcePage === undefined ? parsed.pages : parsed.pages.filter(entry => entry.source_page === sourcePage &&
-          (sourcePlanFileId ? entry.plan_file_id === sourcePlanFileId : entry.source_file_name === sourceName));
+        const matching = parsed.pages.filter((entry) => {
+          if (sourcePage !== undefined && entry.source_page !== sourcePage) return false;
+          if (sourcePlanFileId && (entry.plan_file_id || sourcePage !== undefined)) return entry.plan_file_id === sourcePlanFileId;
+          if (sourcePage !== undefined || sourcePlanFileId) return !!sourceName && entry.source_file_name === sourceName;
+          return true;
+        });
         const pages = sourcePage !== undefined && matching.length !== 1 ? [] : matching;
         setReading({ ...parsed, pages });
-        setSheets(parsed.pages);
+        setSheets(sourcePlanFileId && sourcePage === undefined ? matching : parsed.pages);
         clearRoomOverrides();
         setPageId(current => pages.some(entry => entry.id === current) ? current : pages[0]?.id ?? null);
         setError("");

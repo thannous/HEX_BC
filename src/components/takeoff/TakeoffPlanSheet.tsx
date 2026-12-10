@@ -10,7 +10,7 @@ import { cancelTakeoffJob, fetchTakeoffActivityCenter, isTakeoffApiError, resubm
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { fetchItemLine } from "@/lib/takeoff/item-table-client";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
-import { planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
+import { planReviewHref, readPlanReviewProgress, PLAN_REVIEW_RETURN_FILE, PLAN_REVIEW_RETURN_JOB } from "@/lib/takeoff/plan-review-navigation";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import {
   planReadingState,
@@ -233,7 +233,19 @@ export function TakeoffPlanSheet({
 }) {
   const router = useRouter();
   const search = useSearchParams();
-  const [dialog, setDialog] = useState<{ rows: PlanSheetRow[]; title: string; all: boolean } | null>(null);
+  const [dialog, setDialog] = useState<{ rows: PlanSheetRow[]; openedWith: PlanSheet; title: string; all: boolean } | null>(() => {
+    const requested = search.get("relirePlan");
+    const row = requested && canLaunch && sheet.rows.find((plan) => plan.attempts.some((attempt) => attempt.id === requested));
+    return row ? { openedWith: sheet, rows: [row], title: "Relancer ce plan", all: false } : null;
+  });
+  function closeReading() {
+    setDialog(null);
+    if (search.has("relirePlan")) {
+      const params = new URLSearchParams(search.toString());
+      params.delete("relirePlan");
+      router.replace(`/dashboard/affaires/${projectId}/takeoff${params.size ? `?${params}` : ""}`, { scroll: false });
+    }
+  }
   const [sending, setSending] = useState<{ jobId: string; name: string; redistribution: boolean } | null>(null);
   const [locating, setLocating] = useState<PlanSheetRow | null>(null);
   const [notice, setNotice] = useState("");
@@ -247,10 +259,11 @@ export function TakeoffPlanSheet({
     refresh: () => startTransition(() => router.refresh()),
   });
   const returned = search.get(PLAN_REVIEW_RETURN_JOB);
+  const returnedFile = search.get(PLAN_REVIEW_RETURN_FILE);
   useEffect(() => {
     if (!returned) return;
     const link = Array.from(table.current?.querySelectorAll<HTMLAnchorElement>("a[data-job]") ?? []).find(
-      (a) => a.dataset.job === returned,
+      (a) => a.dataset.job === returned && (!returnedFile || a.dataset.file === returnedFile),
     );
     if (!link) return;
     // The dashboard first moves focus to the main landmark, then to the affaire's fragment.
@@ -266,7 +279,7 @@ export function TakeoffPlanSheet({
       cancelAnimationFrame(navigation);
       if (restore !== undefined) cancelAnimationFrame(restore);
     };
-  }, [returned]);
+  }, [returned, returnedFile]);
   return (
     <section className="space-y-3" aria-labelledby="plans-metre-titre">
       <header className="flex items-center justify-between gap-3">
@@ -277,7 +290,7 @@ export function TakeoffPlanSheet({
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setDialog({ rows: sheet.rows, title: "Tout relire", all: true })}
+            onClick={() => setDialog({ openedWith: sheet, rows: sheet.rows, title: "Tout relire", all: true })}
           >
             Tout relire
           </Button>
@@ -311,6 +324,7 @@ export function TakeoffPlanSheet({
                       projectId,
                       jobId: effective.id,
                       versionId: effective.versionId,
+                      file: effective.anchor,
                       selectionKey,
                       returnQuery: search.toString(),
                     })
@@ -342,8 +356,9 @@ export function TakeoffPlanSheet({
                       {effective ? (
                         <p>Analysé le {when(effective.endedAt ?? effective.createdAt)}</p>
                       ) : (
-                        !failures.length && !running && <p>Jamais analysé</p>
+                        !failures.length && !running && !row.uncertainCoverage && <p>Jamais analysé</p>
                       )}
+                      {row.uncertainCoverage && <p>Couverture des anciennes lectures inconnue</p>}
                       {effective?.revision && sheet.revision && sheet.revision > effective.revision && (
                         <p>Réglages modifiés depuis cette analyse</p>
                       )}
@@ -373,11 +388,12 @@ export function TakeoffPlanSheet({
                           <Link
                             className={buttonVariants({ size: "sm", variant: "primary" })}
                             data-job={effective.id}
+                            data-file={effective.anchor?.id}
                             href={review}
                             onClick={(event) => {
                               const progress = readPlanReviewProgress(viewerKey, projectId, selectionKey);
                               if (
-                                progress?.jobId === effective.id &&
+                                !effective.anchor && progress?.jobId === effective.id &&
                                 !event.metaKey &&
                                 !event.ctrlKey &&
                                 !event.shiftKey &&
@@ -389,6 +405,7 @@ export function TakeoffPlanSheet({
                                     projectId,
                                     jobId: effective.id,
                                     versionId: effective.versionId,
+                                    file: effective.anchor,
                                     selectionKey,
                                     returnQuery: search.toString(),
                                     itemId: progress.itemId,
@@ -424,15 +441,15 @@ export function TakeoffPlanSheet({
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => setDialog({ rows: [row], title, all: false })}
+                            onClick={() => setDialog({ openedWith: sheet, rows: [row], title, all: false })}
                           >
                             {title}
                           </Button>
                         )}
-                        {row.hand?.job_id || review ? (
+                        {!sheet.handOffered ? null : row.hand?.state === "analysed" && row.hand.job_id ? (
                           <Link
                             className={buttonVariants({ variant: "link", size: "sm" })}
-                            href={review ?? takeoffReviewHref({ projectId, jobId: row.hand!.job_id! })}
+                            href={review ?? takeoffReviewHref({ projectId, jobId: row.hand.job_id })}
                           >
                             Mesurer ce plan à la main
                           </Link>
@@ -483,9 +500,9 @@ export function TakeoffPlanSheet({
           {...dialog}
           projectId={projectId}
           sheet={sheet}
-          onClose={() => setDialog(null)}
+          onClose={closeReading}
           onDone={(message) => {
-            setDialog(null);
+            closeReading();
             setNotice(message);
             router.refresh();
           }}

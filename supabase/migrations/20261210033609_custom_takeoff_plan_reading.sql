@@ -11,11 +11,18 @@ declare
   manifest jsonb := p_payload->'p_manifest';
   snapshot jsonb := p_payload->'p_snapshot';
   predecessor uuid := (p_command->>'predecessorJobId')::uuid;
-  digest text := private.takeoff_sha256(jsonb_build_array('plan_reading',p_actor,p_command));
+  digest text := private.takeoff_sha256(jsonb_build_array('plan_reading',p_actor,p_command - 'predecessorJobId'));
   receipt record;
 begin
   if not private.takeoff_launch_payer_eligible(p_tenant_id,p_project_id,p_actor) then
     raise exception 'TAKEOFF_LAUNCH_PAYER_INELIGIBLE' using errcode = '42501';
+  end if;
+  -- Receipt recovery never admits a request, even if the preparation or the latest job changed.
+  if p_command is null and p_payload is null then
+    return query select case when c.answer = 'admitted' then 'replayed' else 'already_running' end,
+      c.request_id, c.job_id from private.takeoff_launch_commands c
+      where c.tenant_id=p_tenant_id and c.project_id=p_project_id and c.created_by=p_actor and c.intent_key=p_intent_key;
+    return;
   end if;
   for receipt in select * from private.replay_takeoff_launch_command(p_tenant_id,p_project_id,p_intent_key,digest) loop
     return query select receipt.outcome,receipt.request_id,receipt.job_id;
@@ -62,20 +69,57 @@ grant execute on function public.custom_takeoff_plan_command(uuid,uuid,uuid,uuid
 
 -- Publication already determined the effective predecessor under the job/request locks. Preserve it and its
 -- decisions, marks, entries and contributions. First answers for previously unread items still enter normal review.
-create function private.keep_answer_on_custom_plan_reading() returns trigger
+create function private.preserve_plan_reading_answer() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if exists (select 1 from public.takeoff_jobs j where (j.tenant_id,j.project_id,j.id) =
-      (new.tenant_id,new.project_id,new.job_id) and j.preparation_snapshot ? 'plan_reading_choices') then
-    new.comparison_only := true;
-    new.replaces_answer_id := null;
-  end if;
+  new.comparison_only := true;
+  new.replaces_answer_id := null;
   return new;
 end;
 $$;
-revoke all on function private.keep_answer_on_custom_plan_reading() from public,anon,authenticated,service_role;
-create trigger takeoff_custom_reading_proposal before insert on public.takeoff_item_answers
+revoke all on function private.preserve_plan_reading_answer() from public,anon,authenticated,service_role;
+create trigger takeoff_plan_reading_proposal before insert on public.takeoff_item_answers
 for each row when (new.origin='reading' and new.replaces_answer_id is not null)
-execute function private.keep_answer_on_custom_plan_reading();
+execute function private.preserve_plan_reading_answer();
+
+-- A comparison leaves the previously authoritative job in force for that item and plan alone.
+create or replace function private.takeoff_item_reading_pairs(p_tenant_id uuid, p_project_id uuid, p_plan_logical_id uuid)
+returns table (item_id uuid, plan_logical_id uuid, plan_file_id uuid, plan_name text, plan_generation text, job_id uuid,
+  unit_state text, reading text, answer_id uuid, outcome text)
+language sql stable security definer set search_path = '' as $$
+  with asked as (
+    select distinct on (e.item_id, p.logical_id) e.item_id, p.logical_id, p.plan_file_id, p.name, p.generation, j.id as job_id,
+      private.takeoff_unit_state(j.status::text, j.analysis_outcome, j.error_code, j.started_at) as unit_state
+    from public.takeoff_jobs j
+    join public.takeoff_launch_requests r on r.id = j.launch_request_id and r.tenant_id = j.tenant_id
+      and r.project_id = j.project_id
+    cross join lateral private.takeoff_item_answer_plans(r.manifest, private.takeoff_launch_unit(r.manifest, j.launch_unit_key)) p
+    cross join lateral (
+      select every.item_id from public.takeoff_list_revision_entries every
+      where every.revision_id = r.item_list_revision_id
+        and not coalesce(r.manifest #> '{order,list}' ? 'asked_item_ids', false)
+      union all
+      select named.item_id from private.takeoff_request_asked_items(r) named
+      where coalesce(r.manifest #> '{order,list}' ? 'asked_item_ids', false)
+      union all
+      select manual.item_id from public.takeoff_item_answers manual
+      where manual.job_id = j.id and manual.origin = 'manual' and manual.plan_logical_id = p.logical_id) e
+    where j.tenant_id = p_tenant_id and j.project_id = p_project_id and r.item_list_revision_id is not null
+      and p.logical_id is not null and (p_plan_logical_id is null or p.logical_id = p_plan_logical_id)
+      and not exists (select 1 from public.takeoff_item_answers comparison
+        where comparison.tenant_id = j.tenant_id and comparison.project_id = j.project_id
+          and comparison.job_id = j.id and comparison.item_id = e.item_id
+          and comparison.plan_logical_id = p.logical_id and comparison.comparison_only)
+    order by e.item_id, p.logical_id, j.created_at desc, j.id desc
+  )
+  select a.item_id, a.logical_id, a.plan_file_id, a.name, a.generation, a.job_id, a.unit_state,
+    case when a.unit_state in ('queued', 'running') then 'in_flight' when head.id is not null then 'answered' else 'ended' end,
+    head.id, head.outcome
+  from asked a
+  left join lateral (select h.id, h.outcome from public.takeoff_item_answers h
+    where h.tenant_id = p_tenant_id and h.project_id = p_project_id and h.item_id = a.item_id
+      and h.plan_logical_id = a.logical_id and not h.comparison_only
+    order by h.reading_revision desc limit 1) head on true
+$$;
 
 commit;

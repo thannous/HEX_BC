@@ -230,20 +230,20 @@ describe("Paid takeoff request settings", () => {
       await writeDecisionsControl(local.decisionsControl, {});
       const [failed] = await readOwnedAffaireJobs(ids.projectId);
       await saveProfileKey(ui);
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs&job=${failed.id}`);
       const row = ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`);
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
       // A plan row of the takeoff page opens the dialog.
-      const dialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
-      await expect(dialog.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
+      const dialog = ui.screen.getByRole("dialog", "Relancer ce plan", { exact: true });
+      await expect(dialog.getByLabel(/Plan plomberie fictif/)).toBeVisible(DEV_SERVER_WORK);
       await showOverride(dialog);
-      const relaunch = dialog.getByRole("button", "Relancer 1 plan avec ma clé API", { exact: true });
+      const relaunch = dialog.getByRole("button", "Confirmer la lecture", { exact: true });
       await relaunch.scrollIntoView();
       const screenshot = await app.screenshot("paidmetre04-relance");
 
       await relaunch.click();
 
-      await expect(dialog.getByText("Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+      await expect(dialog).toBeHidden(DEV_SERVER_WORK);
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.units_expected]),
         { timeout: 120_000 }).toEqual([["closed", 1], ["closed", 1]]);
       await assertSealedPayingChoice(ids.projectId);
@@ -286,15 +286,14 @@ describe("Paid takeoff request settings", () => {
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
       await writeDecisionsControl(local.decisionsControl, {});
-      const [failed] = await readOwnedAffaireJobs(ids.projectId);
       await saveProfileKey(ui);
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
-      await ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`).getByRole("button", "Relancer ce plan", { exact: true }).click();
-      const relaunch = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
-      await expect(relaunch.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
+      await ui.screen.getByRole("row").filter({hasText: PLAN_NAME}).getByRole("button", "Relancer ce plan", { exact: true }).click();
+      const relaunch = ui.screen.getByRole("dialog", "Relancer ce plan", { exact: true });
+      await expect(relaunch.getByLabel(/Plan plomberie fictif/)).toBeVisible(DEV_SERVER_WORK);
       await showOverride(relaunch);
-      await relaunch.getByRole("button", "Relancer 1 plan avec ma clé API", { exact: true }).click();
-      await expect(relaunch.getByText("Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+      await relaunch.getByRole("button", "Confirmer la lecture", { exact: true }).click();
+      await expect(relaunch).toBeHidden(DEV_SERVER_WORK);
       const outcomes = async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.outcome]);
       // Each analysis with what ended it: a reading that failed says why here, before the request's outcome is compared.
       const analyses = async () => (await querySql(`select j.status || '|' || coalesce(j.error_code, '-') || '|' || coalesce(j.error_message, '-')

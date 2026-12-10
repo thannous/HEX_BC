@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { planReadingReceipt } from "./plan-reading-receipt-server";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
 import { readPlanBytes } from "./plan-location-server";
 import { countMarkSchedule, MARK_SCOPE_REFUSAL, type CountMarkSchedule } from "./count-mark-schedule";
@@ -305,6 +306,9 @@ export async function launchTakeoffItemRemeasure(context: Context, input: {
 }): Promise<TakeoffItemRemeasureAdmission> {
   const service = createServiceRoleClient();
   const { plan } = input;
+  if (input.targets.some((target) => target.answers.length)) {
+    await planReadingReceipt(service, context, input.projectId, input.intentKey);
+  }
   const units = await planUnitJobs(service, { tenantId: context.tenantId, planSetId: plan.planSetId,
     jobKey: `takeoff-item-remeasure:${input.projectId}:${input.intentKey}`, hostId: input.selection.hostId, manifest: plan.manifest });
   if (plan.markFrames) {

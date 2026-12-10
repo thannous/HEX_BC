@@ -41,7 +41,7 @@ Dans **Métrés**, chaque ligne correspond à un plan du jeu retenu. Les niveaux
 
 **Analyser ce plan** et **Relancer ce plan** ouvrent les réglages de la demande. Choisissez ce qu’il faut mesurer, les postes et les pages à lire. Vous pouvez choisir d’autres pages du même PDF ou vider le champ pour toutes les lire. La **Consigne du chiffreur** peut préciser un détail en 2 000 caractères au maximum. Les règles de mesure de MergeOne restent prioritaires. Vérifiez le moyen de paiement et le plafond avant de confirmer.
 
-À la prochaine relance, le dialogue reprend les choix de ce plan. **Repartir des réglages de l’affaire** rétablit les valeurs de la préparation. **Tout relire** demande une confirmation distincte et applique les choix aux plans affichés. Modifier la préparation ou ajouter un plan ne déclenche aucune de ces relectures.
+À la prochaine relance, le dialogue reprend les choix de ce plan. Si un collègue confirme de nouveaux réglages pendant que le dialogue est ouvert, rouvrez-le pour les vérifier. Si le reçu se perd, confirmez de nouveau pour retrouver la demande déjà enregistrée. **Repartir des réglages de l’affaire** rétablit les valeurs de la préparation. **Tout relire** demande une confirmation distincte et applique les choix aux plans affichés. Modifier la préparation ou ajouter un plan ne déclenche aucune de ces relectures.
 
 ## Inconnues et états
 

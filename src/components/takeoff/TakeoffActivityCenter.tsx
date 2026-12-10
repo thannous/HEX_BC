@@ -234,7 +234,7 @@ function TakeoffActivityCenterView({
   const [isLaunchDialogOpen, setIsLaunchDialogOpen] = useState(
     searchParams.get("launch") === "1",
   );
-  const [relaunchJobId, setRelaunchJobId] = useState<string | null>(null);
+  const openPlanReading = (jobId: string) => router.push(`/dashboard/affaires/${projectId}/takeoff?relirePlan=${encodeURIComponent(jobId)}`);
   // Filters stay folded unless the page opens with some already applied.
   const [filtersExpanded, setFiltersExpanded] = useState(() =>
     TAKEOFF_ACTIVITY_FILTER_KEYS.some((key) => (searchParams.get(key) ?? "all") !== "all"),
@@ -916,7 +916,7 @@ function TakeoffActivityCenterView({
                     <TakeoffJobsTable
                       projectId={projectId}
                       data={listData}
-                      onRelaunchPlan={planDispatch ? setRelaunchJobId : undefined}
+                      onRelaunchPlan={planDispatch ? openPlanReading : undefined}
                       onPageChange={() => undefined}
                       onPageSizeChange={(size) => setPageSize(size)}
                       pageSize={pageSize}
@@ -969,7 +969,7 @@ function TakeoffActivityCenterView({
                   <TakeoffJobsTable
                     projectId={projectId}
                     data={listData}
-                    onRelaunchPlan={planDispatch ? setRelaunchJobId : undefined}
+                    onRelaunchPlan={planDispatch ? openPlanReading : undefined}
                     onPageChange={(offset) =>
                       updateParams({ offset: offset > 0 ? String(offset) : null })
                     }
@@ -1049,13 +1049,12 @@ function TakeoffActivityCenterView({
         </section>
       ) : null}
 
-      {launchContext || (relaunchJobId && !refused) ? (
+      {launchContext ? (
         <LaunchMetreDialog
-          open={relaunchJobId !== null || isLaunchDialogOpen}
-          onOpenChange={relaunchJobId ? (open) => { if (!open) setRelaunchJobId(null); } : handleLaunchDialogOpenChange}
+          open={isLaunchDialogOpen}
+          onOpenChange={handleLaunchDialogOpenChange}
           onLaunched={refreshEverything}
           projectId={projectId}
-          launchMode={relaunchJobId ? { kind: "request", predecessorJobId: relaunchJobId, planDispatch: true, singlePlan: true } : undefined}
           currentVersion={launchContext?.currentVersion ?? null}
           plansContext={launchContext?.plansContext ?? null}
           availableVersions={launchContext?.availableVersions}

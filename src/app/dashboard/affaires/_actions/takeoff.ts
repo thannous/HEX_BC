@@ -24,6 +24,7 @@ import { takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffPaymentMatches, readTakeoffPaymentOptions } from "@/lib/takeoff/payment-server";
 import { takeoffPaymentSettingsChanged, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
 import { planReadingChoicesSchema } from "@/lib/takeoff/plan-reading-choices";
+import { readPlanReadingReceipt } from "@/lib/takeoff/relaunch-command-server";
 import { readRelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
 
 // Identifiers are compared as text by the replay of a launch (its copy receipt is JSON): one spelling, lower case.
@@ -255,6 +256,11 @@ export async function assumeTakeoffLaunchRequestAction(input: z.input<typeof ass
 }
 
 /** A relaunch from the takeoff's options: a new request and a new job, on the subscription of the member who clicks. */
+export async function readPlanReadingReceiptAction(projectId: string, intentKey: string) {
+  return runSafeTakeoffAction(async () => readPlanReadingReceipt(await getAuthenticatedContext(),
+    uuidSchema.parse(projectId), uuidSchema.parse(intentKey)), "Impossible de retrouver le reçu de lecture.");
+}
+
 export async function relaunchTakeoffAction(input: z.input<typeof relaunchTakeoffSchema>) {
   return runSafeTakeoffAction(async () => {
     const parsed = relaunchTakeoffSchema.parse(input);

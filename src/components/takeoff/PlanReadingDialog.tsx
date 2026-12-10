@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { relaunchTakeoffAction } from "@/app/dashboard/affaires/_actions/takeoff";
+import { readPlanReadingReceiptAction, relaunchTakeoffAction } from "@/app/dashboard/affaires/_actions/takeoff";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -19,7 +19,6 @@ import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import {
   beginTakeoffLaunch,
-  isSameTakeoffLaunch,
   readOutstandingTakeoffLaunch,
   settleTakeoffLaunch,
   sha256Hex,
@@ -41,8 +40,9 @@ function pagesFromText(text: string) {
 
 export function PlanReadingDialog({
   projectId,
-  sheet,
-  rows,
+  sheet: liveSheet,
+  openedWith,
+  rows: liveRows,
   all,
   title,
   onClose,
@@ -50,12 +50,19 @@ export function PlanReadingDialog({
 }: {
   projectId: string;
   sheet: PlanSheet;
+  openedWith?: PlanSheet;
   rows: PlanSheetRow[];
   all: boolean;
   title: string;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
+  const [rows] = useState(liveRows);
+  const [sheet] = useState(openedWith ?? liveSheet);
+  const stale =
+    sheet.revision !== liveSheet.revision ||
+    sheet.listRevisionId !== liveSheet.listRevisionId ||
+    sheet.planSetId !== liveSheet.planSetId;
   const prior = (!all && rows[0]?.attempts.find((a) => a.state !== "hand")?.choices) || null;
   const [objective, setObjective] = useState(prior?.objective ?? null);
   const [items, setItems] = useState<string[] | null>(prior?.itemIds ?? null);
@@ -66,15 +73,23 @@ export function PlanReadingDialog({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const [outstanding, setOutstanding] = useState<string | null>(null);
   const user = useOptionalUserContext();
-  const scope = { projectId, tenantId: user?.tenantId ?? null, userId: user?.profile?.id ?? null };
+  const scope = {
+    projectId,
+    tenantId: user?.tenantId ?? null,
+    userId: user?.profile?.id ?? null,
+  };
+  const [unanswered, setUnanswered] = useState(() => readOutstandingTakeoffLaunch(scope)?.intentKey ?? null);
   const payment = useTakeoffPaymentSettings(projectId, "relance-par-plan", true);
-  const parsed = rows.map((row) => ({ row, selected: pagesFromText(pages[row.id] ?? "") }));
+  const parsed = rows.map((row) => ({
+    row,
+    selected: pagesFromText(pages[row.id] ?? ""),
+  }));
   const invalidPages = parsed.some(({ row, selected }) =>
     selected.some((p) => !Number.isInteger(p) || p < 1 || p > (row.pageCount ?? 2000)),
   );
   const canLaunch =
+    !stale &&
     sheet.revision &&
     sheet.planSetId &&
     rows.every((r) => r.confirmed) &&
@@ -88,6 +103,27 @@ export function PlanReadingDialog({
     setPages(Object.fromEntries(rows.map((r) => [r.id, r.pages.join(", ")])));
     setInstruction("");
     setError("");
+  }
+  async function recover(key: string) {
+    const result = await readPlanReadingReceiptAction(projectId, key);
+    if (!result.ok) throw new Error(result.error.message);
+    if (!result.data) return false;
+    settleTakeoffLaunch(scope, key);
+    onDone("Reçu retrouvé. Votre demande de lecture a déjà été enregistrée.");
+    return true;
+  }
+  async function readReceipt() {
+    if (!unanswered || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    try {
+      if (!(await recover(unanswered))) setError("Aucun reçu pour le moment. Une nouvelle confirmation reprendra la même demande.");
+    } catch {
+      setError("Le reçu de la lecture est indisponible. Réessayez pour le retrouver.");
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   }
   async function submit() {
     if (!canLaunch || !sheet.planSetId || !sheet.revision || sending.current) return;
@@ -106,16 +142,14 @@ export function PlanReadingDialog({
       paymentFingerprint: sha256Hex(JSON.stringify([payment.choice, choices])),
     };
     const previous = readOutstandingTakeoffLaunch(scope);
-    if (previous && !isSameTakeoffLaunch(previous, intent)) {
-      setOutstanding(previous.intentKey);
-      setError("Une autre demande attend son reçu. Vérifiez son état dans la liste des plans.");
-      return;
-    }
-    const command = previous ?? beginTakeoffLaunch(scope, intent);
     sending.current = true;
     setBusy(true);
     setError("");
     try {
+      if (previous && await recover(previous.intentKey)) return;
+      // Even if the first HTTP request is still in flight, both admissions contend on the same key.
+      const command = previous ?? beginTakeoffLaunch(scope, { ...intent, planReading: true });
+      setUnanswered(command.intentKey);
       const result = await relaunchTakeoffAction({
         ...intent,
         projectId,
@@ -124,7 +158,6 @@ export function PlanReadingDialog({
         paymentChoice: payment.choice,
       });
       if (!result.ok) {
-        if (!result.error.retryable) settleTakeoffLaunch(scope, command.intentKey);
         setError(result.error.message);
         return;
       }
@@ -257,24 +290,19 @@ export function PlanReadingDialog({
             </p>
           )}
           {error && <p role="alert">{error}</p>}
-          {outstanding && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                settleTakeoffLaunch(scope, outstanding);
-                setOutstanding(null);
-                setError("");
-              }}
-            >
-              Écarter la demande en attente de reçu
-            </Button>
+          {stale && (
+            <p role="alert">
+              Les réglages de l’affaire ou la liste des postes ont changé. Fermez puis rouvrez la lecture pour vérifier
+              et confirmer les nouveaux réglages.
+            </p>
           )}
         </DialogBody>
         <DialogFooter>
+          {unanswered && <Button variant="link" disabled={busy} onClick={() => void readReceipt()}>Retrouver le reçu</Button>}
           <Button variant="outline" disabled={busy} onClick={onClose}>
             Annuler
           </Button>
-          <Button disabled={!canLaunch || busy || !!outstanding} onClick={() => void submit()}>
+          <Button disabled={!canLaunch || busy} onClick={() => void submit()}>
             Confirmer la lecture
           </Button>
         </DialogFooter>

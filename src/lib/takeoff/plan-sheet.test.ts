@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planReadingState, planSheetOrder, type PlanAttempt } from "./plan-sheet";
+import { comparePlanOrder, planReadingState, planSheetOrder, type PlanAttempt } from "./plan-sheet";
 import { scopePlanReading } from "./plan-reading-scope";
 import { planReadingChoicesSchema } from "./plan-reading-choices";
 import { confirmedPreparationFixture } from "./preparation.test-utils";
@@ -58,4 +58,9 @@ describe("plan history and scope", () => {
       scopePlanReading(prep, [source.document_id], { ...choices, pages: { [source.document_id]: [4] } }),
     ).toThrow(/absente/);
   });
+});
+
+it("classe les zones connues avant les absentes et conserve l’ordre du dossier à égalité", () => {
+  const rows = ["Z2", null, "Z1", null, "Z2"].map((zone, index) => ({rank: 1, index, zone}));
+  expect(rows.sort(comparePlanOrder).map((row) => row.index)).toEqual([2,0,4,1,3]);
 });

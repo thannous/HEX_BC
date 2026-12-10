@@ -3,10 +3,19 @@ import { afterEach, expect, it, vi } from "vitest";
 import { PlanReadingDialog } from "./PlanReadingDialog";
 import type { PlanAttempt, PlanSheet, PlanSheetRow } from "@/lib/takeoff/plan-sheet";
 
-const launch = vi.hoisted(() => vi.fn());
-vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ relaunchTakeoffAction: launch }));
+const { launch, receipt } = vi.hoisted(() => ({
+  launch: vi.fn(),
+  receipt: vi.fn(),
+}));
+vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
+  relaunchTakeoffAction: launch,
+  readPlanReadingReceiptAction: receipt,
+}));
 vi.mock("@/lib/auth/user-context", () => ({
-  useOptionalUserContext: () => ({ tenantId: "entreprise", profile: { id: "membre" } }),
+  useOptionalUserContext: () => ({
+    tenantId: "entreprise",
+    profile: { id: "membre" },
+  }),
 }));
 vi.mock("./useTakeoffPaymentSettings", () => ({
   useTakeoffPaymentSettings: () => ({
@@ -19,25 +28,51 @@ vi.mock("./TakeoffPaymentFields", () => ({ TakeoffPaymentFields: () => null }));
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
+  localStorage.clear();
   vi.clearAllMocks();
 });
 
 it("annonce le coût de la relecture des deux plans et scelle les pages de chacun à la confirmation", async () => {
   launch.mockResolvedValue({ ok: true, data: { outcome: "admitted" } });
-  const second = { ...row, id: "33333333-3333-4333-8333-333333333333", name: "Feuille B", pages: [2] };
-  render(<PlanReadingDialog projectId={plan} rows={[row, second]} sheet={sheet} all
-    title="Tout relire" onClose={vi.fn()} onDone={vi.fn()} />);
+  const second = {
+    ...row,
+    id: "33333333-3333-4333-8333-333333333333",
+    name: "Feuille B",
+    pages: [2],
+  };
+  render(
+    <PlanReadingDialog
+      projectId={plan}
+      rows={[row, second]}
+      sheet={sheet}
+      all
+      title="Tout relire"
+      onClose={vi.fn()}
+      onDone={vi.fn()}
+    />,
+  );
   expect(screen.getByText(/Les 2 plans du dossier seront relus/)).toBeVisible();
   expect(screen.getByText(/Coût facturé par clé API : 0 €/)).toBeVisible();
   expect(screen.getByLabelText(/Consigne du chiffreur/)).toHaveValue("");
-  fireEvent.change(screen.getByLabelText(/Feuille A/), { target: { value: "1" } });
-  fireEvent.change(screen.getByLabelText(/Consigne du chiffreur/), { target: { value: "Relever les dalles." } });
+  fireEvent.change(screen.getByLabelText(/Feuille A/), {
+    target: { value: "1" },
+  });
+  fireEvent.change(screen.getByLabelText(/Consigne du chiffreur/), {
+    target: { value: "Relever les dalles." },
+  });
   expect(launch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Confirmer la lecture" }));
-  await waitFor(() => expect(launch).toHaveBeenCalledWith(expect.objectContaining({
-    planFileIds: [plan, second.id],
-    choices: expect.objectContaining({ instruction: "Relever les dalles.", pages: { [plan]: [1], [second.id]: [2] } }),
-  })));
+  await waitFor(() =>
+    expect(launch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        planFileIds: [plan, second.id],
+        choices: expect.objectContaining({
+          instruction: "Relever les dalles.",
+          pages: { [plan]: [1], [second.id]: [2] },
+        }),
+      }),
+    ),
+  );
 });
 const plan = "11111111-1111-4111-8111-111111111111";
 const item = "22222222-2222-4222-8222-222222222222";
@@ -69,6 +104,7 @@ const sheet: PlanSheet = {
   listRevisionId: item,
   rows: [row],
   tokenCeiling: 10000,
+  handOffered: false,
   canPrepare: true,
   marker: null,
 };
@@ -86,7 +122,9 @@ it("reprend les choix du plan, revient aux réglages de l’affaire et envoie un
       onDone={vi.fn()}
     />,
   );
-  const instruction = screen.getByRole("textbox", { name: /Consigne du chiffreur/ });
+  const instruction = screen.getByRole("textbox", {
+    name: /Consigne du chiffreur/,
+  });
   const pages = screen.getByRole("textbox", { name: /Feuille A/ });
   expect(instruction).toHaveValue("Vérifier la dalle");
   expect(instruction).toHaveAttribute("maxlength", "2000");
@@ -99,7 +137,9 @@ it("reprend les choix du plan, revient aux réglages de l’affaire et envoie un
   const submit = screen.getByRole("button", { name: "Confirmer la lecture" });
   expect(submit).toBeDisabled();
   fireEvent.change(pages, { target: { value: "3" } });
-  fireEvent.change(instruction, { target: { value: " Vérifier les percements " } });
+  fireEvent.change(instruction, {
+    target: { value: " Vérifier les percements " },
+  });
   expect(launch).not.toHaveBeenCalled();
   fireEvent.click(submit);
   await waitFor(() =>
@@ -117,3 +157,65 @@ it("reprend les choix du plan, revient aux réglages de l’affaire et envoie un
     ),
   );
 });
+
+it("retrouve le reçu après la perte de la réponse et un changement de prédécesseur", async () => {
+  const done = vi.fn();
+  const props = {
+    projectId: plan,
+    rows: [row],
+    all: false,
+    title: "Relancer ce plan",
+    onClose: vi.fn(),
+    onDone: done,
+  };
+  const button = () => screen.getByRole("button", { name: "Confirmer la lecture" });
+  launch.mockRejectedValueOnce(new Error("réponse perdue"));
+  const first = render(<PlanReadingDialog {...props} sheet={sheet} />);
+  fireEvent.click(button());
+  await screen.findByText(/Le reçu de la lecture est indisponible/);
+  const original = launch.mock.calls[0][0].intentKey;
+  first.unmount();
+  receipt.mockResolvedValueOnce({
+    ok: true,
+    data: { outcome: "replayed", job_id: plan },
+  });
+  render(<PlanReadingDialog {...props} sheet={{ ...sheet, predecessor: plan }} />);
+  fireEvent.click(button());
+  await waitFor(() => expect(done).toHaveBeenCalledWith(expect.stringContaining("Reçu retrouvé")));
+  expect(receipt).toHaveBeenCalledWith(plan, original);
+  expect(launch).toHaveBeenCalledTimes(1);
+});
+
+it.each(["revision", "listRevisionId"] as const)(
+  "demande de rouvrir si %s a changé depuis le préremplissage",
+  (key) => {
+    const opening = { ...row, pages: [2], attempts: [], pageCount: 9 };
+    const fresh = { ...opening, pages: [7] };
+    const latest = {
+      ...sheet,
+      [key]: key === "revision" ? 3 : plan,
+      rows: [fresh],
+    };
+    const dialog = (data: PlanSheet, r: PlanSheetRow) => (
+      <PlanReadingDialog
+        projectId={plan}
+        rows={[r]}
+        all={false}
+        title="Relancer ce plan"
+        onClose={vi.fn()}
+        onDone={vi.fn()}
+        sheet={data}
+      />
+    );
+    const first = render(dialog(sheet, opening));
+    first.rerender(dialog(latest, fresh));
+    expect(screen.getByLabelText(/Feuille A/)).toHaveValue("2");
+    expect(screen.getByRole("alert")).toHaveTextContent("Fermez puis rouvrez");
+    expect(screen.getByRole("button", { name: "Confirmer la lecture" })).toBeDisabled();
+    first.unmount();
+    render(dialog(latest, fresh));
+    expect(screen.getByLabelText(/Feuille A/)).toHaveValue("7");
+    expect(screen.getByRole("button", { name: "Confirmer la lecture" })).toBeEnabled();
+    expect(launch).not.toHaveBeenCalled();
+  },
+);
