@@ -24,6 +24,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getDocument, loads, destroyed } = vi.hoisted(() => ({ getDocument: vi.fn(), loads: [] as string[], destroyed: [] as string[] }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
+// A plain press on a link runs its own `onNavigate` (the trail's way back), as the App Router's link does in the page.
+vi.mock("next/link", async () => ({ default: (await import("@/components/navigation/ClientLink.test-utils")).ClientLink }));
 
 import { PageStatusProvider } from "@/components/shell/page-status";
 import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
@@ -151,6 +153,17 @@ function details(tab: "Résumé" | "Preuve" | "Historique" = "Résumé") {
   const bubble = screen.getByRole("dialog", { name: "Détails du poste" });
   fireEvent.click(within(bubble).getByRole("tab", { name: tab }));
   return within(bubble);
+}
+/** Closes « Détails du poste » by its ✕; the focus goes back where it was before the bubble opened. */
+async function closeDetails() {
+  fireEvent.click(screen.getByRole("button", { name: "Fermer : Détails du poste" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Détails du poste" })).toBeNull());
+}
+/** How many decisions « Accepté … » the bubble's « Preuve » lists for the poste shown, the bubble closed again. */
+async function acceptedInProof() {
+  const accepted = details("Preuve").queryAllByText(/^Accepté/).length;
+  await closeDetails();
+  return accepted;
 }
 /** The actions of the « Poste sélectionné » window's ⋯ menu, by name (none: no ⋯); the menu is closed again. */
 function posteActions() {
@@ -354,7 +367,8 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(back).toHaveAttribute("href", table);
     fireEvent.click(back);
     expect(onBack).toHaveBeenLastCalledWith(table);
-    fireEvent.click(screen.getByRole("button", { name: "Afficher l’interface" }));
+    // The rail's toggle is named by its tooltip, once its observer has read the new words.
+    fireEvent.click(await screen.findByRole("button", { name: "Afficher l’interface" }));
     expect(screen.getByRole("navigation", { name: "Fil d'Ariane" }).closest("[data-workspace-slot]")).toHaveAttribute("data-workspace-slot", "top");
   });
 
@@ -433,6 +447,8 @@ describe("TakeoffItemDetail, the states of an item", () => {
     const { onBack } = open(address({ itemId: ITEMS.notFound }));
     await settle();
     const info = screen.getByRole("button", { name: "Détails du poste" });
+    // A press focuses ⓘ before it opens the bubble, as a browser does (fireEvent.click alone moves no focus).
+    act(() => info.focus());
     fireEvent.click(info);
     const bubble = within(screen.getByRole("dialog", { name: "Détails du poste" }));
     expect(bubble.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Résumé", "Preuve", "Historique"]);
@@ -503,7 +519,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     await settle();
     expect(calls.plans).toEqual([{ itemId: ITEMS.scan, planKey: PLAN_SCAN, jobId: JOB_SCAN, source: null }]);
     expect(rendered.at(-1)).toEqual({ url: attested(JOB_SCAN, "53333333-3333-4333-8333-333333333333"), page: 2 });
-    expect(evidence().getByText("Quantité provisoire · 4 u")).toBeTruthy();
+    expect(details("Preuve").getByText("Quantité provisoire · 4 u")).toBeTruthy();
     expect(fetches.filter((url) => url.includes("/vector-pages"))).toEqual([]);
   });
 
@@ -679,7 +695,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, answerId: answer, observationId: "o-rdc-7" }));
     await settle();
     expect(rendered.at(-1)?.page).toBe(7);
-    expect(evidence().getByRole("button", { name: /^Page 7/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(details("Preuve").getByRole("button", { name: /^Page 7/ }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("opens an item outside the filter beside the queue, and says « not found » for an item foreign to the list", async () => {
@@ -704,7 +720,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     await settle();
     expect(within(list()).getAllByRole("option").filter((option) => option.textContent?.startsWith("Lavabo céramique"))).toHaveLength(2);
     expect(selected()).toContain("Lavabo céramique");
-    expect(evidence().getByText(/Plomberie \/ Logement gardien/)).toBeTruthy();
+    expect(details().getByText(/Plomberie › Logement gardien/)).toBeTruthy();
     expect(rail("Fenêtres").getByRole("button", { name: "Poste suivant · 3 sur 5" })).toBeTruthy();
   });
 
@@ -735,14 +751,14 @@ describe("TakeoffItemDetail, one reader, one member", () => {
     }));
     open(address({}));
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: "Événements plus anciens" }));
+    fireEvent.click(await details("Historique").findByRole("button", { name: "Événements plus anciens" }));
     await settle();
-    expect(evidence().getByText(/Écarté : doublon/)).toBeTruthy();
+    expect(details("Historique").getByText(/Écarté : doublon/)).toBeTruthy();
     fireEvent.keyDown(list(), { key: "ArrowDown" });
     await settle();
     expect(selected()).not.toContain("Lavabo céramique");
-    expect(evidence().getByText("Aucune décision n’a encore été prise sur ce poste.")).toBeTruthy();
-    expect(evidence().queryByText(/Écarté : doublon/)).toBeNull();
+    expect(await details("Historique").findByText("Aucune décision n’a encore été prise sur ce poste.")).toBeTruthy();
+    expect(details("Historique").queryByText(/Écarté : doublon/)).toBeNull();
   });
 
   it("starts from nothing for another member while it stays shown", async () => {
@@ -875,7 +891,7 @@ describe("TakeoffItemDetail, navigation", () => {
     window.history.replaceState(null, "", `${TAKEOFF}?${TABLE}&poste=${ITEMS.basin}`);
     open(address({}));
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: /^Page 7/ }));
+    fireEvent.click(details("Preuve").getByRole("button", { name: /^Page 7/ }));
     await settle();
     const answer = basinLine.readings[0]!.answer!.answerId;
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.basin}&plan=${PLAN_RDC}&lecture=${JOB_RDC}&page=7&reponse=${answer}&observation=o-rdc-7`);
@@ -1286,7 +1302,7 @@ describe("the counted marks of the item", () => {
     };
     await settle();
     openMarks();
-    expect(evidence().queryAllByText(/^Accepté/).length).toBeGreaterThan(0);
+    expect(await acceptedInProof()).toBeGreaterThan(0);
     const verifyAndSave = async () => {
       fireEvent.keyDown(screen.getByTestId("reperes-liste"), { key: "p" });
       const save = screen.getByRole("button", { name: "Enregistrer (1)" });
@@ -1296,8 +1312,8 @@ describe("the counted marks of the item", () => {
     };
     await verifyAndSave();
     expect(revisions[basinLine.readings[0]!.answer!.answerId]).toBe(2);
-    expect(evidence().queryAllByText(/^Accepté/)).toEqual([]);
     expect(document.activeElement).toBe(screen.getByTestId("reperes-liste"));
+    expect(await acceptedInProof()).toBe(0);
     // Another item, saved too; then back to the first one: its line read again after its save stands.
     fireEvent.click(within(list()).getByRole("option", { name: /Siphon de sol/ }));
     await settle();
@@ -1305,7 +1321,7 @@ describe("the counted marks of the item", () => {
     expect(revisions[notFoundLine.readings[0]!.answer!.answerId]).toBe(2);
     fireEvent.click(within(list()).getAllByRole("option", { name: /Lavabo céramique/ })[0]!);
     await settle();
-    expect(evidence().queryAllByText(/^Accepté/)).toEqual([]);
+    expect(await acceptedInProof()).toBe(0);
   });
 
   // Automated review of b7e8df9d: a save giving a mark of A to an accepted item B raises both answers' marks revisions and
@@ -1355,15 +1371,17 @@ describe("the counted marks of the item", () => {
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2 }));
     await settle();
     const tool = screen.getByRole("button", { name: "Repères du poste" });
-    // From 64rem the panel is a tab of the end column's shared zone, named by its tab.
-    const panel = () => screen.getByRole("tabpanel", { name: "Repères du poste", hidden: true });
-    expect(tool).toHaveAttribute("aria-controls", panel().id);
+    // From 64rem the panel is a tab of the end column's shared zone, named by its tab once the zone shows (jsdom names
+    // nothing from a tab inside a hidden zone): the tool controls it.
+    const panel = () => document.getElementById(tool.getAttribute("aria-controls") ?? "")!;
+    expect(panel()).toHaveAttribute("role", "tabpanel");
     expect(tool).not.toHaveAttribute("aria-pressed");
     expect(tool).toHaveAttribute("aria-expanded", "false");
     expect(panel()).not.toBeVisible();
     fireEvent.click(tool);
     expect(tool).toHaveAttribute("aria-expanded", "true");
     expect(panel()).toBeVisible();
+    expect(screen.getByRole("tabpanel", { name: "Repères du poste" })).toBe(panel());
     expect(within(panel()).getByTestId("reperes-liste")).toBeVisible();
     fireEvent.click(tool);
     expect(tool).toHaveAttribute("aria-expanded", "false");
@@ -1449,6 +1467,9 @@ describe("TakeoffItemDetail, review of #496", () => {
   it("withdraws the detail when the first journal read of an item left is refused for the right", async () => {
     const held = holdJournal(ITEMS.basin);
     const { onRefused } = open(address({}));
+    await settle();
+    // The journal is read while « Historique » is shown: the item's first page is asked, then the member moves on.
+    details("Historique");
     await settle();
     fireEvent.keyDown(list(), { key: "ArrowDown" });
     await settle();
@@ -2300,7 +2321,9 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
           [data-workspace-slot="${name}"] [data-workspace-kept] > :not([data-workspace-group])`)])
         .map((part) => [part.querySelector("h2, h3")?.textContent ?? part.getAttribute("aria-label") ?? part.id, part]));
       const before = panels();
-      expect([...before.keys()]).toEqual(expect.arrayContaining(["Liste des postes", "Poste sélectionné", "Repères du poste", "Mesures à la main"]));
+      // « Calques du plan » is a button on the plan, no longer a panel; « Mesures à la main » has no panel for a poste
+      // counted in units (every poste of these fixtures).
+      expect([...before.keys()]).toEqual(expect.arrayContaining(["Liste des postes", "Poste sélectionné", "Repères du poste"]));
       for (const next of [600, 1440, 600]) {
         resize(next);
         await settle();
@@ -2611,19 +2634,20 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(names(postes.getAllByRole("button"))).toEqual(["Nouveau poste", "Poste précédent · 1 sur 5", "Poste suivant · 1 sur 5"]);
     const previous = postes.getByRole("button", { name: "Poste précédent · 1 sur 5" });
     const next = postes.getByRole("button", { name: "Poste suivant · 1 sur 5" });
-    expect(previous).toBeDisabled();
-    expect(next).toBeEnabled();
+    // A rail's buttons stay focusable when they cannot act (aria-disabled), as a toolbar's do.
+    expect(previous).toHaveAttribute("aria-disabled", "true");
+    expect(next).not.toHaveAttribute("aria-disabled");
     fireEvent.click(next);
     await settle();
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.extra(0)}`);
     expect(next).toHaveAccessibleName("Poste suivant · 2 sur 5");
-    expect(previous).toBeEnabled();
+    expect(previous).not.toHaveAttribute("aria-disabled");
     for (let step = 0; step < 3; step += 1) {
       fireEvent.click(next);
       await settle();
     }
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.extra(3)}`);
-    expect(next).toBeDisabled();
+    expect(next).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(previous);
     await settle();
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.extra(2)}`);
@@ -2711,7 +2735,7 @@ describe("TakeoffItemDetail, the workshop's room tool from « Actions »", () =>
     expect(readAtelierRoomAsk(href.searchParams)).toBe(`${ITEMS.basin}:${answer}:2`);
     expect(link()).not.toHaveAttribute("aria-pressed");
     // Another page of the same plan, whose sheet takes no room: the shortcut leaves, without another read.
-    fireEvent.click(evidence().getByRole("button", { name: "Page 7 : Symbole lavabo, local ménage" }));
+    fireEvent.click(details("Preuve").getByRole("button", { name: "Page 7 : Symbole lavabo, local ménage" }));
     await settle();
     expect(rendered.at(-1)?.page).toBe(7);
     expect(link()).toBeNull();

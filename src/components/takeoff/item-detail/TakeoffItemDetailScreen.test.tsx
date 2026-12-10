@@ -52,6 +52,8 @@ const address = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return { listeners, subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); } };
 });
+// A plain press on a link runs its own `onNavigate` (the trail's way back), as the App Router's link does in the page.
+vi.mock("next/link", async () => ({ default: (await import("@/components/navigation/ClientLink.test-utils")).ClientLink }));
 vi.mock("next/navigation", async () => {
   const { useMemo, useSyncExternalStore } = await import("react");
   return {
@@ -177,6 +179,17 @@ function details(tab: "Résumé" | "Preuve" | "Historique" = "Résumé") {
   const bubble = screen.getByRole("dialog", { name: "Détails du poste" });
   fireEvent.click(within(bubble).getByRole("tab", { name: tab }));
   return within(bubble);
+}
+/** Closes « Détails du poste » by its ✕, so that a dialog the window opens is the only one. */
+async function closeDetails() {
+  fireEvent.click(screen.getByRole("button", { name: "Fermer : Détails du poste" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Détails du poste" })).toBeNull());
+}
+/** Whether « Détails du poste » on « Preuve » says the poste set aside as a duplicate, the bubble closed again. */
+async function setAsideInProof() {
+  const said = details("Preuve").queryAllByText(/^Écarté \(Doublon\)/).length > 0;
+  await closeDetails();
+  return said;
 }
 const dialog = () => within(screen.getByRole("dialog"));
 
@@ -424,16 +437,16 @@ describe("TakeoffItemDetailScreen, the item read again after a decision", () => 
     const options = () => within(list()).getAllByRole("option");
     const order = options().map((option) => option.textContent);
     await setAside();
-    expect(evidence().getByText(/^Écarté \(Doublon\)/)).toBeTruthy();
+    expect(await setAsideInProof()).toBe(true);
     fireEvent.click(options().find((option) => option.textContent?.startsWith("Siphon de sol"))!);
     await settle();
     await setAside();
-    expect(evidence().getByText(/^Écarté \(Doublon\)/)).toBeTruthy();
+    expect(await setAsideInProof()).toBe(true);
     fireEvent.click(options()[0]!);
     await settle();
     expect(evidence().getByRole("heading", { name: "Lavabo céramique" })).toBeTruthy();
-    expect(evidence().getByText(/^Écarté \(Doublon\)/)).toBeTruthy();
-    expect(evidence().queryByText(/^Accepté/)).toBeNull();
+    expect(details("Preuve").getByText(/^Écarté \(Doublon\)/)).toBeTruthy();
+    expect(details("Preuve").queryByText(/^Accepté/)).toBeNull();
     expect(options().map((option) => option.textContent)).toEqual(order);
   });
 });
@@ -1000,7 +1013,8 @@ describe("TakeoffItemDetailScreen, review of #483", () => {
   it("offers no keyboard decision under a historical reading", async () => {
     open(ITEMS.basin, PLAN_RDC, JOB_EARLIER, `postePlan=${PLAN_RDC}`);
     await settle();
-    expect(evidence().getByText(/Lecture antérieure du poste/)).toBeTruthy();
+    expect(details("Preuve").getByText(/Lecture antérieure du poste/)).toBeTruthy();
+    await closeDetails();
     expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
     fireEvent.keyDown(list(), { key: "F2" });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -1022,13 +1036,13 @@ describe("TakeoffItemDetailScreen, review of #483", () => {
     }));
     open(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: "Événements plus anciens" }));
+    fireEvent.click(await details("Historique").findByRole("button", { name: "Événements plus anciens" }));
     await settle();
-    expect(evidence().getByText(/Basin journal only/)).toBeTruthy();
+    expect(details("Historique").getByText(/Basin journal only/)).toBeTruthy();
     go(takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC, from: TABLE }));
     await settle();
     expect(evidence().getByRole("heading", { name: "Siphon de sol" })).toBeTruthy();
-    expect(evidence().queryByText(/Basin journal only/) === null).toBe(true);
+    expect(details("Historique").queryByText(/Basin journal only/) === null).toBe(true);
   });
 
   it("closes an operator's pending dialog when the screen receives a reader identity", async () => {
@@ -1261,7 +1275,7 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
       return {projectId,itemId,offset,limit:20,hasMore:!offset && itemId===ITEMS.basin,names:{},events:offset?[{id:99,event:"set_aside",at:"2026-11-22T09:00:00Z",actorId:JOB_RDC,planKey:null,after:{reason:"duplicate",note:"Only A late"}}]:[]};
     });
     open(ITEMS.basin,PLAN_RDC,JOB_RDC); await settle();
-    fireEvent.click(evidence().getByRole("button",{name:"Événements plus anciens"}));
+    fireEvent.click(await details("Historique").findByRole("button",{name:"Événements plus anciens"}));
     changeAddress(ITEMS.notFound); await settle();
     await act(async()=>release.resolve()); await settle();
     expect(evidence().getByRole("heading",{name:"Siphon de sol"})).toBeTruthy();
@@ -1328,7 +1342,7 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
       return {projectId,itemId,events:[],offset,limit:20,hasMore:itemId===ITEMS.basin,names:{}};
     });
     const w=open(ITEMS.basin,PLAN_RDC,JOB_RDC); await settle();
-    fireEvent.click(evidence().getByRole("button",{name:"Événements plus anciens"}));
+    fireEvent.click(await details("Historique").findByRole("button",{name:"Événements plus anciens"}));
     changeAddress(ITEMS.notFound); w.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:new-member" />);
     await settle();
     expect(evidence().getByRole("heading",{name:"Siphon de sol"})).toBeTruthy();

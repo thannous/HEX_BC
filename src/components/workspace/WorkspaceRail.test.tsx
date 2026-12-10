@@ -230,7 +230,8 @@ describe("Workspace with rails, under 64rem", () => {
     expect(screen.getByRole("region", { name: "Postes" }).parentElement).toBe(slot("start"));
     expect(screen.getByRole("button", { name: "Plan seul" }).closest("[data-workspace-corner]")).not.toBeNull();
     // The headings keep their titles alone, and a hover links nothing (there is no rail).
-    expect(screen.getByRole("region", { name: "Poste" }).querySelector("svg")).toBeNull();
+    // (Its fold's chevron stays: the window's icon, ClipboardList, does not.)
+    expect(screen.getByRole("region", { name: "Poste" }).querySelector(".lucide-clipboard-list")).toBeNull();
     hoverablePointer();
     fireEvent.pointerEnter(screen.getByRole("region", { name: "Poste" }), { pointerType: "mouse" });
     expect(document.querySelector("[data-workspace-linked]")).toBeNull();

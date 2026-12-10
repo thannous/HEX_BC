@@ -1396,7 +1396,8 @@ describe("« Remplir une zone » where it cannot serve", () => {
     const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Obtenir la quantité" });
     const wayFill = within(way).getByRole("button", { name: "Remplir une zone" });
     expect(wayFill).toHaveAttribute("aria-disabled", "true");
-    expect(wayFill).toHaveAccessibleDescription(`Touchez le plan point par point autour de la surface. ${reason}`);
+    // Its tooltip describes it: its name and key, then how, with the reason.
+    expect(wayFill).toHaveAccessibleDescription(expect.stringContaining(`Touchez le plan point par point autour de la surface. ${reason}`));
     fireEvent.click(wayFill);
     expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
     // The measures' panel lists it dimmed, its sentence the reason.
