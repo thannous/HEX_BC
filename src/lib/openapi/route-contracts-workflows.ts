@@ -1,3 +1,4 @@
+import { detectionRequest, detectionResult } from "@/lib/takeoff/reperage/detection-model";
 import { proposalRequest, proposalResult } from "@/lib/takeoff/reperage/model";
 import { verticalPreviewRequest, verticalConfirmRequest, verticalPreviewResponse, verticalReceipt } from "@/lib/takeoff/vertical-send-contracts";
 import { takeoffAnalysisSettingsSchema } from "@/lib/takeoff/analysis-settings-contract";
@@ -1248,6 +1249,15 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "409", description: "Sélection périmée : les postes qui ont changé sont nommés, rien n’est appliqué." },
       { status: "503", description: "Les décisions de revue ne peuvent pas encore être enregistrées : rien n’est écrit." },
     ],
+  },
+  {
+    id: "detect-affaire-passages", method: "post", path: "/api/affaires/{projectId}/takeoff/reperage/detect",
+    summary: "Détecter les passages verticaux", description: "Lit les vecteurs d’une feuille calée et renvoie les passages proposés pour ce bâtiment.",
+    tags: ["Takeoff"], pathParameters: [{name:"projectId",schema:uuidSchema,description:"Affaire."}],
+    body: {schema:detectionRequest,description:"Feuille validée liée au bâtiment."},
+    success: [{status:"200",description:"Propositions éphémères ou page scannée.",schema:{schemaName:"ApiReperageDetection",
+      schema:z.object({ok:z.literal(true),data:detectionResult}),io:"output"}}],
+    extraErrors:[{status:"409",description:"Calage périmé ou fichier remplacé."},{status:"503",description:"Lecture indisponible."}],
   },
   {
     id: "propose-affaire-calage", method: "post", path: "/api/affaires/{projectId}/takeoff/reperage/propose-calage",

@@ -1,3 +1,4 @@
+import { detectPassages } from "./detect-passages";
 import { expect, it } from "vitest";
 import { levelPdf } from "../../../../e2e/army/takeoff/reperage-plan-fixture";
 import { extractVectorPage } from "../vectors/extraction";
@@ -61,4 +62,23 @@ it("refuse deux ailes répétées qui concordent autant", async () => {
     status: "unregistered",
     reason: "ambiguous",
   });
+});
+
+it("lit deux passages sur chaque PDF et mesure un seul dévoiement une fois les feuilles calées", async () => {
+  const results = await Promise.all(
+    [false, true].map(async (upper) => {
+      const pdf = await extractVectorPage(await levelPdf(upper), 1, { includeFilledSymbols: true });
+      return detectPassages(pdf, { a: 1, b: 0, tx: upper ? -30 : 0, ty: upper ? 20 : 0 }).sort((a, b) =>
+        a.nature.localeCompare(b.nature),
+      );
+    }),
+  );
+  expect(results.map((floor) => floor.map((p) => [p.nature, p.number, p.diameter]))).toEqual(
+    Array(2).fill([
+      ["EP", "2", "DN 80"],
+      ["EV", "3", "Ø100"],
+    ]),
+  );
+  expect(results[1][0].framePoint.x - results[0][0].framePoint.x).toBeCloseTo(45, 2);
+  expect(results[1][1].framePoint.x - results[0][1].framePoint.x).toBeCloseTo(0, 2);
 });
