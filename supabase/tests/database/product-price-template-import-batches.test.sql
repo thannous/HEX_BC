@@ -1,7 +1,7 @@
 -- History and undo of the « modèle produits et tarifs » (v3) import.
 --
--- Covers 20261210034242_product_price_template_import_batches.sql and, in section P,
--- 20261210034243_catalogue_products_page_import_batch.sql and 20261210034244_catalogue_reference_price_filter.sql
+-- Covers 20261210045332_product_price_template_import_batches.sql and, in section P,
+-- 20261210045333_catalogue_products_page_import_batch.sql and 20261210045334_catalogue_reference_price_filter.sql
 -- (the banner's « compléter les M sans prix »: the import's articles without a reference price). Failure modes:
 --   I  an import is not recorded, records the wrong counts, loses an overwritten value, or is recorded for a member
 --      who may not import;
@@ -235,7 +235,7 @@ select is(pg_temp.pt_json('admin_b', format(
   '0'::jsonb, 'I: a member of another company does not');
 
 -- ---------------------------------------------------------------------------
--- P. The catalogue page filters on an import (20261210034243_catalogue_products_page_import_batch.sql): the articles
+-- P. The catalogue page filters on an import (20261210045333_catalogue_products_page_import_batch.sql): the articles
 --    it created or updated, of the active company only; with « sans prix », those that still have no supplier price.
 -- ---------------------------------------------------------------------------
 create function pg_temp.pt_page_sql(p_batch uuid, p_price_statuses text[] default '{}',

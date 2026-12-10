@@ -1,4 +1,4 @@
--- Les entreprises sans aucune famille de fourniture reçoivent les sept familles (20261210034239).
+-- Les entreprises sans aucune famille de fourniture reçoivent les sept familles (20261210045329).
 --
 -- Défaillances visées, écrites avant la migration :
 --  1. une entreprise sans famille reste sans famille ;
@@ -35,7 +35,7 @@ where supply_type.tenant_id not in (
   'f7400000-0000-4000-8000-0000000000a1'::uuid, 'f7400000-0000-4000-8000-0000000000a2'::uuid
 );
 
-\ir ../../migrations/20261210034239_seed_supply_types_for_companies_without_any.sql
+\ir ../../migrations/20261210045329_seed_supply_types_for_companies_without_any.sql
 
 select results_eq(
   $$select supply_type.code, supply_type.name, supply_type.default_fo_provision, supply_type.transport_fo_coefficient
@@ -77,7 +77,7 @@ select is(
   'plus aucune entreprise n''est sans famille'
 );
 
-\ir ../../migrations/20261210034239_seed_supply_types_for_companies_without_any.sql
+\ir ../../migrations/20261210045329_seed_supply_types_for_companies_without_any.sql
 
 select is(
   (select count(*)::integer from public.supply_types

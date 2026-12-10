@@ -1,4 +1,4 @@
--- Kits built from articles, lot B (20261210034247_kit_insertion_price_sources.sql): at insertion, an article line of a
+-- Kits built from articles, lot B (20261210045337_kit_insertion_price_sources.sql): at insertion, an article line of a
 -- kit takes its reference price, or a tariff of its article that is valid that day. Failure modes:
 --   K1 a tariff that is not valid today (expired since yesterday, upcoming tomorrow) is offered or taken, or one whose
 --      last valid day is today is not;

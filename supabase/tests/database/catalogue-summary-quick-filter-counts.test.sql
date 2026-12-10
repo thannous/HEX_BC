@@ -1,6 +1,6 @@
 -- Products table quick filters: the counters above the list come from catalogue_products_summary.
--- Covers 20261210034240_catalogue_summary_quick_filter_counts.sql and, for « Sans prix de référence » and the
--- « Fournisseurs » column, 20261210034244_catalogue_reference_price_filter.sql. Failure modes:
+-- Covers 20261210045330_catalogue_summary_quick_filter_counts.sql and, for « Sans prix de référence » and the
+-- « Fournisseurs » column, 20261210045334_catalogue_reference_price_filter.sql. Failure modes:
 --   Q1 a counter (« Brouillons », « Archivés », « Sans tarif fournisseur », « Tarif à revalider ») shows another number
 --      than the list its click filters, so the operator distrusts both;
 --   Q2 the staleness count reads another offer than the list (cheapest raw purchase price instead of the cheapest per

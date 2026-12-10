@@ -1,6 +1,6 @@
 -- Re-import of the MergeOne workbook: articles, tariffs and kits applied and undone as a whole.
 --
--- Covers 20261210034249_mergeone_workbook_import_batches.sql. Failure modes:
+-- Covers 20261210045339_mergeone_workbook_import_batches.sql. Failure modes:
 --   I  an import writes the wrong values, replaces an existing article's reference price, or records the wrong counts
 --      or loses an overwritten value (article, tariff, kit header and lines);
 --   T  a member of two companies writes into the other company (an id of the other company, or the other company as

@@ -1,4 +1,4 @@
--- Kits built from articles, lot 0 (20261210034250): an article carries its laying values, hours per unit at engine 3
+-- Kits built from articles, lot 0 (20261210045340): an article carries its laying values, hours per unit at engine 3
 -- precision, a labour role of its own company, a default K FO and K MO; null means « not filled in ».
 -- Identities: ...0001 admin of company A, and engineer of company B (member of two companies, A active);
 -- ...0002 admin of company B. Fictional fixtures.

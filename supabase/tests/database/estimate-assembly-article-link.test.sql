@@ -1,4 +1,4 @@
--- Kits built from articles, lot A (20261210034245): an ouvrage line linked to an article (product_id) is priced at
+-- Kits built from articles, lot A (20261210045335): an ouvrage line linked to an article (product_id) is priced at
 -- the article's current reference price, follows it when it changes, stays inside its company, and carries the
 -- article into an estimate at insertion with the copied cost. Free lines keep their manual cost.
 -- Identities: ...0001 admin of company A, and engineer of company B (member of two companies, A active);

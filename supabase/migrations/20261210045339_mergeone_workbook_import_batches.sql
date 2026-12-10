@@ -897,7 +897,7 @@ comment on function public.undo_mergeone_workbook_batch(uuid) is
   'An admin of the active company, or the engineer who imported it (CATALOGUE_IMPORT_UNDO_FORBIDDEN), undoes a MergeOne workbook import as a whole, holding the template lock (TEMPLATE_IMPORT_BUSY). Returns {status: done, deleted_*/restored_* for products, prices, kits}, or {status: blocked, blocked_count, blockers: up to 20 [{kind: article|tariff|kit, id, label, reasons}]} and changes nothing. Reasons: forbidden, modified, used, supplier_data_added, packagings, reference_price.';
 
 -- ---------------------------------------------------------------------------
--- 4. The workbook undo does not walk a MergeOne batch either. Body from 20261210034242; the kind check widens.
+-- 4. The workbook undo does not walk a MergeOne batch either. Body from 20261210045332; the kind check widens.
 -- ---------------------------------------------------------------------------
 do $workbook_undo$
 declare
