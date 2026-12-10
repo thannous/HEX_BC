@@ -162,9 +162,11 @@ describe("getting the quantity of a count poste", () => {
 
   it("says why a mark cannot be placed on the page shown", () => {
     show("u", { marks: marksValue({ pointingBlocked: "Ce plan ne correspond plus à la page de ces repères." }) });
-    // Dimmed, still focusable, so that its tooltip says why.
-    expect(within(tools()!).getByRole("button", { name: "Ajouter un repère" })).toHaveAttribute("aria-disabled", "true");
-    expect(within(tools()!).getByText("Ce plan ne correspond plus à la page de ces repères.")).toBeInTheDocument();
+    // Dimmed, still focusable; why is said under the row, as text a finger reads too, and describes the tool.
+    const add = within(tools()!).getByRole("button", { name: "Ajouter un repère" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    expect(within(tools()!).getByTestId("poste-obtenir-refus")).toHaveTextContent("Ce plan ne correspond plus à la page de ces repères.");
+    expect(add).toHaveAccessibleDescription(expect.stringContaining("Ce plan ne correspond plus à la page de ces repères."));
   });
 
   it("is offered neither to a member who only reads the marks nor to a length poste", () => {

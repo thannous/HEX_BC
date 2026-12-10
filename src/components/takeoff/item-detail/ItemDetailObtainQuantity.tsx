@@ -77,39 +77,45 @@ const SHORT_WORDS = { trace: "Tracer", follow: "Suivre", fill: "Remplir" } as co
  * wherever an entry is offered, then « Liaisons verticales » (no key) where the affaire's rubric may add a part to the
  * poste, on the tool's own rule (PosteVerticalLinks): one row of compact buttons, its icon, short word and key each,
  * wrapping rather than leaving a tool out. Each one's full name is its accessible name; its tooltip says it again with
- * how to use it (« Touchez le plan point par point… »), and why « Remplir » cannot be used on this page. A right-click
- * or a long press on a hand gesture opens the look of the tracés it lays, as on the plan's toolbar (HandStrokeMenuContent).
+ * how to use it (« Touchez le plan point par point… »). Why a tool cannot be used here (« Remplir » on this page, a mark
+ * on a plan that no longer matches) is said under the row, as text a finger reads too, and describes the tool. A
+ * right-click or a long press on a hand gesture opens the look of the tracés it lays, as on the plan's toolbar
+ * (HandStrokeMenuContent).
  */
 export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { obtain: PosteObtain; onEnter: (() => void) | null;
   onVerticalLinks?: (() => void) | null }) {
   const headingId = useId();
+  const reasonId = useId();
   const { marks } = obtain;
   // While the measures' panel is open, its own way in names the hand gestures: they are not said twice.
   const hand = obtain.hand?.panel.open ? null : obtain.hand;
   const adding = marks?.mode.kind === "add";
   // Each says its whole gesture (« Tracer une longueur »), its short visible label included, as the toolbar names it.
-  // « Remplir une zone » on a page whose strokes cannot be read: dimmed, still focusable, its reason in its tooltip.
+  // « Remplir une zone » on a page whose strokes cannot be read: dimmed, still focusable, its reason said under the row.
   const fillRefusal = hand?.gestures.includes("fill") && hand.tool !== "fill" ? hand.fill.refusal : null;
   const tools: Array<{ key: string; label: string; name: string; shortcut?: string; icon: ReactNode; pressed?: boolean; disabled?: boolean;
-    refused?: boolean; opens?: true; how?: true; gesture?: HandGesture; onClick: () => void }> = [
+    refused?: string | null; opens?: true; how?: true; gesture?: HandGesture; onClick: () => void }> = [
     // The gestures of the poste's measure (« Tracer une longueur » and « Suivre un trait du plan », or « Tracer une
     // surface » and « Remplir une zone » on a poste in m²), named as the toolbar names them.
     ...(hand ? hand.gestures.map((gesture) => ({ key: gesture, label: SHORT_WORDS[gesture],
       name: HAND_GESTURE_TOOLS[gesture].label(hand.measure), shortcut: HAND_MEASURES_KEYS[gesture].toUpperCase(), icon: HAND_GESTURE_TOOLS[gesture].icon,
-      pressed: hand.tool === gesture, disabled: gesture === "fill" && Boolean(fillRefusal), refused: gesture === "fill" && Boolean(fillRefusal),
+      pressed: hand.tool === gesture, disabled: gesture === "fill" && Boolean(fillRefusal), refused: gesture === "fill" ? fillRefusal : null,
       how: true as const, gesture, onClick: () => hand.setTool(hand.tool === gesture ? null : gesture) })) : []),
     ...(marks ? [{ key: "count", label: "Compter", name: "Ajouter un repère", shortcut: "N", icon: <MapPinPlus />, pressed: adding, how: true as const,
-      // Why a mark cannot be placed here is its tooltip's: the button stays focusable to say it.
-      disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, refused: Boolean(marks.pointingBlocked), onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
+      // Why a mark cannot be placed here is said under the row: the button stays focusable, described by it.
+      disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, refused: marks.pointingBlocked, onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
     ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "Q", icon: <Keyboard />, opens: true as const, onClick: onEnter }] : []),
     ...(onVerticalLinks ? [{ key: "vertical", label: "Liaisons verticales", name: "Ajouter les liaisons verticales",
       icon: <ArrowUpDown />, opens: true as const, onClick: onVerticalLinks }] : []),
   ];
   if (!tools.length) return null;
-  const how = hand ? hand.measure === "surface" ? fillRefusal ? `Touchez le plan point par point autour de la surface. ${fillRefusal}`
+  const how = hand ? hand.measure === "surface" ? fillRefusal ? "Touchez le plan point par point autour de la surface."
     : "Touchez le plan point par point autour de la surface, ou l’intérieur d’une pièce fermée pour la remplir."
     : "Touchez le plan point par point, ou un trait dessiné."
-    : marks ? marks.pointingBlocked ?? "Touchez le plan à chaque élément à compter ; chaque repère compte une unité." : null;
+    : marks ? "Touchez le plan à chaque élément à compter ; chaque repère compte une unité." : null;
+  // Each refusal once, in the row's order: the tools it refuses point to it.
+  const reasons = [...new Set(tools.flatMap((tool) => (tool.refused ? [tool.refused] : [])))];
+  const reasonOf = (refused: string) => `${reasonId}-${reasons.indexOf(refused)}`;
   return (
     <section aria-labelledby={headingId} data-testid="poste-obtenir">
       <h3 id={headingId} className="sr-only">Obtenir la quantité</h3>
@@ -119,8 +125,9 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
             <Button size="sm" variant="outline" className="grow gap-1 px-2 pointer-coarse:h-11 aria-pressed:bg-secondary"
               aria-label={tool.name} aria-keyshortcuts={tool.shortcut}
               aria-pressed={tool.opens ? undefined : Boolean(tool.pressed)} disabled={tool.disabled}
+              aria-describedby={tool.refused ? reasonOf(tool.refused) : undefined}
               aria-description={tool.gesture ? HAND_STROKE_MENU_HINT : undefined}
-              focusableWhenDisabled={tool.refused} onClick={tool.onClick} />
+              focusableWhenDisabled={Boolean(tool.refused)} onClick={tool.onClick} />
           );
           const shown = (
             <Tooltip key={tool.key}>
@@ -144,6 +151,7 @@ export function PosteObtainTools({ obtain, onEnter, onVerticalLinks = null }: { 
           );
         })}
       </div>
+      {reasons.map((reason) => <p key={reason} id={reasonOf(reason)} className="mt-1 text-xs text-muted-foreground" data-testid="poste-obtenir-refus">{reason}</p>)}
     </section>
   );
 }
