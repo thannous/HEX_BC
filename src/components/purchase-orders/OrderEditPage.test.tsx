@@ -121,7 +121,7 @@ function estimateItem(partial: Item = {}): Item {
   };
 }
 
-function order(partial: Item = {}): Item {
+function order(partial: Item = {}) {
   return {
     id: ORDER_ID,
     tenant_id: ORDER_TENANT_ID,
@@ -262,6 +262,45 @@ describe("purchase order editor", () => {
     expect(screen.queryByText("Sélectionnez un fournisseur et un chantier.")).not.toBeInTheDocument();
     expect(saved).toHaveLength(1);
     expect(saved[0]).not.toHaveProperty("deliverySiteId");
+  });
+
+  it("applies a common VAT rate without altering a shared checkout charge", async () => {
+    const user = await openEditor({
+      ...FROM_REQUEST,
+      purchase_order_items: [
+        ...FROM_REQUEST.purchase_order_items,
+        estimateItem({
+          id: "ecececec-ecec-4ece-8ece-ecececececec",
+          position: 2,
+          designation: "Port réparti",
+          quantity: 1,
+          unit: "forfait",
+          price_unit: "forfait",
+          unit_price_ht_cents: 1500,
+          line_kind: "shipping",
+          checkout_group_id: "cececece-cece-4cec-8cec-cececececece",
+        }),
+      ],
+    });
+    const lineRate = screen.getByRole("textbox", { name: "Taux de TVA (%), ligne 1" });
+    const save = screen.getByRole("button", { name: "Enregistrer" });
+    await user.clear(lineRate);
+    await user.type(lineRate, "100,01");
+    expect(lineRate).toHaveAttribute("aria-invalid", "true");
+    expect(save).toBeDisabled();
+
+    await user.type(screen.getByRole("textbox", { name: "TVA commune (%)" }), "5,5");
+    await user.click(screen.getByRole("button", { name: "Appliquer aux lignes modifiables" }));
+    expect(lineRate).toHaveValue("5,5");
+    expect(screen.queryByRole("textbox", { name: "Taux de TVA (%), ligne 2" })).not.toBeInTheDocument();
+    expect(screen.getByText("20 %")).toBeVisible();
+    expect(screen.getByText(euros(2252))).toBeVisible();
+
+    await user.click(save);
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/dashboard/orders/${ORDER_ID}`));
+    expect(saved).toEqual([expect.objectContaining({
+      items: [expect.objectContaining({ taxRateBp: 550 }), expect.objectContaining({ taxRateBp: 2000 })],
+    })]);
   });
 
   it("refuses a port without its amount, and says so on its line (3)", async () => {
