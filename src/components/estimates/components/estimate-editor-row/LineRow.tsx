@@ -41,6 +41,7 @@ import {
 } from "@/lib/estimates/tree-connectors";
 import {
   formatCurrency,
+  centsEditorValue,
   parseCurrencyToCents,
   type SupportedEstimateCurrency,
 } from "@/lib/money";
@@ -77,7 +78,6 @@ import {
   type ItemPatch,
   type LaborRole,
   type SupplierAlternative,
-  formatCentsInput,
   formatNumberDisplay,
   getQualityFlagCellTarget,
   parseQuantityInput,
@@ -882,7 +882,7 @@ export function LineRow({
       <EditableCell
         cell={unitPriceCell}
         navigation={navigation}
-        value={formatCentsInput(item.unit_price_ht_cents)}
+        value={centsEditorValue(item.unit_price_ht_cents, estimateCurrency)}
         readOnly={isReadOnly}
         className={toCellClassName(
           navigation,

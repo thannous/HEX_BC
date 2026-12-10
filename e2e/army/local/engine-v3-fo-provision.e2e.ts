@@ -66,7 +66,7 @@ armyTest("FO53401 catalogue families and transport are retained once before marg
     };
     await row.getByTestId("estimate-line-title-input").fill(designation);
     await chooseOffer("excluded");
-    await expect(ui.screen.getByLabel(`Prix d’achat unitaire HT pour ${designation}`, { exact: true })).toHaveValue("90.00");
+    await expect(ui.screen.getByLabel(`Prix d’achat unitaire HT pour ${designation}`, { exact: true })).toHaveValue("90");
     await saveLineEditsWithShortcut(ui, draft.versionId, designation, ui.army);
     await expect.poll(async () => {
       const selected = (await readEstimate(ui.browser, draft.versionId)).items.find(item => item.id === rows[0].id);

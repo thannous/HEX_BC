@@ -305,7 +305,7 @@ armyTest("NUMNAV01 invalid estimate numbers release focus without saving and rec
     await expect(price).not.toHaveAttribute("aria-invalid", "true");
     await saveLineEditsWithShortcut(ui, draft.versionId, title, army);
     await expect.poll(async () => (await savedLine()).unit_price_ht_cents).toBe(0);
-    await expect(price).toHaveValue(/^0,00$|^0\.00$/);
+    await expect(price).toHaveValue("0");
     await recordEvidence(army, "numeric-empty-price-zero", { saved: await savedLine(), screenshot: await app.screenshot("numeric-empty-price-zero") });
     await price.fill("100,00");
     await price.press("Tab");
