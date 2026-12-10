@@ -55,7 +55,14 @@ export type Calage = Page &
     evidence: { support?: Stamp; lines?: number; texts?: number; residual_m?: number; page_denominator?: number };
   };
 export type Mark = Stamp &
-  Point & { frame_id: string; vertical_id: string; level_id: string; replace: boolean; review: boolean };
+  Point & {
+    placed_on?: Page;
+    frame_id: string;
+    vertical_id: string;
+    level_id: string;
+    replace: boolean;
+    review: boolean;
+  };
 export type Reset = { calages: number; marks: number; fingerprint: string };
 export type Reperage = {
   levels: Level[];
