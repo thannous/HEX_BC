@@ -158,11 +158,16 @@ export function ItemDetailTrail({ items }: { items: BreadcrumbItem[] }) {
 
 /**
  * The same trail in « Plan seul », at every width, in the top row's end (which stays there): the shell's status bar and
- * the row's start leave with everything else, and the trail's parent step is the screen's only way back. Nothing
- * outside « Plan seul ».
+ * the row's start leave with everything else, and the trail's parent step is the screen's only way back. Under 64rem
+ * the reading under review, which the top row's start shows, is read here instead. Nothing outside « Plan seul ».
  */
-export function ItemDetailPlanOnlyTrail({ items }: { items: BreadcrumbItem[] }) {
-  return useWorkspacePlanOnly() ? <Breadcrumbs items={items} className={cn(styles.floating, styles.trail)} /> : null;
+export function ItemDetailPlanOnlyTrail({ items, reading }: { items: BreadcrumbItem[] | null; reading: string | null }) {
+  const planOnly = useWorkspacePlanOnly(), narrow = useWorkspaceNarrow();
+  if (!planOnly) return null;
+  return <>
+    {items ? <Breadcrumbs items={items} className={cn(styles.floating, styles.trail)} /> : null}
+    {narrow && reading ? <p className="sr-only">{reading}</p> : null}
+  </>;
 }
 
 /** The perimeters the screen reads a poste in: the list over the whole affaire, the list of the plan shown, one analysis's reading of it. */

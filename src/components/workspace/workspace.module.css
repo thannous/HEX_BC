@@ -1693,6 +1693,17 @@ a.tab {
   color: var(--foreground);
 }
 
+/* Refused while the window shown is held by a gesture: dimmed, no hover, its reason in its title. */
+.windowTab[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.windowTab[aria-disabled="true"]:hover {
+  background: none;
+  color: var(--muted-foreground);
+}
+
 .windowTab[aria-selected="true"] {
   background: var(--surface);
   box-shadow: inset 0 0 0 var(--border-width-thin) var(--border);

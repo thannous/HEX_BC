@@ -9,7 +9,8 @@ import { indexPlanSheet, type PlanSearchSheetIndex } from "@/lib/takeoff/plan-se
  *
  * A store held by a screen (`hold`, the poste detail reading one page per page turned) keeps each PDF it opened, by its
  * key and address, until the last holder lets it go (another plan, the screen gone): a page turned is read from the PDF
- * already open. Unheld (the workshop's search, read whole at once), a PDF is let go once its reading ends.
+ * already open. Unheld (the workshop's search, read whole at once), a PDF is let go as soon as no reading uses it: no more
+ * than three PDFs are open at once, however many the takeoff has.
  */
 
 export type PlanSearchSource = {
@@ -34,38 +35,57 @@ const PDFS_AT_ONCE = 3;
 
 /** An opened PDF (pdf.js's loading task), the client itself loaded only when a sheet is read. */
 type PlanPdfLoadingTask = Awaited<ReturnType<typeof import("@/lib/takeoff/plan-pdf-client").openPlanPdf>>;
-type Reader = { url: string; task: Promise<PlanPdfLoadingTask> };
+/** An opened PDF, with how many readings are using it: one in use is let go only once its last reading is done. */
+type Reader = { url: string; task: Promise<PlanPdfLoadingTask>; users: number };
 type Store = {
   snapshot: PlanSearchIndexSnapshot; listeners: Set<() => void>; asked: Set<string>; reading: number;
-  /** The PDFs open, by their key; how many screens hold the store. */
+  /** The PDFs kept open, by their key; how many screens hold the store. */
   readers: Map<string, Reader>; holders: number;
 };
 
 const destroy = (reader: Reader) => void reader.task.then((task) => task.destroy(), () => undefined);
 
-/** The PDFs of a store no screen holds and no reading uses, let go. */
+/** The PDFs of a store no screen holds, let go once no reading uses them (one in use goes when its reading is done). */
 function letGo(store: Store) {
-  if (store.holders > 0 || store.reading > 0) return;
-  store.readers.forEach(destroy);
-  store.readers.clear();
+  if (store.holders > 0) return;
+  store.readers.forEach((reader, pdfKey) => {
+    if (reader.users > 0) return;
+    store.readers.delete(pdfKey);
+    destroy(reader);
+  });
 }
 
-/** The PDF `pdfKey` at `url`, the one already open if it is the same, else opened (and one of another address let go). */
-function readerOf(store: Store, pdfKey: string, url: string): Promise<PlanPdfLoadingTask> {
+/** The PDF `pdfKey` at `url`, taken for one reading: the one already open if it is the same, else opened. One of another
+ * address is no longer kept, and is let go once no reading uses it. */
+function takeReader(store: Store, pdfKey: string, url: string): Reader {
   const kept = store.readers.get(pdfKey);
-  if (kept?.url === url) return kept.task;
-  if (kept) destroy(kept);
+  if (kept?.url === url) {
+    kept.users += 1;
+    return kept;
+  }
+  if (kept) {
+    store.readers.delete(pdfKey);
+    if (kept.users === 0) destroy(kept);
+  }
   const task = import("@/lib/takeoff/plan-pdf-client").then(({ openPlanPdf }) => openPlanPdf(url));
-  store.readers.set(pdfKey, { url, task });
-  return task;
+  const reader = { url, task, users: 1 };
+  store.readers.set(pdfKey, reader);
+  return reader;
 }
 
-/** A PDF that could not be read is not kept: it is opened again when asked again. */
-function forget(store: Store, pdfKey: string, task: Promise<PlanPdfLoadingTask> | null) {
-  const kept = store.readers.get(pdfKey);
-  if (!kept || kept.task !== task) return;
-  store.readers.delete(pdfKey);
-  destroy(kept);
+/** A reading done with its PDF: let go when no reading uses it any more and it is not kept, or no screen holds the store. */
+function giveBack(store: Store, pdfKey: string, reader: Reader) {
+  reader.users -= 1;
+  if (reader.users > 0) return;
+  const kept = store.readers.get(pdfKey) === reader;
+  if (kept && store.holders > 0) return;
+  if (kept) store.readers.delete(pdfKey);
+  destroy(reader);
+}
+
+/** A PDF that could not be read is not kept: it is opened again when asked again (and let go when its readings are done). */
+function forget(store: Store, pdfKey: string, reader: Reader | null) {
+  if (reader && store.readers.get(pdfKey) === reader) store.readers.delete(pdfKey);
 }
 const stores = new Map<string, Store>();
 
@@ -126,15 +146,15 @@ async function indexSources(sources: readonly PlanSearchSource[], update: (chang
   const worker = async () => {
     for (let sheets = queue.shift(); sheets; sheets = queue.shift()) {
       const { readPlanTexts } = await import("@/lib/takeoff/plan-pdf-client");
-      let opening: Promise<PlanPdfLoadingTask> | null = null;
+      let reader: Reader | null = null;
       try {
         const url = await sheets[0].url();
         if (!url) {
           fail(sheets);
           continue;
         }
-        opening = readerOf(store, sheets[0].pdfKey, url);
-        const task = await opening;
+        reader = takeReader(store, sheets[0].pdfKey, url);
+        const task = await reader.task;
         const document = await task.promise;
         for (const sheet of sheets) {
           try {
@@ -150,8 +170,10 @@ async function indexSources(sources: readonly PlanSearchSource[], update: (chang
           }
         }
       } catch {
-        forget(store, sheets[0].pdfKey, opening);
+        forget(store, sheets[0].pdfKey, reader);
         fail(sheets.filter((sheet) => !read.has(sheet.sheetId)));
+      } finally {
+        if (reader) giveBack(store, sheets[0].pdfKey, reader);
       }
     }
   };

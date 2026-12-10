@@ -1427,7 +1427,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
         onKeyDown={onPosteKey}>
         {/* The screen's heading, read and not shown: the trail names the page, the plan keeps the whole height. In a review,
-            the reading under review (its plan's location, its date) is read with it; under 64rem the top row shows it. */}
+            the reading under review (its plan's location, its date) is read with it; under 64rem the top row shows it (« Plan
+            seul » reads it from the top row's end). */}
         <h1 className="sr-only">Détail du poste</h1>
         {readingLabel && !narrow ? <p className="sr-only">{readingLabel}</p> : null}
         <p role="status" aria-live="polite" className="sr-only">
@@ -1542,7 +1543,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
                       onOpenPlan: otherPlans && openAddress ? openPlan : undefined } : null} onPlan={onPlan} />}</WithItemPlan> : null}
                 </> : null}
-                topEnd={shownTrail ? <ItemDetailPlanOnlyTrail items={shownTrail} /> : null} topTools={planSearch.field}
+                topEnd={<ItemDetailPlanOnlyTrail items={shownTrail ?? null} reading={readingLabel ?? null} />} topTools={planSearch.field}
                 start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{cadrePanel}</> : null}
                 end={narrow ? laid([postePanel, apportPanel]) : itemDetailEndZones({ postes: postesPanel, poste: postePanel,
                   shown: Boolean((postesPanel && panels.open.postes) || (postePanel && panels.open.poste)),

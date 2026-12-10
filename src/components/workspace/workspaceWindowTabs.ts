@@ -79,7 +79,8 @@ export function useWorkspaceWindowTabs(windows: readonly WorkspaceWindowTab[], o
   }, [shown, openKey]);
   const select = React.useCallback((id: string) => {
     const tab = latest.current.find((each) => each.id === id);
-    if (!tab || (!tab.held && latest.current.some((each) => each.open && each.held))) return;
+    // Held among the windows offered, as the tabs and the rail buttons read it: one no longer offered refuses nothing.
+    if (!tab || (!tab.held && latest.current.some((each) => each.offered && each.open && each.held))) return;
     tab.set(true);
     redraw();
   }, []);

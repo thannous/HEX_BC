@@ -72,6 +72,8 @@ export function WorkspaceWindowTabs({ id, label, className, children }: Readonly
       : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
     if (next < 0 || !tabs[next]) return;
     event.preventDefault();
+    // While the window shown is held, the focus stays on its tab: the others are refused.
+    if (shown?.held) return;
     zone.select(tabs[next].id);
     list.current?.querySelector<HTMLElement>(`#${CSS.escape(workspaceWindowTabId(tabs[next].id))}`)?.focus();
   };
@@ -90,7 +92,8 @@ export function WorkspaceWindowTabs({ id, label, className, children }: Readonly
               return (
                 // eslint-disable-next-line mergeone/no-raw-primitive -- a tab whose panel is a window laid elsewhere: the house Tabs own their panels and their aria-controls.
                 <button key={tab.id} type="button" role="tab" id={workspaceWindowTabId(tab.id)} aria-selected={selected}
-                  aria-controls={tab.id} aria-label={tab.label} title={tab.label} tabIndex={selected ? 0 : -1}
+                  aria-controls={tab.id} aria-label={tab.label} title={refused ? `${tab.label} · ${shown?.held}` : tab.label}
+                  tabIndex={selected ? 0 : -1}
                   aria-disabled={refused || undefined} aria-describedby={refused ? heldId : undefined}
                   className={styles.windowTab} onClick={() => zone?.select(tab.id)}>
                   <WorkspaceWindowIcon icon={tab.icon} />

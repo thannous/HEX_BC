@@ -8,12 +8,12 @@ const HOLD = "Indisponible pendant un geste des repères sur le plan : terminez-
 
 // A zone of two fictional windows, « Repères du poste » and « Apport au devis », each open or not and used at a time of
 // its own; « Repères » held while a gesture on the plan waits (as CountMarks holds it: only while it is open).
-function useZone(waiting: boolean) {
+function useZone(waiting: boolean, reperesOffered = true) {
   const [open, setOpen] = React.useState({ reperes: false, apport: false });
   const used = React.useRef({ reperes: 0, apport: 0 });
   const clock = React.useRef(0);
   const tab = (id: "reperes" | "apport", label: string): WorkspaceWindowTab => ({
-    id, label, short: label, icon: null, offered: true, open: open[id],
+    id, label, short: label, icon: null, offered: id === "apport" || reperesOffered, open: open[id],
     set: (next) => {
       if (next) used.current[id] = ++clock.current;
       setOpen((current) => ({ ...current, [id]: next }));
@@ -25,7 +25,7 @@ function useZone(waiting: boolean) {
 
 describe("useWorkspaceWindowTabs", () => {
   it("keeps a held window in front and refuses the others until the task ends", () => {
-    const zone = renderHook(({ waiting }) => useZone(waiting), { initialProps: { waiting: false } });
+    const zone = renderHook(({ waiting }: { waiting: boolean }) => useZone(waiting), { initialProps: { waiting: false } });
     const tabOf = (id: string) => zone.result.current!.tabs.find((tab) => tab.id === id)!;
     act(() => zone.result.current!.select("reperes"));
     zone.rerender({ waiting: true });
@@ -43,5 +43,15 @@ describe("useWorkspaceWindowTabs", () => {
     act(() => zone.result.current!.select("apport"));
     expect(zone.result.current!.shown).toBe("apport");
     expect(tabOf("reperes").open).toBe(false);
+  });
+
+  it("refuses nothing for a held window no longer offered, as its tab and its rail button show none", () => {
+    const zone = renderHook(({ offered }: { offered: boolean }) => useZone(true, offered), { initialProps: { offered: true } });
+    act(() => zone.result.current!.select("reperes"));
+    expect(zone.result.current!.shown).toBe("reperes");
+    // « Repères du poste » leaves the zone during the gesture (its status changed): « Apport au devis » is shown at once.
+    zone.rerender({ offered: false });
+    act(() => zone.result.current!.select("apport"));
+    expect(zone.result.current!.shown).toBe("apport");
   });
 });
