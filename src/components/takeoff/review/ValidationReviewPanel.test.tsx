@@ -188,6 +188,53 @@ describe("ValidationReviewPanel", () => {
   });
 
   // The same review: « Revoir les écarts DPGF » had moved to the end of the aside, under both tables below 64rem.
+  // N80, written before the fix: a free reading's lines arrive excluded « à vérifier ». « Réintégrer » included the line,
+  // which then needed only its validation: the exceptions list stayed on « À traiter d'abord » and listed nothing.
+  it("lists a reintegrated line that needs only its validation, the filter following when nothing is a priority", () => {
+    const excluded = makeItem({ id: "free-1", designation: "Gaine 400x200", is_verified: false, verified_at: null,
+      verified_by: null, is_excluded: true, exclusion_reason: "À vérifier" });
+    const onIncludeItem = vi.fn();
+    const { rerender } = render(<ValidationReviewPanel items={[excluded]} onIncludeItem={onIncludeItem} />);
+    fireEvent.click(within(screen.getByRole("table", { name: "Items exclus" })).getByRole("button", { name: "Réintégrer" }));
+    expect(onIncludeItem).toHaveBeenCalledWith("free-1");
+
+    rerender(<ValidationReviewPanel items={[{ ...excluded, is_excluded: false, exclusion_reason: null }]} onIncludeItem={onIncludeItem} />);
+    const exceptions = screen.getByRole("table", { name: "Exceptions à traiter" });
+    expect(within(exceptions).getByRole("row", { name: "Gaine 400x200" })).toBeVisible();
+    expect(screen.queryByText("Aucun item ne correspond au filtre sélectionné.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Tous les signaux" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps a reintegrated line in view when the filter in use would hide it", () => {
+    const priority = makeItem({ id: "priority", designation: "Tube sans preuve", evidence: null, is_verified: false });
+    const excluded = makeItem({ id: "free-2", designation: "Gaine 300x150", is_verified: false, verified_at: null,
+      verified_by: null, is_excluded: true, exclusion_reason: "À vérifier" });
+    const { rerender } = render(<ValidationReviewPanel items={[priority, excluded]} onIncludeItem={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "À traiter d'abord" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(screen.getByRole("table", { name: "Items exclus" })).getByRole("button", { name: "Réintégrer" }));
+
+    rerender(<ValidationReviewPanel items={[priority, { ...excluded, is_excluded: false, exclusion_reason: null }]}
+      onIncludeItem={vi.fn()} />);
+    const exceptions = screen.getByRole("table", { name: "Exceptions à traiter" });
+    expect(within(exceptions).getByRole("row", { name: "Gaine 300x150" })).toBeVisible();
+    expect(within(exceptions).getByRole("row", { name: "Tube sans preuve" })).toBeVisible();
+  });
+
+  it("keeps the chosen filter when the reintegrated line is listed under it", () => {
+    const priority = makeItem({ id: "priority", designation: "Tube sans preuve", evidence: null, is_verified: false });
+    const excluded = makeItem({ id: "free-3", designation: "Gaine sans preuve", evidence: null, is_verified: false,
+      verified_at: null, verified_by: null, is_excluded: true, exclusion_reason: "À vérifier" });
+    const { rerender } = render(<ValidationReviewPanel items={[priority, excluded]} onIncludeItem={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Sans preuve" }));
+    fireEvent.click(within(screen.getByRole("table", { name: "Items exclus" })).getByRole("button", { name: "Réintégrer" }));
+
+    rerender(<ValidationReviewPanel items={[priority, { ...excluded, is_excluded: false, exclusion_reason: null }]}
+      onIncludeItem={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Sans preuve" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(screen.getByRole("table", { name: "Exceptions à traiter" })).getByRole("row", { name: "Gaine sans preuve" }))
+      .toBeVisible();
+  });
+
   it("offers the DPGF gaps before the tables of lines", () => {
     render(
       <ValidationReviewPanel
