@@ -42,4 +42,5 @@ export {
 } from "./WorkspaceToolbar";
 export { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";
 export { WorkspaceToolbarSelect, type WorkspaceToolbarOption } from "./WorkspaceToolbarSelect";
+export { WorkspaceToolFlyout, type WorkspaceToolFlyoutAnchor } from "./WorkspaceToolFlyout";
 export { measureWorkspaceFreeArea, useWorkspaceFreeArea, type WorkspaceFreeInsets } from "./useWorkspaceFreeArea";

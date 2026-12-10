@@ -10,8 +10,9 @@ import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope"
 import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchTools, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { useHandMeasuresScope } from "@/components/takeoff/hand-measures/handMeasuresContext";
-import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable }
-  from "@/components/takeoff/hand-measures/HandMeasuresTools";
+import {
+  HAND_MEASURES_KEYS, HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton, type HandMeasuresUnavailable,
+} from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { usePlanShapes } from "@/components/takeoff/plan-shapes/planShapesContext";
 import { PlanShapesCard, PlanShapesToolButton } from "@/components/takeoff/plan-shapes/PlanShapesTools";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -26,7 +27,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import {
   bareKeyMayDecide, useWorkspaceNarrow, useWorkspacePlanOnly, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceTabs, WorkspaceToolAction,
-  WorkspaceToolbar, WorkspaceToolButton,
+  WorkspaceToolbar, WorkspaceToolButton, WorkspaceToolFlyout, type WorkspaceToolFlyoutAnchor,
 } from "@/components/workspace";
 import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
 import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
@@ -235,6 +236,16 @@ export function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPe
  * search's own commands and messages, the stroke in progress's controls, the shape tool's, « Symboles identiques »'s bar (kept in « Plan
  * seul »).
  */
+/** « Symboles identiques » in the start rail: its key names it (the tool's own way back to it, IdenticalSymbolsLayer). */
+const symbolToolButton: WorkspaceToolFlyoutAnchor = (rail) => rail.querySelector<HTMLElement>(`button[aria-keyshortcuts="${SYMBOL_TOOL_KEY}" i]`);
+/** The hand measure's tool pressed in the start rail, by its key; else its first tool (« Tracer puis choisir », a scale
+ *  asked, a notice: the card still belongs to the hand measure). */
+const HAND_TOOL_BUTTONS = Object.values(HAND_MEASURES_KEYS).map((key) => `button[aria-keyshortcuts="${key}" i]`).join(", ");
+const handToolButton: WorkspaceToolFlyoutAnchor = (rail) => {
+  const tools = [...rail.querySelectorAll<HTMLElement>(HAND_TOOL_BUTTONS)];
+  return tools.find((tool) => tool.getAttribute("aria-pressed") === "true") ?? tools[0] ?? null;
+};
+
 export function ItemDetailPlanToolbar({
   plan,
   posteHighlight = false,
@@ -262,11 +273,21 @@ export function ItemDetailPlanToolbar({
   const narrow = useWorkspaceNarrow();
   return (
     <div className={styles.stack}>
-      {/* One slot at the bottom of the plan: the search card, or « Symboles identiques »'s bar while that tool is engaged. */}
-      <div ref={plan.attach.barSlot} className={styles.barSlot} />
-      {/* Hidden, not unmounted, while the bar holds the slot: the search keeps its state (folded or open). */}
-      <div className={cn(styles.floating, styles.symbolTools)} hidden={plan.symbolTool.engaged}><CountSymbolSearchTools /></div>
-      <HandMeasuresStrokeCard className={cn(styles.floating, styles.handCard)} />
+      {/* One slot at the bottom of the plan: « Surbrillance du poste »'s bar, or « Symboles identiques »'s while that tool
+          is engaged, which from 64rem stands beside the tool's button (WorkspaceToolFlyout); the highlight's, opened by no
+          tool, stays at the bottom. */}
+      <WorkspaceToolFlyout anchor={symbolToolButton} on={plan.symbolTool.engaged}>
+        <div ref={plan.attach.barSlot} className={styles.barSlot} />
+      </WorkspaceToolFlyout>
+      {/* The symbol search's card, beside « Symboles identiques » from 64rem. Hidden, not unmounted, while that tool's bar
+          shows: the search keeps its state (folded or open). */}
+      <WorkspaceToolFlyout anchor={symbolToolButton}>
+        <div className={cn(styles.floating, styles.symbolTools)} hidden={plan.symbolTool.engaged}><CountSymbolSearchTools /></div>
+      </WorkspaceToolFlyout>
+      {/* The hand measure's card, beside its tool's button from 64rem. */}
+      <WorkspaceToolFlyout anchor={handToolButton}>
+        <HandMeasuresStrokeCard className={cn(styles.floating, styles.handCard)} />
+      </WorkspaceToolFlyout>
       <PlanShapesCard className={cn(styles.floating, styles.handCard)} />
       {narrow ? (
         <WorkspaceToolbar label="Outils du plan">
