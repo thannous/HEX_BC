@@ -96,7 +96,8 @@ export function PlanShapesToolButton({ rail = false, onDisabledPress }: { rail?:
   };
   return (
     <>
-      <span ref={anchor} hidden />
+      {/* In the rail, the button right after this mark is « Forme »: its card stands beside it (ItemDetailPlanToolbar). */}
+      <span ref={anchor} hidden data-plan-shapes-tool="" />
       {rail ? null : <WorkspaceToolbarSeparator />}
       <WorkspaceToolButton label={reason ? `Forme · ${reason}` : "Forme"} text={rail ? undefined : "Forme"} disabled={Boolean(reason)}
         onDisabledPress={reason ? disabledPress : undefined}

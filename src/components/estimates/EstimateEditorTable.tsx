@@ -2581,7 +2581,7 @@ export function EstimateEditorTable({
         v3={isV3Grid} readOnly={projectIsArchived || isReadOnly || isViewerMode} numbers={itemNumberById}
         onClose={() => setPriceGapsOpen(false)} />}
 
-      {isAssemblyPickerOpen ? <EstimateOuvrageInsertionPicker isReadOnly={isReadOnly}
+      {isAssemblyPickerOpen ? <EstimateOuvrageInsertionPicker versionId={versionId} isReadOnly={isReadOnly}
         anchorItemId={assemblyAnchorItemId} items={itemById} onInsert={onInsertAssembly}
         onClose={() => setIsAssemblyPickerOpen(false)} /> : null}
 

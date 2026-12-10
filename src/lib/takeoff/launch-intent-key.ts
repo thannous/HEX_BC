@@ -1,3 +1,18 @@
+import { z } from "zod";
+import { takeoffPaymentChoiceSchema } from "./payment-choice";
+import { planReadingChoicesSchema } from "./plan-reading-choices";
+
+const originalReadingSchema = z.object({
+  projectId: z.string().uuid(),
+  planSetId: z.string().uuid(),
+  preparationRevision: z.number().int().positive(),
+  predecessorJobId: z.string().uuid().nullable(),
+  planFileIds: z.array(z.string().uuid()).min(1).max(20),
+  expectedPlanRequests: z.record(z.string().uuid(), z.string().uuid().nullable()),
+  choices: planReadingChoicesSchema,
+  paymentChoice: takeoffPaymentChoiceSchema,
+});
+
 /**
  * A member's manual launch command on an affaire (`launchTakeoffRelaunch`) whose answer is unknown: a lost answer, a
  * server error. The browser keeps it, one per member and affaire, until an answer arrives, across a reload and for every
@@ -17,6 +32,8 @@ export type TakeoffLaunchCommand = {
   planFileIds?: string[];
   /** Fingerprint of the payment settings shown when this command was confirmed. */
   paymentFingerprint?: string;
+  planReading?: true;
+  originalReading?: z.infer<typeof originalReadingSchema>;
 };
 
 type Entry = { outstanding: TakeoffLaunchCommand | null; settled: string[] };
@@ -85,6 +102,7 @@ function entryName(scope: TakeoffLaunchScope) {
 
 function toCommand(value: unknown): TakeoffLaunchCommand | null {
   const entry = value as Partial<TakeoffLaunchCommand> | null;
+  const original = originalReadingSchema.safeParse(entry?.originalReading);
   return entry && typeof entry.intentKey === "string" && UUID.test(entry.intentKey) && typeof entry.planSetId === "string"
     && (entry.predecessorJobId === null || typeof entry.predecessorJobId === "string")
     && typeof entry.preparationRevision === "number" && Number.isInteger(entry.preparationRevision)
@@ -92,6 +110,8 @@ function toCommand(value: unknown): TakeoffLaunchCommand | null {
       && entry.planFileIds.every((id) => typeof id === "string" && UUID.test(id))))
     ? { intentKey: entry.intentKey, predecessorJobId: entry.predecessorJobId, planSetId: entry.planSetId,
       preparationRevision: entry.preparationRevision, ...(entry.planFileIds ? { planFileIds: [...entry.planFileIds] } : {}),
+      ...(entry.planReading && original.success && { originalReading: original.data }),
+      ...(entry.planReading === true && {planReading: true as const}),
       ...(typeof entry.paymentFingerprint === "string" && { paymentFingerprint: entry.paymentFingerprint }) }
     : null;
 }

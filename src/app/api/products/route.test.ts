@@ -383,6 +383,60 @@ describe("POST /api/products", () => {
     ]);
   });
 
+  // Kits, lot 0: the article carries its laying values. Failure modes: a value is lost or invented on the way, a
+  // cleared value is not cleared, a negative one is written, a role of another company is answered as a crash.
+  describe("laying values", () => {
+    const ROLE_ID = "55555555-5555-4555-8555-555555555555";
+    const LAYING = { labor_hours_per_unit: 0.0125, labor_role_id: ROLE_ID, default_k_fo: 1.1, default_k_mo: 1.2 };
+
+    it("creates an article with its laying values, and clears or changes them on an update", async () => {
+      const { supabase, inserted, updated } = createProductsSupabase({ updateResult: { data: { id: PRODUCT_ID }, error: null } });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      await POST(postRequest({ action: "create", item: { ...VALID_PRODUCT, ...LAYING } }));
+      const response = await POST(postRequest({
+        action: "update", id: PRODUCT_ID,
+        item: { labor_hours_per_unit: null, labor_role_id: null, default_k_fo: 1.05, default_k_mo: null },
+      }));
+
+      expect(response.status).toBe(200);
+      expect(inserted).toEqual([{ ...VALID_PRODUCT, ...LAYING }]);
+      expect(updated).toEqual([{
+        id: PRODUCT_ID, payload: { labor_hours_per_unit: null, labor_role_id: null, default_k_fo: 1.05, default_k_mo: null },
+      }]);
+    });
+
+    it.each([
+      [{ labor_hours_per_unit: -0.5 }],
+      [{ default_k_fo: -1 }],
+      [{ default_k_mo: -1 }],
+      [{ labor_role_id: "MON" }],
+    ])("refuses %j before any write", async (item) => {
+      const { supabase, updated } = createProductsSupabase();
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      const response = await POST(postRequest({ action: "update", id: PRODUCT_ID, item }));
+
+      expect(response.status).toBe(400);
+      expect(updated).toEqual([]);
+    });
+
+    it("says that the labour role is not one of the company's", async () => {
+      const { supabase } = createProductsSupabase({
+        updateResult: {
+          data: null,
+          error: { code: "23503", message: 'insert or update on table "products" violates foreign key constraint "products_labor_role_tenant_fkey"' },
+        },
+      });
+      vi.mocked(createSupabaseServerClient).mockResolvedValue(supabase as never);
+
+      const response = await POST(postRequest({ action: "update", id: PRODUCT_ID, item: { labor_role_id: ROLE_ID } }));
+
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.message).toBe("Ce rôle de main-d’œuvre n’existe pas dans votre entreprise.");
+    });
+  });
+
   // The company's reference naming. Failure modes: a company that saved no naming receives built references; a
   // typed reference is replaced; a taken reference is refused without the article that holds it; the reference of
   // an existing article changes with an ordinary edit of its sheet.

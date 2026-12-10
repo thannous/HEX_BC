@@ -19,6 +19,9 @@ import { PLAN_FILE_MAX_SIZE_BYTES } from "../plans";
 import { handScaleDenominator } from "../plan-traces/scale";
 import { assertPreparationProjectAccess } from "../preparation-repository";
 import { extractVectorPage } from "../vectors/extraction";
+import { detectPassages } from "./detect-passages";
+import { isRasterExtraction } from "../vectors/pipeline";
+import type { detectionRequest, detectionResult } from "./detection-model";
 import { buildPageModel } from "../vectors/page-model";
 import { SegmentIndex } from "../vectors/geometry";
 import { cartoucheScale, readPageScale } from "../vectors/scale";
@@ -100,7 +103,10 @@ export function writeError(error: { code: string; message: string }) {
 
 type LinkedSheet = Page & {
   file_id: string | null;
-  calage: Pick<Calage, "id" | "revision" | "role" | "status" | "page_width_pt" | "page_height_pt"> | null;
+  calage: Pick<
+    Calage,
+    "id" | "revision" | "role" | "status" | "page_width_pt" | "page_height_pt" | "a" | "b" | "tx" | "ty" | "evidence"
+  > | null;
 };
 async function currentFile(ctx: AuthenticatedTenantContext, p: string, plan: LinkedSheet, signal: AbortSignal) {
   if (!plan.file_id) throw inaccessible();
@@ -200,12 +206,13 @@ export async function pageUrl(projectId: string, building: string, page: Page) {
   return browserStorageUrl(result.data.signedUrl);
 }
 
-async function readSheet(
+async function readSheetVectors(
   ctx: AuthenticatedTenantContext,
   p: string,
   plan: LinkedSheet,
   signal: AbortSignal,
   deadline: number,
+  includeFilledSymbols = false,
 ) {
   const file = await currentFile(ctx, p, plan, signal);
   const { data: blob, error } = await createServiceRoleClient()
@@ -217,16 +224,29 @@ async function readSheet(
   if (createHash("sha256").update(bytes).digest("hex") !== plan.content_hash) throw replaced();
   if (!Buffer.from(bytes.subarray(0, 1024)).includes("%PDF-"))
     throw unprocessableEntity("La feuille ne contient pas de PDF lisible.");
-  const extraction = await extractVectorPage(bytes, plan.page, {
+  return extractVectorPage(bytes, plan.page, {
     signal,
+    includeFilledSymbols,
     timeoutMs: Math.max(1, deadline - 5000 - Date.now()),
   }).catch(() => {
     throw unprocessableEntity(
-      "Les vecteurs sont indisponibles. Pointez deux repères à la main.",
+      includeFilledSymbols
+        ? "Les vecteurs sont indisponibles. Repérez les passages à la main."
+        : "Les vecteurs sont indisponibles. Pointez deux repères à la main.",
       undefined,
       "VECTOR_UNAVAILABLE",
     );
   });
+}
+
+async function readSheet(
+  ctx: AuthenticatedTenantContext,
+  p: string,
+  plan: LinkedSheet,
+  signal: AbortSignal,
+  deadline: number,
+) {
+  const extraction = await readSheetVectors(ctx, p, plan, signal, deadline);
   const model = buildPageModel(extraction);
   const scale = readPageScale({
     texts: extraction.texts,
@@ -481,5 +501,79 @@ export async function proposeCalage(
     throw error;
   } finally {
     cancel.abort();
+  }
+}
+
+export async function detectOnSheet(
+  project: string,
+  body: z.infer<typeof detectionRequest>,
+  request: AbortSignal,
+): Promise<z.infer<typeof detectionResult>> {
+  const deadline = Date.now() + 60000;
+  const signal = AbortSignal.any([request, AbortSignal.timeout(60000)]);
+  const check = () => {
+    if (Date.now() >= deadline || signal.aborted)
+      throw new ApiError({ status: 503, code: "TIMEOUT", message: "La lecture de la feuille a dépassé le délai." });
+  };
+  try {
+    const ctx = await getAuthenticatedContext();
+    await assertPreparationProjectAccess(ctx, project, true);
+    const data = await readSheets(ctx, project, body.building, [body.page], signal);
+    if (!data.can_write) throw forbidden("Ce repérage est en lecture seule.");
+    const plan = linked(data.sheets, body.page),
+      cal = plan.calage;
+    if (!cal || cal.status !== "validated") throw changed();
+    // The reference and (if different) the page that supported this alignment are the only other calages needed.
+    const support = cal.evidence.support;
+    const frames = ctx.supabase
+      .from("takeoff_page_calages")
+      .select("id,revision,role")
+      .eq("tenant_id", ctx.tenantId)
+      .eq("project_id", project)
+      .eq("building", body.building);
+    const [context, register] = await Promise.all([
+      (support ? frames.or("role.eq.reference,id.eq." + support.id) : frames.eq("role", "reference")).abortSignal(
+        signal,
+      ),
+      ctx.supabase
+        .from("takeoff_vertical_registers")
+        .select("revision,takeoff_verticals(nature)")
+        .eq("tenant_id", ctx.tenantId)
+        .eq("project_id", project)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ]);
+    if (context.error || register.error)
+      throw mapSupabaseError((context.error ?? register.error)!, "Impossible de vérifier le cadre et la rubrique.");
+    const ref = context.data?.find((row) => row.role === "reference");
+    if (
+      !ref ||
+      (support &&
+        support.id !== ref.id &&
+        !context.data?.some((row) => row.id === support.id && row.revision === support.revision))
+    )
+      throw changed();
+    const extraction = await readSheetVectors(ctx, project, plan, signal, deadline, true);
+    if (
+      Math.abs(extraction.width - cal.page_width_pt) > 0.001 ||
+      Math.abs(extraction.height - cal.page_height_pt) > 0.001
+    )
+      throw replaced();
+    const scanned = isRasterExtraction(extraction);
+    const candidates = scanned
+      ? []
+      : detectPassages(extraction, cal, register.data?.takeoff_verticals.map((v) => v.nature) ?? [], check);
+    check();
+    return {
+      status: scanned ? "scan" : "vector",
+      candidates,
+      calage: stamp(cal),
+      frame: stamp(ref),
+      register_revision: register.data?.revision ?? 0,
+      stack_revision: data.stack_revision,
+    };
+  } catch (error) {
+    check();
+    throw error;
   }
 }

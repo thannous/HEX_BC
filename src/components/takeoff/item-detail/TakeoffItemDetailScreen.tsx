@@ -660,7 +660,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
-        backLabel={backLabel} trail={trail} onReviewItemShown={ownReview ? rememberReviewItem : undefined}
+        returnTo={reviewNavigation ? { label: "Suivi des analyses", href: reviewNavigation.returnHref } : null} trail={trail} onReviewItemShown={ownReview ? rememberReviewItem : undefined}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
@@ -690,8 +690,8 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
           if (analysis && nextItemId) void reopenAnalysis(analysis, nextItemId);
           else if (!analysis) setListReload((count) => count + 1);
         }}
-        reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
-          projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
+        reviewAction={analysis ? (look) => <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
+          projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} look={look} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (
         <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
           <DialogContent initialFocus={active.byTools ? choiceTitle : undefined}><DialogHeader>

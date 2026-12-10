@@ -343,7 +343,7 @@ async function readDossierPosition(service: Service, tenantId: string, projectId
 }
 
 /** Whether the member writes the affaire's list of items: the rule the send by item checks again at its preview. */
-async function readItemListWriter(service: Service, tenantId: string, projectId: string, userId: string) {
+export async function readItemListWriter(service: Service, tenantId: string, projectId: string, userId: string) {
   const { data, error } = await service.rpc("takeoff_item_list_may_write", { p_tenant_id: tenantId, p_project_id: projectId, p_actor: userId });
   if (error) readError(error, "Impossible de vérifier les droits sur les postes du métré.");
   return data === true;

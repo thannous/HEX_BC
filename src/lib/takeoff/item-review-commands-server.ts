@@ -390,16 +390,7 @@ async function remeasurePreview(input: RemeasureInput, access: AffaireAccess, pa
   const file = planned && "plan" in planned ? planned.plan.manifest.plans[0] : null;
   const previousPages = [...new Set([...(previous?.searchedPages ?? []), ...(previous?.unreadablePages ?? [])])].sort((a,b) => a-b);
   const source = input.detail && planned && "plan" in planned ? planned.plan.snapshot.preparation.sources.find((s) => s.document_id === file?.plan_file_id) : null;
-  let effect: "first" | "compare" | "replace" = previous ? "replace" : "first";
-  if (file && previous && input.detail?.page) {
-    effect = "compare";
-    if (previousPages.length === 1 && previousPages[0] === input.detail.page) {
-      const { data, error } = await access.context.supabase.from("takeoff_item_answers").select("plan_content_sha256")
-        .eq("tenant_id", access.context.tenantId).eq("project_id", access.project.id).eq("id", previous.answerId).maybeSingle();
-      if (error) throw mapSupabaseError(error, "Impossible de vérifier la version de la lecture précédente.");
-      if (data?.plan_content_sha256 === file.content_sha256) effect = "replace";
-    }
-  }
+  const effect: "first" | "compare" = previous ? "compare" : "first";
   const detail = input.detail && file ? {
     ...(planned && "plan" in planned && planned.plan.markSchedule && { markSchedule: planned.plan.markSchedule }),
     hostProof: subscription.selection ? measureHostProof(access, subscription.selection.hostId) : null,

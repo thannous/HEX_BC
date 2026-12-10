@@ -21,6 +21,13 @@ import {
 } from "@/lib/catalogue/schemas";
 import { parseJsonBody, parsePositiveIntParam } from "@/lib/http/request";
 
+/** `1` / `true` asks for the filter, `0` / `false` or nothing leaves it off; anything else is refused by the schema. */
+function parseBooleanFlag(value: string | null): unknown {
+  if (value === null || value === "" || value === "0" || value === "false") return false;
+  if (value === "1" || value === "true") return true;
+  return value;
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -40,6 +47,9 @@ export async function GET(request: Request) {
       const pageQuery = pricesPageQuerySchema.parse({
         q: searchParams.get("q") ?? "",
         freshness: searchParams.getAll("freshness"),
+        state: searchParams.getAll("state"),
+        missing_supplier_reference: parseBooleanFlag(searchParams.get("missing_supplier_reference")),
+        unit: searchParams.getAll("unit"),
         supplier_id: searchParams.get("supplier_id"),
         product_id: productIdParam,
         sort: searchParams.get("sort") ?? "updated_at",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSupplierPriceSchema, updateCatalogueItemSchema, updateSupplierOfferSchema, updateSupplierPriceSchema } from "@/lib/catalogue/schemas";
+import { cataloguePageQuerySchema, createSupplierPriceSchema, updateCatalogueItemSchema, updateSupplierOfferSchema, updateSupplierPriceSchema } from "@/lib/catalogue/schemas";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const SUPPLIER_ID = "22222222-2222-4222-8222-222222222222";
@@ -91,5 +91,19 @@ describe("supplier offer conversion", () => {
   it("refuses a factor with a seventh decimal", () => {
     expect(conversion(0.3333333)).toBe(false);
     expect(conversion(0.0000001)).toBe(false);
+  });
+});
+
+describe("catalogue page sorts", () => {
+  it.each(["reference", "supply_type_name", "designation", "unit_price_cents", "updated_at"])(
+    "accepts the header sort %s",
+    (sort) => {
+      expect(cataloguePageQuerySchema.parse({ sort, dir: "desc" })).toMatchObject({ sort, dir: "desc" });
+    },
+  );
+
+  it("refuses a sort outside the whitelist, so no column name reaches the database from the URL", () => {
+    expect(cataloguePageQuerySchema.safeParse({ sort: "tenant_id" }).success).toBe(false);
+    expect(cataloguePageQuerySchema.safeParse({ sort: "reference; drop table products" }).success).toBe(false);
   });
 });

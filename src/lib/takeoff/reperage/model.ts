@@ -69,7 +69,7 @@ export type Calage = Page &
   };
 export type Mark = Stamp &
   Point & {
-    placed_on?: Page & { calage?: Stamp };
+    placed_on?: Page & { calage?: Stamp; point?: Point };
     frame_id: string;
     vertical_id: string;
     level_id: string;

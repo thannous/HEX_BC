@@ -590,7 +590,7 @@ select is((select count(*)::integer from public.read_takeoff_item_readings(pg_te
   'a former member reads nothing');
 reset role;
 
--- 5. A second reading of the plan (the next request of the affaire) replaces the first one, item by item.
+-- 5. A second reading of the plan (the next request of the affaire) produces comparisons, item by item.
 create temp table stamp_before as select public.takeoff_rule_job_stamp(pg_temp.f(10), pg_temp.f(20), pg_temp.job(20, 1)) as stamp;
 select results_eq($$select outcome from pg_temp.launch(20, 2)$$, $$values ('admitted'::text)$$, 'a second reading is admitted');
 select is((select job_id from public.dispatch_next_takeoff_host_job(pg_temp.host())), pg_temp.job(20, 2), 'its plan is handed');
@@ -606,20 +606,20 @@ select results_eq($$select replayed, answer_count from pg_temp.publish(pg_temp.j
   pg_temp.vector(2), findings => jsonb_set(pg_temp.findings(), '{0,designation}', '"  CHAUFFE-EAU (fictif)"')
     || '[{"page":7,"designation":"Chauffe-eau (fictif)","evidence":"Second repère CE fictif","chunk_id":"f1-b1"}]'::jsonb)$$,
   $$values (false, 3)$$, 'it is published');
-select results_eq($$select n.item_id, n.reading_revision, n.replaces_answer_id = o.id
+select results_eq($$select n.item_id, n.reading_revision, n.comparison_only and n.replaces_answer_id is null
   from public.takeoff_item_answers n join public.takeoff_item_answers o on o.item_id = n.item_id and o.job_id = pg_temp.job(20, 1)
   where n.job_id = pg_temp.job(20, 2) order by n.item_id$$,
   $$values (pg_temp.f(300), 2, true), (pg_temp.f(301), 2, true), (pg_temp.f(302), 2, true)$$,
-  'each answer replaces the first reading of its item on that plan');
-select isnt(public.takeoff_rule_job_stamp(pg_temp.f(10), pg_temp.f(20), pg_temp.job(20, 1)), (select stamp from stamp_before),
-  'the first job''s stamp changed: its readings were replaced');
+  'each new answer stays beside the first reading of its item on that plan');
+select is(public.takeoff_rule_job_stamp(pg_temp.f(10), pg_temp.f(20), pg_temp.job(20, 1)), (select stamp from stamp_before),
+  'the first job retains its stamp while proposals wait');
 select pg_temp.sign_in(1);
 set local role authenticated;
 select results_eq($$select answer ->> 'job_id', count(*)::integer from public.read_takeoff_item_answers(pg_temp.f(10), pg_temp.f(20),
-  null, true) group by 1$$, $$values (pg_temp.job(20, 2)::text, 3)$$, 'the current readings are the second job''s');
+  null, true) group by 1$$, $$values (pg_temp.job(20, 1)::text, 3)$$, 'the first job still owns the current readings');
 select results_eq($$select answer ->> 'job_id', bool_or(is_current) from public.read_takeoff_item_answers(pg_temp.f(10), pg_temp.f(20))
-  group by 1 order by 1$$, $$values (pg_temp.job(20, 1)::text, false), (pg_temp.job(20, 2)::text, true)$$,
-  'the first job''s readings stay readable, no longer current');
+  group by 1 order by 1$$, $$values (pg_temp.job(20, 1)::text, true), (pg_temp.job(20, 2)::text, false)$$,
+  'the second job remains readable as proposals');
 select results_eq($$select answer_id from public.read_takeoff_item_answers(pg_temp.f(10), pg_temp.f(20), null, false, null, null, null, 2)$$,
   $$select id from public.takeoff_item_answers where item_id = pg_temp.f(300) order by reading_revision$$,
   'a page of two answers, in item, plan and reading order');
@@ -627,12 +627,12 @@ select results_eq($$select answer_id from public.read_takeoff_item_answers(pg_te
   pg_temp.f(100), 2, 1)$$, $$select id from public.takeoff_item_answers where item_id = pg_temp.f(301) and reading_revision = 1$$,
   'the next page starts after the last answer read');
 select results_eq($$select * from pg_temp.states(20)$$, $$values ('measured'::text), ('uncertain'), ('not_found')$$,
-  'the items take the second reading''s state');
+  'the items keep their original state');
 select results_eq($$select answer_id, is_current, jsonb_array_length(answer -> 'observations')
   from public.read_takeoff_item_answers(pg_temp.f(10), pg_temp.f(20), p_answer_id => (select id from public.takeoff_item_answers
     where job_id = pg_temp.job(20, 1) and item_id = pg_temp.f(300)))$$,
-  $$select id, false, 3 from public.takeoff_item_answers where job_id = pg_temp.job(20, 1) and item_id = pg_temp.f(300)$$,
-  'a replaced answer is read by its id, with its own evidence');
+  $$select id, true, 3 from public.takeoff_item_answers where job_id = pg_temp.job(20, 1) and item_id = pg_temp.f(300)$$,
+  'the retained answer is read by its id with its own evidence');
 select results_eq($$select item_id, answer ->> 'job_id' from public.read_takeoff_item_answers(pg_temp.f(10), pg_temp.f(20),
   p_takeoff_item_id => pg_temp.f(812))$$, $$values (pg_temp.f(300), pg_temp.job(20, 1)::text)$$,
   'a takeoff_items row leads to the item and the answer it contributes to');

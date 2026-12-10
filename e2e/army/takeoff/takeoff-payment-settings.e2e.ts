@@ -230,20 +230,20 @@ describe("Paid takeoff request settings", () => {
       await writeDecisionsControl(local.decisionsControl, {});
       const [failed] = await readOwnedAffaireJobs(ids.projectId);
       await saveProfileKey(ui);
-      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+      await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff?tab=jobs&job=${failed.id}`);
       const row = ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`);
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
       // A plan row of the takeoff page opens the dialog.
-      const dialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
-      await expect(dialog.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
+      const dialog = ui.screen.getByRole("dialog", "Relancer ce plan", { exact: true });
+      await expect(dialog.getByLabel(/Plan plomberie fictif/)).toBeVisible(DEV_SERVER_WORK);
       await showOverride(dialog);
-      const relaunch = dialog.getByRole("button", "Relancer 1 plan avec ma clé API", { exact: true });
+      const relaunch = dialog.getByRole("button", "Confirmer la lecture", { exact: true });
       await relaunch.scrollIntoView();
       const screenshot = await app.screenshot("paidmetre04-relance");
 
       await relaunch.click();
 
-      await expect(dialog.getByText("Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+      await expect(dialog).toBeHidden(DEV_SERVER_WORK);
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.units_expected]),
         { timeout: 120_000 }).toEqual([["closed", 1], ["closed", 1]]);
       await assertSealedPayingChoice(ids.projectId);
@@ -261,7 +261,7 @@ describe("Paid takeoff request settings", () => {
   // fails (its provider times out); the member relaunches that plan with their key from the options of the takeoff, which
   // confirms their preparation: the plan is read against the affaire's list of two items, both « not found ». The member
   // then asks a new measure of one of them from the table: the dialog recalls the key, model and effort after reload.
-  // Its request is sealed for that item alone, and the table shows the item measured.
+  // Its request is sealed for that item alone. The table shows its new measure once the member retains the proposal.
   // The plan is a page of text: nothing of it goes to the vector classifier, whose calls the fixture does not answer.
   test("PAIDMETRE05 a new measure of one item is previewed, sealed and read with the member's key", options, async ({ app, screen, browser }) => {
     await activateOwnedPlanDispatch();
@@ -286,15 +286,14 @@ describe("Paid takeoff request settings", () => {
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
       await writeDecisionsControl(local.decisionsControl, {});
-      const [failed] = await readOwnedAffaireJobs(ids.projectId);
       await saveProfileKey(ui);
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
-      await ui.screen.getByTestId(`takeoff-tracking-job-${failed.id}`).getByRole("button", "Relancer ce plan", { exact: true }).click();
-      const relaunch = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
-      await expect(relaunch.getByRole("checkbox", /Plan plomberie fictif/)).toBeChecked(DEV_SERVER_WORK);
+      await ui.screen.getByRole("row").filter({hasText: PLAN_NAME}).getByRole("button", "Relancer ce plan", { exact: true }).click();
+      const relaunch = ui.screen.getByRole("dialog", "Relancer ce plan", { exact: true });
+      await expect(relaunch.getByLabel(/Plan plomberie fictif/)).toBeVisible(DEV_SERVER_WORK);
       await showOverride(relaunch);
-      await relaunch.getByRole("button", "Relancer 1 plan avec ma clé API", { exact: true }).click();
-      await expect(relaunch.getByText("Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+      await relaunch.getByRole("button", "Confirmer la lecture", { exact: true }).click();
+      await expect(relaunch).toBeHidden(DEV_SERVER_WORK);
       const outcomes = async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.outcome]);
       // Each analysis with what ended it: a reading that failed says why here, before the request's outcome is compared.
       const analyses = async () => (await querySql(`select j.status || '|' || coalesce(j.error_code, '-') || '|' || coalesce(j.error_message, '-')
@@ -350,6 +349,16 @@ describe("Paid takeoff request settings", () => {
       expect(await querySql(`select r.mandate_selection ->> 'source' || '|' || jsonb_array_length(r.manifest #> '{order,list,asked_item_ids}')
         from public.takeoff_launch_requests r where r.project_id = '${ids.projectId}' order by r.created_at desc limit 1;`)).toEqual(["personal_api_key|1"]);
       await ui.browser.reload();
+      await expect(row).toContainText("Non trouvé", DEV_SERVER_WORK);
+      const plan = ui.screen.getByRole("table", "Plans du métré").getByRole("row").filter({ hasText: PLAN_NAME });
+      await plan.getByText(/^Propositions \(/).click();
+      const proposed = plan.getByRole("listitem").filter({ hasText: WC });
+      await proposed.getByRole("button", "Retenir cette proposition", { exact: true }).click();
+      const adoption = ui.screen.getByRole("dialog", "Retenir cette proposition", { exact: true });
+      await expect(adoption).toContainText("Quantité proposée · 2 u · Pages 1");
+      await expect(adoption.getByLabel(/Total de ce poste sur le plan/)).toHaveValue("2");
+      await adoption.getByRole("button", "Confirmer le total", { exact: true }).click();
+      await expect(adoption).toBeHidden();
       await expect(row).toContainText("Mesuré", DEV_SERVER_WORK);
       expect((await readProfile(ui.browser)).analysisPreferences).toMatchObject(defaultSettings);
       await recordEvidence(army, "paidmetre05-remesure", { screenshot, observed: { ceilingUsd: 25, items: 1, unchangedProfile: true, settingsRestoredAfterReload: true } });

@@ -1,3 +1,4 @@
+import type { PlanAnchor } from "./plan-reading-provenance";
 import { UUID_PATTERN } from "@/lib/value-guards";
 import { atelierAnalysisReturnHref, TAKEOFF_ANALYSIS_PARAM } from "./atelier-proof";
 import { PLAN_REVIEW_CONTEXT_PARAMS, takeoffReviewHref } from "./review-href";
@@ -6,6 +7,7 @@ const SELECTION = PLAN_REVIEW_CONTEXT_PARAMS.selection;
 const RETURN_QUERY = PLAN_REVIEW_CONTEXT_PARAMS.returnQuery;
 export const PLAN_REVIEW_RESUME_ITEM = PLAN_REVIEW_CONTEXT_PARAMS.resumeItem;
 export const PLAN_REVIEW_RETURN_JOB = "planSuivi";
+export const PLAN_REVIEW_RETURN_FILE = "copieSuivie";
 
 export const TAKEOFF_ACTIVITY_FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
 const RETURN_FILTERS = ["tab", ...TAKEOFF_ACTIVITY_FILTER_KEYS, "request", "job", "offset", "ends", "postes"] as const;
@@ -24,11 +26,15 @@ function returnFilters(query: string) {
   return filters;
 }
 
-export function planReviewHref({ projectId, jobId, versionId, selectionKey, returnQuery, itemId }: {
-  projectId: string; jobId: string; versionId?: string | null; selectionKey: string; returnQuery: string; itemId?: string | null;
+export function planReviewHref({ projectId, jobId, versionId, selectionKey, returnQuery, itemId, file }: {
+  projectId: string; jobId: string; versionId?: string | null; selectionKey: string; returnQuery: string; itemId?: string | null; file?: PlanAnchor | null;
 }): string {
   const href = takeoffReviewHref({ projectId: encodeURIComponent(projectId), jobId: encodeURIComponent(jobId), versionId });
   const params = new URLSearchParams({ [SELECTION]: selectionKey, [RETURN_QUERY]: returnFilters(returnQuery).toString() });
+  if (file) {
+    params.set("planLu", file.id);
+    if (file.name) params.set("nomPlanLu", file.name);
+  }
   // A soft resume hint is separate from the strict `poste` used in normal review links.
   if (itemId) params.set(PLAN_REVIEW_RESUME_ITEM, itemId);
   return `${href}${versionId ? "&" : "?"}${params}`;
@@ -45,6 +51,8 @@ export function readPlanReviewContext(projectId: string, jobId: string, params: 
   const filters = returnFilters(queries[0]);
   filters.set(TAKEOFF_ANALYSIS_PARAM, selectionKey);
   filters.set(PLAN_REVIEW_RETURN_JOB, jobId);
+  const file = params.get("planLu");
+  if (file && UUID_PATTERN.test(file)) filters.set(PLAN_REVIEW_RETURN_FILE, file);
   const returnHref = atelierAnalysisReturnHref(encodeURIComponent(projectId), filters.toString()) + (filters.has("view") ? "#metre" : "");
   const items = params.getAll(PLAN_REVIEW_RESUME_ITEM);
   const resumedItemId = items.length === 1 && UUID_PATTERN.test(items[0]) ? items[0].toLowerCase() : null;

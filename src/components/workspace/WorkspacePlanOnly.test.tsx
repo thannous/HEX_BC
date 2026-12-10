@@ -225,11 +225,14 @@ describe("Plan seul", () => {
 
   it("toggles with M from the strip and from the assistant's entry, ordinary controls of the frame", async () => {
     const user = userEvent.setup();
-    // The dashboard's assistant, reduced to its entry: the frame gives it a room beside the toolbar.
+    // The dashboard's assistant, reduced to its entry: the frame gives it a room beside the toolbar in « Plan seul »
+    // only (the shell's status bar holds it otherwise).
+    let offered: HTMLElement | null = null;
     const dock = {
       register: () => () => undefined, workbookControls: null, workbookActive: false, setShellTarget: () => undefined,
-      setWorkbookStatus: () => undefined, openWorkbook: () => undefined, setWorkspacePlace: () => undefined,
+      setStatusTarget: () => undefined, setWorkbookStatus: () => undefined, openWorkbook: () => undefined, setWorkspacePlace: () => undefined,
       setWorkspaceEntry: (room: HTMLElement | null) => {
+        offered = room;
         if (!room || room.firstChild) return;
         const entry = document.createElement("button");
         entry.textContent = "Message à l’assistant";
@@ -237,6 +240,7 @@ describe("Plan seul", () => {
       },
     };
     render(<AssistantDockContext.Provider value={dock}><Shell><Screen /></Shell></AssistantDockContext.Provider>);
+    expect(offered).toBeNull();
 
     screen.getByRole("button", { name: "Envoyer au devis" }).focus();
     await user.keyboard("m");
@@ -247,7 +251,9 @@ describe("Plan seul", () => {
     entry.focus();
     await user.keyboard("m");
     expect(toggle()).toHaveAccessibleName("Plan seul");
-    expect(entry).toHaveFocus();
+    // The room leaves with « Plan seul » (the dashboard's assistant moves the focus to the status bar's entry).
+    expect(offered).toBeNull();
+    expect(entry).not.toBeInTheDocument();
   });
 
   it("moves the focus to the toggle when the part holding it leaves", async () => {

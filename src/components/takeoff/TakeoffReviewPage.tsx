@@ -36,6 +36,8 @@ import {
   TakeoffReviewLoadingHeader,
 } from "@/components/takeoff/review/TakeoffReviewChrome";
 import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL, takeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
+import { itemOnReadingFile } from "@/lib/takeoff/plan-reading-provenance";
+import { UUID_PATTERN } from "@/lib/value-guards";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { takeoffReviewActiveTab, takeoffReviewMode } from "@/lib/takeoff/review-view";
 import { TAKEOFF_REVIEW_TITLE, TakeoffReviewHeader } from "@/components/takeoff/review/TakeoffReviewHeader";
@@ -939,6 +941,9 @@ export default function TakeoffReviewPage({
   // TI-697 D11: the targeted review also lists the lines excluded at arrival that still need an inclusion decision.
   const targetedReviewCount = (guardResult ? guardResult.blocked_items.length + guardResult.medium_items.length : 0)
     + items.filter(takeoffArrivalReview).length;
+  const fileId = searchParams.get("planLu");
+  const file = fileId && UUID_PATTERN.test(fileId) ? { id: fileId, name: searchParams.get("nomPlanLu") } : null;
+  const visibleItems = file ? items.filter((item) => itemOnReadingFile(item, file)) : items;
   const targetedReviewHref = takeoffReviewHref({ projectId, jobId, versionId, targeted: true });
 
   // One frame for every state of the page: only the header and the body change, so the request's plans under the header
@@ -952,16 +957,16 @@ export default function TakeoffReviewPage({
           : <TakeoffReviewHeader
           projectId={projectId}
           projectName={projectName}
-          fileName={jobFileName}
+          fileName={file?.name ?? jobFileName}
           versionNumber={jobVersionNumber}
           status={jobStatus}
           level={jobLevel}
-          tableCount={tables.length}
-          itemCount={items.length}
+          tableCount={file ? 0 : tables.length}
+          itemCount={visibleItems.length}
           // A reading of the list opens here only as its comparison, read only: another mode would render its old
           // editable review (the resolver sends those addresses to the table), so none is offered.
-          modeSwitch={readsItemList ? null : <TakeoffReviewModeSwitch mode={currentReviewMode} onModeChange={setReviewMode} />}
-          rulesRecovery={(
+          modeSwitch={readsItemList || file ? null : <TakeoffReviewModeSwitch mode={currentReviewMode} onModeChange={setReviewMode} />}
+          rulesRecovery={!file && (
             <TakeoffRulesRecovery jobId={jobId} items={items}
               beginRevision={nextPatchSequence}
               getRevision={() => patchSequence.current.sent}
@@ -974,7 +979,7 @@ export default function TakeoffReviewPage({
               }} />
           )}
           // Hidden while an edit is being saved: leaving would drop it.
-          targetedReview={targetedReviewHref && targetedReviewCount > 0 && !hasAlreadyBeenApplied && !hasDirtyOrSaving
+          targetedReview={!file && targetedReviewHref && targetedReviewCount > 0 && !hasAlreadyBeenApplied && !hasDirtyOrSaving
             ? { href: targetedReviewHref, count: targetedReviewCount } : null}
         />}
         {plansNav}
@@ -985,22 +990,23 @@ export default function TakeoffReviewPage({
       <div
         id="takeoff-review-mode-panel"
         role="tabpanel"
-        aria-labelledby={readsItemList ? undefined : `takeoff-review-mode-${currentReviewMode}-tab`}
-        aria-label={readsItemList ? TAKEOFF_REVIEW_TITLE : undefined}
+        aria-labelledby={readsItemList || file ? undefined : `takeoff-review-mode-${currentReviewMode}-tab`}
+        aria-label={file ? "Revue du plan sélectionné" : readsItemList ? TAKEOFF_REVIEW_TITLE : undefined}
         className="review-register"
       >
-      <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={hasAlreadyBeenApplied} posed
-        jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />
+      {file && <p>Plan sélectionné · {file.name ?? "Document de la lecture"} · <Link className="underline" href={takeoffReviewHref({ projectId, jobId, versionId })}>Voir toute la lecture</Link></p>}
+      {!file && <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={hasAlreadyBeenApplied} posed
+        jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />}
       {/* Lot 3: a plan sent whose comparison changed since names the lines it sent, to review. */}
       {/* A shared notice, posée here like the rest of the review: its sign keeps the warning, not its ground. */}
-      <TakeoffSendContextNotice context={sendReview.context?.send_context} items={items} className={POSED_NOTICE} />
+      {!file && <TakeoffSendContextNotice context={sendReview.context?.send_context} items={items} className={POSED_NOTICE} />}
 
       {!versionId && <p className="text-sm text-muted-foreground">
         <strong>{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>{" · "}{TAKEOFF_COMPARISON_DEFERRED} Les règles portent sur les mesures de ce métré.
       </p>}
 
-      {jobLevel === "C" && <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={jobPlanSetId} attestedPlan={!versionId}
-        editDeductions={canEdit && jobStatus === "completed"} reviewQuery={searchParams.toString()} surfaceLabels={items}
+      {jobLevel === "C" && <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={jobPlanSetId} sourcePlanFileId={file?.id} sourceName={file?.name ?? undefined} attestedPlan={!versionId}
+        editDeductions={canEdit && jobStatus === "completed"} reviewQuery={searchParams.toString()} surfaceLabels={visibleItems}
         calibrationDisabled={hasDirtyOrSaving}
         onCalibrationSaved={canEdit && jobStatus === "completed" ? async () => {
           const detail = await fetchTakeoffJobWithAllItems(jobId);
@@ -1020,12 +1026,12 @@ export default function TakeoffReviewPage({
             });
           });
         } : undefined} />}
-      <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
-      {jobLevel === "C" && (
+      {!file && <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />}
+      {jobLevel === "C" && !file && (
         <ConfidenceHeader globalConfidence={globalConfidence} items={items} />
       )}
 
-      {currentReviewMode === "assisted" ? (
+      {!file && currentReviewMode === "assisted" ? (
         <AssistedReviewPanel
           items={items}
           readOnly={!canEdit}
@@ -1038,10 +1044,10 @@ export default function TakeoffReviewPage({
           onApplyClick={handleOpenApplyWizard}
           readiness={readiness}
         />
-      ) : currentReviewMode === "validation" ? (
+      ) : file || currentReviewMode === "validation" ? (
         <LazyValidationReviewPanel
-          items={items}
-          dpgfSummary={dpgfCompareData?.summary ?? null}
+          items={visibleItems}
+          dpgfSummary={file ? null : dpgfCompareData?.summary ?? null}
           dpgfLoading={dpgfCompareLoading}
           dpgfError={dpgfCompareError}
           hasDirtyOrSaving={hasDirtyOrSaving}
@@ -1051,10 +1057,10 @@ export default function TakeoffReviewPage({
           onVerifyItem={canEdit ? handleMarkVerified : undefined}
           onExcludeItem={canEdit ? (itemId) => handleExcludeItems([itemId]) : undefined}
           onIncludeItem={canEdit ? (itemId) => handleIncludeItems([itemId]) : undefined}
-          onOpenDpgfExceptions={versionId ? openDpgfExceptions : undefined}
-          onOpenDetailedReview={() => openProductionReview("items")}
-          readiness={readiness}
-          onOpenApplyWizard={handleOpenApplyWizard}
+          onOpenDpgfExceptions={!file && versionId ? openDpgfExceptions : undefined}
+          onOpenDetailedReview={file ? undefined : () => openProductionReview("items")}
+          readiness={file ? undefined : readiness}
+          onOpenApplyWizard={file ? undefined : handleOpenApplyWizard}
         />
       ) : (
         <LazyTakeoffReviewExpert
@@ -1101,7 +1107,7 @@ export default function TakeoffReviewPage({
       )}
 
       {/* ---- Apply readiness bar (production mode only, others have built-in bars) ---- */}
-      {currentReviewMode === "production" ? (
+      {!file && currentReviewMode === "production" ? (
         <TakeoffApplyReadinessBar
           readiness={readiness}
           includedCount={includedItems.length}

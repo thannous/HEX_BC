@@ -138,7 +138,7 @@ Le recadrage entoure les tronçons pour rendre les libellés lisibles. Un total 
 
 ## Liaisons verticales
 
-La rubrique « Liaisons verticales » des métrés de l’affaire déclare à la main les chutes, colonnes montantes et colonnes sèches (`EU.1`, `CS.B1`), rangées par gaine (« GT n ») ou hors gaine. Une liaison se découpe en tronçons entre deux niveaux du bâtiment validés au cadrage.
+La rubrique « Liaisons verticales » des métrés de l’affaire regroupe les chutes, colonnes montantes et colonnes sèches (`EU.1`, `CS.B1`), rangées par gaine (« GT n ») ou hors gaine. Une liaison se découpe en tronçons entre deux niveaux du bâtiment validés au cadrage.
 
 - Hauteur : la différence des deux altitudes, dans le même bâtiment et le même référentiel ; sinon « à compléter », ou la hauteur saisie. Des natures différentes (fini, brut) sont signalées.
 - Longueur : hauteur plus complément, arrondie une fois au centimètre (demi vers le haut) ; les totaux additionnent ces longueurs arrondies. Dalles traversées : écart des rangs, une de moins quand le tronçon s’arrête sous la dalle haute.
@@ -151,13 +151,31 @@ La rubrique « Liaisons verticales » des métrés de l’affaire déclare à la
 
 ### Plan de repérage
 
-Dans « Liaisons verticales », ouvrez « Plan de repérage ». Choisissez la feuille de référence du bâtiment. Une feuille utilisée pour plusieurs niveaux partage le même calage. La position d’un repère appartient au cadre du bâtiment.
+Dans « Liaisons verticales » → « Plan de repérage », choisissez la feuille de référence. Une feuille commune à plusieurs niveaux garde son calage. Les repères suivent le cadre du bâtiment.
 
-La proposition automatique compare les textes et les traits du bâti des deux PDF à une échelle connue. Elle propose une translation. L’écart et le nombre de correspondances accompagnent le calage présumé. Vous pouvez le voir en transparence avant de le valider. Pour une rotation, une différence de dessin ou une échelle inconnue, pointez A et B sur les deux feuilles puis contrôlez l’écart en C. Un écart d’échelle supérieur à 2 % est signalé.
+À échelle connue, MergeOne compare textes et traits des deux PDF et propose une translation. Vérifiez l’écart, le nombre de correspondances et la superposition, puis validez. En cas de rotation, de dessin différent ou d’échelle inconnue, pointez A et B sur chaque feuille et contrôlez l’écart en C. Un écart d’échelle supérieur à 2 % est signalé.
 
-Choisissez une verticale et posez son repère sur une feuille validée. Les autres niveaux traversés proposent la position en pointillés. Confirmez-la, choisissez une position quand les sources divergent ou cliquez ailleurs pour signaler un dévoiement. Seul un geste explicite enregistre un repère. Les repères ne produisent aucune quantité.
+Posez le repère d’une verticale sur une feuille validée. Aux autres niveaux traversés, confirmez les pointillés, arbitrez les positions divergentes ou pointez un dévoiement. Chaque repère exige confirmation et préserve les quantités.
 
-Un nouvel indice demande un nouveau calage sur une feuille validée. Les positions restent dans le cadre. Le retrait de la feuille de référence conserve une référence historique. Renommer un bâtiment rend orphelins ses autres calages et peut laisser des repères à replacer. « Recommencer le calage du bâtiment » indique combien de calages et de repères seront retirés avant de demander confirmation.
+Un nouvel indice se recale sur une feuille validée. Les positions restent dans le cadre. La référence retirée figure en historique. Renommer le bâtiment laisse ses autres calages orphelins et peut laisser des repères à replacer. « Recommencer le calage du bâtiment » dénombre les calages et repères à retirer avant confirmation.
+
+## Décider après une relecture
+
+Saisies, quantités retenues, repères et tracés sont conservés. Un poste neuf ou ouvert à la main sans mesure reçoit sa première lecture. **Retenir cette proposition** montre les mesures et leurs pages. Le chiffreur confirme le total du plan entier. L’ancienne réponse reste dans l’historique.
+
+**Détecter les verticales.** Sur le plan de repérage, le chiffreur lance la lecture du niveau courant ou de toutes les feuilles validées du bâtiment. Les flèches obliques et leur libellé, ainsi que les anneaux avec croisillon, proposent des passages en pointillé. Une flèche en couleur est admise. Un libellé absent, partagé avec une conduite horizontale ou placé du côté de la pointe demande vérification. Pour un scan, le repérage reste manuel.
+
+Sur deux niveaux consécutifs, un seul voisin de même nature et de numéro compatible peut prolonger la liaison jusqu’à 0,50 m. De 0,50 m exclu à 3 m inclus, il faut aussi le même numéro lu. L’écart horizontal donne le complément proposé du tronçon. Deux coudes par dévoiement figurent dans sa note modifiable, à compter séparément du ratio des raccords. Le tracé réel peut être plus long que cette distance à vol d’oiseau. Une échelle inconnue ou des voisins ambigus laissent les passages séparés.
+
+Rien n’est coché d’office. Le chiffreur peut ignorer un passage, choisir une nature inconnue, rattacher une proposition ou ajouter explicitement une sélection. Un rechargement efface les propositions. La confirmation enregistre ensemble les repères et le tronçon entre les niveaux extrêmes. Un seul niveau donne un repère sans tronçon. Le diamètre et le matériau sont alors à saisir dans la rubrique. L’origine « detected » désigne la confirmation d’une proposition par le chiffreur. Elle ne constitue pas une attestation de lecture vectorielle. Si les tronçons existants couvrent la liaison, chacun garde ses bornes et reçoit uniquement ses propres dévoiements. Un chevauchement partiel ou un complément déjà renseigné se traite dans la rubrique. Les prises palières et les autres ouvrages attachés aux traversées restent à traiter dans un lot suivant.
+
+### Exporter les liaisons verticales
+
+Depuis la rubrique enregistrée ou son plan de repérage, **Exporter** prépare les fichiers du bâtiment choisi. Dans une affaire à plusieurs bâtiments, une verticale sans niveau ni repère ne peut être rattachée à aucun export de bâtiment.
+
+- **Plan de repérage (PDF)** reprend les feuilles du bas vers le haut, y compris les différentes zones et les étages courants. Chaque niveau est suivi de son tableau des verticales traversantes ou repérées. Les ovales donnent les noms et les pointillés regroupent les repères d’une même GT. Le contour réel de la gaine reste celui du fond de plan. Une feuille sans calage validé porte la mention « calage non validé » et peut montrer le point de pose conservé sur cet indice précis. Un repère à replacer figure au tableau. Une source inaccessible ou dont l’empreinte a changé empêche le téléchargement du plan.
+- **Synoptique des colonnes (PDF)** représente les tronçons par gaine sur une coupe A3 paysage. Les niveaux suivent leurs altitudes si elles sont comparables et croissantes, sinon leurs rangs. Les traits transversaux indiquent les dalles traversées. Un arrêt sous la dalle haute laisse un espace. Un décrochement schématique indique une distance strictement supérieure à 0,50 m entre deux repères confirmés successifs d’un même tronçon, à échelle connue. Les repères à revoir ou à replacer interrompent la comparaison. Un tronçon sans tracé valide ne fournit aucun trait de coupe.
+- **Nomenclature (Excel)** présente une ligne par tronçon dans « Par verticale » et « Par gaine ». Elle reprend les hauteurs, longueurs et dalles de la rubrique, le complément et son motif, ainsi que les niveaux repérés et le nombre de dévoiements observés. Les valeurs indéterminées restent vides. « Par niveau » reprend les verticales et leur état du tableau de repérage. Les dévoiements observés n’ajoutent aucune longueur. Les trois onglets ont des en-têtes figés et des filtres.
 
 ## Règles à couvrir par des tests
 

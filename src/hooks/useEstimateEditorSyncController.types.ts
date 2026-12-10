@@ -116,7 +116,8 @@ export type EstimateEditorSyncController = {
     ) => EditorEstimateItem[];
     enqueueItemUpdate: (
       itemId: string,
-      payload: EstimateItemUpdatePayload
+      payload: EstimateItemUpdatePayload,
+      keepKitTariff?: boolean
     ) => void;
     markItemsSynced: (
       entries: ReadonlyArray<{ id: string; updates: EstimateItemUpdatePayload }>

@@ -24,6 +24,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
+\ir ../fixtures/historical-takeoff-answers.sql
 
 create function pg_temp.f(n integer) returns uuid language sql immutable as $$
   select ('d5e00000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
@@ -920,6 +921,8 @@ select results_eq($$select outcome from pg_temp.launch(2)$$, $$values ('admitted
 select is((select job_id from public.dispatch_next_takeoff_host_job(pg_temp.host())), pg_temp.job(2), 'its plan is handed');
 select is(pg_temp.claim(pg_temp.job(2), 903), 1, 'and claimed');
 select is(pg_temp.publish_answers(2, 903), 3, 'it is published');
+-- This case exercises a revision superseded before plan rereads became proposals.
+do $$begin execute pg_temp.historical_answer_chain_sql(pg_temp.job(2)); end$$;
 insert into answer_ids select n, 2, a.id from (values (300), (301), (303)) as v(n)
 join public.takeoff_item_answers a on a.item_id = pg_temp.f(n) and a.job_id = pg_temp.job(2);
 select pg_temp.sign_in(1);

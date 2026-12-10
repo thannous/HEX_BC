@@ -21,6 +21,7 @@ export async function POST(
       assemblyId,
       versionId: payload.version_id,
       afterItemId: payload.after_item_id ?? null,
+      priceChoices: payload.price_choices,
     });
     return ok(data);
   } catch (error) {

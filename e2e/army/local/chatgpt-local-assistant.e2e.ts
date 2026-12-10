@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readOwnedEntries } from "../takeoff/item-table-support";
 import { launchPreparedPlanSet } from "../takeoff/prepared-takeoff";
-import { fictionalSendPlanPdf, readOwnedLines, seedItemSendAffaire, seedRetainDestination } from "../takeoff/poste-send-support";
+import {
+  closePosteDetails, fictionalSendPlanPdf, posteFigure, readOwnedLines, seedItemSendAffaire, seedRetainDestination,
+} from "../takeoff/poste-send-support";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -2183,8 +2185,10 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await expect(notice).toContainText("La référence DPGF a changé", work);
     expect(await readOwnedEntries(projectId)).toEqual([]);
 
-    // The post's evidence says its facts as terms and values: « Prévu à la DPGF » then « 30 u », side by side.
-    await expect(screen.getByTestId("poste-detail-evidence-panel")).toContainText(/Prévu à la DPGF\s*30 u/, work);
+    // The post's facts, in « Détails du poste » (its ⓘ): « Prévu à la DPGF » now starts with « 30 u », its DPGF reference
+    // after it. Closed again before asking.
+    await expect(await posteFigure(ui.browser, "Prévu à la DPGF")).toHaveText(/^30 u\b/, work);
+    await closePosteDetails(ui.browser);
     await ask("ASSIST14-DPGF Propose la nouvelle quantité de la DPGF pour ce poste.");
     await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
     await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("30");
@@ -2203,9 +2207,9 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
   }
 });
 
-// The assistant's body (AS2): folded over a page, a pill at the bottom of the page opens it and Escape folds it back to
-// the pill; under 64rem there is no pill, the header's button opens the sheet. Nothing is asked of a model.
-if (!existsSync(liveProbePath)) test("ASSIST15 la pilule ouvre l’assistant et Échap le replie sur elle ; sous 64rem le bouton de l’en-tête ouvre la feuille", {
+// The assistant's body (AS2): folded, its entry in the status bar opens it and Escape folds it back to the entry; under
+// 64rem the bar holds none, the header's button opens the sheet. Nothing is asked of a model.
+if (!existsSync(liveProbePath)) test("ASSIST15 l’entrée de la barre d’état ouvre l’assistant et Échap le replie sur elle ; sous 64rem le bouton de l’en-tête ouvre la feuille", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 120_000,
 }, async ({ app, screen, browser }) => {
   await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
@@ -2213,17 +2217,18 @@ if (!existsSync(liveProbePath)) test("ASSIST15 la pilule ouvre l’assistant et 
   await ui.browser.setViewport({ width: 1280, height: 800 });
   await ui.app.open("/dashboard/affaires");
   const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
-  const pill = screen.getByRole("button", "Demander à l’assistant", { exact: true });
-  await expect(pill).toBeVisible(DEV_SERVER_WORK);
-  await pill.click();
+  const entry = screen.getByRole("contentinfo").getByRole("button", "Message à l’assistant", { exact: true });
+  await expect(entry).toBeVisible(DEV_SERVER_WORK);
+  await expect(screen.getByTestId("assistant-pill")).toHaveCount(0);
+  await entry.click();
   await expect(assistant.getByTestId("assistant-input")).toBeFocused(DEV_SERVER_WORK);
-  await expect(pill).toBeHidden();
+  await expect(entry).toHaveAttribute("aria-expanded", "true");
   await ui.browser.keyboard.press("Escape");
   await expect(assistant).toBeHidden();
-  await expect(pill).toBeFocused();
+  await expect(entry).toBeFocused();
 
   await ui.browser.setViewport({ width: 390, height: 844 });
-  await expect(pill).toBeHidden();
+  await expect(entry).toBeHidden();
   // On a phone the assistant's entry is in the bottom bar, and the open sheet stands above the bar, which stays in reach.
   const toggle = screen.getByRole("banner", "MergeOne", { exact: true }).getByTestId("assistant-toggle");
   await toggle.click();

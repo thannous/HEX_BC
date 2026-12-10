@@ -47,12 +47,16 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
 
       // 1. The preview of plan A, without an estimate: the first draft it would create, the line, the WC not found. Annuler.
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+      const archive = screen.getByRole("table", "Plans du métré", {exact:true}).getByRole("row").filter({hasText:"plan-a.pdf"});
+      await archive.getByText(/^Tentatives/).click();
+      await archive.getByRole("link","Consulter cette lecture",{exact:true}).first().click();
       await screen.getByRole("button", "Voir le gabarit utilisé", { exact: true }).click();
       const template = screen.getByRole("dialog", "Gabarit utilisé", { exact: true });
       await expect(template).toContainText("Version 1");
       await expect(template).toContainText("Révision 1");
       await expect(template.getByRole("list", "Familles du gabarit utilisé")).toContainText("Réseaux");
       await template.getByRole("button", "Fermer", { exact: true }).click();
+      await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
       await entry("plan-a.pdf").click();
       await expect(dialog()).toHaveAccessibleName("Envoyer le plan « plan-a.pdf » au devis");
       await expect(dialog().getByTestId("item-send-destination")).toContainText("La confirmation crée un brouillon");

@@ -1,0 +1,116 @@
+import {
+  columnsInTableOrder,
+  defaultColumns,
+  isDefaultColumns,
+  parseColumns,
+  readStoredColumnIds,
+  scopedStorageKey,
+  serializeColumns,
+  type TableColumn,
+  type TableColumnsConfig,
+} from "@/components/data-table/table-columns";
+
+/**
+ * The columns of the products table and the choice of those shown, kept in the person's browser only (owner's
+ * request of 2026-12-09). Référence and Désignation are always shown; by default the table shows the article and its
+ * one reference price: Caractéristiques, Prix de référence (amount, source, « Examiner ») and État du prix.
+ */
+
+export type ProductColumnId =
+  | "reference"
+  | "designation"
+  | "characteristics"
+  | "family"
+  | "type"
+  | "material"
+  | "grade"
+  | "dimensions"
+  | "standard"
+  | "unit"
+  | "price"
+  | "freshness"
+  | "suppliers"
+  | "validation"
+  | "status"
+  | "updatedAt";
+
+export type ProductColumn = TableColumn<ProductColumnId>;
+
+/** Every column, in the order of the table. */
+export const PRODUCT_COLUMNS: readonly ProductColumn[] = [
+  { id: "reference", label: "Référence", fixed: true, sortKey: "reference" },
+  { id: "designation", label: "Désignation", fixed: true, sortKey: "designation" },
+  { id: "characteristics", label: "Caractéristiques", menuLabel: "Caractéristiques (résumé)" },
+  { id: "family", label: "Famille", sortKey: "supply_type_name" },
+  { id: "type", label: "Type" },
+  { id: "material", label: "Matière" },
+  { id: "grade", label: "Nuance" },
+  { id: "dimensions", label: "Dimensions" },
+  { id: "standard", label: "Norme" },
+  { id: "unit", label: "Unité" },
+  { id: "price", label: "Prix de référence", sortKey: "unit_price_cents" },
+  { id: "freshness", label: "État du prix" },
+  { id: "suppliers", label: "Fournisseurs" },
+  { id: "validation", label: "Validation" },
+  { id: "status", label: "Statut" },
+  { id: "updatedAt", label: "Dernière mise à jour", sortKey: "updated_at" },
+];
+
+/** The optional columns shown until the person chooses. */
+export const DEFAULT_PRODUCT_COLUMNS: readonly ProductColumnId[] = ["characteristics", "price", "freshness"];
+
+/**
+ * Bumped when a change of columns would make a stored choice mean something else. v2 (2026-12-09): « Prix » became
+ * « Prix de référence » and « État » the reference price's « État du prix »; the plain « Prix de référence » column
+ * (referencePrice) was folded into it.
+ */
+const STORAGE_VERSION = 2;
+const storagePrefix = (version: number) => `mergeone:products-columns:v${version}`;
+
+/** The key of one person's choice in one company; without a session (tests), the unscoped prefix. */
+export function productColumnsStorageKey(profileId?: string, tenantId?: string | null) {
+  return scopedStorageKey(storagePrefix(STORAGE_VERSION), profileId, tenantId);
+}
+
+/** The key of the same choice saved before v2, read once when no v2 choice is stored. */
+export function legacyProductColumnsStorageKey(profileId?: string, tenantId?: string | null) {
+  return scopedStorageKey(storagePrefix(1), profileId, tenantId);
+}
+
+/**
+ * The optional columns a v1 choice shows now: its columns that still exist (the plain « Prix de référence » as the
+ * one it was folded into), plus the default columns, which changed meaning and must not stay hidden by an old choice.
+ */
+export function migrateLegacyProductColumns(raw: string | null): Set<ProductColumnId> {
+  if (raw === null) return defaultProductColumns();
+  const columns = readStoredColumnIds(raw);
+  if (!columns) return defaultProductColumns();
+  const kept = columns.map((id) => (id === "referencePrice" ? "price" : id));
+  return columnsInTableOrder(PRODUCT_COLUMNS_CONFIG, [...kept, ...DEFAULT_PRODUCT_COLUMNS]);
+}
+
+/** The products table's columns, defaults and stored choice, for the shared column chooser. */
+export const PRODUCT_COLUMNS_CONFIG: TableColumnsConfig<ProductColumnId> = {
+  columns: PRODUCT_COLUMNS,
+  defaults: DEFAULT_PRODUCT_COLUMNS,
+  storageKey: productColumnsStorageKey,
+  legacy: { storageKey: legacyProductColumnsStorageKey, migrate: migrateLegacyProductColumns },
+};
+
+export function defaultProductColumns(): Set<ProductColumnId> {
+  return defaultColumns(PRODUCT_COLUMNS_CONFIG);
+}
+
+export function isDefaultProductColumns(visible: ReadonlySet<ProductColumnId>) {
+  return isDefaultColumns(PRODUCT_COLUMNS_CONFIG, visible);
+}
+
+/** The optional columns a stored value shows; the default set when nothing usable is stored. */
+export function parseProductColumns(raw: string | null): Set<ProductColumnId> {
+  return parseColumns(PRODUCT_COLUMNS_CONFIG, raw);
+}
+
+/** The value to store; null (nothing stored) for the default set. */
+export function serializeProductColumns(visible: ReadonlySet<ProductColumnId>): string | null {
+  return serializeColumns(PRODUCT_COLUMNS_CONFIG, visible);
+}

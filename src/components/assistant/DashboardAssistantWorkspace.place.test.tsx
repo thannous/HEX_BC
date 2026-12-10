@@ -23,13 +23,18 @@ function ToolScreen() {
     bottom={<WorkspaceToolbar label="Outils du plan"><button type="button">Ajuster</button></WorkspaceToolbar>} />;
 }
 
-// The shell's header, where the assistant puts its own toggle.
+// The shell's header, where the assistant puts its own toggle, and its status bar, where it puts its entry.
 function Header() {
   return <div ref={useDashboardAssistant()?.setShellTarget} />;
 }
+function StatusBar() {
+  return <footer ref={useDashboardAssistant()?.setStatusTarget} />;
+}
 
 function withAssistant() {
-  return render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><ToolScreen /></DashboardAssistantWorkspace>);
+  return render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant">
+    <Header /><ToolScreen /><StatusBar />
+  </DashboardAssistantWorkspace>);
 }
 
 it("offers no assistant place nor entry when the screen has no assistant", () => {
@@ -39,11 +44,14 @@ it("offers no assistant place nor entry when the screen has no assistant", () =>
   expect(screen.queryByRole("button", { name: "Message à l’assistant" })).not.toBeInTheDocument();
 });
 
-it("opens the assistant from the entry beside the toolbar, says it is open, and brings the focus back on folding", async () => {
+it("opens the assistant from the status bar's entry, says it is open, and brings the focus back on folding", async () => {
   const user = userEvent.setup();
-  withAssistant();
+  const { container } = withAssistant();
   const entry = await screen.findByRole("button", { name: "Message à l’assistant" });
   expect(entry).toHaveAttribute("aria-expanded", "false");
+  // One entry, in the status bar: none beside the toolbar out of « Plan seul ».
+  expect(entry.closest("footer")).not.toBeNull();
+  expect(container.querySelector("[data-workspace-assistant-entry]")).toBeNull();
   // The header's toggle stays beside it.
   expect(await screen.findByTestId("assistant-toggle")).toBeInTheDocument();
 
@@ -66,30 +74,40 @@ it("opens the assistant from the entry beside the toolbar, says it is open, and 
 
 // The second review: folded in « Plan seul », the chatbox sent the focus to the header's toggle, which the shell had
 // taken off the screen, so it fell to the page.
-it("brings the focus back to the entry beside the toolbar when the header's toggle is off the screen", async () => {
-  // The shell, reduced to what steps aside in « Plan seul »: its header, which holds the assistant's toggle.
+it("moves the entry beside the toolbar in « Plan seul », brings the focus back to it there, and back to the bar after", async () => {
+  // The shell, reduced to what steps aside in « Plan seul »: its header, which holds the assistant's toggle, and its
+  // status bar, which holds the entry.
   function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
     const host = usePageAloneHost();
     return <>
       <header hidden={host.alone}><Header /></header>
       <main><PageAloneProvider value={host.channel}>{children}</PageAloneProvider></main>
+      <div hidden={host.alone}><StatusBar /></div>
     </>;
   }
   const user = userEvent.setup();
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Shell><ToolScreen /></Shell></DashboardAssistantWorkspace>);
-  const entry = await screen.findByRole("button", { name: "Message à l’assistant" });
+  expect((await screen.findByRole("button", { name: "Message à l’assistant" })).closest("footer")).not.toBeNull();
   await user.click(screen.getByRole("button", { name: "Plan seul" }));
   expect(screen.getByTestId("assistant-toggle")).not.toBeVisible();
+  // One entry still, now beside the toolbar.
+  const entry = screen.getByRole("button", { name: "Message à l’assistant" });
+  expect(entry.closest("[data-workspace-assistant-entry]")).not.toBeNull();
 
   await user.keyboard("{Control>}j{/Control}");
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toHaveFocus());
   await user.click(screen.getByRole("button", { name: "Réduire l’assistant" }));
   await waitFor(() => expect(entry).toHaveFocus());
+
+  // « Plan seul » ends from the entry (M): the entry goes back to the status bar, the focus with it.
+  await user.keyboard("m");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Message à l’assistant" })).toHaveFocus());
+  expect(screen.getByRole("button", { name: "Message à l’assistant" }).closest("footer")).not.toBeNull();
 });
 
 it("floats over the place the frame shows, and becomes the page's bar again once the screen leaves", async () => {
   const user = userEvent.setup();
-  const view = render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><ToolScreen /></DashboardAssistantWorkspace>);
+  const view = render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><ToolScreen /><StatusBar /></DashboardAssistantWorkspace>);
   await user.click(await screen.findByRole("button", { name: "Message à l’assistant" }));
   const chatbox = screen.getByRole("region", { name: "Assistant MergeOne" });
   const docked = () => chatbox.closest("[data-docked]") !== null;
@@ -104,7 +122,7 @@ it("floats over the place the frame shows, and becomes the page's bar again once
   expect(await screen.findByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
 
   // A client navigation to a page without a frame: the place goes, and the chatbox with it.
-  view.rerender(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><p>Liste des affaires</p></DashboardAssistantWorkspace>);
+  view.rerender(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><p>Liste des affaires</p><StatusBar /></DashboardAssistantWorkspace>);
   await waitFor(() => expect(docked()).toBe(false));
   expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
 });

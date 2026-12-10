@@ -223,16 +223,16 @@ describe("Calques du plan multi-postes", () => {
       expect(seedTraces.body.data?.outcome).toBe("applied");
 
       const detail = ui.locator('[data-testid="poste-detail"]');
-      const windows = detail.getByRole("toolbar", "Fenêtres", exact);
-      const layersButton = windows.getByRole("button", "Calques du plan", exact);
+      // « Calques du plan » is a button on the plan, at the bottom left of its free part (no longer a window of the rail).
+      const layersButton = detail.getByRole("region", "Plan du poste", exact).getByRole("button", "Calques du plan", exact);
       await expect(layersButton).toBeVisible({ timeout: 60_000 });
 
       // Default sober state: no overlay mounted.
       await expect(detail.getByTestId("plan-layers-overlay")).toHaveCount(0);
 
-      // Open the « Calques du plan » window.
+      // Open the « Calques du plan » card, above its button.
       await layersButton.click();
-      const panel = detail.getByTestId("plan-layers-panel");
+      const panel = ui.locator('[data-testid="poste-detail-calques-carte"] [data-testid="plan-layers-panel"]');
       await expect(panel).toBeVisible({ timeout: 30_000 });
       await expect(panel).toContainText(carrelageLabel);
       await expect(panel).toContainText(peintureLabel);

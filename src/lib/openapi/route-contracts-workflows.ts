@@ -1,3 +1,4 @@
+import { detectionRequest, detectionResult } from "@/lib/takeoff/reperage/detection-model";
 import { proposalRequest, proposalResult } from "@/lib/takeoff/reperage/model";
 import { verticalPreviewRequest, verticalConfirmRequest, verticalPreviewResponse, verticalReceipt } from "@/lib/takeoff/vertical-send-contracts";
 import { takeoffAnalysisSettingsSchema } from "@/lib/takeoff/analysis-settings-contract";
@@ -173,8 +174,11 @@ const portalAndProcurementContracts: RouteContract[] = [
       { name: "catalogue_item_id", schema: uuidSchema, description: "Alias historique du produit." },
       { name: "limit", schema: z.number().int().positive().max(1000), description: "Limite de la liste." },
       { name: "q", schema: z.string().max(200), description: "Recherche de la vue paginee." },
-      { name: "freshness", schema: z.array(z.enum(["fresh", "aging", "stale"])), description: "Filtres de fraicheur." },
-      { name: "sort", schema: z.enum(["supplier", "product", "unit_price_cents", "updated_at"]), description: "Colonne de tri." },
+      { name: "freshness", schema: z.array(z.enum(["fresh", "aging", "stale"])), description: "Ancien filtre de fraicheur (age de la derniere mise a jour), conserve pour compatibilite ; la page filtre sur state." },
+      { name: "state", schema: z.array(z.enum(["current", "watch", "expired", "upcoming"])), description: "Etat du tarif selon sa validite (public.supplier_offer_validity_state) : current (a jour), watch (expire dans moins de 30 jours), expired (apres valid_to ou six mois apres valid_from, la regle du prix de reference), upcoming (avant valid_from)." },
+      { name: "missing_supplier_reference", schema: z.enum(["1", "true", "0", "false"]), description: "1 ou true : seulement les tarifs sans reference fournisseur (ni sur le tarif ni sur sa fiche fournisseur), jamais retenus dans le prix de reference." },
+      { name: "unit", schema: z.array(z.string().max(50)), description: "Unites de tarif." },
+      { name: "sort", schema: z.enum(["supplier", "product", "unit_price_cents", "validity", "updated_at"]), description: "Colonne de tri ; validity trie sur le dernier jour de validite." },
       { name: "dir", schema: z.enum(["asc", "desc"]), description: "Direction du tri." },
       { name: "page", schema: z.number().int().positive(), description: "Page demandee." },
       { name: "size", schema: z.union([z.literal(25), z.literal(50), z.literal(100)]), description: "Taille de page." },
@@ -1250,13 +1254,22 @@ const takeoffOperationsContracts: RouteContract[] = [
     ],
   },
   {
+    id: "detect-affaire-passages", method: "post", path: "/api/affaires/{projectId}/takeoff/reperage/detect",
+    summary: "Détecter les passages verticaux", description: "Lit les vecteurs d’une feuille calée et renvoie les passages proposés pour ce bâtiment.",
+    tags: ["Takeoff"], pathParameters: [{name:"projectId",schema:uuidSchema,description:"Affaire."}],
+    body: {schema:detectionRequest,description:"Feuille validée liée au bâtiment."},
+    success: [{status:"200",description:"Propositions éphémères ou page scannée.",schema:{schemaName:"ApiReperageDetection",
+      schema:z.object({ok:z.literal(true),data:detectionResult}),io:"output"}}],
+    extraErrors:[{status:"422",description:"Feuille ou PDF illisible."},{status:"409",description:"Calage périmé ou fichier remplacé."},{status:"503",description:"Lecture indisponible."}],
+  },
+  {
     id: "propose-affaire-calage", method: "post", path: "/api/affaires/{projectId}/takeoff/reperage/propose-calage",
     summary: "Proposer le calage entre deux feuilles", description: "Compare les deux PDF du bâtiment et enregistre la translation présumée à valider.",
     tags: ["Takeoff"], pathParameters: [{name:"projectId",schema:uuidSchema,description:"Affaire."}],
     body: {schema:proposalRequest,description:"Feuilles liées, appui validé et révisions vues."},
     success: [{status:"200",description:"Proposition présumée ou motif du calage manuel.",schema:{schemaName:"ApiReperageProposal",
       schema:z.object({ok:z.literal(true),data:proposalResult}),io:"output"}}],
-    extraErrors:[{status:"409",description:"Source remplacée ou révision périmée."},{status:"503",description:"Délai de lecture dépassé ou schéma indisponible."}],
+    extraErrors:[{status:"422",description:"Feuilles ou PDF illisibles."},{status:"409",description:"Source remplacée ou révision périmée."},{status:"503",description:"Délai de lecture dépassé ou schéma indisponible."}],
   },
   {
     id: "preview-affaire-takeoff-verticals", method: "post", path: "/api/affaires/{projectId}/takeoff/verticals/preview",

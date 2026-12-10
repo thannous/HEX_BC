@@ -11,6 +11,8 @@ select is((select x.claimed from extensions.dblink('race_setup', replace(pg_temp
 select is((select split_part(x.answer, ':', 2) from extensions.dblink('race_setup', replace(replace(pg_temp.publish_sql(20, 945),
   pg_temp.job(20)::text, pg_temp.f(1320)::text), pg_temp.f(820)::text, pg_temp.f(892)::text)) as x(answer text)), 'false',
   'published');
+-- As for the preceding three sends, reconstruct the authoritative reading held in this historical draft.
+select extensions.dblink_exec('race_setup', pg_temp.historical_answer_chain_sql(pg_temp.f(1320)));
 select is(extensions.dblink_exec('race_setup', format($rules$update public.takeoff_items set rules_stale = false,
   rules_evaluated_at = now(), rule_results = '[]'::jsonb where job_id = %L$rules$, pg_temp.f(1320))), 'UPDATE 1',
   'its rules are evaluated');

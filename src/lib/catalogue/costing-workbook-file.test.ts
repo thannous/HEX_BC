@@ -447,7 +447,7 @@ describe("readCostingWorkbookFile", () => {
 
   it("sends only the columns the server reads, and the server reads them as it would the whole sheet (13)", () => {
     const long = "remarque ".repeat(100);
-    const withRemarks = (values: Record<string, Cell>) => row({ "Commentaire": long, "h MO": 1.5, "F1_prix": 12, ...values });
+    const withRemarks = (values: Record<string, Cell>) => row({ "Commentaire": long, "Qté": 1.5, "F1_prix": 12, ...values });
     const rows = [
       ["Bible de chiffrage", "Édition fictive"],
       HEADERS,
@@ -467,7 +467,7 @@ describe("readCostingWorkbookFile", () => {
     expect(sent.length).toBe(rows.length);
     for (const index of [2, 3, 5]) {
       expect(sent[index]).not.toContain(long);
-      for (const label of ["Commentaire", "h MO", "F1_prix"]) expect(sent[index][HEADERS.indexOf(label)] ?? null).toBeNull();
+      for (const label of ["Commentaire", "Qté", "F1_prix"]) expect(sent[index][HEADERS.indexOf(label)] ?? null).toBeNull();
       expect(sent[index][HEADERS.indexOf("Type_ligne")]).toBe(rows[index][HEADERS.indexOf("Type_ligne")]);
     }
     expect(costingWorkbookImportSchema.safeParse({ rows: sent, confirm: false }).success).toBe(true);

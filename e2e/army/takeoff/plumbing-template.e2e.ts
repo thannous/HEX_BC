@@ -11,7 +11,7 @@ import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readCountAnswers } from "./count-marks-support";
 import { openTemplateSelection, selectNamedTemplate, showTemplatePreview } from "./item-template-application-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
-import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
+import { closePosteDetails, fictionalSendPlanPdf, openPosteDetails, seedItemSendAffaire } from "./poste-send-support";
 
 // A publication changes the template of its tenant for every later list: this journey owns its account and tenant,
 // never the campaign's (the POSTE journeys read the shipped version there).
@@ -332,7 +332,7 @@ async function switchFixtureTenant(userId: string, tenantId: string) {
 }
 
 async function openTemplateDossier(ui: NativeUi, projectId: string) {
-  await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff&metreDetails=1&postes=liste`);
+  await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff&postes=liste`);
   return ui.screen.getByRole("table", "Postes à mesurer", exact);
 }
 
@@ -582,16 +582,16 @@ describe("Gabarits personnels de postes", () => {
       const posteToggle = detail.getByRole("button", "Poste sélectionné", exact);
       if (await posteToggle.getAttribute("aria-expanded") === "false") await posteToggle.click();
       await expect(evidence.getByRole("heading", label, exact)).toBeVisible();
-      // What is known of the bytes shown is in the panel's « Source » disclosure.
-      const source = browser.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Source")');
-      if (!await evidence.getByText("Octets lus par cette analyse", { exact: false }).isVisible()) await source.click();
-      await expect(evidence.getByText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).",
+      // What is known of the bytes shown is under « Source », in « Détails du poste » (ⓘ in the window's heading).
+      const summary = await openPosteDetails(browser, "Résumé");
+      await expect(summary.getByText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).",
         { exact: false })).toBeVisible();
+      await closePosteDetails(browser);
     };
     await openProof();
-    // The proof of the measure sits in its fold, closed at first.
-    await browser.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Preuve complète")').click();
-    await expect(evidence).toContainText("Mesuré · 3 u");
+    // The proof of the measure sits in the same bubble, its « Preuve » tab.
+    await expect(await openPosteDetails(browser, "Preuve")).toContainText("Mesuré · 3 u");
+    await closePosteDetails(browser);
 
     const answerId = (await readCountAnswers(projectId))[itemId];
     expect(answerId).toBeTruthy();

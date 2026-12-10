@@ -14,13 +14,17 @@ import { loadReperage, writeReperage } from "@/app/dashboard/affaires/_actions/t
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { calageOf, pageKey, type Reperage, type Reset } from "@/lib/takeoff/reperage/model";
 import type { Json } from "@/types/database";
+import { DetectedPassages } from "./DetectedPassages";
+import { VerticalExportMenu } from "./VerticalExportMenu";
 import { RepereWorkspace, stateLabel } from "./RepereWorkspace";
 export function PlanDeReperage({
   project,
+  projectName,
   initial,
   vertical,
 }: {
   project: string;
+  projectName?: string;
   initial: Reperage;
   vertical?: string;
 }) {
@@ -100,6 +104,8 @@ export function PlanDeReperage({
           </NativeSelect>
         </label>
       )}
+      {projectName && levels.length > 0 && <VerticalExportMenu projectId={project} projectName={projectName} buildings={[building]}
+        revision={data.register_revision} stackRevision={data.stack_revision} reperage={data} disabled={busy} />}
       {!data.levels.length && (
         <p>Enregistrez les niveaux du bâtiment dans la préparation du métré pour commencer le repérage.</p>
       )}
@@ -134,20 +140,30 @@ export function PlanDeReperage({
           ))}
         </nav>
         {level && plan ? (
-          <RepereWorkspace
-            key={[generation, level.id, pageKey(plan)].join("/")}
-            project={project}
-            data={data}
-            level={level}
-            plan={plan}
-            selected={selected}
-            select={select}
-            busy={busy}
-            run={run}
-            write={write}
-            reload={reload}
-            notice={notice}
-          />
+          <DetectedPassages
+            key={[building, generation].join("/")}
+            {...{ project, data, level, plan, busy, run, reload }}
+            received={setData}
+          >
+            {(detected, detectionPanel) => (
+              <RepereWorkspace
+                detected={detected}
+                detectionPanel={detectionPanel}
+                key={[generation, level.id, pageKey(plan)].join("/")}
+                project={project}
+                data={data}
+                level={level}
+                plan={plan}
+                selected={selected}
+                select={select}
+                busy={busy}
+                run={run}
+                write={write}
+                reload={reload}
+                notice={notice}
+              />
+            )}
+          </DetectedPassages>
         ) : (
           level && <p>Choisissez un niveau auquel une feuille est liée.</p>
         )}

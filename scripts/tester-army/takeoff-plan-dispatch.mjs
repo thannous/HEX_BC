@@ -20,7 +20,7 @@ import { createClient } from "@supabase/supabase-js";
 // its `truncate` cuts the answer in half, as a reading cut short. ARMY_TAKEOFF_PROMPT_MARKERS lists texts a journey looks
 // for in what a call sends the reader: every call records the ones its pieces contain, their names and metadata, their
 // bytes (as latin1 and as UTF-8) and the text of each PDF page, its fragments joined by a space and without one
-// (`pieceMarkers`); a reading by items also records the ones its prompt contains (`promptMarkers`). Neither the prompt nor
+// (`pieceMarkers`); each reading also records the ones its prompt contains (`promptMarkers`). Neither the prompt nor
 // the pieces themselves are recorded.
 const [projectId, prefix] = process.argv.slice(2);
 assert(/^[0-9a-f-]{36}$/.test(projectId ?? ""));
@@ -153,6 +153,7 @@ const resolveProvider = async (_supabase, job, hooks) => {
         jobId: job.id, level: "C" });
     }
     if (promptMarkers.length) {
+      record.promptMarkers = promptMarkers.filter((marker) => options.prompt.includes(marker));
       // A piece that cannot be decoded is said, never taken for a piece without the markers.
       try {
         record.pieceMarkers = await markersInPieces(options.files ?? []);
@@ -164,7 +165,6 @@ const resolveProvider = async (_supabase, job, hooks) => {
       const manifest = readPosteManifest(options.prompt);
       // What the reader was asked, as intercepted: each item as the model reads it (TI-741: its synonyms, never a quantity).
       record.requested = manifest.requested_posts;
-      record.promptMarkers = promptMarkers.filter((marker) => options.prompt.includes(marker));
       const spec = itemAnswers[job.id] ?? {};
       const unreadable = manifest.page_scope.owned_pages.filter(page => spec.unreadablePages?.includes(page));
       const searched = manifest.page_scope.owned_pages.filter(page => !unreadable.includes(page));

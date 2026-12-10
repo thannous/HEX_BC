@@ -340,6 +340,14 @@ const templateImportSummarySchema = z.object({
   updated_products: z.number().int().nonnegative(),
   created_prices: z.number().int().nonnegative(),
   skipped_prices: z.number().int().nonnegative(),
+  excluded_products: z.number().int().nonnegative(),
+  excluded_prices: z.number().int().nonnegative(),
+  batch_id: z.uuid().describe("Import enregistré dans l’historique : il peut être annulé et sert de filtre à la liste des produits."),
+});
+const templateUnresolvedName = z.object({
+  name: z.string(),
+  product_lines: z.number().int().nonnegative(),
+  price_lines: z.number().int().nonnegative(),
 });
 const templateDiffValue = z.union([z.string(), z.number()]).nullable();
 const templateImportPreviewSchema = z.object({
@@ -347,17 +355,21 @@ const templateImportPreviewSchema = z.object({
   products: z.array(z.object({
     reference: z.string(),
     designation: z.string(),
-    kind: z.enum(["create", "update", "unchanged"]),
+    kind: z.enum(["create", "update", "unchanged", "excluded"]),
     changes: z.array(z.object({ field: z.string(), before: templateDiffValue, after: templateDiffValue })),
     price_proposal: z.object({ current_cents: z.number().int(), proposed_cents: z.number().int() }).nullable(),
+    message: z.string().optional(),
   })),
   price_count: z.number().int().nonnegative(),
   prices: z.array(z.object({
-    kind: z.enum(["create", "skip", "blocked"]),
+    kind: z.enum(["create", "skip", "blocked", "excluded"]),
     current_cents: z.number().int().nullable(),
     current_unit: z.string().nullable(),
     message: z.string().nullable(),
   })),
+  unresolved: z.object({ suppliers: z.array(templateUnresolvedName), families: z.array(templateUnresolvedName) }),
+  can_create_suppliers: z.boolean(),
+  can_create_families: z.boolean(),
 });
 
 const currencyRateCreateSchema = z.object({
@@ -794,8 +806,10 @@ const administrationContracts: RouteContract[] = [
       { name: "supply_type", schema: z.array(z.string().uuid()), description: "Filtres famille repetables : identifiants des types de fourniture." },
       { name: "unit", schema: z.array(z.string()), description: "Filtres unite repetables." },
       { name: "price_status", schema: z.array(z.enum(["fresh", "aging", "stale", "none"])), description: "Filtres fraicheur du prix." },
+      { name: "reference_price", schema: z.array(z.enum(["set", "missing"])), description: "Vue paginee : prix de reference retenu (set) ou manquant (missing : 0 EUR jamais valide), repetable." },
       { name: "status", schema: z.array(z.enum(["active", "archived"])), description: "Filtres statut." },
       { name: "catalogue_status", schema: z.array(z.enum(["draft", "validated"])), description: "Filtres etat de validation (brouillon, valide)." },
+      { name: "import_batch", schema: z.string().uuid(), description: "Vue paginee : les articles qu'un import de l'entreprise active a crees (classeur de chiffrage) ou crees et mis a jour (modele produits et tarifs)." },
       { name: "sort", schema: z.enum(["designation", "material", "unit_price_cents", "best_supplier_price_cents", "updated_at", "reliability_score"]), description: "Colonne de tri." },
       { name: "dir", schema: z.enum(["asc", "desc"]), description: "Direction du tri." },
       { name: "page", schema: z.number().int().positive(), description: "Page demandee." },
@@ -820,7 +834,7 @@ const administrationContracts: RouteContract[] = [
     method: "post",
     path: "/api/catalogue/template-import",
     summary: "Importer un template produits et prix",
-    description: "Applique ensemble les produits et les tarifs fournisseurs. Un échec annule toutes les écritures.",
+    description: "Applique ensemble les produits et les tarifs fournisseurs et enregistre l’import dans l’historique des imports du catalogue (batch_id), d’où il peut être annulé. Un échec annule toutes les écritures.",
     tags: ["Catalogue"],
     body: { schema: productPriceTemplateImportSchema, description: "Lignes produits et tarifs fournisseurs." },
     success: [{ status: "201", description: "Gabarit importé.",

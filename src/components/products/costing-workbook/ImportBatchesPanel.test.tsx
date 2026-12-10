@@ -57,9 +57,15 @@ function ImportBatchesPanel({ refreshKey, onChanged, draftsHref, shown }: Readon
 
 const batch = (extra: Partial<CatalogueImportBatch>): CatalogueImportBatch => ({
   id: "b0000000-0000-4000-8000-000000000001", kind: "workbook_articles", source_name: "bible-chiffrage.xlsm",
-  created_at: "2026-11-25T10:00:00.000Z", undo_started_at: null, undone_at: null, total: 12, open: 10, can_undo: true, ...extra,
+  created_at: "2026-11-25T10:00:00.000Z", undo_started_at: null, undone_at: null, total: 12, open: 10, can_undo: true, template: null,
+  ...extra,
 });
 const REFERENCES = "b0000000-0000-4000-8000-000000000002";
+const TEMPLATE = "b0000000-0000-4000-8000-000000000009";
+const templateBatch = (extra: Partial<CatalogueImportBatch> = {}) => batch({
+  id: TEMPLATE, kind: "product_price_template", source_name: "bible-v3.xlsx", total: 2500, open: 0,
+  template: { created_products: 2400, updated_products: 100, created_prices: 1800, skipped_prices: 3 }, ...extra,
+});
 
 type Sent = { url: string; method: string; body: unknown };
 const sent: Sent[] = [];
@@ -74,6 +80,7 @@ const fetchMock = vi.fn<typeof fetch>((input, init) => {
   sent.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null });
   const answer = (data: unknown) => Promise.resolve(new Response(JSON.stringify({ ok: true, data }), { status: 200, headers: { "content-type": "application/json" } }));
   if (url === "/api/products/bulk") return answer({ action: "validate", validated: 8, incomplete: 2, skipped: 1 });
+  if (url.endsWith(`${TEMPLATE}/undo`)) return answer({ deleted: 2400, kept: 0, restored: 100, deleted_prices: 1800 });
   if (url.endsWith("/undo")) return answer({ deleted: 9, kept: 1 });
   if (url === OLDER_URL) return answer(olderPage);
   return answer({ items: batches, next_cursor: olderPage ? CURSOR : null });
@@ -121,6 +128,32 @@ describe("ImportBatchesPanel", () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
     // The list is read again: the counts on screen are the server's.
     await waitFor(() => expect(sent.filter((call) => call.url === "/api/catalogue/import-batches")).toHaveLength(2));
+  });
+
+  // 8. A template import (« modèle produits et tarifs ») is listed with what it did, leads to its articles, and is undone
+  //    as a whole once confirmed; once undone it offers nothing.
+  it("lists a template import with its counts and an undo of the whole import (8)", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    batches = [templateBatch(), templateBatch({ id: "b0000000-0000-4000-8000-000000000010", undone_at: "2026-12-09T11:00:00.000Z" })];
+    const { onChanged } = renderPanel();
+    const [template, undone] = within(await screen.findByRole("list", { name: "Imports récents" })).getAllByRole("listitem");
+
+    expect(template).toHaveTextContent("Produits et tarifs");
+    expect(template).toHaveTextContent("bible-v3.xlsx · 2 400 articles créés, 100 mis à jour · 1 800 tarifs ajoutés");
+    expect(within(template).getByRole("link", { name: "Voir ces articles" }))
+      .toHaveAttribute("href", `/dashboard/products?import_batch=${TEMPLATE}`);
+    expect(within(template).queryByRole("button", { name: "Valider les brouillons complets" })).not.toBeInTheDocument();
+    expect(within(undone).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(undone).queryByRole("link")).not.toBeInTheDocument();
+
+    await user.click(within(template).getByRole("button", { name: "Annuler cet import" }));
+    expect(confirm).toHaveBeenCalledWith("Annuler cet import de produits et tarifs ?");
+    await waitFor(() => expect(posts().map((call) => call.url)).toEqual([`/api/catalogue/import-batches/${TEMPLATE}/undo`]));
+    expect(await screen.findByText(
+      "Import annulé : 2 400 articles supprimés, 100 articles remis à leurs valeurs précédentes, 1 800 tarifs supprimés.",
+    )).toBeVisible();
+    expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
   it("undoes an import only once confirmed, and says what was kept (2, 3)", async () => {

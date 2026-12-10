@@ -14,6 +14,7 @@ import { listMismatchesPlan, type UnlistedFind } from "@/lib/takeoff/unlisted-fi
 import { cn } from "@/lib/utils";
 import { FindMeasureDialog, type FindMeasureSelection } from "../item-table/FindMeasureDialog";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
+import { ITEM_DETAIL_WINDOW_ICONS } from "./itemDetailWindowIcons";
 import { useReviewFindingsWindow } from "./reviewFindingsWindow";
 import { ReviewFindEditor } from "./ReviewFindEditor";
 import { ReviewFindReasons, type FindReason } from "./ReviewFindReasons";
@@ -78,7 +79,7 @@ function keepRetry(before: Sorting, change: (sorting: Sorting) => Sorting): Sort
 function FindingsPanel({ count, footer, children }: { count: ReactNode; footer: ReactNode; children: ReactNode }) {
   const held = useReviewFindingsWindow();
   return (
-    <WorkspacePanel title="Autres ouvrages repérés" id={held?.id} control={held?.control} count={count} defaultCollapsed
+    <WorkspacePanel title="Autres ouvrages repérés" id={held?.id} icon={held ? ITEM_DETAIL_WINDOW_ICONS.findings : undefined} control={held?.control} count={count} defaultCollapsed
       bodyClassName={workspaceContent.body} footer={footer}>
       {children}
     </WorkspacePanel>

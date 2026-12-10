@@ -27,8 +27,7 @@ import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
 import { assistantPageWebMcpTools } from "./assistant-page-webmcp";
 import { useAssistantWorkflowWebMcpTools } from "./assistant-workflow-webmcp";
-import { ASSISTANT_ANSWER_WAITING, AssistantEntry, AssistantPill } from "./AssistantEntry";
-import entryStyles from "./assistant-entry.module.css";
+import { ASSISTANT_ANSWER_WAITING, AssistantEntry, AssistantStatusEntry } from "./AssistantEntry";
 import { usePageBottomRoom } from "./page-bottom-room";
 import { AssistantInteractionContext } from "./interaction-context";
 import type { MaterialDraftMemory } from "./AssistantMaterialDraft";
@@ -140,14 +139,21 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const [workbookStatus, setWorkbookStatus] = useState<WorkbookStatus | null>(null);
   const [workbookControls, setWorkbookControls] = useState<HTMLDivElement | null>(null);
   const [shellTarget, setShellTarget] = useState<HTMLDivElement | null>(null);
+  // The folded assistant's entry: in the status bar (AppStatusBar), or beside a tool screen's toolbar in « Plan seul ».
+  const [statusTarget, setStatusTarget] = useState<HTMLDivElement | null>(null);
   // A tool screen's places: over its canvas for the dock, beside its toolbar for the entry (Workspace).
   const [workspacePlace, setWorkspacePlace] = useState<HTMLElement | null>(null);
   const [workspaceEntry, setWorkspaceEntry] = useState<HTMLElement | null>(null);
   const [laidOn, setLaidOn] = useState<HTMLElement | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const entry = useRef<HTMLButtonElement>(null);
-  const pill = useRef<HTMLButtonElement>(null);
-  const pillRoom = useRef<HTMLDivElement>(null);
+  // The entry leaves the toolbar with the focus (« Plan seul » ends): the focus follows it to the status bar.
+  const entryFocusMoves = useRef(false);
+  const offerWorkspaceEntry = useCallback((value: HTMLElement | null) => {
+    // The frame withdraws its place before the place leaves the page: the entry still holds the focus then.
+    if (!value && entry.current !== null && entry.current === document.activeElement) entryFocusMoves.current = true;
+    setWorkspaceEntry(value);
+  }, []);
   const narrow = useIsNarrowViewport();
   // An answer ended while the assistant was folded: its entries carry a dot until it opens.
   const [answerWaiting, setAnswerWaiting] = useState(false);
@@ -457,11 +463,16 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const docked = canShow && workspacePlace !== null && laidOn === workspacePlace;
   // Over a page rather than a frame's place: the panel floats at the page's bottom (a sheet under 64rem).
   const floating = canShow && !docked;
-  // A tool route owns the window's height and never scrolls: no pill there, and no room; the rail's button opens the
-  // assistant until a frame offers it a place.
+  // A tool route owns the window's height and never scrolls: no room there.
   const overPage = floating && !isToolWorkspaceRoute(pathname);
-  const floatingParts = useMemo(() => [pillRoom, location], []);
-  usePageBottomRoom({ enabled: overPage, open, wide: !narrow, pill, panel, anchors: floatingParts, pathname });
+  const floatingParts = useMemo(() => [location], []);
+  usePageBottomRoom({ enabled: overPage, open, wide: !narrow, panel, anchors: floatingParts, pathname });
+  useEffect(() => {
+    if (workspaceEntry || !entryFocusMoves.current) return;
+    entryFocusMoves.current = false;
+    // Once the shell is back: the status bar's entry from 64rem, the bottom bar's button under it.
+    requestAnimationFrame(() => [entry.current, trigger.current].find(onScreen)?.focus({ preventScroll: true }));
+  }, [workspaceEntry]);
 
   /** Opens the assistant on what it showed last; on the workbook's controls when the import page asks for them. */
   function openPanel(workbook = false) {
@@ -473,9 +484,9 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
 
   function collapse() {
     setOpen(false);
-    // The control that opened it, else the rail's; whichever is not on screen (the rail in « Plan seul », the tool
-    // screen's entry under 64rem) gives way to the other, so the focus never falls to the page.
-    requestAnimationFrame(() => [opener.current, trigger.current, entry.current, pill.current].find(onScreen)?.focus({ preventScroll: true }));
+    // The control that opened it, else the rail's; whichever is not on screen (the rail in « Plan seul », the status
+    // bar's entry under 64rem) gives way to the other, so the focus never falls to the page.
+    requestAnimationFrame(() => [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true }));
   }
 
   /** Puts the cursor in the visible composer once its conversation has rendered. */
@@ -495,7 +506,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     focusComposer();
   }
 
-  /** The rail's button and the tool screen's entry: the focus comes back to the one used, once the assistant folds. */
+  /** The rail's button and the entry: the focus comes back to the one used, once the assistant folds. */
   function toggleFrom(control: HTMLButtonElement | null) {
     if (open) {
       opener.current = control;
@@ -569,17 +580,17 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     requestAnimationFrame(() => {
       const focused = document.activeElement;
       if (focused === null || focused === document.body || panel.current?.contains(focused)) {
-        [opener.current, trigger.current, entry.current, pill.current].find(onScreen)?.focus({ preventScroll: true });
+        [opener.current, trigger.current, entry.current].find(onScreen)?.focus({ preventScroll: true });
       }
     });
   };
   const fold = useCallback(() => foldLatest.current(), []);
   const dock = useMemo(() => ({
     register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerRoomOutlinePage,
-    registerSurfaceDeductionPage, registerCountSymbolPage, setShellTarget, setWorkbookStatus,
-    setWorkspacePlace, setWorkspaceEntry, workbookControls, workbookActive, openWorkbook, subscribeOpen, isOpen, fold,
+    registerSurfaceDeductionPage, registerCountSymbolPage, setShellTarget, setStatusTarget, setWorkbookStatus,
+    setWorkspacePlace, setWorkspaceEntry: offerWorkspaceEntry, workbookControls, workbookActive, openWorkbook, subscribeOpen, isOpen, fold,
   }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerRoomOutlinePage,
-    registerSurfaceDeductionPage, registerCountSymbolPage, workbookControls, workbookActive,
+    registerSurfaceDeductionPage, registerCountSymbolPage, offerWorkspaceEntry, workbookControls, workbookActive,
     openWorkbook, subscribeOpen, isOpen, fold]);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
   // What the rail's dot says, each in its own words: an answer waits, the workbook's analysis runs or ended.
@@ -622,17 +633,16 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
         </Button>,
         shellTarget,
       ) : null}
+      {/* One entry: beside the toolbar while a tool screen offers that place (« Plan seul », the status bar gone with
+          the shell), else in the status bar, which shows it from 64rem. */}
       {canShow && workspaceEntry ? createPortal(
         <AssistantEntry open={open} shortcut={shortcut} keyShortcuts={keyShortcuts} waiting={answerWaiting} buttonRef={entry}
           onToggle={() => toggleFrom(entry.current)} />,
         workspaceEntry,
-      ) : null}
-      {/* Folded, from 64rem, everywhere but a tool route: the pill at the bottom centre of the page. */}
-      {overPage ? (
-        <div ref={pillRoom} className={cn("no-print", entryStyles.pillRoom)} data-assistant-floating="">
-          <AssistantPill open={open} shortcut={shortcut} keyShortcuts={keyShortcuts} waiting={answerWaiting} buttonRef={pill}
-            onToggle={() => toggleFrom(pill.current)} />
-        </div>
+      ) : canShow && statusTarget ? createPortal(
+        <AssistantStatusEntry open={open} shortcut={shortcut} keyShortcuts={keyShortcuts} waiting={answerWaiting} buttonRef={entry}
+          onToggle={() => toggleFrom(entry.current)} />,
+        statusTarget,
       ) : null}
       {/* The open sheet follows the on-screen keyboard; nothing listens to it otherwise. */}
       {floating && narrow && open ? <SheetAboveKeyboard sheet={location} /> : null}

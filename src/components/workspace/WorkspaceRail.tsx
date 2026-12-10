@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { WORKSPACE_PANE_ATTRIBUTE, WorkspaceRailContext, type WorkspaceRailPlanOnly } from "./Workspace";
-import { workspaceSlotPartSelector } from "./WorkspaceKeptPanels";
 import { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";
 import { ToolTooltip, WorkspaceToolbarSeparator } from "./WorkspaceToolbar";
+import { useWorkspaceRailWindowLink, windowButton } from "./WorkspaceWindowLink";
+import { revealWorkspaceWindow, WorkspaceWindowTabsContext } from "./workspaceWindowTabs";
 import styles from "./workspace.module.css";
 
 /**
@@ -71,7 +72,12 @@ function RailPlanOnly({ planOnly }: Readonly<{ planOnly: WorkspaceRailPlanOnly }
  * `aria-expanded`, `aria-controls`). `badge` is a count drawn on the icon and `dot` a mark that something waits there;
  * `detail` says either in words (« 3 à décider »), read as the button's description without renaming it. `locked` keeps
  * the window as it is while a task needs it so, as a WorkspacePanel's `locked` does: the button stays reachable,
- * announced disabled and described by this reason (the window shows it under its heading).
+ * announced disabled and described by this reason (the window shows it under its heading). Hovered, or focused from
+ * the keyboard, it is linked to its open window (WorkspaceWindowLink): the window is drawn round, the button's mark
+ * thickens. `icon` is the window's own: its heading shows the same (WorkspacePanel `icon`, WorkspaceWindowIcon).
+ * A window shown as a tab of a zone (WorkspaceWindowTabs) is open, for its button, while its tab is shown: the button
+ * shows that tab, or closes the zone when it is shown. In a column laid in zones (Workspace `endZones`), the window
+ * the button opens is brought into view.
  */
 export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, badge, dot = false, attention = false, detail, disabled, locked }: Readonly<{
   /** The window's title: it names the button. */
@@ -92,8 +98,15 @@ export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, bad
 }>) {
   const detailId = React.useId();
   const lockId = React.useId();
-  const describedBy = [detail ? detailId : null, locked ? lockId : null].filter(Boolean).join(" ") || undefined;
   const hasBadge = badge !== undefined && badge !== null && badge !== false && badge !== "";
+  const link = useWorkspaceRailWindowLink();
+  const zone = React.useContext(WorkspaceWindowTabsContext);
+  const tab = zone?.tabs.some((each) => each.id === controls) ? zone : null;
+  const shown = tab ? tab.shown === controls : open;
+  // In a zone, the window shown held by a task: the other windows' buttons say why they cannot be shown.
+  const holder = tab?.tabs.find((each) => each.id === tab.shown && each.held);
+  const held = tab && !shown ? holder?.held ?? undefined : locked;
+  const describedBy = [detail ? detailId : null, held ? lockId : null].filter(Boolean).join(" ") || undefined;
   return (
     <ToolTooltip
       label={label}
@@ -102,25 +115,25 @@ export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, bad
         {hasBadge ? <span className={styles.railBadge} data-attention={attention ? "" : undefined} aria-hidden="true">{badge}</span>
           : dot ? <span className={styles.railDot} aria-hidden="true" /> : null}
         {detail ? <span id={detailId} className="sr-only">{detail}</span> : null}
-        {locked ? <span id={lockId} className="sr-only">{locked}</span> : null}
+        {held ? <span id={lockId} className="sr-only">{held}</span> : null}
       </>}
-      trigger={<ToolbarButton disabled={disabled || Boolean(locked)} onClick={onToggle} aria-expanded={open} aria-controls={controls}
-        aria-describedby={describedBy} className={styles.tool} data-window="" />}
+      trigger={<ToolbarButton disabled={disabled || Boolean(held)} aria-expanded={shown} aria-controls={controls}
+        onClick={() => {
+          if (tab) tab.toggle(controls);
+          else onToggle();
+          if (!shown) revealWorkspaceWindow(controls);
+        }}
+        aria-describedby={describedBy} className={styles.tool} data-window="" {...link} />}
     />
   );
 }
 
-/** The rail button that opens and closes the window `from` stands in: the one whose `aria-controls` names the window or
- *  a part of it. */
-function windowButton(from: Element): HTMLElement | null {
-  const root = from.closest("[data-workspace]");
-  const pane = from.closest(workspaceSlotPartSelector("[data-workspace-slot=end]"));
-  if (!root || !pane) return null;
-  for (const button of root.querySelectorAll<HTMLElement>("[data-workspace-slot=rail-end] [aria-controls]")) {
-    const controlled = document.getElementById(button.getAttribute("aria-controls") ?? "");
-    if (controlled && (pane === controlled || pane.contains(controlled))) return button;
-  }
-  return null;
+/**
+ * A window's icon before its title: the very icon of its button in the end rail, on the same sand, so the eye pairs the
+ * window with its button. Said by the title, never read.
+ */
+export function WorkspaceWindowIcon({ icon }: Readonly<{ icon: React.ReactNode }>) {
+  return <span className={styles.windowIcon} aria-hidden="true">{icon}</span>;
 }
 
 /** Gives the focus to the rail button of the window `from` stands in, when the window closes under the focus. */

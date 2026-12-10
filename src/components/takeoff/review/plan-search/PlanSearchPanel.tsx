@@ -18,8 +18,13 @@ const LISTED_HITS = 300;
 const plural = (count: number, word: string) => `${COUNT_FORMAT.format(count)} ${word}${count > 1 ? "s" : ""}`;
 const seconds = (ms: number) => (ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
-/** The search's panel: the query, « Précédent » / « Suivant », the hits by sheet, and the sheets it cannot read. */
-export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, current, index, sheets, go, step, back, blocked = null }: {
+/**
+ * The search's panel: the query, « Précédent » / « Suivant », the hits by sheet, and the sheets it cannot read. With
+ * `field` false, the query's field stands elsewhere (the poste detail's search over its plan, ItemDetailPlanSearch): the
+ * panel keeps its help, the steps and what was found.
+ */
+export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, current, index, sheets, go, step, back, blocked = null,
+  field = true }: {
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
   setQuery: (value: string) => void;
@@ -33,6 +38,7 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
   back: { name: string; go: () => void } | null;
   /** Another sheet cannot be opened meanwhile (a room in progress on `pageId`), and why. */
   blocked?: { pageId: string | null; reason: string } | null;
+  field?: boolean;
 }) {
   const read = index.indexes.size + index.failed.size;
   const searched = compactSearchText(query).length >= PLAN_SEARCH_MIN_LENGTH;
@@ -45,19 +51,22 @@ export function PlanSearchPanel({ inputRef, query, setQuery, groups, hits, curre
   let listed = 0;
   return (
     <div className={`${workspaceContent.body} flex flex-col gap-4`} data-plan-search>
-      <form role="search" aria-label="Rechercher dans les plans" className="flex flex-col gap-2" onSubmit={(event) => event.preventDefault()}>
-        <label className="text-sm font-medium" htmlFor="recherche-plans-texte">Texte à trouver</label>
-        <div className="flex items-center gap-2">
-          <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          <Input ref={inputRef} id="recherche-plans-texte" size="sm" type="search" autoComplete="off" spellCheck={false}
-            placeholder="Repère, réseau, DN…" value={query} onChange={(event) => setQuery(event.target.value)}
-            aria-describedby="recherche-plans-aide"
-            onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
-              event.preventDefault();
-              step(event.shiftKey ? -1 : 1);
-            }} />
-        </div>
+      <form role={field ? "search" : undefined} aria-label={field ? "Rechercher dans les plans" : undefined} className="flex flex-col gap-2"
+        onSubmit={(event) => event.preventDefault()}>
+        {field ? <>
+          <label className="text-sm font-medium" htmlFor="recherche-plans-texte">Texte à trouver</label>
+          <div className="flex items-center gap-2">
+            <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            <Input ref={inputRef} id="recherche-plans-texte" size="sm" type="search" autoComplete="off" spellCheck={false}
+              placeholder="Repère, réseau, DN…" value={query} onChange={(event) => setQuery(event.target.value)}
+              aria-describedby="recherche-plans-aide"
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                step(event.shiftKey ? -1 : 1);
+              }} />
+          </div>
+        </> : null}
         <p id="recherche-plans-aide" className="text-xs text-muted-foreground">
           Ctrl+F ou ⌘+F. Majuscules, accents et espaces ignorés. Entrée : résultat suivant.
         </p>

@@ -12,6 +12,8 @@ import { TAKEOFF_COUNT_MARKS_READ_ONLY_LABELS } from "@/lib/takeoff/count-marks-
 
 /** The panel « Repères du poste » opens: the list, the count and the history of the item's marks. */
 export const COUNT_MARKS_PANEL_ID = "poste-detail-reperes";
+/** The icon of « Repères du poste »: its buttons (toolbar, end rail) and its window's heading (CountMarksPanel). */
+export const COUNT_MARKS_WINDOW_ICON = <MapPin />;
 
 /**
  * Why « Ajouter un repère » cannot currently be used on the shown poste/page; returns `null` when enabled.
@@ -83,7 +85,7 @@ export function CountMarksToolbarTools({ rail = false, unavailableReason = null,
       <WorkspaceToolbarSeparator />
       {add}
       {hasPanel && marks ? (
-        <WorkspaceToolButton label="Repères du poste" icon={<MapPin />} expanded={marks.panel.open} controls={COUNT_MARKS_PANEL_ID}
+        <WorkspaceToolButton label="Repères du poste" icon={COUNT_MARKS_WINDOW_ICON} expanded={marks.panel.open} controls={COUNT_MARKS_PANEL_ID}
           onClick={() => marks.panel.set(!marks.panel.open)} />
       ) : null}
     </>
@@ -111,7 +113,7 @@ export function CountMarksWindowButton() {
   const marks = useCountMarks();
   const waiting = useCountMarksWaiting();
   if (!marks || marks.status === "none" || marks.status === "refused" || marks.status === "sent-changed") return null;
-  return <WorkspaceRailWindow label="Repères du poste" icon={<MapPin />} open={marks.panel.open} controls={COUNT_MARKS_PANEL_ID}
+  return <WorkspaceRailWindow label="Repères du poste" icon={COUNT_MARKS_WINDOW_ICON} open={marks.panel.open} controls={COUNT_MARKS_PANEL_ID}
     locked={waiting && marks.panel.open ? COUNT_MARKS_HOLD : undefined} onToggle={() => marks.panel.set(!marks.panel.open)} />;
 }
 

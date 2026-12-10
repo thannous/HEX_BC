@@ -1,3 +1,4 @@
+import { planReadingChoicesSchema } from "./plan-reading-choices";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { z } from "zod";
@@ -19,16 +20,17 @@ export function parsePreparationSnapshot(value: unknown): TakeoffPreparationSnap
     schema_version: z.literal(1), preparation_revision: z.number().int().positive(),
     confirmed_by: z.string().uuid(), confirmed_at: z.string(), preparation: takeoffPreparationSchema,
     review_plan_areas: takeoffPlanAreasSchema.optional(),
+    plan_reading_choices: planReadingChoicesSchema.optional(),
   }).parse(value);
   // The dispatcher records an attested unit by projecting the sources; its scope comes from the whole request.
   const preparation = stored.preparation;
   const unit = readTakeoffLaunchUnit(value);
   const reviewPlanAreas = unit ? [...(stored.review_plan_areas ?? []), ...(preparation.scope.plan_areas ?? [])] : stored.review_plan_areas;
   if (unit) preparation.scope = scopeForSelectedPlans(preparation.scope, preparation.sources);
-  return createTakeoffPreparationSnapshot({
+  return { ...createTakeoffPreparationSnapshot({
     preparation, revision: stored.preparation_revision,
     confirmedBy: stored.confirmed_by, confirmedAt: stored.confirmed_at, reviewPlanAreas,
-  });
+  }), ...(stored.plan_reading_choices && { plan_reading_choices: stored.plan_reading_choices }) };
 }
 
 function changedSource(job: TakeoffJobProcessingRow, message: string): never {

@@ -2,6 +2,13 @@ import { revisionRequestSchema, revisionResponseSchema } from "@/lib/takeoff/con
 import { redistributionRequestSchema, redistributionResponseSchema } from "@/lib/takeoff/item-redistribution-contracts";
 import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context-contracts";
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
+import { estimateLinePriceSourcesSchema, kitPriceOptionsSchema } from "@/lib/estimates/kit-price-sources";
+import {
+  createDimensionVariantsSchema,
+  dimensionVariantProposalSchema,
+  dimensionVariantsCreationSchema,
+} from "@/lib/estimates/assembly-dimension-variants-contract";
+import { kitPriceChoicesSchema } from "@/lib/estimates/schemas";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
 import { userCorrespondenceAnswerSchema, userCorrespondenceCommandSchema, userCorrespondenceListSchema } from "@/lib/takeoff/vectors/user-correspondence-contracts";
@@ -156,6 +163,8 @@ import {
   costingWorkbookSupplierReferenceReportSchema,
   type CostingWorkbookImportReport,
 } from "@/lib/catalogue/costing-workbook-contract";
+import { costingWorkbookKitsReportSchema, costingWorkbookKitsSchema } from "@/lib/catalogue/costing-workbook-kits-contract";
+import { costingWorkbookPurchasesReportSchema, costingWorkbookPurchasesSchema } from "@/lib/catalogue/costing-workbook-purchases-contract";
 import { estimateEmailIdempotencyKeyHeaderParameter, estimateStatusSchema } from "@/lib/openapi/estimate-email-contract";
 import { estimateExportFormatQueryParameter, estimateExportModeQueryParameter } from "@/lib/openapi/estimate-export-contract";
 import { estimateItemV3ResponseFields } from "@/lib/openapi/estimate-v3-contract";
@@ -305,6 +314,7 @@ const estimatePdfLayoutConfigurationSchema = z.object({
 
 const insertAssemblyIntoVersionBodySchema = z.object({
   after_item_id: z.union([uuidSchema, z.null()]).optional(),
+  price_choices: kitPriceChoicesSchema.optional(),
 });
 
 const estimateItemTypeSchema = z.enum(["section", "line"]);
@@ -322,6 +332,8 @@ const estimateItemSchema = z
       price_id: uuidSchema,
       name: z.string().nullable(),
       reference: z.string().nullable(),
+      valid_from: z.string().nullable().optional(),
+      valid_to: z.string().nullable().optional(),
     }).nullable().optional(),
     id: uuidSchema,
     version_id: uuidSchema,
@@ -888,6 +900,8 @@ const estimateAssemblySummarySchema = z
     updated_at: z.string(),
     item_count: z.number().int(),
     member_count: z.number().int(),
+    items_without_reference_price: z.number().int().nonnegative()
+      .describe("Lignes directes sans prix de référence, chiffrées à 0 : liées à un article sans prix de référence, ou lignes libres à 0 laissées « à choisir » par une déclinaison de dimensions (source_metadata.article_to_choose)."),
   })
   .passthrough();
 
@@ -910,6 +924,17 @@ const estimateAssemblyItemSchema = z
     yield_value: z.number().nullable(),
     yield_unit: z.string().nullable(),
     source_metadata: z.record(z.string(), z.unknown()),
+    product_id: uuidSchema.nullable()
+      .describe("Article de la ligne (même entreprise). Une ligne liée est chiffrée au prix de référence courant de l’article ; null : ligne libre, coût saisi."),
+    linked_article: z.object({
+      id: uuidSchema,
+      reference: z.string().nullable(),
+      designation: z.string(),
+      unit: z.string().nullable(),
+      unit_price_cents: z.number().int(),
+      has_reference_price: z.boolean(),
+      is_active: z.boolean(),
+    }).nullable().optional(),
   })
   .passthrough();
 
@@ -1734,6 +1759,18 @@ const apiEstimateVerifySealSchemaDefinition = successResponseSchemaDefinition(
 const apiEstimateItemsSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateItemsResponse",
   estimateItemsDataSchema
+);
+const apiKitPriceOptionsSchemaDefinition = successResponseSchemaDefinition(
+  "ApiKitPriceOptionsResponse", kitPriceOptionsSchema
+);
+const apiEstimateLinePriceSourcesSchemaDefinition = successResponseSchemaDefinition(
+  "ApiEstimateLinePriceSourcesResponse", estimateLinePriceSourcesSchema
+);
+const apiDimensionVariantProposalSchemaDefinition = successResponseSchemaDefinition(
+  "ApiDimensionVariantProposalResponse", dimensionVariantProposalSchema
+);
+const apiDimensionVariantsCreationSchemaDefinition = successResponseSchemaDefinition(
+  "ApiDimensionVariantsCreationResponse", dimensionVariantsCreationSchema
 );
 const apiEstimateAssemblyInsertSchemaDefinition = successResponseSchemaDefinition(
   "ApiEstimateAssemblyInsertResponse", estimateAssemblyInsertDataSchema
@@ -2620,6 +2657,22 @@ const anomalyHistoryDateToQueryParameter = queryParameter({
   schema: z.string().date(),
 });
 
+const assemblyPriceOptionsVersionIdQueryParameter = queryParameter({
+  name: "versionId",
+  description: "UUID de la version brouillon qui recevra les ouvrages.",
+  schemaName: "AssemblyPriceOptionsVersionIdQueryParameter",
+  schema: uuidSchema,
+  required: true,
+});
+
+const assemblyPriceOptionsAssemblyIdsQueryParameter = queryParameter({
+  name: "assemblyIds",
+  description: "UUID des ouvrages à insérer (1 à 20), séparés par des virgules.",
+  schemaName: "AssemblyPriceOptionsAssemblyIdsQueryParameter",
+  schema: z.string().min(1),
+  required: true,
+});
+
 const insertAssemblyVersionIdQueryParameter = queryParameter({
   name: "versionId",
   description: "UUID de la version recevant l'insertion de l'ouvrage.",
@@ -2857,6 +2910,12 @@ const updateAssemblyBody = jsonBody({
   name: "UpdateEstimateAssemblyRequest",
   description: "Mise a jour d'un ouvrage.",
   schema: updateEstimateAssemblySchema,
+});
+
+const createDimensionVariantsBody = jsonBody({
+  name: "CreateDimensionVariantsRequest",
+  description: "Kits à créer depuis un kit modèle, un par dimension : nom, et pour chaque ligne du modèle l'article retenu et la quantité.",
+  schema: createDimensionVariantsSchema,
 });
 
 const insertAssemblyBody = jsonBody({
@@ -3146,7 +3205,7 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     method: "post",
     path: "/api/catalogue/workbook-import",
     summary: "Importer un classeur d’articles en articles brouillons",
-    description: `Lit les lignes d’un onglet d’articles (telles que SheetJS les lit, ${COSTING_WORKBOOK_MAX_ROWS} au plus, corps de 4 Mio au plus) : l’onglet All_data du classeur de chiffrage, ou toute liste d’articles. Seules les colonnes « ID » (référence) et « Caractéristique » (désignation) sont requises, sous ces noms, dans une des dix premières lignes ; les autres colonnes lues sont facultatives (« Unité », « PR. FO » pour le prix, « Type FO » pour la famille, « F1_nom » et « F1_ref » pour un fournisseur…). L’écran d’import renomme lui-même les en-têtes usuels d’une liste (« Référence », « Désignation », « Prix HT »…) avant l’envoi ; un autre client envoie les noms attendus. Un onglet qui nomme une colonne « Type_ligne » est lu comme le classeur de chiffrage : seules ses lignes « Art » sont des articles, un code de type de fourniture est inféré de la famille et du libellé, et le préfixe « DB_<onglet>__ » d’un import antérieur est ignoré quand les références sont comparées ; un onglet qui nomme trois au moins de « Fiabilité (/10) », « F1_URL », « F2_nom », « F2_ref », « F2_URL », « F3_nom », « F3_ref », « F3_URL » sans nommer « Type_ligne » est refusé (422) plutôt que lu comme une liste ; layout=costing, que l’écran envoie quand l’onglet a la forme du classeur (onglet All_data, ou deux en-têtes propres au classeur), fait aussi refuser (422, ${COSTING_WORKBOOK_FORMAT}) des lignes sans « Type_ligne » ; layout=list ou absent laisse les lignes seules décider, comme avant ce champ. Sans cette colonne, toute ligne qui a une référence ou une désignation est un article, aucun type de fourniture n’est inféré et les références sont comparées telles qu’écrites ; une colonne nommée par son propre nom et aussi par un en-tête usuel (« ID » et « Référence ») n’est pas lue, et l’onglet est refusé si c’est la référence ou la désignation. Crée en brouillon les seuls articles dont la référence manque au catalogue de l’entreprise active (un article importé puis renommé reste reconnu par sa référence d’origine) ; un article présent n’est jamais modifié. Chaque brouillon porte le prix lu dans « PR. FO » (unit_price_cents, arrondi au centime) ; son type de fourniture peut être choisi par ligne (supply_type_rows), par famille de l’onglet (supply_type_families), ou par code inféré (supply_types), dans cet ordre. Par défaut, il reçoit le type de l’entreprise qui porte le code inféré, ou aucun quand rien n’est inféré. L’aperçu donne les types de fourniture de l’entreprise, les articles déjà présents dont le prix de référence ou l’unité diffère du classeur (catalogue_differences), et les lignes d’articles déjà présents reconnues par le code sous lequel l’article a été importé, et non par sa référence, qui a changé depuis (catalogue_matches, avec l’article de l’entreprise active qu’elles désignent), sans les modifier. Les références fournisseur des nouveaux articles sont comptées. La reprise des références a sa propre action. confirm=false : aperçu, rien n’est écrit. À la confirmation, expected_tenant_id reprend le review_tenant_id de l’aperçu : s’il diffère de l’entreprise active, rien n’est écrit (409). selected_rows limite le lot aux lignes Excel sélectionnées et requiert expected_tenant_id. Une ligne de la sélection devenue indisponible refuse le lot avant toute écriture. Réservé à qui ajoute des articles (administrateurs, ingénieurs). Écrit par lots de 500, sans transaction d’ensemble : un lot refusé n’écrit rien et arrête l’import ; quand des lots précédents ont créé des brouillons, la réponse porte le statut du lot refusé (400, 403 ou 409), le code ${COSTING_WORKBOOK_IMPORT_INCOMPLETE} et details.report (ce qui a été créé). Relancer le même classeur crée le reste.`,
+    description: `Lit les lignes d’un onglet d’articles (telles que SheetJS les lit, ${COSTING_WORKBOOK_MAX_ROWS} au plus, corps de 4 Mio au plus) : l’onglet All_data du classeur de chiffrage, ou toute liste d’articles. Seules les colonnes « ID » (référence) et « Caractéristique » (désignation) sont requises, sous ces noms, dans une des dix premières lignes ; les autres colonnes lues sont facultatives (« Unité », « PR. FO » pour le prix, « Type FO » pour la famille, « F1_nom » et « F1_ref » pour un fournisseur…). L’écran d’import renomme lui-même les en-têtes usuels d’une liste (« Référence », « Désignation », « Prix HT »…) avant l’envoi ; un autre client envoie les noms attendus. Un onglet qui nomme une colonne « Type_ligne » est lu comme le classeur de chiffrage : seules ses lignes « Art » sont des articles, un code de type de fourniture est inféré de la famille et du libellé, et le préfixe « DB_<onglet>__ » d’un import antérieur est ignoré quand les références sont comparées ; un onglet qui nomme trois au moins de « Fiabilité (/10) », « F1_URL », « F2_nom », « F2_ref », « F2_URL », « F3_nom », « F3_ref », « F3_URL » sans nommer « Type_ligne » est refusé (422) plutôt que lu comme une liste ; layout=costing, que l’écran envoie quand l’onglet a la forme du classeur (onglet All_data, ou deux en-têtes propres au classeur), fait aussi refuser (422, ${COSTING_WORKBOOK_FORMAT}) des lignes sans « Type_ligne » ; layout=list ou absent laisse les lignes seules décider, comme avant ce champ. Sans cette colonne, toute ligne qui a une référence ou une désignation est un article, aucun type de fourniture n’est inféré et les références sont comparées telles qu’écrites ; une colonne nommée par son propre nom et aussi par un en-tête usuel (« ID » et « Référence ») n’est pas lue, et l’onglet est refusé si c’est la référence ou la désignation. Crée en brouillon les seuls articles dont la référence manque au catalogue de l’entreprise active (un article importé puis renommé reste reconnu par sa référence d’origine) ; un article présent n’est jamais modifié. Chaque brouillon porte le prix lu dans « PR. FO » (unit_price_cents, arrondi au centime) ; ses valeurs de pose lues dans « h MO » (heures par unité, quatre décimales), « K FO » et « K MO », vides si la cellule l’est (une valeur illisible est signalée et laissée vide), et le rôle de main-d’œuvre du membre (actif, de l’entreprise active) dont le nom ou l’abréviation est le « Type MO » de la ligne (un type qui n’en désigne pas un seul est signalé et laissé vide) ; son type de fourniture peut être choisi par ligne (supply_type_rows), par famille de l’onglet (supply_type_families), ou par code inféré (supply_types), dans cet ordre. Par défaut, il reçoit le type de l’entreprise qui porte le code inféré, ou aucun quand rien n’est inféré. L’aperçu donne les types de fourniture de l’entreprise, les articles déjà présents dont le prix de référence ou l’unité diffère du classeur (catalogue_differences), et les lignes d’articles déjà présents reconnues par le code sous lequel l’article a été importé, et non par sa référence, qui a changé depuis (catalogue_matches, avec l’article de l’entreprise active qu’elles désignent), sans les modifier. Les références fournisseur des nouveaux articles sont comptées. La reprise des références a sa propre action. confirm=false : aperçu, rien n’est écrit. À la confirmation, expected_tenant_id reprend le review_tenant_id de l’aperçu : s’il diffère de l’entreprise active, rien n’est écrit (409). selected_rows limite le lot aux lignes Excel sélectionnées et requiert expected_tenant_id. Une ligne de la sélection devenue indisponible refuse le lot avant toute écriture. Réservé à qui ajoute des articles (administrateurs, ingénieurs). Écrit par lots de 500, sans transaction d’ensemble : un lot refusé n’écrit rien et arrête l’import ; quand des lots précédents ont créé des brouillons, la réponse porte le statut du lot refusé (400, 403 ou 409), le code ${COSTING_WORKBOOK_IMPORT_INCOMPLETE} et details.report (ce qui a été créé). Relancer le même classeur crée le reste.`,
     tags: ["Catalogue"],
     requestBody: jsonBody({ name: "CostingWorkbookImport", description: "Lignes de l’onglet lu, confirmation et types de fourniture choisis à l’écran.", schema: costingWorkbookArticlesSchema }),
     responses: {
@@ -3174,6 +3233,38 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
       "409": jsonResponse("Aperçu périmé. Actualisez-le avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
       "422": jsonResponse(`Onglet d’une autre forme que celle du classeur de chiffrage, ou annoncé de cette forme (layout=costing) sans « Type_ligne » (${COSTING_WORKBOOK_FORMAT}).`, openApiSharedSchemaDefinitions.apiFailureResponse),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/catalogue/workbook-import/kits",
+    summary: "Importer les kits d’un classeur de chiffrage comme ouvrages",
+    description: "Lit les onglets « Kits » et « Kits_Lignes » du classeur de chiffrage, tels que SheetJS les lit (cellules brutes), et propose un ouvrage par kit dans la bibliothèque de l’entreprise active. Un kit dont un ouvrage de l’entreprise porte déjà le code (reference_code) est laissé tel quel (already_in_library) ; un nom déjà pris reçoit le code du kit en suffixe (renamed). Chaque ligne garde la désignation, la quantité, K FO, K MO et les heures du kit pour sa quantité (h MO du classeur par unité × quantité). Une ligne dont le code du classeur désigne un seul article actif de l’entreprise (référence ou code d’import) est liée à cet article (product_id) : elle est chiffrée à son prix de référence courant, qu’elle suit dans la bibliothèque ; le PR FO du classeur (arrondi au centime, demi vers le haut) reste dans source_metadata (workbook_unit_cost_cents), et l’aperçu compte les lignes où il diffère du prix de référence (linked_price_differs) et les articles sans prix de référence (linked_without_reference_price). Un composant que le catalogue n’a pas est gardé sans article, au PR FO du classeur, et listé (unresolved_components). Le type de main-d’œuvre est rattaché au rôle de l’utilisateur qui porte son nom ou son abréviation, ou au rôle choisi (labor_roles) ; la famille (Type FO) au type d’approvisionnement de même code. Les lignes dont les heures pour la quantité ne tiennent pas en trois décimales sont listées (hours_inexact) : arrondies, elles gardent les heures par unité du classeur (source_metadata.hours_per_unit), qu'un devis au moteur 3 reprend. confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et crée les ouvrages un par un (replace_estimate_assembly_contents pour les lignes) ; un ouvrage dont les lignes sont refusées est retiré et listé. Réservé aux administrateurs et aux chiffreurs.",
+    tags: ["Catalogue"],
+    requestBody: jsonBody({ name: "CostingWorkbookKits", description: "Lignes des onglets « Kits » et « Kits_Lignes », rôles choisis par type de main-d’œuvre, et empreinte de l’aperçu à la confirmation.", schema: costingWorkbookKitsSchema }),
+    responses: {
+      "200": jsonResponse("Rapport de l’aperçu ou de la création des ouvrages.", successResponseSchemaDefinition("ApiCostingWorkbookKitsReport", costingWorkbookKitsReportSchema)),
+      "400": jsonResponse("Corps invalide ou empreinte manquante.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "403": jsonResponse("Administrateur ou chiffreur requis.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "409": jsonResponse("Aperçu périmé : bibliothèque d’ouvrages ou catalogue modifiés depuis. Actualisez l’aperçu avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/catalogue/workbook-import/supplier-prices",
+    summary: "Importer les prix fournisseur datés d’un classeur de chiffrage",
+    description: "Lit les onglets « Achats » (prix actuel et deux anciens prix, chacun avec sa date et son document) et « Fournisseurs » (prix relevé et prix précédent, datés) du classeur de chiffrage, tels que SheetJS les lit (cellules brutes : une date est son numéro de série Excel, lu en jours sans fuseau horaire ; date1904 pour un classeur qui compte depuis 1904). Un prix est rattaché à l’article actif de l’entreprise active dont le code du classeur (« ID (nous) ») est la référence ou le code d’import, ou, sans ID, à l’unique article dont le catalogue connaît déjà la référence chez ce fournisseur. Le fournisseur est trouvé par son nom ou par un nom associé (supplier_aliases) ; un libellé qui ne désigne pas de fournisseur (numéro, estimation interne, devis nommé) est listé à part. Un prix plus fin que le centime est arrondi au centime le plus proche (demi vers le haut) et le rapport le dit (rounded_from). Un prix déjà présent pour la même date, le même fournisseur et la quantité 1 est conservé (already_registered) ; un prix en double dans le classeur garde le premier. Chaque prix non importé est listé avec son motif. confirm=false : aperçu, rien n’est écrit. La confirmation exige l’empreinte de l’aperçu et écrit dans une transaction (apply_product_price_template) la référence fournisseur de l’article et un tarif par date (valid_from = date du classeur), avec en note le classeur, l’onglet, la ligne et le document. Réservé à qui ajoute des articles (administrateurs, ingénieurs).",
+    tags: ["Catalogue"],
+    requestBody: jsonBody({ name: "CostingWorkbookPurchases", description: "Lignes des onglets « Achats » et « Fournisseurs », et empreinte de l’aperçu à la confirmation.", schema: costingWorkbookPurchasesSchema }),
+    responses: {
+      "200": jsonResponse("Rapport de l’aperçu ou de l’import des prix.", successResponseSchemaDefinition("ApiCostingWorkbookPurchasesReport", costingWorkbookPurchasesReportSchema)),
+      "400": jsonResponse("Corps invalide, onglets absents ou empreinte manquante.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "401": jsonResponse("Authentification requise.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "403": jsonResponse("Administrateur ou ingénieur requis.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "409": jsonResponse("Aperçu périmé, catalogue modifié depuis, ou autre import de tarifs en cours. Actualisez l’aperçu avant de confirmer.", openApiSharedSchemaDefinitions.apiFailureResponse),
+      "413": jsonResponse("Corps de plus de 4 Mio.", openApiSharedSchemaDefinitions.apiFailureResponse),
     },
   },
   {
@@ -4273,6 +4364,18 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     },
   },
   {
+    method: "get",
+    path: "/api/estimates/{versionId}/items/{itemId}/price-sources",
+    summary: "Sources de prix d'une ligne d'ouvrage",
+    description: "Pour une ligne insérée depuis un ouvrage de la bibliothèque et liée à un article : le prix de référence de l'article, les tarifs fournisseurs que la ligne peut prendre aujourd'hui (mêmes règles qu'à l'insertion : actifs, devise du devis, unité de la ligne, « À jour » ou « À surveiller » selon public.supplier_offer_validity_state) et l'état du tarif qu'elle porte, même expiré. Le devis ne change jamais tout seul : le choix s'applique par la mise à jour de la ligne. Lecture limitée à l'entreprise active ; 400 ESTIMATE_LINE_PRICE_SOURCES_INVALID pour une ligne sans article ou hors ouvrage.",
+    tags: ["Estimate Items"],
+    parameters: [versionIdPathParameter, estimateItemIdPathParameter],
+    responses: {
+      "200": jsonResponse("Prix de référence, tarifs valables et tarif actuel de la ligne.", apiEstimateLinePriceSourcesSchemaDefinition),
+      "404": jsonResponse("Version ou ligne introuvable.", openApiSharedSchemaDefinitions.apiFailureResponse),
+    },
+  },
+  {
     method: "put",
     path: "/api/estimates/{versionId}/items/{itemId}/offer-choice",
     summary: "Déclarer la réserve écrite ou la quantité provisionnelle d'une ligne",
@@ -5144,11 +5247,48 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     },
   },
   {
+    method: "get",
+    path: "/api/estimates/assemblies/price-options",
+    summary: "Prix des articles des ouvrages à insérer",
+    description:
+      "Liste, pour chaque ouvrage demandé (et ses sous-ouvrages), les lignes liées à un article avec le prix de référence de l'article et les tarifs fournisseurs que la ligne peut prendre aujourd'hui : actifs, dans la devise du devis et l'unité de la ligne (directement ou par la conversion de l'unité d'achat), « À jour » ou « À surveiller » selon public.supplier_offer_validity_state. Les tarifs expirés ou à venir ne sont jamais proposés. Lecture limitée à l'entreprise active.",
+    tags: ["Estimate Assemblies"],
+    parameters: [assemblyPriceOptionsVersionIdQueryParameter, assemblyPriceOptionsAssemblyIdsQueryParameter],
+    responses: {
+      "200": jsonResponse("Lignes d'articles et tarifs valables.", apiKitPriceOptionsSchemaDefinition),
+    },
+  },
+  {
+    method: "get",
+    path: "/api/estimates/assemblies/{assemblyId}/dimension-variants",
+    summary: "Proposer la déclinaison d'un kit sur d'autres dimensions",
+    description:
+      "Lit le kit modèle et propose ses déclinaisons, sans rien écrire. La dimension du modèle est la plus fréquente parmi les articles de ses lignes (première partie de products.dimensions), une égalité étant tranchée par la seule de ces dimensions que son nom écrit ; sinon, ou sans article dimensionné, unavailable_reason l'explique. Le frère d'un article dans une autre dimension est cherché parmi les articles actifs et validés de l'entreprise active, dans la même unité : d'abord ceux dont le code d'origine (workbook_source_reference, forme « radical.dimension », le suffixe ayant les chiffres de la dimension de l'article) a le même radical, sinon ceux de même matériau, renseigné des deux côtés, et de même désignation une fois la dimension retirée. Les dimensions proposées sont celles où une ligne liée à un article de la dimension du modèle a un frère. Pour chaque ligne et dimension : found (un seul frère), to_choose (aucun ou plusieurs, jamais deviné ; aussi une ligne libre laissée « à choisir » par une déclinaison précédente), other_dimension (article du modèle dans une autre dimension que le kit, gardé par défaut et à vérifier, jamais remplacé automatiquement) ou same (ligne sans article, ou article sans dimension, reprise telle quelle). members liste les sous-ouvrages, repris tels quels. Le nom proposé remplace la dimension du modèle dans son nom (sinon « nom – dimension ») ; name_taken signale un nom déjà pris. Réservé aux administrateurs et aux chiffreurs.",
+    tags: ["Estimate Assemblies"],
+    parameters: [assemblyIdPathParameter],
+    responses: {
+      "200": jsonResponse("Proposition de déclinaison.", apiDimensionVariantProposalSchemaDefinition),
+    },
+  },
+  {
+    method: "post",
+    path: "/api/estimates/assemblies/{assemblyId}/dimension-variants",
+    summary: "Créer les kits déclinés d'un kit modèle",
+    description:
+      "Crée un ouvrage indépendant par kit demandé, un à un, comme la création d'ouvrage (replace_estimate_assembly_contents) : unité, description et sous-ouvrages du modèle, sans son code. Les dimensions proposées sont recalculées : une dimension hors de cette liste, celle du modèle ou deux fois la même donne 400 et rien n'est créé. Chaque article envoyé est relu dans l'entreprise active ; un article autre que celui de la ligne du modèle doit être actif et validé, sinon 400 et rien n'est créé. Une ligne liée à un autre article prend sa désignation, son unité, son prix de référence et ses valeurs de pose quand il les porte (heures = heures par unité × quantité, au millième ; rôle seulement s'il est un rôle de l'utilisateur), sinon celles de la ligne modèle (heures du modèle rapportées à la quantité). Une ligne liée du modèle envoyée sans article, ou une ligne libre « à choisir » du modèle, devient une ligne libre à 0 € « titre – dimension », marquée source_metadata.article_to_choose et comptée sans prix de référence. Une ligne dont les heures sont arrondies au millième garde ses heures par unité (source_metadata.hours_per_unit), qu'un devis au moteur 3 reprend ; rounded_hours liste, par kit créé, les lignes à quantité nulle dont le temps de pose total est de 0 h et les heures par unité sont conservées. Chaque kit porte seulement l'étiquette source_metadata.dimension_family { key, dimension }, key étant celle du modèle ou son identifiant ; le modèle la reçoit à la première création s'il n'en a pas (relu juste avant l'écriture ; un échec est journalisé, les kits restent créés). Un nom déjà pris ou une écriture refusée est rapporté dans not_created, les autres kits restent créés. Réservé aux administrateurs et aux chiffreurs.",
+    tags: ["Estimate Assemblies"],
+    parameters: [assemblyIdPathParameter],
+    requestBody: createDimensionVariantsBody,
+    responses: {
+      "200": jsonResponse("Kits créés et kits non créés.", apiDimensionVariantsCreationSchemaDefinition),
+    },
+  },
+  {
     method: "post",
     path: "/api/estimates/assemblies/{assemblyId}/insert",
     summary: "Inserer un ouvrage dans une version",
     description:
-      "Insere un ouvrage dans une version cible, optionnellement apres un item, puis confirme toutes les lignes financières et le pied avec le moteur du devis, sous contrôle de version, session et contexte de calcul. Un succès 200 comprend les items insérés, le jeton et les totaux relus après cette finalisation. La matérialisation et la finalisation restent deux transactions : ESTIMATE_ASSEMBLY_INSERT_PERSISTED signale une insertion présente dont la finalisation est refusée ou inconnue ; relire sans rejouer l'insertion. Chaque ligne copiée porte source_provider=assembly_library et une enveloppe source_metadata avec kind=assembly_library et library_origin : assembly_id de la feuille, assembly_item_id et copie JSON exacte de source_metadata de l'item. La copie conserve l'origine historique sans créer de nouvelle application IA ni couverture CCTP.",
+      "Insere un ouvrage dans une version cible, optionnellement apres un item, puis confirme toutes les lignes financières et le pied avec le moteur du devis, sous contrôle de version, session et contexte de calcul. Un succès 200 comprend les items insérés, le jeton et les totaux relus après cette finalisation. La matérialisation et la finalisation restent deux transactions : ESTIMATE_ASSEMBLY_INSERT_PERSISTED signale une insertion présente dont la finalisation est refusée ou inconnue ; relire sans rejouer l'insertion. Chaque ligne copiée porte source_provider=assembly_library et une enveloppe source_metadata avec kind=assembly_library et library_origin : assembly_id de la feuille, assembly_item_id et copie JSON exacte de source_metadata de l'item. La copie conserve l'origine historique sans créer de nouvelle application IA ni couverture CCTP. price_choices (facultatif) : les lignes liées à un article qui prennent un tarif fournisseur au lieu du prix de référence, un par ligne ; chaque tarif doit être de l'article de la ligne, de l'entreprise active et valable le jour de l'insertion, sinon 400 KIT_PRICE_CHOICE_INVALID et rien n'est inséré. La ligne enregistre le tarif (selected_supplier_price_id) et, en moteur 3, son origine « supplier ».",
     tags: ["Estimate Assemblies"],
     parameters: [assemblyIdPathParameter, insertAssemblyVersionIdQueryParameter],
     requestBody: insertAssemblyBody,
